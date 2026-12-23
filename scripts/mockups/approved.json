@@ -353,9 +353,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "report-look/worker": {
-      "sha": "7b74c53d207380f36baf5f2bcb3b1854ed393b07",
-      "date": "2026-12-19",
-      "note": "issue 306: person tapped Ship it on mentat-ui/report-and-done-quiet.png"
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "restore-at-bottom/restored": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -707,6 +707,11 @@
       "date": "2026-12-22",
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
+    "worker-chat/worker-live": {
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+    },
     "worker-chips/after-stop-new-job": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
       "date": "2026-12-23",
@@ -743,24 +748,49 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "worker-split/drilldown-done": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "worker-split/drilldown-live": {
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-terminal/tail": {
-      "sha": "f1ac9e9f052e1ed4b1b19539954c933021b8f968",
-      "date": "2026-12-19",
-      "note": "issue 307: person tapped Ship it on mentat-ui/worker-terminal-tail.png"
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "worker-thread/details": {
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "worker-thread/finished": {
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "worker-thread/needs": {
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
+    },
+    "worker-thread/running": {
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
+      "date": "2026-12-23",
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-wide/two-column-done": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-wide/two-column-live": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     }
   }
 }
