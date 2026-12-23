@@ -229,7 +229,7 @@
     if (stale) setDetail([liveLabel.classList.contains("detail") ? liveLabel.textContent : "", stale].filter(Boolean).join(" · "));
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
-    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
+    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: needsPerson() && !stopping ? (ovPending().pop() || log).dataset.ovTitle || "" : liveLabel.textContent });
     else if (splitJob) workerView.live(null);
     checkStall();
   }
@@ -1082,7 +1082,7 @@
     if (!job || job.status === status) return;
     job.status = status;
     jobTick(job);
-    job.chip.className = "wchip " + status;
+    job.chip.className = "wchip " + status + (splitJob === job.id ? " viewing" : "");
     job.ind.querySelector(".wc-mark").textContent = STATUS_MARK[status] || "";
     job.ind.setAttribute("aria-label", "Worker " + (status === "working" ? "working" : status) + " · steps");
     jobChanged(job);
@@ -1157,13 +1157,22 @@
   const workerView = window.mentatWorker.mount(workerViewEl.appendChild(document.createElement("div")), {
     post: (m) => vscode.postMessage({ type: "worker_steer", job: m.job, text: m.text }),
     onBack: () => closeSplit(),
+    onNeeds: () => {  // its question waits in the chat: go to that card
+      const card = ovPending().pop();
+      if (!card) return;
+      if (window.innerWidth < 600) closeSplit();
+      chat.unpin();
+      card.scrollIntoView({ block: "center" });
+      const b = card.querySelector(".card-actions button, .card-actions input");
+      if (b) b.focus({ preventScroll: true });
+    },
     onPopOut: (id) => { const j = jobs.get(id); if (!j) return; closeSplit(); editorJob = id; vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(j), events: j.events } }); },
   });
   function openSplit(job) {
     hidePop();
     splitJob = job.id;
+    document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
     workerView.load({ meta: jobMeta(job), events: job.events });
-    document.body.classList.add("wv-open");
     updatePlanBtn();
     requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
     renderLive();
