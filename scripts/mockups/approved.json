@@ -53,9 +53,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "cards-and-errors/ask-card": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "4938f922fedfa82eb1058d2fe0da738a0ec13825",
+      "date": "2026-12-23",
+      "note": "Which one? card and the send arrow on question cards: the person approved the look on Dec 23 (\"apart from that it looks good\", with the arrow in place of Reply)"
     },
     "cards-and-errors/command-card": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -68,9 +68,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "cards-and-errors/error": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "4938f922fedfa82eb1058d2fe0da738a0ec13825",
+      "date": "2026-12-23",
+      "note": "Which one? card and the send arrow on question cards: the person approved the look on Dec 23 (\"apart from that it looks good\", with the arrow in place of Reply)"
     },
     "checkpoints/after-undo": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -696,6 +696,26 @@
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
       "date": "2026-12-22",
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+    },
+    "which-one/pick": {
+      "sha": "4938f922fedfa82eb1058d2fe0da738a0ec13825",
+      "date": "2026-12-23",
+      "note": "Which one? card and the send arrow on question cards: the person approved the look on Dec 23 (\"apart from that it looks good\", with the arrow in place of Reply)"
+    },
+    "which-one/reading": {
+      "sha": "4938f922fedfa82eb1058d2fe0da738a0ec13825",
+      "date": "2026-12-23",
+      "note": "Which one? card and the send arrow on question cards: the person approved the look on Dec 23 (\"apart from that it looks good\", with the arrow in place of Reply)"
+    },
+    "which-one/something-else": {
+      "sha": "4938f922fedfa82eb1058d2fe0da738a0ec13825",
+      "date": "2026-12-23",
+      "note": "Which one? card and the send arrow on question cards: the person approved the look on Dec 23 (\"apart from that it looks good\", with the arrow in place of Reply)"
+    },
+    "which-one/stopped": {
+      "sha": "4938f922fedfa82eb1058d2fe0da738a0ec13825",
+      "date": "2026-12-23",
+      "note": "Which one? card and the send arrow on question cards: the person approved the look on Dec 23 (\"apart from that it looks good\", with the arrow in place of Reply)"
     },
     "wide-chat/conversation-wide": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
