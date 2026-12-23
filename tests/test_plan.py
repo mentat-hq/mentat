@@ -315,3 +315,10 @@ def test_step_run_unreadable_review_is_not_a_pass(tmp_path: Path, monkeypatch):
     rv = [a for a in orch.actions if str(a.get("what", "")).startswith("review: ")]
     assert rv and rv[0]["status"] == "failed" and rv[0]["detail"].startswith("UNPARSED")
     assert orch.worker_runs == 3   # no fix-up worker for a reply nobody could read
+
+
+def test_request_of_finds_the_request_in_a_real_brief():
+    asked = "Fix the rail: 1) make the dots amber 2) keep the tooltip"
+    brief = Orchestrator.build_worker_brief(asked, asked, "earlier turn")
+    assert brief.count(asked) == 1 and "Orchestrator notes" not in brief
+    assert plan.request_of(brief) == plan.request_of(Orchestrator.build_worker_brief(asked)) == asked

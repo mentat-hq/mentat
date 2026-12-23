@@ -266,7 +266,7 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
 
     monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
     assert slim("default") == "1"
-    assert slim("off", "--switch", "NO_SLIM_TOOLS,INTENT") == "0"
+    assert slim("off", "--switch", "NO_SLIM_TOOLS,NEW_TEST") == "0"
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
     assert slim("env") == "0" and slim("named", "--switch", "SLIM_TOOLS") == "1"
     with pytest.raises(SystemExit):

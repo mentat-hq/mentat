@@ -41,17 +41,6 @@ def test_all_off_by_default(monkeypatch):
     assert Orchestrator.build_worker_brief("fix it") == "fix it"
 
 
-def test_intent_brief_does_not_change_what_the_plan_must_cover(monkeypatch):
-    from mentat import plan
-    asked = "Fix the rail: 1) make the dots amber 2) keep the tooltip"
-    monkeypatch.delenv("MENTAT_INTENT", raising=False)
-    plain = Orchestrator.build_worker_brief(asked, asked, "earlier turn")
-    monkeypatch.setenv("MENTAT_INTENT", "1")
-    for brief in (Orchestrator.build_worker_brief(asked, asked), Orchestrator.build_worker_brief(asked, asked, "earlier turn")):
-        assert brief.count(asked) == 1 and "Orchestrator notes" not in brief
-        assert plan.request_of(brief) == plan.request_of(plain) == asked
-
-
 def test_trails_reach_the_next_attempt_at_the_same_task(tmp_path):
     _git(tmp_path)
     t = switches.Trails(tmp_path, "make the dots rail amber in rail.css")
@@ -64,35 +53,15 @@ def test_trails_reach_the_next_attempt_at_the_same_task(tmp_path):
     assert not (tmp_path / "mentat-trails.jsonl").exists()  # kept in .git, not the work tree
 
 
-def test_intent_brief(monkeypatch):
-    monkeypatch.setenv("MENTAT_INTENT", "1")
-    b = Orchestrator.build_worker_brief("make the dots amber")
-    assert b.startswith("Goal (the person's words):\nmake the dots amber") and "Limits:" in b
-
-
-def test_fire_counts_reach_the_trace(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_INTENT", "1")
-    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
-    a.role_note = agent.WORKER_ROLE
-    _run(a, [{"role": "assistant", "content": "done"}] * 3, task=switches.intent_brief("say hi"))
-    rec = a.trace.finish("done")
-    want = {"intent", "slim_tools"}
-    assert {k: v for k, v in rec["guards"].items() if k in want} == dict.fromkeys(want, 1)
-    assert rec["switches"]["SLIM_TOOLS"] is True
-
-
 @pytest.mark.parametrize("worker,env,slim", [(False, "", False), (True, "", True), (True, "0", False)])
-def test_no_fire_counts_with_the_switches_off(tmp_path, monkeypatch, worker, env, slim):
-    for n in switches.NAMES:
-        monkeypatch.delenv(f"MENTAT_{n}", raising=False)
+def test_slim_tools_is_counted_only_for_workers_with_it_on(tmp_path, monkeypatch, worker, env, slim):
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", env)
     a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
     a.role_note = agent.WORKER_ROLE if worker else ""
-    _run(a, [_call("run_command", command="cat nope.py"), {"role": "assistant", "content": "done"}],
-         task=switches.intent_brief("say hi"))
+    _run(a, [{"role": "assistant", "content": "done"}] * 3, task="say hi")
     rec = a.trace.finish("done")
     assert rec["switches"]["SLIM_TOOLS"] is slim
-    assert set(rec["guards"]) & {"intent", "slim_tools"} == ({"slim_tools"} if slim else set())
+    assert rec["guards"].get("slim_tools", 0) == int(slim)
 
 
 @pytest.mark.parametrize("name", switches.NAMES)
