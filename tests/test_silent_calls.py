@@ -65,13 +65,13 @@ def test_busy_gpu_is_not_silence(base):
     assert data["message"]["content"] == "ok"
 
 
-def test_cpu_run_and_cold_calls_are_not_armed(base, monkeypatch):
-    assert llm.armed("m") == (0.5, True)
+def test_cpu_run_and_cold_calls_are_not_checked(base, monkeypatch):
+    assert llm.silence_limit("m") == 0.5
     _Fake.loaded = False
-    assert llm.armed("m")[0] == 0    # cold: loading may take minutes
+    assert llm.silence_limit("m") == 0    # cold: loading may take minutes
     _Fake.loaded = True
     monkeypatch.setenv("MENTAT_NUM_GPU", "0")
-    assert llm.armed("m")[0] == 0
+    assert llm.silence_limit("m") == 0
 
 
 def test_loaded_reads_the_servers_models(base, monkeypatch):
@@ -92,13 +92,12 @@ def test_silent_limit_reads_env_and_slow_tier(monkeypatch):
     assert llm.silent_limit() == 0
 
 
-def test_worker_rule_exempts_cold_load_and_busy_or_unknown_gpu():
+def test_worker_rule_exempts_a_busy_or_unknown_gpu():
     old = time.monotonic() - 100
-    assert not silence.stuck(None, old, 0, 60, early=False)  # queued or loading
-    assert silence.stuck(None, old, 0, 60, early=True)        # warm, nothing yet, GPU idle
-    assert not silence.stuck(old, old, 95, 60, early=True)    # busy GPU: drafting a tool call
-    assert not silence.stuck(old, old, None, 60, early=True)  # no GPU reading: no evidence
-    assert not silence.stuck(old, time.monotonic(), 0, 60, early=True)
+    assert silence.stuck(old, 0, 60)         # GPU idle
+    assert not silence.stuck(old, 95, 60)    # busy GPU: reading a long prompt
+    assert not silence.stuck(old, None, 60)  # no GPU reading: no evidence
+    assert not silence.stuck(time.monotonic(), 0, 60)
     assert silence.gpu_idle(lambda: 3)() and not silence.gpu_idle(lambda: None)()
 
 
@@ -127,7 +126,7 @@ def test_worker_asks_once_more_then_gives_up(tmp_path):
 def test_orchestrator_asks_once_more(monkeypatch):
     calls = []
 
-    def fake(payload, timeout, base=None, silent=False, idle=None):
+    def fake(payload, timeout, silent=False, idle=None):
         calls.append(payload["stream"])
         if len(calls) == 1:
             raise llm.Silent("the model sent nothing for 60 s")

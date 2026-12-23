@@ -191,7 +191,7 @@ def test_paging_through_a_file_is_not_a_repeat():
 def test_ask_uses_the_reviewer_context_so_no_reload(monkeypatch):
     sent = {}
 
-    def chat(payload, timeout, base=None):
+    def chat(payload, timeout):
         sent.update(payload)
         return {"message": {"content": '{"1": "no"}'}, "total_duration": 5}
     monkeypatch.setattr(llm, "chat", chat)

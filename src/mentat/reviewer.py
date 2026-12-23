@@ -221,7 +221,7 @@ def ask(api: str, model: str, request: str, plan_text: str, diff: str, timeout: 
         code=f"\nCODE AROUND THE CHANGES (whole functions, after the change):\n{code[:MAX_CODE + 30]}\n" if code else "")}]
     _, sent_chars, sent_est = ctxguard.prepare(messages, ctx, cal=_CAL, reserve=NUM_PREDICT)
     data = llm.chat(llm.body(model, messages, ctx, options=opts,
-                             keep_alive=REVIEW_KEEP_ALIVE, format="json", think=False), timeout, api)
+                             keep_alive=REVIEW_KEEP_ALIVE, format="json", think=False), timeout)
     ctxguard.verify_reply(sent_chars, sent_est, data, ctx, _CAL)
     text = str((data.get("message") or {}).get("content") or "")
     if not full:

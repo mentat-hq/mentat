@@ -477,7 +477,7 @@ class Progress:
         self._probing: set[str] = set()
 
     def _probe(self, attr: str, fn) -> None:
-        """Run a slow check (`ollama ps`, `nvidia-smi`, up to 2 s each) on its own thread. Run inline, it held up
+        """Run a slow check (the model list, `nvidia-smi`, up to 2 s each) on its own thread. Run inline, it held up
         the progress events behind it, so the panel's live line froze while the model was silent."""
         if attr in self._probing:
             return
@@ -505,7 +505,7 @@ class Progress:
         phase = self.phase
         if self.first is None:
             if self.loaded is None and now - self.t0 > 3:
-                self._probe("loaded", lambda: llm.in_memory(self.a.model) is not False)
+                self._probe("loaded", lambda: llm.loaded(self.a.model) is not False)
             phase = "loading" if self.loaded is False else "reading"
         elif silent > 2.0:
             phase = "drafting"
@@ -1537,9 +1537,6 @@ class Agent:
 
     def _chat_once(self) -> dict:
         quiet = self.quiet
-        note = ollama.check_gate()
-        if note:
-            self.ui.info(note)
         tools = self.tools()
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
@@ -1560,7 +1557,7 @@ class Agent:
             except Exception as e:  # noqa: BLE001 - handed to the main thread
                 lines.put(("err", e))
 
-        silent, early = llm.armed(self.model)  # #429: a warm model, silent this long with an idle GPU, is stuck
+        silent = llm.silence_limit(self.model)  # #429: a warm model, silent this long with an idle GPU, is stuck
         prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
@@ -1577,7 +1574,7 @@ class Agent:
                 kind, val = lines.get(timeout=0.25)
             except queue.Empty:
                 prog.tick()
-                if silent and silence.stuck(prog.first, prog.last, prog.gpu, silent, early):
+                if silent and silence.stuck(prog.last, prog.gpu, silent):
                     llm.abort(conn, socks)
                     raise llm.Silent(f"the model sent nothing for {silent:.0f} s")
                 continue
