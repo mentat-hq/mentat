@@ -589,7 +589,7 @@
   // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
   let clearsDrawn = 0;
   function emptyChat(fresh) {
-    if (fresh) clearsDrawn++;
+    if (fresh && !busy) clearsDrawn++;  // while busy the agent answers after the old run ends: that one must clear what it still drew
     if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
     forgetPrompts();
     ctxEstimate = 0;
@@ -2249,6 +2249,7 @@
     if (ev.type === "context" || ev.type === "context_changed") { onContext(ev); return; }
     lastEventAt = Date.now();
     if (ev.type === "ready") {
+      clearsDrawn = 0;  // a restarted agent never answers the old one's clears
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
