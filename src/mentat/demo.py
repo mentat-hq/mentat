@@ -40,7 +40,7 @@ def self_cmd() -> str:
 def try_md(tier: hardware.HwTier | None = None) -> str:
     """Return TRY.md tailored to the active hardware tier."""
     active = tier or hardware.detect()
-    return TRY_MD.format(prompt=PROMPT, score=SCORE, watch=_CPU_WATCH if active.name == "cpu" else _GPU_WATCH)
+    return TRY_MD.format(score=SCORE, watch=_CPU_WATCH if active.name == "cpu" else _GPU_WATCH)
 
 
 def is_old_demo(path: Path) -> bool:
@@ -83,7 +83,7 @@ def save_prefill(root: Path) -> None:
         _prefill_file().parent.mkdir(parents=True, exist_ok=True)
         _prefill_file().write_text(json.dumps({"root": str(root.resolve()), "text": PROMPT}))
     except OSError:
-        pass  # TRY.md has the text too
+        pass  # the box stays empty
 
 
 def prefill(root: Path) -> str:
