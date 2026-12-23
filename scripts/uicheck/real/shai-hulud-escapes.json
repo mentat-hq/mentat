@@ -404,6 +404,11 @@
    "timeout": 8000
   },
   {
+   "wait": "!!document.querySelector('.welcome-sub.note.worm') || (window.__noteBy ??= Date.now() + 3000) < Date.now()",
+   "msg": "the mode note comes at once, or never when the agent was still starting; sending before it put it in the chat",
+   "timeout": 8000
+  },
+  {
    "send": "case0"
   },
   {

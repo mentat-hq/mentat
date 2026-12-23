@@ -5,29 +5,36 @@
 # Extra arguments go to vscode-real-check.mjs, e.g. --out DIR.
 #
 # --shard I/N (CI): run only shard I of N. The work is every (recipe, theme) pair, dealt out so the N shards
-# take about the same time (longest first, each to the least loaded shard; a recipe that waits on purpose says
-# so with "slowSeconds"), so N parallel jobs together run exactly the full list once. The real-vscode
-# workflow merges their folders (scripts/mockups/merge-shards.mjs) before scoring.
+# take about the same time (longest first, each to the least loaded shard), so N parallel jobs together run
+# exactly the full list once. The real-vscode workflow merges their folders (scripts/mockups/merge-shards.mjs)
+# before scoring. Times are the seconds measured on CI in scripts/uicheck/durations.json; a recipe not listed
+# there counts as 20 s plus its "slowSeconds". A wrong or missing time only makes a shard longer, it never
+# skips a recipe. To refresh them, put "seconds" from a run's report.json there.
+#
+# --list: print the work ("<theme> <recipe file>" per line) and run nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-shard="" out="" args=()
+shard="" out="" list_only="" args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --shard) shard="$2"; shift 2 ;;
+    --list) list_only=1; shift ;;
     --out) out="$2"; args+=("$1" "$2"); shift 2 ;;
     *) args+=("$1"); shift ;;
   esac
 done
 # One line per piece of work: "<theme> <recipe file>" (all of it, or this shard's part).
-mapfile -t work < <(SHARD="$shard" node -e '
+# Into a variable first, so a crash here (a typo in durations.json) stops the script instead of reading as no work.
+listed=$(SHARD="$shard" node -e '
 const fs = require("fs");
-const units = [];
+const units = [], times = JSON.parse(fs.readFileSync("scripts/uicheck/durations.json", "utf8"));
 for (const d of ["scripts/uicheck/recipes", "scripts/uicheck/real"])
   for (const f of fs.readdirSync(d).filter((f) => f.endsWith(".json")).sort()) {
     const r = JSON.parse(fs.readFileSync(`${d}/${f}`, "utf8"));
     if (r.real) continue;
     if (r.realSkip) { console.error(`skip ${f}: ${r.realSkip}`); continue; }
-    for (const theme of ["dark", "light"]) units.push({ theme, file: `${d}/${f}`, cost: 15 + (r.slowSeconds || 0) });
+    const cost = times[r.name || f.slice(0, -5)] ?? 20 + (r.slowSeconds || 0);
+    for (const theme of ["dark", "light"]) units.push({ theme, file: `${d}/${f}`, cost });
   }
 let mine = units;
 if (process.env.SHARD) {
@@ -40,6 +47,8 @@ if (process.env.SHARD) {
   console.error(`shard ${i}/${n}: ${mine.length} of ${units.length} recipe runs, about ${load[i - 1]} s`);
 }
 for (const u of mine) console.log(`${u.theme} ${u.file}`);')
+work=(); [ -z "$listed" ] || mapfile -t work <<< "$listed"
+[ -z "$list_only" ] || { [ ${#work[@]} -eq 0 ] || printf '%s\n' "${work[@]}"; exit 0; }
 [ ${#work[@]} -gt 0 ] || { echo "nothing to run"; exit 0; }
 dark=() light=()
 for w in "${work[@]}"; do
