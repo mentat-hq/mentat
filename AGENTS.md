@@ -1,6 +1,6 @@
 # mentat — Agent Guidelines
 
-Claude, agy and mentat (Qwen 27B) work here. Read HANDOFF.md first.
+Claude, agy and mentat (gemma4:12b) work here. Read HANDOFF.md first.
 Max 3000 characters: mentat reads no more.
 
 - **Gauge & roles:** recon/logs & mechanical S (Haiku/Helium/Hydrogen), scoped pass/fail (Sonnet/Neon Medium), core M/L & UI (Opus/Neon High). Fable/Carbon reviews & specs (High: mockups/harness/deep, Low: docs/scripts). Split L. Claude: CLAUDE.md.

@@ -8,14 +8,13 @@ def ask_marks(
     image_path: str,
     marks: List[Dict[str, Any]],
     question: str,
-    model: Optional[str] = None,  # this machine's default
+    model: str = "gemma4:12b",
     chat: Optional[Callable[[dict], dict]] = None
 ) -> bool:
     """
     Query a local model about a numbered screenshot and a list of marks.
     Returns True if the response starts with "yes".
     """
-    model = model or hardware.detect().model
     with open(image_path, "rb") as f:
         image_data = f.read()
         img_b64 = base64.b64encode(image_data).decode("utf-8")

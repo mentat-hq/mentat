@@ -1,7 +1,7 @@
 # Machines
 
-- odin: Linux, RTX 4060 Ti 16 GB, 30 GB RAM. /tmp is RAM. Models: qwen3.8:27b-q3 (default),
-  nemotron-3-nano:4b (reviewer). Don't run models over ~15 GB (gemma4:26b spilled 23% to RAM).
+- odin: Linux, RTX 4060 Ti 16 GB, 30 GB RAM. /tmp is RAM. Models: gemma4:12b (default), qwen3.5:9b,
+  qwen3.5:4b. Don't run models over ~15 GB (gemma4:26b spilled 23% to RAM).
 - Work PC: RTX A4000 16 GB, WSL2; ollama.com and Hugging Face blocked, Docker Hub allowed.
 - Windows 11 VM giskard-win11 (libvirt), ssh helper ~/development/giskard-win11-vm/vmssh.
 - Rented GPUs (Vast.ai, dev tooling only, never a user feature): `bench/remote/vast.py` on odin (API key

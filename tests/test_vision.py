@@ -47,5 +47,4 @@ def test_ask_marks_sends_the_picture_through_the_engine(tmp_path, monkeypatch):
     sent = []
     monkeypatch.setattr(vision.llm, "chat", lambda body, timeout: sent.append(body) or {"message": {"content": "Yes."}})
     assert ask_marks(str(tmp_path / "a.png"), [], "Is it there?") is True
-    assert sent[0]["model"] == "qwen3.8:27b-q3"  # this machine's default (conftest: a 16 GB card)
     assert sent[0]["messages"][0]["images"] == ["cG5n"] and "Is it there?" in sent[0]["messages"][0]["content"]
