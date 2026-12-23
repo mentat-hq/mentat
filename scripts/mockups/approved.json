@@ -133,9 +133,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "incognito-history/clear-armed": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "6085d43bc66e3695fa61fbada233d6d4dead5073",
+      "date": "2026-12-23",
+      "note": "Nothing on screen may jump (the person, Dec 22): deleting a chat keeps the list's height, so the screen sits 13 px higher (#679)"
     },
     "incognito-history/ghost-chat": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
