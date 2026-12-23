@@ -210,7 +210,8 @@ def try_folder() -> str:
     folder = dev_dir().parent / "mentat-dev-demo"
     if demo.create(folder):
         note = folder / "TRY.md"
-        note.write_text(note.read_text().replace("Start over any time with `mentat demo --reset`.", "To start over, delete this folder."))
+        note.write_text(note.read_text(encoding="utf-8").replace("`mentat demo --reset`, then", "an empty folder: delete this one, try the PR again and"),
+                        encoding="utf-8")
     return str(folder)
 
 

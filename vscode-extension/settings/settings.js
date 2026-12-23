@@ -344,7 +344,7 @@
     list.id = "prList";
     list.setAttribute("role", "listbox");
     list.setAttribute("aria-label", "Pull requests");
-    box.append(list, h("p", "desc pr-about", row.spec.description));
+    box.append(list, h("p", "pr-about", row.spec.description));
     let busy = null, timer = null, loaded = 0, last = null;
     const refresh = h("button", "bar-btn mini pr-refresh");
     refresh.innerHTML = icon("reset");

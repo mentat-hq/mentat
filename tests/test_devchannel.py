@@ -60,7 +60,8 @@ def test_running_vscode_creates_profile_from_a_demo_window(tmp_path, monkeypatch
     monkeypatch.setattr(devchannel, "open_window", lambda code, folder=None: (opened.append(folder), devchannel.add_profile(user)))
     assert devchannel.ensure_profile("code", user, "linux") is True
     folder = devchannel.dev_dir().parent / "mentat-dev-demo"
-    assert opened == [str(folder)] and folder.name != demo.DEFAULT_PATH.name and (folder / "calc.py").is_file()
+    assert opened == [str(folder)] and folder.name != demo.DEFAULT_PATH.name and (folder / "cart.py").is_file()
+    assert "demo --reset" not in (folder / "TRY.md").read_text(encoding="utf-8")  # that resets ~/mentat-demo
     assert devchannel.profile_exists(user)
     assert devchannel.ensure_profile("code", user, "linux") is False  # already there: no new window
     assert len(opened) == 1
@@ -71,7 +72,7 @@ def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, a
     user, opened, seen = tmp_path / "User", [], []
     own = devchannel.dev_dir().parent / "mentat-dev-demo"
     own.mkdir()
-    (own / "calc.py").write_text("mine")  # the user's own work is never overwritten
+    (own / "cart.py").write_text("mine")  # the user's own work is never overwritten
     monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc"})
     monkeypatch.setattr(devchannel, "install_cli", lambda sha, log: tmp_path / "venv")
     monkeypatch.setattr(devchannel, "bundled_vsix_in", lambda venv: vscode.bundled_vsix())
@@ -84,19 +85,20 @@ def test_install_opens_the_demo_folder_or_the_given_one(tmp_path, monkeypatch, a
     assert cli.main(["try", "7", *arg, "--json"]) == 0
     first = str(own)  # the window that makes the profile
     assert opened == [first] + ([first if folder == "demo" else folder] if folder else [])
-    assert (own / "calc.py").read_text() == "mine"
+    assert (own / "cart.py").read_text() == "mine"
     opened.clear()
     assert cli.main(["try", "7", *arg, "--json"]) == 0  # profile already there: only the asked-for window
     assert opened == ([first if folder == "demo" else folder] if folder else [])
     assert not opened or seen[-1] == "abc"  # state.json is written first: an open dev window reloads from it
 
 
-@pytest.mark.parametrize("nft, err, unit, on", [
-    (0, "", 3, True), (1, "sudo: a password is required", 0, True), (1, "sudo: a password is required", 3, False),
-    (1, "Error: No such file or directory", 0, False)])  # rule flushed, unit still "active": really off
-def test_offline_is_seen_without_root(monkeypatch, nft, err, unit, on):
+@pytest.mark.parametrize("enabled, on", [(0, True), (1, False)])
+def test_offline_is_seen_without_root(tmp_path, monkeypatch, enabled, on):
     monkeypatch.undo()  # the real is_on, not the fixture's
-    monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(returncode=unit if cmd[0] == "systemctl" else nft, stderr=err))
+    monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")
+    monkeypatch.setattr(offline.llamacpp, "on", lambda: False)
+    monkeypatch.setattr(offline.subprocess, "run", lambda cmd, **k: SimpleNamespace(  # sudo wants a password
+        returncode=enabled if cmd[0] == "systemctl" else 1, stderr="", stdout=""))
     assert offline.is_on() is on
 
 
