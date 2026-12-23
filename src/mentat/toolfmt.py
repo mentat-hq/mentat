@@ -43,10 +43,18 @@ MAX_EMPTY = 2  # empty or think-capped replies one run re-asks for
 # Thinking characters one reply may spend before mentat stops it and asks for an action (about 8k tokens);
 # MENTAT_THINK_CAP=0 turns it off.
 THINK_CAP = 32000
+# Calls one reply may hold. On llama.cpp a model that writes sample calls in its answer has each one read as real:
+# Qwen sent 301 searches in one reply, and 125 writes of made-up files in another (Dec 23, #816).
+MAX_CALLS_PER_REPLY = 20
+CALL_TAGS = re.compile(r"</?(?:tool_?call|function|parameter)\b", re.I)  # tool-call syntax inside a text or a path
 
 
 class CutOffCall(RuntimeError):
     """A tool call written as text that stops mid-way; the message matches _BAD_CALL_RX, so the run re-asks."""
+
+
+class TooManyCalls(CutOffCall):
+    """More calls in one reply than any real step needs."""
 
 
 def think_cap() -> int:
@@ -127,6 +135,9 @@ def after_stream(ui, content: str, calls: list, tools: list[dict] | tuple, cappe
             ui.info(f"(read {len(calls)} tool call(s) the model wrote as text)")
     if capped:
         ui.info(f"(stopped a reply that only thought for {think_len} characters)")
+    if len(calls) > MAX_CALLS_PER_REPLY:  # none of them runs, and the run asks again, as for a call it can't read
+        raise TooManyCalls(f"error parsing tool call: the reply held {len(calls)} calls, more than {MAX_CALLS_PER_REPLY}. "
+                           "Send only the next few, and never write sample calls in a reply")
     return calls, content, ({"think_capped": True} if capped else {})
 
 

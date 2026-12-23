@@ -30,7 +30,7 @@ from . import worktree as worktree_mod
 from . import ctxguard, llm
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
-from .toolfmt import _bad_tool_call
+from .toolfmt import CALL_TAGS, _bad_tool_call
 
 _CAL = ctxguard.Calibration()
 
@@ -250,7 +250,6 @@ ONLY_REACTED = ("You only reacted, and no worker is running, so nothing will hap
                 "problem or asks for any work, call dispatch_worker now. If it asks a question, answer it. If it needs "
                 "nothing, react with 👍.")
 ACK_CHARS = 80  # a message longer than this is rarely just "thanks"
-QUOTES_CALL_TAGS = re.compile(r"</?(?:tool_?call|function|parameter)\b", re.I)  # no call can repeat these unbroken
 MAX_FRONT_BAD_CALLS = 2  # broken tool calls one front-model reply re-asks for
 
 
@@ -777,7 +776,7 @@ class Orchestrator:
 
     def _stays_broken(self, user_text: str, e: Exception) -> bool:
         """The model's call can't be read because the message itself quotes tool-call tags."""
-        if not (_bad_tool_call(e) and QUOTES_CALL_TAGS.search(user_text)):
+        if not (_bad_tool_call(e) and CALL_TAGS.search(user_text)):
             return False
         if self._conductor_trace:
             self._conductor_trace.fail("bad_tool_call")
