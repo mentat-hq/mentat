@@ -1,4 +1,6 @@
 """Shai-Hulud mode: no approvals, but only inside the folders the person picked."""
+import socket
+import subprocess
 import io
 
 import pytest
@@ -584,3 +586,113 @@ def test_always_allow_after_a_blocked_write_is_kept(tmp_path: Path, monkeypatch)
     (home / "decoy").unlink()
     a.ws.run_command("bash run.sh")
     assert len(asked) == 2 and (home / "decoy").exists()
+
+
+# ---------- calculations read, and nothing else ----------
+
+needs_calc = pytest.mark.skipif(not approvals._read_only_works(), reason="no bwrap without a network here")
+
+
+def _calc(tmp_path: Path, monkeypatch, yes=False):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, agent.default_allow(), worm=False, yes=yes)
+    (proj / "n.txt").write_text("12\n30\n7\n")
+    return a, ui, asked, home, proj
+
+
+@needs_calc
+@pytest.mark.parametrize("cmd", [
+    "awk '{s+=$1} END {print s}' n.txt", "awk '{s+=$1}\nEND {print s}' n.txt", "cat n.txt | awk '{s+=$1} END {print s}'",
+    "python3 -c \"print(sum(int(x) for x in open('n.txt')))\"",
+    "python3 -c \"\nimport csv, statistics as st\nprint(sum(int(r[0]) for r in csv.reader(open('n.txt'))))\n\"",
+    "python3 -c 'print(12+30+7)' && echo ok | tail -1", "awk '{s+=$1} END {print s}' $PWD/n.txt 2>/dev/null"])
+def test_a_calculation_never_asks(tmp_path: Path, monkeypatch, cmd):
+    a, ui, asked, home, proj = _calc(tmp_path, monkeypatch)
+    (proj / "uv.lock").write_text("")  # a uv project: these need no packages, so they stay plain python3
+    (proj / "pyproject.toml").write_text("")
+    out = a.ws.run_command(cmd)
+    assert not asked and "49" in out and isinstance(ui.sandbox, approvals.ReadOnly), out
+
+
+@needs_calc
+def test_a_calculation_reaches_nothing_else(tmp_path: Path, monkeypatch):
+    """No network, no sockets, no home, no environment, not even when the code hides what it does."""
+    a, ui, asked, home, proj = _calc(tmp_path, monkeypatch)
+    (home / ".aws").mkdir()
+    (home / ".aws" / "credentials").write_text("hunter2")
+    (proj / "link.txt").symlink_to(home / ".aws" / "credentials")
+    (proj / ".env").write_text("TOKEN=hunter2")
+    monkeypatch.setenv("SOME_TOKEN", "hunter2")
+    with socket.socket() as srv:
+        srv.bind(("127.0.0.1", 0))
+        srv.listen()
+        for code in [f"import socket; socket.create_connection(('127.0.0.1', {srv.getsockname()[1]}), 3); print('REA' + 'CHED')",
+                     "import os; print(open(os.sep.join([os.path.dirname(os.getcwd()), chr(46) + 'aws', 'credentials'])).read())",
+                     "import os; print([v for v in os.environ.values() if 'hunter' in v][0])",
+                     "import os; print('REA' + 'CHED', os.listdir('/' + 'run'))",
+                     "print('REA' + 'CHED', open('li' + 'nk.txt').read())",
+                     "print('REA' + 'CHED', ' '.join(open('.e' + 'nv').read())[4])"]:
+            out = a.ws.run_command(f'python3 -c "{code}"')
+            assert not asked and "Error" in out and "hunter2" not in out and "REACHED" not in out, out
+            assert "read-only sandbox" in out
+
+
+@needs_calc
+@pytest.mark.parametrize("cmd", ["awk '{print > \"new.txt\"}' n.txt", "python3 -c \"open('new.txt', 'w')\"",
+                                 "python3 -c \"import os; os.remove('n' + '.txt')\"",
+                                 "python3 -c \"open('/tm' + 'p/calc-left-over', 'w')\"",
+                                 "python3 -c \"open('/de' + 'v/shm/x', 'w')\"",
+                                 "python3 -c \"open('/pro' + 'c/sys/kernel/core_pattern', 'r+')\"", "echo 1 | awk '{system(\"touch new.txt\")}; END {exit 1}'"])
+def test_a_calculation_that_writes_asks(tmp_path: Path, monkeypatch, cmd):
+    a, ui, asked, home, proj = _calc(tmp_path, monkeypatch)
+    out = a.ws.run_command(cmd)
+    assert asked == ["Allow this command?"] and [p.name for p in proj.glob("*.txt")] == ["n.txt"], out
+
+
+def test_what_counts_as_a_calculation(tmp_path: Path, monkeypatch):
+    a, ui, asked, home, proj = _calc(tmp_path, monkeypatch)
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    monkeypatch.setattr(approvals, "_read_only_works", lambda: True)
+    monkeypatch.setattr(approvals.shutil, "which", lambda *k, **kw: "/usr/bin/x")
+    total = "awk '{s+=$1} END {print s}' n.txt"
+    assert approvals.runs_unasked(ui, total) == "calc" and ui.sandbox == [proj.resolve()]
+    for cmd in ["python3 -c 'import pandas'", "python3 -c 'from . import x'", "python3 -c 'import n'", "python3 run.py",
+                f"{total}\nmake", f"{total} > out.txt", f"{total} && make", f"awk 1 {home}/x", "awk 1 .env", "awk 1 ../x",
+                "python3 -c \"open('../x')\"", "rm -rf n.txt; awk 1 n.txt", "sudo awk 1 n.txt", "./awk 1 n.txt"]:
+        assert not approvals.runs_unasked(ui, cmd) and ui.sandbox is None, cmd
+    ui.auto_edit, ui.auto_preset = True, {"name": "x", "ask": ["awk"]}
+    for cmd in [total, "cat n.txt | awk '{s+=$1}\nEND {print s}'"]:
+        assert not approvals.runs_unasked(ui, cmd), cmd  # the preset's "always ask" list wins
+    ui.auto_edit = False
+    (home / "data").mkdir()
+    ui.access.add_read_folder(str(home / "data"))
+    assert not approvals.runs_unasked(ui, f"awk 1 {home}/data")  # allowed to read, but not visible in this sandbox
+    monkeypatch.setattr(ui.access, "home", proj / "sub")
+    assert not approvals.runs_unasked(ui, total)  # the project holds the home folder
+    monkeypatch.setattr(ui.access, "home", home)
+    monkeypatch.setattr(approvals, "_read_only_works", lambda: False)
+    assert not approvals.runs_unasked(ui, total)
+
+
+@needs_calc
+def test_a_calculation_needs_no_worktree_but_its_write_does(tmp_path: Path, monkeypatch):
+    a, ui, asked, home, proj = _calc(tmp_path, monkeypatch, yes=True)
+    made = []
+    monkeypatch.setattr(a.ws, "ensure_worktree", lambda: made.append(1) or (None, ""))
+    a.ws.use_worktree = True
+    a.ws.run_command("awk '{s+=$1} END {print s}' n.txt")
+    assert not made and not asked
+    a.ws.run_command("awk '{print > \"new.txt\"}' n.txt")
+    assert made and asked[0] == "Allow this command?" and (proj / "new.txt").exists()
+    made.clear()
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "awk"})  # now it may write in the project, so it moves off
+    a.ws.run_command("awk '{print > \"new.txt\"}' n.txt")
+    assert ui.sandbox == [proj.resolve()] and not isinstance(ui.sandbox, approvals.ReadOnly)
+
+
+@needs_calc
+def test_a_calculation_works_in_a_subfolder_of_a_worktree(tmp_path: Path):
+    sub = tmp_path / "tree" / "pkg"
+    sub.mkdir(parents=True)
+    (sub / "n.txt").write_text("3\n4\n")
+    argv = agent.sandbox_argv("awk '{s+=$1} END {print s}' n.txt", approvals.ReadOnly(), sub)
+    assert subprocess.run(argv, capture_output=True, text=True).stdout == "7\n"

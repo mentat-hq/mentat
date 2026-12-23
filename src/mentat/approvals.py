@@ -1,6 +1,7 @@
 """Command approvals: prefix rules, Shai-Hulud (worm) folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
 from __future__ import annotations
 
+import ast
 import atexit
 import glob
 import os
@@ -8,6 +9,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from . import access as access_mod
 
@@ -767,6 +769,8 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
     script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
+    if isinstance(zones, ReadOnly):
+        return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
         return None
     exe = shutil.which("bwrap") or "bwrap"
@@ -826,6 +830,82 @@ def _bwrap_works(exe: str) -> bool:
         except (OSError, subprocess.SubprocessError):
             _BWRAP_OK[exe] = False
     return _BWRAP_OK[exe]
+
+class ReadOnly(list):
+    """ui.sandbox for a calculation: the project, which it may read. It can write nowhere."""
+    def __bool__(self) -> bool:
+        return True  # never taken for "no sandbox"
+
+_CALC_PATH = "/usr/bin:/bin"
+_CALC_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/alternatives", "/etc/ld.so.cache", "/etc/localtime")
+
+def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
+    """A calculation sees the system's programs and `folders`, nothing else: no network, no other files (home,
+    /run and its sockets), no .env, no environment, and every write fails. Never None, so it can't run outside."""
+    argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", shutil.which("bwrap") or "bwrap",
+            "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", "--proc", "/proc",
+            "--tmpfs", "/tmp"]
+    folders = list(dict.fromkeys(map(str, [*folders, cwd])))
+    for d in [*_CALC_SYSTEM, *folders]:
+        argv += ["--ro-bind-try", d, d]
+    for f in sorted(f for d in folders for f in Path(d).glob(".env*") if f.is_file() and access_mod.is_env_file(f)):
+        argv += ["--ro-bind", "/dev/null", str(f)]  # code could respell the values, which masking can't catch
+    # As root /proc/sys would be writable; /dev and /tmp are memory, where a write would seem to work.
+    for d in ("/proc", "/dev", "/tmp", "/"):
+        argv += ["--remount-ro", d]
+    return argv + ["--chdir", str(cwd), "--", "/bin/sh", "-c", command]
+
+# Programs that only compute here, and the ones that may feed them or trim what they print.
+_CALC = ("awk", "gawk", "mawk", "bc", "python -c", "python3 -c")
+_CALC_HELPERS = (*sorted(_FILTERS), "echo", "printf", "tr", "paste", "seq")
+_QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
+
+def is_calculation(ui, command: str) -> bool:
+    """awk, bc or inline python on files in the project, that can run in the read-only sandbox. These words only
+    decide what skips the card; what the code can reach is up to the sandbox."""
+    acc = getattr(ui, "access", None)
+    # A newline inside quotes is part of the code; anywhere else it starts another command.
+    parts = split_chain(_QUOTED.sub(lambda m: m.group(0).replace("\n", "\v"), command.strip()))
+    if acc is None or acc.home.is_relative_to(acc.root):
+        return False  # a project that holds the home folder would show its credentials
+    if not parts or any(preset_asks(ui, p) or _names_other_folder(acc, p) for p in parts) or not any(_auto_allowed(ui, p, list(_CALC)) for p in parts):
+        return False
+    return (all(_auto_allowed(ui, p, [*_CALC, *_CALC_HELPERS]) and shutil.which(p.split(None, 1)[0], path=_CALC_PATH)
+                and _stdlib_only(p) for p in parts) and _read_only_works())
+
+def _names_other_folder(acc, part: str) -> bool:
+    """Names an existing path outside the project, like a folder the person allowed: this sandbox can't see it."""
+    for w in re.findall(r"[^\s'\"(),=]+", part):
+        if w.startswith(("/", "~", "..")) and w.strip("/") and w != "/dev/null":
+            p = (acc.root / Path(w).expanduser()).resolve()
+            if p.exists() and not p.is_relative_to(acc.root):
+                return True
+    return False
+
+def _stdlib_only(part: str) -> bool:
+    """Inline python that imports a package or the project's own code needs the project's python: it asks."""
+    words = shlex.split(part)
+    if not words[0].startswith("python"):
+        return True
+    try:
+        tree = ast.parse(words[2].replace("\v", "\n"))
+    except (SyntaxError, ValueError, IndexError):
+        return False
+    names = [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
+    names += [n.module or "." for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
+    return all(n.split(".")[0] in sys.stdlib_module_names for n in names)
+
+def _read_only_works() -> bool:
+    """Some machines can make the write sandbox but not one without a network."""
+    if not sandbox_ready():
+        return False
+    if "read-only" not in _BWRAP_OK:
+        try:
+            _BWRAP_OK["read-only"] = subprocess.run(_read_only_argv("true", [], Path("/usr")), capture_output=True,
+                                                    timeout=10).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _BWRAP_OK["read-only"] = False
+    return _BWRAP_OK["read-only"]
 
 AUTO_PRESETS = {
     "default": {"name": "default", "label": "Default",
@@ -895,8 +975,8 @@ def list_zones(ui) -> list[Path]:
     return list(dict.fromkeys(([acc.root] if acc is not None else []) + list(getattr(ui, "worm", None) or [])))
 
 def runs_unasked(ui, command: str) -> str:
-    """Why this command runs without a card: "list", "worm", "preset", or "" when it asks. Sets ui.sandbox, the
-    folders it may write to; None runs it as is."""
+    """Why this command runs without a card: "list", "worm", "preset", "calc", or "" when it asks. Sets
+    ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
     ui.sandbox = None
     # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
     if not preset_asks(ui, command):
@@ -911,6 +991,9 @@ def runs_unasked(ui, command: str) -> str:
     why = "worm" if worm_command_ok(ui, command) else "preset" if preset_runs(ui, command) else ""
     if why:
         ui.sandbox = auto_zones(ui)
+    elif not preset_asks(ui, command) and is_calculation(ui, command):
+        ui.sandbox = ReadOnly([ui.access.root])
+        why = "calc"
     return why
 
 def _remembered_exact(ui, command: str) -> bool:

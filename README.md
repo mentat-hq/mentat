@@ -98,6 +98,8 @@ mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Shai-Hulud has its
 
 On Linux with `bwrap` installed, commands that run without asking can write only in your project, the folders you picked and a few cache folders. They can still read other files and use the network. `docker` and `ssh` are the exception: if you allow them, they work outside this sandbox.
 
+There, a calculation on your project's files with `awk`, `bc` or a few lines of Python also runs without asking, in a stricter sandbox. It can read only your project (not its `.env`) and the system's programs. It can't write files and has no network.
+
 In VS Code a proposed edit opens as a side-by-side comparison, and you can undo the last change or roll back the last turn. This puts back the files mentat edited, not what a command did.
 
 ---
