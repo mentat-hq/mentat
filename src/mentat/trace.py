@@ -20,6 +20,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import churn, ctxguard
+from .toolfmt import _bad_tool_call
 
 SCHEMA = "mentat.trace"
 VERSION = 4   # 4: + removed_messages, shortened_messages, for the conductor (#685)
@@ -46,7 +47,7 @@ def classify_error(exc: BaseException | None) -> str:
         return "cancelled"
     if "overflow" in name:
         return "context_overflow"
-    if "invalid arguments in call to tool" in msg or "error parsing tool call" in msg or "expected '{' in tool call" in msg:
+    if _bad_tool_call(exc):
         return "bad_tool_call"
     if isinstance(exc, TimeoutError) or "timeout" in name or name == "silent" or "timed out" in msg:
         return "timeout"

@@ -47,8 +47,8 @@ def empty_answer(reply: dict, asked: bool) -> str | None:
     return "ask" if not asked else EMPTY_REPLY_LEAD + "\n\n" + thinking_tail(reply["thinking"])
 
 
-BAD_CALL_NOTE = ("Your last tool call could not be read: its arguments were not valid JSON ({err}). Nothing ran. "
-                 "Make the call again with valid JSON arguments; for a big change, use smaller edits.")
+BAD_CALL_NOTE = ("Your last tool call could not be read: it was not well formed ({err}). Nothing ran. "
+                 "Make the call again, complete and with valid arguments; for a big change, use smaller edits.")
 
 
 REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
