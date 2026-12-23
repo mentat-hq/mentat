@@ -442,9 +442,6 @@
   "show_rules": [
    "extension"
   ],
-  "source": [
-   "panel"
-  ],
   "split_closed": [
    "extension",
    "panel"

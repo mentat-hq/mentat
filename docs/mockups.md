@@ -109,7 +109,7 @@ third. Regions must be tagged (an id or a selector in `regions.mjs`) to be compa
 ### Coverage: nothing ships without a mockup
 
 The gate also fails when the panel has an element that no state shows. fidelity.mjs collects every id the
-panel's code gives an element (`id="..."` in media/panel.html, `.id = "..."` in panel.js, chatview.js and
+panel's code gives an element (`id="..."` in media/panel.html, `id=` in ui/src and
 rail.js) and checks that each one is visible in at least one real state. A new button, chip, popover or view
 therefore needs a recipe shot in scripts/uicheck/recipes/ (and so a gallery state and an approved mockup)
 before it can merge. The few that real VS Code cannot drive are listed under `"exempt"` in catalog.json, each

@@ -70,6 +70,11 @@ def build_html(theme: str, page: str = "panel", wide: bool = False) -> str:
         text=True,
     )
     out = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", out)
+    if os.environ.get("MENTAT_UICHECK_VIEWS"):  # run.mjs: the same views with Solid's development build, which warns
+        name = "worker/views.js" if page == "worker" else "views.js"
+        shipped = (ROOT / "vscode-extension/media" / name).read_text(encoding="utf-8")
+        assert shipped in out, f"the page has no media/{name}"
+        out = out.replace(shipped, (Path(os.environ["MENTAT_UICHECK_VIEWS"]) / name).read_text(encoding="utf-8"))
     css, body_class = theme_css(theme)
     shim = SHIM
     if page == "worker":

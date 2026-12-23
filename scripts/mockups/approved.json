@@ -238,9 +238,9 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "mode-popovers/window": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "cb882339e808588799bfc7f1da12318ee414ad17",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "person approved the Auto popover without the worm's list under it (#848, Dec 23)"
     },
     "overview/badge": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -442,11 +442,6 @@
       "date": "2026-12-19",
       "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
     },
-    "settings-sources/window": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
-    },
     "settings-tabs/access": {
       "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
       "date": "2026-12-20",
@@ -463,9 +458,9 @@
       "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
     },
     "settings-tabs/models": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "cb4010d73cd2daa7204709cfb9e863a4491e503d",
+      "date": "2026-12-23",
+      "note": "person chose 'Yes, remove it' on the Model sources card, as in the picture (Dec 23)"
     },
     "settings-tabs/project": {
       "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
@@ -488,9 +483,9 @@
       "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
     },
     "settings-unified-menu/settings-tools": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "cb882339e808588799bfc7f1da12318ee414ad17",
+      "date": "2026-12-23",
+      "note": "person chose 'Yes, remove it' on the Model sources card, as in the picture (Dec 23)"
     },
     "settings-unified-menu/window": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",

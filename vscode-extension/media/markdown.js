@@ -1,5 +1,5 @@
 "use strict";
-// Markdown rendering shared by the chat panel (panel.js) and the worker transcript (worker.js).
+// Markdown rendering shared by the chat panel and the worker transcript (both compiled from ui/src).
 // No dependencies; sets window.mentatMd.
 (function () {
   function escHtml(s) {

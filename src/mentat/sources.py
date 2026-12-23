@@ -1,8 +1,7 @@
 """mentat's model list (model_sources.json), and the saved on/off choice of download sources.
 
-Every model comes from Docker Hub, from a copy pinned by digest (engine.get). The Ollama library and Hugging Face are
-left in the saved choice only because Settings > Model sources still shows all three: turning them on or off changes
-nothing, turning Docker Hub off stops downloads (#706). MENTAT_MODEL_SOURCES (e.g. "docker") overrides the saved choice.
+Every model comes from Docker Hub, from a copy pinned by digest (engine.get). In the saved choice of `mentat sources`
+only "docker" still counts: turning it off stops downloads (#706). MENTAT_MODEL_SOURCES overrides the saved choice.
 """
 
 from __future__ import annotations

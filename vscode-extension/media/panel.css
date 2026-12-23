@@ -3,7 +3,7 @@
   /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
   html, body { overflow-x: hidden; }
-  /* Until panel.js has run: the bare page has no top bar and no model name yet. If it never finishes, the page shows after 3 s. */
+  /* Until views.js has run: the bare page has no top bar and no model name yet. If it never finishes, the page shows after 3 s. */
   body.boot { visibility: hidden; animation: boot-show 0s 3s forwards; }
   @keyframes boot-show { to { visibility: visible; } }
   body {
@@ -11,7 +11,7 @@
     font-family: var(--vscode-font-family); font-size: 12.5px;
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
-  /* #log is the main chat; .chat-log is any chat scroll area (chatview.js scroller), e.g. the worker view's. */
+  /* #log is the main chat; .chat-log is any chat scroll area (shared/chat scroller), e.g. the worker view's. */
   #log, .chat-log {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -98,7 +98,7 @@
   @keyframes ghost-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .welcome.ghost .w-sigil-slot svg.w-ghost { animation: none; } }
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--mode-accent); }
-  /* The logo plays (panel.js playLogo, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
+  /* The logo plays (Welcome.tsx playLogo, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
      the same logo, since the mark looks the same upside down. At rest none of this applies. */
   .w-sigil .lg-turn { transform-origin: 12px 12px; }
   .w-sigil .lg-slash, .w-sigil .lg-code { opacity: 0; }
@@ -369,7 +369,7 @@
   .ctx-menu button { text-align: left; padding: 5px 8px; border-radius: 5px; font-size: 11.5px; }
   .ctx-menu .menu-div { height: 1px; background: var(--vscode-panel-border); margin: 4px 0; }
   /* Context and starters: the + menu's two groups, in two columns so the whole menu fits. On the new chat screen the menu
-     opens into the free space under the box (.down). --room: panel.js fitPop. */
+     opens into the free space under the box (.down). --room: ModePop.tsx fitPop. */
   #ctxMenu { width: min(300px, calc(100vw - 38px)); }
   #ctxMenu.down { bottom: auto; top: calc(100% - 20px); }
   .menu-cols { display: grid; grid-template-columns: auto auto; gap: 2px; }
@@ -424,7 +424,7 @@
   .composer-bar {
     display: flex; align-items: center; gap: 4px; padding: 4px 8px 7px; flex-wrap: nowrap;
   }
-  /* The chat's input (panel.js fitInput). Slim: one row while the text fits on one line. Without .slim the text sits above the
+  /* The chat's input (Composer.tsx fitInput). Slim: one row while the text fits on one line. Without .slim the text sits above the
      buttons. Both have the same insets, so the buttons stay put as the card grows. The worker view's input is not part of this. */
   #composerCard.slim { flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; }
   #composerCard.slim .composer-bar { display: contents; }
@@ -1133,7 +1133,7 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
-    /* The line beside the logo. --sub-w: panel.js holdSub. */
+    /* The line beside the logo. --sub-w: Welcome.tsx hold. */
     body:not(.side-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
     body:not(.side-open) .welcome > .welcome-title { text-indent: 0; }
     body:not(.side-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
@@ -1173,7 +1173,7 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
-    /* The line beside the logo. --sub-w: panel.js holdSub. */
+    /* The line beside the logo. --sub-w: Welcome.tsx hold. */
     body.side-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
     body.side-open .welcome > .welcome-title { text-indent: 0; }
     body.side-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
