@@ -418,12 +418,22 @@ async function runOne(recipe, theme, browser, width = 0) {
   return { recipe: recipe.name, theme, width: panelW, height: pageHeight, ok: failures.length === 0, failures, shots, workspace: keep ? work : undefined };
 }
 
+// Whether mentat's write sandbox can run here (src/mentat/approvals.py, _bwrap_works).
+const sandboxWorks = () => {
+  try { execFileSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], { stdio: "ignore" }); return true; }
+  catch { return false; }
+};
+
 // ---------- main ----------
 const queue = [];
 for (const file of recipes) {
   const recipe = JSON.parse(fs.readFileSync(file, "utf8"));
   recipe.name = recipe.name || path.basename(file, ".json");
   recipe.__dir = path.dirname(path.resolve(file));
+  if (recipe.sandbox && !process.env.CI && !sandboxWorks()) {  // recipe "sandbox": its allowed inline code asks without bwrap
+    console.log(`SKIP ${recipe.name}: needs a working bwrap (apt install bubblewrap)`);
+    continue;
+  }
   for (const theme of recipe.themes || themes) for (const w of recipe.width ? [recipe.width] : !widthOpt && recipe.widths || widths) {
     queue.push({ recipe, theme, w, idx: queue.length });
   }
