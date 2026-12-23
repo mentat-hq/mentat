@@ -1,5 +1,5 @@
 """A worker's report remembers what it answers (re = job title, re_ask = the request), so the panel can show its
-"replying to" header again after a reload (panel.js addReHead, recipe reply-to)."""
+"replying to" header again after a reload (the "head" item in ui/src/panel/chat.ts, recipe reply-to)."""
 import io
 import json
 from pathlib import Path

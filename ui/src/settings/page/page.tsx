@@ -1,0 +1,142 @@
+// mentat Settings: draws the rows the host sends (settings/panel.js) and updates values
+// in place, so a save or an outside settings.json edit never rebuilds or moves the layout.
+import { flush, For, Show } from "solid-js";
+import { render } from "@solidjs/web";
+import { CONTROLS } from "./controls";
+import { connect, type Host, host, type HostMsg, send, type Spec } from "./messages";
+import { Icon } from "./icons";
+import * as prs from "./prs";
+import { applyState, type Card, layout, s, set, tf } from "./store";
+
+const PR_ROW = "action:try_pr";
+let root: HTMLElement;  // what the page lives in: it holds the bar and #sections, and takes the mode's colour
+const part = (id: string): HTMLElement => { const el = root.querySelector<HTMLElement>("#" + id); if (!el) throw new Error("no #" + id); return el; };
+
+// ---- meta line: one small icon says where the value comes from; clicking it undoes that (issue 322) ----
+const Meta = (p: { spec: Spec }) => <div class="meta">
+  <Show when={p.spec.workspaceSet} fallback={<Show when={s.changed[p.spec.key]}>
+    <button class="mini-ico" data-tip="Changed · reset to default" aria-label="Reset to default" onClick={() => send({ type: "reset", key: p.spec.key, scope: "user" })}><Icon name="reset" /></button>
+  </Show>}>
+    <button class="mini-ico ws" data-tip="Set for this workspace · clear" aria-label="Set for this workspace. Clear the workspace value"
+      onClick={() => send({ type: "reset", key: p.spec.key, scope: "workspace" })}><Icon name="workspace" /></button>
+  </Show>
+  <Show when={p.spec.reload}><span class={["reload-note", { on: Boolean(s.needsReload[p.spec.key]) }]}>Applies after a reload<button class="mini" onClick={() => send({ type: "reload_window" })}>Reload window</button></span></Show>
+</div>;
+
+function status(spec: Spec): string {
+  if (spec.control !== "service") return spec.description || "";
+  const o = spec.ollama || {};
+  return !o.known ? "" : !o.running ? "Not running" : "Running" + (o.loaded?.length ? " · " + o.loaded.join(", ") + " loaded" : "");
+}
+
+function Row(p: { spec: Spec }) {
+  const is = (...kinds: string[]) => kinds.includes(p.spec.control);
+  const wide = () => is("chips", "segmented");
+  // One line per row: a fixed description is the label's tooltip; live status (Ollama, version) stays visible.
+  const live = () => is("service", "version");
+  const Control = () => <Show when={CONTROLS[p.spec.control] || CONTROLS.text} keyed>{(C) => <C spec={p.spec} />}</Show>;
+  return <Show when={!is("prs")} fallback={<div class="row graph-row" id={"set-" + p.spec.key}><Control /></div>}>
+    <div class={["row", { wide: wide() }]} id={"set-" + p.spec.key}>
+      <div>
+        <div class="label"><span data-tip={live() ? undefined : p.spec.description || undefined}>{p.spec.label}</span><Meta spec={p.spec} /></div>
+        <Show when={live()}><p class="desc">{status(p.spec)}</p></Show>
+        <Show when={wide()}><Control /></Show>
+      </div>
+      <Show when={!wide()}><Control /></Show>
+    </div>
+  </Show>;
+}
+
+const CardBox = (p: { card: Card }) => <div class={["card", { "graph-card": p.card.graph }]}>
+  <h2>{p.card.name}<Show when={p.card.graph}><prs.Refresh /></Show></h2>
+  <For each={p.card.keys}>{(key) => <Show when={s.rows[key]}>{(spec) => <Row spec={spec()} />}</Show>}</For>
+</div>;
+
+const Sections = () => <For each={layout()}>{(sec) =>
+  <section class="section" id={sec.id} role="tabpanel" data-cards={String(sec.cards.length)} hidden={s.tab !== sec.id}>
+    <For each={sec.cards}>{(card) => <CardBox card={card} />}</For>
+  </section>}</For>;
+
+const Tabs = () => <For each={layout()}>{(sec) =>
+  <button class="tab" data-sec={sec.id} role="tab" aria-label={sec.title} aria-selected={tf(s.tab === sec.id)} tabindex={s.tab === sec.id ? "0" : "-1"} onClick={() => showTab(sec.id)}>
+    <Icon name={sec.id.slice(4)} /><span>{sec.title}</span>
+  </button>}</For>;
+
+// Right end of the bar: Update (no scroll to Build to update) and the raw settings.json files.
+const BarBtn = (p: { id: string; icon: string; tip: string; strong?: boolean; onGo: () => void }) =>
+  <button class={["bar-btn", { strong: Boolean(p.strong) }]} id={p.id} data-tip={p.tip} aria-label={p.tip} onClick={() => p.onGo()}><Icon name={p.icon} /></button>;
+const BarEnd = () => <Show when={layout().length}>
+  <BarBtn id="openUserJson" icon="json" tip="Open user settings.json" onGo={() => send({ type: "open_json", scope: "user" })} />
+  <Show when={s.hasWorkspace}><BarBtn id="openWsJson" icon="workspace" tip="Open workspace settings.json" onGo={() => send({ type: "open_json", scope: "workspace" })} /></Show>
+  <BarBtn id="navUpdate" icon="download" tip="Update mentat" strong onGo={() => send({ type: "action", action: "update" })} />
+</Show>;
+
+// Tabs: one section shows at a time and the last one is remembered, so a tab never scrolls (person, Dec 19).
+function showTab(want: string): void {
+  const id = layout().some((sec) => sec.id === want) ? want : "sec-agent";
+  set((d) => { d.tab = id; });
+  flush();
+  host.saveTab(id);
+  if (sectionOf(PR_ROW) === id) prs.shown();
+}
+const sectionOf = (key: string): string | undefined => layout().find((sec) => sec.cards.some((c) => c.keys.includes(key)))?.id;
+
+function onTabKey(e: KeyboardEvent): void {
+  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0, all = layout();
+  if (!step || !all.length) return;
+  e.preventDefault();
+  const to = all[(all.findIndex((sec) => sec.id === s.tab) + step + all.length) % all.length];
+  if (!to) return;
+  showTab(to.id);
+  root.querySelector<HTMLElement>(`#secNav [data-sec="${to.id}"]`)?.focus();
+}
+
+let statusTimer: number | undefined;
+function flashStatus(t: string): void {
+  const el = part("status");
+  el.textContent = t;
+  el.classList.add("on");
+  clearTimeout(statusTimer);
+  statusTimer = window.setTimeout(() => el.classList.remove("on"), 1600);
+}
+
+// The chat's current mode tints the page like the rail: Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad.
+const MODES: Record<string, string> = { ask: "m-ask", edit: "m-edit", auto: "m-auto", "shai-hulud": "m-worm" };
+function setMode(mode: string | undefined): void {
+  root.classList.remove(...Object.values(MODES));
+  root.classList.add(MODES[mode || ""] || "m-edit");
+}
+
+function focusRow(key: string): void {
+  const tab = sectionOf(key), el = document.getElementById("set-" + key);
+  if (!tab || !el) return;
+  showTab(tab);
+  el.scrollIntoView({ block: "nearest" });
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 900);
+  if (key === PR_ROW) return;  // Try a PR from the chat menu: showing the Build tab loads the list
+  (el.querySelector<HTMLElement>("input") || el.querySelector<HTMLElement>(".toggle, .seg button"))?.focus();
+}
+
+function onHost(m: HostMsg): void {
+  switch (m.type) {
+    case "state": if (applyState(m)) showTab(host.savedTab() || "sec-agent"); break;
+    case "mode": setMode(m.mode); break;
+    case "models": set((d) => { d.models = m.models || []; }); flush(); break;
+    case "saved": flashStatus("Saved"); break;
+    case "prs": if (sectionOf(PR_ROW)) prs.fill(m); break;
+    case "pr_done": if (sectionOf(PR_ROW)) prs.done(m); break;
+    case "focus": focusRow(m.key); break;
+  }
+}
+
+/** Draws Settings into `into`, which holds the markup of settings.html's body. Returns the function that takes the host's messages. */
+export function mount(into: HTMLElement, h: Host): (m: HostMsg) => void {
+  root = into;
+  connect(h);
+  render(() => <Tabs />, part("secNav"));
+  render(() => <Sections />, part("sections"));
+  render(() => <BarEnd />, part("barEnd"));
+  part("secNav").addEventListener("keydown", onTabKey);
+  return onHost;
+}

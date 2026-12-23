@@ -147,33 +147,8 @@
    "shot": "long-model"
   },
   {
-   "click": "#serverBtn"
-  },
-  {
-   "sleep": 800
-  },
-  {
-   "host": {
-    "type": "models_list",
-    "current": "hf.co/unsloth/Qwen3.5-Coder-14B-Instruct-GGUF:Q4_K_M",
-    "models": [
-     "gemma4:12b",
-     "hf.co/unsloth/Qwen3.5-Coder-14B-Instruct-GGUF:Q4_K_M",
-     "qwen3:8b"
-    ],
-    "recommended": []
-   }
-  },
-  {
-   "wait": "document.querySelectorAll('#modelMenu.open #modelList button').length === 3",
-   "timeout": 5000
-  },
-  {
-   "assert": "(() => { const r = document.getElementById('modelMenu').getBoundingClientRect(), p = document.getElementById('serverBtn').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= p.top && Array.from(document.querySelectorAll('.m-name')).every((n) => n.scrollWidth <= n.clientWidth); })()",
-   "msg": "the menu opens above the model line, inside the panel, with the whole name"
-  },
-  {
-   "shot": "long-model-menu"
+   "assert": "document.getElementById('serverBtn').tagName === 'SPAN' && document.getElementById('serverBtn').dataset.tip === 'hf.co/unsloth/Qwen3.5-Coder-14B-Instruct-GGUF:Q4_K_M'",
+   "msg": "the name is a label, and its tooltip has it whole"
   }
  ]
 }

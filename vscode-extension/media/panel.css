@@ -3,7 +3,7 @@
   /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
   html, body { overflow-x: hidden; }
-  /* Until panel.js has run: the bare page has no top bar and no model name yet. If it never finishes, the page shows after 3 s. */
+  /* Until views.js has run: the bare page has no top bar and no model name yet. If it never finishes, the page shows after 3 s. */
   body.boot { visibility: hidden; animation: boot-show 0s 3s forwards; }
   @keyframes boot-show { to { visibility: visible; } }
   body {
@@ -11,7 +11,7 @@
     font-family: var(--vscode-font-family); font-size: 12.5px;
     color: var(--vscode-foreground); background: var(--vscode-sideBar-background);
   }
-  /* #log is the main chat; .chat-log is any chat scroll area (chatview.js scroller), e.g. the worker view's. */
+  /* #log is the main chat; .chat-log is any chat scroll area (shared/chat scroller), e.g. the worker view's. */
   #log, .chat-log {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -33,15 +33,13 @@
   .local-pill {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11px; opacity: 0.85;
     flex: 0 1 auto; margin-right: auto; min-width: 0; overflow: hidden; padding: 3px 8px;
-    border-radius: 999px; cursor: pointer;
+    cursor: default;
   }
-  .local-pill:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.16)); opacity: 1; }
   .local-pill span.model-name { display: flex; min-width: 0; white-space: nowrap; }
   .model-name span { overflow: hidden; text-overflow: ellipsis; }
   .mn-stem { flex: 0 1 auto; min-width: 0; }
   .mn-tag { flex: none; max-width: min(170px, 55vw); }  /* the tag stays; the name before it gives way */
   .local-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-teal); flex-shrink: 0; }
-  .local-pill .chev { width: 10px; height: 10px; opacity: 0.6; flex-shrink: 0; margin-left: 1px; }
   button {
     background: transparent; color: var(--vscode-foreground); opacity: 0.82;
     border: 1px solid transparent; border-radius: 5px; padding: 2px 6px;
@@ -100,7 +98,7 @@
   @keyframes ghost-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .welcome.ghost .w-sigil-slot svg.w-ghost { animation: none; } }
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--mode-accent); }
-  /* The logo plays (panel.js playLogo, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
+  /* The logo plays (Welcome.tsx playLogo, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
      the same logo, since the mark looks the same upside down. At rest none of this applies. */
   .w-sigil .lg-turn { transform-origin: 12px 12px; }
   .w-sigil .lg-slash, .w-sigil .lg-code { opacity: 0; }
@@ -334,7 +332,6 @@
     .composer-wrap { padding: 6px 6px 8px; }
     .composer-bar { padding: 3px 4px 5px; gap: 2px; }
     button { padding: 2px 4px; font-size: 10.5px; }
-    .model-menu .m-tag { display: none; }  /* the name needs the room; the tooltip says the same */
   }
   /* One fixed-height line: sigil · action · quote (ellipsis) · elapsed (fixed slot). Nothing reflows as it ticks. */
   .live-status {
@@ -372,7 +369,7 @@
   .ctx-menu button { text-align: left; padding: 5px 8px; border-radius: 5px; font-size: 11.5px; }
   .ctx-menu .menu-div { height: 1px; background: var(--vscode-panel-border); margin: 4px 0; }
   /* Context and starters: the + menu's two groups, in two columns so the whole menu fits. On the new chat screen the menu
-     opens into the free space under the box (.down). --room: panel.js fitPop. */
+     opens into the free space under the box (.down). --room: ModePop.tsx fitPop. */
   #ctxMenu { width: min(300px, calc(100vw - 38px)); }
   #ctxMenu.down { bottom: auto; top: calc(100% - 20px); }
   .menu-cols { display: grid; grid-template-columns: auto auto; gap: 2px; }
@@ -427,7 +424,7 @@
   .composer-bar {
     display: flex; align-items: center; gap: 4px; padding: 4px 8px 7px; flex-wrap: nowrap;
   }
-  /* The chat's input (panel.js fitInput). Slim: one row while the text fits on one line. Without .slim the text sits above the
+  /* The chat's input (Composer.tsx fitInput). Slim: one row while the text fits on one line. Without .slim the text sits above the
      buttons. Both have the same insets, so the buttons stay put as the card grows. The worker view's input is not part of this. */
   #composerCard.slim { flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; }
   #composerCard.slim .composer-bar { display: contents; }
@@ -440,7 +437,7 @@
   #composerCard #input { min-height: 0; max-height: none; overflow: hidden; }
   #composerCard #input.capped { overflow-y: auto; }
   #input::placeholder { white-space: nowrap; }
-  /* The model on its own quiet line under the box, in one place whatever the box does. Its menu opens above it. */
+  /* The model on its own quiet line under the box, in one place whatever the box does: a label, the model is a setting. */
   body > .composer-wrap { padding-bottom: 5px; }
   .model-line { display: flex; justify-content: flex-end; margin-top: 4px; position: relative; }
   .model-line .local-pill { height: 18px; max-width: 100%; min-width: 0; margin: 0; padding: 0 8px; }
@@ -724,24 +721,7 @@
   }
   #sendBtn.ready:hover, .send-btn.ready:hover { opacity: 1; }
   #stopBtn { display: none; background: color-mix(in srgb, var(--m-danger) 22%, transparent); color: var(--m-danger); opacity: 1; }
-  /* Fixed width so the menu never resizes with model names, hover or selection */
-  .model-menu { left: auto; right: 0; bottom: calc(100% + 6px); width: 220px; min-width: 0; max-width: 100%; }
-  .model-menu button { padding: 4px 6px 4px 8px; }
-  .model-menu #modelList { display: flex; flex-direction: column; gap: 2px; }
-  .model-menu #modelList button, .model-menu > button { width: 100%; }
-  .model-menu .m-name { white-space: normal; overflow-wrap: anywhere; min-width: 0; }  /* a long name wraps: here it is always whole */
-  .model-menu .m-slot { width: 18px; height: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
-  .model-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .model-menu .chk { color: var(--mode-accent); font-weight: 700; }
-  .model-menu .m-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
   .m-ico { width: 13px; height: 13px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
-  .model-menu .m-tag { flex-shrink: 0; font-size: 9.5px; opacity: 0.65; border: 1px solid var(--vscode-panel-border); border-radius: 999px; padding: 0 5px; }
-  .model-menu .m-tag.new { color: var(--mode-accent); border-color: color-mix(in srgb, var(--mode-accent) 45%, transparent); opacity: 0.95; }
-  .model-menu .m-dl { opacity: 0.55; font-size: 11px; }
-  .model-menu button:hover .m-dl { opacity: 1; color: var(--m-teal); }
-  .model-menu .m-rm { opacity: 0; display: inline-flex; align-items: center; padding: 2px; border-radius: 4px; color: var(--m-danger); transition: opacity 0.12s; }
-  .model-menu button:hover .m-rm { opacity: 0.65; }
-  .model-menu .m-rm:hover { opacity: 1 !important; background: color-mix(in srgb, var(--m-danger) 16%, transparent); }
   .stats-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11px; line-height: 1.45; }
   .stats-k { opacity: 0.65; white-space: nowrap; }
   .stats-v { font-family: var(--vscode-editor-font-family); word-break: break-word; }
@@ -1153,7 +1133,7 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
-    /* The line beside the logo. --sub-w: panel.js holdSub. */
+    /* The line beside the logo. --sub-w: Welcome.tsx hold. */
     body:not(.side-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
     body:not(.side-open) .welcome > .welcome-title { text-indent: 0; }
     body:not(.side-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
@@ -1193,7 +1173,7 @@
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
-    /* The line beside the logo. --sub-w: panel.js holdSub. */
+    /* The line beside the logo. --sub-w: Welcome.tsx hold. */
     body.side-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
     body.side-open .welcome > .welcome-title { text-indent: 0; }
     body.side-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }

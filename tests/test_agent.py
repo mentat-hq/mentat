@@ -353,13 +353,13 @@ def test_extension_js_badge_behavior():
     provider._ensureProcess = () => {{}};
     provider._send = () => {{}};
     provider.resolveWebviewView(view);
-    const panelJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "panel.js"))}, "utf8");
-    assert(view.webview.html.includes('src="file:///ext/media/panel.js"'), view.webview.html.slice(0, 600));
+    const viewsJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "views.js"))}, "utf8");
+    assert(view.webview.html.includes('src="file:///ext/media/views.js"'), view.webview.html.slice(0, 600));
     assert(view.webview.html.includes('href="file:///ext/media/panel.css"'));
     assert(view.webview.options.localResourceRoots[0].toString() === "file:///ext/media");
-    assert(panelJs.includes("renderMarkdown"));
+    assert(viewsJs.includes("renderMarkdown"));
     assert(view.webview.html.includes('src="file:///ext/media/markdown.js"'));
-    assert(panelJs.includes("renderDiffHtml"));
+    assert(viewsJs.includes("diff-hunk"));
     assert(view.webview.html.includes("addFileBtn"));
     assert(view.webview.html.includes("addSelBtn"));
     assert(view.webview.html.includes("serverBtn"));
@@ -395,9 +395,21 @@ def test_extension_js_badge_behavior():
     provider._pendingDiffs.set(1, {{ newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
     provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
     setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
-    let freed = null;
-    provider._unloadModel = (m) => {{ freed = m; }};
-    provider._menuAction("unload").then(() => assert.strictEqual(freed, "gemma4:12b"));  // a rejection fails the script
+    let freed = 0;
+    provider._freeGpu = () => {{ freed += 1; }};
+    provider._menuAction("unload").then(() => assert.strictEqual(freed, 1));  // a rejection fails the script
+    const did = [];
+    provider._stopProcess = () => did.push("stop");
+    provider._ensureProcess = () => did.push("start:" + provider._model);
+    const changed = (taskRunning, incognito) => {{
+      Object.assign(provider, {{ _proc: {{}}, _model: "old", _taskRunning: taskRunning, _incognito: incognito, _restartPending: false }});
+      provider._modelChanged();
+      return did.splice(0).join() + (provider._restartPending ? " later" : "") + provider._model;
+    }};
+    assert.strictEqual(changed(false, false), "stop,start: later");  // the setting's model, not the old one
+    assert.strictEqual(changed(true, false), " later");
+    assert.strictEqual(changed(false, true), " later");
+    provider._proc = null;
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr

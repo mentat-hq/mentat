@@ -12,7 +12,7 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
 }
-/* chatview.js: the active turn is in the faded top, so show the rail whole. */
+/* ui/src/shared/chat: the active turn is in the faded top, so show the rail whole. */
 .turn-dots.no-fade { -webkit-mask-image: none; mask-image: none; }
 /* Rail style sandworm (setting mentat.railStyle) adds both classes: rail-worm = segmented body, rail-head = ring mouth at the end */
 .rail-worm .turn-dots::before { display: none; }

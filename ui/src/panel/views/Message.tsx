@@ -1,0 +1,61 @@
+import { For, Show } from "solid-js";
+import { nodes } from "../../shared/dom";
+import { ownText } from "../chat";
+import type { ReplyItem, UserItem } from "../store";
+import { itemEl, s } from "../store";
+import { imgSrc, openLightbox } from "./Attach";
+import { EditBox } from "./EditMessage";
+import { JobLine } from "./JobLine";
+import { MessageBar, stamp } from "./MessageBar";
+
+const { renderMarkdown } = window.mentatMd;
+
+const Images = (p: { images: string[] }) => (
+  <Show when={p.images.length}>
+    <div class="msg-imgs">
+      <For each={p.images} keyed={false}>{(b) => <img class="msg-img" alt="pasted image" src={imgSrc(b())} onClick={() => openLightbox(imgSrc(b()))} />}</For>
+    </div>
+  </Show>
+);
+
+// The conductor's react tool: an emoji pinned to the corner of a person's bubble instead of a reply. Each one has a
+// fixed meaning (orchestrator.REACTIONS), shown in a small themed hint on hover or focus.
+const REACTION_MEANINGS: Record<string, string> = {
+  "👀": "Seen it, looking into it",
+  "👍": "Got it, working on it",
+  "✅": "Done, nothing more needed",
+  "✋": "Stopped, as you asked",
+};
+const meaning = (emoji: string) => REACTION_MEANINGS[emoji.replace(/\uFE0F/g, "")];
+
+export const User = (p: { item: UserItem }) => {
+  const editing = () => s.editing?.id === p.item.id;
+  return (
+    <div ref={(e) => { itemEl.set(p.item.id, e); }} data-mid={p.item.mid || undefined} data-turn={p.item.quotes ? p.item.said : undefined}
+      class={["msg user", { "img-only": !p.item.text && p.item.images.length > 0, reacted: !!p.item.reaction, editing: editing(), "edit-wait": editing() && !!s.editing?.wait }]}
+      onPointerOver={(e) => stamp(e.currentTarget, p.item)} onFocusIn={(e) => stamp(e.currentTarget, p.item)}>
+      <Images images={p.item.images} />
+      <Show when={!editing()} fallback={<EditBox item={p.item} />}>
+        {nodes(p.item.html)}
+        <Show when={p.item.text.trim()}><MessageBar id={p.item.id} text={p.item.text.trim()} sent={true} /></Show>
+        <Show when={p.item.reaction}>
+          <span class="msg-react" role="img" data-tip={meaning(p.item.reaction)} tabindex={meaning(p.item.reaction) ? 0 : undefined}
+            aria-label={meaning(p.item.reaction) || "Reaction " + p.item.reaction}>{p.item.reaction}</span>
+        </Show>
+      </Show>
+    </div>
+  );
+};
+
+export const Reply = (p: { item: ReplyItem }) => (
+  <div class="msg assistant" ref={(e) => { itemEl.set(p.item.id, e); }}
+    onPointerOver={(e) => stamp(e.currentTarget, p.item)} onFocusIn={(e) => stamp(e.currentTarget, p.item)}>
+    <Show when={p.item.ack}><div class="ack" innerHTML={renderMarkdown(p.item.ack, false)} /></Show>
+    <Show when={p.item.chips}>
+      <div class="wchips"><For each={s.jobs.filter((j) => j.home === p.item.id && !j.live)} keyed={(j) => j.id}>{(j) => <JobLine job={j()} />}</For></div>
+    </Show>
+    {nodes(p.item.html)}
+    <Show when={p.item.body !== null}><div innerHTML={p.item.body ?? ""} /></Show>
+    <Show when={p.item.settled && ownText(p.item)}>{(text) => <MessageBar id={p.item.id} text={text()} sent={false} />}</Show>
+  </div>
+);

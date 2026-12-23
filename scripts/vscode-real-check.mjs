@@ -201,8 +201,9 @@ async function connect(port) {
     return r.result?.result?.value;
   };
   let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
-  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab; {"frame": "panel"} moves them back.
-  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')" };
+  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab, {"frame": "worker"} into the editor tab
+  // with a worker's transcript (window.__worker); {"frame": "panel"} moves them back.
+  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')", worker: "typeof window.__worker === 'object'" };
   let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
@@ -301,7 +302,6 @@ async function startSandbox(theme, recipe = {}) {
     fs.symlinkSync(path.join(os.homedir(), ".local", "bin"), path.join(home, ".local", "bin"));
   }
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
-  env.MENTAT_SOURCES_FILE = path.join(tmp, "config", "sources.json");  // Settings > Model sources never edits the runner's own
   env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
   // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
@@ -454,7 +454,7 @@ const UI_LIMITS = `(() => {
     for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
   }
   const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
-  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open, .m-tip.on")) {
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .m-tip.on")) {
     const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
     if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
     if (r.height > budget && !p.classList.contains("m-tip")) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
@@ -514,7 +514,13 @@ async function runOne(recipe, theme) {
           await sleep(200);
         }
       }
-      else if ("workbenchAssert" in step) { if (!(await c.top(step.workbenchAssert))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
+      else if ("workbenchAssert" in step) {
+        // Polls for up to the step's timeout: VS Code's own tabs and pickers open a moment after the click.
+        const until = Date.now() + ms;
+        let ok;
+        while (!(ok = await c.top(step.workbenchAssert)) && Date.now() < until) await sleep(100);
+        if (!ok) failures.push(`${label}: ${step.msg || "assert failed"}`);
+      }
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;

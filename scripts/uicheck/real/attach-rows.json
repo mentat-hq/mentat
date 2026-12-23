@@ -1,0 +1,35 @@
+{
+ "name": "attach-rows",
+ "git": true,
+ "files": {"src/app.py": "one\ntwo\n"},
+ "vscodeSettings": {"files.simpleDialog.enable": true},
+ "about": "Real VS Code only: each row of the + menu does its job (the open file, the git diff, a file from the list, a picture), All settings reaches VS Code, and a file link opens the file.",
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "where", "steps": [{"say": "It is in src/app.py:1 now."}]}
+ ]},
+ "steps": [
+  {"click": "#addCtxBtn"},
+  {"click": "#addFileBtn"},
+  {"wait": "document.getElementById('log').textContent.includes('No active editor open.')", "timeout": 8000},
+  {"click": "#addCtxBtn"},
+  {"click": "#addDiffBtn"},
+  {"wait": "document.getElementById('log').textContent.includes('No uncommitted git diff found.')", "timeout": 8000},
+  {"js": "document.getElementById('input').value = '', 1"},
+  {"click": "#addCtxBtn"},
+  {"click": "#pickFileBtn"},
+  {"workbenchAssert": "(() => { const w = document.querySelector('.quick-input-widget'); return !!w && getComputedStyle(w).display !== 'none' && /app\\.py/.test(w.textContent); })()", "msg": "Pick file lists the project's files"},
+  {"key": "Escape"},
+  {"click": "#addCtxBtn"},
+  {"click": "#pickImgBtn"},
+  {"workbenchAssert": "(() => { const w = document.querySelector('.quick-input-widget'); return !!w && getComputedStyle(w).display !== 'none' && /Attach screenshot/.test(w.textContent); })()", "msg": "Attach image opens a file dialog"},
+  {"key": "Escape"},
+  {"host": {"type": "open_allow"}},
+  {"click": "#allowAll"},
+  {"frame": "settings", "timeout": 15000},
+  {"frame": "panel"},
+  {"send": "where"},
+  {"wait": "!s.busy && !!document.querySelector('#log .file-link')", "timeout": 15000},
+  {"click": "#log .file-link"},
+  {"workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /app\\.py/.test(t.textContent))", "msg": "a file link opens the file"}
+ ]
+}

@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { idsIn } from "./views.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const ROOT = path.resolve(HERE, "..", "..");
@@ -78,13 +79,7 @@ if (!states.length) { console.error(`no states with regions in ${realDir}`); pro
 // nothing new ships without a mockup. Exceptions live in catalog.json "exempt" ({ id: why }).
 const catalog = JSON.parse(fs.readFileSync(path.join(HERE, "catalog.json"), "utf8"));
 const exempt = catalog.exempt || {};
-const codeIds = new Set();
-for (const f of ["panel.html", "panel.js", "chatview.js", "rail.js"]) {
-  const p = path.join(ROOT, "vscode-extension", "media", f);
-  if (!fs.existsSync(p)) continue;
-  const src = fs.readFileSync(p, "utf8");
-  for (const m of src.matchAll(/\bid="([A-Za-z][\w-]*)"|\.id\s*=\s*"([A-Za-z][\w-]*)"/g)) codeIds.add(m[1] || m[2]);
-}
+const codeIds = idsIn(ROOT);
 const shown = new Set();
 for (const s of states)
   for (const r of JSON.parse(fs.readFileSync(path.join(realDir, s.state + ".regions.json"), "utf8")).regions)

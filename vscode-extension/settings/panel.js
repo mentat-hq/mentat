@@ -7,51 +7,7 @@ const vscode = require("vscode");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const os = require("os");
 const engine = require("../engine");
-
-// Where models download from, in the order mentat tries them (src/mentat/sources.py). The one store is
-// ~/.config/mentat/sources.json ({"off": [...]}), shared with `mentat sources on|off NAME`, so the page and
-// the CLI never disagree. At least one source stays on.
-const MODEL_SOURCES = [
-  { value: "docker", label: "Docker Hub" },
-  { value: "ollama", label: "Ollama" },
-  { value: "hf", label: "Hugging Face" },
-];
-// MENTAT_SOURCES_FILE moves it (the real VS Code check keeps it in its sandbox).
-const sourcesFile = () => process.env.MENTAT_SOURCES_FILE || path.join(os.homedir(), ".config", "mentat", "sources.json");
-
-function readSources() {
-  try {
-    const v = JSON.parse(fs.readFileSync(sourcesFile(), "utf8"));
-    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
-  } catch (_) {
-    return {};
-  }
-}
-
-/** Turn one source on or off; refuses to turn off the last one. Returns the sources now on. */
-function setSource(source, on) {
-  const cfg = readSources();
-  const known = MODEL_SOURCES.map((s) => s.value);
-  const off = (Array.isArray(cfg.off) ? cfg.off : []).filter((s) => known.includes(s) && s !== source);
-  if (!on) off.push(source);
-  if (off.length < known.length) {
-    cfg.off = off;
-    fs.mkdirSync(path.dirname(sourcesFile()), { recursive: true });
-    const tmp = sourcesFile() + ".tmp-" + process.pid;  // write then rename: a reader never sees half a file
-    fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n");
-    fs.renameSync(tmp, sourcesFile());
-  }
-  return sourcesOn();
-}
-
-function sourcesOn() {
-  const env = String(process.env.MENTAT_MODEL_SOURCES || "").trim();  // overrides the file, as in sources.py
-  if (env) return env.split(",").map((x) => x.trim()).filter((x) => MODEL_SOURCES.some((s) => s.value === x));
-  const off = readSources().off;
-  return MODEL_SOURCES.map((s) => s.value).filter((s) => !(Array.isArray(off) && off.includes(s)));
-}
 
 // Layout of the panel. Types, defaults and enum values come from package.json, so this only adds labels,
 // grouping and plain descriptions ("description" here wins over package.json's, "" means none). Every
@@ -60,7 +16,7 @@ function sourcesOn() {
 // each row names its card; a tab shows its cards side by side so no tab scrolls (person, Dec 19).
 const SECTIONS = [
   { id: "agent", title: "Agent", rows: [
-    { card: "Who works", key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank uses mentat's default" },
+    { card: "Who works", key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank picks for your graphics card" },
     { card: "Who works", key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"], description: "A second model checks each diff" },
     { card: "Who works", key: "orchestrator", label: "Orchestrator", control: "toggle", description: "A conductor plans, workers do steps" },
     { card: "Who works", key: "workerWorktrees", label: "Worker worktrees", control: "toggle", description: "Each worker on its own branch" },
@@ -85,9 +41,8 @@ const SECTIONS = [
   ] },
   { id: "models", title: "Models", rows: [
     { card: "Ollama", action: "start", label: "Ollama", control: "service", description: "" },
-    { card: "Ollama", action: "unload", label: "Unload model", control: "unload", description: "Free GPU memory until next prompt", button: "Unload", icon: "eject" },
+    { card: "Ollama", action: "unload", label: "Free the GPU", control: "unload", description: "Reloads with your next message", button: "Free", icon: "eject" },
     { card: "Ollama", action: "remove_model", label: "Remove model", description: "Delete a model to free disk", button: "Remove", icon: "trash", danger: true },
-    { card: "Sources", info: "sources", label: "Model sources", description: "Tried left to right" },
   ] },
   { id: "build", title: "Build", rows: [
     { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Installs into a separate mentat dev window. Contacts GitHub." },
@@ -154,7 +109,6 @@ class SettingsPanel {
       this.panel.webview.onDidReceiveMessage((m) => this.onMessage(m)),
       vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("mentat")) this.postState(); }),
       this.panel.onDidDispose(() => this.dispose()),
-      this.panel.onDidChangeViewState((e) => { if (e.webviewPanel.visible) this.postState(); }),  // picks up `mentat sources` changes
     ];
     this.ollama = { known: false, running: false, loaded: [] };
     this.loadModels();
@@ -191,7 +145,7 @@ class SettingsPanel {
       .replace(/\{\{paletteCss\}\}/g, uri("../media/palette.css"))
       .replace(/\{\{railCss\}\}/g, uri("../media/rail.css"))
       .replace(/\{\{railJs\}\}/g, uri("../media/rail.js"))
-      .replace(/\{\{js\}\}/g, uri("settings.js"));
+      .replace(/\{\{viewsJs\}\}/g, uri("views.js"));
   }
 
   state() {
@@ -210,11 +164,6 @@ class SettingsPanel {
         const agent = SettingsPanel.agentVersion || "";
         return { ...spec, control: "version", key: "info:version", value: ext, agentVersion: agent,
           description: agent && agent !== ext ? "Agent differs" : "Agent and extension" };
-      }
-      if (spec.info === "sources") {
-        const locked = Boolean(String(process.env.MENTAT_MODEL_SOURCES || "").trim());
-        return { ...spec, control: "sources", key: "info:sources", options: MODEL_SOURCES, value: sourcesOn(), locked,
-          description: locked ? "Set by MENTAT_MODEL_SOURCES" : spec.description };
       }
       const s = sch[spec.key];
       if (!s) return null;
@@ -285,13 +234,6 @@ class SettingsPanel {
       if (CHAT_ACTIONS.has(m.action)) await vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
       vscode.commands.executeCommand("mentat.menuAction", m.action);
       if (/^(start|stop|unload)$/.test(m.action)) for (const ms of [1500, 4000, 9000, 20000]) setTimeout(() => this.loadOllama(), ms);
-    } else if (m.type === "source" && MODEL_SOURCES.some((s) => s.value === m.source) && !process.env.MENTAT_MODEL_SOURCES) {
-      try {
-        setSource(m.source, Boolean(m.on));
-      } catch (err) {
-        vscode.window.showErrorMessage(`Could not save model sources: ${err.message}`);
-      }
-      this.postState();
     } else if (m.type === "pr_list") {
       const res = await vscode.commands.executeCommand("mentat.tryPrList").then((r) => r || { error: "no answer" }, (e) => ({ error: String(e && e.message || e) }));
       this.post({ type: "prs", ...res });
@@ -318,4 +260,4 @@ class SettingsPanel {
 SettingsPanel.mode = "edit";
 SettingsPanel.agentVersion = "";
 
-module.exports = { SettingsPanel, SECTIONS, MODEL_SOURCES, setSource, sourcesOn };
+module.exports = { SettingsPanel, SECTIONS };

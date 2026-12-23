@@ -119,10 +119,6 @@
    "extension",
    "panel"
   ],
-  "download_model": [
-   "extension",
-   "panel"
-  ],
   "edit_confirm": [
    "agent",
    "panel"
@@ -212,10 +208,6 @@
    "extension",
    "panel"
   ],
-  "list_models": [
-   "extension",
-   "panel"
-  ],
   "list_rules": [
    "extension"
   ],
@@ -245,10 +237,6 @@
    "panel"
   ],
   "models": [
-   "panel"
-  ],
-  "models_list": [
-   "extension",
    "panel"
   ],
   "open_allow": [
@@ -342,10 +330,6 @@
   "reload_window": [
    "panel"
   ],
-  "remove_model_direct": [
-   "extension",
-   "panel"
-  ],
   "reply": [
    "panel"
   ],
@@ -407,10 +391,6 @@
    "agent",
    "panel"
   ],
-  "select_model": [
-   "extension",
-   "panel"
-  ],
   "server_menu": [
    "extension"
   ],
@@ -461,9 +441,6 @@
   ],
   "show_rules": [
    "extension"
-  ],
-  "source": [
-   "panel"
   ],
   "split_closed": [
    "extension",
@@ -549,10 +526,6 @@
   ],
   "undo": [
    "extension"
-  ],
-  "unload_gpu": [
-   "extension",
-   "panel"
   ],
   "unsteer": [
    "extension",
