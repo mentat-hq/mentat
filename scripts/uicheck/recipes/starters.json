@@ -1,6 +1,6 @@
 {
   "name": "starters",
-  "about": "Starter chips: defaults plus a pinned repo starter from .mentat/starters, capped at 8, right-click hides, /id runs it, ghost pill locks after the first message.",
+  "about": "The new chat screen and the starters in the + menu: defaults plus a pinned repo starter from .mentat/starters, at most 8, right-click hides, /id runs it, what was typed goes along; the ghost switch locks after the first message.",
   "files": {
     ".mentat/starters/deploy-check.md": "---\nlabel: Deploy check\nicon: check\npin: true\nhint: Pre-deploy list\n---\nRun the deploy checklist for STARTER_MARKER.\n"
   },
@@ -19,10 +19,10 @@
   },
   "steps": [
     {
-      "wait": "!!document.querySelector('[data-starter=deploy-check]') && document.querySelectorAll('.chips.starters [data-starter]').length === 8"
+      "wait": "!!document.querySelector('[data-starter=deploy-check]') && document.querySelectorAll('#startersMenu [data-starter]').length === 8"
     },
     {
-      "assert": "document.querySelector('.chips.starters [data-starter]').getAttribute('data-starter') === 'deploy-check'",
+      "assert": "document.querySelector('#startersMenu [data-starter]').getAttribute('data-starter') === 'deploy-check'",
       "msg": "pinned repo starter comes first"
     },
     {
@@ -43,7 +43,7 @@
       "wait": "s.incognito"
     },
     {
-      "assert": "document.querySelectorAll('.chips.starters [data-starter]').length === 8 && !!document.getElementById('ghostSwitch')",
+      "assert": "document.querySelectorAll('#startersMenu [data-starter]').length === 8 && !!document.getElementById('ghostSwitch')",
       "msg": "switching ghost on keeps the screen in place"
     },
     {
@@ -59,13 +59,26 @@
       "wait": "!s.incognito"
     },
     {
-      "wait": "(document.querySelector('[data-starter=explain-file]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })), true)"
+      "wait": "(document.querySelector('[data-starter=explain-file]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), true)"
     },
     {
       "wait": "!document.querySelector('[data-starter=explain-file]') && !!document.querySelector('[data-starter=rules]')"
     },
     {
+      "click": "#addCtxBtn"
+    },
+    {
+      "sleep": 150
+    },
+    {
+      "assert": "(() => { const m = document.getElementById('ctxMenu'), r = m.getBoundingClientRect(), b = document.getElementById('composerCard').getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && m.scrollHeight <= m.clientHeight && [...m.querySelectorAll('.s-label')].every((e) => e.scrollWidth <= e.clientWidth); })()",
+      "msg": "the + menu shows whole, with no label cut off"
+    },
+    {
       "shot": "hidden-one"
+    },
+    {
+      "click": "#addCtxBtn"
     },
     {
       "host": {
@@ -90,10 +103,10 @@
       }
     },
     {
-      "wait": "document.querySelector('.chips.starters [data-starter]').getAttribute('data-starter') === 'fix-tests'"
+      "wait": "document.querySelector('#startersMenu [data-starter]').getAttribute('data-starter') === 'fix-tests'"
     },
     {
-      "assert": "document.querySelectorAll('.chips.starters [data-starter]')[1].getAttribute('data-starter') === 'deploy-check'",
+      "assert": "document.querySelectorAll('#startersMenu [data-starter]')[1].getAttribute('data-starter') === 'deploy-check'",
       "msg": "menu pins come first, then file pins"
     },
     {
@@ -113,10 +126,30 @@
     },
     {
       "shot": "slash-ran"
+    },
+    {
+      "send": "/clear"
+    },
+    {
+      "wait": "!!document.querySelector('.welcome')"
+    },
+    {
+      "js": "(() => { const i = document.getElementById('input'); i.value = 'only for staging'; i.dispatchEvent(new Event('input')); })()",
+      "allowShift": true
+    },
+    {
+      "click": "#startersMenu [data-starter=deploy-check]"
+    },
+    {
+      "wait": "!s.busy && s.messages.filter((m) => m.role === 'user').length === 1",
+      "timeout": 15000
+    },
+    {
+      "assert": "/STARTER_MARKER[^]*only for staging/.test(s.messages.filter((m) => m.role === 'user')[0].text) && s.input === ''",
+      "msg": "a starter from the menu takes along what was typed"
     }
   ],
   "fixed": [
-    "#composerCard",
-    ".chips.starters"
+    "#composerCard"
   ]
 }

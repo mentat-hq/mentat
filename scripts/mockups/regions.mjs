@@ -9,7 +9,7 @@ export const REGION_SELECTORS = [
   // cards
   ".card", ".card-head", ".card-actions button", ".cmd-label", ".cmd-why", ".ask-input", ".edit-risks",
   // welcome
-  ".welcome", ".welcome-title", ".welcome-sub", ".w-sigil-slot", ".starters .chip", ".recent-row", ".ghost-switch",
+  ".welcome", ".welcome-title", ".welcome-sub", ".w-sigil-slot", ".starters button", ".ghost-switch",
   // worker
   ".work", ".wchip", ".wc-title", ".wc-mark",
   // composer and strip

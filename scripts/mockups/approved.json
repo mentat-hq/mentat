@@ -3,9 +3,9 @@
   "default": "03867fcd6a24b828b21b55111e2a1cfdc0641ac2",
   "states": {
     "allowed-commands/empty": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "allowed-commands/ran": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -13,14 +13,14 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "allowed-commands/removed": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "allowed-commands/tags": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "approval-remembered/card": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -33,19 +33,19 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "attach-menu/menu": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "auto-presets/aggressive": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "auto-presets/popover": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "cards-and-errors/access-card": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -123,19 +123,14 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "hosts-view/popover": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "hosts-view/running": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
-    },
-    "incognito-history/clear-armed": {
-      "sha": "6085d43bc66e3695fa61fbada233d6d4dead5073",
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
       "date": "2026-12-23",
-      "note": "Nothing on screen may jump (the person, Dec 22): deleting a chat keeps the list's height, so the screen sits 13 px higher (#679)"
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "incognito-history/ghost-chat": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -143,19 +138,14 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "incognito-history/ghost-welcome": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "incognito-history/new-chat": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
-    },
-    "incognito-history/recent-hover": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "message-bar/quote-sent": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -183,14 +173,14 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "mode-popovers/window": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "model-menu/menu": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "overview/badge": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -213,9 +203,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "pasted-image/chip": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "pasted-image/sent": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -223,9 +213,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "prompt-recall/after-ghost": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "prompt-recall/draft-back": {
       "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
@@ -438,9 +428,9 @@
       "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
     },
     "settings-unified-menu/window": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "settings-version/window": {
       "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
@@ -538,9 +528,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "shai-hulud/on": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "shai-hulud/outside-asks": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -548,14 +538,14 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "shai-hulud/popover": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "shai-hulud/welcome-worm": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "short-reply/reply": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -608,14 +598,14 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "ssh-terminal/connected": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "ssh-terminal/terminal": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "stall-bar/stalled": {
       "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
@@ -623,34 +613,34 @@
       "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
     },
     "starters/ghost-on": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "starters/hidden-one": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "starters/slash-ran": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "starters/welcome": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "status-chips/idle": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "status-chips/live": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "status-cluster/overview": {
       "sha": "bd04b545d37a833ca6a252997c3506eb49707528",
@@ -703,9 +693,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "wide-chat/welcome-wide": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
+      "date": "2026-12-23",
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "worker-chips/after-stop-new-job": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -728,9 +718,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "worker-closes/back-in-old-chat": {
-      "sha": "7e22cedf8d7454ee729b9c4b08f631c472cd4492",
+      "sha": "496876d607aeb7d07a98f0514155110f6ce85a26",
       "date": "2026-12-23",
-      "note": "Worker view closes when done or on a new chat (#752): the person asked for it on Dec 23; same look, no new design"
+      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: nothing under the box, starters in the + menu"
     },
     "worker-closes/closed-when-done": {
       "sha": "7e22cedf8d7454ee729b9c4b08f631c472cd4492",
