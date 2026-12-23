@@ -81,8 +81,8 @@ def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, 
         {"id": "a:reference", "label": "good", "request": "r", "diff": "d", "code": ""},
         {"id": "a:swap", "label": "bad", "request": "r", "diff": "d", "code": ""}]))
     asked = []
-    monkeypatch.setattr(review_eval, "_post", lambda *a, **k: {})
-    monkeypatch.setattr(review_eval, "_loaded", lambda: [review_eval.WORKER])
+    monkeypatch.setattr(review_eval, "_warm", lambda m: None)
+    monkeypatch.setattr(review_eval.llm, "loaded", lambda m: True)
     monkeypatch.setattr(review_eval.reviewer, "ask", lambda api, m, *a, **k: asked.append(m) or "PASS")
     assert review_eval.run(tmp_path, ["m:1", "m:2"], repeat=3) == 0
     assert asked == ["m:1"] * 6 + ["m:2"] * 6
@@ -382,3 +382,16 @@ def test_engine_default_is_llamacpp_unless_named(monkeypatch, tmp_path):
     assert engine_facts.default(tmp_path) == "llamacpp"
     monkeypatch.setenv("MENTAT_ENGINE", "ollama")
     assert engine_facts.default(tmp_path) == "ollama"
+
+
+def test_review_eval_warms_the_worker_through_the_engine(monkeypatch):
+    """No Ollama address: the warm-up starts mentat's engine if needed and sends one token through llm.chat."""
+    import review_eval
+
+    started, sent = [], []
+    monkeypatch.setattr(review_eval.llamacpp, "on", lambda: True)
+    monkeypatch.setattr(review_eval.llamacpp, "running", lambda: False)
+    monkeypatch.setattr(review_eval.engine, "start", lambda: started.append(1) or "")
+    monkeypatch.setattr(review_eval.llm, "chat", lambda payload, timeout: sent.append(payload) or {})
+    review_eval._warm("gemma4:12b")
+    assert started == [1] and sent[0]["model"] == "gemma4:12b" and sent[0]["options"]["num_predict"] == 1
