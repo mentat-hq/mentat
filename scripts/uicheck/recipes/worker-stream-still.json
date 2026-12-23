@@ -1,0 +1,41 @@
+{
+ "name": "worker-stream-still",
+ "orchestrator": true,
+ "width": 900,
+ "sidebar": 900,
+ "fixed": [],
+ "about": "While the worker's reply streams in beside the chat, measured in every frame: its header, steps, input and model stay where they are, the text grows in one element, and the newest line stays in view. A view the person scrolled up stays there.",
+ "files": {"README.md": "line one\nline two\n"},
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^make the dots amber$", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "amber-notes", "title": "Make the dots amber"}}}]},
+  {"when": "amber-notes", "steps": [{"tool": {"name": "checklist", "arguments": {"steps": "Read the notes\nSwitch the dots"}}}]},
+  {"when": "amber-notes", "steps": [{"hold": "stream"}, {"say": "Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour.\n\nReading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour.\n\nReading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour.", "ms": 12}, {"hold": "scrolled"}, {"say": "\n\nReading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour. Reading the notes line by line to find every dot colour.", "ms": 12}, {"tool": {"name": "read_file", "arguments": {"path": "README.md"}}}]},
+  {"when": "amber-notes", "steps": [{"hold": "end"}, {"say": "Done: the dots are amber."}]}
+ ]},
+ "steps": [
+  {"send": "make the dots amber", "allowShift": true},
+  {"wait": "s.jobs.length === 1 && s.jobs[0].steps.length === 2", "timeout": 20000, "allowShift": true},
+  {"click": ".wc-title", "allowShift": true},
+  {"wait": "s.split === 1 && s.worker.live && s.worker.check.length === 2", "timeout": 8000, "allowShift": true},
+  {"sleep": 500},
+  {"js": "(() => { const i = document.querySelector('#workerView .wk-input'); i.focus(); i.value = 'half a reply'; i.dispatchEvent(new Event('input')); })()", "allowShift": true},
+  {"js": "window.__nodes = new Set(); window.__f = []; window.__says = new Set(); (function tick() { const q = (c) => document.querySelector('#workerView ' + c), box = (c) => { const r = q(c).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }; const l = q('.wk-log'), m = l.querySelector('.msg.assistant'); if (m) window.__says.add(m); for (const c of ['.wk-input', '.wk-head', '.composer-card', '.wk-check .ck']) window.__nodes.add(q(c)); window.__f.push({ still: ['.wk-head', '.wk-check', '.composer-card', '.wk-model'].map(box).join(' '), n: m ? m.textContent.length : 0, away: Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), top: l.scrollTop }); window.__raf = requestAnimationFrame(tick); })(); 1", "allowShift": true},
+  {"release": "stream", "allowShift": true},
+  {"wait": "window.__f.at(-1).n > 2000", "timeout": 30000, "allowShift": true},
+  {"sleep": 300},
+  {"js": "window.__a = window.__f.slice(); 1", "allowShift": true},
+  {"assert": "new Set(window.__a.map((f) => f.still)).size === 1", "msg": "header, steps, input and model never move while the text streams in", "allowShift": true},
+  {"assert": "window.__says.size === 1 && new Set(window.__a.map((f) => f.n)).size > 20", "msg": "the text grows in one element, bit by bit", "allowShift": true},
+  {"assert": "window.__a.at(-1).top > 0 && window.__a.every((f) => f.away <= 2) && window.__a.at(-1).away <= 1", "msg": "the newest line stays in view", "allowShift": true},
+  {"assert": "window.__nodes.size === 4 && document.activeElement === document.querySelector('#workerView .wk-input') && document.activeElement.value === 'half a reply'", "msg": "input, header and steps are never rebuilt; the typed reply and the focus stay", "allowShift": true},
+  {"js": "(() => { const l = document.querySelector('#workerView .wk-log'); l.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 })); l.scrollTop = 40; })()", "allowShift": true},
+  {"wait": "window.__f.at(-1).top === 40", "timeout": 8000, "allowShift": true},
+  {"js": "window.__f.length = 0; 1", "allowShift": true},
+  {"release": "scrolled", "allowShift": true},
+  {"wait": "window.__f.length && window.__f.at(-1).n > 2600", "timeout": 20000, "allowShift": true},
+  {"assert": "new Set(window.__f.map((f) => f.top + ' ' + f.still)).size === 1", "msg": "scrolled up, nothing moves while more arrives", "allowShift": true},
+  {"js": "cancelAnimationFrame(window.__raf); 1", "allowShift": true},
+  {"release": "end", "allowShift": true},
+  {"wait": "!s.busy && s.jobs[0].status === 'done'", "timeout": 30000, "allowShift": true}
+ ]
+}

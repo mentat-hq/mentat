@@ -1,0 +1,21 @@
+{
+ "name": "stall-retry",
+ "fixed": [],
+ "about": "Retry step in the stall bar: the bar goes and the model is asked again. The silence is reported by a made-up progress event, so nothing waits for the real 150 s (stall-bar does).",
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^hang$", "steps": [{"think": "Let me look.", "ms": 10}, {"hold": "stuck"}, {"say": "Never."}]},
+  {"when": "hang", "steps": [{"say": "Answered after the retry.", "ms": 10}]}
+ ]},
+ "steps": [
+  {"send": "hang", "allowShift": true},
+  {"wait": "s.busy && s.phase === 'thinking'", "timeout": 15000, "allowShift": true},
+  {"js": "window.__stuck = setInterval(() => window.postMessage({ type: 'progress', phase: 'thinking', silent: 200, gpu: null }, '*'), 50)", "allowShift": true},
+  {"wait": "s.stall && document.getElementById('stallText').textContent.startsWith('No output for 3m')", "timeout": 8000, "allowShift": true},
+  {"js": "clearInterval(window.__stuck)", "allowShift": true},
+  {"click": "#stallRetry", "allowShift": true},
+  {"assert": "!s.stall", "msg": "the bar goes at once", "allowShift": true},
+  {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Answered after the retry'))", "timeout": 20000, "allowShift": true},
+  {"release": "stuck", "allowShift": true},
+  {"assert": "!s.stall && !s.messages.some((m) => m.text.includes('Never.'))", "msg": "one answer, the retried one", "allowShift": true}
+ ]
+}
