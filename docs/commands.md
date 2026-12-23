@@ -12,7 +12,13 @@ mentat use MODEL           download any Ollama model and switch mentat to it
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   block the Ollama service from the internet
 mentat uninstall [--models]
+mentat engine [status|start|stop|use|install|models|get|unload|remove] [NAME]   the model server
 ```
+
+This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.
+
+Ollama is the default model server. llama.cpp's server is opt-in while it is being built in
+(`mentat engine use llamacpp`, back with `mentat engine use ollama`); see [the plan](plans/llama-server.md).
 
 `mentat doctor` reports a problem when other machines can reach Ollama. mentat doesn't support pointing a laptop
 at a remote Ollama: its API has no login, and the agent, files and chats would be on the wrong machine. To work on
