@@ -12,6 +12,9 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 uvx --from git+https://github.com/mentat-hq/mentat mentat setup
 ```
 
+This line installs the newest code from `main` and needs git. The line on the [front page](../README.md)
+installs the latest release instead and needs no git.
+
 **Windows (PowerShell)**
 
 ```powershell
