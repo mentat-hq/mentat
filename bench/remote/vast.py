@@ -606,6 +606,9 @@ class Stop(BaseException):
     """Not an Exception: a stop signal landing in an API check must not be swallowed as a failed check."""
 
 
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
 def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: float, meta: dict, guard,
           dest: Path) -> str:
     """Run SETUP on the box in the background and watch it: a crawling model download, or a box not ready
@@ -722,12 +725,15 @@ def run(a: argparse.Namespace) -> int:
         return 2
 
     def on_signal(sig, _frame):
+        a._stopped = sig  # run_with_retry: told to stop is not "the box never came up" (#825)
         raise Stop(f"signal {sig}")
 
-    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    for s in STOPS:
         signal.signal(s, on_signal)
     started = time.time()
     try:
+        if getattr(a, "_stopped", None):
+            raise Stop(f"signal {a._stopped}")  # it came during the first box's cleanup
         for o in rows[:3]:  # an offer can vanish between search and rent
             if o["_price"] * a.hours > a.cap:
                 log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
@@ -949,8 +955,9 @@ def run(a: argparse.Namespace) -> int:
                 pass
         return 1
     finally:
-        for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            signal.signal(s, signal.SIG_IGN)  # nothing interrupts the destroy
+        signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)  # nothing interrupts the destroy, nor the commands it runs
+        for s in STOPS:
+            signal.signal(s, lambda sig, _frame: setattr(a, "_stopped", sig))  # noted once unblocked
         if iid is not None:
             gone = destroy(iid)
             meta["destroyed"] = gone
@@ -997,6 +1004,7 @@ def run(a: argparse.Namespace) -> int:
             post_spend(f"Run `{a.run}` (plan {plan['id']}{', pre-approved' if plan.get('auto') else ''}): "
                        f"{meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
                        f"on {meta['offer']['gpu_name']}.")
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
 
 
 def install_passed(dest: Path) -> bool:
@@ -1019,10 +1027,10 @@ def write_status(dest: Path, meta: dict, phase: str) -> None:
 
 def run_with_retry(a: argparse.Namespace) -> int:
     """run(), and once more on another host if the first box never came up (Dec 19: a container networking
-    error on the host). The plan's ceiling still bounds both."""
+    error on the host), never after a signal. The plan's ceiling still bounds both."""
     rc = run(a)
     bad = getattr(a, "_start_failed", None)
-    if rc == 1 and bad is not None:
+    if rc == 1 and bad is not None and not getattr(a, "_stopped", None):
         log(f"the box never came up on host {bad}; one more try on another host")
         a._avoid, a._start_failed = {bad}, None
         rc = run(a)
