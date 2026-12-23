@@ -741,12 +741,10 @@ class MentatViewProvider {
   }
 
   async _showServerMenu() {
-    const model = this._model || "gemma4:12b";
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "past chats", action: "history" },
       { label: "$(eye-closed) New ghost chat", description: "nothing saved", action: "incognito" },
       { label: "$(list-unordered) Starters...", description: "add, pin, hide", action: "starters" },
-      { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(discard) Rollback", description: "last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "speed, VRAM", action: "stats" },
       { label: "$(output) Worker log", description: "last run", action: "worker_log" },
@@ -758,10 +756,68 @@ class MentatViewProvider {
     if (pick) await this._menuAction(pick.action);
   }
 
-  _unloadModel(model) {
-    engine.unload(model).then(
-      (gone) => this._post({ type: "info", text: gone ? `Unloaded ${gone} from GPU (will reload on next prompt).` : "Nothing was loaded." }),
-      (err) => this._post({ type: "error", text: `Could not unload ${model}: ${err.message}` }));
+  _freeGpu() {
+    engine.unload().then(
+      (gone) => this._post({ type: "info", text: gone ? "The GPU is free. The model loads again with your next message." : "The GPU was already free." }),
+      (err) => this._post({ type: "error", text: `Could not free the GPU: ${err.message}` }));
+  }
+
+  /** mentat.model changed: the setting wins over the name the running agent gave. An idle chat takes it at once, so
+   *  the line under the box is right. A running turn keeps its model, and a ghost chat keeps it until it ends. */
+  _modelChanged() {
+    this._model = "";
+    this._markRestart();
+    if (!this._restartPending || this._taskRunning || this._incognito) return;
+    this._stopProcess();
+    this._ensureProcess();
+  }
+
+  /** A model of the person's own that isn't on this machine: `mentat use` downloads it, with a progress notification. */
+  _downloadModel(target) {
+    const cfg = vscode.workspace.getConfiguration("mentat");
+    const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
+    const env = { ...process.env };
+    const localBinDir = path.join(os.homedir(), ".local", "bin");
+    if (env.PATH && !env.PATH.includes(localBinDir)) {
+      env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
+    }
+    vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}`, cancellable: true },
+      (progress, token) => new Promise((resolve) => {
+        const proc = cp.spawn(cmd, ["use", target], { env, stdio: ["ignore", "pipe", "pipe"] });
+        let lastPct = 0;
+        let tail = "";
+        const onData = (buf) => {
+          const s = buf.toString("utf8").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
+          tail = (tail + s).slice(-400);
+          const matches = s.match(/(\d{1,3})%/g);
+          if (matches) {
+            const pct = Math.min(100, parseInt(matches[matches.length - 1], 10));
+            const inc = pct > lastPct ? pct - lastPct : 0;
+            progress.report({ increment: inc, message: `${pct}%` });
+            lastPct = pct;
+          } else if (/verifying|writing|success/i.test(s)) {
+            progress.report({ message: "verifying..." });
+          }
+        };
+        proc.stdout.on("data", onData);
+        proc.stderr.on("data", onData);
+        token.onCancellationRequested(() => { try { proc.kill(); } catch {} });
+        proc.on("close", (code) => {
+          resolve();
+          if (token.isCancellationRequested) {
+            vscode.window.setStatusBarMessage(`Cancelled download of ${target}.`, 4000);
+            return;
+          }
+          if (code !== 0) {
+            vscode.window.showErrorMessage(`Could not download ${target}: ${tail.trim().slice(-240)}`);
+            return;
+          }
+          this._modelChanged();
+          vscode.window.setStatusBarMessage(`$(check) Downloaded ${target}.`, 4000);
+        });
+      })
+    );
   }
 
   /** Runs one mentat menu action; also used by the Settings tab's Project and Ollama rows. */
@@ -769,7 +825,7 @@ class MentatViewProvider {
     const pick = { action };
     if (pick.action === "ollama") {
       const o = await vscode.window.showQuickPick([
-        { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
+        { label: "$(clear-all) Free the GPU", description: "until your next message", action: "unload" },
         { label: "$(trash) Remove model...", description: "free disk", action: "remove_model" },
         { label: `$(play) Start ${engine.label()}`, action: "start" },
         { label: `$(debug-stop) Stop ${engine.label()}`, action: "stop" },
@@ -836,25 +892,6 @@ class MentatViewProvider {
       this._send({ type: "stats" });
     } else if (pick.action === "worker_log") {
       this._send({ type: "open_worker_log" });
-    } else if (pick.action === "switch") {
-      let names;
-      try {
-        names = (await engine.list()).map((m) => m.name);
-      } catch (err) {
-        this._post({ type: "error", text: `Could not list ${engine.label()}'s models: ${err.message}` });
-        return;
-      }
-      if (names.length === 0) {
-        this._post({ type: "info", text: "No local models found." });
-        return;
-      }
-      const chosen = await vscode.window.showQuickPick(names, { placeHolder: "Choose a local model" });
-      if (!chosen) return;
-      await vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
-      this._model = chosen;
-      this._stopProcess();
-      this._post({ type: "ready", model: chosen, plan: false });
-      this._ensureProcess();
     } else if (pick.action === "remove_model") {
       let rows;
       try {
@@ -875,7 +912,7 @@ class MentatViewProvider {
         () => vscode.window.showInformationMessage(`Removed ${chosen.label}.`),
         (err) => vscode.window.showErrorMessage(`Could not remove ${chosen.label}: ${err.message}`));
     } else if (pick.action === "unload") {
-      this._unloadModel(this._model || "gemma4:12b");
+      this._freeGpu();
     } else if (pick.action === "start" || pick.action === "stop") {
       engine.power(pick.action).then(
         (said) => vscode.window.setStatusBarMessage(said.trim(), 6000),
@@ -1245,85 +1282,6 @@ class MentatViewProvider {
       term.sendText(String(msg.command));
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
-    } else if (msg.type === "list_models") {
-      const catalog = [
-        { name: "gemma4:12b", note: "12GB · 30/30 · 72 tok/s", tag: "Top" },
-        { name: "qwen3.5:9b", note: "8GB · 29/30 · 42 tok/s", tag: "Vision" },
-        { name: "qwen3.5:4b", note: "6GB · lightweight", tag: "Fast" },
-      ];
-      engine.list().catch(() => []).then((models) => {
-        const names = models.map((m) => m.name);
-        const have = new Set(names);
-        const recommended = catalog.filter((c) => !have.has(c.name));
-        this._post({ type: "models_list", models: names, current: this._model || "gemma4:12b", recommended });
-      });
-    } else if (msg.type === "download_model" && msg.model) {
-      const target = String(msg.model);
-      const cfg = vscode.workspace.getConfiguration("mentat");
-      const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
-      const env = { ...process.env };
-      const localBinDir = path.join(os.homedir(), ".local", "bin");
-      if (env.PATH && !env.PATH.includes(localBinDir)) {
-        env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
-      }
-      vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}`, cancellable: true },
-        (progress, token) => new Promise((resolve) => {
-          const proc = cp.spawn(cmd, ["use", target], { env, stdio: ["ignore", "pipe", "pipe"] });
-          let lastPct = 0;
-          let tail = "";
-          const onData = (buf) => {
-            const s = buf.toString("utf8").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
-            tail = (tail + s).slice(-400);
-            const matches = s.match(/(\d{1,3})%/g);
-            if (matches) {
-              const pct = Math.min(100, parseInt(matches[matches.length - 1], 10));
-              const inc = pct > lastPct ? pct - lastPct : 0;
-              progress.report({ increment: inc, message: `${pct}%` });
-              lastPct = pct;
-            } else if (/verifying|writing|success/i.test(s)) {
-              progress.report({ message: "verifying..." });
-            }
-          };
-          proc.stdout.on("data", onData);
-          proc.stderr.on("data", onData);
-          token.onCancellationRequested(() => { try { proc.kill(); } catch {} });
-          proc.on("close", (code) => {
-            resolve();
-            if (token.isCancellationRequested) {
-              vscode.window.setStatusBarMessage(`Cancelled download of ${target}.`, 4000);
-              return;
-            }
-            if (code !== 0) {
-              vscode.window.showErrorMessage(`Could not download ${target}: ${tail.trim().slice(-240)}`);
-              return;
-            }
-            this._model = target;
-            this._stopProcess();
-            this._post({ type: "ready", model: target, plan: false });
-            Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", target, vscode.ConfigurationTarget.Global))
-              .finally(() => this._ensureProcess());
-            vscode.window.setStatusBarMessage(`$(check) Switched to ${target}.`, 4000);
-          });
-        })
-      );
-    } else if (msg.type === "select_model" && msg.model) {
-      const chosen = String(msg.model);
-      this._model = chosen;
-      this._stopProcess();
-      this._post({ type: "ready", model: chosen, plan: false });
-      Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global))
-        .finally(() => this._ensureProcess());
-    } else if (msg.type === "remove_model_direct" && msg.model) {
-      const target = String(msg.model);
-      vscode.window.showWarningMessage(`Delete local model ${target}?`, { modal: true }, "Delete").then((ok) => {
-        if (ok !== "Delete") return;
-        engine.remove(target).then(
-          () => vscode.window.setStatusBarMessage(`$(trash) Removed ${target}.`, 4000),
-          (err) => vscode.window.showErrorMessage(`Could not remove ${target}: ${err.message}`));
-      });
-    } else if (msg.type === "unload_gpu") {
-      this._unloadModel(this._model || "gemma4:12b");
     } else if (msg.type === "answer") {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
     } else if (msg.type === "set_plan") {
@@ -1705,6 +1663,8 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration((e) => {
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
+      if (e.affectsConfiguration("mentat.model")) viewProvider._modelChanged();
+      if (["model", "reviewer"].some((k) => e.affectsConfiguration(`mentat.${k}`))) ensureDefaultModels(viewProvider);
       const mm = viewProvider._modeMsg();
       if (e.affectsConfiguration("mentat.autoPresets") && mm && mm.mode === "auto") {  // never flips Shai-Hulud to Auto
         viewProvider._send({ type: "set_mode", mode: "auto", preset: viewProvider._autoPreset() });
@@ -1768,7 +1728,7 @@ function ensureDefaultModels(viewProvider) {
     // A model in Settings that isn't one of mentat's defaults (a big model, a typo) never downloads by itself: ask
     for (const name of res.ask || []) {
       vscode.window.showInformationMessage(`${name} is set as a mentat model but isn't downloaded. Download it?`, "Download")
-        .then((pick) => { if (pick === "Download" && viewProvider) viewProvider._onWebviewMessage({ type: "download_model", model: name }); });
+        .then((pick) => { if (pick === "Download" && viewProvider) viewProvider._downloadModel(name); });
     }
     if (!missing.length) { offerOllamaRemoval(); return; }
     vscode.window.withProgress(

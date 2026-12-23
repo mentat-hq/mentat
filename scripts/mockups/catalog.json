@@ -63,7 +63,6 @@
     {
       "name": "Popovers and menus",
       "recipes": [
-        "model-menu",
         "slim-input",
         "usage-popover",
         "gpu-queue",
@@ -126,12 +125,10 @@
     "cards-and-errors/access-card": "Outside-the-project card",
     "cards-and-errors/ask-card": "Question card",
     "cards-and-errors/error": "Error line",
-    "model-menu/menu": "Model picker",
     "slim-input/one-line": "Input, one row",
     "slim-input/long": "Input, long text",
     "slim-input/image": "Input, pasted image",
     "slim-input/long-model": "Long model name",
-    "slim-input/long-model-menu": "Long model name in the menu",
     "usage-popover/popover": "Usage popover",
     "gpu-queue/popover": "GPU queue popover",
     "shai-hulud/popover": "Shai-Hulud folder popover",

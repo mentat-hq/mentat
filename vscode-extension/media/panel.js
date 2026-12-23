@@ -520,11 +520,11 @@
   let modelName = "";
   function setModel(name) {
     modelName = String(name || "");
-    modelIconEl.innerHTML = modelIcon(modelName);
-    document.getElementById("serverBtn").setAttribute("aria-label", "Switch local model, now " + modelName);
+    modelIconEl.innerHTML = modelName ? modelIcon(modelName) : "";
+    document.getElementById("serverBtn").dataset.tip = modelName;
     fitModel();
   }
-  // A name that does not fit loses its registry and owner first, then the middle: the tag always shows. The menu has it in full.
+  // A name that does not fit loses its registry and owner first, then the middle: the tag always shows. The tooltip has it in full.
   function fitModel() {
     const at = modelName.lastIndexOf(":"), cut = at > modelName.lastIndexOf("/") ? at : modelName.length;
     const stem = el("span", "mn-stem", modelName.slice(0, cut));
@@ -535,7 +535,7 @@
     if (over()) stem.textContent = stem.textContent.split("/").pop();
     for (let t = stem.textContent; t.length > 1 && over();) { t = t.slice(0, -1); stem.textContent = t + "…"; }
   }
-  setModel(saved().model || modelBadge.textContent);
+  setModel(saved().model);
   let pendingImages = [];
   // Up/Down recall, open chat only, in memory. histIdx === promptHistory.length: the input is not a recalled prompt.
   const promptHistory = [];
@@ -1797,8 +1797,6 @@
 
   sendBtn.onclick = sendTask;
   const ctxMenu = document.getElementById("ctxMenu");
-  const modelMenu = document.getElementById("modelMenu");
-  const modelList = document.getElementById("modelList");
   const composerCardEl = document.getElementById("composerCard");
   // Ghost or not is picked with the ghost in the top right corner on the new-chat screen; lit, it is the sign of a ghost chat.
   function setIncognito(on) {
@@ -1811,20 +1809,8 @@
     paintWelcomeGhost();
   }
   const addCtxBtn = document.getElementById("addCtxBtn");
-  addCtxBtn.onclick = (e) => { e.stopPropagation(); modelMenu.classList.remove("open"); if (ctxMenu.classList.toggle("open")) fitPop(ctxMenu); };
-  document.addEventListener("click", () => { ctxMenu.classList.remove("open"); modelMenu.classList.remove("open"); });
-  document.getElementById("serverBtn").onclick = (e) => {
-    e.stopPropagation();
-    ctxMenu.classList.remove("open");
-    const willOpen = !modelMenu.classList.contains("open");
-    modelMenu.classList.toggle("open", willOpen);
-    if (willOpen) fitPop(modelMenu);
-    if (willOpen) {
-      modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">Loading models...</div>';
-      vscode.postMessage({ type: "list_models" });
-    }
-  };
-  document.getElementById("menuUnloadBtn").onclick = () => { modelMenu.classList.remove("open"); vscode.postMessage({ type: "unload_gpu" }); };
+  addCtxBtn.onclick = (e) => { e.stopPropagation(); if (ctxMenu.classList.toggle("open")) fitPop(ctxMenu); };
+  document.addEventListener("click", () => ctxMenu.classList.remove("open"));
   document.getElementById("addFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: false }); };
   document.getElementById("addSelBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_context", selectionOnly: true }); };
   document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
@@ -2517,63 +2503,6 @@
       if (wasSaving) {
         allowStatus.textContent = ev.pending ? "Saved · applies next turn" : "Saved";
         allowStatus.classList.add("saved");
-      }
-    } else if (ev.type === "models_list") {
-      const models = Array.isArray(ev.models) ? ev.models : [];
-      modelList.innerHTML = "";
-      if (!models.length) {
-        modelList.innerHTML = '<div style="padding:4px 8px;opacity:0.6;font-size:11px;">No local models found</div>';
-      } else {
-        const trashSvg = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6 4V2.5h4V4M4.5 4l.6 9.5h5.8l.6-9.5"/></svg>';
-        const visRe = /qwen3.5|gemma4|llava|vision/i;
-        const allVis = models.every((n) => visRe.test(n)); // only tag Vision when it tells models apart
-        for (const name of models) {
-          const b = document.createElement("button");
-          const active = name === ev.current;
-          const isVis = !allVis && visRe.test(name);
-          b.dataset.tip = name + (visRe.test(name) ? " · can read images" : "");
-          const right = '<span class="m-slot">' + (active
-            ? '<span class="chk">&#10003;</span>'
-            : '<span class="m-rm" data-tip="Remove ' + escHtml(name) + '">' + trashSvg + '</span>') + "</span>";
-          b.innerHTML = '<span class="m-row">' + modelIcon(name) + '<span class="m-name">' + escHtml(name) + '</span>'
-            + (isVis ? '<span class="m-tag">Vision</span>' : '') + '</span>' + right;
-          const rmBtn = b.querySelector(".m-rm");
-          if (rmBtn) {
-            rmBtn.onclick = (e) => {
-              e.stopPropagation();
-              modelMenu.classList.remove("open");
-              vscode.postMessage({ type: "remove_model_direct", model: name });
-            };
-          }
-          b.onclick = () => {
-            modelMenu.classList.remove("open");
-            if (!active) vscode.postMessage({ type: "select_model", model: name });
-          };
-          modelList.appendChild(b);
-        }
-      }
-      const recs = Array.isArray(ev.recommended) ? ev.recommended : [];
-      if (recs.length) {
-        const div = document.createElement("div");
-        div.className = "menu-div";
-        modelList.appendChild(div);
-        const hdr = document.createElement("div");
-        hdr.className = "ctx-menu-title";
-        hdr.textContent = "Recommended";
-        modelList.appendChild(hdr);
-        for (const r of recs) {
-          const b = document.createElement("button");
-          b.dataset.tip = "Download " + r.name + " (" + r.note + ")";
-          const tagCls = r.tag === "New" ? "m-tag new" : "m-tag";
-          b.innerHTML = '<span class="m-row">' + modelIcon(r.name) + '<span class="m-name">' + escHtml(r.name) + '</span>'
-            + '<span class="' + tagCls + '">' + escHtml(r.tag) + '</span></span>'
-            + '<span class="m-slot"><span class="m-dl">&#8595;</span></span>';
-          b.onclick = () => {
-            modelMenu.classList.remove("open");
-            vscode.postMessage({ type: "download_model", model: r.name });
-          };
-          modelList.appendChild(b);
-        }
       }
     } else if (ev.type === "toggle_side") {
       fsToggle(ev.side);

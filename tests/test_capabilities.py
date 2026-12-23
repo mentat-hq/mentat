@@ -23,7 +23,7 @@ KEYS = {"key:Ctrl-C", "key:y/N prompt"}  # terminal keys: named, not discoverabl
 # Known gaps (issue 415). Closing one removes its row's `exempt`; nothing may be added here.
 BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "chat-working-memory", "doctor", "offline",
            "demo", "loops", "rules", "history-manage", "steer-retry-edit", "workers", "attach", "hosts", "starters",
-           "context-page", "presets-and-look", "model-extras", "sources"}
+           "context-page", "presets-and-look", "sources"}
 EMPTY_SIDE = {"cli-only": "ui", "ui-only": "cli"}
 
 
