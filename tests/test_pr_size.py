@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -34,6 +35,15 @@ def pr(branch, repo="o/r", labels=()):
 
 def test_generated_files_and_lockfiles_do_not_count():
     assert ps.measure([f("src/a.py", 100, 20), f("uv.lock", 900), f("tests/fixtures/ci/x.txt", 500), f("a.png", 1)]) == (120, 1)
+
+
+def test_only_the_compiled_views_do_not_count():
+    """ui/build.mjs writes them and CI compares them with ui/src; the source, and any other views.js, still count."""
+    pages = re.search(r"const PAGES = \{(.*)\}", (Path(ps.__file__).parent.parent / "ui/build.mjs").read_text())[1]
+    built = ["/".join(["vscode-extension", *re.findall(r'"([^"]+)"', p)]) for p in re.findall(r"path\.join\(EXT, ([^)]+)\)", pages)]
+    assert sorted(built) == sorted(p for p in ps.EXCLUDE if p.endswith("/views.js"))
+    assert ps.measure([f(b, 900) for b in built]) == (0, 0)
+    assert ps.measure([f("ui/src/panel/views/Log.tsx", 7), f("vscode-extension/media/rail.js", 3), f("src/views.js", 2)]) == (12, 3)
 
 
 def test_claude_pr_over_the_limit_fails_and_small_one_passes():
