@@ -1,0 +1,16 @@
+{
+  "name": "live-command",
+  "about": "While a command runs, the live line says so and names the command beside it, until it ends.",
+  "model": {"model": "fake:1b", "turns": [
+    {"when": "watch", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "tail -f notes.txt"}}}]}
+  ], "default": "OK."},
+  "files": {"notes.txt": "a\n"},
+  "steps": [
+    {"click": "#autoModeBtn"},
+    {"send": "watch"},
+    {"wait": "document.getElementById('liveAction').textContent === 'Running command'", "timeout": 15000},
+    {"assert": "(() => { const l = document.getElementById('liveLabel'), b = l.getBoundingClientRect(); return l.textContent === 'tail -f notes.txt' && b.width > 20 && b.height > 0; })()", "msg": "the command shows beside 'Running command'"},
+    {"shot": "running"},
+    {"click": "#stopBtn"}, {"wait": "!s.busy", "timeout": 20000}
+  ]
+}
