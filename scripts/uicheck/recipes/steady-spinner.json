@@ -26,13 +26,13 @@
     {"assert": "window.__spin.slice(1).every(([t, a], i) => { const [t0, a0] = window.__spin[i]; const off = (((a - a0 - (t - t0) * 0.4) % 360) + 540) % 360 - 180; return Math.abs(off) < 3; })", "msg": "the spinner turns 360 degrees every 0.9 s across every redraw: no restart, no jump"},
     {"shot": "popover"},
     {"js": "document.body.click()"},
+    {"host": {"type": "checklist", "steps": ["Read the notes", "Fix them"], "done": 0}},
     {"click": ".wchip .wc-title"},
     {"wait": "!!s.worker && s.workerShown"},
-    {"click": ".wk-prog"},
-    {"js": "window.__spin = []; window.__ics = new Set(); window.__redraw = setInterval(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'checklist' } })), 130); (function tick() { const ic = document.querySelector('.wk-check .ck.cur .ic'); if (ic) { const m = new DOMMatrix(getComputedStyle(ic).transform); window.__ics.add(ic); window.__spin.push([document.timeline.currentTime, (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360]); } window.__raf = requestAnimationFrame(tick); })(); 1"},
+    {"js": "window.__spin = []; window.__ics = new Set(); window.__redraw = setInterval(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'checklist' } })), 130); (function tick() { const ic = document.querySelector('.wk-check .ck.cur svg'); if (ic) { const m = new DOMMatrix(getComputedStyle(ic).transform); window.__ics.add(ic); window.__spin.push([document.timeline.currentTime, (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360]); } window.__raf = requestAnimationFrame(tick); })(); 1"},
     {"sleep": 2000},
     {"js": "clearInterval(window.__redraw); cancelAnimationFrame(window.__raf); 1"},
-    {"assert": "window.__ics.size > 8 && window.__spin.length > 20 && window.__spin.slice(1).every(([t, a], i) => { const [t0, a0] = window.__spin[i]; const off = (((a - a0 - (t - t0) * 0.4) % 360) + 540) % 360 - 180; return Math.abs(off) < 3; })", "msg": "the step list in the worker's transcript keeps its spinner steady too"},
+    {"assert": "window.__ics.size === 1 && window.__spin.length > 20 && window.__spin.slice(1).every(([t, a], i) => { const [t0, a0] = window.__spin[i]; const off = (((a - a0 - (t - t0) * 0.4) % 360) + 540) % 360 - 180; return Math.abs(off) < 3; })", "msg": "the steps card in the worker view is not drawn again and its spinner turns steadily"},
     {"stop": true},
     {"wait": "!s.busy", "timeout": 10000}
   ]
