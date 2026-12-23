@@ -40,6 +40,10 @@ uv run --group dev ruff check --select F,E9,B006,B011,B018,B023 src tests script
 python3 scripts/ci_guards.py || fail "ci_guards"
 node --check vscode-extension/extension.js || fail "extension syntax"
 node scripts/webcheck.mjs vscode-extension/extension.js || fail "webview script syntax"
+if grep -qE '^(ui|vscode-extension)/|^scripts/(uicheck|mockups)/|^src/mentat/events\.json$' <<<"$files"; then
+  [ ui/node_modules/.package-lock.json -nt ui/package-lock.json ] || npm ci --ignore-scripts --no-audit --no-fund --prefix ui >/dev/null || fail "npm ci in ui"
+  npm run --silent check --prefix ui || fail "Solid views"
+fi
 node --check scripts/vscode-real-check.mjs || fail "real-check script syntax"
 
 # The baseline is this machine's own suite time, so the delta compares like with like (CI's "checks" job runs
@@ -85,7 +89,7 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
   real="${MENTAT_PREPUSH_REAL:-}"
   [ -z "$real" ] && { [ "$(hostname -s)" = odin ] && real=1 || real=0; }
   if command -v google-chrome chromium chromium-browser >/dev/null 2>&1; then
-    node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json || fail "uicheck"
+    MENTAT_UICHECK_SOLID_DEV=1 node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json || fail "uicheck"
   else
     echo "prepush: no Chromium here, skipped uicheck"
   fi

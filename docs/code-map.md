@@ -17,6 +17,12 @@
   (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
+- `ui/`: the parts of the panel that moved to Solid 2.0, in TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
+  once; `--watch` while you work) compiles them into `media/views.js` and `settings/views.js`, which are committed: users need no
+  Node, and CI checks the types and compares the files with the source. Never edit or merge those two by hand; build again.
+  `src/panel/x.tsx` becomes `window.mentatViews.x`, no list to keep. Read a value inside the markup, not in the component's
+  body, or it never updates: the headless tests fail on it, except in Settings, which has no headless page. Call `flush()`
+  before you measure or focus. More: `ui/node_modules/solid-js/skills/`.
 - `vscode-extension/media/chatview.js` (`window.mentatChat`): the chat's shared parts (scroll area with no
   scrollbar + turn rail + jump arrow, live line, composer, message). panel.js and worker.js both build from it,
   so the worker view is the main chat pointed at the worker. Change chat look/scroll there, not in either copy.

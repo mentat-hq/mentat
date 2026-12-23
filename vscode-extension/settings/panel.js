@@ -191,6 +191,7 @@ class SettingsPanel {
       .replace(/\{\{paletteCss\}\}/g, uri("../media/palette.css"))
       .replace(/\{\{railCss\}\}/g, uri("../media/rail.css"))
       .replace(/\{\{railJs\}\}/g, uri("../media/rail.js"))
+      .replace(/\{\{viewsJs\}\}/g, uri("views.js"))
       .replace(/\{\{js\}\}/g, uri("settings.js"));
   }
 
