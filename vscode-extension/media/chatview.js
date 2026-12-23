@@ -3,6 +3,7 @@
 // built from these, so they cannot drift apart: a fix here shows in both.
 //   scroller(log, opts): the scroll area. No scrollbar, sticks to the bottom unless the person scrolls up, the turn
 //     rail (one dot per turn, rail.js shapes them) with the jump-to-latest arrow at its end.
+//   ring(), modelIcon(): the context ring and the mark for a model's family.
 //   live(): the one-line live status (sigil, what it is doing, detail, elapsed time).
 //   composer(opts): the composer card (textarea, bar, send button) in its .composer-wrap.
 //   msg(cls, text): a chat message element (.msg.user / .msg.assistant).
@@ -199,5 +200,24 @@
     return m;
   }
 
-  window.mentatChat = { scroller, live, composer, msg };
+  // The context ring: how full the model's context is, 0 to 1.
+  function ring(pct) {
+    const len = 2 * Math.PI * 5.2;
+    return '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
+      + (pct > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + len.toFixed(2) + '" stroke-dashoffset="' + (len * (1 - pct)).toFixed(2) + '"/>' : "") + "</svg>";
+  }
+  function modelIcon(n) {
+    const low = String(n || "").toLowerCase();
+    if (low.includes("gemma") || low.includes("gemini")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="currentColor"/></svg>';
+    }
+    if (low.includes("qwen")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="currentColor"/></svg>';
+    }
+    if (low.includes("gpt")) {
+      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
+    }
+    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor" opacity="0.6"/></svg>';
+  }
+  window.mentatChat = { scroller, live, composer, msg, ring, modelIcon };
 })();

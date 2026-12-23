@@ -168,6 +168,15 @@
     if (cur.tail) cur.tail.remove();
     cur = null;
   }
+  // Whether the report says what the draft said, not counting its lines of facts: it adds next to nothing of its own,
+  // and keeps at least half (mentat drops claims it could not confirm). A short line like "I will fix the parser" is
+  // no answer: it stays.
+  function sameAnswer(draft, report) {
+    const words = (t) => String(t).toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+    const a = words(draft), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
+    const share = (x, y) => { const has = new Set(y); return x.filter((w) => has.has(w)).length / (x.length || 1); };
+    return a.length >= 12 && share(b, a) >= 0.8 && share(a, b) >= 0.5;
+  }
   // live: true while events arrive in real time (durations from the clock); false while replaying history.
   function apply(ev, live) {
     if (!ev || !ev.type) return;
@@ -253,14 +262,16 @@
     } else if (t === "end") {
       closeStep(ev.how === "Stopped" ? "stopped" : "ok", "", at);
       const text = String(ev.text || "").trim();
-      // The report is usually the worker's last reply, already shown above; don't print it twice.
-      const shown = Array.from(logEl.querySelectorAll(".msg.assistant")).some((m) => m._raw && m._raw.trim().endsWith(text));
-      if (text && !shown) {
+      const says = logEl.querySelectorAll(".msg.assistant"), draft = says[says.length - 1];
+      const said = draft && String(draft._raw || "").trim();
+      if (said) draft.innerHTML = renderMarkdown(said, false);
+      if (text && !(said && said.endsWith(text))) {
+        // The report is the worker's last answer plus the facts mentat adds, so it takes that answer's place (issue 755).
+        if (said && sameAnswer(said, text)) draft.remove();
         const m = mentatChat.msg("assistant");
+        m._raw = text;
         m.innerHTML = renderMarkdown(text, false);
         logEl.appendChild(m);
-      } else if (last && last.kind === "say") {
-        last.el.innerHTML = renderMarkdown(last.raw, false);
       }
       // Same footer as a finished run in the chat: mark, word, how long it took (issue 306).
       const how = String(ev.how || "Done");
