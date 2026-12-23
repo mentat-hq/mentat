@@ -722,7 +722,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 return stdin_code
             if prog.lower() in _WORM_BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
-            if "/" in w and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
+            if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
                 return f"it runs {w}, a program outside Shai-Hulud's folders"
             continue
         if prog == "uv" and w == "run" and not uv_run:
