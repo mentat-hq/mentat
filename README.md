@@ -8,15 +8,17 @@ Works on Linux, inside WSL, and on Windows (where it sets up WSL for you). macOS
 
 ## Install and run
 
-On Linux and WSL you need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
-with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL.
-
 **Linux / WSL**
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-uvx --from git+https://github.com/mentat-hq/mentat mentat setup
+export PATH="$HOME/.local/bin:$PATH"
+uvx --from "$(curl -fsSL https://api.github.com/repos/mentat-hq/mentat/releases/latest | grep -o 'https://[^"]*\.whl')" mentat setup
 ```
+
+This needs `curl` but not git: it installs [uv](https://docs.astral.sh/uv/), then the latest release's wheel. To repair a
+setup later, run `mentat setup`. `mentat update` installs the newest code from GitHub and does need git
+(`sudo apt install git` on Ubuntu/WSL).
 
 **Windows (PowerShell)**
 
@@ -68,8 +70,6 @@ Setup also writes a small demo project with bugs to `~/mentat-demo`.
 ```bash
 mentat demo
 ```
-
-(or `uvx --from git+https://github.com/mentat-hq/mentat mentat demo` if you ran setup with uvx)
 
 This opens the demo in VS Code. Click **Trust** if it says Restricted Mode, click the **mentat** icon
 (or right-click it → **Move to Secondary Side Bar** to dock it on the right), and follow `TRY.md`:
