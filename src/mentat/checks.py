@@ -151,10 +151,10 @@ _TRY_STAR = getattr(ast, "TryStar", ast.Try)
 _BRIEF_STOP_RX = re.compile(
     r"\n\n(?:Orchestrator notes:|Located code & tests \(verified on disk before Turn 1\):"
     r"|The accepted plan|A previous worker|Previous worker left failing checks:"
-    r"|Earlier workers on this request|What the person means \(|\(Automatic note from mentat)"
+    r"|Earlier workers on this request|\(Automatic note from mentat)"
 )
 _LOCATED_TAIL_RX = re.compile(
-    r"\n\n(?:What the person means \(|Located code & tests \(verified on disk before Turn 1\):).*",
+    r"\n\nLocated code & tests \(verified on disk before Turn 1\):.*",
     re.DOTALL,
 )
 _NEGATION_END_RX = re.compile(

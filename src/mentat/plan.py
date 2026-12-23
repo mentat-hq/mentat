@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import meaning, outline as outline_mod, switches
+from . import outline as outline_mod, switches
 
 HUGE_FILE = 1500      # lines; a plan touching a file this big runs one step per worker
 MAX_FILES = 3         # more files than this also runs one step per worker
@@ -219,8 +219,7 @@ def request_of(task: str) -> str:
     """The person's own words in a worker brief (the 'Original request:' part), else the whole task."""
     m = re.search(r"Original request:\n(.*?)(?:\n\n(?:Orchestrator notes:|The accepted plan|A previous worker)|\Z)",
                   task or "", re.S)
-    own = (m.group(1) if m else task or "").split("\n\n" + meaning.MEANS_HEAD, 1)[0]  # mentat's reading isn't theirs
-    return switches.intent_request(own.strip())
+    return switches.intent_request((m.group(1) if m else task or "").strip())
 
 
 def points(text: str) -> list[str]:

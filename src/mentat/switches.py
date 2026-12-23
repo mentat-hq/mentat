@@ -17,8 +17,7 @@ orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of 
                  deselects failures that fail the same way on base and aren't the task's tests (#430, focused.py)
   REPOMAP        deterministic BM25 + import-graph repo map merged into pre-Turn-1 localisation (#432, repomap.py)
   APPROACH       worker states its approach before the first shell action; checked against the request's method and version
-  MEANS          the conductor names what the person means in one line, shown first and given to the worker (meaning.py)
-  CHOOSE         merge, push, delete or format with more than one target here: the person picks before work starts
+  CHOOSE         merge, push, delete or format with more than one target here: the person picks before work starts (choose.py)
   (Graduated to default ON: SLIM_TOOLS — trims worker tool schemas to core coding tools, loading SSH and
    gpu_status only when named (#483); MENTAT_SLIM_TOOLS=0 opts out.)
 """
@@ -38,7 +37,7 @@ from pathlib import Path
 
 NAMES = ["READ_LEDGER", "TEST_FIRST", "STRATEGY_SWAP", "POKA_YOKE", "TRAILS", "POSITION_FIX", "INTENT", "CHECKLISTS",
          "TRIPWIRES", "FOCUSED_DONE", "REPOMAP", "APPROACH", "NEW_TEST",
-         "MEANS", "CHOOSE"]
+         "CHOOSE"]
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 NOTE = "(Automatic note from mentat, not the person.) "
 
@@ -79,8 +78,6 @@ def count_start(trace, task: str):
     trip = trace.guard
     if trace.switches.get("INTENT") and INTENT_HEAD in task:
         trip("intent")
-    if trace.switches.get("MEANS") and "What the person means (" in task:
-        trip("means")
     if trace.switches.get("SLIM_TOOLS"):
         trip("slim_tools")
     return trip

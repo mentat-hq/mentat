@@ -1,4 +1,4 @@
-"""The one-line meaning and the forced choice (switches MEANS and CHOOSE)."""
+"""The forced choice (switch CHOOSE)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import time
 
 import pytest
 
-from mentat import agent, checks, meaning, plan
-from mentat.orchestrator import ORCHESTRATOR_TOOLS, Orchestrator
+from mentat import agent, choose
+from mentat.orchestrator import Orchestrator
 
 
 class _Worker:
@@ -39,9 +39,9 @@ class _UI:
 
 @pytest.fixture(autouse=True)
 def _off(monkeypatch):
-    for n in ("MEANS", "CHOOSE", "INTENT"):
+    for n in ("CHOOSE", "INTENT"):
         monkeypatch.delenv(f"MENTAT_{n}", raising=False)
-    monkeypatch.setattr(meaning, "_prs", lambda root: {})
+    monkeypatch.setattr(choose, "_prs", lambda root: {})
     _Worker.briefs.clear()
 
 
@@ -69,30 +69,13 @@ def _orch(root, ui, seen=None, **args):
     return Orchestrator(root, "m", ui=ui, worker_factory=_Worker, chat_fn=chat)
 
 
-def test_off_changes_nothing(tmp_path):
-    ui, seen = _UI(), []
-    _orch(tmp_path, ui, seen, means="Merge the roadmap doc").run("merge it")
-    assert seen[0][1] is ORCHESTRATOR_TOOLS
-    assert "roadmap" not in _Worker.briefs[0] and not ui.lines and not ui.asked
-
-
-def test_means_is_required_shown_and_in_the_brief(tmp_path, monkeypatch):
-    monkeypatch.setenv("MENTAT_MEANS", "1")
-    ui, seen = _UI(), []
-    _orch(tmp_path, ui, seen, means="Merge the roadmap doc into main").run("do it")
-    tool = next(t for t in seen[0][1] if t["function"]["name"] == "dispatch_worker")["function"]
-    assert tool["parameters"]["required"][0] == "means"
-    assert "Taking this as: Merge the roadmap doc into main" in ui.lines
-    assert meaning.MEANS_HEAD + "Merge the roadmap doc into main" in _Worker.briefs[0]
-    assert "means" not in ORCHESTRATOR_TOOLS[1]["function"]["parameters"]["properties"]
-
-
-@pytest.mark.parametrize("text, kept", [
-    ("Merge this change", False), ("Push the current branch", False), ("Fix that bug", False), ("", False),
-    ("Merge PR 127", True), ("Commit and push the scrollbar fix", True), ("Delete docs/old.md", True)])
-def test_a_line_that_names_nothing_is_dropped(monkeypatch, text, kept):
-    monkeypatch.setenv("MENTAT_MEANS", "1")
-    assert bool(meaning.line(text)) is kept
+def test_off_asks_nothing(tmp_path):
+    _repo(tmp_path, "fix/rail-dots", "docs/roadmap")
+    ui = _UI()
+    orch = _orch(tmp_path, ui)
+    orch.messages.append({"role": "assistant", "content": "fix/rail-dots and docs/roadmap are ready."})
+    orch.run("merge it")
+    assert _Worker.briefs and not ui.asked
 
 
 @pytest.mark.parametrize("text, kind", [
@@ -103,7 +86,7 @@ def test_a_line_that_names_nothing_is_dropped(monkeypatch, text, kept):
     ("delete the unused import in a.py", ""), ("don't format the usb", ""), ("merge PR 131", ""), ("push fix/zzz", ""),
     ("push " + "word " * 50, "")])
 def test_when_a_choice_is_even_considered(text, kind):
-    assert meaning.kind_of(text) == kind
+    assert choose.kind_of(text) == kind
 
 
 def test_two_targets_ask_first_and_the_pick_reaches_the_conductor(tmp_path, monkeypatch):
@@ -161,10 +144,10 @@ def test_one_target_never_asks(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_CHOOSE", "1")
     _repo(tmp_path, "fix/rail-dots", "docs/roadmap", "test")
     ask, both = _UI().ask, "fix/rail-dots and docs/roadmap are ready, run the test"
-    assert meaning.choose("merge it", "fix/rail-dots is ready", tmp_path, ask) == ("merge it", True)
-    assert meaning.choose("merge the docs/roadmap branch", both, tmp_path, ask)[1]
-    assert [o[0] for o in meaning.options("push", "push", both, tmp_path)] == ["fix/rail-dots", "docs/roadmap"]
-    assert len(meaning.options("push", "push", both + " on `test`", tmp_path)) == 3
+    assert choose.choose("merge it", "fix/rail-dots is ready", tmp_path, ask) == ("merge it", True)
+    assert choose.choose("merge the docs/roadmap branch", both, tmp_path, ask)[1]
+    assert [o[0] for o in choose.options("push", "push", both, tmp_path)] == ["fix/rail-dots", "docs/roadmap"]
+    assert len(choose.options("push", "push", both + " on `test`", tmp_path)) == 3
 
 
 def test_a_squash_merged_branch_is_no_target(tmp_path):
@@ -174,41 +157,34 @@ def test_a_squash_merged_branch_is_no_target(tmp_path):
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "dots")
     _git(tmp_path, "checkout", "-q", "main")
-    assert meaning._branches(tmp_path, "fix/rail-dots") == ["fix/rail-dots"]
+    assert choose._branches(tmp_path, "fix/rail-dots") == ["fix/rail-dots"]
     _git(tmp_path, "merge", "-q", "--squash", "fix/rail-dots")
     _git(tmp_path, "commit", "-qm", "squashed")
-    assert meaning._branches(tmp_path, "fix/rail-dots") == []
-
-
-def test_mentats_reading_is_not_the_persons_words():
-    brief = Orchestrator.build_worker_brief("do it", means="Fix a.py")
-    assert plan.request_of(brief) == "do it" and "Fix a.py" not in checks._extract_user_request(brief)
-    brief = Orchestrator.build_worker_brief("do it", history="Person: hi", means="Fix a.py")
-    assert plan.request_of(brief) == "do it" and "Fix a.py" not in checks._extract_user_request(brief)
+    assert choose._branches(tmp_path, "fix/rail-dots") == []
 
 
 def test_a_pr_and_its_own_branch_are_one_target(tmp_path, monkeypatch):
     _repo(tmp_path, "fix/rail-dots", "docs/roadmap")
     talk, pr = "PR #127 has fix/rail-dots; docs/roadmap is ready", ("PR 127: Fix dots", "fix/rail-dots")
-    monkeypatch.setattr(meaning, "_prs", lambda root: {127: ("fix/rail-dots", "Fix dots")})
-    assert meaning.options("push", "push", talk, tmp_path) == [pr, ("docs/roadmap", "branch")]
-    assert meaning.options("merge", "merge the pr", talk, tmp_path) == [pr]
-    monkeypatch.setattr(meaning, "_prs", lambda root: None)  # gh can't say: never count the pair twice
-    assert meaning.options("push", "push", talk, tmp_path) == [("PR 127", "")]
+    monkeypatch.setattr(choose, "_prs", lambda root: {127: ("fix/rail-dots", "Fix dots")})
+    assert choose.options("push", "push", talk, tmp_path) == [pr, ("docs/roadmap", "branch")]
+    assert choose.options("merge", "merge the pr", talk, tmp_path) == [pr]
+    monkeypatch.setattr(choose, "_prs", lambda root: None)  # gh can't say: never count the pair twice
+    assert choose.options("push", "push", talk, tmp_path) == [("PR 127", "")]
 
 
 def test_uncommitted_work_counts_for_merge(tmp_path):
     _repo(tmp_path, "fix/rail-dots")
     (tmp_path / "roadmap.md").write_text("x\n")
-    found = meaning.options("merge", "merge this change", "fix/rail-dots is ready", tmp_path)
+    found = choose.options("merge", "merge this change", "fix/rail-dots is ready", tmp_path)
     assert found == [("fix/rail-dots", "branch"), ("Uncommitted changes", "roadmap.md")]
 
 
 def test_drives(tmp_path, monkeypatch):
     monkeypatch.setenv("MENTAT_CHOOSE", "1")
-    monkeypatch.setattr(meaning, "_drives", lambda root: [
+    monkeypatch.setattr(choose, "_drives", lambda root: [
         ("PNY 28.9G", "/dev/sdb"), ("SanDisk 58G", "/dev/sdc"), ("SanDisk 115G", "/dev/sdd")])
     ui = _UI("1", "2")
-    assert meaning.choose("format the pny usb", "", tmp_path, ui.ask) == ("format the pny usb", True) and not ui.asked
-    assert "/dev/sdb" in meaning.choose("format the usb", "", tmp_path, ui.ask)[0]
-    assert "/dev/sdc" in meaning.choose("format the sandisk usb", "", tmp_path, ui.ask)[0]  # two match: still asks
+    assert choose.choose("format the pny usb", "", tmp_path, ui.ask) == ("format the pny usb", True) and not ui.asked
+    assert "/dev/sdb" in choose.choose("format the usb", "", tmp_path, ui.ask)[0]
+    assert "/dev/sdc" in choose.choose("format the sandisk usb", "", tmp_path, ui.ask)[0]  # two match: still asks

@@ -1,14 +1,10 @@
-"""What the person means, settled before a worker starts. Two switches, both off by default (switches.py):
-
-  MEANS   the conductor must fill `means` on dispatch_worker: one line naming what the person wants. Code drops a line
-          that names nothing ("merge this change"), shows a good one, and puts it in the worker's brief.
-  CHOOSE  "merge it", "push", "delete that file", "format the usb": when more than one thing here fits, code asks the
-          person to pick, before any model call. The model's own confidence is no guide (Dec 22: 60-95 when wrong too).
+"""Switch CHOOSE (off by default, switches.py): "merge it", "push", "delete that file", "format the usb". When more than
+one thing here fits, code asks the person to pick, before any model call. The model's own confidence is no guide (Dec 22:
+60-95 when wrong too).
 """
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 import shutil
@@ -17,48 +13,12 @@ from pathlib import Path
 
 from . import switches
 
-MEANS_MAX = 160
-MEANS_HEAD = "What the person means (mentat's reading; their own words win if the two differ): "
-_ARG = {"type": "string", "description":
-        "One line, at most 15 words: what the person means by this message, read with the chat before it. Name the "
-        "exact file, branch, PR or feature; never 'it', 'this' or 'that'"}
-# Words that don't say which thing is meant. A line made only of these is no better than the message it explains.
+# Words that don't say which thing is meant. An option is named only by other words.
 _EMPTY = frozenset("""a an the it its this that these those them they one ones thing things same to for of on in into with
 and or then now again please my your our person user wants want asks asking me you i mentat worker do doing done make get go
 continue carry proceed finish complete start resume keep fix solve handle update apply implement change changes merge push commit
 delete remove open create run task work job request step steps issue bug problem error pr pull branch file files code
 main current latest previous last earlier next recent above mentioned new existing remote local repository repo""".split())
-
-
-def tools(base: list[dict]) -> list[dict]:
-    """The conductor's tools, with `means` required on dispatch_worker while MEANS is on."""
-    if not switches.on("MEANS"):
-        return base
-    out = copy.deepcopy(base)
-    for t in out:
-        if t["function"]["name"] == "dispatch_worker":
-            p = t["function"]["parameters"]
-            p["properties"] = {"means": dict(_ARG), **p["properties"]}
-            p["required"] = ["means", *p["required"]]
-    return out
-
-
-def line(raw) -> str:
-    """The model's reading as one clean line, or '' when the switch is off or the line names nothing."""
-    text = " ".join(str(raw or "").split()).strip(" \"'`")
-    if not switches.on("MEANS") or not text:
-        return ""
-    if not [w for w in re.findall(r"[\w./#-]*\w", text.lower()) if w not in _EMPTY]:
-        return ""
-    return text if len(text) <= MEANS_MAX else text[:MEANS_MAX].rsplit(" ", 1)[0].rstrip(",;:") + "…"
-
-
-def shown(means: str) -> str:
-    """The line the person sees in place of the usual acknowledgement."""
-    return f"Taking this as: {means}"
-
-
-# ---------------------------------------------------------------- the forced choice
 
 _SHORT = 160  # a longer message says what it means
 _LEAD = (r"^\W*(?:(?:ok(?:ay)?|yes|yeah|now|then|and|please|just|(?:can|could|would|will) you|go ahead and|finish the|do the|"

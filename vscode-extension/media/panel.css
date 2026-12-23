@@ -867,7 +867,6 @@
   .ask-opts .n { color: var(--mode-accent); font-variant-numeric: tabular-nums; }
   .ask-opts .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .ask-opts .d { display: block; font-size: 11px; color: var(--vscode-descriptionForeground); }
-  .ack-read { color: var(--vscode-descriptionForeground); } .ack-read b { color: var(--vscode-foreground); font-weight: 500; }
   .ask-done { font-size: 11px; color: var(--m-teal); overflow-wrap: anywhere; }
   .ask-done.off { color: var(--vscode-descriptionForeground); }
   .queue-bar { display: none; flex-direction: column; gap: 4px; margin-bottom: 6px; }

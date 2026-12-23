@@ -126,7 +126,7 @@
     "which-one/pick": "Which one? card",
     "which-one/stopped": "Which one?, after Stop",
     "which-one/something-else": "Which one?, something else",
-    "which-one/reading": "What mentat took it to mean",
+    "which-one/picked": "Which one?, after the pick",
     "model-menu/menu": "Model picker",
     "slim-input/one-line": "Input, one row",
     "slim-input/long": "Input, long text",

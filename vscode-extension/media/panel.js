@@ -993,8 +993,7 @@
     if (ack) {
       let a = box.querySelector(":scope > .ack");
       if (!a) { a = el("div", "ack"); box.insertBefore(a, box.firstChild); }
-      const read = /^Taking this as: (.+)$/s.exec(ack);  // switch MEANS: mentat's reading of the message
-      a.innerHTML = read ? '<span class="ack-read">Taking this as: <b>' + escHtml(read[1]) + "</b></span>" : renderMarkdown(ack, false);
+      a.innerHTML = renderMarkdown(ack, false);
     }
     // While it runs the line sits in #turnLive, last in the chat; finishJob puts it back under its ack.
     let chips = box.querySelector(":scope > .wchips");
@@ -2962,7 +2961,7 @@
       ans.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
       row.append(ans, btn);
       card.append(lbl, q, row);
-      // Two or more things fit a merge, push, delete or format (switch CHOOSE, meaning.py): one button each. The
+      // Two or more things fit a merge, push, delete or format (switch CHOOSE, choose.py): one button each. The
       // answer is the option's number, or what the person types under "Something else".
       const list = el("div", "ask-opts");
       const pick = (answer, shown) => {
