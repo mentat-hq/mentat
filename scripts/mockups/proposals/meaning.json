@@ -1,0 +1,145 @@
+{
+  "name": "meaning-mockup",
+  "proposal": {
+    "title": "What you meant",
+    "about": "Proposal: when a job starts, the first line says what mentat took the message to mean, in place of 'On it.'. When merge, push, delete or format fits more than one thing here, a card asks which one and nothing starts until the person picks (click, or its number). 'Something else' opens a text box. Stop closes the card. The chat text is example data."
+  },
+  "inject": [
+    "meaning.css",
+    "meaning.js"
+  ],
+  "orchestrator": true,
+  "files": {
+    "README.md": "x\n"
+  },
+  "model": {
+    "model": "gemma4:12b",
+    "turns": [
+      {
+        "when": "^merge this change",
+        "steps": [
+          {
+            "say": "On it."
+          },
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "road-notes",
+                "title": "Merge the roadmap doc"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "road-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "checklist",
+              "arguments": {
+                "steps": "Commit the doc\nOpen a pull request\nMerge it when checks pass"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "road-notes",
+        "steps": [
+          {
+            "tool": {
+              "name": "read_file",
+              "arguments": {
+                "path": "README.md"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "road-notes",
+        "steps": [
+          {
+            "say": "Reading",
+            "ms": 60000
+          }
+        ]
+      }
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {
+      "js": "window.__mentat.pin()"
+    },
+    {
+      "send": "merge this change"
+    },
+    {
+      "wait": "s.jobs.length === 1 && !!document.querySelector('#log .ack')",
+      "timeout": 15000
+    },
+    {
+      "host": {
+        "type": "ask",
+        "id": "q1",
+        "question": "Which one?"
+      },
+      "allowShift": true
+    },
+    {
+      "wait": "!!document.querySelector('.ask-card .ask-input')",
+      "timeout": 5000
+    },
+    {
+      "js": "window.__meaning.pick()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "pick"
+    },
+    {
+      "js": "window.__meaning.four()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "pick-four"
+    },
+    {
+      "js": "window.__meaning.other()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "something-else"
+    },
+    {
+      "js": "window.__meaning.stopped()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "stopped"
+    },
+    {
+      "js": "window.__meaning.read()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "shot": "reading"
+    },
+    {
+      "stop": true
+    }
+  ]
+}
