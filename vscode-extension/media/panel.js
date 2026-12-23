@@ -350,6 +350,17 @@
     sshActive = Array.isArray(ev.active) ? ev.active : [];
     ovChanged();
   }
+  // The terminal logs in on its own, and nobody says when: ask every 3 s, for up to a minute, until the host is connected.
+  let loginTimer = null;
+  function awaitLogin(alias) {
+    let left = 20;
+    clearInterval(loginTimer);
+    loginTimer = setInterval(() => {
+      const h = hostsList.find((x) => x.alias === alias);
+      if (!left-- || !h || h.connected || !ovIsOpen()) clearInterval(loginTimer);
+      else vscode.postMessage({ type: "hosts" });
+    }, 3000);
+  }
   function hostClick(li, e) {
     const alias = li.dataset.alias, mb = e.target.closest("button[data-mode]");
     if (mb) {
@@ -357,7 +368,7 @@
       ovChanged();  // show the choice at once; the agent's answer confirms it
       vscode.postMessage({ type: "host_rule", alias, mode: mb.dataset.mode });
     } else if (e.target.closest(".hs")) vscode.postMessage({ type: "host_stop", id: li.dataset.run });
-    else if (e.target.closest(".ht")) vscode.postMessage({ type: "host_terminal", alias });
+    else if (e.target.closest(".ht")) { vscode.postMessage({ type: "host_terminal", alias }); awaitLogin(alias); }
     else if (e.target.closest(".hx")) vscode.postMessage({ type: "host_disconnect", alias });
   }
   vscode.postMessage({ type: "hosts" });
