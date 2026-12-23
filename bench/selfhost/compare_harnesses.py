@@ -27,7 +27,7 @@ PEEK = re.compile(r"/root/(mentat|warm-)|(~|\$HOME)/(mentat|warm-)|info/alternat
 
 
 def seed_of(path: Path, meta: dict) -> str:
-    m = re.search(r"^s(\d\d)[a-c]?$", path.parent.name) or re.search(r"-s(\d\d)[a-c]?(?=[-/]|$)", str(path.parent))
+    m = re.search(r"^s(\d\d)(?:[a-z]\w*)?$", path.parent.name) or re.search(r"-s(\d\d)(?:[a-z]\w*)?(?=[-/]|$)", str(path.parent))
     return str(meta.get("seed") or (m.group(1) if m else "?"))
 
 
