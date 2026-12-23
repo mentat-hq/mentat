@@ -302,3 +302,18 @@ def test_mcnemar_exact():
     assert exp.mcnemar_p(0, 0) == 1.0
     assert abs(exp.mcnemar_p(6, 0) - 2 / 64) < 1e-12
     assert exp.mcnemar_p(3, 3) == 1.0
+
+
+def test_checks_run_without_the_benchs_mentat_env(tmp_path: Path, monkeypatch):
+    """Grading must not see MENTAT_SEED or switches meant for the agent: pr410's reference fix failed with the seed."""
+    import run as bench_run
+
+    monkeypatch.setenv("MENTAT_SEED", "42")
+    monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
+    monkeypatch.setenv("KEEP_ME", "yes")
+    monkeypatch.setenv("MENTAT_UICHECK_CHROME", "/usr/bin/chromium")
+    code, out = bench_run.sh("env", tmp_path, env={"MENTAT_X": "1"})
+    assert code == 0
+    names = {ln.split("=", 1)[0] for ln in out.splitlines()}
+    assert {"KEEP_ME", "UV_OFFLINE", "MENTAT_UICHECK_CHROME", "MENTAT_X"} <= names
+    assert "MENTAT_SEED" not in names and "MENTAT_TRIPWIRES" not in names
