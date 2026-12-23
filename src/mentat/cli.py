@@ -131,6 +131,15 @@ def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
     Face (sources.py; `mentat sources` turns one off). It installs under its own name whatever the source and
     must pass a tool-call check. Returns the installed name."""
     if llamacpp.on():
+        if not r.dry_run and not engine.binary():
+            moving = ollama.installed()
+            print("  mentat now runs its models with llama.cpp instead of Ollama. It downloads llama.cpp and its own copy of the models."
+                  if moving else "  llama.cpp")
+            try:
+                ok(engine.install())
+            except (OSError, RuntimeError, ValueError) as e:
+                bad(str(e) + (". To stay on Ollama for now: mentat engine use ollama" if moving else ""))
+                return None
         if source not in ("auto", "docker"):
             warn(f"llama.cpp's files come from Docker Hub only, not from {source}")
         try:
@@ -207,6 +216,8 @@ def default_models(m: Machine | None = None, model: str | None = None, reviewer_
 
 def _missing(defaults: list[str]) -> list[str]:
     have = {x for x in llm.local_models() if not llamacpp.on() or engine.complete(x)}  # weights without vision aren't done
+    if llamacpp.on() and not engine.binary():
+        have = set()  # download_model() gets the engine first
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
@@ -497,7 +508,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     if args.model:  # any Ollama model, keeping the tier's context size
         tier = Tier(tier.name, args.model, 0, 0, tier.context, "custom model")
     if m.os == "macos":
-        bad("macOS isn't supported yet. Install Ollama from ollama.com")
+        bad("macOS isn't supported yet.")
         return 1
 
     print(f"mentat {__version__}")
@@ -510,7 +521,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         warn(f"{tier.name} wants {tier.min_vram_gb:g} GB of GPU memory; you have {m.vram_gb:g} GB. "
              "It will run partly on the CPU (slower).")
     if m.os == "windows":
-        print("Plan:    WSL + Linux (Ubuntu unless you pick another), VS Code + WSL extension, then Ollama, the model inside WSL")
+        print("Plan:    WSL + Linux (Ubuntu unless you pick another), VS Code + WSL extension, then the model engine and the model inside WSL")
     else:
         print(f"Plan:    {'llama.cpp' if llamacpp.on() else 'Ollama (needs sudo)'}, the model, VS Code, privacy settings")
     fresh_here = args.fresh and m.os != "windows"  # the word is typed where the removal happens, even from WSL
@@ -1071,7 +1082,7 @@ def _sampling(kind):
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mentat",
-                                description="Private local-only AI coding: Ollama + open model + VS Code extension.")
+                                description="Private local-only AI coding: llama.cpp + open model + VS Code extension.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
