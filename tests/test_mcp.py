@@ -164,6 +164,26 @@ def test_startup_failures_are_reported_not_swallowed(env):
     assert "Failed: crash" in hub.summary()
 
 
+@pytest.mark.parametrize("answers_first", [False, True])
+def test_a_server_that_died_before_mentat_wrote_reports_its_own_message(env, monkeypatch, answers_first):
+    """The write then fails with a broken pipe: the person must see why the server stopped, not that."""
+    root, home, srv = env
+    crash = srv.parent / "crash.py"
+    crash.write_text("import sys\n" + ("sys.stdin.readline(); print('{\"id\": 1, \"result\": {}}', flush=True)\n"
+                                       if answers_first else "") + "sys.exit('boom: missing token')\n")
+    notify = mcp.StdioMCPClient._notify
+    if answers_first:
+        monkeypatch.setattr(mcp.StdioMCPClient, "_notify", lambda self, *a: (self._proc.wait(10), notify(self, *a)))
+    else:  # __init__ starts the reader thread right before its first write
+        class Late(mcp.threading.Thread):
+            def start(self):
+                super().start()
+                self.join(10)
+        monkeypatch.setattr(mcp.threading, "Thread", Late)
+    with pytest.raises(RuntimeError, match="^server exited: boom: missing token$"):
+        mcp.StdioMCPClient("crash", sys.executable, [str(crash)], {}, root)
+
+
 def test_online_risk_flags_package_runners():
     assert mcp.online_risk("npx", ["-y", "@modelcontextprotocol/server-github"])
     assert mcp.online_risk("/usr/bin/docker", ["run", "x"])
