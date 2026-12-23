@@ -242,3 +242,49 @@ def test_always_ask_redos_and_auto_allowed(tmp_path: Path):
     ui.allow = [*ui.allow, "wsl", "wsl.exe", "sudo"]
     for cmd in ["wsl -u root id", "wsl.exe -u root id", "sudo rm -rf build"]:
         assert not approvals._auto_allowed(ui, cmd), cmd
+
+
+def test_a_cd_to_where_commands_start_is_dropped(tmp_path: Path):
+    ui = _ui(tmp_path)
+    root = (tmp_path / "proj").resolve()
+    (root / "sub").mkdir()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "link").symlink_to(root)
+    (root / "a.txt").write_text("one\n")
+    asked = []
+    ui._yes = lambda q: asked.append(q) or False
+    ws = agent.Workspace(root, ui)
+    for cd in (f"cd {root} && ", f"cd '{root}' && ", f'cd "{root}/";', f"cd {tmp_path}/link &&\n", "cd . && ", "cd ./ && "):
+        assert workspace.drop_cd_here(cd + "cat a.txt | head -1", root) == "cat a.txt | head -1", cd
+        assert "one" in ws.run_command(cd + "cat a.txt") and not asked, cd
+    for cmd in ("cd sub && ls", f"cd {root}/sub && ls", f"cd {tmp_path}/other && ls", "cd .. && ls", "cd && ls", "cd ~ && ls", "cd - && ls",
+                f"cd {root}/../proj && ls", f"cd {root}x && ls", f"cd {root} /tmp && ls", f"cd {root} & ls", f"cd {root} || ls",
+                f"cd {root}", f"cd {root} && ", f"cd\n{root} && ls", f"cd {root}\nls", f"cd $X{root} && ls", f"cd {root}{{,}} && ls"):
+        assert workspace.drop_cd_here(cmd, root) == cmd, cmd
+    assert "NOT RUN" in ws.run_command(f"cd {root} && touch new") and asked  # what follows is judged as before
+    assert "NOT RUN" in ws.run_command(f"cd {root} && cat ../other/x") and len(asked) == 2
+    for cmd in ("cd ./sub && ls", f"cd {root};; ls", f"cd '{root}\0' && ls"):
+        assert workspace.drop_cd_here(cmd, root) == cmd, cmd
+
+
+def test_checks_see_the_command_behind_a_cd(tmp_path: Path, monkeypatch):
+    ui = _ui(tmp_path)
+    ui.allow += ["ssh"]
+    ws = agent.Workspace(ui.access.root, ui)
+    (ws.root / "README.md").write_text("read me\n")
+    monkeypatch.setattr(workspace.ssh_mod, "parse_ssh_config", lambda *a: [workspace.ssh_mod.HostEntry(alias="prodbox")])
+    for cd in ("", f"cd {ws.root} && "):
+        assert "Use remote_exec" in ws.run_command(cd + "ssh prodbox uptime")
+        assert "is a file, not a command" in ws.run_command(cd + "README.md")
+    monkeypatch.setenv("OLDPWD", str(tmp_path))
+    assert "OLDPWD" not in workspace.command_env()
+
+
+def test_shai_hulud_runs_a_command_behind_a_cd_to_the_project(tmp_path: Path):
+    ui = _ui(tmp_path)
+    asked = []
+    ui._yes = lambda q: asked.append(q) or False
+    ui.worm = [ui.access.root]
+    ws = agent.Workspace(ui.access.root, ui)
+    assert "NOT RUN" not in ws.run_command(f"cd {ws.root} && touch x") and not asked and (ws.root / "x").exists()
+    assert "NOT RUN" in ws.run_command(f"cd {ws.root} && cd .. && touch y") and asked
