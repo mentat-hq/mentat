@@ -1,4 +1,6 @@
 """Starting and stopping llama.cpp's server (docs/plans/llama-server.md)."""
+import hashlib
+import io
 import json
 import os
 import socket
@@ -7,7 +9,7 @@ import sys
 
 import pytest
 
-from mentat import cli, engine, hardware, llamacpp
+from mentat import cli, dockerhub, engine, hardware, llamacpp, offline, sources
 
 STUB = f"""#!{sys.executable}
 import http.server, json, os, sys
@@ -123,11 +125,46 @@ def test_models_are_listed_unloaded_and_removed(home, monkeypatch, capsys):
     monkeypatch.setattr(llamacpp, "models", lambda timeout=3: [{"name": "gemma4:12b", "loaded": not gone}])
     monkeypatch.setattr(llamacpp, "unload", gone.append)
     assert cli.main(["engine", "models", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out) == [{"name": "gemma4:12b", "bytes": 0, "loaded": True},
-                                                   {"name": "nemotron-3-nano:4b", "bytes": 0, "loaded": False}]
+    assert json.loads(capsys.readouterr().out) == [{"name": "gemma4:12b", "bytes": 0, "loaded": True, "files": {}},
+                                                   {"name": "nemotron-3-nano:4b", "bytes": 0, "loaded": False, "files": {}}]
     assert engine.unload("nemotron-3-nano:4b").endswith("not loaded") and gone == []
     assert cli.main(["engine", "remove", "gemma4:12b"]) == 0 and gone == ["gemma4:12b"]
     assert [f.name for f in folder.iterdir()] == ["notes.txt"]  # only the model's files, never someone else's
     for args in (["remove"], ["remove", "../engine"], ["use"], ["use", "x"], ["stop", "gemma4:12b"]):
         assert cli.main(["engine", *args]) in (1, 2), args
     assert (home / "llama.cpp").is_dir()
+
+
+def test_get_downloads_only_what_is_missing(home, monkeypatch, capsys):
+    folder, data = home.parent / "models" / "gemma4-12b", b"vision"
+
+    def layer(name, blob):
+        return {"digest": "sha256:" + hashlib.sha256(blob).hexdigest(), "size": len(blob),
+                "annotations": {"org.cncf.model.filepath": name}}
+    ref = {k: dockerhub.parse_ref(sources.catalog()["gemma4:12b"][k]) for k in ("docker", "drafter")}
+    images = {ref["docker"][2]: [layer("gemma-4-12b-it-Q4_K_M.gguf", b""), layer("../../mmproj-F16.gguf", data)],
+              ref["drafter"][2]: [layer("mtp-gemma.gguf", b""), layer("mmproj-F16.gguf", b"another")]}
+    monkeypatch.setattr(dockerhub, "token", lambda repo: "t")
+    monkeypatch.setattr(dockerhub, "manifest", lambda repo, r, tok: ({"layers": images[r]}, r))
+    monkeypatch.setattr(dockerhub, "_get", lambda url, *a, **k: io.BytesIO(data))
+    monkeypatch.setattr(offline, "is_on", lambda: False)
+    assert cli.main(["engine", "get", "gemma4:12b"]) == 0
+    assert "downloaded mmproj-F16.gguf" in capsys.readouterr().out
+    vision = folder / "mmproj-F16.gguf"
+    assert vision.read_bytes() == data and not list(home.parent.rglob("*.part"))
+    assert engine.checksums("gemma4:12b")["mmproj-F16.gguf"] == hashlib.sha256(data).hexdigest()
+    assert engine.get("gemma4:12b").endswith("nothing missing")
+    vision.write_bytes(b"VISION")
+    (folder / "sha256.json").unlink()  # the right size but other content, put there by hand
+    assert engine.get("gemma4:12b").endswith("downloaded mmproj-F16.gguf") and vision.read_bytes() == data
+    vision.unlink()
+    monkeypatch.setattr(dockerhub, "_get", lambda url, *a, **k: io.BytesIO(b"tamper"))
+    assert cli.main(["engine", "get", "gemma4:12b"]) == 1 and "checksum" in capsys.readouterr().out.lower()
+    assert not vision.exists() and not list(home.parent.rglob("*.part"))
+    monkeypatch.setattr(dockerhub, "manifest", lambda repo, r, tok: ({"layers": images[r]}, "sha256:other"))
+    with pytest.raises(RuntimeError, match="pinned"):
+        engine.get("gemma4:12b")
+    monkeypatch.setattr(offline, "is_on", lambda: True)
+    for name in ("gemma4:12b", "no-such:1b", "../x"):
+        with pytest.raises(RuntimeError):
+            engine.get(name)
