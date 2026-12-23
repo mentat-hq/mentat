@@ -758,6 +758,8 @@ def run(a: argparse.Namespace) -> int:
         bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
         if eng != "ollama":  # older run.py has no --engine: it is passed only when asked for
             bench[2:2] = ["--engine", eng]
+        else:  # an Ollama box at a commit whose own default is llama.cpp must still use Ollama
+            bench[0:0] = ["env", "MENTAT_ENGINE=ollama"]
         if a.only:
             bench += ["--only", a.only]
         if getattr(a, "cells", None):
@@ -769,7 +771,7 @@ def run(a: argparse.Namespace) -> int:
                      f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
                      f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} "
                      f"{'' if eng == 'ollama' else '--engine ' + eng + ' '}{rest}" for n, rest in lines]
-            bench = ["sh", "-c", "; ".join(steps)]
+            bench = ["sh", "-c", "; ".join(([] if eng != "ollama" else ["export MENTAT_ENGINE=ollama"]) + steps)]
         if a.review_eval:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]

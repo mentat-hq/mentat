@@ -60,8 +60,8 @@ For each task:
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
-**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: what the harness uses on this machine,
-`MENTAT_ENGINE` or `~/.config/mentat/engine`). `summary.json` records it under `engine`: for llama.cpp the
+**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: `MENTAT_ENGINE` if set, else Ollama, never the harness's own default,
+so a run that names no engine never changes series). `summary.json` records it under `engine`: for llama.cpp the
 `llama-server` build and each GGUF's size and sha256, for Ollama its version and the model digest. Summaries without the
 field are Ollama. Scores on different engines are separate series and are never compared: `--summary` refuses to merge them.
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from tasks import TASKS  # noqa: E402
 from tasks_hard import HARD  # noqa: E402
+
+os.environ.setdefault("MENTAT_ENGINE", "ollama")  # talks to Ollama itself; mentat's default engine turns to llama.cpp
 
 API = "http://127.0.0.1:11434"
 MAX_TURNS = 20

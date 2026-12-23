@@ -372,3 +372,13 @@ def test_engine_facts_pin_llamacpp_build_and_model_files(tmp_path: Path, monkeyp
     assert (tmp_path / "models" / "gemma4-12b" / "gemma.gguf.sha256").read_text().startswith(f["files"]["model"]["sha256"])
     with pytest.raises(SystemExit, match="fetch the model"):
         engine_facts.facts("llamacpp", "qwen3.5:4b", Path(__file__).resolve().parents[1])
+
+
+def test_engine_default_is_named_never_the_harness_default(monkeypatch, tmp_path):
+    """mentat's own default turns to llama.cpp; a bench run that names no engine must stay on Ollama, not drift."""
+    import engine_facts
+
+    monkeypatch.delenv("MENTAT_ENGINE", raising=False)
+    assert engine_facts.default(tmp_path) == "ollama"
+    monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
+    assert engine_facts.default(tmp_path) == "llamacpp"

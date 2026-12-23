@@ -529,7 +529,7 @@ def main() -> int:
     ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
     ap.add_argument("--engine", choices=engine_facts.ENGINES,
-                    help="mentat: model engine (default: what the harness uses here). Scores on different engines are "
+                    help="mentat: model engine (default: MENTAT_ENGINE, else ollama). Scores on different engines are "
                          "separate series, never compared")
     ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
