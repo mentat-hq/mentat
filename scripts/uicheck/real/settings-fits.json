@@ -9,7 +9,7 @@
   },
   "steps": [
     {
-      "workbench": ".part.sidebar .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-gear"
     },
     {
       "frame": "settings",
@@ -20,7 +20,7 @@
       "timeout": 8000
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '322px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '322px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -34,7 +34,7 @@
       "msg": "at 322 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '400px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '400px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -52,7 +52,7 @@
       "regions": false
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '560px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '560px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -66,7 +66,7 @@
       "msg": "at 560 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '625px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '625px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -80,7 +80,7 @@
       "msg": "at 625 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '721px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '721px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -94,7 +94,7 @@
       "msg": "at 721 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '860px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '860px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -108,7 +108,7 @@
       "msg": "at 860 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '1050px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '1050px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -126,7 +126,7 @@
       "regions": false
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '1400px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '1400px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {
@@ -140,7 +140,7 @@
       "msg": "at 1400 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const side = document.querySelector('.part.sidebar').getBoundingClientRect().right; const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= side - 1; }); if (!f) return false; f.style.width = '1800px'; return true; })()",
+      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '1800px'; return true; })()",
       "msg": "no Settings page to resize"
     },
     {

@@ -14,7 +14,7 @@
     {"wait": "s.logoPlays === 1 && !document.querySelector('.w-sigil').dataset.play"},
     {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('.w-sigil ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none' && c.opacity === '1'; }) && ['.lg-slash', '.lg-code'].every((q) => getComputedStyle(document.querySelector('.w-sigil ' + q)).opacity === '0')", "msg": "at rest it is the plain logo"},
     {"js": "document.getElementById('log').addEventListener('animationstart', () => document.querySelector('.w-sigil').getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = 360; }), { once: true })"},
-    {"workbench": ".part.sidebar .action-label.codicon-add"},
+    {"workbench": ".mentat-part .action-label.codicon-add"},
     {"wait": "s.logoPlays === 2 && document.querySelector('.w-sigil').dataset.play === 'fade'"},
     {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('.w-sigil ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none'; })", "msg": "nothing turns or moves"},
     {"shot": "fade", "crop": ".w-sigil-slot", "pad": 8, "zoom": 8},

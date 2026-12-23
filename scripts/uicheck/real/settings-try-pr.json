@@ -9,7 +9,7 @@
   },
   "steps": [
     {
-      "workbench": ".part.sidebar .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-gear"
     },
     {
       "frame": "settings",

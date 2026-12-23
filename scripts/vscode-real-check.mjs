@@ -207,7 +207,8 @@ async function connect(port) {
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
     while (Date.now() < t) {
-      for (const c of [...contexts]) { try { if (await ev(FRAMES[frame], c.sid, c.id)) return (panel = c); } catch {} }
+      // A frame that goes away while it loads never answers: give each 3 s, or the whole run hangs.
+      for (const c of [...contexts]) { try { if (await Promise.race([ev(FRAMES[frame], c.sid, c.id), sleep(3000)])) return (panel = c); } catch {} }
       await sleep(300);
     }
     throw new Error(frame === "panel" ? "mentat panel not found (no frame with window.__mentat)" : `mentat ${frame} frame not found`);
@@ -326,18 +327,23 @@ async function startSandbox(theme, recipe = {}) {
   try {
     const c = await connect(port);
     await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
-    // Open the mentat view with a real click on its activity bar icon.
-    let icon = null;
-    for (let i = 0; i < 100 && !icon; i++) {
-      icon = await c.top(`(() => { const e = [...document.querySelectorAll('.activitybar .action-item, .activitybar .action-label')].find((x) => /^mentat/i.test(x.getAttribute('aria-label') || '')); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`).catch(() => null);
-      if (!icon) await sleep(300);
+    // mentat opens by itself, in the right side bar. Builds from before #791 (--ext, an approved mockup's commit)
+    // sit in the left one: click their icon in the activity bar.
+    let there = false;
+    for (let i = 0; i < 100 && !there; i++) {
+      const icon = await c.top(`(() => { const e = [...document.querySelectorAll('.activitybar .action-item, .activitybar .action-label')].find((x) => /^mentat/i.test(x.getAttribute('aria-label') || '')); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`).catch(() => null);
+      if (icon) await c.mouse(icon[0], icon[1]);
+      there = !!icon || await c.findPanel(300).catch(() => null);
     }
-    if (!icon) throw new Error("mentat icon not in the activity bar (extension did not load? see " + path.join(tmp, "vscode.log") + ")");
-    await c.mouse(icon[0], icon[1]);
+    if (!there) throw new Error("mentat did not open (extension did not load? see " + path.join(tmp, "vscode.log") + ")");
     await c.findPanel(40000);
-    // Park the mouse in the editor area: left on the icon, VS Code's "mentat" hover label sat over the chat in every shot.
-    await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: W - 40, y: Math.round(H / 2) });
-    if (sidebar) await setSidebar(c, sidebar);
+    const onRight = await markPart(c);
+    // Approved pictures were drawn at the left side bar's own 298 px panel; the right one starts narrower.
+    if (onRight && (!myProfile || sidebar > 500)) await hideExplorer(c);
+    if (sidebar || (onRight && !myProfile)) await setSidebar(c, sidebar || 301);
+    // Park the mouse off the panel: left on the icon, VS Code's "mentat" hover label sat over the chat in every shot,
+    // and over the panel itself it lights up whatever is under it.
+    await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: onRight ? 1 : W - 40, y: onRight ? 1 : Math.round(H / 2) });
     const t = Date.now() + 20000;
     while (Date.now() < t && !(await c.inPanel("(() => { const s = window.__mentat.state(); return s.messages !== undefined && document.getElementById('modelBadge') && document.getElementById('modelBadge').textContent.length > 0; })()").catch(() => false))) await sleep(200);
     sb.info = await c.inPanel("({ dpr: devicePixelRatio, w: innerWidth, h: innerHeight, theme: document.body.dataset.vscodeThemeId || '' })");
@@ -349,14 +355,43 @@ async function startSandbox(theme, recipe = {}) {
   } catch (e) { stopSandbox(sb); throw e; }
 }
 
-// Drag the sash between the sidebar and the editor until the sidebar is `px` wide.
+// The side bar that holds the panel gets the class "mentat-part", so recipes don't care which side it is on.
+async function markPart(c) {
+  for (let i = 0; i < 50; i++) {
+    const off = await c.panelOffset().catch(() => null);
+    const side = off && await c.top(`(() => { const x = ${off[0] + off[2] / 2}, y = ${off[1] + off[3] / 2}; const p = [...document.querySelectorAll('.part.auxiliarybar, .part.sidebar')].find((e) => { const r = e.getBoundingClientRect(); return r.left <= x && x <= r.right && r.top <= y && y <= r.bottom; }); if (!p) return ''; p.classList.add('mentat-part'); return p.classList.contains('auxiliarybar') ? 'right' : 'left'; })()`);
+    if (side) return side === "right";
+    await sleep(200);
+  }
+  throw new Error("mentat is in neither side bar");
+}
+
+// Hide the file explorer. With mentat on the left it was covered, so approved pictures have the rest of the window
+// as the editor (Settings), and a wide panel needs that room.
+async function hideExplorer(c) {
+  for (let k = 0; k < 5; k++) {  // again when VS Code rebuilt the button mid-click
+    const at = await c.top(`(() => { const e = document.querySelector('.action-label.checked[aria-label^="Toggle Primary Side Bar"]'); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+    if (!at) break;
+    await c.mouse(at[0], at[1]); await sleep(400);
+  }
+}
+
+// Drag the sash between mentat's side bar and the editor until the side bar is `px` wide.
 async function setSidebar(c, px) {
-  const r = await c.top(`(() => { const s = document.querySelector('.part.sidebar'); if (!s) return null; const b = s.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
+  const r = await c.top(`(() => {
+    const s = document.querySelector('.mentat-part'); if (!s) return null;
+    const b = s.getBoundingClientRect(), right = s.classList.contains('auxiliarybar'), edge = right ? b.left : b.right;
+    const mid = (e) => { const q = e.getBoundingClientRect(); return q.left + q.width / 2; };
+    const sash = [...document.querySelectorAll('.monaco-sash.vertical:not(.disabled)')].filter((e) => e.getBoundingClientRect().height > b.height / 2)
+      .sort((x, y) => Math.abs(mid(x) - edge) - Math.abs(mid(y) - edge))[0];
+    const from = sash ? mid(sash) : edge;
+    return [from, from + (right ? -1 : 1) * (${px} - b.width), b.top + b.height / 2];
+  })()`);
   if (!r) return;
-  const [left, right, y] = r, to = left + px;
-  await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: right, y });
-  await c.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: right, y, button: "left", clickCount: 1 });
-  for (let k = 1; k <= 10; k++) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: right + (to - right) * k / 10, y, button: "left", buttons: 1 });
+  const [from, to, y] = r;
+  await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: from, y });
+  await c.cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: from, y, button: "left", clickCount: 1 });
+  for (let k = 1; k <= 10; k++) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: from + (to - from) * k / 10, y, button: "left", buttons: 1 });
   await c.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: to, y, button: "left", clickCount: 1 });
   await sleep(500);
 }
