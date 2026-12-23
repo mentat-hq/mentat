@@ -128,49 +128,49 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "full-screen/both-hidden": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/finished": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/full-width": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/ghost": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/needs-you": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/new-chat": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/new-chat-left-hidden": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/overview": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/running": {
-      "sha": "3259fda051a490fc2ee5e2e5ff9f91c702734f07",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "Left side in the theme's colors (#871): the person said \"looks good\" to the recolored picture, Dec 23"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "gpu-queue/overview": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -417,85 +417,135 @@
       "date": "2026-12-23",
       "note": "Model name without the menu arrow (#832): the person approved \"Yes, name and one icon\" on Dec 23; the icon sits a few pixels further along"
     },
+    "settings-fits/project-1050": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-fits/project-400": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-inside/agent": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-inside/build": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-inside/needs-you": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
     "settings-mode-accent/settings-ask": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/settings-auto": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/settings-edit": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/settings-shai-hulud": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/window": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/access": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/agent": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/build": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/models": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/project": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/access": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/agent": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/build": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/models": {
-      "sha": "cb4010d73cd2daa7204709cfb9e863a4491e503d",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "person chose 'Yes, remove it' on the Model sources card, as in the picture (Dec 23)"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/project": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/window": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-try-pr/window": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-unified-menu/settings-chat": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-unified-menu/settings-tools": {
-      "sha": "cb882339e808588799bfc7f1da12318ee414ad17",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "person chose 'Yes, remove it' on the Model sources card, as in the picture (Dec 23)"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-unified-menu/window": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-version/window": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "shai-hulud-escapes/case0": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
