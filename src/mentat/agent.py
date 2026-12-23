@@ -1504,6 +1504,10 @@ class Agent:
         for attempt in range(3):
             try:
                 return silence.once_more(self._chat_once, self._silent_note)
+            except KeyboardInterrupt:  # the reader thread must not go on, or wait for the GPU, without us
+                if hasattr(self, "_call"):
+                    llm.abort(*self._call)
+                raise
             except _ContextExceeded as e:
                 # Our estimate was too low for this text: count more tokens per character and fit again.
                 if attempt == 2:
@@ -1548,7 +1552,7 @@ class Agent:
                                  options=opts, **extra_body))
         conn, path = llm.open_stream(hardware.wait(900))
         lines: queue.Queue = queue.Queue()
-        socks: list = []
+        self._call = conn, (socks := [])
 
         def pump() -> None:
             try:
@@ -1582,9 +1586,7 @@ class Agent:
             if kind == "err":
                 if _context_exceeded(val):
                     raise _ContextExceeded(str(val))
-                if isinstance(val, (OSError, RuntimeError)):
-                    raise val
-                raise RuntimeError(str(val))
+                raise val if isinstance(val, (OSError, RuntimeError)) else RuntimeError(str(val))
             if kind == "end":
                 if not finished:
                     raise ConnectionResetError("the engine closed the stream before the reply finished")
@@ -1609,15 +1611,13 @@ class Agent:
                 ev_cnt = int(chunk.get("eval_count") or 0)
                 ev_ns = int(chunk.get("eval_duration") or 0)
                 pf_ns = int(chunk.get("prompt_eval_duration") or 0)
-                tok_s = round(ev_cnt / (ev_ns / 1e9), 1) if (ev_cnt > 0 and ev_ns > 0) else 0.0
                 if ev_cnt > 0 and ev_ns > 0:
-                    self.stats["last_tok_s"] = tok_s
+                    tok_s = self.stats["last_tok_s"] = round(ev_cnt / (ev_ns / 1e9), 1)
                     self.stats["last_eval_tokens"] = ev_cnt
                     self.stats["total_eval_tokens"] += ev_cnt
                     hist_arr = self.stats["tok_s_history"]
                     hist_arr.append(tok_s)
-                    if len(hist_arr) > 12:
-                        del hist_arr[:-12]
+                    del hist_arr[:-12]
                     _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
