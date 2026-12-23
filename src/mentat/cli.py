@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, gpuqueue, hardware, llamacpp, offline, ollama, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, gpuqueue, hardware, llamacpp, llm, offline, ollama, reviewer, sources, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -87,7 +87,7 @@ def cmd_models(args: argparse.Namespace) -> int:
         vm, vgb = VISION[name]
         print(f"          with --vision: {vm} ({vgb:g} GB), also reads images")
     print("\nPick one with: mentat setup --tier cpu|small|medium|large [--vision]  (default: auto)")
-    have = _have()
+    have = llm.local_models()
     if have:
         print("\nDownloaded:")
         for name in have:
@@ -96,11 +96,6 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 
 # ---------- use ----------
-
-def _have() -> list[str]:
-    """The downloaded models: files on disk for llama.cpp, whose server may be stopped."""
-    return [m["name"] for m in engine.models()] if llamacpp.on() else ollama.local_models()
-
 
 def _engine_up() -> bool:
     return llamacpp.on() or ollama.running()  # mentat starts llama.cpp itself when it needs it
@@ -114,7 +109,7 @@ def cmd_use(args: argparse.Namespace) -> int:
         return 1
     model = args.model
     if r.dry_run or not (engine.complete(model) if llamacpp.on() else ollama.has_model(model)):
-        if not r.dry_run and offline.is_on() and not (llamacpp.on() and model in _have()):
+        if not r.dry_run and offline.is_on() and not (llamacpp.on() and model in llm.local_models()):
             bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
             return 1
         print(f"Downloading {model}")
@@ -142,7 +137,7 @@ def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
             ok("would download it for llama.cpp" if r.dry_run else
                f"already downloaded: {model}" if engine.complete(model) else engine.get(model))
         except (OSError, RuntimeError, ValueError) as e:
-            if model not in _have():
+            if model not in llm.local_models():
                 bad(str(e))
                 return None
             warn(f"{model} works, but its other files (vision, drafter) could not be checked: {e}")
@@ -211,7 +206,7 @@ def default_models(m: Machine | None = None, model: str | None = None, reviewer_
 
 
 def _missing(defaults: list[str]) -> list[str]:
-    have = {x for x in _have() if not llamacpp.on() or engine.complete(x)}  # weights without vision aren't done
+    have = {x for x in llm.local_models() if not llamacpp.on() or engine.complete(x)}  # weights without vision aren't done
     return [x for x in defaults if x not in have and f"{x}:latest" not in have]
 
 
@@ -339,7 +334,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
         elif download_model(r, rev, args.source_models) is None:
             warn(f"could not download {rev}; mentat works without it (no reviewer)")
     if (not r.dry_run and (m.vram_gb or 0) >= 12 and tier.model != "qwen3.5:9b"
-            and "qwen3.5:9b" not in _have() and sys.stdin.isatty()):
+            and "qwen3.5:9b" not in llm.local_models() and sys.stdin.isatty()):
         ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
         if ans in ("y", "yes"):
             download_model(r, "qwen3.5:9b", args.source_models)
@@ -813,6 +808,8 @@ def cmd_try(args: argparse.Namespace) -> int:
 # ---------- agent ----------
 
 def _dropin_context() -> int:
+    if llamacpp.on():
+        return hardware.detect().context  # what engine.preset() starts the worker with
     dropin = ollama.read_dropin() or ""
     if "OLLAMA_CONTEXT_LENGTH=" in dropin:
         try:
@@ -831,7 +828,6 @@ def cmd_agent(args: argparse.Namespace) -> int:
         os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
     if getattr(args, "seed", None) is not None:
         os.environ["MENTAT_SEED"] = str(args.seed)
-    from . import hardware
     if getattr(args, "hardware", "auto") != "auto":
         os.environ["MENTAT_HW"] = args.hardware
     hw = hardware.detect()
@@ -866,7 +862,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                 up, why = False, str(e)
         else:
             up = ollama.running()
-        installed = ollama.local_models() if up and chat else []
+        installed = llm.local_models() if up and chat else []
         if up and chat:
             from . import reviewer as reviewer_mod
             rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))

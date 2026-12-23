@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import queue
+import re
 import socket
 import subprocess
 import threading
@@ -37,6 +38,47 @@ def silent_limit() -> float:
     except ValueError:
         secs = SILENT_SECONDS
     return hardware.wait(secs) if secs > 0 else 0.0
+
+
+def engine_name() -> str:
+    return "llama.cpp" if llamacpp.on() else "Ollama"
+
+
+def local_models() -> list[str]:
+    """The downloaded models. llama.cpp's are files on disk, so its server may be stopped."""
+    if not llamacpp.on():
+        return ollama.local_models()
+    from . import engine
+    return [m["name"] for m in engine.models()]
+
+
+def running() -> bool:
+    """Does the engine answer? A llama.cpp server that died is started again: mentat owns it, nothing else would. One
+    that was stopped on purpose stays stopped, and one that hangs gets time. Raises RuntimeError when it can't start."""
+    if not llamacpp.on():
+        return ollama.running()
+    from . import engine
+    if llamacpp.running():
+        return True
+    if engine._pid() or not (engine.DIR / "pid").exists():  # stop() deletes the file, a crash leaves it
+        return False
+    engine.start()
+    return True
+
+
+def memory_line(model: str) -> str:
+    """Where the model runs, for the Stats view: "100% GPU · 32768" as `ollama ps` prints it, "loaded", or "idle"."""
+    if llamacpp.on():
+        return "loaded" if loaded(model) else "idle"
+    try:
+        out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return "idle"
+    for line in out.splitlines()[1:]:
+        if model.split(":")[0] in line:
+            parts = [p.strip() for p in re.split(r"\s{2,}", line.strip()) if p.strip()]
+            return f"{parts[2]} · {parts[3]}" if len(parts) >= 4 else "idle"
+    return "idle"
 
 
 def loaded(model: str, base: str | None = None) -> bool | None:
@@ -192,7 +234,15 @@ def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list
 
 def _send(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
     on = llamacpp.on()
-    conn.request("POST", path, body=data, headers=llamacpp.headers() if on else {"Content-Type": "application/json"})
+    try:
+        conn.request("POST", path, body=data, headers=llamacpp.headers() if on else {"Content-Type": "application/json"})
+    except ConnectionRefusedError:
+        if not on:
+            raise
+        from . import engine
+        engine.start()  # it died or was stopped since the last chat, and mentat is what starts it
+        conn.close()  # forget the half-sent request; after an abort() it can't connect again
+        conn.request("POST", path, body=data, headers=llamacpp.headers())  # with the new server's key
     socks.append(conn.sock)  # getresponse() may hand the socket to the response object
     resp = conn.getresponse()
     if resp.status != 200:

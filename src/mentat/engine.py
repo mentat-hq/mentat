@@ -128,6 +128,8 @@ def start(wait: float = 20) -> str:
         if not names:
             raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get gemma4:12b`")
         _private(DIR / "key", secrets.token_urlsafe(32) + "\n")
+        with contextlib.suppress(FileNotFoundError):  # the last run's log says why it died
+            (DIR / "server.log").replace(DIR / "server.log.1")
         _private(DIR / "server.log", "")
         # LLAMA_* and AIP_* variables set the server's flags too, so one left in the shell could open it up.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
