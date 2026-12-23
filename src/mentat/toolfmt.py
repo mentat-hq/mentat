@@ -45,7 +45,8 @@ MAX_EMPTY = 2  # empty or think-capped replies one run re-asks for
 THINK_CAP = 32000
 # Calls one reply may hold. On llama.cpp a model that writes sample calls in its answer has each one read as real:
 # Qwen sent 301 searches in one reply, and 125 writes of made-up files in another (Dec 23, #816).
-MAX_CALLS_PER_REPLY = 20
+# The most in an honest reply was 21 reads, in 94,000 saved replies.
+MAX_CALLS_PER_REPLY = 40
 CALL_TAGS = re.compile(r"</?(?:tool_?call|function|parameter)\b", re.I)  # tool-call syntax inside a text or a path
 
 

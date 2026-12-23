@@ -24,8 +24,8 @@ def _run(tmp_path: Path, *replies):
     return a
 
 
-def test_twenty_calls_are_fine():
-    calls = [_call("search", pattern=str(i)) for i in range(20)]
+def test_forty_calls_are_fine():
+    calls = [_call("search", pattern=str(i)) for i in range(40)]
     assert toolfmt.after_stream(FakeUI(), "ok", calls, (), False, 0) == (calls, "ok", {})
 
 
