@@ -1767,7 +1767,7 @@ class Agent:
             fn = getattr(self.ui, "tool_start", None)
             if fn:
                 fn("run_command", cmd)
-            result = self.ws.run_command(cmd, timeout=300)
+            result = checks_mod.run(self.ws, label, cmd)
             if self.cancel.is_set():
                 raise Cancelled()
             first = result.split("\n", 1)[0]
