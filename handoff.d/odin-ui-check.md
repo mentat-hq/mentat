@@ -1,15 +1,19 @@
-# Odin check of the UI branches (Dec 22 2026)
+# UI pieces: what is left (Dec 23 2026, 12:10 AM ET, claude)
 
-All passed in real VS Code on odin, dark, light and `--my-profile`. Merge one at a time, in this order:
+On main: slim input (#705), Up arrow (#703), live line + message bar (#727).
 
-1. #529 spinner: merged (PR 698)
-2. #660 slim input: PR 705
-3. #673 Up arrow: PR 703, holds this file
-4. #681/#674 live line, message bar: `claude/live-line-681-1797981242`, needs fidelity approvals and its PR
-5. #679 logo: `claude/logo-679-1797981888`, the build with every piece, needs its PR
-6. #582, #320, #156: odin checks not run, commands on each issue
+Order, one PR at a time, each armed:
+2. Logo (#679) + still new chat screen: `claude/logo-679-1797981888`. Main merged, passed odin in dark, light and
+   `--my-profile`, `incognito-history/clear-armed` approved. Next: open with `Refs #679`.
+3. #582 `claude/project-thread-m02hew` and #320 `claude/try-pr-window-320`: main merged, both passed odin again.
+4. #156 `claude/rail-edges-156`: main merged, passed odin.
+5. `claude/recovered-ui-mockups` is pushed (93ac7bf). Redraw #293, #301 and #570 with the slim input.
+6. Small PR: pictures say which commit they show.
 
-- Then push `claude/recovered-ui-mockups` (93ac7bf, only on odin). Its 10.0.4.x addresses are samples. Redraw #293, #301, #570 with the slim input.
-- Then a small PR: vscode-real-check.mjs records which build a picture came from.
-- Pictures for the person come from one build with every approved piece (their rule).
-- `git push` on odin: leave TMPDIR unset, or six tests fail.
+Learned:
+- Nothing may jump (the person, Dec 22). Measure over time: see `live-still` and `welcome-still`.
+- `real/` recipes (context-pane, ssh-activity) are drawn only by CI's real VS Code: check those pictures too.
+- Give each fidelity.mjs run its own `--out` when running several.
+- `stall-bar` fails on odin while another job uses the GPU. That is by design.
+- `shai-hulud` fails on odin when `/tmp` is RAM: the test folder then sits in `~/.cache`, where Shai-Hulud asks before
+  deleting. Run it with `TMPDIR` set to another folder.
