@@ -475,15 +475,14 @@ def cmd_demo(args: argparse.Namespace) -> int:
         ok(f"{'reset' if args.reset else 'created'} {path}")
     else:
         ok(f"using {path} (start over with --reset)")
-    print(f"  Open it, click Trust, click the Mentat icon, and follow {path / 'TRY.md'}")
-    if args.no_open:
-        return 0
-    code = vscode.find_code(detect().os)
-    if not code:
-        warn(f"VS Code not found; open {path} in VS Code yourself")
-        return 0
-    subprocess.Popen(vscode.code_cmd(code, str(path), str(path / "TRY.md")),
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    code = None if args.no_open else vscode.find_code(detect().os)
+    if code:
+        print(f"  In VS Code: click Trust, click the mentat icon, and follow {path / 'TRY.md'}")
+        subprocess.Popen(vscode.code_cmd(code, str(path), str(path / "TRY.md")),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif not args.no_open and banner.is_tty() and sys.stdin.isatty():  # no VS Code: try it right here
+        return cmd_agent(build_parser().parse_args([CHAT, "--dir", str(path)]))
+    print(f"  In a terminal: cd {path} && mentat")
     return 0
 
 
