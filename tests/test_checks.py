@@ -328,7 +328,6 @@ def test_done_gate_short_circuits_verify_exports_before_run_checks(tmp_path: Pat
     _git_init_commit(tmp_path)
 
     monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
-    monkeypatch.setenv("MENTAT_FOCUSED_DONE", "0")
     a = _agent(tmp_path)
     a.reviewer = "off"
 
@@ -364,7 +363,6 @@ def test_done_gate_no_edit_after_export_fail_still_runs_checks(tmp_path: Path, m
     _git_init_commit(tmp_path)
 
     monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
-    monkeypatch.setenv("MENTAT_FOCUSED_DONE", "0")
     a = _agent(tmp_path)
     a.reviewer = "off"
 

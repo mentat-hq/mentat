@@ -131,9 +131,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
 | `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
 | `tripwire_diff` | TRIPWIRES: code checks of the final diff flagged something; a one-time note before done |
-| `focused_pass` | FOCUSED_DONE: the changed files' tests pass; told it can finish (#430) |
-| `focused_failed` | FOCUSED_DONE: the changed files' tests fail (apart from pre-existing ones) |
-| `pre_existing_skipped` | FOCUSED_DONE: the done-gate's pytest passed once pre-existing failures were deselected |
+| `pre_existing_skipped` | the done-gate's pytest passed once pre-existing failures were deselected |
 | `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
 | `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |
 

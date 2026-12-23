@@ -1,5 +1,5 @@
-"""#430 FOCUSED_DONE: focused tests after an edit; pre-existing failures found on base (HEAD in a throwaway
-worktree) are left alone only when they are not the task's tests."""
+"""#430: the done-gate leaves pre-existing failures, found on base (HEAD in a throwaway worktree), alone only when
+they are not the task's tests."""
 
 from __future__ import annotations
 
@@ -55,8 +55,7 @@ def test_on_base_runs_head_without_touching_the_working_tree(tmp_path: Path):
     assert len(wts.splitlines()) == 1
 
 
-def test_switch_offers_done_and_gate_skips_an_unrelated_pre_existing_failure(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("MENTAT_FOCUSED_DONE", "1")
+def test_gate_skips_an_unrelated_pre_existing_failure(tmp_path: Path):
     _repo(tmp_path)
     a = _agent(tmp_path)
     a.reviewer = "off"
@@ -66,14 +65,12 @@ def test_switch_offers_done_and_gate_skips_an_unrelated_pre_existing_failure(tmp
     assert out.startswith("Note: the full test suite passes apart from 1 test(s)") and "tests/test_other.py::test_old" in out
     assert out.endswith("Fixed add.")
     notes = [str(m["content"]) for m in a.messages if m.get("role") == "user"]
-    assert any("tests/test_mod.py::test_add failed before your change and pass now" in n for n in notes)
     assert not any("ran the project's checks" in n for n in notes)   # the done-gate did not send it back
     assert "return a + b" in (tmp_path / "mod.py").read_text()
 
 
-def test_half_finished_fix_is_not_accepted(tmp_path: Path, monkeypatch):
+def test_half_finished_fix_is_not_accepted(tmp_path: Path):
     """test_add fails on base too, but it is the changed module's test and fails differently: never exempt."""
-    monkeypatch.setenv("MENTAT_FOCUSED_DONE", "1")
     _repo(tmp_path)
     a = _agent(tmp_path)
     a.reviewer = "off"
@@ -83,25 +80,10 @@ def test_half_finished_fix_is_not_accepted(tmp_path: Path, monkeypatch):
     assert not out.startswith("Note:")
     notes = [str(m["content"]) for m in a.messages if m.get("role") == "user"]
     assert any("ran the project's checks" in n for n in notes)   # the done-gate sent it back
-    fail = next(n for n in notes if "Focused tests for your change" in n)
-    assert "FAIL: tests/test_mod.py::test_add." in fail and "same way" not in fail
-    assert not any("finish now" in n or "stop editing" in n for n in notes)
 
 
-def test_off_by_default_runs_no_focused_tests(tmp_path: Path, monkeypatch):
-    monkeypatch.delenv("MENTAT_FOCUSED_DONE", raising=False)
-    _repo(tmp_path)
-    a = _agent(tmp_path)
-    a.reviewer = "off"
-    replies = iter([_edit("mod.py", "return a - b", "return a + b")] + [{"role": "assistant", "content": "Fixed."}] * 5)
-    a.chat = lambda: next(replies)
-    a.run("fix add")
-    assert not any("Focused tests" in str(m.get("content")) for m in a.messages)
-
-
-def test_gate_exempts_multiple_pre_existing_failures_by_default(tmp_path: Path, monkeypatch):
-    """Even with MENTAT_FOCUSED_DONE off, the done-gate exempts 2+ unrelated pre-existing failures (#528)."""
-    monkeypatch.delenv("MENTAT_FOCUSED_DONE", raising=False)
+def test_gate_exempts_multiple_pre_existing_failures_by_default(tmp_path: Path):
+    """The done-gate exempts 2+ unrelated pre-existing failures (#528)."""
     _repo(tmp_path)
     (tmp_path / "tests" / "test_other.py").write_text(
         "def test_old1():\n    assert False, 'old1'\n\ndef test_old2():\n    assert False, 'old2'\n")
