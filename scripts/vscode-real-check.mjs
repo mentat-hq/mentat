@@ -454,8 +454,20 @@ async function runOne(recipe, theme) {
       else if ("frame" in step) await c.useFrame(step.frame, ms);
       else if ("workbench" in step) {
         // A real click on a workbench element (outside the webviews), e.g. a view title action.
-        const r = await c.top(`(() => { const e = document.querySelector(${JSON.stringify(step.workbench)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
-        if (!r) failures.push(`${label}: nothing matches in the workbench`); else await c.mouse(r[0], r[1]);
+        // VS Code sometimes rebuilds the view's title bar between mouse down and up (1 run in 30 on a busy machine).
+        // The browser then sends no click at all, so click again until one arrives.
+        const sel = JSON.stringify(step.workbench);
+        for (let i = 1; ; i++) {
+          const r = await c.top(`(() => { const e = document.querySelector(${sel}); if (!e) return null; const b = e.getBoundingClientRect();
+            window.__clicked = false; document.addEventListener("click", () => { window.__clicked = true; }, { capture: true, once: true });
+            return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+          if (!r) { failures.push(`${label}: nothing matches in the workbench`); break; }
+          await c.mouse(r[0], r[1]);
+          if (await c.top("window.__clicked")) break;
+          if (i === 5) { failures.push(`${label}: 5 clicks, none reached VS Code`); break; }
+          log(`   ${label}: VS Code rebuilt the button during the click, clicking again`);
+          await sleep(200);
+        }
       }
       else if ("workbenchAssert" in step) { if (!(await c.top(step.workbenchAssert))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
