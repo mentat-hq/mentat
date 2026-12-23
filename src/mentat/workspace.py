@@ -28,7 +28,7 @@ from .toolfmt import CALL_TAGS
 if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
-from .approvals import ReadOnly, _auto_allowed, runs_unasked, sandbox_argv
+from .approvals import ReadOnly, _auto_allowed, each_command, runs_unasked, sandbox_argv
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -892,15 +892,20 @@ class Workspace:
         # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
         for folder in dict.fromkeys((self.root, self.home or self.root)):
             command = drop_cd_here(command, folder)
-        tgt = ssh_target(command)
-        if tgt and local_identity().is_self(tgt[0]):
-            me = local_identity()
-            return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
-                    f"directly here instead" + (f": {tgt[1]}" if tgt[1] else "."))
-        if tgt and tgt[1] and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
-            # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
-            return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
-                    f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1])}) so its rules and approvals apply.")
+        parts = each_command(command)
+        for part, piped in parts:
+            tgt = ssh_target(part)
+            if tgt is None:
+                continue
+            rest = "" if len(parts) == 1 else " Run the other steps with run_command: none of them ran."
+            if local_identity().is_self(tgt[0]):
+                me = local_identity()
+                return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
+                        f"directly here instead" + (f": {tgt[1]}" if tgt[1] else ".") + rest)
+            if (tgt[1] or piped) and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
+                # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
+                return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
+                        f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1] or '...')}) so its rules and approvals apply." + rest)
         bare = self._bare_file(command)
         if bare is not None:
             # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for

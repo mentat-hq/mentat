@@ -288,3 +288,31 @@ def test_shai_hulud_runs_a_command_behind_a_cd_to_the_project(tmp_path: Path):
     ws = agent.Workspace(ui.access.root, ui)
     assert "NOT RUN" not in ws.run_command(f"cd {ws.root} && touch x") and not asked and (ws.root / "x").exists()
     assert "NOT RUN" in ws.run_command(f"cd {ws.root} && cd .. && touch y") and asked
+
+
+def test_host_rules_apply_to_every_ssh_in_a_command(tmp_path: Path, monkeypatch):
+    ui = _ui(tmp_path)
+    ui.allow += ["ssh", "cat", "echo"]
+    ui._yes = lambda q: False
+    ws = agent.Workspace(ui.access.root, ui)
+    monkeypatch.setattr(workspace.ssh_mod, "parse_ssh_config", lambda *a: [workspace.ssh_mod.HostEntry(alias="prodbox")])
+    for cmd in ["ssh prodbox uptime", "ls && ssh prodbox uptime", "ls; ssh me@prodbox uptime | head -3", "ssh other ls || ssh prodbox ls",
+                "ls\nssh prodbox ls", "echo $(ssh prodbox ls)", "X=1 ssh prodbox ls", "for i in 1 2; do ssh prodbox ls; done",
+                "cat <<EOF | ssh prodbox tee x\nhi\nEOF", "cat <<EOF\nhi\nEOF\nssh prodbox ls",
+                "cat s.sh | ssh prodbox", "cat s.sh | (ssh prodbox)", "ssh prodbox < s.sh", "ls && ssh prodbox <<EOF\nls\nEOF",
+                "cat a\\ #b; ssh prodbox ls", 'ls && ssh prodbox "df -h $(pwd)"', "wc -c <<< hi\nssh prodbox ls"]:
+        assert "Use remote_exec" in ws.run_command(cmd), cmd
+    for cmd in ["echo 'x; ssh prodbox ls'", "grep 'ssh prodbox ls' a.txt", "cat > d.md <<'EOF'\nssh prodbox ls\nEOF", "ls # ssh prodbox ls",
+                "cat $(date) ssh prodbox ls", "ssh -N -L 8080:localhost:80 prodbox & sleep 0"]:
+        assert "remote_exec" not in ws.run_command(cmd), cmd
+    assert 'command="uptime")' in (out := ws.run_command("ssh prodbox uptime && ls")) and "other steps" in out
+    assert "other steps" not in ws.run_command("ssh prodbox uptime")
+
+
+def test_each_command_copes_with_odd_text():
+    n = 20000
+    for text in ("(" * n, "$(" * n, "`" * n, "$(a" * n + ")" * n, "X=1 " * n, "'", '"', "\\", "<<a " * n, "cat <<<" + "a" * n, ")" * n,
+                 "cat <<a\n" * 2000, "time " * n, "2>" * n):
+        t = time.monotonic()
+        workspace.each_command(text)
+        assert time.monotonic() - t < 3, text[:20]
