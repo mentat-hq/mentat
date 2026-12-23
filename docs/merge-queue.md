@@ -2,7 +2,11 @@
 
 The workflows "CI" (job `checks`) and "real-vscode" (job `real-vscode`) already run on the `merge_group` event, so
 the required checks report on the queue's temporary branch (`gh-readonly-queue/main/...`). Without that trigger a
-queue would wait forever. Nothing changes today: the queue is a branch-protection setting that is still off.
+queue would wait forever. The queue is **on** for main (seen on Dec 22: every merge goes through it), so an armed PR
+that passes its own checks is tested again there before it merges.
+
+When a PR enters the queue GitHub clears its `auto_merge` field. `scripts/pr_watch.py` therefore asks GitHub whether a
+PR is queued before it closes one as "not armed" (on Dec 23 it closed PR 705 while it was merging).
 
 ## What the queue needs (GitHub docs, checked Dec 19)
 - Only **public repos owned by an organization** (or private ones on Enterprise Cloud). The repo moved from `reshdesu/mentat`
@@ -12,7 +16,7 @@ queue would wait forever. Nothing changes today: the queue is a branch-protectio
   merge) survived, update clone URLs (GitHub redirects the old ones), `gh` calls using the old name
   (scripts, workflows read `GITHUB_REPOSITORY`; `OWNER` in scripts/pr_size.py and tools/pr-stall-check.sh name the
   repo), the Vast/odin timers, and the Claude project's repo setting.
-- Then Settings, Branches (or Rulesets), main: tick "Require merge queue", method squash, build concurrency 1-3,
+- Done since: Settings, Branches (or Rulesets), main: tick "Require merge queue", method squash, build concurrency 1-3,
   and set the status check timeout above the real-vscode time (about 15 min).
 
 ## What it replaces
