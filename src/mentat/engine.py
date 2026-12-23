@@ -182,9 +182,13 @@ def stop(wait: float = 15) -> str:
 def use(name: str) -> str:
     """Choose the engine for this user: the CLI and the VS Code panel both follow this file."""
     llamacpp.CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    if name == "llamacpp" and offline.was_enabled():
+        offline.FLAG.write_text("on\n")  # offline mode survives the move
+    rule = name == "ollama" and offline.FLAG.exists() and not offline.was_enabled()
     llamacpp.CONFIG.write_text(name + "\n")
     env = os.environ.get("MENTAT_ENGINE", "").strip()
-    return f"engine: {name}" + (f" (but MENTAT_ENGINE={env} is set here and wins)" if env and env != name else "")
+    return f"engine: {name}" + (f" (but MENTAT_ENGINE={env} is set here and wins)" if env and env != name else "") + (
+        "\noffline mode is on; run `mentat offline on` again to block the Ollama service too" if rule else "")
 
 
 def status() -> str:
@@ -299,6 +303,13 @@ def check(model: str) -> dict:
     seconds = out["eval_duration"] / 1e9
     return {"tok_s": round(out["eval_count"] / seconds, 1) if seconds else 0.0,
             "tools": any(c["name"] == "read_file" and "calc.py" in str(c["arguments"].get("path")) for c in calls)}
+
+
+def uninstall() -> None:
+    """Stop the server and delete its program, key and settings. The models stay: remove() deletes those."""
+    stop()
+    shutil.rmtree(DIR, ignore_errors=True)
+    llamacpp.CONFIG.unlink(missing_ok=True)
 
 
 def unload(model: str = "") -> str:

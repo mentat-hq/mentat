@@ -521,6 +521,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     elif not args.from_windows and not confirm("\nContinue?", args.yes or args.dry_run):
         return 1
 
+    was_offline = False
     try:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
@@ -539,6 +540,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
         return rc
     except Exception as e:  # show a plain message instead of a traceback
         bad(f"{type(e).__name__}: {e}")
+        if was_offline:
+            warn("offline mode is off now, turn it back on with 'mentat offline on'")
         return 1
 
 
@@ -983,7 +986,8 @@ def cmd_offline(args: argparse.Namespace) -> int:
         return 0
     if args.state == "on":
         offline.turn_on(r)
-        print("Offline mode on: Ollama can only talk over localhost. 'mentat offline off' to pull models.")
+        print("Offline mode on: " + ("mentat downloads no models." if llamacpp.on() else "Ollama can only talk over localhost.") +
+              " 'mentat offline off' to download again.")
     else:
         offline.turn_off(r)
         print("Offline mode off.")
@@ -992,13 +996,22 @@ def cmd_offline(args: argparse.Namespace) -> int:
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
     r = Runner(dry_run=args.dry_run)
-    if not confirm("Remove mentat's Ollama settings and offline rule" +
-                   (" and downloaded tier models" if args.models else "") + "?", args.yes):
+    if not confirm(("Remove llama.cpp, its settings" if llamacpp.on() else "Remove mentat's Ollama settings") + " and offline mode" +
+                   (" and the downloaded models" if args.models else "") + "?", args.yes):
         return 1
     offline.turn_off(r)
+    if llamacpp.on() or engine.DIR.exists():  # also when Ollama was chosen again since
+        for m in engine.models() if args.models else []:
+            print("  would remove " + m["name"] if r.dry_run else "  " + engine.remove(m["name"]))
+        only = llamacpp.on() and not ollama.installed()
+        if not r.dry_run:
+            engine.uninstall()
+        if only:
+            print("Done. VS Code stays installed" + ("." if args.models else f", and so do the models in {engine.MODELS}."))
+            return 0
     ollama.remove_config(r)
     if args.models:
-        have = set(ollama.local_models())
+        have = set(ollama.own_models())
         for t in TIERS.values():
             if t.model in have:
                 r.run(["ollama", "rm", t.model], check=False)
@@ -1012,7 +1025,7 @@ def confirm_fresh(model: str, dry_run: bool) -> bool:
         print(f"\n(dry run) Fresh start would remove the offline rule and the downloaded model {model}, then set up again.")
         return True
     print(f"\nFresh start: mentat's offline rule and the downloaded model {model} are removed, then setup runs again.")
-    print("Ollama, VS Code, WSL, your projects, your Linux user and every other model stay as they are.")
+    print(f"{llm.engine_name()}, VS Code, WSL, your projects, your Linux user and every other model stay as they are.")
     if not sys.stdin.isatty():
         print("  Not a terminal: --fresh needs you to type the word, so run it in a terminal window.")
         return False
@@ -1024,7 +1037,12 @@ def fresh_reset(r: Runner, model: str) -> bool:
     was_on = offline.is_on()
     if was_on:
         offline.turn_off(r)  # downloads need the network
-    if ollama.installed() and (r.dry_run or model in ollama.local_models()):
+    if llamacpp.on():
+        if r.dry_run or model not in llm.local_models():
+            print(f"  would remove {model}" if r.dry_run else f"  no downloaded {model} to remove")
+        else:
+            print("  " + engine.remove(model))
+    elif ollama.installed() and (r.dry_run or model in ollama.local_models()):
         if r.run(["ollama", "rm", model], check=False).returncode == 0:
             print(f"  removed {model}")
         else:
@@ -1200,7 +1218,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
 
-    o = sub.add_parser("offline", help="block Ollama from the internet (on/off/status)")
+    o = sub.add_parser("offline", help="download no models or engine; blocks an Ollama service too (on/off/status)")
     o.add_argument("state", choices=["on", "off", "status"])
     o.add_argument("--dry-run", action="store_true")
     o.set_defaults(func=cmd_offline)

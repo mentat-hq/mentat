@@ -294,6 +294,11 @@ def local_models() -> list[str]:
             return [m["name"] for m in llamacpp.models()]
         except (OSError, ValueError):
             return []
+    return own_models()
+
+
+def own_models() -> list[str]:
+    """Ollama's models, whichever engine mentat uses."""
     try:
         return [m["name"] for m in api("/api/tags").get("models", [])]
     except (urllib.error.URLError, OSError, ValueError):
