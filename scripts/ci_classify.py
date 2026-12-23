@@ -182,12 +182,6 @@ def classify_job(
     if conclusion == "cancelled":
         return Result("superseded", job, failed_step, "", False, "Cancelled by a newer run. Nothing to do.")
 
-    old_ref = next((ln.strip() for ln in lines if ln.startswith("reference out of date: ")), "")
-    if old_ref:
-        return Result("stale-approval", job, failed_step, old_ref, False,
-                      "A palette colour changed after these mockups were approved. Undo it, or have the person approve "
-                      "the new look (scripts/mockups/approve.mjs); never re-approve to make a PR green.")
-
     fid = FID_SUMMARY.search(text)
     if fid or "fidelity" in failed_step.lower():
         under = fidelity_states(lines)

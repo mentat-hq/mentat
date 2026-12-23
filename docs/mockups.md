@@ -130,14 +130,6 @@ Every UI PR run of the real-vscode job writes:
   score, uncovered ids) to `scores.jsonl` on the `fidelity-history` branch, since main itself is PR-only:
   `git fetch origin fidelity-history && git show FETCH_HEAD:scores.jsonl`.
 
-### Reference out of date
-
-Before CI draws anything, `scripts/mockups/check-refs.mjs` compares `palette.css` with the palette each approved
-commit had. If a colour a mockup was approved with has changed or gone, the run stops within a minute with
-"reference out of date", the colours and the states. Undo the colour, or get the person's approval and re-approve as
-below. It also warns when a change adds a state without approving it: that state is scored against the default
-commit, which may not have the feature at all.
-
 ### When a state drops under 90
 
 - The change was not meant to change that state: fix the code.

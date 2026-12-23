@@ -24,7 +24,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 # One line per piece of work: "<theme> <recipe file>" (all of it, or this shard's part).
-mapfile -t work < <(SHARD="$shard" node -e '
+# Into a variable first, so a crash here (a typo in durations.json) stops the script instead of reading as no work.
+listed=$(SHARD="$shard" node -e '
 const fs = require("fs");
 const units = [], times = JSON.parse(fs.readFileSync("scripts/uicheck/durations.json", "utf8"));
 for (const d of ["scripts/uicheck/recipes", "scripts/uicheck/real"])
@@ -46,6 +47,7 @@ if (process.env.SHARD) {
   console.error(`shard ${i}/${n}: ${mine.length} of ${units.length} recipe runs, about ${load[i - 1]} s`);
 }
 for (const u of mine) console.log(`${u.theme} ${u.file}`);')
+work=(); [ -z "$listed" ] || mapfile -t work <<< "$listed"
 [ -z "$list_only" ] || { [ ${#work[@]} -eq 0 ] || printf '%s\n' "${work[@]}"; exit 0; }
 [ ${#work[@]} -gt 0 ] || { echo "nothing to run"; exit 0; }
 dark=() light=()
