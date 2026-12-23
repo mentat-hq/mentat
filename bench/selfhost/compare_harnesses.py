@@ -54,10 +54,13 @@ def tokens(r: dict) -> int:
     return sum(sum(t.get("eval_tokens") or []) for t in r.get("traces") or [])
 
 
-def load(pattern: str) -> dict[tuple[str, str], dict]:
+def load(pattern: str, regraded: Path | None = None) -> dict[tuple[str, str], dict]:
     runs: dict[tuple[str, str], dict] = {}
     files = [f for d in glob.glob(str(Path(pattern).expanduser())) for f in Path(d).rglob("summary.json")]
-    metas = [(json.loads(f.read_text()), f) for f in files]
+    metas = []
+    for f in files:  # a regraded copy has the same path below its own root; a missing one stops the comparison
+        root = next(p for p in f.parents if p.name == "results") if regraded else None
+        metas.append((json.loads((regraded / f.relative_to(root) if regraded else f).read_text()), f))
     for meta, f in sorted(metas, key=lambda x: x[0].get("started", "")):
         for r in meta["results"]:
             key = (r["id"], seed_of(f, meta))
@@ -163,10 +166,11 @@ def main() -> int:
     ap.add_argument("arms", nargs="+", metavar="NAME=GLOB")
     ap.add_argument("--json", help="also write the numbers here")
     ap.add_argument("--exclude", default="", help="comma-separated tasks to leave out, e.g. ones whose check is broken")
+    ap.add_argument("--regraded", type=Path, help="folder of corrected summary.json copies, mirroring .../results/")
     a = ap.parse_args()
     globs = {n: g for n, _, g in (x.partition("=") for x in a.arms)}
     out = set(a.exclude.split(","))
-    c = compare({n: {k: r for k, r in load(g).items() if k[0] not in out} for n, g in globs.items()}, {n: boxes(g) for n, g in globs.items()})
+    c = compare({n: {k: r for k, r in load(g, a.regraded and a.regraded.expanduser()).items() if k[0] not in out} for n, g in globs.items()}, {n: boxes(g) for n, g in globs.items()})
     if a.json:
         Path(a.json).write_text(json.dumps(c, indent=1))
     print(table(c) + (f"\nLeft out: {a.exclude}" if a.exclude else ""))
