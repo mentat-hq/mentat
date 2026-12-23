@@ -7,7 +7,7 @@
   escaping bugs node --check misses). CI runs the same.
 - Extension changes: `python3 scripts/build_vsix.py --install` to try it in your VS Code (nothing to
   commit), then
-  `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (headless Chromium, fake Ollama, dark and
+  `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (headless Chromium, fake model, dark and
   light; PASS/FAIL, exit 1 on failure). Fuzz: `node scripts/uicheck/fuzz.mjs --seed 42 --actions 8
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
@@ -19,7 +19,7 @@
   `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
   (final check of a UI PR: add `--my-profile` for the person's own settings/theme/extensions/scaling;
   `--show` to watch the window)
-  runs a uicheck recipe in a sandboxed, headless VS Code at 1x (own profile, fake Ollama), prints
+  runs a uicheck recipe in a sandboxed, headless VS Code at 1x (own profile, fake model), prints
   measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
   `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
   scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.

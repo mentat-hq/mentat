@@ -40,6 +40,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { engineEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -275,19 +276,18 @@ async function startSandbox(theme, recipe = {}) {
     g("add", "-A");
     g("commit", "-q", "-m", "init");
   }
-  // The fake model (scripts/uicheck/fake_ollama.py), unless the recipe asks for the real local Ollama.
-  let ollama = "http://127.0.0.1:11434", modelProc = null;
+  // The fake model (scripts/uicheck/fake_ollama.py), unless the recipe asks for this machine's real llama.cpp.
+  let server = REAL_MODEL, modelProc = null;
   if (!recipe.real) {
     const oport = await freePort();
     fs.writeFileSync(path.join(tmp, "fake-model.json"), JSON.stringify(recipe.model || { turns: [] }));
     modelProc = spawn("python3", [path.join(ROOT, "scripts", "uicheck", "fake_ollama.py"), path.join(tmp, "fake-model.json"),
       "--port", String(oport), "--log", path.join(tmp, "fake-requests.jsonl")], { stdio: "ignore", detached: true });
-    ollama = `http://127.0.0.1:${oport}`;
+    server = `http://127.0.0.1:${oport}`;
   }
-  await waitHttp(`${ollama}/api/version`);
+  await waitHttp(`${server}/health`);
   const port = await freePort();
-  const env = { ...process.env, MENTAT_OLLAMA_API: ollama };
-  if (!recipe.real) env.MENTAT_ENGINE = "ollama";  // the fake model speaks Ollama's API, whatever engine this machine uses
+  const env = { ...process.env, ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
