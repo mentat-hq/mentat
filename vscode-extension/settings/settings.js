@@ -316,12 +316,12 @@
   // Unload: names the model it frees, and is off when nothing is in memory.
   function unload(row) {
     const wrap = h("div", "acts");
-    const b = actBtn("Unload", "eject", () => send({ type: "action", action: "unload" }));
+    const b = actBtn("Free", "eject", () => send({ type: "action", action: "unload" }));
     wrap.appendChild(b);
     row.update.push((spec) => {
       const o = spec.ollama || {};
       b.disabled = o.known && !(o.loaded && o.loaded.length);
-      b.dataset.tip = b.disabled ? "Nothing loaded" : "Unload " + (spec.model || (o.loaded || [])[0] || "the model");
+      b.dataset.tip = b.disabled ? "The GPU is free" : "Unload " + ((o.loaded || []).join(", ") || "the model");
     });
     return wrap;
   }
