@@ -579,6 +579,17 @@ def test_llamacpp_box_uses_mentats_engine_and_never_ollama():
                                   "mentat engine models --json", "mentat engine start",
                                   "engine_probe.py gemma4:12b", "PHASE ready")]
     assert order == sorted(order)
+    assert "|| pulled" in s and "model is not on the GPU" in s and "probe-toks.txt 2>&1 || true" not in s
     a.engine = "ollama"
     s = vast.setup_script(a, "c" * 40)
     assert "ollama serve" in s and "ollama pull" in s and "mentat engine" not in s
+
+
+def test_llamacpp_box_is_refused_before_renting_when_the_commit_lacks_the_engine_commands():
+    import subprocess
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    cli = subprocess.run(["git", "show", "HEAD:src/mentat/cli.py"], capture_output=True, text=True).stdout
+    why = vast.engine_missing(head)
+    assert ("install" in why) == ('"install"' not in cli.split('add_parser("engine"')[1].split("set_defaults")[0])
+    assert "Ollama" in vast.engine_missing(head, review_eval=True)
+    assert "can't read" in vast.engine_missing("0" * 40)

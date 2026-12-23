@@ -48,6 +48,7 @@ def test_direct_goes_through_mentats_engine(monkeypatch):
     ans = {"Type": "Task", "Priority": "P3", "Effort": "M", "Agent": "agy", "why": "w"}
     monkeypatch.setattr(llm, "chat", lambda req, timeout: sent.append(req) or {"message": {"content": json.dumps(ans)}})
     monkeypatch.setattr(llamacpp, "on", lambda: True)
+    monkeypatch.setattr(llamacpp, "running", lambda: True)
     assert triage.ask(ISSUE, "m", via="direct")["Agent"] == "agy" and sent[-1]["format"] == "json"
     monkeypatch.setattr(llamacpp, "on", lambda: False)
     triage.ask(ISSUE, "m", via="direct")

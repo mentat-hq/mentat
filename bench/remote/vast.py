@@ -476,18 +476,35 @@ ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads 
     "llamacpp": {
         "install": "",  # needs the checkout: done after `uv sync`, in the pull phase
         "pull": """export MENTAT_ENGINE=llamacpp
-uv run -q mentat engine install >>/root/pull.log 2>&1
-for m in {model} {extra}; do [ -n "$m" ] || continue; uv run -q mentat engine get $m >>/root/pull.log 2>&1; done
+pulled() {{ tail -40 /root/pull.log; exit 1; }}  # the reason goes into setup.log, which the launcher saves
+uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
+for m in {model} {extra}; do [ -n "$m" ] || continue; uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
 uv run -q mentat engine models --json >/root/models.txt  # every file's sha256, kept with the results""",
         "load": """export MENTAT_ENGINE=llamacpp
 uv run -q mentat engine start
 echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(uv run -q mentat engine status | tr '\\n' ' ')"
-uv run -q python bench/remote/engine_probe.py {model} >/root/probe-toks.txt 2>&1 || true  # loads it; tok/s on this box""",
+uv run -q python bench/remote/engine_probe.py {model} >/root/probe-toks.txt 2>&1 || {{ cat /root/probe-toks.txt; exit 1; }}  # loads it; tok/s
+cat /root/probe-toks.txt
+# A server that fell back to the CPU would pass every check and burn the cap at a tenth of the speed
+nvidia-smi --query-compute-apps=used_memory --format=csv,noheader | grep -q . || {{ echo "model is not on the GPU"; exit 1; }}""",
     },
 }
 
 
 ENGINE_NAMES = {"ollama": "Ollama", "llamacpp": "llama.cpp"}
+
+
+def engine_missing(commit: str, review_eval: bool = False) -> str:
+    """Why a llama.cpp box can't work at this commit, checked before anything is rented ('' = it can)."""
+    if review_eval:
+        return "--review-eval still installs its models through Ollama; run it with --engine ollama"
+    cli = subprocess.run(["git", "show", f"{commit}:src/mentat/cli.py"], capture_output=True, text=True, check=False)
+    if cli.returncode:
+        return f"can't read src/mentat/cli.py at {commit[:9]} (fetch it first?)"
+    m = re.search(r'add_parser\("engine".*?choices=\[([^\]]*)\]', cli.stdout, re.DOTALL)
+    have = set(re.findall(r'"(\w+)"', m.group(1))) if m else set()
+    lack = [w for w in ("install", "get", "models", "start") if w not in have]
+    return f"mentat at {commit[:9]} has no `mentat engine {'|'.join(lack)}`: pin a newer --commit" if lack else ""
 
 
 def setup_script(a: argparse.Namespace, commit: str) -> str:
@@ -591,6 +608,7 @@ def gate(a: argparse.Namespace) -> tuple[dict | None, str]:
 
 
 def run(a: argparse.Namespace) -> int:
+    eng = getattr(a, "engine", "ollama")
     plan, why = gate(a)
     if plan is None:
         log(f"refusing to rent: {why}")
@@ -601,6 +619,9 @@ def run(a: argparse.Namespace) -> int:
         return 2
     commit = a.commit or plan.get("commit") or subprocess.run(
         ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
+    if eng != "ollama" and (why := engine_missing(commit, bool(getattr(a, "review_eval", "")))):
+        log(f"refusing to rent: {why}")
+        return 2
     dest = RESULTS / f"{a.run}-vast-{a.tier}"
     dest.mkdir(parents=True, exist_ok=True)
     ensure_key()
@@ -615,7 +636,7 @@ def run(a: argparse.Namespace) -> int:
     iid = None
     meta: dict = {"run": a.run, "tier": a.tier, "commit": commit, "cap": a.cap, "hours": a.hours,
                   "interruptible": a.interruptible, "credit_before": credit0, "bench_args": a.bench,
-                  "plan": plan["id"]}
+                  "plan": plan["id"], "engine": eng}
     reaper = None
     full = plans.reserve(plan, run=a.run, cap=a.cap, pid=os.getpid(), now=time.time())
     if full:
@@ -727,7 +748,7 @@ def run(a: argparse.Namespace) -> int:
             time.sleep(10)
         ssh_up = time.time()
         meta["ssh_s"] = round(ssh_up - started)
-        log(f"ssh up after {meta['ssh_s']}s; setting up ({ENGINE_NAMES[a.engine]}, {a.model}, mentat {commit[:7]})")
+        log(f"ssh up after {meta['ssh_s']}s; setting up ({ENGINE_NAMES[eng]}, {a.model}, mentat {commit[:7]})")
         out = setup(target, a, commit, ssh_up, meta, guard, dest)
         meta["setup_s"] = round(time.time() - started)
         log(f"setup done after {meta['setup_s']}s"
@@ -735,8 +756,8 @@ def run(a: argparse.Namespace) -> int:
             + " | ".join(out.strip().splitlines()[-3:]))
         guard("setup")
         bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
-        if a.engine != "ollama":  # older run.py has no --engine: it is passed only when asked for
-            bench[2:2] = ["--engine", a.engine]
+        if eng != "ollama":  # older run.py has no --engine: it is passed only when asked for
+            bench[2:2] = ["--engine", eng]
         if a.only:
             bench += ["--only", a.only]
         if getattr(a, "cells", None):
@@ -747,7 +768,7 @@ def run(a: argparse.Namespace) -> int:
             steps = [f"{n} {rest}" if n == "export" else  # an `export A=1` line sets env for the cells after it
                      f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
                      f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} "
-                     f"{'' if a.engine == 'ollama' else '--engine ' + a.engine + ' '}{rest}" for n, rest in lines]
+                     f"{'' if eng == 'ollama' else '--engine ' + eng + ' '}{rest}" for n, rest in lines]
             bench = ["sh", "-c", "; ".join(steps)]
         if a.review_eval:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
@@ -772,9 +793,10 @@ def run(a: argparse.Namespace) -> int:
                       f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
                       # The server log (model loads/unloads, runner starts) synced with the results, for swap counts.
                       f"(setsid nohup tail -n +1 -F /root/ollama.log >>/root/results/{a.run}/ollama.log "
-                      f"</dev/null 2>/dev/null &); " if a.engine == "ollama" else
-                      f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; MENTAT_ENGINE=llamacpp uv run -q "
-                      f"mentat engine status; done >>/root/results/{a.run}/engine-status.log' </dev/null >/dev/null 2>&1 &); ")
+                      f"</dev/null 2>/dev/null &); " if eng == "ollama" else
+                      f"(setsid nohup sh -c 'cd /root/mentat; export PATH=$HOME/.local/bin:$PATH MENTAT_ENGINE=llamacpp; "
+                      f"while sleep 30; do echo \"== $(date +%T)\"; uv run -q mentat engine status; done "
+                      f">>/root/results/{a.run}/engine-status.log' </dev/null >/dev/null 2>&1 &); ")
                    + f"(setsid nohup sh -c 'while sleep 10; do echo \"$(date +%T) $(free -m | awk \"/Mem:/{{print \\$3}}\") "
                    f"$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)\"; done "
                    f">>/root/results/{a.run}/mem-vram.log' </dev/null >/dev/null 2>&1 &); ")

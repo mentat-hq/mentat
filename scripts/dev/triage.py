@@ -152,8 +152,18 @@ def ask(issue, model, via="mentat"):
             return ask_mentat(issue, model)
         except ValueError:  # a malformed answer gets one more try; CLI errors do not
             return ask_mentat(issue, model)
+    try:
+        return ask_direct(issue, model)
+    except ValueError:  # JSON mode (llama.cpp) doesn't hold the values to the schema: one more try
+        return ask_direct(issue, model)
+
+
+def ask_direct(issue, model):
     prompt = f"Issue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}"
-    from mentat import llamacpp, llm  # the same door to a model as mentat itself, so it follows `mentat engine`
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"))  # timer runs python3
+    from mentat import engine, llamacpp, llm  # the same door to a model as mentat itself, so it follows `mentat engine`
+    if llamacpp.on() and not llamacpp.running():
+        engine.start()
     msgs = [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]
     # Ollama holds the answer to the schema; llama.cpp's adapter takes JSON mode only, so check() catches bad values
     req = llm.body(model, msgs, 8192, options={"temperature": 0}, think=False,
