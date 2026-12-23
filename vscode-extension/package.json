@@ -1,7 +1,7 @@
 {
   "name": "mentat-agent",
   "displayName": "mentat",
-  "description": "Private AI coding agent running 100% on your machine via Ollama.",
+  "description": "Private AI coding agent running 100% on your machine via llama.cpp.",
   "version": "0.2.0",
   "publisher": "mentat",
   "icon": "media/icon.png",

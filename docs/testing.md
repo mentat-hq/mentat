@@ -26,7 +26,7 @@
   CI (job real-vscode, required on main) runs `scripts/real-vscode-ci.sh`: every recipe in
   scripts/uicheck/{recipes,real} except `"real": true` and `"realSkip": "why"`, dark and light;
   screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
-  Ollama log: `journalctl -u ollama`.
+  The model server's log: `~/.local/share/mentat/engine/server.log`.
 
 ## Try a PR
 Menu "Try PR" / `mentat try N|main`: a green PR into VS Code profile "mentat dev" (own venv

@@ -861,18 +861,10 @@ class MentatViewProvider {
         (err) => vscode.window.showErrorMessage(`Could not remove ${chosen.label}: ${err.message}`));
     } else if (pick.action === "unload") {
       this._unloadModel(this._model || "gemma4:12b");
-    } else if ((pick.action === "start" || pick.action === "stop") && engine.onLlamaCpp()) {
+    } else if (pick.action === "start" || pick.action === "stop") {
       engine.power(pick.action).then(
         (said) => vscode.window.setStatusBarMessage(said.trim(), 6000),
         (err) => vscode.window.showErrorMessage(`Could not ${pick.action} llama.cpp: ${err.message}`));
-    } else if (pick.action === "start" || pick.action === "stop") {
-      const term = vscode.window.createTerminal("Mentat Ollama");
-      term.show();
-      if (process.platform === "win32") {
-        term.sendText(pick.action === "start" ? "ollama serve" : "taskkill /IM ollama.exe /F");
-      } else {
-        term.sendText(`sudo systemctl ${pick.action} ollama`);
-      }
     } else if (pick.action === "settings") {
       vscode.commands.executeCommand("mentat.openSettings");
     } else if (pick.action === "update") {
@@ -1722,7 +1714,7 @@ function ensureDefaultModels(viewProvider) {
   cp.execFile(cmd, [...pre, "--check", "--json"], { env, timeout: 30000 }, (err, stdout) => {
     let res = {};
     try { res = JSON.parse(String(stdout || "").trim().split(/\r?\n/).pop() || "{}") || {}; } catch {}
-    if (err) return;  // no mentat CLI or Ollama down: stay quiet
+    if (err) return;  // no mentat CLI or the model server is down: stay quiet
     const missing = res.missing || [];
     // A model in Settings that isn't one of mentat's defaults (a big model, a typo) never downloads by itself: ask
     for (const name of res.ask || []) {
@@ -1733,7 +1725,7 @@ function ensureDefaultModels(viewProvider) {
     vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Downloading default model", cancellable: true },
       (progress, token) => new Promise((resolve) => {
-        // Own process group, so Cancel also stops the `ollama pull` it starts
+        // Own process group, so Cancel also stops what it starts
         progress.report({ message: missing.join(", ") });
         const proc = cp.spawn(cmd, pre, { env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
         let last = 0;
@@ -1747,7 +1739,7 @@ function ensureDefaultModels(viewProvider) {
           if (step) { label = step[1]; last = 0; }
           if (m) {
             const pct = Math.min(100, parseInt(m[m.length - 1], 10));
-            // ollama restarts at 0% per layer and per model: the text follows each, the bar only moves forward
+            // the count restarts at 0% per file and per model: the text follows each, the bar only moves forward
             progress.report({ increment: pct > last ? pct - last : 0, message: `${missing.join(", ")}${label ? ` · ${label}` : ""} · ${pct}%` });
             last = pct;
           }
@@ -1755,7 +1747,7 @@ function ensureDefaultModels(viewProvider) {
         proc.stdout.on("data", onData);
         proc.stderr.on("data", onData);
         token.onCancellationRequested(() => {
-          // Native Windows has no process groups: kill() stops mentat, and a running `ollama pull` may finish on its own
+          // Native Windows has no process groups: kill() stops mentat only
           try { if (process.platform !== "win32") process.kill(-proc.pid); else proc.kill(); } catch {}
         });
         proc.on("close", (code) => {

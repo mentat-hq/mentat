@@ -16,5 +16,5 @@ File the next one as its own issue, in this order:
 1. Settings the CLI has and the UI lacks: context, temperature, seed, hardware, working memory, code map.
 2. CLI commands for UI-only state: chat history (list, pick, delete), SSH hosts (list, set rule), pins and notes, rules
    (list, revoke).
-3. UI for `doctor` (including its warning when other machines can reach Ollama) and `offline`.
+3. UI for `doctor` and `offline`.
 4. Undecided: do steer, retry and checkpoint restore get a CLI form, or are they UI-only?

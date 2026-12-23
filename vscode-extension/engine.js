@@ -7,8 +7,7 @@ const cp = require("child_process");
 let mentat = () => ["mentat", [], process.env];
 const setMentat = (fn) => { mentat = fn; };
 
-const onLlamaCpp = () => true;  // Ollama is being taken out of the code (#706)
-const label = () => (onLlamaCpp() ? "llama.cpp" : "Ollama");
+const label = () => "llama.cpp";
 
 /** Runs a local program. A failure rejects with what it printed: `mentat` says why on stdout. */
 function run(cmd, args, timeout, env = process.env) {
@@ -28,41 +27,20 @@ const gb = (bytes) => (bytes / 1e9).toFixed(1) + " GB";
 
 /** Downloaded models: [{ name, size }]. */
 async function list() {
-  if (onLlamaCpp()) return JSON.parse(await engine(["models", "--json"])).map((m) => ({ name: m.name, size: gb(m.bytes) }));
-  const out = await run("ollama", ["list"], 10000);
-  return out.split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean).map((l) => {
-    const parts = l.split(/\s{2,}/);
-    return { name: parts[0].split(/\s+/)[0], size: parts[2] || "" };
-  });
+  return JSON.parse(await engine(["models", "--json"])).map((m) => ({ name: m.name, size: gb(m.bytes) }));
 }
 
 /** Models in memory now: [{ name, size, processor, until }]; [] when that can't be told. */
 async function loaded() {
-  if (onLlamaCpp()) {
-    try {
-      return JSON.parse(await engine(["models", "--json"])).filter((m) => m.loaded)
-        .map((m) => ({ name: m.name, size: gb(m.bytes), processor: "", until: "" }));
-    } catch (_) { return []; }
-  }
-  // Columns: NAME ID SIZE PROCESSOR CONTEXT RUNNER UNTIL
-  const lines = (await run("ollama", ["ps"], 2000).catch(() => "")).split("\n").filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  const at = ["NAME", "ID", "SIZE", "PROCESSOR", "CONTEXT", "RUNNER", "UNTIL"].map((n) => [n, lines[0].indexOf(n)]).filter((c) => c[1] >= 0);
-  const cell = (l, name) => {
-    const i = at.findIndex((c) => c[0] === name);
-    return i < 0 ? "" : l.slice(at[i][1], at[i + 1] ? at[i + 1][1] : undefined).trim();
-  };
-  return lines.slice(1).map((l) => ({ name: cell(l, "NAME").split(/\s+/)[0], size: cell(l, "SIZE"),
-    processor: cell(l, "PROCESSOR"), until: cell(l, "UNTIL") })).filter((m) => m.name);
+  try {
+    return JSON.parse(await engine(["models", "--json"])).filter((m) => m.loaded)
+      .map((m) => ({ name: m.name, size: gb(m.bytes), processor: "", until: "" }));
+  } catch (_) { return []; }
 }
 
 /** For Settings: { known, running, loaded: [names] }. */
 async function status() {
   try {
-    if (!onLlamaCpp()) {
-      const out = await run("ollama", ["ps"], 4000);
-      return { known: true, running: true, loaded: out.split("\n").slice(1).map((l) => l.trim().split(/\s+/)[0]).filter(Boolean) };
-    }
     const out = await engine(["status"]);
     return { known: true, running: /^llama\.cpp: running/m.test(out),
       loaded: out.split("\n").filter((l) => /\(loaded\)\s*$/.test(l)).map((l) => l.trim().split(/\s+/)[0]) };
@@ -70,13 +48,11 @@ async function status() {
 }
 
 /** Frees the GPU and resolves to the names it unloaded, "" for none. llama.cpp can hold two models: both go. */
-async function unload(model) {
-  if (onLlamaCpp()) return ((await engine(["unload"], 60000)).match(/^unloaded (.*)$/m) || ["", ""])[1];
-  await run("ollama", ["stop", model], 30000);
-  return model;
+async function unload() {
+  return ((await engine(["unload"], 60000)).match(/^unloaded (.*)$/m) || ["", ""])[1];
 }
-const remove = (model) => (onLlamaCpp() ? engine(["remove", model], 60000) : run("ollama", ["rm", model], 60000));
-/** Start or stop llama.cpp, which mentat owns. Ollama is a system service: the caller opens a terminal for sudo. */
+const remove = (model) => engine(["remove", model], 60000);
+/** Start or stop the server. */
 const power = (what) => engine([what], 60000);
 
-module.exports = { setMentat, onLlamaCpp, label, list, loaded, status, unload, remove, power };
+module.exports = { setMentat, label, list, loaded, status, unload, remove, power };
