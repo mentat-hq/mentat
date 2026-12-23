@@ -9,6 +9,7 @@
     "../../../vscode-extension/settings/settings.js",
     "settings-inside.css",
     "settings-inside.js",
+    "full-screen-theme.css",
     "full-screen-files.css",
     "full-screen-files.js"
   ],

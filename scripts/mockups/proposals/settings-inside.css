@@ -3,8 +3,6 @@
 #settingsPage { display: none; position: fixed; inset: 0; z-index: 46; border: 0; width: 100%; height: 100%; color-scheme: normal; }
 body.set-open #settingsPage { display: block; }
 body.set-open :is(#log, .composer-wrap, .turn-rail, .worker-view, .ov) { visibility: hidden; }  /* covered: no Tab into it */
-body.set-open #fsSet { background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent); }
-body.set-open .fs-row.on { background: none; }
 body.set-open .ghost-bar { visibility: hidden; }
 @media (min-width: 1200px) {
   #settingsPage { left: var(--fs-w); width: calc(100% - var(--fs-w)); }

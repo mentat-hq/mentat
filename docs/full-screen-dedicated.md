@@ -26,6 +26,12 @@ VS Code un-maximizes mentat whenever an editor opens.
 | Quick picks, folder and file dialogs, browser links | No change of layout (Approved commands is a quick pick) |
 | Reload window, files the person opens in VS Code | Can't be avoided; mentat never maximizes itself again |
 
+## Left side in the theme
+The person, Dec 23: the left side doesn't follow the theme. Cause: `.fs-*` in panel.css uses only VS Code's greys; it ships that
+way today. Build `full-screen-theme.css` with slice 2: icons, headings and lines in the quiet mode colour, the open row in the
+accent tint, all from palette.css. Colours only, nothing moves. Contrast is 4.5:1 or more for text in all four modes, dark
+and light. Approve the full-screen states again.
+
 ## Slices
 1. **No diff editor by itself.** The panel tells the extension whether it is 1200 px or wider; `_openDiff` then keeps the
    pending diff but skips `vscode.diff`. About 15 lines, no new look.
@@ -56,4 +62,4 @@ Later: syntax colours, side-by-side diff, images.
 
 ## Check first
 - Does the bottom panel (terminal, Output) end full screen too? One real VS Code check with `term.show()`.
-- The Settings rows may have changed with the llama.cpp move; the mockup's values are examples.
+- The Settings rows may have changed: "Model sources" goes away and "Unload model" becomes "Free the GPU" (both approved, drawn here); the mockup's values are examples.
