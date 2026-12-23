@@ -229,7 +229,7 @@
     if (stale) setDetail([liveLabel.classList.contains("detail") ? liveLabel.textContent : "", stale].filter(Boolean).join(" · "));
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
-    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
+    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: needsPerson() && !stopping ? (ovPending().pop() || log).dataset.ovTitle || "" : liveLabel.textContent });
     else if (splitJob) workerView.live(null);
     checkStall();
   }
@@ -484,13 +484,9 @@
     const total = ctxTotal;
     const pct = Math.min(1, Math.max(0, used / total));
     const pctInt = Math.round(pct * 100);
-    const circ = 2 * Math.PI * 5.2;
-    const dash = (circ * (1 - pct)).toFixed(2);
     const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
     ctxUsage.dataset.tip = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
-    ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
-      + (used > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/>' : "")
-      + "</svg><span>" + (estimated ? "~" : "") + pctInt + "%</span>";
+    ctxUsage.innerHTML = mentatChat.ring(pct) + "<span>" + (estimated ? "~" : "") + pctInt + "%</span>";
     ctxUsage.className = "ctx-usage" + (pct >= 0.85 ? " crit" : pct >= 0.7 ? " warn" : "");
   }
   setRing(0, false);
@@ -547,19 +543,7 @@
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
   const modelIconEl = document.getElementById("modelIconEl");
-  function modelIcon(n) {
-    const low = String(n || "").toLowerCase();
-    if (low.includes("gemma") || low.includes("gemini")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="currentColor"/></svg>';
-    }
-    if (low.includes("qwen")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="currentColor"/></svg>';
-    }
-    if (low.includes("gpt")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
-    }
-    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor" opacity="0.6"/></svg>';
-  }
+  const modelIcon = mentatChat.modelIcon;
   let modelName = "";
   function setModel(name) {
     modelName = String(name || "");
@@ -602,6 +586,8 @@
     setReplyQuote("");
     resetAssistant();
     setBusy(false);
+    hidePop();
+    closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
     showWelcome(fresh);
   }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
@@ -1045,7 +1031,7 @@
   }
   function jobMeta(job) {
     return { id: job.id, title: job.title, status: job.status, steps: jobSteps(job), auto: !job.steps.length,
-      start: job.start, end: job.end, now: job.now };
+      start: job.start, end: job.end, now: job.now, model: job.model, ctx: job.ctx };
   }
   function startJob(title, ack) {
     if (curJob) finishJob(curJob, "done");
@@ -1073,7 +1059,7 @@
     turnLive.insertBefore(chip, live.el);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
-      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
+      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0, model: hasOrchestrator ? "" : modelName, ctx: null };
     jobs.set(id, job);
     curJob = job;
     t.onclick = () => openSplit(job);
@@ -1129,6 +1115,8 @@
       const done = Math.max(0, Number(ev.done) || 0);
       if (done !== job.done) { job.stepAt = ev.at; job.stepTools = 0; }  // a new step: its own call count and time (issue 300)
       job.done = done;
+    } else if (ev.type === "run_start") {
+      if (ev.model) job.model = String(ev.model);
     } else if (ev.type === "worktree") {
       job.branch = String(ev.branch || "");
       job.base = String(ev.base || "");
@@ -1169,6 +1157,15 @@
   const workerView = window.mentatWorker.mount(workerViewEl.appendChild(document.createElement("div")), {
     post: (m) => vscode.postMessage({ type: "worker_steer", job: m.job, text: m.text }),
     onBack: () => closeSplit(),
+    onNeeds: () => {  // its question waits in the chat: go to that card
+      const card = ovPending().pop();
+      if (!card) return;
+      if (window.innerWidth < 600) closeSplit();
+      chat.unpin();
+      card.scrollIntoView({ block: "center" });
+      const b = card.querySelector(".card-actions button, .card-actions input");
+      if (b) b.focus({ preventScroll: true });
+    },
     onPopOut: (id) => { const j = jobs.get(id); if (!j) return; closeSplit(); editorJob = id; vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(j), events: j.events } }); },
   });
   function openSplit(job) {
@@ -1182,13 +1179,30 @@
     log.querySelectorAll(".wchip.viewing").forEach((c) => c.classList.remove("viewing"));
     job.chip.classList.add("viewing");
   }
-  function closeSplit() {
+  // auto: mentat closed it, so the keyboard stays where the person has it, unless that was in the closed view.
+  function closeSplit(auto) {
+    const refocus = !auto || workerViewEl.contains(document.activeElement);
     document.body.classList.remove("wv-open");  // Back always returns to the chat, even with no worker open
     const j = jobs.get(splitJob);
     if (j) j.chip.classList.remove("viewing");
     splitJob = 0;
     chat.syncSoon();
-    input.focus();
+    if (refocus) input.focus();
+  }
+  // A worker that finished well closes its view: the report is in the chat. It stays while the person is reading,
+  // selecting or typing in it. One that failed, stopped or did not finish stays too.
+  function closeDone(job) {
+    if (job && splitJob === job.id && job.status === "done" && !workerView.reading()) closeSplit(true);
+  }
+  // An opened chat gets the lines of its workers back (they live as long as this panel).
+  function homeJobs(ask, box) {
+    const mid = ask && ask.dataset.mid;
+    const mine = mid ? Array.from(jobs.values()).filter((j) => j.ask && j.ask.dataset.mid === mid) : [];
+    if (!mine.length) return;
+    const chips = el("div", "wchips");
+    for (const j of mine) { j.ask = ask; j.home = chips; chips.append(j.chip); }
+    box = box || addMsg("assistant", "");
+    box.prepend(chips);
   }
   // The step popover: one element, positioned over the chat under the mark. Hover shows it, click pins it.
   const pop = el("div", "wpop");
@@ -1612,6 +1626,7 @@
     log.innerHTML = "";
     forgetPrompts();
     clearWelcome();
+    let ask = null;  // the last message whose workers have no line yet
     for (const m of messages) {
       if (m.role === "user" && /^Summary of earlier work\b/i.test(String(m.content || ""))) {
         const det = document.createElement("details");
@@ -1626,7 +1641,9 @@
       } else if (m.role === "assistant" && String(m.content || "").trim() === "Understood. Ready to continue.") {
         continue;
       } else if (m.role === "user") {
-        addReaction(addUserMsg(m.content, m.images, m.mid), m.reaction);
+        homeJobs(ask);  // its run was stopped before a reply
+        ask = addUserMsg(m.content, m.images, m.mid);
+        addReaction(ask, m.reaction);
         const typed = String(m.content || "").replace(/^\(From the person, typed while you work:\) /, "");
         if (!(m.images && typed === "Inspect this image.")) remember(typed);  // the agent's text for a bare image
       } else if (m.role === "assistant") {
@@ -1636,9 +1653,12 @@
         const el = addMsg("assistant", "");
         el.innerHTML = renderMarkdown(m.content, false);
         addBar(el, m.content);
+        homeJobs(ask, el);
+        ask = null;
         if (head) { const ask = findAsk(head, m.re_ask); head.onclick = () => jumpToAsk(ask); }
       }
     }
+    homeJobs(ask);
     // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
     ctxEstimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
     setRing(ctxEstimate, true);
@@ -2525,6 +2545,7 @@
       ctxTotal = Number(ev.context) || ctxTotal;
       ctxEstimate = 0;
       setRing(Number(ev.prompt_tokens || 0), false);
+      if (curJob) { curJob.ctx = { used: Number(ev.prompt_tokens) || 0, total: ctxTotal }; jobChanged(curJob); }
     } else if (ev.type === "cleared") {
       if (!ev.fresh && clearsDrawn) clearsDrawn--;  // already emptied: a message sent since then stays
       else emptyChat(ev.fresh);
@@ -2714,7 +2735,7 @@
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
-      if (curJob) finishJob(curJob, "done");
+      if (curJob) { const j = curJob; finishJob(j, "done"); closeDone(j); }
       setBusy(false);
       resetAssistant();
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
@@ -2742,7 +2763,7 @@
         addLiveBar(el, finalTxt);
       }
       const unfinished0 = (Array.isArray(ev.unfinished) && ev.unfinished.length) || /^(\*\*)?not finished/i.test(finalTxt);
-      if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); }
+      if (job) { finishJob(job, unfinished0 ? "unfinished" : "done"); jobEvent(job, { type: "end", how: unfinished0 ? "Not finished" : "Done", text: finalTxt }); closeDone(job); }
       const hadWork = Boolean(workStart);
       setBusy(false);
       resetAssistant();

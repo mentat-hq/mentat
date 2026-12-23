@@ -1242,7 +1242,8 @@ class Orchestrator:
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             first = next((ln.strip() for ln in str(title or "").splitlines() if ln.strip()), "")
-            emit({"type": "run_start", "run": self.worker_runs, "kind": kind, "title": first[:120]})
+            emit({"type": "run_start", "run": self.worker_runs, "kind": kind, "title": first[:120],
+                  "model": self.worker_model})
 
     def _late_for_retry(self, summary: str, started: float) -> bool:
         """#649: a retry worker is due (checks still fail, or a stop mid-edit) but the bench deadline is near."""

@@ -55,6 +55,14 @@
   if (!opts.onPopOut) q(".wk-pop").remove();
   if (!opts.onBack) q(".wk-back").remove();
   root.addEventListener("keydown", (e) => { if (e.key === "Escape" && opts.onBack) { e.stopPropagation(); opts.onBack(); } });
+  // Is the person using this view right now? Text typed or selected, scrolled up, a line's details open, or a touch in the last 4 s.
+  let touched = 0;
+  for (const t of ["pointerdown", "wheel", "keydown"]) root.addEventListener(t, () => { touched = Date.now(); }, { passive: true });
+  function reading() {
+    const sel = window.getSelection();
+    return Date.now() - touched < 4000 || !!logEl.querySelector(".wk-group.open") || !!input.value.trim() || logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight > 40
+      || (!!sel && !sel.isCollapsed && root.contains(sel.anchorNode));
+  }
   let meta = null, jobId = 0;
   let last = null;          // the last timeline item: { kind: "say" | "group", el, ... }
   let cur = null;           // the open step row
@@ -116,8 +124,13 @@
     root.classList.toggle("needs", meta.status === "needs");
     renderSteps();
     const name = String(meta.model || "");
-    modelEl.innerHTML = name ? mentatChat.modelIcon(name) + "<span></span>" + (meta.ctx ? mentatChat.ring(meta.ctx.used, meta.ctx.total) : "") : "";
-    if (name) { modelEl.querySelector("span").textContent = name.split("/").pop(); modelEl.querySelector("span").dataset.tip = name; }
+    const pct = meta.ctx ? Math.min(1, meta.ctx.used / meta.ctx.total) : 0;
+    modelEl.innerHTML = name ? mentatChat.modelIcon(name) + "<span></span><i>" + mentatChat.ring(pct) + "</i>" : "";
+    if (name) {
+      modelEl.children[1].textContent = name.split("/").pop();
+      modelEl.children[1].dataset.tip = name;
+      modelEl.lastChild.dataset.tip = "Context: " + Math.round(pct * 100) + "%";
+    }
     input.disabled = !open;
     if (!open) liveLine.on(false);
     comp.sync();
@@ -334,7 +347,7 @@
       runs: Array.from(logEl.querySelectorAll(".wk-run")).map((r) => r.textContent), canReply: !input.disabled };
   }
   function reply(text) { input.value = text; comp.sync(); comp.submit(); }
-  return { load, event, state, reply, live: setLive, sync: () => chat.sync(), focus: () => input.focus(), get job() { return jobId; },
+  return { load, event, state, reply, reading, live: setLive, sync: () => chat.sync(), focus: () => input.focus(), get job() { return jobId; },
     stop: () => clearInterval(timer) };
   }
 

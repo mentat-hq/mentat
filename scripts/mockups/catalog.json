@@ -33,6 +33,7 @@
         "read-steps",
         "checkpoints",
         "worker-split",
+        "worker-closes",
         "worker-wide",
         "worker-chat",
         "report-look",

@@ -981,11 +981,11 @@
   body.wv-open .worker-view { display: flex; animation: wv-in 0.14s ease-out; }
   .worker-view > .wk { flex: 1 1 auto; background: var(--vscode-sideBar-background); }
   @keyframes wv-in { from { transform: translateX(12px); } to { transform: none; } }
-  @media (max-width: 599px) { .worker-view .wk-close { display: none; } }
   @media (min-width: 600px) {
     body.wv-open { padding-right: 50%; }
     .worker-view { left: 50%; border-left: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
-    .worker-view .wk-back { display: none; }
+    /* While its worker is open beside it, the chat keeps only the worker's line, unless the worker needs the person. */
+    .turn-live:not(.needs):has(> .wchip.viewing) .live-status { display: none; }
     body.wv-open .worker-view { animation: none; }
   }
   /* "Replying to" line above a reply that lands after the person wrote again: curved connector + what it answers.
