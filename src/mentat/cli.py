@@ -138,7 +138,7 @@ def download_model(r: Runner, model: str, source: str = "auto") -> str | None:
             try:
                 ok(engine.install())
             except (OSError, RuntimeError, ValueError) as e:
-                bad(str(e) + (". To stay on Ollama for now: mentat engine use ollama" if moving else ""))
+                bad(str(e))
                 return None
         if source not in ("auto", "docker"):
             warn(f"llama.cpp's files come from Docker Hub only, not from {source}")
@@ -222,9 +222,6 @@ def _missing(defaults: list[str]) -> list[str]:
 
 
 def cmd_engine(args) -> int:
-    if args.what == "use" and args.name not in ("llamacpp", "ollama"):
-        bad("say `mentat engine use llamacpp` or `mentat engine use ollama`")
-        return 2
     if args.what in ("get", "remove") and not args.name or args.name and args.what in ("status", "start", "stop", "install", "models"):
         bad(f"`mentat engine {args.what}` " + ("takes no name" if args.name else "needs a model"))
         return 2
@@ -887,20 +884,17 @@ def cmd_agent(args: argparse.Namespace) -> int:
     rev = None
     try:
         if chat:
-            intro.step("connecting to " + ("llama.cpp" if llamacpp.on() else "Ollama"))
-        if llamacpp.on():  # starts it when needed, and refuses a stranger on its port
-            try:
-                engine.start()
-                up = True
-            except (OSError, RuntimeError) as e:
-                up, why = False, str(e)
-        else:
-            up = ollama.running()
+            intro.step("connecting to llama.cpp")
+        try:
+            engine.start()  # when needed; it refuses a stranger on its port
+            up = True
+        except (OSError, RuntimeError) as e:
+            up, why = False, str(e)
         installed = llm.local_models() if up and chat else []
         if up and chat:
             from . import reviewer as reviewer_mod
             rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
-            intro.show(model, llamacpp.api() if llamacpp.on() else ollama.API, root, plan=plan, reviewer=rev)
+            intro.show(model, llamacpp.api(), root, plan=plan, reviewer=rev)
     except BaseException:
         if intro:
             intro.done()
@@ -908,8 +902,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not up:
         if intro:
             intro.done()
-        bad(f"{why} (to go back to Ollama: mentat engine use ollama)" if llamacpp.on() else
-            f"Ollama isn't answering on {ollama.API} (try: sudo systemctl restart ollama)")
+        bad(why)
         return 1
     ctx = hardware.max_ctx(args.context or _dropin_context())
     allow = agent.split_allow(args.allow, sysops=sysops)
@@ -1174,8 +1167,8 @@ def build_parser() -> argparse.ArgumentParser:
     gq.set_defaults(func=lambda a: gpuqueue.main(["--json"] if a.json else []))
 
     en = sub.add_parser("engine", help="llama.cpp's server and its models")
-    en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "use", "install", "models", "get", "unload", "remove"])
-    en.add_argument("name", nargs="?", help="with use: llamacpp or ollama; with get, unload or remove: a model")
+    en.add_argument("what", nargs="?", default="status", choices=["status", "start", "stop", "install", "models", "get", "unload", "remove"])
+    en.add_argument("name", nargs="?", help="with get, unload or remove: a model")
     en.add_argument("--json", action="store_true", help="with models: print JSON")
     en.set_defaults(func=cmd_engine)
 

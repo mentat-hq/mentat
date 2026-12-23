@@ -1,23 +1,13 @@
-// The model engine behind the chat: llama.cpp's server through `mentat engine`, or Ollama's own command.
-// `mentat engine use NAME` picks it (src/mentat/llamacpp.py). Local programs only, no network code here.
+// The model engine behind the chat: llama.cpp's server through `mentat engine`. Local programs only, no network code here.
 // No `vscode` import, so plain node can test it (tests/test_panel_engine.py).
 "use strict";
 const cp = require("child_process");
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
 
 // How to run mentat: [program, first arguments, environment]. extension.js sets it: a dev checkout, a channel or a setting.
 let mentat = () => ["mentat", [], process.env];
 const setMentat = (fn) => { mentat = fn; };
 
-function onLlamaCpp() {
-  let choice = (process.env.MENTAT_ENGINE || "").trim();
-  if (!choice) {
-    try { choice = fs.readFileSync(path.join(os.homedir(), ".config", "mentat", "engine"), "utf8").trim(); } catch (_) {}
-  }
-  return choice.toLowerCase() !== "ollama";
-}
+const onLlamaCpp = () => true;  // Ollama is being taken out of the code (#706)
 const label = () => (onLlamaCpp() ? "llama.cpp" : "Ollama");
 
 /** Runs a local program. A failure rejects with what it printed: `mentat` says why on stdout. */

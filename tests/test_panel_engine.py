@@ -49,17 +49,10 @@ def ask(tmp_path):
 
 
 def test_llamacpp_goes_through_mentat_only(ask):
-    got = ask("({ l: e.label(), a: await e.list(), b: await e.loaded(), s: await e.status(), u: await e.unload('gemma4:12b') })", "llamacpp")
+    got = ask("({ l: e.label(), a: await e.list(), b: await e.loaded(), s: await e.status(), u: await e.unload('gemma4:12b') })", "ollama")  # an old choice
     assert got["l"] == "llama.cpp" and [m["name"] for m in got["a"]] == ["gemma4:12b", "nemotron-3-nano:4b"]
     assert got["b"] == [{"name": "gemma4:12b", "size": "7.6 GB", "processor": "", "until": ""}]
     assert got["s"] == {"known": True, "running": True, "loaded": ["gemma4:12b"]}
     assert ask("e.remove('x')", "llamacpp") == "no model x"  # the reason, without mentat's [fail] mark
     calls = ask.calls.read_text()
     assert got["u"] == "gemma4:12b" and "engine unload\n" in calls and "ollama" not in calls
-
-
-def test_ollama_still_works(ask):
-    got = ask("({ l: e.label(), a: await e.list(), b: await e.loaded(), s: await e.status(), u: await e.unload('gemma4:12b') })", "ollama")
-    assert got["l"] == "Ollama" and got["a"] == [{"name": "gemma4:12b", "size": "8.0 GB"}]
-    assert got["b"] == [{"name": "gemma4:12b", "size": "9.1 GB", "processor": "100% GPU", "until": "4 minutes from now"}]
-    assert got["s"]["loaded"] == ["gemma4:12b"] and "ollama stop gemma4:12b" in ask.calls.read_text()

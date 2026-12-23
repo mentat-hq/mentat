@@ -9,5 +9,6 @@ export function engineEnv(root, url, real) {
   // An approved mockup's commit can be older than the switch to llama.cpp (#706). The fake model speaks both APIs.
   // Only the fake model counts, not the ones downloaded here (a reviewer among them would change what is drawn).
   const now = fs.existsSync(path.join(root, "scripts", "uicheck", "engine_env.mjs"));
-  return now ? { MENTAT_ENGINE: "llamacpp", MENTAT_LLAMACPP_API: url, MENTAT_MODELS_DIR: "/nonexistent" } : { MENTAT_ENGINE: "ollama", MENTAT_OLLAMA_API: url };
+  return now ? { MENTAT_ENGINE: "llamacpp", MENTAT_LLAMACPP_API: url, MENTAT_MODELS_DIR: "/nonexistent",
+    MENTAT_LLAMA_SERVER: "/nonexistent" } : { MENTAT_ENGINE: "ollama", MENTAT_OLLAMA_API: url };
 }
