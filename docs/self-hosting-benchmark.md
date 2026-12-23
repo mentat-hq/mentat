@@ -353,6 +353,23 @@ Not switches: they move checks out of the model into the harness, which is what 
 
 Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are added below as runs finish.
 
+### After-score for a bug fix (Dec 23, #696)
+
+A fix aimed at one named failure gets a small after-score. Write the rule down before the run. "No task may drop" on
+5 runs per task is not a rule: with nothing changed it fails about 7 times in 10, because a task at 5/5 can only stay
+or drop (#696: 16/20 against 17/20 meant nothing).
+
+1. **Baseline:** the fix's parent commit, same box type, `--limit` and seeds as the fix run. Never an older run on
+   another commit. Both arms together cost about $3 for 5 tasks x 5 seeds.
+2. **Target:** the named failure appears in 0 of the 5 runs of the task it hit.
+3. **Total guard:** the other tasks together may fall by at most 3 of 20. Luck gives a fall of 4 or more about 1
+   time in 15.
+4. **Mechanism guard:** for each lost run, read its events and check whether the changed code ran before the bug
+   appeared. Two such losses delete the fix.
+5. **Total falls 4 or more, mechanism clean:** keep the fix and file an issue against the other commits.
+
+Report it as what it is: a fix that stops a false ending is not a score gain unless passes rise.
+
 ### Screening, round 1 (Dec 18, rented RTX 4090s, gemma4:12b, mentat b659c1a, review off)
 
 10 tasks: reviewer-family, env-local, checks-bash, always-allow and the 6 PR tasks. P = pass.
