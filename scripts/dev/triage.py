@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Dev tool: fill the Type, Priority, Effort and Agent of GitHub issues with the local Ollama model.
+"""Dev tool: fill the Type, Priority, Effort and Agent of GitHub issues with a local model, through mentat's engine.
 
-Not a mentat feature: it talks to GitHub (through the `gh` login on odin) and only to Ollama on 127.0.0.1.
+Not a mentat feature: it talks to GitHub (through the `gh` login on odin) and only to mentat's engine on 127.0.0.1
+(llama.cpp or Ollama, whichever `mentat engine` is set to).
   triage.py            triage open issues missing a field (never touches a field that is already set)
   triage.py --check    exit 0 if there is work (also records overrides), 1 if not; no model needed
   triage.py --dry-run  say what it would set, set nothing
   triage.py --eval     ask the model about issues that are fully set, print its accuracy per field
-  triage.py --via ollama   ask Ollama directly (default: through the headless `mentat --json` CLI, which tests it)
+  triage.py --via direct   ask the engine directly (default: through the headless `mentat --json` CLI, which tests it)
 Runs under ~/.cache/mentat/gpu-run.sh (see docs/issue-triage.md). Logs: ~/.local/share/mentat/triage/.
 """
-import argparse, json, os, re, subprocess, sys, time, urllib.request
+import argparse, json, os, re, subprocess, sys, time
 
 REPO = ("mentat-hq", "mentat")
-OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 MODEL = os.environ.get("TRIAGE_MODEL", "nemotron-3-nano:4b")
 DIR = os.path.expanduser("~/.local/share/mentat/triage")
 FIELDS = ("Priority", "Effort", "Agent")
@@ -153,11 +153,12 @@ def ask(issue, model, via="mentat"):
         except ValueError:  # a malformed answer gets one more try; CLI errors do not
             return ask_mentat(issue, model)
     prompt = f"Issue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}"
-    req = {"model": model, "stream": False, "format": SCHEMA, "think": False, "options": {"temperature": 0},
-           "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]}
-    r = urllib.request.Request(OLLAMA + "/api/chat", json.dumps(req).encode(), {"Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=300) as resp:
-        return json.loads(json.loads(resp.read())["message"]["content"])
+    from mentat import llamacpp, llm  # the same door to a model as mentat itself, so it follows `mentat engine`
+    msgs = [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]
+    # Ollama holds the answer to the schema; llama.cpp's adapter takes JSON mode only, so check() catches bad values
+    req = llm.body(model, msgs, 8192, options={"temperature": 0}, think=False,
+                   format="json" if llamacpp.on() else SCHEMA)
+    return check_pick(json.loads(llm.chat(req, timeout=300)["message"]["content"]))
 
 
 def apply(issue, pick, todo, types, fields):
@@ -185,7 +186,7 @@ def main():
     ap.add_argument("--check", action="store_true"); ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--eval", action="store_true"); ap.add_argument("--model", default=MODEL)
     ap.add_argument("--limit", type=int, default=10, help="most issues per run")
-    ap.add_argument("--via", choices=("mentat", "ollama"), default="mentat", help="headless mentat CLI or Ollama directly")
+    ap.add_argument("--via", choices=("mentat", "direct"), default="mentat", help="headless mentat CLI or the engine directly")
     ap.add_argument("--all", action="store_true", help="with --dry-run: every open issue, not only those missing a field")
     ap.add_argument("--out", help="with --dry-run: also write the picks as JSON lines here")
     a = ap.parse_args()

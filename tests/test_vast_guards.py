@@ -566,3 +566,19 @@ def test_the_reaper_destroys_while_rate_limited(monkeypatch, cap, deadline, due,
     monkeypatch.setattr(vast.signal, "signal", lambda *a: None)
     assert vast.reap(42, start + deadline, cap, 10.0, start, 0.5, 0.0) == 0
     assert len(gone) == 1 and due <= gone[0] <= due + 60 and any(why in m for m in logs)
+
+
+def test_llamacpp_box_uses_mentats_engine_and_never_ollama():
+    """--engine llamacpp: the pinned build and model store, `get` before `start`; the default stays Ollama."""
+    import argparse
+    a = argparse.Namespace(model="gemma4:12b", pull="qwen3.5:4b", sources="", ollama_env="", engine="llamacpp")
+    s = vast.setup_script(a, "c" * 40)
+    assert "ollama" not in s.lower()
+    assert "for m in gemma4:12b qwen3.5:4b;" in s
+    order = [s.index(x) for x in ("uv sync", "mentat engine install", "mentat engine get $m",
+                                  "mentat engine models --json", "mentat engine start",
+                                  "engine_probe.py gemma4:12b", "PHASE ready")]
+    assert order == sorted(order)
+    a.engine = "ollama"
+    s = vast.setup_script(a, "c" * 40)
+    assert "ollama serve" in s and "ollama pull" in s and "mentat engine" not in s

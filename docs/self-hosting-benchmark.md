@@ -78,6 +78,12 @@ with `vast.json` (offer, instance, cost). A finally/signal handler, a detached r
 loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
 compare pass/fail with odin, never timings.
 
+`run --engine llamacpp` sets the box up with mentat's own engine instead of Ollama: `mentat engine install` (the
+pinned llama.cpp build), `mentat engine get` for each model, `mentat engine models --json` saved as `models.txt`
+(every file's sha256), `mentat engine start`, then `bench/remote/engine_probe.py` for tok/s. It needs a `--commit` that
+has those commands. Ollama stays the default, so runs pinned to older commits launch as before. Until `guards.PROBE`
+counts the engine's model folder, a llama.cpp box skips the slow-download check and relies on `--ready-within`.
+
 Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
 `--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
 offer, saves `~/.cache/mentat-bench/plans/<id>.json` and prints the plan for the person. The id is a hash of
