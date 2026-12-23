@@ -916,7 +916,16 @@
   .wchip .wc-title:hover { opacity: 1; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--mode-soft) 60%, transparent); text-underline-offset: 2px; }
   .wchip .wc-meta { flex-shrink: 0; font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--vscode-descriptionForeground); }
   .wchip .wc-meta:empty { display: none; }
-  .wchip .wc-ind { opacity: 1; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: flex-start; width: 62px; height: 18px; padding: 0 4px; border-radius: 4px; }
+  .wchip:not(.working):not(.needs) .wc-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 419px) { .wc-took { display: none; } }  /* what happened needs the room */
+  .wchip .acts-bad { color: var(--m-ember); }
+  /* Finished: the whole line opens the worker again. */
+  .wchip { cursor: pointer; }
+  .wchip .wc-more { display: none; flex-shrink: 0; }
+  .wchip:not(.working):not(.needs) .wc-more { display: inline-flex; }
+  .wchip .wc-more svg { width: 10px; height: 10px; }
+  .wchip:hover .wc-more, .wchip:hover .wc-title { color: var(--vscode-foreground); opacity: 1; }
+  .wchip .wc-ind { opacity: 1; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 18px; padding: 0; border-radius: 4px; }
   .wchip .wc-ind:hover, .wchip .wc-ind:focus-visible { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.14)); }
   .wchip .wc-dots { display: none; gap: 3px; }
   .wchip .wc-dots i { width: 3.5px; height: 3.5px; border-radius: 50%; background: var(--mode-accent); animation: wc-dot 1.2s ease-in-out infinite; }
@@ -927,7 +936,7 @@
   .wchip .wc-mark { font-size: 10.5px; white-space: nowrap; }
   .wchip.working .wc-mark { display: none; }
   .wchip.done .wc-mark { color: var(--m-teal); }
-  .wchip.stopped .wc-mark { color: var(--m-ember); font-size: 9px; }
+  .wchip.stopped .wc-mark { color: var(--vscode-descriptionForeground); font-size: 9px; }
   .wchip.failed .wc-mark, .wchip.unfinished .wc-mark { color: var(--m-ember); font-weight: 700; }
   /* "needs you" pulses its background, not its text, so it stays readable at every frame. */
   .wchip.needs .wc-mark { color: var(--mode-accent); font-weight: 600; padding: 0 4px; border-radius: 4px; animation: wc-needs 1.6s ease-in-out infinite; }
