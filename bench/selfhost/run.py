@@ -106,7 +106,8 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
     """(task check passed, regression passed, log).
 
     The hidden test files are written only for the task check. REGRESSION runs on the agent's own tree, so
-    tests that exist only in the reference PR (parts of the PR the prompt never asked for) don't count (#648).
+    tests that exist only in the reference PR (parts of the PR the prompt never asked for) don't count (#648), and the
+    task's own fail_to_pass tests are left to the task check.
     """
     saved: dict[Path, str | None] = {}
     for rel, content in (task.get("hidden") or {}).items():
@@ -126,7 +127,12 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
         else:
             f.write_text(before)
     reg = True
+    # A fail_to_pass test the PR rewrote still has its old body in the agent's tree, asserting the old behaviour, so
+    # REGRESSION would fail every correct fix (pr248, pr150, pr79, pr179). The task check grades those tests (#699).
+    skip = "".join(f" --deselect {shlex.quote(t)}" for t in task.get("fail_to_pass", []))
     for c in REGRESSION:
+        if c.startswith("uv run") and skip:
+            c += skip
         code, out = sh(c, clone)
         log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
         reg = reg and code == 0
