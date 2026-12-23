@@ -206,6 +206,11 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
+  newGhostChat() {
+    this.setIncognito(true);
+    this._post({ type: "cleared", fresh: true });
+  }
+
   /** Start (or leave) an incognito chat: no session file, no history entry, no worker transcripts. */
   setIncognito(on) {
     this._ensureProcess();
@@ -773,7 +778,7 @@ class MentatViewProvider {
       return;
     }
     if (pick.action === "incognito") {
-      this.setIncognito(true);
+      this.newGhostChat();
       return;
     }
     if (pick.action === "history") {
@@ -1649,7 +1654,7 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.tryPrList", () => viewProvider._tryPrList()),
     vscode.commands.registerCommand("mentat.tryPrInstall", (ref) => viewProvider._tryPrInstall(String(ref || "main"))),
     vscode.commands.registerCommand("mentat.history", () => viewProvider.showHistory()),
-    vscode.commands.registerCommand("mentat.incognito", () => viewProvider.setIncognito(true)),
+    vscode.commands.registerCommand("mentat.incognito", () => viewProvider.newGhostChat()),
     vscode.commands.registerCommand("mentat.askSelection", () => viewProvider.askSelection()),
     vscode.commands.registerCommand("mentat.allowedCommands", () => viewProvider.openAllowedCommands()),
     vscode.commands.registerCommand("mentat.openSettings", async (focusKey) => {

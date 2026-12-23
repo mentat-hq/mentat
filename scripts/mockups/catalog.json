@@ -5,7 +5,9 @@
       "name": "Welcome",
       "recipes": [
         "starters",
-        "incognito-history"
+        "incognito-history",
+        "logo-plays",
+        "logo-fade"
       ]
     },
     {
