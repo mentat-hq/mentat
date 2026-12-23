@@ -11,14 +11,16 @@ import json
 import os
 import re
 
-MAX_BAD_CALLS = 3  # tool calls Ollama couldn't parse that one run re-asks for
+MAX_BAD_CALLS = 3  # tool calls the engine couldn't parse that one run re-asks for
 _BAD_CALL_RX = re.compile(r"invalid arguments in call to tool|repair failed to produce valid JSON|"
-                          r"error parsing tool call|expected '\{' in tool call", re.I)
+                          r"error parsing tool call|expected '\{' in tool call|"
+                          # Ollama's XML-style parser (Qwen, Ornith; an empty call is a bare EOF), llama.cpp's parser
+                          r'XML syntax error|^EOF$|"error":\s*"EOF"|Failed to parse input at pos', re.I)
 _REPEAT_RX = re.compile(r"token repeat limit", re.I)
 
 
 def _bad_tool_call(e: BaseException) -> bool:
-    """Ollama couldn't parse the model's tool-call arguments. A fresh sample usually fixes it, so the turn is
+    """The engine couldn't parse the model's tool call. A fresh sample usually fixes it, so the turn is
     asked again instead of ending the run (Dec 18, mentat on #10: one malformed replace_in_file ended the worker
     with 'error: invalid arguments in call to tool ...')."""
     return bool(_BAD_CALL_RX.search(str(e)))
@@ -41,10 +43,19 @@ MAX_EMPTY = 2  # empty or think-capped replies one run re-asks for
 # Thinking characters one reply may spend before mentat stops it and asks for an action (about 8k tokens);
 # MENTAT_THINK_CAP=0 turns it off.
 THINK_CAP = 32000
+# Calls one reply may hold. On llama.cpp a model that writes sample calls in its answer has each one read as real:
+# Qwen sent 301 searches in one reply, and 125 writes of made-up files in another (Dec 23, #816).
+# The most in an honest reply was 21 reads, in 94,000 saved replies.
+MAX_CALLS_PER_REPLY = 40
+CALL_TAGS = re.compile(r"</?(?:tool_?call|function|parameter)\b", re.I)  # tool-call syntax inside a text or a path
 
 
 class CutOffCall(RuntimeError):
     """A tool call written as text that stops mid-way; the message matches _BAD_CALL_RX, so the run re-asks."""
+
+
+class TooManyCalls(CutOffCall):
+    """More calls in one reply than any real step needs."""
 
 
 def think_cap() -> int:
@@ -125,6 +136,9 @@ def after_stream(ui, content: str, calls: list, tools: list[dict] | tuple, cappe
             ui.info(f"(read {len(calls)} tool call(s) the model wrote as text)")
     if capped:
         ui.info(f"(stopped a reply that only thought for {think_len} characters)")
+    if len(calls) > MAX_CALLS_PER_REPLY:  # none of them runs, and the run asks again, as for a call it can't read
+        raise TooManyCalls(f"error parsing tool call: the reply held {len(calls)} calls, more than {MAX_CALLS_PER_REPLY}. "
+                           "Send only the next few, and never write sample calls in a reply")
     return calls, content, ({"think_capped": True} if capped else {})
 
 

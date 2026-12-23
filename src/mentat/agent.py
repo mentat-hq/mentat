@@ -25,7 +25,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import churn, focused
+from . import chatdates, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -990,13 +990,12 @@ class Agent:
         if not users:
             return None
         hdir.mkdir(parents=True, exist_ok=True)
-        ts = time.time()
-        ms = int(ts * 1000)
+        ms = chatdates.filing_ms(self.session_file, hdir, self.history_days)
         while (hdir / f"{ms}.json").exists():  # two chats filed in the same millisecond
             ms += 1
         sid = str(ms)
         title = " ".join(str(users[0]).split())[:80] or "Untitled chat"
-        payload = {"id": sid, "ts": int(ts), "title": title, "messages": self.messages[1:]}
+        payload = {"id": sid, "ts": ms // 1000, "title": title, "messages": self.messages[1:]}
         (hdir / f"{sid}.json").write_text(json.dumps(payload))
         files = sorted(hdir.glob("*.json"), reverse=True)
         for old in files[20:]:
@@ -1108,6 +1107,7 @@ class Agent:
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.checkpoints = []
         self.save_session()
+        chatdates.keep(self.session_file, session_id)
         path.unlink(missing_ok=True)
         return self._visible_messages()
 
@@ -1790,7 +1790,7 @@ class Agent:
         """Ask a model from another family to review this run's diff. Returns (model, problems) or None."""
         model = reviewer_mod.pick(self.model, llm.local_models(), self.reviewer)
         if not model:
-            self.actions.append({"kind": "command", "what": "review", "status": "declined",
+            self.actions.append({"kind": "command", "review": True, "what": "review", "status": "declined",
                                  "detail": "skipped: no model from another family installed"})
             return None
         diff = reviewer_mod.diff_from_undo(self.ws.root, self.ws.undo)
@@ -1816,7 +1816,7 @@ class Agent:
         if self.trace is not None:
             self.trace.reviews.append(rv.record())
         self.actions.append(rv.action())
-        self._tool_end("review", "ok" if rv.outcome == "pass" else "failed", rv.action()["detail"])
+        self._tool_end("review", rv.shown(), rv.action()["detail"])
         self.ui.info(f"(review by {model}: " + {"pass": "PASS)", "flag": f"{len(rv.problems)} point(s); fixing)"}.get(
             rv.outcome, f"{rv.action()['detail']}; the change stands without a review)"))
         return (model, rv.problems) if rv.outcome == "flag" else None
@@ -3112,11 +3112,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             ui.emit({"type": "info", "text": f"Removed approval: {rule}"})
         elif kind == "clear_history":
             agent.clear_history()
-            ui.emit({"type": "sessions", "sessions": [], "changed": True})
+            ui.emit({"type": "sessions", "sessions": [], "current": chatdates.current(agent), "changed": True})
         elif kind == "delete_sessions":
             ids = msg.get("ids") if isinstance(msg.get("ids"), list) else [msg.get("id")]
             agent.delete_sessions([str(i) for i in ids if i is not None])
-            ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "changed": True})
+            ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "current": chatdates.current(agent), "changed": True})
         elif kind == "set_history_days":
             try:
                 agent.history_days = max(0, int(msg.get("days") or 0))
@@ -3142,7 +3142,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 ui.emit({"type": "cleared"})
             ui.emit({"type": "incognito", "on": agent.incognito})
         elif kind == "list_sessions":
-            ui.emit({"type": "sessions", "sessions": agent.list_sessions()})
+            ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "current": chatdates.current(agent)})
         elif kind == "stats":
             ui.emit({"type": "stats", "stats": agent.get_stats()})
         elif kind == "load_session":

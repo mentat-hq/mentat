@@ -182,6 +182,9 @@
    "timeout": 5000
   },
   {
+   "wait": "!document.querySelector('body > .composer-wrap').getAnimations().length"
+  },
+  {
    "js": "window.__f = []; (function tick() { const l = document.getElementById('log'), b = document.getElementById('composerCard').getBoundingClientRect(); const f = [l.offsetWidth, Math.round(b.top), Math.round(b.bottom), Math.round(l.scrollHeight - l.scrollTop - l.clientHeight)]; const p = window.__f[window.__f.length - 1]; if (!p || p.join() !== f.join()) window.__f.push(f); window.__raf = requestAnimationFrame(tick); })(); 1"
   },
   {
@@ -226,7 +229,7 @@
    "msg": "a finished worker opened by hand stays open"
   },
   {
-   "js": "window.__w = []; (function tick() { const w = document.querySelector('.welcome:not(.held) .welcome-title'); if (w) window.__w.push(Math.round(w.getBoundingClientRect().left) + ',' + Math.round(w.getBoundingClientRect().top)); window.__raf = requestAnimationFrame(tick); })(); 1"
+   "js": "window.__w = []; (function tick() { const w = document.querySelector('.welcome .welcome-title'); if (w) window.__w.push(Math.round(w.getBoundingClientRect().left) + ',' + Math.round(w.getBoundingClientRect().top)); window.__raf = requestAnimationFrame(tick); })(); 1"
   },
   {
    "send": "/clear",
@@ -289,7 +292,7 @@
    "timeout": 8000
   },
   {
-   "js": "[...document.querySelectorAll('.recent-row')].find((r) => r.textContent.includes('amber')).click(); 1",
+   "js": "window.__mentat.openChat(window.__mentat.state().recent.findIndex((t) => t.includes('amber'))); 1",
    "allowShift": true
   },
   {
@@ -312,7 +315,7 @@
    "timeout": 5000
   },
   {
-   "click": ".wk-close",
+   "click": ".wk-back",
    "allowShift": true
   },
   {

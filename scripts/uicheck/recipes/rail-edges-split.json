@@ -21,7 +21,7 @@
     { "click": ".wc-title", "allowShift": true },
     { "wait": "s.split === 1" },
     { "wait": "document.getElementById('log').getBoundingClientRect().right <= 450 && window.__fits() && document.getElementById('turnRail').getBoundingClientRect().left < window.__wide" },
-    { "click": ".wk-close", "allowShift": true },
+    { "click": ".wk-back", "allowShift": true },
     { "wait": "s.split === 0 && window.__fits() && document.getElementById('turnRail').getBoundingClientRect().left === window.__wide" }
   ]
 }

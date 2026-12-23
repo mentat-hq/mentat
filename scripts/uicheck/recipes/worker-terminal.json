@@ -16,6 +16,8 @@
     {"wait": "s.jobs.length === 1", "timeout": 5000},
     {"click": ".wc-title", "allowShift": true},
     {"wait": "s.split === 1 && document.querySelector('.wk-steps .tail')", "timeout": 5000},
+    {"assert": "s.worker.groups.join() === 'Running 1 command' && !document.querySelector('.wk-steps').offsetHeight", "msg": "the call is one quiet line until it is opened"},
+    {"click": ".wk-group > button"},
     {"assert": "document.querySelector('.wk-steps .tail').textContent === 'No output yet'", "msg": "a silent command says so instead of an empty box"},
     {"host": {"type": "info", "text": "  \u001b[32mcollecting\u001b[0m 3 tests"}},
     {"host": {"type": "progress", "phase": "thinking", "tokens": 12, "silent": 0}},

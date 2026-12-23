@@ -229,7 +229,7 @@
     if (stale) setDetail([liveLabel.classList.contains("detail") ? liveLabel.textContent : "", stale].filter(Boolean).join(" · "));
     // The worker view shows the same live line for its worker, so it never sits still between steps.
     if (curJob) { jobTick(curJob); if (popJob === curJob && pop.classList.contains("open")) renderPop(curJob); }
-    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: liveLabel.textContent, time: liveTime.textContent });
+    if (splitJob && curJob && curJob.id === splitJob) workerView.live({ act: liveAction.textContent, detail: needsPerson() && !stopping ? (ovPending().pop() || log).dataset.ovTitle || "" : liveLabel.textContent });
     else if (splitJob) workerView.live(null);
     checkStall();
   }
@@ -484,13 +484,9 @@
     const total = ctxTotal;
     const pct = Math.min(1, Math.max(0, used / total));
     const pctInt = Math.round(pct * 100);
-    const circ = 2 * Math.PI * 5.2;
-    const dash = (circ * (1 - pct)).toFixed(2);
     const usedStr = used >= 1000 ? (used / 1000).toFixed(1) + "k" : String(used);
     ctxUsage.dataset.tip = (estimated ? "Context (estimated): ~" : "Context: ") + usedStr + " / " + Math.round(total / 1024) + "k (" + pctInt + "%) — click for usage";
-    ctxUsage.innerHTML = '<svg class="ctx-ring" viewBox="0 0 14 14"><circle class="bg" cx="7" cy="7" r="5.2"/>'
-      + (used > 0 ? '<circle class="fg" cx="7" cy="7" r="5.2" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + dash + '"/>' : "")
-      + "</svg><span>" + (estimated ? "~" : "") + pctInt + "%</span>";
+    ctxUsage.innerHTML = mentatChat.ring(pct) + "<span>" + (estimated ? "~" : "") + pctInt + "%</span>";
     ctxUsage.className = "ctx-usage" + (pct >= 0.85 ? " crit" : pct >= 0.7 ? " warn" : "");
   }
   setRing(0, false);
@@ -547,19 +543,7 @@
   const imgBar = document.getElementById("imgBar");
   const modelBadge = document.getElementById("modelBadge");
   const modelIconEl = document.getElementById("modelIconEl");
-  function modelIcon(n) {
-    const low = String(n || "").toLowerCase();
-    if (low.includes("gemma") || low.includes("gemini")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2C12.6 7.5 16.5 11.4 22 12C16.5 12.6 12.6 16.5 12 22C11.4 16.5 7.5 12.6 2 12C7.5 11.4 11.4 7.5 12 2Z" fill="currentColor"/></svg>';
-    }
-    if (low.includes("qwen")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z" fill="currentColor"/></svg>';
-    }
-    if (low.includes("gpt")) {
-      return '<svg class="m-ico" viewBox="0 0 24 24" fill="none" stroke="var(--m-teal)" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2" opacity="0.85"/><circle cx="12" cy="12" r="2.6" fill="var(--vscode-editor-background)"/></svg>';
-    }
-    return '<svg class="m-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor" opacity="0.6"/></svg>';
-  }
+  const modelIcon = mentatChat.modelIcon;
   let modelName = "";
   function setModel(name) {
     modelName = String(name || "");
@@ -698,9 +682,9 @@
     if (!on && workTimer) { clearInterval(workTimer); workTimer = null; }
   }
 
-  // New-chat screen chips. Defaults are this list (label 2 words max, hint = tooltip). Custom starters are
+  // Starters: the group in the + menu. Defaults are this list (label 2 words max, hint = tooltip). Custom starters are
   // markdown files in .mentat/starters/ (repo) and ~/.mentat/starters/ (user), sent by the extension host.
-  // Order: pinned, repo, user, defaults; at most 8; never reordered by use. Right-click hides a chip.
+  // Order: pinned, repo, user, defaults; at most 8; never reordered by use. Right-click hides one.
   // Each starter also runs as /id in chat. ctx asks the host to add context: "file" (active file),
   // "problems" (VS Code diagnostics).
   const ICON = {
@@ -746,12 +730,12 @@
   function findStarter(id) { return allStarters().find((c) => c.id === id); }
   function starterHtml(c) {
     const hint = typeof c.hint === "function" ? c.hint() : (c.hint || "");
-    const on = c.kind === "toggle" && c.on();
-    return '<button class="chip starter' + (c.kind === "toggle" ? " toggle" : "") + (on ? " on" : "") + '" data-starter="' + escHtml(c.id) + '"'
-      + ' data-tip="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '"' + (c.kind === "toggle" ? ' aria-pressed="' + on + '"' : "") + '>'
+    return '<button class="starter" data-starter="' + escHtml(c.id) + '" data-tip="' + escHtml(hint + (hint ? " · " : "") + "/" + c.id) + '">'
       + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (ICON[c.icon] || ICON.spark) + '</svg>'
       + '<span class="s-label">' + escHtml(c.label) + '</span></button>';
   }
+  function paintStarters() { document.getElementById("startersMenu").innerHTML = getStarters().map(starterHtml).join(""); }
+  paintStarters();
   const GHOST_SVG = '<svg class="w-sigil" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg>';
   let incognito = false;
   const SIGIL_SVG = '<svg class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt">'
@@ -774,13 +758,14 @@
   // on hover, again after LOGO_REST while the pointer stays. Reduced motion (the system's, or VS Code's own setting) gets
   // a fade instead, and no repeat.
   const LOGO_REST = 3000;
+  const lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let logoRest = 0, logoPlays = 0;
   function playLogo(hover) {
     const logo = log.querySelector(".w-sigil");
     if (!logo || logo.dataset.play) return;
     clearTimeout(logoRest);
     logoPlays++;
-    const calm = document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = lessMotion();
     logo.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
     Promise.allSettled(logo.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
       delete logo.dataset.play;
@@ -795,50 +780,22 @@
   function showWelcome(fresh) {
     const shown = log.querySelector(".welcome");
     if (shown) {
-      // Already on screen (Ghost chat on/off, new starters): update it in place, so its quote stays and a playing logo is not cut.
+      // Already on screen (Ghost chat on/off): update it in place, so its quote stays and a playing logo is not cut.
       for (const x of Array.from(log.children)) if (x !== shown) x.remove();
       paintWelcomeGhost();
-      shown.querySelector(".chips.starters").innerHTML = getStarters().map(starterHtml).join("");
-    } else {
-      drawWelcome();
-      if (fresh) holdWelcome(logoPlays ? "sessions" : "starters");
-    }
+    } else drawWelcome();
     syncJumpLatest();
     vscode.postMessage({ type: "list_sessions" });
     vscode.postMessage({ type: "get_starters" });
     if (fresh) playLogo();
   }
-  // Nothing on the new chat screen may move once it shows. It is centred, so a late list below would push it all up:
-  // it stays unseen for the few ms until that list (when mentat loads: the starters) is in. An answer slower than that
-  // gets the room of a full list kept free instead.
-  let heldFor = "", heldTimer = 0;
-  function holdWelcome(until) {
-    clearTimeout(heldTimer);
-    heldFor = until;
-    log.querySelector(".welcome").classList.add("held");
-    if (until === "starters") document.getElementById("recentChats").classList.toggle("keep", !!saved().chats);
-    heldTimer = setTimeout(() => {
-      const box = document.getElementById("recentChats");
-      if (box && heldFor === "sessions") box.classList.add("keep");
-      releaseWelcome(heldFor);
-    }, 250);
-  }
-  function releaseWelcome(by) {
-    if (heldFor !== by) return;
-    heldFor = "";
-    clearTimeout(heldTimer);
-    const w = log.querySelector(".welcome");
-    if (w) w.classList.remove("held");
-  }
+  let pastChats = [];
   function drawWelcome() {
     welcomeQuote = pickQuote();
     log.innerHTML = '<div class="welcome' + (incognito ? ' ghost' : '') + '">'
       + '<span class="w-sigil-slot">' + SIGIL_SVG + GHOST_SVG.replace(' class="w-sigil"', ' class="w-ghost" aria-hidden="true"') + '</span>'
       + '<div class="welcome-title">mentat</div>'
-      + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div>'
-      + '<div class="chips starters">'
-      + getStarters().map(starterHtml).join("")
-      + '</div><div class="recent" id="recentChats"></div></div>';
+      + '<div class="welcome-sub">' + escHtml(welcomeSubText()) + '</div></div>';
   }
   function paintWelcomeGhost() {
     const w = log.querySelector(".welcome");
@@ -903,29 +860,11 @@
     input.value = c.prompt + (extra ? "\n\n" + extra : "");
     sendTask(c.ctx || "", typed);
   }
-  log.addEventListener("contextmenu", (e) => {
-    const st = e.target.closest("[data-starter]");
-    if (!st) return;
-    e.preventDefault();
-    vscode.postMessage({ type: "hide_starter", id: st.getAttribute("data-starter") });
-  });
   log.addEventListener("click", (e) => {
     const fl = e.target.closest(".file-link");
     if (fl) {
       e.preventDefault();
       vscode.postMessage({ type: "open_file", path: fl.getAttribute("data-path"), line: Number(fl.getAttribute("data-line") || 1) });
-      return;
-    }
-    const st = e.target.closest("[data-starter]");
-    if (st) {
-      const c = findStarter(st.getAttribute("data-starter"));
-      if (c) runStarter(c, "");
-      return;
-    }
-    const chip = e.target.closest(".chip");
-    if (chip) {
-      input.value = chip.getAttribute("data-prompt") || "";
-      sendTask();
       return;
     }
     const runBtn = e.target.closest(".run-code-btn");
@@ -1022,7 +961,7 @@
   // ticked off from what the worker actually did.
   function jobSteps(job) {
     if (job.steps.length) {
-      return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "stopped" ? "stopped" : "cur") : (job.status === "done" ? "done" : "todo")) }));
+      return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "working" || job.status === "needs" ? "cur" : "stopped") : (job.status === "done" ? "done" : "todo")) }));
     }
     const f = job.flags, fin = job.status !== "working" && job.status !== "needs";
     if (job.kind === "read" && !f.edit) {
@@ -1047,10 +986,10 @@
   }
   function jobMeta(job) {
     return { id: job.id, title: job.title, status: job.status, steps: jobSteps(job), auto: !job.steps.length,
-      start: job.start, end: job.end, now: job.now };
+      start: job.start, end: job.end, now: job.now, model: job.model, ctx: job.ctx };
   }
   function startJob(title, ack) {
-    if (curJob) finishJob(curJob, "done");
+    if (curJob) { const j = curJob; finishJob(j, "done"); jobEvent(j, { type: "end", how: "Done" }); }
     const box = ensureWork();
     const id = ++jobSeq;
     if (ack) {
@@ -1075,7 +1014,7 @@
     turnLive.insertBefore(chip, live.el);
     const asks = log.querySelectorAll(".msg.user");
     const job = { id, title, ask: asks[asks.length - 1] || null, status: "working", steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false }, kind: readOnlyAsk(lastUserText()) ? "read" : "change", start: Date.now(), end: 0,
-      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0 };
+      events: [], chip, home: chips, ind, meta, now: "", stepAt: Date.now(), stepTools: 0, model: hasOrchestrator ? "" : modelName, ctx: null };
     jobs.set(id, job);
     curJob = job;
     t.onclick = () => openSplit(job);
@@ -1098,7 +1037,7 @@
     if (!job || job.status === status) return;
     job.status = status;
     jobTick(job);
-    job.chip.className = "wchip " + status;
+    job.chip.className = "wchip " + status + (splitJob === job.id ? " viewing" : "");
     job.ind.querySelector(".wc-mark").textContent = STATUS_MARK[status] || "";
     job.ind.setAttribute("aria-label", "Worker " + (status === "working" ? "working" : status) + " · steps");
     jobChanged(job);
@@ -1131,6 +1070,8 @@
       const done = Math.max(0, Number(ev.done) || 0);
       if (done !== job.done) { job.stepAt = ev.at; job.stepTools = 0; }  // a new step: its own call count and time (issue 300)
       job.done = done;
+    } else if (ev.type === "run_start") {
+      if (ev.model) job.model = String(ev.model);
     } else if (ev.type === "worktree") {
       job.branch = String(ev.branch || "");
       job.base = String(ev.base || "");
@@ -1171,13 +1112,22 @@
   const workerView = window.mentatWorker.mount(workerViewEl.appendChild(document.createElement("div")), {
     post: (m) => vscode.postMessage({ type: "worker_steer", job: m.job, text: m.text }),
     onBack: () => closeSplit(),
+    onNeeds: () => {  // its question waits in the chat: go to that card
+      const card = ovPending().pop();
+      if (!card) return;
+      if (window.innerWidth < 600) closeSplit();
+      chat.unpin();
+      card.scrollIntoView({ block: "center" });
+      const b = card.querySelector(".card-actions button, .card-actions input");
+      if (b) b.focus({ preventScroll: true });
+    },
     onPopOut: (id) => { const j = jobs.get(id); if (!j) return; closeSplit(); editorJob = id; vscode.postMessage({ type: "open_worker", job: { meta: jobMeta(j), events: j.events } }); },
   });
   function openSplit(job) {
     hidePop();
     splitJob = job.id;
+    document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
     workerView.load({ meta: jobMeta(job), events: job.events });
-    document.body.classList.add("wv-open");
     updatePlanBtn();
     requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
     renderLive();
@@ -1842,6 +1792,20 @@
   document.getElementById("pickFileBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_file" }); };
   document.getElementById("addDiffBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "attach_diff" }); };
   document.getElementById("pickImgBtn").onclick = () => { ctxMenu.classList.remove("open"); vscode.postMessage({ type: "pick_image" }); };
+  const startersMenu = document.getElementById("startersMenu");
+  startersMenu.onclick = (e) => {
+    const st = e.target.closest("[data-starter]"), c = st && findStarter(st.dataset.starter);
+    if (!c) return;
+    const typed = input.value;
+    runStarter(c, typed.trim());  // like "/id text": what was already typed goes along
+    if (c.prompt === "/init" && typed) { input.value = typed; syncSendState(); }  // it takes no text, so the draft stays
+  };
+  startersMenu.oncontextmenu = (e) => {
+    const st = e.target.closest("[data-starter]");
+    if (!st) return;
+    e.preventDefault();
+    vscode.postMessage({ type: "hide_starter", id: st.dataset.starter });
+  };
   input.addEventListener("keydown", (e) => {
     if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();
@@ -2300,7 +2264,7 @@
         editing: editing ? editing.ta.value : null,
         notes: Array.from(log.querySelectorAll(".rewind-note")).map((n) => n.textContent.trim()),
         input: input.value, images: pendingImages.length, incognito,
-        recent: Array.from(log.querySelectorAll(".recent-row .r-title")).map((t) => t.textContent),
+        recent: pastChats.map((x) => x.title || "Untitled chat"),
         reHeads: Array.from(log.querySelectorAll(".re-head")).map((h) => ({ text: h.textContent.trim(), h: Math.round(h.getBoundingClientRect().height),
           below: (h.nextElementSibling || {}).textContent || "" })),
         flash: Array.from(log.querySelectorAll(".msg.user.re-flash")).map((u) => u.textContent.trim()).join("|"),
@@ -2319,6 +2283,7 @@
     clickReHead(i) { const h = log.querySelectorAll(".re-head")[i]; if (h) h.click(); return !!h; },
     hoverJob(i) { const j = Array.from(jobs.values())[i]; if (j) showPop(j, true); return !!j; },
     context(m) { cxSend(m); return true; },
+    openChat(i) { vscode.postMessage({ type: "load_session", id: pastChats[i].id }); },
     clickCard(label) {
       const b = Array.from(log.querySelectorAll(".card button")).reverse().find((x) => !x.disabled && (x.textContent.trim() || x.getAttribute("aria-label") || "").startsWith(label));
       if (b) b.click();
@@ -2338,7 +2303,7 @@
       clearsDrawn = 0;  // a restarted agent never answers the old one's clears
       if (typeof ev.orchestrator === "boolean") hasOrchestrator = ev.orchestrator;
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
-      if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
+      if (log.querySelector(".welcome")) vscode.postMessage({ type: "list_sessions" });
       setModel(ev.model);
       save({ model: modelName });
       // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
@@ -2359,9 +2324,7 @@
       customStarters = Array.isArray(ev.items) ? ev.items : [];
       hiddenStarters = Array.isArray(ev.hidden) ? ev.hidden : [];
       pinnedStarters = Array.isArray(ev.pinned) ? ev.pinned : [];
-      const grid = log.querySelector(".welcome .chips.starters");
-      if (grid) grid.innerHTML = getStarters().map(starterHtml).join("");
-      releaseWelcome("starters");
+      paintStarters();
     } else if (ev.type === "incognito") {
       setIncognito(Boolean(ev.on));
     } else if (ev.type === "rail_style") {
@@ -2441,50 +2404,7 @@
         }
       }
     } else if (ev.type === "sessions") {
-      const box = document.getElementById("recentChats");
-      const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
-      save({ chats: list.length > 0 });
-      // On screen already: a list that got shorter keeps its height, so nothing above it moves.
-      if (box && heldFor !== "sessions") box.style.minHeight = box.offsetHeight ? box.offsetHeight + "px" : "";
-      if (box && !list.length) { box.innerHTML = ""; box.classList.toggle("has", !!box.style.minHeight); }
-      if (box && list.length) {
-        const ago = (ts) => {
-          const d = Math.max(0, Date.now() / 1000 - ts);
-          if (d < 3600) return Math.max(1, Math.round(d / 60)) + "m ago";
-          if (d < 86400) return Math.round(d / 3600) + "h ago";
-          return Math.round(d / 86400) + "d ago";
-        };
-        const DEL_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
-        box.innerHTML = '<div class="recent-head"><span>Recent chats</span><span class="rh-acts">'
-          + '<button id="recentClear" data-tip="Delete all past chats">Clear all</button>'
-          + '<button id="recentAll" data-tip="All chats for this workspace">View all</button></span></div>'
-          + list.map((x) => '<div class="recent-row" role="button" tabindex="0" data-sid="' + escHtml(x.id) + '" data-tip="' + escHtml(x.title || "Untitled chat") + " · " + (x.turns || 0) + ' turns">'
-            + '<span class="r-title">' + escHtml(x.title || "Untitled chat") + '</span><span class="r-when">' + (x.ts ? ago(x.ts) : "") + "</span>"
-            + '<button class="r-del" data-tip="Delete chat" aria-label="Delete chat">' + DEL_SVG + "</button></div>").join("");
-        box.classList.add("has");
-        box.querySelectorAll(".recent-row").forEach((b) => {
-          const sid = b.getAttribute("data-sid");
-          b.onclick = (e) => {
-            if (e.target.closest(".r-del")) { e.stopPropagation(); vscode.postMessage({ type: "delete_sessions", ids: [sid] }); return; }
-            vscode.postMessage({ type: "load_session", id: sid });
-          };
-          b.onkeydown = (e) => {
-            if (e.target !== b) return;
-            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); vscode.postMessage({ type: "load_session", id: sid }); }
-            else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); vscode.postMessage({ type: "delete_sessions", ids: [sid] }); }
-          };
-        });
-        document.getElementById("recentAll").onclick = () => vscode.postMessage({ type: "show_history" });
-        // Two clicks: "Clear all" arms to "Confirm" (same width) for 3 s, the second click deletes.
-        const clr = document.getElementById("recentClear");
-        let armT = null;
-        clr.onclick = () => {
-          if (clr.classList.contains("armed")) { clearTimeout(armT); vscode.postMessage({ type: "clear_history" }); return; }
-          clr.classList.add("armed"); clr.textContent = "Confirm";
-          armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, window.__mentat && window.__mentat.armHold ? 120000 : 3000);  // armHold: tests keep it armed while a picture is taken
-        };
-      }
-      releaseWelcome("sessions");
+      pastChats = Array.isArray(ev.sessions) ? ev.sessions : [];
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
       renderHistory(ev.messages);
@@ -2538,7 +2458,7 @@
       addPendingImage(ev.b64);
     } else if (ev.type === "repo_hints") {
       repoHints = { dirtyCount: Number(ev.dirtyCount || 0) };
-      if (log.querySelector(".welcome")) showWelcome();
+      paintStarters();
     } else if (ev.type === "run_init") {
       input.value = "/init";
       sendTask();
@@ -2550,6 +2470,7 @@
       ctxTotal = Number(ev.context) || ctxTotal;
       ctxEstimate = 0;
       setRing(Number(ev.prompt_tokens || 0), false);
+      if (curJob) { curJob.ctx = { used: Number(ev.prompt_tokens) || 0, total: ctxTotal }; jobChanged(curJob); }
     } else if (ev.type === "cleared") {
       if (!ev.fresh && clearsDrawn) clearsDrawn--;  // already emptied: a message sent since then stays
       else emptyChat(ev.fresh);

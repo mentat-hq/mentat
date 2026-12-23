@@ -288,10 +288,14 @@ class Review:
     def action(self) -> dict:
         """The action-log line. Only a real pass reads PASS; unparsed and errors are failures of the review."""
         detail = {"pass": "PASS", "flag": f"{len(self.problems)} point(s) sent back for a fix",
-                  "unparsed": "UNPARSED: the reply was empty, cut off or not the asked format",
+                  "unparsed": "UNPARSED: no usable answer",
                   "error": f"ERROR: {self.error}"}[self.outcome]
-        return {"kind": "command", "what": f"review: {self.model}", "status": "ok" if self.outcome in ("pass", "flag")
+        return {"kind": "command", "review": True, "what": f"review: {self.model}", "status": "ok" if self.outcome in ("pass", "flag")
                 else "failed", "detail": detail[:80]}
+
+    def shown(self) -> str:
+        """The step's mark in the panel. A review with no usable answer was not done: the worker's own work didn't fail."""
+        return "ok" if self.outcome in ("pass", "flag") else "declined"
 
     def record(self) -> dict:
         """For the trace (schema v2 `reviews`)."""

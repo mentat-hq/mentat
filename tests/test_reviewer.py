@@ -72,7 +72,7 @@ def test_review_pass_and_skip(tmp_path: Path, monkeypatch):
     replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}])
     a.chat = lambda: next(replies)
     assert a.run("set x") == "Done."
-    assert {"kind": "command", "what": "review: qwen3.5:9b", "status": "ok", "detail": "PASS"} in a.actions
+    assert {"kind": "command", "review": True, "what": "review: qwen3.5:9b", "status": "ok", "detail": "PASS"} in a.actions
     monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b"])
     b = _agent(tmp_path)
     replies = iter([_edit("x = 2", "x = 4"), {"role": "assistant", "content": "Done."}])
@@ -184,7 +184,7 @@ def _traced(tmp_path: Path, monkeypatch, ask):
 def test_an_empty_review_is_recorded_as_unparsed(tmp_path: Path, monkeypatch):
     a, reviews = _traced(tmp_path, monkeypatch, lambda *x, **k: {"text": "", "eval_count": 0, "load_duration": 5_000_000})
     rv = next(x for x in a.actions if x["what"] == "review: qwen3.5:9b")
-    assert rv["status"] == "failed" and rv["detail"].startswith("UNPARSED")
+    assert rv["status"] == "failed" and rv["detail"] == "UNPARSED: no usable answer"
     assert reviews == [{"model": "qwen3.5:9b", "outcome": "unparsed", "problems": 0, "raw": "", "error": "",
                         "done_reason": "", "prompt_tokens": 0, "eval_tokens": 0, "load_ms": 5, "total_ms": 0}]
 
@@ -315,3 +315,11 @@ def test_agent_review_passes_peer_ctx_to_avoid_ollama_reload(tmp_path, monkeypat
     (tmp_path / "a.py").write_text("x = 2\n")
     assert a._review("set x to 2") is None
     assert seen == [32768]
+
+
+def test_a_review_that_was_not_done_is_not_shown_as_a_failed_step():
+    """What the panel marks: sent-back points are a finished review, no usable answer or an error is one not done."""
+    replies = {"ok": ['{"verdict": "pass", "problems": []}', '{"verdict": "problems", "problems": ["a.py: x"]}'], "declined": ["", "Looks fine"]}
+    for mark, texts in replies.items():
+        assert [reviewer.Review("m").finish(t).shown() for t in texts] == [mark] * 2
+    assert reviewer.Review("m").finish(err=OSError("down")).shown() == "declined"

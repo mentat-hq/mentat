@@ -23,6 +23,7 @@ from . import prtext as pr_mod
 from . import worktree as worktree_mod
 from . import edittx
 from . import themecheck
+from .toolfmt import CALL_TAGS
 
 if TYPE_CHECKING:
     from .agent import TerminalUI
@@ -573,6 +574,8 @@ class Workspace:
         return self._from_home((self.root / Path(rel or ".").expanduser()).resolve())
 
     def path(self, rel: str, write: bool = False) -> Path:
+        if write and CALL_TAGS.search(rel or ""):
+            raise PermissionError(f"{rel[:80]!r} is not a file name: it holds tool-call tags")
         p = self.raw_path(rel)
         inside = p == self.root or self.root in p.parents
         if self.access is None:
