@@ -1,0 +1,27 @@
+{
+  "name": "rail-edges-split",
+  "about": "Issue 156: the worker split pane beside a wide chat (600px+, so it needs its own width; rail-edges.json is the 300px sidebar). The turn rail moves into the narrowed #log, inside it and left of the messages, and back when the pane closes.",
+  "width": 900,
+  "sidebar": 900,
+  "orchestrator": true,
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      { "when": "^go$", "steps": [{ "tool": { "name": "dispatch_worker", "arguments": { "notes": "rail-notes", "title": "Look at the rail" } } }] },
+      { "when": "rail-notes", "steps": [{ "say": "Done.", "ms": 2 }] }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    { "send": "go" },
+    { "wait": "!s.busy && s.jobs.length === 1", "timeout": 20000 },
+    { "js": "for (let i = 0; i < 100; i++) { const u = document.createElement('div'); u.className = 'msg user'; u.textContent = 'turn ' + i; document.getElementById('log').appendChild(u); } window.dispatchEvent(new Event('resize')); window.__fits = () => { const l = document.getElementById('log').getBoundingClientRect(), t = document.getElementById('turnRail').getBoundingClientRect(), m = [...document.querySelectorAll('#log .msg')].map((e) => e.getBoundingClientRect().left); return t.width > 0 && t.left >= l.left && t.top >= l.top && t.bottom <= l.bottom && Math.abs(t.top + t.bottom - l.top - l.bottom) <= 2 && t.right <= Math.min(...m); };" },
+    { "wait": "window.__fits()" },
+    { "js": "window.__wide = document.getElementById('turnRail').getBoundingClientRect().left" },
+    { "click": ".wc-title", "allowShift": true },
+    { "wait": "s.split === 1" },
+    { "wait": "document.getElementById('log').getBoundingClientRect().right <= 450 && window.__fits() && document.getElementById('turnRail').getBoundingClientRect().left < window.__wide" },
+    { "click": ".wk-close", "allowShift": true },
+    { "wait": "s.split === 0 && window.__fits() && document.getElementById('turnRail').getBoundingClientRect().left === window.__wide" }
+  ]
+}

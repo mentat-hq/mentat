@@ -60,8 +60,8 @@ For each task:
 5. Stop at `done`/`error`, or cancel at the time limit (default 15 min), then copy `hidden` tests in and
    run `check` + regression check.
 
-**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: `MENTAT_ENGINE` if set, else Ollama, never the harness's own default,
-so a run that names no engine never changes series). `summary.json` records it under `engine`: for llama.cpp the
+**Engine.** `--engine ollama|llamacpp` picks mentat's model engine (default: `MENTAT_ENGINE` if set, else llama.cpp,
+mentat's default engine since PR 754). `summary.json` records it under `engine`: for llama.cpp the
 `llama-server` build and each GGUF's size and sha256, for Ollama its version and the model digest. Summaries without the
 field are Ollama. Scores on different engines are separate series and are never compared: `--summary` refuses to merge them.
 
@@ -81,8 +81,8 @@ compare pass/fail with odin, never timings.
 `run --engine llamacpp` sets the box up with mentat's own engine instead of Ollama: `mentat engine install` (the
 pinned llama.cpp build), `mentat engine get` for each model, `mentat engine models --json` saved as `models.txt`
 (every file's sha256), `mentat engine start`, then `bench/remote/engine_probe.py` for tok/s. It needs a `--commit` that
-has those commands. Ollama stays the default, so runs pinned to older commits launch as before. Until `guards.PROBE`
-counts the engine's model folder, a llama.cpp box skips the slow-download check and relies on `--ready-within`.
+has those commands. Ollama stays the default, so runs pinned to older commits launch as before. `guards.PROBE`
+counts the engine's model folder too, so the slow-download check covers llama.cpp boxes.
 
 Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
 `--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
@@ -265,7 +265,7 @@ while it stays under 3000 characters and lists the rest as over budget. Rules ar
 | pr49 | timeout | 900 | 105 | deleted a working function, added `import ssh_mod`, 48 re-reads, tests only at the end |
 
 Four of six left agent.py unimportable. Rules 17 and 18 in `.mentat/rules.md` come from these gaps; the
-`POKA_YOKE` switch covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
+edit check (below) covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
 suite (73%): use them to see where the harness breaks, not as the release gate.
 
 ## Small-context switches and the smoke set (Dec 18)
@@ -301,7 +301,6 @@ a date at most two weeks out. Stop as soon as the result can't change. It ends o
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `POKA_YOKE` | an edit that would break a .py/.json/.yml/.js file's syntax is refused unsaved (repairs of already-broken files are allowed); a command failing on a missing path gets the closest real path | broken edits, wrong paths |
 | `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
 | `INTENT` | worker briefs become goal (the person's words), done-when and limits, plus "act on the goal when a plan step doesn't fit" | brittle plans |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |

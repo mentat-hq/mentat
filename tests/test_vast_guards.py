@@ -593,3 +593,16 @@ def test_llamacpp_box_is_refused_before_renting_when_the_commit_lacks_the_engine
     assert ("install" in why) == ('"install"' not in cli.split('add_parser("engine"')[1].split("set_defaults")[0])
     assert "Ollama" in vast.engine_missing(head, review_eval=True)
     assert "can't read" in vast.engine_missing("0" * 40)
+
+
+def test_probe_counts_the_llamacpp_model_store():
+    """`mentat engine get` writes GGUFs to engine.MODELS; the pull-speed guard must see them arrive."""
+    assert "/root/.local/share/mentat/models" in guards.PROBE
+
+
+def test_llamacpp_engine_install_is_not_judged_as_a_slow_download():
+    """apt and the ~850 MB engine install add nothing PROBE counts: they get their own phase, before the pull."""
+    pull = vast.ENGINE_SETUP["llamacpp"]["pull"]
+    assert pull.index("PHASE engine") < pull.index("engine install") < pull.index("PHASE pull") < pull.index("engine get")
+    flat = [(t, {"phase": "engine", "bytes": 0}) for t in range(0, 120, 15)]
+    assert guards.early_abort(flat, 120, 0) == ""

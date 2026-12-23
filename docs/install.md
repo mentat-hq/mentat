@@ -49,7 +49,7 @@ Setup also installs the `mentat` command (with `uv tool install`), so afterwards
 
 ## What setup does
 
-1. Installs Ollama (asks for sudo) and sets it to listen on localhost only, with a `32k` context window on 12 GB+ GPUs (`16k` on smaller/CPU tiers).
+1. Downloads [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server into your home folder, checked against a pinned checksum. It listens on localhost only, with a `32k` context window on 12 GB+ GPUs (`16k` on smaller/CPU tiers). It asks for sudo only when a common system library is missing.
 2. Picks the best model that fits your GPU (`gemma4:12b` with Vision on 12–20 GB GPUs; on 12 GB+ GPUs setup also downloads the cross-family diff reviewer `nemotron-3-nano:4b`) and downloads it.
 3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
    VS Code extension from disk (zero network calls).
@@ -62,24 +62,17 @@ Setup also writes a small demo project with bugs to `~/mentat-demo`.
 
 ## Stopping the model server
 
-Ollama runs as a background service and starts with the computer. When idle it uses little memory,
-and it unloads the model from the GPU after 5 minutes without requests.
+The server starts with your first message, not with the computer. It unloads the model from the GPU after
+10 minutes without requests.
 
 ```bash
-ollama stop gemma4:12b             # free the GPU now (or click Unload GPU in the model popover)
-sudo systemctl stop ollama         # stop the server until next boot
-sudo systemctl disable ollama      # don't start it at boot (enable to undo)
+mentat engine unload               # free the GPU now (or click Unload GPU in the model popover)
+mentat engine stop                 # stop the server; the next message starts it again
 ```
 
 On WSL, `wsl --shutdown` from Windows stops everything.
 
 ## Network
 
-Model downloads come from `registry.ollama.ai`, which redirects to `*.r2.cloudflarestorage.com`.
-Both must be reachable over HTTPS. Quick check:
-
-```bash
-curl -s https://registry.ollama.ai/v2/library/qwen3/manifests/0.6b | head -c 120
-```
-
-It should print JSON starting with `{"schemaVersion":2`.
+Setup needs these over HTTPS: `github.com` with its download hosts (`*.githubusercontent.com`) for llama.cpp, and
+Docker Hub (`registry-1.docker.io`, `auth.docker.io` and the storage hosts it redirects to) for the models.

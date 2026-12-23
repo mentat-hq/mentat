@@ -87,8 +87,9 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
   position: relative; width: 38px; height: 20px; border-radius: 999px; padding: 0; flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
   background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
-  transition: background 0.15s, border-color 0.15s;
 }
+/* Only under the pointer or keyboard, so a click slides but a mode change follows palette.css's own fade. */
+.toggle:hover, .toggle:focus-visible { transition: background 0.15s, border-color 0.15s; }
 .toggle::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
   background: var(--vscode-foreground); opacity: 0.75; transition: transform 0.15s, background 0.15s;
@@ -193,6 +194,7 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
 }
 .pv { position: absolute; inset: 0; }
 .pv .turn-rail { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); }
+.pv.rail-dots .turn-rail { padding: 0; }  /* 8 dots and the arrow are exactly the box's height */
 .pv-bars { position: absolute; left: 30px; right: 10px; top: 14px; display: flex; flex-direction: column; gap: 9px; }
 .pv-bars span { display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent); }
 

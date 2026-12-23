@@ -1,11 +1,10 @@
 # Plan: move mentat from Ollama to llama.cpp's server
 
-**Next issue:** #706 (slices 1 and 2, and the first real run on the person's machine).
+**Next issue:** #706 (removing Ollama).
 
 The person decided this on Dec 22 2026 and accepted it without a paired benchmark
-([decision](../decisions/2026-12-22-llama-cpp-engine.md)). llama-server becomes the default once it works, and Ollama is
-removed a few days after that. Until then it is off unless `MENTAT_ENGINE=llamacpp`, or that word is in
-`~/.config/mentat/engine`. The person wants to use it on their own machine first, so slice 2 comes in its smallest useful form.
+([decision](../decisions/2026-12-22-llama-cpp-engine.md)). llama-server is the default since Dec 23, and Ollama is
+removed next. `MENTAT_ENGINE=ollama`, or that word in `~/.config/mentat/engine`, goes back until then. The person wants to use it on their own machine first, so slice 2 comes in its smallest useful form.
 
 ## Shape
 - `llm.py` stays the one door to a model. Callers keep the reply shape they know. `llamacpp.py` turns a request into

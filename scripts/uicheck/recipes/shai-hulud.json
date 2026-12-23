@@ -88,6 +88,9 @@
       "msg": "welcome notice should name the folder count, folders on hover"
     },
     {
+      "sleep": 300
+    },
+    {
       "assert": "(() => { const c = (el) => getComputedStyle(el).color; const p = document.createElement('i'); p.style.color = 'var(--m-ibad)'; document.body.append(p); const ib = getComputedStyle(p).color; p.remove(); return c(document.querySelector('.w-sigil-slot svg')) === ib && getComputedStyle(document.querySelector('.welcome-title')).backgroundImage.includes('gradient') && c(document.querySelector('.welcome-title')) === ib; })()",
       "msg": "sigil and wordmark should take the Fremen blue"
     },

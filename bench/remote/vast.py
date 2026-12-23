@@ -477,8 +477,10 @@ ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads 
         "install": "",  # needs the checkout: done after `uv sync`, in the pull phase
         "pull": """export MENTAT_ENGINE=llamacpp
 pulled() {{ tail -40 /root/pull.log; exit 1; }}  # the reason goes into setup.log, which the launcher saves
+echo PHASE engine  # its own phase: the slow-download guard judges only the model files, which PROBE counts
 (apt-get update -qq && apt-get install -y -qq libgomp1 libstdc++6) >>/root/pull.log 2>&1 || pulled  # the image has neither
 uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
+echo PHASE pull
 for m in {model} {extra}; do [ -n "$m" ] || continue; uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
 uv run -q mentat engine models --json >/root/models.txt  # every file's sha256, kept with the results""",
         "load": """export MENTAT_ENGINE=llamacpp
@@ -558,9 +560,7 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
             if st["rc"] is not None:
                 break
         why = guards.early_abort(samples, time.time(), ssh_up, getattr(a, "ready_within", guards.READY_WITHIN),
-                                   # guards.PROBE counts Ollama's folders only, so a llama.cpp pull looks like 0 MB/s:
-                                   # its boxes rely on --ready-within until PROBE counts the engine's model store
-                                   getattr(a, "min_mbs", guards.MIN_MBPS) if getattr(a, "engine", "ollama") == "ollama" else 0)
+                                   getattr(a, "min_mbs", guards.MIN_MBPS))
         if why:
             meta["aborted"], meta["pull_mbs"] = why, guards.pull_rate(samples)
             ssh(target, "cat /root/setup.log", timeout=60, quiet=True)

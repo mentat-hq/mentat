@@ -16,10 +16,9 @@ ENGINES = ("ollama", "llamacpp")
 
 
 def default(harness: Path) -> str:
-    """MENTAT_ENGINE when set, else Ollama: never the harness's own default, which turns to llama.cpp soon, so a run
-    that names no engine doesn't change series silently. `harness` is kept for callers."""
+    """MENTAT_ENGINE when set, else llama.cpp, mentat's default engine since PR 754. `harness` is kept for callers."""
     name = os.environ.get("MENTAT_ENGINE", "").strip().lower()
-    return name if name in ENGINES else "ollama"
+    return name if name in ENGINES else "llamacpp"
 
 
 def of(meta: dict) -> str:

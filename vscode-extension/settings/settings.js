@@ -257,7 +257,7 @@
     }
     const rail = h("div", "turn-rail on");
     const dots = h("div", "turn-dots");
-    const nDots = isDots ? 12 : 7;  // enough dots for the dots style to show its faded dashes
+    const nDots = isDots ? 8 : 7;  // 8 is where the dots style starts its faded dashes; more overflow the box
     for (let i = 0; i < nDots; i++) dots.appendChild(h("button", "turn-dot" + (i === nDots - 3 ? " active" : "")));
     if (worm) shapeWorm(dots.children);
     else if (isDots) shapeDots(dots.children);
