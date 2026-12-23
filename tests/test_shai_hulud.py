@@ -537,6 +537,8 @@ def test_what_an_allowed_command_may_write(tmp_path: Path, monkeypatch):
     agent.remember(ui, "chat", {"kind": "prefix", "rule": "docker"})
     assert approvals.runs_unasked(ui, "docker build . | tail -5") == "list" and ui.sandbox is None
     assert approvals.runs_unasked(ui, "docker ps && bash run.sh") == "list" and ui.sandbox
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "./docker"})  # a script in the project, not docker
+    assert approvals.runs_unasked(ui, "./docker x") == "list" and ui.sandbox
     # $TMPDIR is the sandbox's own folder only for what runs in it
     for cmd in ["docker run -v $TMPDIR/home/u:/x img", "docker ps | sort -o $TMPDIR/x"]:
         assert not approvals.runs_unasked(ui, cmd), cmd
@@ -551,6 +553,8 @@ def test_without_a_sandbox_inline_code_asks(tmp_path: Path, monkeypatch):
     for cmd in ["bash -c 'make $X'", "python3 -c 'print(1)'", "bash -o pipefail -c 'make'"]:
         assert not approvals.runs_unasked(ui, cmd), cmd
         assert agent.remember_options(ui, cmd)["project"]["kind"] == "exact"  # never offers a rule it won't honor
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "uv run"})
+    assert not approvals.runs_unasked(ui, "uv run --with bash bash -c 'touch $(echo x)'")
     for cmd in ["bash run.sh", "python3 x.py", "git show HEAD:main.py", "git diff HEAD@{1}",
                 "node --test", "node --check x.js", "python3 -m pytest -c pytest.ini"]:
         assert approvals.runs_unasked(ui, cmd), cmd

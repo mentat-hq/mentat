@@ -83,9 +83,12 @@ _CD_HOME, _CD_AWAY = (re.compile(r"(?:^|[\s;&|({!='\"]|^-\w*c)cd(?:['\"]|\s*(?:$
 
 def _inline_code(words: list[str]) -> bool:
     """True when an interpreter in the command is given code on the command line (bash -c, python3 -c, node -e)."""
-    at = next((i for i, w in enumerate(words) if _is_worm_inline(Path(w).name)), len(words))
-    prog, value = Path(words[at]).name if at < len(words) else "", False
-    for w in words[at + 1:]:
+    return any(_code_flag_follows(Path(w).name, words[i + 1:]) for i, w in enumerate(words) if _is_worm_inline(Path(w).name))
+
+
+def _code_flag_follows(prog: str, args: list[str]) -> bool:
+    value = False
+    for w in args:
         if value:
             value = False
         elif _is_inline_code_flag(prog, w):
@@ -153,7 +156,7 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
     """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
     to credentials or to .env files. Anything else goes to the person."""
     command = command.strip()
-    prog = Path(command.split(None, 1)[0] if command else "").name
+    prog = command.split(None, 1)[0] if command else ""
     elsewhere = prog in _ELSEWHERE
     seen = (_PWD_VOLUME if elsewhere else _PWD_WORD).sub(r"\1.", command)
     if _has_shell_chain(command if elsewhere else seen):
@@ -900,7 +903,7 @@ def runs_unasked(ui, command: str) -> str:
         if _remembered_exact(ui, command):
             return "list"  # the person approved this very text, also when it writes outside
         if _auto_allowed(ui, command) or remembered(ui, command):
-            progs = {Path(p.split(None, 1)[0]).name for p in split_chain(command.strip()) or [command.strip()]}
+            progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
             if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
                 ui.sandbox = list_zones(ui) or None
