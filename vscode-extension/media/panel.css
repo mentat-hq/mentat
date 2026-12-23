@@ -504,33 +504,33 @@
     border: 1.5px solid var(--mode-accent); animation: hostsRun 1.6s ease-in-out infinite; }
   @keyframes hostsRun { 0%, 100% { opacity: 0.15; transform: scale(0.86); } 50% { opacity: 0.85; transform: scale(1); } }
   @media (prefers-reduced-motion: reduce) { .st-btn.hosts-q.running::after { animation: none; opacity: 0.6; } }
-  .hosts-pop { padding: 8px; }
+  .hosts { padding: 8px; }
   /* SSH hosts (~/.ssh/config): server icon with the live-connection count; the list sets each host's rule. */
-  .hosts-pop ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--vscode-panel-border); border-radius: 6px; overflow: hidden; }
-  .hosts-pop li { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 8px; border-top: 1px solid var(--vscode-panel-border); }
-  .hosts-pop li:first-child { border-top: 0; }
-  .hosts-pop li.none { justify-content: center; opacity: 0.6; }
-  .hosts-pop .hd { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; border: 1.3px solid var(--mode-soft); box-sizing: border-box; }
-  .hosts-pop li.live .hd { background: var(--mode-accent); border-color: var(--mode-accent); }
-  .hosts-pop .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
-  .hosts-pop .w { flex: 1 1 0; min-width: 0; opacity: 0.55; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hosts-pop .hm { display: inline-flex; flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, transparent); border-radius: 5px; overflow: hidden; }
-  .hosts-pop .hm button, .hosts-pop .hx, .hosts-pop .ht { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  .hosts ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--vscode-panel-border); border-radius: 6px; overflow: hidden; }
+  .hosts li { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 8px; border-top: 1px solid var(--vscode-panel-border); }
+  .hosts li:first-child { border-top: 0; }
+  .hosts li.none { justify-content: center; opacity: 0.6; }
+  .hosts .hd { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; border: 1.3px solid var(--mode-soft); box-sizing: border-box; }
+  .hosts li.live .hd { background: var(--mode-accent); border-color: var(--mode-accent); }
+  .hosts .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+  .hosts .w { flex: 1 1 0; min-width: 0; opacity: 0.55; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hosts .hm { display: inline-flex; flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, transparent); border-radius: 5px; overflow: hidden; }
+  .hosts .hm button, .hosts .hx, .hosts .ht { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
     width: 20px; height: 18px; cursor: pointer; color: var(--vscode-foreground); opacity: 0.55; }
-  .hosts-pop .hm button + button { border-left: 1px solid color-mix(in srgb, var(--mode-soft) 30%, transparent); }
-  .hosts-pop .hm button:hover, .hosts-pop .hx:hover, .hosts-pop .ht:hover, .hosts-pop .hm button:focus-visible, .hosts-pop .hx:focus-visible, .hosts-pop .ht:focus-visible { opacity: 1; background: rgba(127,127,127,0.16); }
-  .hosts-pop .hm button.on { opacity: 1; color: var(--vscode-editor-background); background: var(--mode-soft); }
-  .hosts-pop .hm button.on.ask { background: var(--mode-accent); }
-  .hosts-pop svg { width: 12px; height: 12px; display: block; }
-  .hosts-pop .hx { border-radius: 4px; }
-  .hosts-pop .ht { border-radius: 4px; color: var(--mode-accent); opacity: 1; flex-shrink: 0; }
-  .hosts-pop .hx { flex-shrink: 0; }
-  .hosts-pop li:not(.live) .hx { visibility: hidden; }
-  .hosts-pop li.busy .hd { background: var(--mode-accent); border-color: var(--mode-accent); animation: hostsRun 1.6s ease-in-out infinite; }
-  .hosts-pop .w.run { opacity: 1; color: var(--mode-accent); font-family: var(--vscode-editor-font-family, monospace); display: flex; align-items: center; gap: 4px; }
-  .hosts-pop .w.run svg { width: 10px; height: 10px; flex-shrink: 0; }
-  .hosts-pop li.busy .hx { visibility: visible; color: var(--mode-accent); opacity: 1; }
-  .hosts-pop .err { margin: 6px 2px 0; font-size: 10.5px; color: var(--m-danger); }
+  .hosts .hm button + button { border-left: 1px solid color-mix(in srgb, var(--mode-soft) 30%, transparent); }
+  .hosts .hm button:hover, .hosts .hx:hover, .hosts .ht:hover, .hosts .hm button:focus-visible, .hosts .hx:focus-visible, .hosts .ht:focus-visible { opacity: 1; background: rgba(127,127,127,0.16); }
+  .hosts .hm button.on { opacity: 1; color: var(--vscode-editor-background); background: var(--mode-soft); }
+  .hosts .hm button.on.ask { background: var(--mode-accent); }
+  .hosts svg { width: 12px; height: 12px; display: block; }
+  .hosts .hx { border-radius: 4px; }
+  .hosts .ht { border-radius: 4px; color: var(--mode-accent); opacity: 1; flex-shrink: 0; }
+  .hosts .hx { flex-shrink: 0; }
+  .hosts li:not(.live) .hx { visibility: hidden; }
+  .hosts li.busy .hd { background: var(--mode-accent); border-color: var(--mode-accent); animation: hostsRun 1.6s ease-in-out infinite; }
+  .hosts .w.run { opacity: 1; color: var(--mode-accent); font-family: var(--vscode-editor-font-family, monospace); display: flex; align-items: center; gap: 4px; }
+  .hosts .w.run svg { width: 10px; height: 10px; flex-shrink: 0; }
+  .hosts li.busy .hx { visibility: visible; color: var(--mode-accent); opacity: 1; }
+  .hosts .err { margin: 6px 2px 0; font-size: 10.5px; color: var(--m-danger); }
   .ssh-card .ssh-q { margin: 0 0 6px; }
   .ssh-card .ssh-fp { font-size: 11px; opacity: 0.9; word-break: break-all; }
   .ssh-card .ssh-kt { display: block; font-size: 9.5px; letter-spacing: 0.06em; color: var(--mode-soft); margin-bottom: 2px; }
@@ -962,8 +962,8 @@
   .worker-view > .wk { flex: 1 1 auto; background: var(--vscode-sideBar-background); }
   @keyframes wv-in { from { transform: translateX(12px); } to { transform: none; } }
   @media (min-width: 600px) {
-    body.wv-open { padding-right: 50%; }
-    .worker-view { left: 50%; border-left: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
+    body.side-open { padding-right: 50%; }
+    .worker-view, body.side-open .ov { left: 50%; border-left: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
     /* While its worker is open beside it, the chat keeps only the worker's line, unless the worker needs the person. */
     .turn-live:not(.needs):has(> .wchip.viewing) .live-status { display: none; }
     body.wv-open .worker-view { animation: none; }
@@ -1040,7 +1040,8 @@
   .queue-item .q-mode.steer { color: var(--mode-soft); border-color: color-mix(in srgb, var(--mode-soft) 55%, transparent); opacity: 1; }
   .cmd-why { font-size: 11px; opacity: 0.7; margin: 2px 0 0; }
   .done-foot .acts-bad { color: var(--m-ember); }
-  /* Overview page (inbox icon in the mode strip): Waiting on you, Working, Queued, Done, GPU. Fixed over the panel. */
+  /* Overview page (inbox icon in the mode strip): Waiting on you, Working, Queued, Done, GPU.
+     Over the chat, or beside it from 600px (.side-open above). */
   .ov { display: none; position: fixed; inset: 0; z-index: 45; flex-direction: column; min-width: 0;
     background: var(--vscode-sideBar-background); color: var(--vscode-foreground); font-size: 12px; }
   body.ov-open #overview, body.cx-open #cxPage { display: flex; }
@@ -1127,85 +1128,85 @@
   .cx-empty { padding: 4px 10px 8px 34px; font-size: 11px; color: var(--vscode-descriptionForeground); }
   @media (max-width: 220px) { .cx-shb { padding-left: 6px; } .cx-empty { padding-left: 28px; } }
   /* Wide-screen chat layout (issue 526): below 640px (or 640px..1279px while split worker view halves #log), zero visual
-     change. Once the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.wv-open), cap the reading column
+     change. Once the chat pane is 640px+ (640px+ full panel, or 1280px+ with body.side-open), cap the reading column
      at 720px with full-bleed #log scroll hit-area, centered composer/live status, the welcome in one row, and grouped turns. */
   @media (min-width: 640px) {
-    body:not(.wv-open) {
+    body:not(.side-open) {
       --m-col-max: 720px;
       --m-gutter: max(24px, calc((100% - var(--m-col-max)) / 2));
     }
-    body:not(.wv-open) #log {
+    body:not(.side-open) #log {
       width: 100%;
       padding-left: calc(var(--m-gutter) + 14px);
       padding-right: var(--m-gutter);
     }
-    body:not(.wv-open) #log:has(> .welcome) {
+    body:not(.side-open) #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
-    body:not(.wv-open) > .composer-wrap {
+    body:not(.side-open) > .composer-wrap {
       width: 100%;
       max-width: calc(var(--m-col-max) + 28px);
       margin: 0 auto;
       padding-inline: 12px;
     }
-    body:not(.wv-open) .welcome { opacity: 1; }
-    body:not(.wv-open) .welcome-sub:not(.note) {
+    body:not(.side-open) .welcome { opacity: 1; }
+    body:not(.side-open) .welcome-sub:not(.note) {
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
     /* The line beside the logo. --sub-w: panel.js holdSub. */
-    body:not(.wv-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
-    body:not(.wv-open) .welcome > .welcome-title { text-indent: 0; }
-    body:not(.wv-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
-    body:not(.wv-open) .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
-    body:not(.wv-open) .welcome > .welcome-sub.note span { overflow: visible; }
-    body:not(.wv-open) #log .msg.user { max-width: min(78%, 520px); }
-    body:not(.wv-open) #log .msg.user:not(.img-only) {
+    body:not(.side-open) .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
+    body:not(.side-open) .welcome > .welcome-title { text-indent: 0; }
+    body:not(.side-open) .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
+    body:not(.side-open) .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
+    body:not(.side-open) .welcome > .welcome-sub.note span { overflow: visible; }
+    body:not(.side-open) #log .msg.user { max-width: min(78%, 520px); }
+    body:not(.side-open) #log .msg.user:not(.img-only) {
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
     }
-    body:not(.wv-open) #log .msg.user:not(.img-only):not(.editing) {
+    body:not(.side-open) #log .msg.user:not(.img-only):not(.editing) {
       border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
     }
-    body:not(.wv-open) #log .msg.user.editing { width: min(78%, 520px); }
+    body:not(.side-open) #log .msg.user.editing { width: min(78%, 520px); }
   }
   @media (min-width: 1280px) {
-    body.wv-open {
+    body.side-open {
       --m-col-max: 720px;
       --m-gutter: max(24px, calc((100% - var(--m-col-max)) / 2));
     }
-    body.wv-open #log {
+    body.side-open #log {
       width: 100%;
       padding-left: calc(var(--m-gutter) + 14px);
       padding-right: var(--m-gutter);
     }
-    body.wv-open #log:has(> .welcome) {
+    body.side-open #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
-    body.wv-open > .composer-wrap {
+    body.side-open > .composer-wrap {
       width: 100%;
       max-width: calc(var(--m-col-max) + 28px);
       margin: 0 auto;
       padding-inline: 12px;
     }
-    body.wv-open .welcome { opacity: 1; }
-    body.wv-open .welcome-sub:not(.note) {
+    body.side-open .welcome { opacity: 1; }
+    body.side-open .welcome-sub:not(.note) {
       color: var(--vscode-descriptionForeground);
       opacity: 1;
     }
     /* The line beside the logo. --sub-w: panel.js holdSub. */
-    body.wv-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
-    body.wv-open .welcome > .welcome-title { text-indent: 0; }
-    body.wv-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
-    body.wv-open .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
-    body.wv-open .welcome > .welcome-sub.note span { overflow: visible; }
-    body.wv-open #log .msg.user { max-width: min(78%, 520px); }
-    body.wv-open #log .msg.user:not(.img-only) {
+    body.side-open .welcome { flex-direction: row; justify-content: center; gap: 16px; padding-bottom: 20px; }
+    body.side-open .welcome > .welcome-title { text-indent: 0; }
+    body.side-open .welcome > .welcome-sub { width: var(--sub-w, auto); margin: 3px 0 0; font-size: 12.5px; text-align: left; white-space: nowrap; }
+    body.side-open .welcome > .welcome-sub.note { justify-content: flex-start; max-width: none; }
+    body.side-open .welcome > .welcome-sub.note span { overflow: visible; }
+    body.side-open #log .msg.user { max-width: min(78%, 520px); }
+    body.side-open #log .msg.user:not(.img-only) {
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background));
     }
-    body.wv-open #log .msg.user:not(.img-only):not(.editing) {
+    body.side-open #log .msg.user:not(.img-only):not(.editing) {
       border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
     }
-    body.wv-open #log .msg.user.editing { width: min(78%, 520px); }
+    body.side-open #log .msg.user.editing { width: min(78%, 520px); }
   }

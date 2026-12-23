@@ -777,6 +777,11 @@
       "date": "2026-12-23",
       "note": "Worker view as a thread beside the chat (#301): the person approved the design on Dec 23 (\"Build both\")"
     },
+    "worker-thread/overview": {
+      "sha": "887a5b15253a49bba48eacb987afefee0f0d1781",
+      "date": "2026-12-23",
+      "note": "The Overview opens beside the chat (#293): the person approved the design on Dec 23 (\"Build both\")"
+    },
     "worker-thread/running": {
       "sha": "e2dc387429044c55d10a708ed46f13b2208db00a",
       "date": "2026-12-23",

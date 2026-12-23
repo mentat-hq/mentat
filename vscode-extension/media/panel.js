@@ -1172,7 +1172,7 @@
     onNeeds: () => {  // its question waits in the chat: go to that card
       const card = ovPending().pop();
       if (!card) return;
-      if (window.innerWidth < 600) closeSplit();
+      if (window.innerWidth < 600) { ovFrom = false; closeSplit(); }
       chat.unpin();
       card.scrollIntoView({ block: "center" });
       const b = card.querySelector(".card-actions button, .card-actions input");
@@ -1182,8 +1182,10 @@
   });
   function openSplit(job) {
     hidePop();
-    splitJob = job.id;
+    ovClose(); cxClose();
+    splitJob = job.id; ovFrom = false;
     document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
+    sideSync();
     workerView.load({ meta: jobMeta(job), events: job.events });
     updatePlanBtn();
     requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
@@ -1194,12 +1196,15 @@
   // auto: mentat closed it, so the keyboard stays where the person has it, unless that was in the closed view.
   function closeSplit(auto) {
     const refocus = !auto || workerViewEl.contains(document.activeElement);
+    const back = ovFrom && !auto;
+    ovFrom = false;
     document.body.classList.remove("wv-open");  // Back always returns to the chat, even with no worker open
     const j = jobs.get(splitJob);
     if (j) j.chip.classList.remove("viewing");
     splitJob = 0;
-    chat.syncSoon();
-    if (refocus) input.focus();
+    sideSync();
+    if (back) ovOpen();
+    else if (refocus) input.focus();
   }
   // A worker that finished well closes its view: the report is in the chat. It stays while the person is reading,
   // selecting or typing in it. One that failed, stopped or did not finish stays too.
@@ -2082,7 +2087,8 @@
   }
 
   // ---- Overview (inbox icon in the mode strip): this chat's work grouped like Claude's Overview — Waiting on you
-  // (open cards), Working, Queued, Done — and the GPU queue (odin). A page over the panel, so opening it moves nothing.
+  // (open cards), Working, Queued, Done — and the GPU queue (odin). It opens beside the chat when there is room, else
+  // over it, so opening it moves nothing.
   const ovBtn = document.getElementById("ovBtn"), ovBtnN = document.getElementById("ovBtnN");
   const ovEl = document.getElementById("overview"), ovBody = document.getElementById("ovBody");
   const OV_SVG = (d, w) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="' + (w || 1.5) + '" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
@@ -2097,7 +2103,7 @@
     inbox: '<path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/>',
   };
   const ovShut = new Set();
-  let ovCards = [], ovHtml = "";
+  let ovCards = [], ovHtml = "", ovFrom = false;  // ovFrom: the open worker was opened from here, so Back returns here
   // Cards that wait on the person carry what they are about (ovTag at creation); answered ones lose their buttons.
   function ovTag(card, kind, title) {
     const j = Array.from(jobs.values()).reverse().find((x) => x.status === "working" || x.status === "needs");
@@ -2151,13 +2157,21 @@
     ovBtn.dataset.tip = n ? n + " waiting on you" : run ? "GPU: " + run.name + (gw ? ", " + gw + " waiting" : "") : "Overview";
   }
   function ovOpen() {
-    hidePop(); closeStatusPops(null); if (typeof cxClose === "function") cxClose();
+    hidePop(); closeStatusPops(null); cxClose();
     ovHtml = ""; ovRender();
-    document.body.classList.add("ov-open");
+    document.body.classList.add("ov-open"); sideSync();
     if (gpuOn) vscode.postMessage({ type: "gpu_queue" });
     const back = document.getElementById("ovBack"); if (back) back.focus();
   }
-  function ovClose() { document.body.classList.remove("ov-open"); }
+  function ovClose() { document.body.classList.remove("ov-open"); sideSync(); }
+  // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
+  const escFor = (id, e) => window.innerWidth < 600 || document.getElementById(id).contains(e.target) || e.target === document.body || e.target === document;
+  // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
+  function sideSync() {
+    const b = document.body.classList;
+    b.toggle("side-open", b.contains("wv-open") || b.contains("ov-open") || b.contains("cx-open"));
+    chat.syncSoon();
+  }
   const ovIsOpen = () => document.body.classList.contains("ov-open");
   ovBtn.onclick = (e) => { e.stopPropagation(); if (ovIsOpen()) ovClose(); else ovOpen(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ovBtn.onclick(e); } };
@@ -2168,11 +2182,11 @@
     const r = e.target.closest(".ov-row[data-act]"); if (!r) return;
     const [kind, arg] = r.dataset.act.split(":");
     if (kind === "card") { const c = ovCards[Number(arg)]; ovClose(); if (c) { jumpToAsk(c); const f = c.querySelector(".card-actions input, .card-actions button.primary"); if (f) f.focus({ preventScroll: true }); } }
-    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) openSplit(j); }
+    else if (kind === "job") { const j = jobs.get(Number(arg)); ovClose(); if (j) { openSplit(j); ovFrom = true; } }
     else if (kind === "queue") { ovClose(); input.focus(); }
   });
   ovBody.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".ov-row[data-act]")) { e.preventDefault(); e.target.click(); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen()) ovClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ovIsOpen() && escFor("overview", e)) { ovClose(); input.focus(); } });
   setInterval(() => { if (document.hidden) return; ovBadge(); if (ovIsOpen()) ovRender(); }, 1000);
   // The badge follows the cards the moment they appear or go, not up to a second later (a picture taken in
   // that second showed the icon lit or not depending on timing). The interval above stays for job changes.
@@ -2246,11 +2260,11 @@
   const cxSend = (m) => vscode.postMessage(Object.assign({ type: "context" }, m));
   function cxOpen() {
     hidePop(); closeStatusPops(null); ovClose();
-    document.body.classList.add("cx-open"); cxBtn.classList.add("open");
+    document.body.classList.add("cx-open"); cxBtn.classList.add("open"); sideSync();
     cxRender(); cxSend({ op: "get" });
     const back = document.getElementById("cxBack"); if (back) back.focus();
   }
-  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); cxNoteOpen = false; }
+  function cxClose() { document.body.classList.remove("cx-open"); cxBtn.classList.remove("open"); sideSync(); cxNoteOpen = false; }
   const cxIsOpen = () => document.body.classList.contains("cx-open");
   function onContext(ev) {
     if (ev.type === "context_changed") { if (cxIsOpen()) cxSend({ op: "get" }); return; }
@@ -2293,7 +2307,7 @@
     }
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".cx-row[data-act]")) { e.preventDefault(); e.target.click(); }
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen()) cxClose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
 
   // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
   window.__mentat = {
