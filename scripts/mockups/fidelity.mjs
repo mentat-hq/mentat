@@ -2,7 +2,7 @@
 // UI fidelity gate: score every real VS Code state against its approved mockup (docs/mockups.md).
 //
 //   node scripts/mockups/fidelity.mjs --real DIR [--out DIR] [--gate 90] [--engine real|headless]
-//                                     [--draw-only | --mockups DIR]
+//                                     [--draw-only | --mockups DIR] [--cache DIR --vscode VERSION]
 //
 // DIR is the output of `scripts/vscode-real-check.mjs ... --regions` (scripts/real-vscode-ci.sh passes it).
 // For each state there (<recipe>-<theme>-<shot>), the approved mockup is the same recipe drawn from the
@@ -14,7 +14,11 @@
 // CI splits the work across parallel jobs: each shard draws its own states' mockups with --draw-only (writes
 // OUT/mockups and OUT/mockups/meta-*.json, no scoring), then one job merges every shard's real and mockup
 // folders and scores them all together with --mockups DIR (no drawing). Same states, same scores, same gate.
+// --cache keeps drawn mockups between runs, one file pair per state. Drawing takes a state from it only if that
+// picture passes the gate against the real one, and draws the rest, so an outdated picture can cost time but
+// never turn a run red. Scoring with --mockups fills it again, only after everything passed.
 import { spawnSync, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -39,6 +43,8 @@ function scratchBase() {
 const gate = opt("--gate", "90");
 const engine = opt("--engine", "real");
 const mockIn = opt("--mockups", "");
+const vscodeVersion = opt("--vscode", "");
+const cacheDir = (() => { const d = opt("--cache", ""); return d && /^\d+\.\d+\.\d+$/.test(vscodeVersion) ? path.resolve(d) : ""; })();
 const drawOnly = (() => { const i = argv.indexOf("--draw-only"); if (i < 0) return false; argv.splice(i, 1); return true; })();
 if (!fs.existsSync(path.join(realDir, "report.json"))) { console.error("usage: fidelity.mjs --real DIR (a vscode-real-check --regions output folder)"); process.exit(2); }
 fs.rmSync(outDir, { recursive: true, force: true });
@@ -93,6 +99,35 @@ for (const [t, th] of Object.entries(themes)) if (th && th.vars && Object.keys(t
 const approved = JSON.parse(fs.readFileSync(path.join(HERE, "approved.json"), "utf8"));
 const shaOf = (s) => (approved.states[`${s.recipe}/${s.shot}`] || {}).sha || approved.default;
 
+// One folder with every state's mockup.
+const mockAll = mockIn ? path.resolve(mockIn) : path.join(outDir, "mockups");
+fs.mkdirSync(mockAll, { recursive: true });
+const score = (out, ...more) => spawnSync("python3", [path.join(HERE, "fidelity.py"), mockAll, realDir, "--out", out, "--gate", gate, ...more],
+  { stdio: more.length ? "inherit" : "ignore" });
+
+// The cache's name for a state: its approved commit, its recipe, and everything of this checkout and machine that
+// draws it. The panel and the agent both come from the approved commit, so this checkout's src doesn't matter.
+const cacheParts = [".png", ".regions.json"];
+const drawCode = createHash("sha256").update(process.env.ImageVersion || "");  // GitHub's runner image: its fonts
+if (cacheDir) for (const f of git("ls-files", "--", "scripts/vscode-real-check.mjs", "scripts/mockups/regions.mjs", "scripts/uicheck/fake_ollama.py", "scripts/uicheck/run.mjs",
+  "scripts/uicheck/serve.py", "scripts/uicheck/real/stubs", "scripts/ssh-test-hosts.sh", "tests/ssh_hosts").split("\n").filter(Boolean)) drawCode.update(f).update(fs.readFileSync(path.join(ROOT, f)));
+const drawnBy = drawCode.digest("hex");
+const cacheName = (s) => path.join(cacheDir, `${s.state}.` + createHash("sha256")
+  .update(JSON.stringify([vscodeVersion, engine, drawnBy, shaOf(s), s.size, fs.readFileSync(recipeFile[s.recipe], "utf8")])).digest("hex").slice(0, 16));
+const cached = new Set();
+if (cacheDir && !mockIn) {
+  const have = states.filter((s) => recipeFile[s.recipe] && cacheParts.every((x) => fs.existsSync(cacheName(s) + x)));
+  for (const s of have) for (const x of cacheParts) fs.copyFileSync(cacheName(s) + x, path.join(mockAll, s.state + x));
+  if (have.length) {
+    const file = path.join(outDir, "cached.json");
+    score(file);
+    let rows = []; try { rows = JSON.parse(fs.readFileSync(file, "utf8")).states; } catch {}
+    const pass = new Set(rows.filter((r) => r.score >= Number(gate)).map((r) => r.state));
+    for (const s of have) if (pass.has(s.state)) cached.add(s.state); else for (const x of cacheParts) fs.rmSync(path.join(mockAll, s.state + x));
+  }
+  console.log(`mockups from the cache: ${cached.size} of ${states.length} states (${have.length - cached.size} outdated or failing, drawn again)`);
+}
+
 // Draw the mockups, one run per approved commit, only the recipes that need it. If the commit's
 // vscode-extension/ is the same as this checkout's, the real render IS the approved look (same code, same
 // machine), so it is used as the mockup and only quality defects can cost points. Otherwise the commit is
@@ -101,8 +136,7 @@ const shaOf = (s) => (approved.states[`${s.recipe}/${s.shot}`] || {}).sha || app
 const groups = new Map();
 for (const s of mockIn ? [] : states) {
   const key = engine === "headless" ? `${shaOf(s)}@${s.size.join("x")}` : shaOf(s);
-  if (!groups.has(key)) groups.set(key, { sha: shaOf(s), size: s.size, recipes: new Set(), themes: new Set() });
-  groups.get(key).recipes.add(s.recipe); groups.get(key).themes.add(s.theme);
+  if (!groups.has(key)) groups.set(key, { sha: shaOf(s), size: s.size });
 }
 const groupKey = (s) => (engine === "headless" ? `${shaOf(s)}@${s.size.join("x")}` : shaOf(s));
 const worktrees = [];
@@ -137,21 +171,24 @@ for (const [key, g] of groups) {
     for (const s of states) if (mine(s)) { mockOf[s.state] = { dir: realDir, png: ".panel.png" }; sameCode.add(s.state); }
     continue;
   }
+  const need = states.filter((s) => mine(s) && !cached.has(s.state));
+  if (!need.length) continue;
+  const needThemes = [...new Set(need.map((s) => s.theme))].join(",");
   const root = fs.mkdtempSync(path.join(scratchBase(), "mentat-mockup-"));
   fs.rmSync(root, { recursive: true });
   git("worktree", "add", "--quiet", "--detach", root, sha);
   worktrees.push(root);
   const out = path.join(outDir, "mock", key.replace(/[^\w.@-]/g, "_"));
-  const recipes = [...g.recipes].map((n) => recipeFile[n]).filter(Boolean);
+  const recipes = [...new Set(need.map((s) => s.recipe))].map((n) => recipeFile[n]).filter(Boolean);
   console.log(`mockups from ${sha.slice(0, 7)} (${engine}): ${recipes.length} recipes`);
   sshUp(recipes);
   const args = engine === "headless"
-    ? [path.join(ROOT, "scripts", "uicheck", "run.mjs"), ...recipes, "--theme", [...g.themes].join(","),
+    ? [path.join(ROOT, "scripts", "uicheck", "run.mjs"), ...recipes, "--theme", needThemes,
       "--width", String(g.size[0]), "--height", String(g.size[1]), "--regions", "--root", root, "--out", out]
-    : [path.join(ROOT, "scripts", "vscode-real-check.mjs"), ...recipes, "--theme", [...g.themes].join(","),
+    : [path.join(ROOT, "scripts", "vscode-real-check.mjs"), ...recipes, "--theme", needThemes,
       "--ext", path.join(root, "vscode-extension"), "--regions", "--out", out];
   const png = engine === "headless" ? ".png" : ".panel.png";
-  const missing = () => states.filter((s) => mine(s) && !fs.existsSync(path.join(out, s.state + png))).map((s) => s.state);
+  const missing = () => need.filter((s) => !fs.existsSync(path.join(out, s.state + png))).map((s) => s.state);
   // A real VS Code draw sometimes loses a window (e.g. "settings frame not found"): its states would score 0 as
   // "no mockup". Draw the group once more before giving up, and say which states are still missing.
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -163,14 +200,12 @@ for (const [key, g] of groups) {
     if (!left.length) break;
     console.error(`   mockup draw ${attempt} from ${sha.slice(0, 7)} left no picture for: ${left.join(", ")}${attempt < 2 ? " (drawing again)" : ""}`);
   }
-  for (const s of states) if (mine(s)) mockOf[s.state] = { dir: out, png };
+  for (const s of need) mockOf[s.state] = { dir: out, png };
 }
 for (const wt of worktrees) { try { git("worktree", "remove", "--force", wt); } catch {} }
 for (const dir of sshStarted) spawnSync(path.join(ROOT, "scripts", "ssh-test-hosts.sh"), ["down", dir], { stdio: "ignore" });
 
-// One folder with every state's mockup, then score.
-const mockAll = mockIn ? path.resolve(mockIn) : path.join(outDir, "mockups");
-fs.mkdirSync(mockAll, { recursive: true });
+// Every drawn mockup joins the cached ones, then score.
 for (const s of mockIn ? [] : states) {
   const m = mockOf[s.state];
   if (!m) continue;
@@ -180,15 +215,14 @@ for (const s of mockIn ? [] : states) {
   }
 }
 // Which commits the mockups came from, kept beside them so the merging job can name them in the summary.
-const meta = { shas: [...new Set([...groups.values()].map((g) => g.sha.slice(0, 7)))], sameCode: [...sameCode] };
+const meta = { shas: [...new Set([...groups.values()].map((g) => g.sha.slice(0, 7)))], sameCode: [...sameCode], cached: [...cached].filter((x) => !sameCode.has(x)).length };
 if (!mockIn) fs.writeFileSync(path.join(mockAll, `meta-${process.pid}.json`), JSON.stringify(meta));
 else for (const f of fs.readdirSync(mockAll).filter((f) => /^meta-.*\.json$/.test(f))) {
   const m = JSON.parse(fs.readFileSync(path.join(mockAll, f), "utf8"));
-  meta.shas.push(...m.shas.filter((x) => !meta.shas.includes(x))); for (const x of m.sameCode) sameCode.add(x);
+  meta.shas.push(...m.shas.filter((x) => !meta.shas.includes(x))); for (const x of m.sameCode) sameCode.add(x); meta.cached += m.cached || 0;
 }
 if (drawOnly) { console.log(`drew mockups for ${states.length} states into ${mockAll} (--draw-only: not scored)`); process.exit(0); }
-const sc = spawnSync("python3", [path.join(HERE, "fidelity.py"), mockAll, realDir, "--out", path.join(outDir, "scores.json"),
-  "--md", path.join(outDir, "summary.md"), "--gate", gate], { stdio: "inherit" });
+const sc = score(path.join(outDir, "scores.json"), "--md", path.join(outDir, "summary.md"));
 let coverage = `\n### Coverage\n\n${codeIds.size} panel elements with an id; ${shown.size} shown in some state; ${Object.keys(exempt).length} exempt.\n`;
 if (uncovered.length) coverage += `\nFAIL: shown in no state (add a recipe shot to scripts/uicheck/recipes, or an "exempt" reason in scripts/mockups/catalog.json): ${uncovered.map((i) => "`#" + i + "`").join(", ")}\n`;
 if (staleExempt.length) coverage += `\nNote: exempt ids no longer in the code: ${staleExempt.join(", ")}\n`;
@@ -197,7 +231,7 @@ fs.appendFileSync(path.join(outDir, "summary.md"), coverage);
 if (process.env.GITHUB_STEP_SUMMARY && fs.existsSync(path.join(outDir, "summary.md"))) {
   const shas = meta.shas.join(", ");
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## UI fidelity\n\nMockups from ${shas} (scripts/mockups/approved.json)` +
-    (sameCode.size ? `; ${sameCode.size} states have the approved commit's UI code, so only quality defects count there` : "") + ". " +
+    (sameCode.size ? `; ${sameCode.size} states have the approved commit's UI code, so only quality defects count there` : "") + (meta.cached ? `; ${meta.cached} mockups reused from an earlier run` : "") + ". " +
     "Gate " + gate + ". How it is scored: docs/mockups.md.\n\n" + fs.readFileSync(path.join(outDir, "summary.md"), "utf8"));
 }
 
@@ -235,4 +269,11 @@ if (fs.existsSync(scoresPath)) {
     states: rows.length, pass: rows.length - bad.length, min: floor1(min), mean: floor1(mean), uncovered,
     scores: Object.fromEntries(rows.map((r) => [r.state, floor1(r.score)])) }));
 }
+// Every state passed: the drawn mockups are the cache now, and nothing older. Not the real renders that stood in for
+// a mockup (sameCode): they ran this checkout's agent. A failure here costs the next run time, never this one its pass.
+if (cacheDir && mockIn && sc.status === 0) try {
+  fs.rmSync(cacheDir, { recursive: true, force: true });
+  fs.mkdirSync(cacheDir, { recursive: true });
+  for (const s of states) if (!sameCode.has(s.state)) for (const x of cacheParts) fs.copyFileSync(path.join(mockAll, s.state + x), cacheName(s) + x);
+} catch (e) { console.error(`mockup cache not kept: ${e.message}`); fs.rmSync(cacheDir, { recursive: true, force: true }); }
 process.exit(uncovered.length ? 1 : (sc.status ?? 1));

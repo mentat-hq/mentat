@@ -389,7 +389,7 @@ def between_steps(agent, sw: dict, task: str, steps_done: int, n_calls: int, rec
     if last_msg.get("role") == "user" or out:
         return out   # a loop/search guard (or the position fix) already spoke this step: one note at a time
     from . import llm, ollama, reviewer
-    model = reviewer.pick(agent.model, ollama.local_models(), agent.reviewer)
+    model = reviewer.pick(agent.model, llm.local_models(), agent.reviewer)
     if model is None:
         return out
     plan_text = agent.work_plan.text() if agent.work_plan is not None else ""

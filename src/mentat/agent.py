@@ -1237,7 +1237,7 @@ class Agent:
     def _wait_for_ollama(self, err: BaseException) -> None:
         """Ollama dropped mid-run: wait for it (it restarts under systemd, or reloads an evicted model),
         then redo the same step. Edits so far stay on disk. Stop still works while waiting."""
-        self.ui.info(f"(lost the connection to Ollama: {str(err)[:120]}. Waiting up to "
+        self.ui.info(f"(lost the connection to {llm.engine_name()}: {str(err)[:120]}. Waiting up to "
                      f"{OLLAMA_WAIT_SECONDS // 60} min for it to come back, then redoing this step)")
         start = time.monotonic()
         beat = getattr(self.ui, "heartbeat", None)
@@ -1245,15 +1245,15 @@ class Agent:
         while time.monotonic() - start < OLLAMA_WAIT_SECONDS:
             if self.cancel.is_set():
                 raise Cancelled()
-            if ollama.running():
-                self.ui.info("(Ollama is back; redoing the step)")
+            if llm.running():
+                self.ui.info(f"({llm.engine_name()} is back; redoing the step)")
                 return
             if beat and time.monotonic() >= next_beat:
                 next_beat = time.monotonic() + HEARTBEAT_SECONDS
                 beat({"what": "ollama", "elapsed": int(time.monotonic() - start)})
             self.cancel.wait(min(2.0, OLLAMA_WAIT_SECONDS / 10))
-        raise RuntimeError(f"Ollama did not come back within {OLLAMA_WAIT_SECONDS} s ({err}). "
-                           "Edits made so far are kept; start Ollama and say 'continue'.")
+        raise RuntimeError(f"{llm.engine_name()} did not come back within {OLLAMA_WAIT_SECONDS} s ({err}). "
+                           f"Edits made so far are kept; start {llm.engine_name()} and say 'continue'.")
 
     # ---- in-flight marker: lets a restarted mentat say which task was cut off (crash, kill, window reload)
     def _inflight_file(self) -> Path | None:
@@ -1801,7 +1801,7 @@ class Agent:
 
     def _review(self, task: str) -> tuple[str, list[str]] | None:
         """Ask a model from another family to review this run's diff. Returns (model, problems) or None."""
-        model = reviewer_mod.pick(self.model, ollama.local_models(), self.reviewer)
+        model = reviewer_mod.pick(self.model, llm.local_models(), self.reviewer)
         if not model:
             self.actions.append({"kind": "command", "what": "review", "status": "declined",
                                  "detail": "skipped: no model from another family installed"})
@@ -2017,17 +2017,7 @@ class Agent:
         return {"chats": chats[:limit], "total": total, "count": len(chats)}
 
     def get_stats(self) -> dict:
-        gpu_info = "idle"
-        try:
-            out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=2).stdout
-            for line in out.splitlines()[1:]:
-                if self.model.split(":")[0] in line:
-                    parts = [p.strip() for p in re.split(r"\s{2,}", line.strip()) if p.strip()]
-                    if len(parts) >= 4:
-                        gpu_info = f"{parts[2]} · {parts[3]}"
-                    break
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        gpu_info = llm.memory_line(self.model)
         pct = round(100 * self.last_prompt_tokens / max(1, self.context), 1)
         if not self.mcp:
             mcp_names = ["off"]
@@ -2695,8 +2685,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         elif cmd == "/model" or cmd.startswith("/model "):
             name = task.split(None, 1)[1].strip() if " " in task.strip() else ""
             if not name:
-                ui.info(f"model {agent.model} · installed: {', '.join(ollama.local_models()) or 'none found'}")
-            elif name not in ollama.local_models():
+                ui.info(f"model {agent.model} · installed: {', '.join(llm.local_models()) or 'none found'}")
+            elif name not in llm.local_models():
                 ui.info(f"{name} isn't installed (mentat use {name} downloads it)")
             else:
                 agent.model = name
