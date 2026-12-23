@@ -618,14 +618,14 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-terminal/connected": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "a425b510b465dea73c538f740b4b8873751b3663",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-terminal/terminal": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "a425b510b465dea73c538f740b4b8873751b3663",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "One status icon (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "stall-bar/stalled": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
