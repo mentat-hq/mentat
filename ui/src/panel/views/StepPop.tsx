@@ -13,7 +13,7 @@ export const popEl = () => pop;
 export function showPop(id: number, pinned: boolean): void {
   put((x) => { x.now = Date.now(); x.pop = { job: id, pinned }; });
   const mark = markEl.get(id);
-  if (!pop || !mark) return;
+  if (!pop || !mark?.isConnected) return;
   const r = mark.getBoundingClientRect(), w = Math.min(280, window.innerWidth - 16);
   pop.style.width = w + "px";
   pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w - 8)) + "px";
