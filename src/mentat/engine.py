@@ -16,12 +16,13 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import dockerhub, enginebuild, hardware, llamacpp, llm, offline, reviewer, sources
+from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, reviewer, sources
 
 DIR = llamacpp.KEY_FILE.parent
 MODELS = DIR.parent / "models"  # one folder per model, "gemma4:12b" -> gemma4-12b/
 IDLE_SECONDS = 600              # then a model leaves the GPU; the next request loads it again
 MARGIN_MB = 1024                # GPU memory kept free; the server doesn't count a model's vision file (~0.2-1 GB)
+IMAGE_TOKENS = 512              # gemma's default shows a 300 px panel at ~100 tokens and misreads it; 512 enlarges it and fits one batch
 CACHE_MB, CACHE_MB_CPU = 2048, 512  # RAM per model for earlier prompts. The server's own default is 8 GB
 
 
@@ -70,6 +71,8 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
         out += ["", f"[{name.replace(':', '-')}]", f"alias = {name}", f"model = {f['model']}", f"ctx-size = {ctx}"]
         if "mmproj" in f:
             out.append(f"mmproj = {f['mmproj']}")
+            out += ([f"image-min-tokens = {IMAGE_TOKENS}", f"image-max-tokens = {IMAGE_TOKENS}"] if name.startswith("gemma4")
+                    else [f"image-max-tokens = {ctxguard.IMAGE_TOKENS}"])  # never more than mentat counts for a picture
         if "draft" in f:
             out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
     return "\n".join(out) + "\n"

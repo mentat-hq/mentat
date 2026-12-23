@@ -74,6 +74,7 @@ def test_preset_pins_memory_and_names(home):
     for line in ("parallel = 1", "fit = off", "cache-ram = 2048", "ctx-checkpoints = 8", "n-gpu-layers = 999"):
         assert line in text.split("[gemma4-12b]")[0]
     assert "alias = gemma4:12b\n" in gemma and "ctx-size = 32768" in gemma and "spec-type = draft-mtp" in gemma
+    assert "image-min-tokens = 512" in gemma and "image-max-tokens = 512" in gemma and "image" not in reviewer
     assert "mmproj = " in gemma and "ctx-size = 16384" in reviewer and "draft" not in reviewer
     cpu = engine.preset([], hardware.pick(None))
     assert "n-gpu-layers = 0" in cpu and "n-gpu-layers-draft = 0" in cpu and "ctx-size = 16384" in cpu

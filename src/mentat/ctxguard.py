@@ -31,7 +31,7 @@ CHARS_PER_TOKEN = 3.0      # conservative start: code/JSON measures ~3.2-4 on ge
 MIN_CHARS_PER_TOKEN = 1.5  # floor, so one odd reading can't make the guard absurdly strict
 RESERVE_OUTPUT = 4096      # tokens kept free for the reply (a BIG_WRITE is ~4k tokens)
 MARGIN = 0.05              # plus 5% of the window for estimate error
-IMAGE_TOKENS = 1024        # Ollama counts 768 per clip image; round up
+IMAGE_TOKENS = 1024        # Ollama counts 768 per clip image, engine.IMAGE_TOKENS caps llama.cpp at 512; round up
 MASK_NOTE = "(old output removed to fit the context window)"
 TRIM_NOTE = "(old output removed to save space)"
 CUT_NOTE = "\n...(cut to fit the context window; ask for a smaller part)...\n"
@@ -59,7 +59,8 @@ class Calibration:
 
 
 def message_chars(m: dict) -> int:
-    return len(json.dumps(m, ensure_ascii=False))
+    """Its text and tool calls. A picture's base64 is no text: estimate() counts IMAGE_TOKENS for each one."""
+    return len(json.dumps({k: v for k, v in m.items() if k != "images"}, ensure_ascii=False))
 
 
 def _last_user_idx(messages: list[dict]) -> int:
@@ -114,6 +115,9 @@ def estimate(messages: list[dict], tools: list | None = None, cal: Calibration |
 
 
 def prompt_chars(messages: list[dict], tools: list | None = None) -> int:
+    """Characters sent, for Calibration. 0 with pictures: the engine's count includes them, so it says nothing about text."""
+    if any(m.get("images") for m in messages):
+        return 0
     return _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
 
 
@@ -467,7 +471,7 @@ def legacy_trim(messages: list[dict], num_ctx: int, *,
                 on_mask: Callable[[dict], None] | None = None) -> int:
     """Pre-#397 raw-char chunked trim (used only when MENTAT_SWA_TRIM=0)."""
     strip_dead_thinking(messages)
-    size = sum(len(json.dumps(m)) for m in messages)
+    size = sum(message_chars(m) for m in messages)
     target = int(num_ctx * 0.55) * 3
     masked = 0
     for m in messages[1:-6]:
@@ -501,7 +505,7 @@ def is_over_high(messages: list[dict], num_ctx: int, tools: list | None = None,
     """True when messages exceed the trim trigger (clamped below budget() under SWA, raw-char under legacy)."""
     if swa:
         return estimate(messages, tools, cal) > swa_high_tokens(num_ctx)
-    return sum(len(json.dumps(m)) for m in messages) > int(num_ctx * 0.75) * 3
+    return sum(message_chars(m) for m in messages) > int(num_ctx * 0.75) * 3
 
 
 def needs_compact(messages: list[dict], num_ctx: int, tools: list | None, cal: Calibration | None,
