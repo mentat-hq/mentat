@@ -67,6 +67,12 @@ await Promise.all([...chunks.map(runChunk), runReal(realOnes)]);
 const results = chunks.flatMap((_, i) => { try { return JSON.parse(fs.readFileSync(path.join(raw, String(i), "report.json"), "utf8")); } catch { return []; } })
   .concat((() => { try { return JSON.parse(fs.readFileSync(path.join(raw, "real", "report.json"), "utf8")).map((x) => ({ ...x, width: "real" })); } catch { return []; } })());
 
+// Every picture says which build it shows: the commit, and whether files were changed on top of it.
+let commit = "";
+try { commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim(); } catch {}
+let label = commit && `mentat ${commit}`;
+try { if (execFileSync("git", ["status", "--porcelain", "--", "vscode-extension", "scripts"], { cwd: ROOT, encoding: "utf8" }).trim()) label += " + uncommitted changes"; } catch {}
+
 // ---------- states ----------
 const catalog = JSON.parse(fs.readFileSync(path.join(HERE, "catalog.json"), "utf8"));
 const groupOf = {};
@@ -92,7 +98,7 @@ for (const { recipe: r, kind } of recipes) {
       if (files.some((f) => !f || !fs.existsSync(f))) continue;
       const name = `${st.id}-${theme}.webp`;
       execFileSync("python3", [path.join(HERE, "compose.py"), path.join(outDir, "img", name), ...files,
-        "--bg", theme === "dark" ? "20,17,13" : "236,229,216"]);
+        "--bg", theme === "dark" ? "20,17,13" : "236,229,216", ...(label ? ["--label", label] : [])]);
       st.img[theme] = `img/${name}`;
       const f = fidOf[`${r.name}-${theme}-${shot}`];
       if (f) st.fidelity[theme] = f.score;
@@ -103,8 +109,6 @@ for (const { recipe: r, kind } of recipes) {
 states.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
 
 // ---------- page ----------
-let commit = "";
-try { commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim(); } catch {}
 const data = { built: new Date().toISOString(), commit, widths, states: states.map(({ order, ...s }) => s) };
 const page = fs.readFileSync(path.join(HERE, "gallery.html"), "utf8")
   .replace("/*DATA*/null", JSON.stringify(data).replace(/</g, "\\u003c"));
