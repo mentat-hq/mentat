@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
-from . import switches
 from . import worktree as worktree_mod
 from . import edittx
 from . import themecheck
@@ -690,10 +689,6 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
-        if switches.on("POKA_YOKE"):
-            bad = switches.breaks_syntax(p, old, new, self._syntax_note)
-            if bad:
-                return bad
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
                                             f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
         outside = not (p == self.root or self.root in p.parents)
