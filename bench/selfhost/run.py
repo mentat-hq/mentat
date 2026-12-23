@@ -569,7 +569,7 @@ def main() -> int:
                     help="print the table of earlier run(s); with several, later folders win per task (for reruns)")
     ap.add_argument("--suite", choices=["repo", "laptop"], default="repo",
                     help="laptop: the one-shot engineer asks of laptop_suite.py instead of the repo tasks")
-    ap.add_argument("--threads", type=int, default=4, help="laptop suite: CPU threads for Ollama")
+    ap.add_argument("--threads", type=int, default=4, help="laptop suite: CPU threads for the model")
     a = ap.parse_args()
     if a.suite == "laptop":  # vast.py runs run.py, so `-- --suite laptop` brings the laptop suite to a rented box
         import laptop_suite

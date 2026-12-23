@@ -748,7 +748,11 @@ def cmd_update(args: argparse.Namespace) -> int:
         print("  dev channel: installing latest main into the 'mentat dev' profile")
         if r.dry_run:
             return 0
-        st = devchannel.install("main", os_name=detect().os)
+        try:
+            st = devchannel.install("main", os_name=detect().os)
+        except devchannel.Offline as e:
+            bad(str(e))
+            return 1
         ok(f"dev profile now runs main ({st['sha'][:7]}). Reload the window.")
         return 0
     if not args.ext_only:
@@ -824,7 +828,7 @@ def cmd_try(args: argparse.Namespace) -> int:
     except Exception as e:  # noqa: BLE001 - reported to the panel as one line
         detail = getattr(e, "stderr", None) or str(e)
         if emit:
-            emit({"error": str(detail).strip()[-400:]})
+            emit({"error": str(detail).strip()[-400:], **({"offline": True} if isinstance(e, devchannel.Offline) else {})})
         else:
             bad(str(detail).strip()[-400:])
         return 1
@@ -1219,7 +1223,8 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("--list", action="store_true", help="list open PRs with green CI")
     tr.add_argument("--all", action="store_true", help="with --list, include PRs whose CI isn't green")
     tr.add_argument("--status", action="store_true", help="show what the dev profile runs")
-    tr.add_argument("--open", metavar="DIR", help="open a 'mentat dev' window on DIR afterwards")
+    tr.add_argument("--open", metavar="DIR", nargs="?", const="",
+                    help="open a 'mentat dev' window afterwards, on DIR or a demo project")
     tr.add_argument("--json", action="store_true", help="one JSON line (for the VS Code panel)")
     tr.set_defaults(func=cmd_try)
 

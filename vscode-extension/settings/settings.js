@@ -344,7 +344,7 @@
     list.id = "prList";
     list.setAttribute("role", "listbox");
     list.setAttribute("aria-label", "Pull requests");
-    box.appendChild(list);
+    box.append(list, h("p", "pr-about", row.spec.description));
     let busy = null, timer = null, loaded = 0, last = null;
     const refresh = h("button", "bar-btn mini pr-refresh");
     refresh.innerHTML = icon("reset");
@@ -408,10 +408,11 @@
       if (m.error) {
         if (box.querySelector("svg.graph")) box.querySelector("svg.graph").remove();
         list.style.paddingLeft = "";
+        last = null;
+        if (m.offline) { list.replaceChildren(note("Unavailable: offline mode is on", "Run mentat offline off first")); return; }
         const retry = h("button", "pr-retry", "Retry");
         retry.onclick = () => load();
         list.replaceChildren(note("Couldn't list PRs", String(m.error).split("\n").pop().slice(0, 60), true), retry);
-        last = null;
         return;
       }
       last = m;
@@ -424,7 +425,8 @@
       // The PR the dev profile runs may be merged, closed or no longer green: keep it in view, marked, not installable.
       const gone = cur.pr && !all.some((p) => p.number === cur.pr);
       if (gone) items.push({ ref: String(cur.pr), num: "#" + cur.pr, label: cur.title || cur.label || "", branch: "", age: "", on: true, stale: cur.status || "open" });
-      items.push({ ref: "main", main: true, label: "main", on: !cur.pr, hint: gone && cur.status && cur.status !== "open" });
+      // main only counts as running inside the dev window: a prod window may sit on any branch.
+      items.push({ ref: "main", main: true, label: "main", branch: cur.pr ? "back to main" : m.dev ? "" : "in mentat dev", on: Boolean(m.dev) && !cur.pr, hint: gone && cur.status && cur.status !== "open" });
       list.replaceChildren();
       for (const it of items) {
         const o = h("button", "pr-opt" + (it.on ? " on" : "") + (it.main ? " main" : "") + (it.hint ? " hint" : "") + (it.stale ? " stale" : ""));
@@ -434,7 +436,7 @@
         if (it.main) { const i = h("span", "pr-num pr-ico"); i.innerHTML = icon("home"); o.appendChild(i); }
         else o.appendChild(h("span", "pr-num", it.num));
         o.appendChild(h("span", "pr-title", it.label));
-        o.appendChild(h("span", "pr-branch", it.main ? "back to main" : it.branch));
+        o.appendChild(h("span", "pr-branch", it.branch));
         if (!it.main && !it.stale) { const c = h("span", "pr-ci"); c.innerHTML = CHECK; c.dataset.tip = "CI green"; o.appendChild(c); }
         if (it.age) o.appendChild(h("span", "pr-age", it.age));
         if (it.stale) { o.appendChild(tag(it.stale === "open" ? "CI not green" : it.stale, "Go back to main", "warn")); o.setAttribute("aria-disabled", "true"); }

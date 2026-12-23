@@ -1,66 +1,39 @@
-"""Context overflow guard (ctxguard): mentat must never let Ollama silently drop the system prompt or the task.
+"""Context overflow guard (ctxguard): mentat must never lose the system prompt or the task.
 
-The fake Ollama below behaves like the real one (server/prompt.go): if the prompt is longer than num_ctx and the
-request doesn't say "truncate": false, it quietly drops the oldest non-system messages. With "truncate": false it
-refuses with "the input length exceeds the context length". It counts len(json)/TOKEN_RATIO tokens."""
-import http.server
+The fake server below behaves like llama.cpp's: a prompt longer than its window is refused with "request (N tokens)
+exceeds the available context size". It counts len(json)/ratio tokens."""
 import json
-import threading
 from pathlib import Path
 
 import pytest
 
 from mentat import agent, ctxguard, llm, orchestrator, reviewer, tripwires
+import fake_llama
 from test_agent import FakeUI
 
 TASK = "TASK-MARKER: rename foo to bar in calc.py"
 SYSTEM_MARK = "You are mentat"
 
 
-class _FakeOllama(http.server.BaseHTTPRequestHandler):
+class _Fake(fake_llama.Handler):
     ratio = 3.4          # chars per token this fake "tokenizer" uses
+    ctx = 8192           # the server's window; no request can change it
     seen: list[dict] = []
     reply_override: dict | None = None
 
     def do_POST(self):  # noqa: N802
-        req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        num_ctx = int(req["options"]["num_ctx"])
-        msgs = list(req["messages"])
-
-        def toks(ms):
-            return int(len(json.dumps(ms) + json.dumps(req.get("tools") or [])) / self.ratio)
-
-        dropped = 0
-        if toks(msgs) > num_ctx:
-            if req.get("truncate") is False:
-                self.send_response(400)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": f"request ({toks(msgs)} tokens) exceeds the available "
-                                                       f"context size ({num_ctx} tokens), try increasing it"}).encode())
-                _FakeOllama.seen.append({"refused": True, "tokens": toks(msgs)})
-                return
-            system = [m for m in msgs if m["role"] == "system"]
-            rest = [m for m in msgs if m["role"] != "system"]
-            while len(rest) > 1 and toks(system + rest) > num_ctx:
-                rest.pop(0)
-                dropped += 1
-            msgs = system + rest
-        text = json.dumps(msgs)
-        _FakeOllama.seen.append({"refused": False, "tokens": toks(msgs), "dropped": dropped,
-                                 "task": TASK in text, "truncate": req.get("truncate"), "shift": req.get("shift")})
-        stream = req.get("stream", True)
-        done = {"message": {"role": "assistant", "content": "ok"}, "done": True, "done_reason": "stop",
-                "prompt_eval_count": toks(msgs), "eval_count": 2}
-        if _FakeOllama.reply_override:
-            done.update(_FakeOllama.reply_override)
-        self.send_response(200)
-        self.send_header("Content-Type", "application/x-ndjson" if stream else "application/json")
-        self.end_headers()
-        self.wfile.write((json.dumps(done) + ("\n" if stream else "")).encode())
-
-    def log_message(self, *a):
-        pass
+        req = self.body()
+        text = json.dumps(req["messages"])
+        toks = int(len(text + json.dumps(req.get("tools") or [])) / self.ratio)
+        refused = toks > self.ctx
+        _Fake.seen.append({"refused": refused, "tokens": toks, "task": TASK in text})
+        if refused:
+            self.json({"error": {"code": 400, "type": "exceed_context_size_error", "message": f"request ({toks} tokens) "
+                       f"exceeds the available context size ({self.ctx} tokens), try increasing it"}}, 400)
+            return
+        self.start()
+        self.chunk({"message": {"content": "ok"}, "done": True, "prompt_eval_count": toks, "eval_count": 2,
+                    **(self.reply_override or {})})
 
 
 @pytest.fixture(autouse=True)
@@ -73,18 +46,11 @@ def _isolate_host(monkeypatch, tmp_path):
 
 @pytest.fixture
 def fake(monkeypatch):
-    _FakeOllama.seen = []
-    _FakeOllama.ratio = 3.4
-    _FakeOllama.reply_override = None
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FakeOllama)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{srv.server_port}"
-    monkeypatch.setattr(agent.ollama, "API", url)
-    monkeypatch.setenv("MENTAT_OLLAMA_API", url)
-    monkeypatch.setattr(agent.ollama, "running", lambda: True)
+    _Fake.seen, _Fake.ratio, _Fake.ctx, _Fake.reply_override = [], 3.4, 8192, None
+    srv = fake_llama.serve(monkeypatch, _Fake)
     monkeypatch.setattr(agent, "_gpu_util", lambda: None)
     monkeypatch.setattr(agent, "_log_overflow", lambda line: None, raising=False)
-    yield _FakeOllama
+    yield _Fake
     srv.shutdown()
 
 
@@ -106,37 +72,32 @@ def _big_turn(a: agent.Agent, n: int = 4, size: int = 8000) -> None:
 
 
 def test_big_tool_outputs_never_push_the_task_out(tmp_path, fake):
-    """Old code sent ~11k tokens into an 8k window: Ollama silently dropped the task message."""
+    """Old code sent ~11k tokens into an 8k window, and Ollama silently dropped the task message."""
     a = _agent(tmp_path, ctx=8192)
     _big_turn(a)
     a.chat()
     last = fake.seen[-1]
     assert not last["refused"]
-    assert last["dropped"] == 0
-    assert last["task"], "the task message was dropped by Ollama"
+    assert last["task"], "the task message was dropped"
     assert last["tokens"] <= 8192
     assert SYSTEM_MARK in a.messages[0]["content"]
     assert a.messages[a._task_idx]["content"] == TASK
 
 
-def test_every_request_asks_ollama_to_refuse_not_truncate(tmp_path, fake):
-    a = _agent(tmp_path)
-    a.messages.append({"role": "user", "content": "hi"})
-    a.chat()
-    assert fake.seen[-1]["truncate"] is False and fake.seen[-1]["shift"] is False
+def test_every_request_asks_ollama_to_refuse_not_truncate(on_ollama):
+    sent = json.loads(llm.wire(llm.body("m", [{"role": "user", "content": "hi"}], 8192)))
+    assert sent["truncate"] is False and sent["shift"] is False
 
 
 def test_estimate_too_low_is_refused_then_fixed_not_lost(tmp_path, fake):
-    """Text that packs more tokens per character than the estimate: Ollama refuses (truncate=false), mentat counts
+    """Text that packs more tokens per character than the estimate: the server refuses, mentat counts
     more conservatively, shortens and asks again. Nothing is ever dropped silently."""
-    fake.ratio = 1.9  # measured on odin for number-dense text
+    fake.ratio, fake.ctx = 1.9, 16384  # ratio measured on odin for number-dense text
     a = _agent(tmp_path, ctx=16384)
     _big_turn(a, n=4, size=8000)
     a.chat()
     assert sum(s["refused"] for s in fake.seen) == 1  # one refusal, then calibrated on its exact token count
     assert fake.seen[-1]["refused"] is False and fake.seen[-1]["task"]
-    assert any(s["refused"] for s in fake.seen) or a.ctx_cal.cpt < ctxguard.CHARS_PER_TOKEN
-    assert all(s.get("dropped", 0) == 0 for s in fake.seen)
 
 
 def test_mid_run_compaction_keeps_the_task_word_for_word(tmp_path, monkeypatch):
@@ -224,7 +185,7 @@ def test_orchestrator_chat_is_fitted_and_never_truncated(fake):
     before = json.dumps(msgs)
     orchestrator._default_chat("m", msgs, None, num_ctx=8192)
     last = fake.seen[-1]
-    assert last["truncate"] is False and not last["refused"] and last["dropped"] == 0
+    assert not last["refused"]
     assert last["task"], "task dropped after trim"
     assert json.dumps(msgs) == before  # the stored history is untouched; only the copy sent was fitted
 
