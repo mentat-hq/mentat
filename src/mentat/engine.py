@@ -64,17 +64,21 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
     if cpu:
         out += ["n-gpu-layers-draft = 0", "no-mmproj-offload = true"]
     for name in names:
-        f = files(name)
+        f, entry = files(name), sources.catalog().get(name) or {}
         # The reviewer's smaller window keeps it small beside the worker. Any other model may be the worker.
         ctx = min(tier.context, reviewer.REVIEW_CTX) if name == reviewer.PREFERRED[0] else tier.context
         # The alias is mentat's name: the server reads the part after ":" in a section name as a quantization.
         out += ["", f"[{name.replace(':', '-')}]", f"alias = {name}", f"model = {f['model']}", f"ctx-size = {ctx}"]
         if "mmproj" in f:
             out.append(f"mmproj = {f['mmproj']}")
-            out += ([f"image-min-tokens = {IMAGE_TOKENS}", f"image-max-tokens = {IMAGE_TOKENS}"] if name.startswith("gemma4")
+            out += ([f"image-min-tokens = {IMAGE_TOKENS}", f"image-max-tokens = {IMAGE_TOKENS}"] if name.startswith(("gemma4", "qwen3.8"))
                     else [f"image-max-tokens = {ctxguard.IMAGE_TOKENS}"])  # never more than mentat counts for a picture
+            if entry.get("vision_cpu") and not cpu:
+                out.append("mmproj-offload = false")
         if "draft" in f:
             out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
+        elif entry.get("drafter_built_in"):
+            out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 3"]
     return "\n".join(out) + "\n"
 
 
@@ -231,7 +235,7 @@ def _wanted(model: str) -> dict[str, tuple[str, dict]]:
         for layer in dockerhub.gguf_layers(manifest):
             # Only the last part of the name in the manifest: it must not choose another folder
             name = Path((layer.get("annotations") or {}).get("org.cncf.model.filepath") or "model.gguf").name
-            if name.startswith("mtp-") != (ref == entry.get("drafter")) or ("mmproj" in name and entry.get("text_only")):
+            if name.startswith("mtp-") != (ref == entry.get("drafter")):
                 continue  # the drafter's image carries the vision file again
             out["mmproj.gguf" if name == "model.mmproj" else name] = repo, layer
     return {name: v for name, v in out.items() if name.endswith(".gguf")}

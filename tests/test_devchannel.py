@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import cli, demo, devchannel, offline, vscode, vsix
+from mentat import cli, demo, devchannel, hardware, offline, system, vscode, vsix
 
 
 @pytest.fixture(autouse=True)
@@ -16,6 +16,9 @@ def _online_with_tmp_dev_dir(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setattr(offline, "is_on", lambda: False)
     monkeypatch.setattr(devchannel, "dev_dir", lambda: home / "dev")
+    # never the real machine: with an NVIDIA GPU, detect() runs nvidia-smi through the subprocess.run the tests fake
+    monkeypatch.setattr(cli, "detect", lambda: system.Machine("linux", None, None, 32.0))
+    monkeypatch.setattr(hardware, "detect_gpu", lambda: (None, None))
 
 
 def test_repack_vsix_gives_dev_identity_and_channel(tmp_path):
