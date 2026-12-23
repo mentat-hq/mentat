@@ -302,7 +302,7 @@
    "timeout": 3000
   },
   {
-   "assert": "!!document.querySelector('.turn-live .live-status').offsetHeight && document.querySelector('.turn-live .live-act').textContent === 'Needs you'",
+   "assert": "!!document.querySelector('.turn-live .live-status').offsetHeight && document.querySelector('.wk-live .live-status').tabIndex === 0 && document.querySelector('.turn-live .live-act').textContent === 'Needs you'",
    "msg": "the chat's line says it too"
   },
   {
@@ -323,6 +323,10 @@
     "type": "heartbeat",
     "what": ""
    }
+  },
+  {
+   "wait": "s.worker.status === 'working' && !document.querySelector('.turn-live .live-status').offsetHeight",
+   "timeout": 3000
   },
   {
    "wait": "!s.busy && s.jobs[0].status === 'done'",

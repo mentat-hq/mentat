@@ -4,7 +4,7 @@
 // chat when the view is wide (panel.css @media). worker.html mounts the same view in an editor tab ("Open in
 // editor"). load(job) draws { meta, events }; event(id, meta, ev) adds one live event. Replies go to opts.post.
 (function () {
-  const { escHtml, renderMarkdown } = window.mentatMd;
+  const { renderMarkdown } = window.mentatMd;
   const mentatChat = window.mentatChat;
   const icon = (d, w) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round">' + d + "</svg>";
   const CHEV = icon('<path d="m6 4 4 4-4 4"/>', 1.6);
@@ -36,9 +36,11 @@
   liveLine.el.querySelector(".work-icon").outerHTML = '<span class="wk-dots"><i></i><i></i><i></i></span>';
   const liveBox = el("div", "wk-live");  // last in the log whatever is added after it (order: 1)
   liveBox.append(liveLine.el);
-  liveLine.el.onclick = () => { if (meta && meta.status === "needs" && opts.onNeeds) opts.onNeeds(); };
+  const goNeeds = () => { if (meta && meta.status === "needs" && opts.onNeeds) opts.onNeeds(); };
+  liveLine.el.onclick = goNeeds;
+  liveLine.el.onkeydown = (e) => { if (e.key === "Enter") goNeeds(); };
   const comp = mentatChat.composer({ placeholder: "Reply to worker",
-    onSend: (text) => { if (opts.post) opts.post({ type: "worker_reply", job: jobId, text }); fit(); } });
+    onSend: (text) => { if (opts.post) opts.post({ type: "worker_reply", job: jobId, text }); input.value = ""; fit(); } });
   comp.card.classList.add("wk-card");
   comp.input.classList.add("wk-input");
   comp.send.classList.add("wk-send");
@@ -85,7 +87,6 @@
   }
   function fmtDur(ms) { const s = ms / 1000; return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s)); }
   function runLabel(kind) {
-    if (!kind || kind === "new") return "New request";
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
     if (kind === "review") return "Final review";
@@ -109,10 +110,10 @@
       stepsEl.append(row);
     }
     if (!steps.length) { stepsEl.remove(); return; }
-    if (!stepsEl.isConnected) logEl.prepend(stepsEl);
+    if (!stepsEl.isConnected) logEl.before(stepsEl);
     const at = steps.findIndex((s) => s.state === "cur" || s.state === "stopped" || s.state === "todo");
     const row = stepsEl.children[at < 0 ? steps.length - 1 : at];
-    if (steps.length > STEPS_SHOWN) stepsEl.scrollTop = row.offsetTop - row.offsetHeight * (STEPS_SHOWN - 2);
+    if (steps.length > STEPS_SHOWN) stepsEl.scrollTop = row.offsetTop - stepsEl.firstChild.offsetTop - row.offsetHeight * (STEPS_SHOWN - 2);
     steadySpin();
   }
   function renderMeta() {
@@ -133,7 +134,12 @@
       modelEl.lastChild.dataset.tip = "Context: " + Math.round(pct * 100) + "%";
     }
     input.disabled = !open;
+    const act = meta.status === "needs" && opts.onNeeds;  // the live line is a button only while it leads to a question
+    if (act) { liveLine.el.setAttribute("role", "button"); liveLine.el.tabIndex = 0; }
+    else { liveLine.el.removeAttribute("role"); liveLine.el.removeAttribute("tabindex"); }
     if (!open) liveLine.on(false);
+    // An editor tab gets no progress events, only the job itself.
+    else if (opts.standalone) setLive(meta.status === "needs" ? { act: "Needs you", detail: "in the chat" } : { act: meta.now || "Working", detail: "" });
     comp.sync();
     tick();
   }
@@ -205,12 +211,13 @@
     drawGroup(done.group);
   }
   // Whether the report says what the draft said, not counting its lines of facts: it adds next to nothing of its own,
-  // and keeps at least half (mentat drops claims it could not confirm).
+  // and keeps at least half (mentat drops claims it could not confirm). A short line like "I will fix the parser" is
+  // no answer: it stays.
   function sameAnswer(draft, report) {
     const words = (t) => String(t).toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
     const a = words(draft), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
     const share = (x, y) => { const has = new Set(y); return x.filter((w) => has.has(w)).length / (x.length || 1); };
-    return share(b, a) >= 0.8 && share(a, b) >= 0.5;
+    return a.length >= 12 && share(b, a) >= 0.8 && share(a, b) >= 0.5;
   }
   // live: true while events arrive in real time (durations from the clock); false while replaying history.
   function apply(ev, live) {
@@ -281,7 +288,6 @@
       if (last && last.kind === "group") last.rows.appendChild(row);
       else held.push(row);
     } else if (t === "reply") {
-      closeStep("ok", "", 0);
       const m = mentatChat.msg("user");
       m.append(el("span", "via", "you → worker"), document.createTextNode(String(ev.text || "")));
       m.dataset.turn = String(ev.text || "");

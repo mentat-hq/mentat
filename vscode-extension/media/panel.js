@@ -1006,7 +1006,7 @@
   // ticked off from what the worker actually did.
   function jobSteps(job) {
     if (job.steps.length) {
-      return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "stopped" ? "stopped" : "cur") : (job.status === "done" ? "done" : "todo")) }));
+      return job.steps.map((text, i) => ({ text, state: i < job.done ? "done" : (i === job.done && job.status !== "done" ? (job.status === "working" || job.status === "needs" ? "cur" : "stopped") : (job.status === "done" ? "done" : "todo")) }));
     }
     const f = job.flags, fin = job.status !== "working" && job.status !== "needs";
     if (job.kind === "read" && !f.edit) {
@@ -1034,7 +1034,7 @@
       start: job.start, end: job.end, now: job.now, model: job.model, ctx: job.ctx };
   }
   function startJob(title, ack) {
-    if (curJob) finishJob(curJob, "done");
+    if (curJob) { const j = curJob; finishJob(j, "done"); jobEvent(j, { type: "end", how: "Done" }); }
     const box = ensureWork();
     const id = ++jobSeq;
     if (ack) {
@@ -1082,7 +1082,7 @@
     if (!job || job.status === status) return;
     job.status = status;
     jobTick(job);
-    job.chip.className = "wchip " + status;
+    job.chip.className = "wchip " + status + (splitJob === job.id ? " viewing" : "");
     job.ind.querySelector(".wc-mark").textContent = STATUS_MARK[status] || "";
     job.ind.setAttribute("aria-label", "Worker " + (status === "working" ? "working" : status) + " · steps");
     jobChanged(job);
@@ -1171,8 +1171,8 @@
   function openSplit(job) {
     hidePop();
     splitJob = job.id;
+    document.body.classList.add("wv-open");  // shown first: a hidden list of steps can't scroll to the current one
     workerView.load({ meta: jobMeta(job), events: job.events });
-    document.body.classList.add("wv-open");
     updatePlanBtn();
     requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
     renderLive();
@@ -2735,7 +2735,7 @@
     } else if (ev.type === "done" && ev.reacted && !String(ev.text || "").trim()) {
       // A reaction was the whole answer: drop the empty reply bubble, no footer.
       if (curAssistant && !curRaw.trim() && !curJob) curAssistant.remove();
-      if (curJob) { const j = curJob; finishJob(j, "done"); closeDone(j); }
+      if (curJob) { const j = curJob; finishJob(j, "done"); jobEvent(j, { type: "end", how: "Done" }); closeDone(j); }
       setBusy(false);
       resetAssistant();
       if (!queuePaused && queuedTasks.length && !queuedTasks.some((t) => t.sent)) sendNextQueued();
