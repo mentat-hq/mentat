@@ -10,6 +10,8 @@ the commit named. How a switch earns its place: self-hosting-benchmark.md, "Harn
 | `POSITION_FIX` | a two-line "where you are" note every 8 steps | 3 of 10, same as baseline, more tool calls (Dec 18) | gemma4:12b | b3bd14d |
 | `CHECKLISTS` | a short checklist before the first edit and before done | 1 of 4 before its box was lost; missed two tasks the baseline passes 2 of 3 times (Dec 18) | gemma4:12b | b3bd14d |
 | `AUTO_NOTES` | code-written facts put back after a compaction | never tested alone; part of the all-switches run that passed 6 of 74 against 11 of 67 (Dec 20) | gemma4:12b | b3bd14d |
+| `TEST_FIRST` | asked for a check that fails now, run again at done | refusing form: 1 of 10, baseline 3 of 10 (Dec 18). Light form: 71 of 124 with it, 75 without (Dec 22); a check was set in few runs | gemma4:12b | b3bd14d |
+| `APPROACH` | the worker stated its approach before the first shell action | 72 of 124 with it, 74 without; it rarely fired (Dec 22) | gemma4:12b | b3bd14d |
 
 One seed on ten tasks (Dec 18) can't separate small effects from luck. These were deleted because nothing showed they help, not
 because they were proven harmful.

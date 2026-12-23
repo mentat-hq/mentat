@@ -115,16 +115,8 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `plan_untouched` | it stopped with files from its plan unchanged |
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
-| `test_first` | TEST_FIRST: its named check still fails |
-| `test_first_ask` | TEST_FIRST: the task message asked for a check that fails now (once per run) |
-| `test_first_not_set` | TEST_FIRST: the named check passed already or didn't run |
-| `test_first_set` | TEST_FIRST: the worker named a check that fails now |
-| `test_first_waived` | TEST_FIRST: the worker said the task can't be tested |
 | `poka_yoke` | POKA_YOKE: an edit that would break the file's syntax was refused |
 | `poka_yoke_path` | POKA_YOKE: a failed command on a missing path got the closest real path (counted even if a long output is cut before it) |
-| `approach_ask` | APPROACH: a command was held back until the worker states its approach |
-| `approach_set` | APPROACH: the worker stated an approach (asked or not) and it was accepted |
-| `approach_reject` | APPROACH: the stated approach did not match the request's method or version |
 | `intent` | INTENT: the run's brief was in the goal / done-when / limits form (once per run) |
 | `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
 | `review` | the reviewer found problems |

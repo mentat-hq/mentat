@@ -254,29 +254,3 @@ def covered(point: str, plan_text: str) -> bool:
 def uncovered(required: list[str], plan: "Plan") -> list[str]:
     text = "\n".join(plan.files + plan.symbols + plan.steps)
     return [p for p in required if not covered(p, text)]
-
-
-OBTAIN = ("fetch", "download", "pull", "prebuilt", "official image", "official iso", "release")
-BUILD = ("build", "compile", "cross-build", "cross-compile", "from source")
-_VERSION_RE = re.compile(r"\b\d+\.\d+(?:\.\d+)?\b")
-
-
-def _first_match(words: tuple[str, ...], text: str) -> str:
-    for w in sorted(words, key=len, reverse=True):
-        if re.search(rf"\b{re.escape(w)}\b", text or "", re.I):
-            return w
-    return ""
-
-
-def method_mismatch(request: str, approach: str) -> str:
-    """'' if approach fits the request's method group and versions, else a mismatch message."""
-    req_obt, req_bld = _first_match(OBTAIN, request), _first_match(BUILD, request)
-    app_obt, app_bld = _first_match(OBTAIN, approach), _first_match(BUILD, approach)
-    if req_obt and not req_bld and app_bld and not app_obt:
-        return f"The request says {req_obt}; your plan says {app_bld}. Do what the request says, or ask why not."
-    if req_bld and not req_obt and app_obt and not app_bld:
-        return f"The request says {req_bld}; your plan says {app_obt}. Do what the request says, or ask why not."
-    for v in _VERSION_RE.findall(request or ""):
-        if not re.search(rf"(?<!\d)(?<!\d\.){re.escape(v)}(?!\d|\.\d)", approach or ""):
-            return f"The request names version {v}; your plan doesn't. Use that version, or ask why not."
-    return ""
