@@ -1139,14 +1139,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("setup", help="install and configure everything")
     s.add_argument("--tier", default="auto", choices=["auto", *ORDER], help="model size (default: auto)")
-    s.add_argument("--model", help="use this Ollama model instead of the tier's (e.g. qwen3:4b)")
+    s.add_argument("--model", help="use this model instead of the tier's (e.g. qwen3:4b)")
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
     s.add_argument("--vision", action="store_true", help="use a model that can also read images")
     s.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
     s.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
                    help="where to download the model (default auto: Docker Hub, then ollama.com, then Hugging Face)")
-    s.add_argument("--skip-vscode", action="store_true", help="only Ollama and the model")
+    s.add_argument("--skip-vscode", action="store_true", help="only the engine and the model")
     s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
     s.add_argument("--update-vscode", action="store_true",
                    help="update VS Code without asking if it's too old for the extensions")
@@ -1182,8 +1182,8 @@ def build_parser() -> argparse.ArgumentParser:
     lp.add_argument("--dismiss", metavar="ID", help="give up on a loop")
     lp.set_defaults(func=cmd_loops)
 
-    us = sub.add_parser("use", help="download an Ollama model if needed")
-    us.add_argument("model", help="Ollama model name, e.g. qwen3:4b (see ollama.com/library)")
+    us = sub.add_parser("use", help="download a model if needed")
+    us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
     us.add_argument("--from-hf", action="store_true", help=argparse.SUPPRESS)
     us.add_argument("--models-from", dest="source_models", default="auto", choices=["auto", "ollama", "docker", "hf"],
                     help="where to download tier models from (default auto)")
@@ -1226,12 +1226,12 @@ def build_parser() -> argparse.ArgumentParser:
     # The chat: plain `mentat [options] [TASK]`. main() routes it here; "agent" is its old name, kept hidden
     # so extensions and scripts from before Dec 18 2026 still start.
     ag = sub.add_parser(CHAT, prog="mentat", usage="mentat [options] [TASK]", help=argparse.SUPPRESS,
-                        description="Chat with the local-only coding agent in this folder (talks only to Ollama on 127.0.0.1).")
+                        description="Chat with the local-only coding agent in this folder (talks only to the model server on 127.0.0.1).")
     p.chat = ag
     ag.add_argument("task", nargs="?", help="optional first task to run")
     ag.add_argument("--dir", "-C", default=".", help="project folder (default: current directory)")
-    ag.add_argument("--model", "-m", help="Ollama model name (default: tier default)")
-    ag.add_argument("--context", type=int, help="context window in tokens (default: Ollama drop-in or 32768)")
+    ag.add_argument("--model", "-m", help="model name (default: tier default)")
+    ag.add_argument("--context", type=int, help="context window in tokens (default: this computer's tier)")
     ag.add_argument("--plan", action="store_true", help="start in PLAN mode (read-only)")
     ag.add_argument("--profile", default="coder", choices=list(agent.PROFILES),
                     help="specialist profile: coder, sysops, ux, stats (default: coder)")

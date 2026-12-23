@@ -13,14 +13,16 @@
 
 ## Other models
 
-Any model from [ollama.com/library](https://ollama.com/library) works:
+On llama.cpp, the default engine, mentat downloads the models it has a pinned Docker Hub copy of: `mentat models` lists them.
+
+With Ollama as the engine (`mentat engine use ollama`), any model from [ollama.com/library](https://ollama.com/library) works:
 `mentat use qwen3:4b`. Hugging Face GGUF repos too: `mentat use hf.co/<user>/<repo>:Q4_K_M`.
 For a local `.gguf` file, create a `Modelfile` containing `FROM ./my-model.gguf`, run
 `ollama create my-model -f Modelfile`, then `mentat use my-model`.
 
 ## Where models download from
 
-mentat gets every model from the first of these sources that works:
+llama.cpp's files come from Docker Hub only. With Ollama, mentat uses the first of these sources that works:
 
 1. **Docker Hub** (Docker's official `ai/` models): the same weights as on ollama.com, pinned by digest and
    checked against Docker Hub's checksum, installed into Ollama with Ollama's own settings for that model.
