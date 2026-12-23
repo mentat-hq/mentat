@@ -245,7 +245,7 @@ def test_doctor_checks_llamacpp(home, monkeypatch, capsys):
 
 def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
-    for name in ("api", "installed", "local_models"):
+    for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
     assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
     assert "[1/4] llama.cpp" in capsys.readouterr().out
@@ -253,7 +253,7 @@ def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
 
 def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
-    for name in ("local_models", "running", "read_dropin"):
+    for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a: pytest.fail("Ollama isn't needed"))
     assert llm.local_models() == ["gemma4:12b", "nemotron-3-nano:4b"] and llm.engine_name() == "llama.cpp"
     assert reviewer.pick("gemma4:12b", llm.local_models(), "auto") == "nemotron-3-nano:4b"

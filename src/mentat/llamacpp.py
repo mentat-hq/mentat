@@ -31,11 +31,6 @@ SAMPLING = {"temperature": 0.8, "top_k": 40, "top_p": 0.9, "min_p": 0.0, "repeat
 _open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 
-def on() -> bool:
-    """Always: the other engine, Ollama, is being taken out of the code (#706)."""
-    return True
-
-
 def api() -> str:
     """Where the server listens. MENTAT_LLAMACPP_API (tests, a hand-started server) only takes this machine."""
     url = os.environ.get("MENTAT_LLAMACPP_API", "").rstrip("/")

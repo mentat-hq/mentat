@@ -14,7 +14,6 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         raise OSError(f"a test tried to download {repo}")
 
     none = tmp_path_factory.getbasetemp() / "no-engine"
-    monkeypatch.setattr(ollama, "local_models", lambda: [])
     monkeypatch.setattr(ollama, "DROPIN", none / "ollama.conf")  # `mentat uninstall` removes the real one with sudo
     monkeypatch.setattr(engine, "DIR", none)
     monkeypatch.setattr(engine, "MODELS", none / "models")

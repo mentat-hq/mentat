@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from mentat import agent, cli, daemons, ollama, vscode
+from mentat import agent, cli, daemons, vscode
 
 
 def test_register_unregister_and_dead_pid_pruning(tmp_path: Path, monkeypatch):
@@ -114,7 +114,6 @@ def test_cmd_update_writes_stamp_and_warns_without_killing(tmp_path: Path, monke
     monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
     monkeypatch.setattr(vscode, "find_code", lambda _os: None)
     monkeypatch.setattr(vscode, "bundled_vsix", lambda: vsix)
-    monkeypatch.setattr(ollama, "running", lambda: False)
 
     rc = cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True))
     assert rc == 0
@@ -142,7 +141,6 @@ def test_cmd_update_dry_run_does_not_write_stamp(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
     monkeypatch.setattr(vscode, "find_code", lambda _os: None)
     monkeypatch.setattr(vscode, "bundled_vsix", lambda: vsix)
-    monkeypatch.setattr(ollama, "running", lambda: False)
 
     rc = cli.cmd_update(argparse.Namespace(dry_run=True, ext_only=True))
     assert rc == 0
