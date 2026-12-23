@@ -26,21 +26,30 @@ function hold(): void {
 }
 
 // The logo starts as </> and makes a half turn into itself (panel.css): once when mentat loads, once per new chat, and
-// on hover, again after LOGO_REST while the pointer stays. Reduced motion (the system's, or VS Code's own setting) gets
-// a fade instead, and no repeat.
+// on hover, again after LOGO_REST while the pointer stays. In a ghost chat the ghost haunts it: once when ghost turns on,
+// after the half turn, and on hover. Reduced motion (the system's, or VS Code's own setting) gets a fade instead, and
+// no repeat.
 const LOGO_REST = 3000;
 const lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 let resting = 0, plays = 0;
 function playLogo(hover: boolean): void {
-  const it = logo;
-  if (!it?.isConnected || it.dataset.play) return;
+  if (!logo?.isConnected || logo.dataset.play) return;
   clearTimeout(resting);
   plays++;
   const calm = lessMotion();
-  it.dataset.play = (calm ? "fade" : "turn") + (hover ? "-hover" : "");
-  void Promise.allSettled(it.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+  if (calm) runLogo(hover ? "fade-hover" : w.ghost ? "haunt-fade" : "fade");
+  else runLogo((w.ghost ? "haunt" : "turn") + (hover ? "-hover" : ""));
+}
+/** Plays what panel.css has for this name, the ghost beside the logo included, then goes back to rest. A half turn that
+ *  runs already goes on when the new name has it too. */
+function runLogo(play: string): void {
+  const it = logo, slot = it?.parentElement;
+  if (!it || !slot) return;
+  it.dataset.play = play;
+  void Promise.allSettled(slot.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
+    if (it.dataset.play !== play) return;  // ghost was switched meanwhile
     delete it.dataset.play;
-    if (!calm) resting = window.setTimeout(() => { if (it.parentElement?.matches(":hover")) playLogo(true); }, LOGO_REST);
+    if (!lessMotion()) resting = window.setTimeout(() => { if (slot.matches(":hover")) playLogo(true); }, LOGO_REST);
   });
 }
 /** For __mentat: is the logo moving, and how often did it play. */
@@ -51,8 +60,8 @@ const Sigil = () => <svg ref={(e) => { logo = e; }} class="w-sigil" viewBox="0 0
   <g class="lg-turn"><g transform="rotate(-45 12 12)"><path class="lg-a" d="M22 7 H10 Q7 7 7 10 V17" /><path class="lg-b" d="M2 17 H14 Q17 17 17 14 V7" /></g><path class="lg-slash" pathLength="1" d="M14 4.5 10 19.5" /></g>
   <g class="lg-code"><g transform="rotate(-45 12 12)" stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)" d="M22 7 H10 Q7 7 7 10 V17" /><path transform="translate(2.1 2.1)" d="M2 17 H14 Q17 17 17 14 V7" /></g><path d="M14 4.5 10 19.5" /></g>
 </svg>;
-// A ghost chat is still mentat: the logo and wordmark stay. A small ghost drifts onto the logo's corner and stays as a
-// badge, and the line under the wordmark says what it means.
+// A ghost chat is still mentat: the logo and wordmark stay. A small ghost haunts the logo, then stays at its corner as
+// a badge, and the line under the wordmark says what it means.
 const Ghost = () => <svg class="w-ghost" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
   <path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16" />
   <ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" /><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" />
@@ -126,6 +135,10 @@ export function paintWelcomeGhost(): void {
   if (!s.welcome || w.ghost === s.incognito) return;
   if (!w.note) hold();
   set((x) => { x.ghost = s.incognito; });
+  const now = logo?.dataset.play;
+  if (!now) { if (w.ghost) playLogo(false); }
+  else if (w.ghost) runLogo(lessMotion() ? "haunt-fade" : "haunt");
+  else runLogo(lessMotion() ? "fade" : "turn");  // the ghost is gone: a first half turn ends, the rest stops at once
 }
 /** __mentat.pin(): the first quote, at its own height. */
 export function pinWelcome(): void {
