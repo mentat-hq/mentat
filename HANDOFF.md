@@ -1,6 +1,6 @@
 # mentat handoff
 
-Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (gemma4:12b).
+Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (qwen3.8:27b-q3).
 Read this, then AGENTS.md. ARCHITECTURE.md has the diagram. Keep this file under 10 KB so a 12B model
 can read it in one go. It holds current state and how to work, not history: history is `git log` and
 the merged PRs. Edit it with small replace_in_file changes. Never paste read_file line numbers into it.
