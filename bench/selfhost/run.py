@@ -12,6 +12,7 @@ else is touched. mentat runs from this repo's src/ (the harness under test), not
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import queue
@@ -36,6 +37,7 @@ STEER = "Quick check from the person: reply with one line on what you're doing r
 AWAY = "I'm away right now. Use your best judgment and finish the task."
 _ENV_SKIP = (
     "test_vsix_in_sync"
+    " or test_repack_vsix_gives_dev_identity_and_channel"  # also needs the committed vsix rebuilt (pr165 pr167 ...)
     " or test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
     " or test_wrong_numbers_fail"
     " or test_every_grader_passes_its_reference_and_fails_a_refusal"
@@ -102,6 +104,24 @@ def prepare(task: dict, src: Path, work: Path) -> tuple[Path, str]:
     return clone, rev
 
 
+def rewritten_tests(base: str, hidden: str) -> list[str]:
+    """Test ids (`name` or `Class::name`) in the base version of a test file that the hidden version changes or drops."""
+    def tests(src: str) -> dict[str, str]:
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            return {}
+        out = {}
+        for node in tree.body:
+            items = [(node.name + "::", n) for n in node.body] if isinstance(node, ast.ClassDef) else [("", node)]
+            for pre, n in items:
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
+                    out[pre + n.name] = ast.dump(n)
+        return out
+    old, new = tests(base), tests(hidden)
+    return [name for name, body in old.items() if new.get(name) != body]
+
+
 def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
     """(task check passed, regression passed, log).
 
@@ -110,11 +130,15 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
     task's own fail_to_pass tests are left to the task check.
     """
     saved: dict[Path, str | None] = {}
+    skip = list(task.get("fail_to_pass", []))
     for rel, content in (task.get("hidden") or {}).items():
         f = clone / rel
         saved[f] = f.read_text() if f.is_file() else None
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(content() if callable(content) else content)
+        text = content() if callable(content) else content
+        f.write_text(text)
+        base = subprocess.run(["git", "show", f"{rev}:{rel}"], cwd=clone, capture_output=True, text=True).stdout
+        skip += [f"{rel}::{name}" for name in rewritten_tests(base, text)]
     log, ok = [], True
     for c in task["check"]:
         c = c.replace("{checks}", shlex.quote(str(HERE / "checks"))).replace("{setup_rev}", rev)
@@ -127,12 +151,13 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
         else:
             f.write_text(before)
     reg = True
-    # A fail_to_pass test the PR rewrote still has its old body in the agent's tree, asserting the old behaviour, so
-    # REGRESSION would fail every correct fix (pr248, pr150, pr79, pr179). The task check grades those tests (#699).
-    skip = "".join(f" --deselect {shlex.quote(t)}" for t in task.get("fail_to_pass", []))
+    # A test the PR rewrote or removed still has its old body in the agent's tree, asserting the old behaviour, so
+    # REGRESSION would fail every correct fix (pr248, pr150, pr79, pr179, pr153, pr183, pr71). The task check grades
+    # the new versions (#699).
+    flags = "".join(f" --deselect {shlex.quote(t)}" for t in dict.fromkeys(skip))
     for c in REGRESSION:
-        if c.startswith("uv run") and skip:
-            c += skip
+        if c.startswith("uv run") and flags:
+            c += flags
         code, out = sh(c, clone)
         log.append(f"$ {c}\n(exit {code})\n{out[-3000:]}")
         reg = reg and code == 0

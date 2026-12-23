@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The GPU queue: the job holding ~/.cache/mentat/gpu.lock, the jobs waiting in gpu-wait.sh or on the
-lock, the model Ollama has loaded and VRAM use. Read-only: it never touches a job or the lock.
+lock, the model Ollama has loaded and VRAM use. It never touches a job or the lock.
 Standard library only, so it also runs as a plain file (gpu-wait.sh --install copies it beside itself).
 
     mentat gpu [--json]                        # installed CLI
     python3 ~/.cache/mentat/gpu_queue.py       # anywhere, no venv
     python3 scripts/gpu_queue.py --json        # from the repo
+    gpu_queue.py --free                        # gpu-run.sh, once it holds the lock: unload llama.cpp's idle models
 """
 import json
 import os
@@ -211,6 +212,27 @@ def ollama():
     return {"up": True, "models": models}
 
 
+def free_llamacpp():
+    """Unload the models of mentat's llama.cpp server, so a job gets the whole GPU. The next chat loads them again."""
+    try:
+        with open(os.path.expanduser("~/.local/share/mentat/engine/key")) as f:
+            key = f.read().strip()
+        api = os.environ.get("MENTAT_LLAMACPP_API", "").rstrip("/")
+        api = api if api.startswith("http://127.0.0.1:") and api[17:].isdigit() else "http://127.0.0.1:11435"
+
+        def call(path, body=None):
+            req = urllib.request.Request(api + path, data=body and json.dumps(body).encode(),
+                                         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(req, timeout=30) as r:
+                return json.load(r)
+        for m in call("/models").get("data") or []:
+            if (m.get("status") or {}).get("value") in ("loaded", "loading", "sleeping"):
+                call("/models/unload?wait=1", {"model": m["id"]})
+    except (OSError, ValueError, KeyError):  # no such server here, or it is stopped
+        pass
+
+
 def gpu():
     if not shutil.which("nvidia-smi"):
         return None
@@ -269,6 +291,9 @@ def available():
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if "--free" in argv:
+        free_llamacpp()
+        return 0
     snap = snapshot()
     if "--json" in argv:
         json.dump(snap, sys.stdout)

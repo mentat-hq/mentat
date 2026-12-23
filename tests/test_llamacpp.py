@@ -1,12 +1,17 @@
 """llama.cpp's server as the engine (docs/plans/llama-server.md): the request it gets, the reply mentat reads."""
+import contextlib
 import http.server
 import json
 import os
+import shutil
+import signal
+import subprocess
+import sys
 import threading
 
 import pytest
 
-from mentat import agent, llamacpp, llm, ollama, toolfmt
+from mentat import agent, gpugate, gpuqueue, gputurn, llamacpp, llm, ollama, toolfmt
 
 REAL = os.environ.get("MENTAT_TEST_LLAMACPP", "")  # read here: conftest clears MENTAT_* around each test
 CALL = {"function": {"name": "read_file", "arguments": {"path": "é.py"}}}
@@ -26,8 +31,9 @@ USAGE = {"choices": [], "usage": {"prompt_tokens": 900, "completion_tokens": 7},
 
 
 @pytest.fixture
-def engine(monkeypatch):
+def engine(monkeypatch, tmp_path):
     """A llama-server stand-in: answers with `events`, keeps what it was sent."""
+    monkeypatch.setattr(gpuqueue, "LOCK", str(tmp_path / "no-lock"))  # not this machine's real GPU queue
     class Server(http.server.BaseHTTPRequestHandler):
         sent, events, status = [], [], 200
 
@@ -166,3 +172,89 @@ def test_real_server_calls_a_tool(monkeypatch):
     assert "4711" in second["message"]["content"] and second["cached_count"] > 0
     with pytest.raises(RuntimeError, match="exceeds the available context"):
         llm.chat(llm.body(model, [{"role": "user", "content": "word " * 40000}], 8192), 120)
+
+
+# ---------------------------------------------------------------- taking turns on the GPU (gputurn.py)
+
+@pytest.fixture
+def lock(tmp_path, monkeypatch):
+    path = tmp_path / "gpu.lock"
+    path.touch()
+    os.utime(path, (1, 1))
+    monkeypatch.setattr(gpuqueue, "LOCK", str(path))
+    monkeypatch.setattr(gputurn, "_free_ollama", lambda model: None)
+    return path
+
+
+def _job(lock):
+    job = subprocess.Popen(["flock", str(lock), "sh", "-c", "echo on; sleep 30"], stdout=subprocess.PIPE, start_new_session=True)
+    job.stdout.readline()
+    return job
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="needs flock")
+def test_a_call_waits_for_the_job_that_has_the_gpu(engine, lock):
+    engine.events, before = _sse(_delta(content="ok"), _delta("stop"), USAGE), len(engine.sent)
+    job, socks = _job(lock), []
+    try:
+        conn, path = llm.open_stream(5)
+        got = llm.stream(conn, path, llm.wire(llm.body("m", [], 8192)), socks)
+        assert next(got) == {"progress": {}} and len(engine.sent) == before  # waiting is progress, not silence
+        os.killpg(job.pid, signal.SIGKILL)
+        assert list(got)[-1]["done"] and len(engine.sent) == before + 1
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(job.pid, signal.SIGKILL)
+        job.wait()
+    assert lock.stat().st_mtime > 1  # stamped for gpu-wait.sh
+    assert subprocess.run(["flock", "-n", str(lock), "true"]).returncode == 0  # and given back
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="needs flock")
+def test_a_call_stopped_while_it_waits_never_reaches_the_server(engine, lock):
+    job, before = _job(lock), len(engine.sent)
+    try:
+        conn, path = llm.open_stream(5)
+        got = llm.stream(conn, path, llm.wire(llm.body("m", [], 8192)), [])
+        next(got)
+        llm.abort(conn, [])
+    finally:
+        os.killpg(job.pid, signal.SIGKILL)
+        job.wait()
+    assert list(got) == [] and len(engine.sent) == before
+
+
+def test_ctrl_c_ends_the_call_that_waits(monkeypatch, tmp_path):
+    a = agent.Agent.__new__(agent.Agent)
+    conn, _ = llm.open_stream(5)
+
+    def once():
+        a._call = conn, []
+        raise KeyboardInterrupt
+    a._chat_once = once
+    with pytest.raises(KeyboardInterrupt):
+        a.chat()
+    assert not conn.auto_open
+
+
+def test_native_windows_has_no_fcntl():
+    code = "import sys; sys.modules['fcntl'] = None; import mentat.llm"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True).returncode == 0
+
+
+def test_a_job_that_holds_the_lock_does_not_wait_for_itself(engine, lock, monkeypatch):
+    monkeypatch.setattr(gpugate, "under_lock", lambda pid: True)
+    engine.events = _sse(_delta(content="ok"), _delta("stop"), USAGE)
+    assert llm.chat(llm.body("m", [], 8192), 5)["message"]["content"] == "ok"
+    assert lock.stat().st_mtime == 1
+
+
+def test_ollamas_idle_models_leave_before_ours_loads(monkeypatch):
+    calls = []
+    monkeypatch.setattr(gputurn.subprocess, "run", lambda cmd, **k: calls.append(cmd) or subprocess.CompletedProcess(
+        cmd, 0, "NAME ID\ngemma4:12b x\n"))
+    monkeypatch.setattr(llamacpp, "models", lambda: [{"name": "m", "loaded": True}])
+    gputurn._free_ollama("m")
+    assert calls == []
+    gputurn._free_ollama("other")
+    assert calls == [["ollama", "ps"], ["ollama", "stop", "gemma4:12b"]]

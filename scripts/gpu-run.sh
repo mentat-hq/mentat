@@ -34,4 +34,6 @@ job=$$; stop_kb=$(( ${GPU_STOP_FREE_GB:-2} * 1048576 )); log=~/.cache/mentat/gpu
     exit 0
   done
 ) </dev/null &
-exec -a "gpu-job:$name" flock ~/.cache/mentat/gpu.lock "$@"
+# Once the lock is ours, llama.cpp's idle models leave the GPU (Ollama frees its own). Then the job takes over the shell.
+exec -a "gpu-job:$name" flock ~/.cache/mentat/gpu.lock \
+  bash -c '[ -f "$0" ] && python3 "$0" --free; exec "$@"' "$dir/gpu_queue.py" "$@"
