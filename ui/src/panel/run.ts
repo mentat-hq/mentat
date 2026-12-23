@@ -1,0 +1,100 @@
+import { addUserMsg, clearLog, ensureReply, newMid } from "./chat";
+import { post } from "./host";
+import { closeSplit, finishJob } from "./jobs";
+import { put, putItem, s, v } from "./store";
+import { forgetPrompts, restoreDraft, setReplyQuote } from "./views/Composer";
+import { fsChats, fsTurn } from "./views/FullScreen";
+import { nextQuote, startLive } from "./views/LiveLine";
+import { chat, scroll } from "./views/Log";
+import { hidePop } from "./views/StepPop";
+import { setRing } from "./views/Usage";
+import { leaveWelcome, showWelcome } from "./views/Welcome";
+
+// One run, from the message that starts it to its end.
+
+const { renderMarkdown } = window.mentatMd;
+
+export function setBusy(on: boolean): void {
+  document.body.classList.toggle("busy", on);
+  if (s.busy !== on) setTimeout(() => fsTurn(on), 0);
+  if (on) startLive();
+  else { v.runStart = 0; finishWork(); }
+  put((x) => {
+    x.busy = on;
+    if (on) return;
+    x.stopping = false; x.stall = "";
+    for (const j of x.jobs) if (j.live) { j.live = false; j.home = 0; }  // a finished job took its line home
+  });
+  if (on) scroll();
+}
+
+let workTimer = 0;
+export function ensureWork(): void {
+  ensureReply();
+  if (v.workStart) return;
+  v.workStart = Date.now();
+  clearInterval(workTimer);
+  workTimer = window.setInterval(() => {
+    const sec = Math.max(1, Math.round((Date.now() - v.workStart) / 1000));
+    if (s.busy && sec % 6 === 0 && !s.live.detail) nextQuote();
+  }, 1000);
+}
+export function finishWork(): void { clearInterval(workTimer); workTimer = 0; }
+export function resetAssistant(): void {
+  finishWork();
+  v.curReply = 0; v.curRaw = ""; v.curShown = 0; v.workStart = 0;
+}
+
+/** The reply streams in whole blocks: only text up to the last blank line outside a code fence is shown, already
+ *  rendered as markdown, so nothing appears raw and then jumps when it turns into markdown. */
+export function renderStable(): void {
+  let cut = -1, pos = 0, fence = false;
+  for (const ln of v.curRaw.split("\n")) {
+    if (/^\s*```/.test(ln)) fence = !fence;
+    else if (!fence && !ln.trim() && pos > 0) cut = pos;
+    pos += ln.length + 1;
+  }
+  const stable = cut > 0 ? v.curRaw.slice(0, cut).trim() : "";
+  if (v.curShown === stable.length) return;
+  v.curShown = stable.length;
+  putItem(v.curReply, "reply", (i) => { i.body = stable ? renderMarkdown(stable, false) : ""; });
+  scroll();
+}
+/** The streamed reply as it stands becomes the whole reply, with its bar. */
+export function settleReply(html: string, raw: string): void {
+  putItem(v.curReply, "reply", (i) => { i.body = html; i.raw = raw.trim() || " "; i.at = Date.now(); });
+}
+/** A run that ends early keeps what it said. */
+export function keepSaid(): void {
+  const out = v.curRaw.trim();
+  if (v.curReply && out) settleReply(renderMarkdown(out, false), out);
+}
+
+export function submitTask(text: string, imgs: string[], ctx: string): void {
+  const mid = newMid(), more = s.busy && s.hasOrchestrator;  // the conductor takes a message at any time
+  if (!more) resetAssistant();
+  chat.auto = true;
+  if (!more) leaveWelcome();
+  addUserMsg(text, imgs, mid);
+  if (!more) { setBusy(true); ensureWork(); }
+  post({ type: "task", text, images: imgs, ...(ctx && !more ? { ctx } : {}), mid });
+}
+
+/** fresh: the panel empties the chat itself, before the agent's own "cleared" comes back. */
+export function emptyChat(fresh: boolean): void {
+  if (fresh && !s.busy) v.clearsDrawn++;  // while busy the agent answers after the old run ends: that one must clear what it still drew
+  restoreDraft();  // no prompt of the chat being left stays
+  forgetPrompts();
+  put((x) => { x.ctxEstimate = 0; });
+  setRing(0, false);
+  finishJob(s.curJob, "stopped");
+  setReplyQuote("");
+  resetAssistant();
+  setBusy(false);
+  hidePop();
+  closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
+  put((x) => { x.chatNow = null; });
+  clearLog();
+  showWelcome(fresh);
+  fsChats();
+}
