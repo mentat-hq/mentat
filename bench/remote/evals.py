@@ -65,7 +65,8 @@ MARK = "<!-- mentat-eval-batch -->"
 DEFAULTS = {"tier": "high", "cap": PER_PLAN, "hours": 2.0, "tasks": None, "model": "gemma4:12b",
             "interruptible": False, "args": "", "bench": "", "blocked": ""}
 # vast.py run options a spec may pass, and whether each takes a value. Anything else is refused.
-RUN_OPTS = {"--only": True, "--review-eval": True, "--repeat": True, "--fixup": False, "--sync-every": True}
+RUN_OPTS = {"--only": True, "--review-eval": True, "--repeat": True, "--fixup": False, "--sync-every": True,
+            "--engine": True}
 
 
 def log(msg: str) -> None:

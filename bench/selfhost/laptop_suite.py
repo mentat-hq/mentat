@@ -35,6 +35,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+os.environ.setdefault("MENTAT_ENGINE", "ollama")  # talks to Ollama itself; mentat's default engine turns to llama.cpp
+
 API = "http://127.0.0.1:11434"
 FITS_8GB_MB = 5000  # Ollama's share of an 8 GB laptop, leaving ~3 GB for the OS, VS Code and a browser
 

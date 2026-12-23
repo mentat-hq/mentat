@@ -29,6 +29,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
+import engine_facts  # noqa: E402
+from steps import StepLog  # noqa: E402
 from tasks import ALL_TASKS, BASE, HINGE, PR_TASKS, SMOKE, TASKS  # noqa: E402
 
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
@@ -177,6 +179,7 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
                steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
+    steps = StepLog(clone, "HEAD", events_path.with_name("steps.jsonl"))   # #709: from outside, mentat never sees it
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
            "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
@@ -227,6 +230,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                         continue
                     ev.write(json.dumps({"t": round(time.time() - t0, 2), **de}) + "\n")
                     ev.flush()
+                    steps.event(time.time() - t0, de)
                     if de.get("type") == "trace" and isinstance(de.get("trace"), dict):
                         m["traces"].append(de["trace"])
                     if de.get("type") in ("cancelled", "done", "error"):
@@ -267,6 +271,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                 m["review_points"] += int(pts.group(1)) if pts else 1
             ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")
             ev.flush()
+            steps.event(now - t0, e)
             k = e.get("type")
             if k == "ready" and not sent_task:
                 send({"type": "task", "text": task["prompt"] + SUFFIX})
@@ -313,6 +318,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     if m["end"] == "crash" and err_lines:
         m["final"] = "".join(err_lines)[-2000:]
     m["wall_s"] = round(time.time() - t0, 1)
+    steps.close(m["wall_s"])
     m.update(trace_counts(events_path))
     return m
 
@@ -527,6 +533,9 @@ def main() -> int:
     ap.add_argument("--harness", default=str(REPO), help="mentat checkout whose src/ runs as the agent (default: this repo)")
     ap.add_argument("--no-steer", action="store_true", help="mentat: don't send the mid-run steer probe")
     ap.add_argument("--hang", type=int, default=300, help="mentat: end a task after this many silent seconds")
+    ap.add_argument("--engine", choices=engine_facts.ENGINES,
+                    help="mentat: model engine (default: MENTAT_ENGINE, else ollama). Scores on different engines are "
+                         "separate series, never compared")
     ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
     ap.add_argument("--stop-zero", type=int, default=0, metavar="N",
@@ -615,8 +624,10 @@ def main() -> int:
         switches["MENTAT_REVIEWER_SAME_FAMILY"] = "1"  # a reviewer named outright runs, same family or not
     if a.summary:
         by_id: dict[str, dict] = {}
-        for d in a.summary:
-            for r in json.loads((Path(d) / "summary.json").read_text())["results"]:
+        metas = [json.loads((Path(d) / "summary.json").read_text()) for d in a.summary]
+        engine_facts.check_one_series(metas, a.summary)
+        for meta in metas:
+            for r in meta["results"]:
                 r["category"] = category(r)
                 by_id[r["id"]] = r
         order = [t["id"] for t in ALL_TASKS]
@@ -633,12 +644,17 @@ def main() -> int:
         tier = hardware.pick(a.vram_gb, a.hardware)
         a.model = a.model or tier.model
     model = a.model or ("gemma4:12b" if a.agent == "mentat" else None)
+    engine = None
+    if a.agent == "mentat":
+        name = a.engine or engine_facts.default(Path(a.harness))
+        switches["MENTAT_ENGINE"] = name  # the agent's engine; grading never sees it (grading_env)
+        engine = engine_facts.facts(name, model, Path(a.harness))
     out = Path(a.out or HERE / "results" / f"{a.agent}-{(model or 'default').replace(':', '_')}-{time.strftime('%Y%m%d-%H%M')}")
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
-            "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
+            "engine": engine, "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for n, t in enumerate(tasks):
         if a.stop_zero and n >= a.stop_zero and not any(r["pass"] for r in meta["results"]):
