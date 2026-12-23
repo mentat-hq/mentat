@@ -1,4 +1,7 @@
   const vscode = acquireVsCodeApi();
+  // What the first frame needs before the agent answers, so nothing moves when it does: the last model, and if there are chats.
+  const saved = () => (vscode.getState && vscode.getState()) || {};
+  const save = (part) => { if (vscode.setState) vscode.setState({ ...saved(), ...part }); };
   // Markdown and escaping live in markdown.js, shared with the worker transcript beside the chat (worker.js).
   const { escHtml, renderMarkdown, ownWords, COPY_SVG, CHECK_SVG } = window.mentatMd;
   const log = document.getElementById("log");
@@ -575,7 +578,7 @@
     if (over()) stem.textContent = stem.textContent.split("/").pop();
     for (let t = stem.textContent; t.length > 1 && over();) { t = t.slice(0, -1); stem.textContent = t + "…"; }
   }
-  setModel(modelBadge.textContent);
+  setModel(saved().model || modelBadge.textContent);
   let pendingImages = [];
   // Up/Down recall, open chat only, in memory. histIdx === promptHistory.length: the input is not a recalled prompt.
   const promptHistory = [];
@@ -585,6 +588,7 @@
     if (text && text !== promptHistory[promptHistory.length - 1]) promptHistory.push(text);
     histIdx = promptHistory.length;
     draft = "";
+    if (text && !incognito) save({ chats: true });
   }
   // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
   let clearsDrawn = 0;
@@ -671,7 +675,7 @@
     "Reason is a blade kept sharp by use.",
     "Begin with the facts; end with proof."
   ];
-  let quotePin = -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
+  let quotePin = saved().quotePin ?? -1;  // set by window.__mentat.pin() so mockups and their real renders show the same quote
   function pickQuote() { return MENTAT_QUOTES[quotePin >= 0 ? quotePin : Math.floor(Math.random() * MENTAT_QUOTES.length)]; }
 
   function setBusy(on) {
@@ -795,11 +799,34 @@
       shown.querySelector(".chips.starters").innerHTML = getStarters().map(starterHtml).join("");
     } else {
       drawWelcome();
+      if (fresh) holdWelcome(logoPlays ? "sessions" : "starters");
     }
     syncJumpLatest();
     vscode.postMessage({ type: "list_sessions" });
     vscode.postMessage({ type: "get_starters" });
     if (fresh) playLogo();
+  }
+  // Nothing on the new chat screen may move once it shows. It is centred, so a late list below would push it all up:
+  // it stays unseen for the few ms until that list (when mentat loads: the starters) is in. An answer slower than that
+  // gets the room of a full list kept free instead.
+  let heldFor = "", heldTimer = 0;
+  function holdWelcome(until) {
+    clearTimeout(heldTimer);
+    heldFor = until;
+    log.querySelector(".welcome").classList.add("held");
+    if (until === "starters") document.getElementById("recentChats").classList.toggle("keep", !!saved().chats);
+    heldTimer = setTimeout(() => {
+      const box = document.getElementById("recentChats");
+      if (box && heldFor === "sessions") box.classList.add("keep");
+      releaseWelcome(heldFor);
+    }, 250);
+  }
+  function releaseWelcome(by) {
+    if (heldFor !== by) return;
+    heldFor = "";
+    clearTimeout(heldTimer);
+    const w = log.querySelector(".welcome");
+    if (w) w.classList.remove("held");
   }
   function drawWelcome() {
     welcomeQuote = pickQuote();
@@ -1716,8 +1743,8 @@
       if (sc && sc.prompt !== "/init") { runStarter(sc, (slash[2] || "").trim(), true); return; }
       if (cmd === "/undo" || cmd === "/rollback" || cmd === "/clear" || cmd === "/stats" || cmd === "/update") {
         input.value = ""; syncSendState();
+        vscode.postMessage({ type: cmd.slice(1) });  // first: the new screen's list must hold the chat being left
         if (cmd === "/clear") emptyChat(true);
-        vscode.postMessage({ type: cmd.slice(1) });
         return;
       }
     }
@@ -2207,7 +2234,7 @@
   window.__mentat = {
     // Tests: always show the first quote, so a screenshot is the same every run (scripts/mockups).
     pin() {
-      quotePin = 0; welcomeQuote = MENTAT_QUOTES[0];
+      quotePin = 0; save({ quotePin }); welcomeQuote = MENTAT_QUOTES[0];
       const sub = log.querySelector(".welcome .welcome-sub:not(.note)");
       if (sub) sub.textContent = welcomeSubText();
       return true;
@@ -2284,6 +2311,7 @@
       if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
       if (document.getElementById("recentChats")) vscode.postMessage({ type: "list_sessions" });
       setModel(ev.model);
+      save({ model: modelName });
       // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.
       curMode = ev.mode || (ev.plan ? "ask" : pickedMode || "edit");
       isPlan = curMode === "ask";
@@ -2304,6 +2332,7 @@
       pinnedStarters = Array.isArray(ev.pinned) ? ev.pinned : [];
       const grid = log.querySelector(".welcome .chips.starters");
       if (grid) grid.innerHTML = getStarters().map(starterHtml).join("");
+      releaseWelcome("starters");
     } else if (ev.type === "incognito") {
       setIncognito(Boolean(ev.on));
     } else if (ev.type === "rail_style") {
@@ -2385,7 +2414,10 @@
     } else if (ev.type === "sessions") {
       const box = document.getElementById("recentChats");
       const list = Array.isArray(ev.sessions) ? ev.sessions.slice(0, 3) : [];
-      if (box && !list.length) { box.innerHTML = ""; box.classList.remove("has"); }
+      save({ chats: list.length > 0 });
+      // On screen already: a list that got shorter keeps its height, so nothing above it moves.
+      if (box && heldFor !== "sessions") box.style.minHeight = box.offsetHeight ? box.offsetHeight + "px" : "";
+      if (box && !list.length) { box.innerHTML = ""; box.classList.toggle("has", !!box.style.minHeight); }
       if (box && list.length) {
         const ago = (ts) => {
           const d = Math.max(0, Date.now() / 1000 - ts);
@@ -2423,6 +2455,7 @@
           armT = setTimeout(() => { clr.classList.remove("armed"); clr.textContent = "Clear all"; }, window.__mentat && window.__mentat.armHold ? 120000 : 3000);  // armHold: tests keep it armed while a picture is taken
         };
       }
+      releaseWelcome("sessions");
     } else if (ev.type === "restored" && Array.isArray(ev.messages) && ev.messages.length > 0) {
       setReplyQuote("");
       renderHistory(ev.messages);
@@ -2979,4 +3012,5 @@
       ans.focus();
     }
   });
+  document.body.classList.remove("boot");
   vscode.postMessage({ type: "webview_ready" });

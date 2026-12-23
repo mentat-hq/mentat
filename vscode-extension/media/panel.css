@@ -3,6 +3,7 @@
   /* One accent per mode (Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Fremen blue): its button, the composer
      border and the active rail dot. Each keeps at least 3:1 on the chat background in dark and light. */
   html, body { overflow-x: hidden; }
+  body.boot { visibility: hidden; }  /* until panel.js has run: the bare page has no top bar and no model name yet */
   body {
     margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column;
     font-family: var(--vscode-font-family); font-size: 12.5px;
@@ -92,7 +93,9 @@
   body:not(.m-auto) .chip.starter svg { color: color-mix(in srgb, var(--mode-accent) 80%, var(--vscode-foreground)); }
   .chip.starter:hover svg { color: var(--mode-accent); }
   .recent { width: min(330px, 100%); margin-top: 6px; display: none; text-align: left; }
-  .recent.has { display: block; }
+  .recent.has, .recent.keep { display: block; }
+  .recent.keep { min-height: 98px; }  /* the head and three rows */
+  .welcome.held { visibility: hidden; }
   .recent-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 2px 4px; }
   .recent-head > span:first-child { opacity: 0.8; }
   .recent-head button { font-size: 10.5px; text-transform: none; letter-spacing: 0; padding: 0 2px; color: var(--mode-soft); opacity: 1; }
