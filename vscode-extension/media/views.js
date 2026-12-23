@@ -7539,7 +7539,9 @@
     return silent >= STALL_NOGPU_S ? "No output for " + fmtElapsed(Math.round(silent)) + ". It may be drafting a big tool call, or stuck." : "";
   }
   function mountLiveLine() {
-    render(() => s.stall, byId("stallText"));
+    watch(() => s.stall, (why) => {
+      if (why) byId("stallText").textContent = why;
+    });
     watch(() => !!s.stall, (on2) => byId("stallBar").classList.toggle("on", on2));
     byId("stallRetry").onclick = () => {
       post({ type: "retry" });

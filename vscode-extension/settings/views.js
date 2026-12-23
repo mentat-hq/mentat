@@ -5525,8 +5525,6 @@
   var _tmpl$162 = /* @__PURE__ */ template(`<button class=act><span>`);
   var _tmpl$172 = /* @__PURE__ */ template(`<div class=acts>`);
   var _tmpl$182 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
-  var _tmpl$19 = /* @__PURE__ */ template(`<div><div class=pills role=group></div><div class=pill-about role=status>`);
-  var _tmpl$20 = /* @__PURE__ */ template(`<button class=pill><span class=pill-n></span><span>`);
   var Toggle = (p) => (() => {
     var _el$ = _tmpl$18();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
@@ -6061,62 +6059,6 @@
     });
     return _el$35;
   };
-  var Sources = (p) => {
-    const on = () => list2(p.spec.value);
-    const stuck = (v) => Boolean(p.spec.locked) || on().includes(v) && on().length === 1;
-    var _el$37 = _tmpl$19();
-    var _el$38 = _el$37.firstChild;
-    var _el$39 = _el$38.nextSibling;
-    insert(_el$38, createComponent(For, {
-      get each() {
-        return p.spec.options;
-      },
-      keyed: (o) => o.value,
-      children: (o) => (() => {
-        var _el$40 = _tmpl$20();
-        var _el$41 = _el$40.firstChild;
-        var _el$42 = _el$41.nextSibling;
-        _el$40.addEventListener("click", () => {
-          const v = o().value;
-          if (!stuck(v)) send({
-            type: "source",
-            source: v,
-            on: !on().includes(v)
-          });
-        });
-        insert(_el$41, (() => {
-          var _c$5 = memo(() => {
-            return !!on().includes(o().value);
-          });
-          return () => {
-            return _c$5() ? on().indexOf(o().value) + 1 : "";
-          };
-        })());
-        insert(_el$42, () => {
-          return o().label;
-        });
-        effect2(() => {
-          return {
-            e: o().value,
-            t: tf(on().includes(o().value)),
-            a: stuck(o().value) ? "true" : void 0
-          };
-        }, ({ e, t, a }, _p$) => {
-          e !== _p$?.e && setAttribute(_el$40, "data-source", e);
-          t !== _p$?.t && setAttribute(_el$40, "aria-pressed", t);
-          a !== _p$?.a && setAttribute(_el$40, "aria-disabled", a);
-        });
-        return _el$40;
-      })()
-    }));
-    insert(_el$39, () => {
-      return !p.spec.locked && on().length === 1 ? "One must stay on" : "";
-    });
-    effect2(() => p.spec.label, (_v$, _$p) => {
-      _v$ !== _$p && setAttribute(_el$38, "aria-label", _v$);
-    });
-    return _el$37;
-  };
   var CONTROLS = {
     toggle: Toggle,
     text: Text,
@@ -6126,12 +6068,11 @@
     version: Version,
     service: Service,
     unload: Unload,
-    sources: Sources,
     prs: Prs
   };
 
   // src/settings/page/page.tsx
-  var _tmpl$21 = /* @__PURE__ */ template(`<div class=meta><!><!>`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<div class=meta><!><!>`);
   var _tmpl$24 = /* @__PURE__ */ template(`<button class="mini-ico ws"data-tip="Set for this workspace · clear"aria-label="Set for this workspace. Clear the workspace value">`);
   var _tmpl$34 = /* @__PURE__ */ template(`<button class=mini-ico data-tip="Changed · reset to default"aria-label="Reset to default">`);
   var _tmpl$44 = /* @__PURE__ */ template(`<span class=reload-note>Applies after a reload<button class=mini>Reload window`);
@@ -6150,7 +6091,7 @@
     return el;
   };
   var Meta = (p) => (() => {
-    var _el$ = _tmpl$21();
+    var _el$ = _tmpl$19();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$, (() => {
@@ -6210,7 +6151,7 @@
   }
   function Row(p) {
     const is = (...kinds) => kinds.includes(p.spec.control);
-    const wide = () => is("chips", "segmented", "sources");
+    const wide = () => is("chips", "segmented");
     const live = () => is("service", "version");
     const Control = () => createComponent(Show, {
       get when() {
@@ -6537,12 +6478,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$25 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box = document.createElement("div"), shown2 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$25();
+      var _el$ = _tmpl$20();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

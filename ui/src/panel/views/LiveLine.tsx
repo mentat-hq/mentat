@@ -119,7 +119,7 @@ function whyStalled(): string {
 }
 
 export function mountLiveLine(): void {
-  render(() => s.stall, byId("stallText"));
+  watch(() => s.stall, (why) => { if (why) byId("stallText").textContent = why; });
   watch(() => !!s.stall, (on) => byId("stallBar").classList.toggle("on", on));
   byId("stallRetry").onclick = () => { post({ type: "retry" }); lastProgressAt = Date.now(); put((x) => { x.stall = ""; }); };
   byId("stallStop").onclick = () => stopRun();
