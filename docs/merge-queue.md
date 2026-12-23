@@ -31,3 +31,5 @@ only if the queue commit has the same hash and the run was this PR's own, on its
 Otherwise everything is drawn again, for example when another UI or agent change merged in between. Not in the hash:
 GitHub's runner image, its fonts and the Node version. The run on main after the merge always draws everything, so it
 shows a change in those.
+
+After a push, arm auto-merge only once GitHub shows the new commit as blocked. Earlier, the queue can take the old one.
