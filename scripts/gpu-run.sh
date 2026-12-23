@@ -4,8 +4,8 @@
 #   gpu-run.sh NAME CMD [ARGS...]
 [ $# -ge 2 ] || { echo "usage: gpu-run.sh NAME CMD [ARGS...]" >&2; exit 2; }
 # Its own systemd scope, so systemd-oomd can stop the job without the app that started it (Dec 23), or the reverse.
-if [ -z "${MENTAT_OWN_SCOPE:-}" ] && systemd-run --user --scope --quiet --collect true 2>/dev/null; then
-  export MENTAT_OWN_SCOPE=1
+if [ -z "${MENTAT_GPU_SCOPE:-}" ] && systemd-run --user --scope --quiet --collect true 2>/dev/null; then
+  export MENTAT_GPU_SCOPE=1
   exec systemd-run --user --scope --quiet --collect -- bash "$(readlink -f "$0")" "$@"
 fi
 name=$1; shift

@@ -12,9 +12,13 @@ unset $(git rev-parse --local-env-vars 2>/dev/null) GIT_DIR GIT_WORK_TREE GIT_IN
 cd "$(git rev-parse --show-toplevel)"
 # Its own systemd scope: systemd-oomd kills a whole control group at once, and on Dec 23 tests started by the Claude
 # app took the app and every session down with them. No user systemd (macOS, CI, a container): no change.
-if [ -z "${MENTAT_OWN_SCOPE:-}" ] && systemd-run --user --scope --quiet --collect true 2>/dev/null; then
-  export MENTAT_OWN_SCOPE=1
-  exec systemd-run --user --scope --quiet --collect -p MemoryMax="${MENTAT_PREPUSH_MEM:-12G}" -- bash scripts/prepush.sh "$@"
+# Over the cap, the kernel stops the biggest process (OOMPolicy=continue), so a test fails by name.
+if [ -z "${MENTAT_PREPUSH_SCOPE:-}" ] && command -v systemd-run >/dev/null; then
+  scope=(systemd-run --user --scope --quiet --collect -p MemoryMax="${MENTAT_PREPUSH_MEM:-12G}" -p MemorySwapMax=2G -p OOMPolicy=continue)
+  if "${scope[@]}" true 2>/dev/null; then
+    MENTAT_PREPUSH_SCOPE=1 exec "${scope[@]}" -- bash scripts/prepush.sh "$@"
+  fi
+  echo "prepush: no systemd scope here, so no memory cap" >&2
 fi
 for d in /tmp "${TMPDIR:-/tmp}" "$HOME/snap/chromium/common"; do
   [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' -o -name 'mentat-vsix-*' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
@@ -41,7 +45,7 @@ node --check scripts/vscode-real-check.mjs || fail "real-check script syntax"
 # The baseline is this machine's own suite time, so the delta compares like with like (CI's "checks" job runs
 # on other hardware and includes setup). It is seeded by the first run, kept for 7 days (so slow creep shows),
 # and reset with MENTAT_PREPUSH_RESET=1 (do that on a clean main). MENTAT_PREPUSH_MAIN_S=N overrides it.
-BASE="$CACHE/prepush-baseline-s"
+BASE="$CACHE/prepush-baseline-8w-s"
 main_s="${MENTAT_PREPUSH_MAIN_S:-}"
 [ -z "$main_s" ] && [ -f "$BASE" ] && [ -z "${MENTAT_PREPUSH_RESET:-}" ] && [ -n "$(find "$BASE" -mtime -7)" ] && main_s=$(cat "$BASE")
 
@@ -49,14 +53,22 @@ main_s="${MENTAT_PREPUSH_MAIN_S:-}"
 # clock starts once it is our turn. -o: a process a test leaves behind must not keep the lock.
 log=$(mktemp); started_at=$(mktemp); trap 'rm -f "$log" "$started_at"' EXIT
 workers=$(python3 -c 'import os; print(min(8, os.cpu_count() or 1))')
-turn=(); command -v flock >/dev/null && turn=(flock -o "$CACHE/prepush-tests.lock")
-${turn[@]+"${turn[@]}"} bash -c 'date +%s >"$0"; exec "$@"' "$started_at" \
+# A hung run is stopped after 30 min and a wait gives up after 30, so neither can block this machine's pushes for good.
+lock="$CACHE/prepush-tests.lock"; turn=(); limit=()
+command -v timeout >/dev/null && limit=(timeout -k 10 1800)
+if command -v flock >/dev/null; then
+  turn=(flock -o -w 1800 -E 75 "$lock")
+  flock -n "$lock" true || echo "prepush: waiting for another full test run on this machine" >&2
+fi
+${turn[@]+"${turn[@]}"} bash -c 'date +%s >"$0"; exec "$@"' "$started_at" ${limit[@]+"${limit[@]}"} \
   uv run --group dev pytest -q -n "${workers:-8}" --dist worksteal >"$log" 2>&1; rc=$?
+[ -s "$started_at" ] || fail "another full test run kept $lock for 30 min"
+[ $rc -ne 124 ] || fail "tests hung: stopped after 30 min"
 secs=$(( $(date +%s) - $(cat "$started_at") ))
 tail -n 5 "$log"
 if [ $rc -ne 0 ]; then
   grep -E '^(FAILED|ERROR)' "$log" | head -n 50 >&2 || true
-  fail "tests failed ($(grep -cE '^(FAILED|ERROR)' "$log") failing, ${secs} s); log: re-run 'uv run --group dev pytest -q -n auto'"
+  fail "tests failed ($(grep -cE '^(FAILED|ERROR)' "$log") failing, ${secs} s); log: re-run 'uv run --group dev pytest -q -n ${workers:-8}'"
 fi
 out=$(python3 -I scripts/prepush_lib.py verdict "$secs" "${main_s:-0}" "$TIMEOUT_S"); st=${out%% *}; line=${out#* }
 echo "prepush: $line"

@@ -93,7 +93,7 @@ def test_prepush_failure_reports_failed_lines_and_rerun_hint(tmp_path: Path):
     assert r.returncode == 1
     assert "FAILED tests/test_a.py::test_x" in r.stderr
     assert "ERROR tests/test_b.py" in r.stderr
-    assert "uv run --group dev pytest -q -n auto" in r.stderr
+    assert "uv run --group dev pytest -q -n 8" in r.stderr
 
 
 def test_real_recipes_filters_manual_and_skipped(tmp_path: Path):
@@ -131,12 +131,12 @@ def test_heavy_scripts_move_into_their_own_scope_once(tmp_path: Path, script):
     bin_.mkdir()
     (bin_ / "systemd-run").write_text(
         f'#!/bin/bash\necho "$*" >>{tmp_path}/calls\n[ "${{@: -1}}" = true ] && exit 0\n'
-        f'echo "scope=$MENTAT_OWN_SCOPE" >>{tmp_path}/calls\n')
+        f'echo "scope=$MENTAT_PREPUSH_SCOPE$MENTAT_GPU_SCOPE" >>{tmp_path}/calls\n')
     (bin_ / "systemd-run").chmod(0o755)
-    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "MENTAT_OWN_SCOPE": ""}
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "MENTAT_PREPUSH_SCOPE": "", "MENTAT_GPU_SCOPE": ""}
     run = subprocess.run(["bash", str(ROOT / "scripts" / script), "job", "cmd"], env=env, cwd=ROOT, timeout=30,
                          capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     probe, real, seen = (tmp_path / "calls").read_text().splitlines()
-    assert probe.endswith("--collect true") and "--scope" in real and real.endswith("job cmd") and seen == "scope=1"
+    assert probe.endswith(" true") and "--scope" in real and real.endswith("job cmd") and seen == "scope=1"
     assert ("MemoryMax=12G" in real) == (script == "prepush.sh")  # a model file counts as cache: no limit there
