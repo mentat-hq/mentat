@@ -395,9 +395,9 @@ def test_extension_js_badge_behavior():
     provider._pendingDiffs.set(1, {{ newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
     provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
     setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
-    let freed = null;
-    provider._unloadModel = (m) => {{ freed = m; }};
-    provider._menuAction("unload").then(() => assert.strictEqual(freed, "gemma4:12b"));  // a rejection fails the script
+    let freed = 0;
+    provider._freeGpu = () => {{ freed += 1; }};
+    provider._menuAction("unload").then(() => assert.strictEqual(freed, 1));  // a rejection fails the script
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr

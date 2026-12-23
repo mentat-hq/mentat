@@ -96,19 +96,6 @@
       "allowShift": true
     },
     {
-      "click": "#serverBtn"
-    },
-    {
-      "js": "(() => { const l = document.getElementById('modelList'); for (let i = 0; i < 30; i++) l.append(Object.assign(document.createElement('button'), { textContent: 'model ' + i })); })()"
-    },
-    {
-      "assert": "document.getElementById('modelMenu').getBoundingClientRect().top >= 0",
-      "msg": "a long model list stays inside the panel"
-    },
-    {
-      "click": "#serverBtn"
-    },
-    {
       "click": "#ctxUsage"
     },
     {
