@@ -59,7 +59,6 @@ An entry goes in when the person approves a design and comes out in the PR that 
 
 | Design | Issue | Recipe in `scripts/mockups/proposals/` |
 |---|---|---|
-| Slim input, model name under the box | #660 | `slim-composer-below.json` |
 | Chat that talks while mentat works, with the message bar | #681, #674 | `conversation.json` |
 | Active turn card | #570 | not pushed yet: on odin, branch `claude/recovered-ui-mockups` |
 | One status icon | #293 | not pushed yet: same branch |
