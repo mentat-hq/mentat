@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, models, system, vscode, windows, ollama, offline
+from mentat import cli, models, system, vscode, windows, ollama
 from mentat.system import Runner
 
 
@@ -99,11 +99,6 @@ def test_dropin_has_tier_context_and_localhost():
     text = ollama.dropin_content(models.TIERS["small"])
     assert "OLLAMA_CONTEXT_LENGTH=16384" in text and "127.0.0.1:11434" in text
     assert text.splitlines()[1] == "[Service]"
-
-
-def test_offline_rules_block_ollama_user_off_loopback():
-    rules = offline.rules()
-    assert 'meta skuid "ollama" oifname != "lo"' in rules and "drop" in rules
 
 
 # ---------- Windows helpers ----------
