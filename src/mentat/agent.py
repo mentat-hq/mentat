@@ -29,7 +29,7 @@ from . import churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import hardware
+from . import hardware, pictures
 from . import reviewer as reviewer_mod
 from . import switches
 from . import version as version_mod
@@ -2482,29 +2482,6 @@ class Agent:
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
 
 
-def clipboard_image_b64() -> str | None:
-    """Grab a PNG screenshot directly from the Windows (WSL) or Linux clipboard as base64."""
-    if os.environ.get("WSL_DISTRO_NAME") or os.name == "nt":
-        ps = shutil.which("powershell.exe") or shutil.which("powershell")
-        if ps:
-            cmd = (
-                "Add-Type -AssemblyName System.Windows.Forms; "
-                "$img=[System.Windows.Forms.Clipboard]::GetImage(); "
-                "if($img){$ms=New-Object IO.MemoryStream; "
-                "$img.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); "
-                "[Convert]::ToBase64String($ms.ToArray())}"
-            )
-            res = subprocess.run([ps, "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=10)
-            b64 = res.stdout.strip()
-            return b64 or None
-    for tool in (["wl-paste", "--type", "image/png"], ["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]):
-        if shutil.which(tool[0]):
-            res = subprocess.run(tool, capture_output=True, timeout=5)
-            if res.returncode == 0 and res.stdout:
-                return base64.b64encode(res.stdout).decode("ascii")
-    return None
-
-
 # The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
 COMMANDS = [
     ("/help", "", "show commands and keys"),
@@ -2632,18 +2609,17 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             during(ui, agent.compact)
             ui.info("conversation compacted")
         elif cmd == "/paste" or cmd.startswith("/paste "):
-            b64 = clipboard_image_b64()
-            if not b64:
-                ui.info("no image found in clipboard")
-            else:
-                prompt = task[6:].strip() or "Inspect this screenshot."
-                ui.info("attached clipboard screenshot")
-                try:
-                    during(ui, agent.run, prompt, images=[b64])
-                except KeyboardInterrupt:
-                    ui.info("\n(stopped)")
-                except (OSError, RuntimeError) as e:
-                    ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
+            try:
+                b64, why = during(ui, pictures.from_clipboard)
+                if b64:
+                    ui.info("attached clipboard screenshot")
+                    during(ui, agent.run, task[6:].strip() or "Inspect this screenshot.", images=[b64])
+                else:
+                    ui.info(why)
+            except KeyboardInterrupt:
+                ui.info("\n(stopped)")
+            except (OSError, RuntimeError) as e:
+                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         elif cmd.startswith("/"):
             ui.info(HELP)
         else:
