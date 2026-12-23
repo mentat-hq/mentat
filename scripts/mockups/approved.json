@@ -202,6 +202,21 @@
       "date": "2026-12-22",
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
+    "prompt-recall/after-ghost": {
+      "sha": "06cf2e6350313ff8b462a88d03a320bd2231fc6f",
+      "date": "2026-12-23",
+      "note": "Up recall (#673): the person OK'd updating the saved pictures (Dec 23 00:01 UTC); the old reference predates the #294 dot colours, and the input is the approved slim one (#660)"
+    },
+    "prompt-recall/draft-back": {
+      "sha": "06cf2e6350313ff8b462a88d03a320bd2231fc6f",
+      "date": "2026-12-23",
+      "note": "Up recall (#673): the person OK'd updating the saved pictures (Dec 23 00:01 UTC); the old reference predates the #294 dot colours, and the input is the approved slim one (#660)"
+    },
+    "prompt-recall/oldest": {
+      "sha": "06cf2e6350313ff8b462a88d03a320bd2231fc6f",
+      "date": "2026-12-23",
+      "note": "Up recall (#673): the person OK'd updating the saved pictures (Dec 23 00:01 UTC); the old reference predates the #294 dot colours, and the input is the approved slim one (#660)"
+    },
     "rail-edges/2 turns-dots": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
       "date": "2026-12-22",
