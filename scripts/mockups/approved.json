@@ -228,9 +228,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "prompt-recall/draft-back": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Up recall (#673) with this piece's 24 px gap above sent messages (#674)"
     },
     "prompt-recall/oldest": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -618,9 +618,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "stall-bar/stalled": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
     },
     "starters/ghost-on": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
@@ -668,9 +668,9 @@
       "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
     },
     "steer-mid-run/queued-steer": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
     },
     "steer-mid-run/steered": {
       "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
@@ -683,9 +683,9 @@
       "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "stop-keeps-queue/queued": {
-      "sha": "9d28ec1a6cdb393764e24a95f2f63d62ef99ec21",
+      "sha": "452382d2c143547a4d3f1a83bb99cd5c830fa30c",
       "date": "2026-12-23",
-      "note": "Live progress line and message bar (#681, #674): the approved conversation design; the line moved into the chat, and sent messages have a 24 px gap above"
+      "note": "Live line (#681): 12 px higher from the start, so it no longer hops when the first step appears; the person asked that nothing jumps"
     },
     "usage-popover/popover": {
       "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",

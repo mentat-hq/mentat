@@ -61,6 +61,10 @@
     {"wait": "s.input === \"line one\\nline two\\nline three\" && document.getElementById('input').selectionStart === s.input.length && document.getElementById('input').selectionEnd === s.input.length"},
     {"key": "ArrowDown"},
     {"wait": "s.input === \"  my draft\\n\\tsecond line \" && document.getElementById('input').selectionStart === s.input.length && document.getElementById('input').selectionEnd === s.input.length"},
+    {
+      "assert": "(() => { const l = document.getElementById('log'); return l.scrollHeight - l.scrollTop - l.clientHeight < 2; })()",
+      "msg": "a taller input must not cover the last reply"
+    },
     {"shot": "draft-back"},
     {"js": "document.getElementById('input').value = ''; document.getElementById('input').dispatchEvent(new Event('input')); document.getElementById('input').focus()"},
     {"key": "ArrowUp"},

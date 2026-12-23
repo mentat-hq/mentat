@@ -1,0 +1,280 @@
+"""Starts and stops llama.cpp's server for mentat (docs/plans/llama-server.md).
+
+One server in router mode, run by this user on 127.0.0.1: it loads a model on first use and frees it when idle. mentat
+writes its preset file, so each model's context, drafter and memory use are fixed there, not guessed by the server.
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+from . import dockerhub, enginebuild, hardware, llamacpp, offline, reviewer, sources
+
+DIR = llamacpp.KEY_FILE.parent
+MODELS = DIR.parent / "models"  # one folder per model, "gemma4:12b" -> gemma4-12b/
+IDLE_SECONDS = 600              # then a model leaves the GPU; the next request loads it again
+MARGIN_MB = 1024                # GPU memory kept free; the server doesn't count a model's vision file (~0.2-1 GB)
+CACHE_MB, CACHE_MB_CPU = 2048, 512  # RAM per model for earlier prompts. The server's own default is 8 GB
+
+
+def binary() -> str | None:
+    """llama-server: MENTAT_LLAMA_SERVER, else mentat's pinned build, else the newest in its engine folder, else the one on PATH."""
+    if named := os.environ.get("MENTAT_LLAMA_SERVER", "").strip():
+        return os.path.abspath(named) if os.access(named, os.X_OK) else None
+    if os.access(pinned := DIR / "llama.cpp" / enginebuild.BUILD / "llama-server", os.X_OK):
+        return str(pinned)
+    own = [p for p in (DIR / "llama.cpp").glob("**/llama-server") if os.access(p, os.X_OK)]
+    return str(max(own, key=lambda p: p.stat().st_mtime)) if own else shutil.which("llama-server")
+
+
+def install() -> str:
+    """Install the pinned llama-server build. A running server keeps the old one until it restarts."""
+    with _lock("install.lock"):
+        return enginebuild.install(DIR / "llama.cpp")
+
+
+def _folder(model: str) -> Path:
+    return MODELS / model.replace(":", "-").replace("/", "-")
+
+
+def files(model: str) -> dict[str, Path]:
+    """The model's files on disk: weights, and a vision file and a drafter when there are any. Empty: not here."""
+    found = {}
+    for f in sorted(_folder(model).glob("*.gguf")):
+        found.setdefault("mmproj" if f.name.startswith("mmproj") else "draft" if f.name.startswith("mtp-") else "model", f)
+    return found if "model" in found else {}
+
+
+def preset(names: list[str], tier: hardware.HwTier) -> str:
+    """The server's preset file. Everything the server would otherwise pick from free memory is pinned."""
+    cpu = tier.name == "cpu"
+    out = ["version = 1", "", "[*]", "parallel = 1", "fit = off", f"n-gpu-layers = {0 if cpu else 999}", "flash-attn = on",
+           "cache-type-k = q8_0", "cache-type-v = q8_0", f"cache-ram = {CACHE_MB_CPU if cpu else CACHE_MB}",
+           f"ctx-size = {tier.context}"]
+    if cpu:
+        out += ["n-gpu-layers-draft = 0", "no-mmproj-offload = true"]
+    for name in names:
+        f = files(name)
+        # The reviewer's smaller window keeps it small beside the worker. Any other model may be the worker.
+        ctx = min(tier.context, reviewer.REVIEW_CTX) if name == reviewer.PREFERRED[0] else tier.context
+        # The alias is mentat's name: the server reads the part after ":" in a section name as a quantization.
+        out += ["", f"[{name.replace(':', '-')}]", f"alias = {name}", f"model = {f['model']}", f"ctx-size = {ctx}"]
+        if "mmproj" in f:
+            out.append(f"mmproj = {f['mmproj']}")
+        if "draft" in f:
+            out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
+    return "\n".join(out) + "\n"
+
+
+def command(server: str) -> list[str]:
+    """Only this machine, a key, no web page, no downloads, no calls from websites. Never add --tools, --agent, --mcp-*,
+    --props or --media-path: they let a caller read files or run commands."""
+    port = llamacpp.api().rsplit(":", 1)[1]
+    return [server, "--host", "127.0.0.1", "--port", port, "--api-key-file", str(DIR / "key"), "--cors-origins", "localhost",
+            "--no-ui", "--offline", "--models-preset", str(DIR / "models.ini"), "--models-max", "2",
+            "--models-memory-margin", str(MARGIN_MB), "--sleep-idle-seconds", str(IDLE_SECONDS)]
+
+
+def _private(path: Path, text: str) -> None:
+    """Write a file only this user can read, from the first byte."""
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(text)
+
+
+@contextlib.contextmanager
+def _lock(name: str = "lock"):
+    """Two windows opening at once must not start two servers."""
+    DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(DIR / name, "w") as f:
+        with contextlib.suppress(ImportError):  # native Windows has no fcntl
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def start(wait: float = 20) -> str:
+    """Start the server unless it runs. Returns one line for the person; raises RuntimeError with what to fix."""
+    with _lock():
+        up, ours = llamacpp.running(), _pid()
+        if up and (ours or os.environ.get("MENTAT_LLAMACPP_API")):  # the variable names a server started by hand
+            return f"llama.cpp already runs on {llamacpp.api()}"
+        if up:
+            raise RuntimeError(f"another program answers on {llamacpp.api()}; mentat won't send your chats to it")
+        if ours:  # a new key would lock everyone out of it, and its models would stay in GPU memory
+            raise RuntimeError("llama.cpp is running but not answering; run `mentat engine stop`, then try again")
+        server = binary()
+        if not server:
+            raise RuntimeError("llama-server not found. Run `mentat engine install`, or set MENTAT_LLAMA_SERVER")
+        names = [n for n in sources.catalog() if files(n)]
+        if not names:
+            raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get gemma4:12b`")
+        _private(DIR / "key", secrets.token_urlsafe(32) + "\n")
+        _private(DIR / "models.ini", preset(names, hardware.detect()))
+        _private(DIR / "server.log", "")
+        # LLAMA_* and AIP_* variables set the server's flags too, so one left in the shell could open it up.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
+        with open(DIR / "server.log", "a") as log:
+            proc = subprocess.Popen(command(server), stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=env, cwd=DIR,
+                                    start_new_session=True)
+        _private(DIR / "pid", f"{proc.pid}\n")
+        end = time.monotonic() + wait
+        while time.monotonic() < end and proc.poll() is None:
+            if llamacpp.running():
+                return f"llama.cpp started on {llamacpp.api()}: {', '.join(names)}"
+            time.sleep(0.2)
+        if proc.poll() is None:
+            proc.terminate()
+        tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
+        raise RuntimeError("llama-server did not start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
+
+
+def _pid() -> int:
+    """The running server mentat started, or 0. A reused pid is not ours: its command line lacks our preset file."""
+    try:
+        pid = int((DIR / "pid").read_text())
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except (OSError, ValueError):
+        return 0
+    return pid if str(DIR / "models.ini").encode() in cmd else 0
+
+
+def stop(wait: float = 15) -> str:
+    """Stop the server mentat started. It stops its models itself, so ask first and kill the group only if it hangs."""
+    with _lock():
+        pid = _pid()
+        if not pid:
+            return "llama.cpp was not started by mentat; left alone" if llamacpp.running() else "llama.cpp is not running"
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGTERM)
+        end = time.monotonic() + wait
+        while _pid() and time.monotonic() < end:
+            with contextlib.suppress(ChildProcessError):  # reap it when this process started it
+                os.waitpid(pid, os.WNOHANG)
+            time.sleep(0.1)
+        if _pid():
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(pid, signal.SIGKILL)
+        for f in ("pid", "key"):
+            (DIR / f).unlink(missing_ok=True)
+        return "llama.cpp stopped"
+
+
+def use(name: str) -> str:
+    """Choose the engine for this user: the CLI and the VS Code panel both follow this file."""
+    llamacpp.CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    llamacpp.CONFIG.write_text(name + "\n")
+    env = os.environ.get("MENTAT_ENGINE", "").strip()
+    return f"engine: {name}" + (f" (but MENTAT_ENGINE={env} is set here and wins)" if env and env != name else "")
+
+
+def status() -> str:
+    lines = [f"engine: {'llamacpp' if llamacpp.on() else 'ollama'}", f"build: {binary() or 'not installed'}"]
+    if not llamacpp.running():
+        return "\n".join([*lines, "llama.cpp: not running"])
+    lines.append(f"llama.cpp: running on {llamacpp.api()}")
+    try:
+        return "\n".join(lines + [f"  {m['name']}{'  (loaded)' if m['loaded'] else ''}" for m in llamacpp.models()])
+    except (OSError, ValueError) as e:
+        return "\n".join([*lines, f"  can't list its models: {e}"])
+
+
+def models() -> list[dict]:
+    """The models on disk: {"name", "bytes", "loaded", "files" (name to sha256)}. A stopped server has none loaded."""
+    try:
+        loaded = {m["name"] for m in llamacpp.models() if m["loaded"]}
+    except (OSError, ValueError):
+        loaded = set()
+    return [{"name": n, "bytes": sum(f.stat().st_size for f in files(n).values()), "loaded": n in loaded,
+             "files": checksums(n)}
+            for n in sources.catalog() if files(n)]
+
+
+def checksums(model: str) -> dict[str, str]:
+    """File name to sha256, written by get() once a file was checked."""
+    try:
+        return json.loads((_folder(model) / "sha256.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _wanted(model: str) -> dict[str, tuple[str, dict]]:
+    """The files a model needs: name to (Docker Hub repo, layer), read from the pinned manifests."""
+    entry, out = sources.catalog()[model], {}
+    for ref in filter(None, (entry["docker"], entry.get("drafter"))):
+        repo, _, pinned = dockerhub.parse_ref(ref)
+        manifest, digest = dockerhub.manifest(repo, pinned, dockerhub.token(repo))
+        if digest != pinned:
+            raise RuntimeError(f"{ref.split('@')[0]} is not the pinned copy")
+        for layer in dockerhub.gguf_layers(manifest):
+            # Only the last part of the name in the manifest: it must not choose another folder
+            name = Path((layer.get("annotations") or {}).get("org.cncf.model.filepath") or "model.gguf").name
+            if name.startswith("mtp-") != (ref == entry.get("drafter")) or ("mmproj" in name and entry.get("text_only")):
+                continue  # the drafter's image carries the vision file again
+            out["mmproj.gguf" if name == "model.mmproj" else name] = repo, layer
+    return {name: v for name, v in out.items() if name.endswith(".gguf")}
+
+
+def get(model: str) -> str:
+    """Download a model's missing files from Docker Hub, each checked against the pinned manifest. A running server reads
+    its model list at start, so it needs a restart to see a new model."""
+    if not (sources.catalog().get(model) or {}).get("docker"):
+        raise RuntimeError(f"mentat has no Docker Hub copy of {model}")
+    if offline.is_on() or "docker" not in sources.enabled():
+        raise RuntimeError("downloads from Docker Hub are off (`mentat offline`, or Settings > Model sources)")
+    folder, new = _folder(model), []
+    folder.mkdir(parents=True, exist_ok=True)
+    with _lock("get.lock"):  # two downloads of one file would mix their bytes
+        have, want = checksums(model), _wanted(model)
+        for name, (_, layer) in want.items():
+            sha, f = layer["digest"].split(":", 1)[1], folder / name
+            if f.exists() and f.stat().st_size == layer["size"] and have.get(name) != sha:
+                with open(f, "rb") as fh:  # put there by hand: check it once
+                    have[name] = hashlib.file_digest(fh, "sha256").hexdigest()
+            if not f.exists() or have.get(name) != sha:
+                new.append(name)
+        need = sum(want[n][1]["size"] for n in new)
+        if shutil.disk_usage(folder).free < need + 2e9:
+            raise RuntimeError(f"not enough disk space: {model} needs {need / 1e9:.1f} GB and 2 GB to spare")
+        for name in new:
+            repo, layer = want[name]
+            print(f"  {name}")
+            part = folder / f"{name}.part"  # never a half file under the real name
+            try:  # a token lasts 5 minutes, less than one big file can take
+                dockerhub.download_layer(repo, layer, dockerhub.token(repo), part).replace(folder / name)
+            finally:
+                part.unlink(missing_ok=True)
+            have[name] = layer["digest"].split(":", 1)[1]
+        (folder / "sha256.json").write_text(json.dumps({n: have[n] for n in want}, indent=1) + "\n")
+    return f"{model}: " + (f"downloaded {', '.join(new)}" if new else "nothing missing")
+
+
+def unload(model: str = "") -> str:
+    """Take one model, or every loaded one, off the GPU. The next chat loads it again."""
+    gone = [m["name"] for m in models() if m["loaded"] and model in ("", m["name"])]
+    for name in gone:
+        llamacpp.unload(name)
+    return f"unloaded {', '.join(gone)}" if gone else f"{model or 'nothing'} was {'not ' if model else ''}loaded"
+
+
+def remove(model: str) -> str:
+    """Delete a model's own files (only names mentat knows, only .gguf files) and its folder when that leaves it empty."""
+    if model not in sources.catalog() or not files(model):
+        raise RuntimeError(f"no model {model} in {MODELS}")
+    unload(model)
+    folder = files(model)["model"].parent
+    size = sum(f.stat().st_size for f in folder.glob("*.gguf"))
+    for f in folder.glob("*.gguf"):
+        f.unlink()
+    (folder / "sha256.json").unlink(missing_ok=True)
+    with contextlib.suppress(OSError):
+        folder.rmdir()
+    return f"removed {model} ({size / 1e9:.1f} GB)"

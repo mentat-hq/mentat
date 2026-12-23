@@ -604,6 +604,20 @@
     setBusy(false);
     showWelcome(fresh);
   }
+  // fresh: the panel empties the chat itself, before the agent's own "cleared" comes back.
+  let clearsDrawn = 0;
+  function emptyChat(fresh) {
+    if (fresh) clearsDrawn++;
+    if (recalled()) { input.value = draft; syncSendState(); }  // no prompt of the chat being left stays
+    forgetPrompts();
+    ctxEstimate = 0;
+    setRing(0, false);
+    if (curJob) finishJob(curJob, "stopped");
+    setReplyQuote("");
+    resetAssistant();
+    setBusy(false);
+    showWelcome();
+  }
   function forgetPrompts() { promptHistory.length = 0; histIdx = 0; draft = ""; }
   let isPlan = false;
   let busy = false;
@@ -1690,6 +1704,7 @@
   // width above the buttons and grows a line at a time, up to 8 lines or 40% of the panel, then scrolls inside.
   function fitInput() {
     const top = input.scrollTop, logTop = log.scrollTop;
+    const atEnd = log.scrollHeight - logTop - log.clientHeight < 40;
     // Always measured at the one-row width, so the layout never flips back and forth on the same text.
     composerCard.classList.add("slim");
     input.classList.remove("capped");
@@ -1708,7 +1723,9 @@
       input.style.height = Math.min(full, cap) + "px";
       input.scrollTop = top;
     }
-    log.scrollTop = logTop;  // measuring resizes the chat for a moment, which can move it
+    // Measuring resizes the chat for a moment, which can move it. A chat at its end stays there: a taller input never
+    // covers the last reply.
+    log.scrollTop = atEnd ? log.scrollHeight : logTop;
   }
   // Panel or split resized, or shown again. A frame later, because fitting resizes the card being observed.
   let fitW = 0, fitH = 0;

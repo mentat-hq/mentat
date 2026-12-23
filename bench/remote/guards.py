@@ -182,21 +182,22 @@ def parse_probe(out: str) -> dict:
 def early_abort(samples: list[tuple[float, dict]], now: float, ssh_up: float, ready_within: float = READY_WITHIN,
                 min_mbps: float = MIN_MBPS, window: float = 90) -> str:
     """Why to give up on this box now ("" = keep going). samples: (time, parse_probe result), oldest first.
-    A slow pull is judged over `window` seconds of pulling, so the first seconds of a pull don't count."""
+    A pull is judged once, over its first `window` seconds. Later windows run into the checksum and the tool-call
+    test, still phase "pull" but with nothing arriving, and got good hosts destroyed. A download that crawls or
+    stalls after that is left to `ready_within`."""
     if now - ssh_up > ready_within:
         last = samples[-1][1] if samples else {}
         return (f"not ready {ready_within // 60:.0f} min after ssh came up (at {last.get('phase') or 'start'}, "
                 f"{last.get('bytes', 0) / 1e9:.1f} GB of the model)")
     pulling = [(t, s) for t, s in samples if s.get("phase") == "pull"]
-    if len(pulling) >= 2 and pulling[-1][0] - pulling[0][0] >= window:
-        t1, s1 = pulling[-1]
-        t0, s0 = next(((t, s) for t, s in pulling if t1 - t >= window - 1e-6 and t1 - t <= window * 2), pulling[0])
-        rate = (s1["bytes"] - s0["bytes"]) / max(1.0, t1 - t0) / 1e6
-        window_bytes = [s["bytes"] for t, s in pulling if t0 <= t <= t1]
+    end = next((i for i, (t, _) in enumerate(pulling) if t - pulling[0][0] >= window), None)
+    if end:
+        sizes = [s["bytes"] for _, s in pulling[:end + 1]]
+        rate = (sizes[-1] - sizes[0]) / (pulling[end][0] - pulling[0][0]) / 1e6
         # Bytes shrink when a finished Docker Hub download is imported into Ollama and its cache file deleted:
-        # that is progress, not a slow host, so a window with a drop isn't judged.
-        shrank = any(b < a for a, b in zip(window_bytes, window_bytes[1:]))
-        if rate < min_mbps and not shrank:
+        # that is progress, not a slow host. Flat at the end = a small model that is already here.
+        shrank = any(b < a for a, b in zip(sizes, sizes[1:]))
+        if rate < min_mbps and not shrank and sizes[-1] > sizes[-2]:
             return f"model download at {rate:.1f} MB/s (< {min_mbps:.0f}); a faster host is cheaper"
     return ""
 

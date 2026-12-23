@@ -235,6 +235,16 @@
    ]
   },
   {
+   "id": "engine",
+   "cli": [
+    "engine",
+    "engine --json"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "temporary while mentat moves off Ollama (#706): the panel follows the choice and starts the server itself"
+  },
+  {
    "id": "try-pr",
    "cli": [
     "try",
