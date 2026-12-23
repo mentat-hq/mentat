@@ -5,7 +5,6 @@
       "name": "Welcome",
       "recipes": [
         "starters",
-        "demo-first-message",
         "incognito-history",
         "logo-plays",
         "logo-fade"

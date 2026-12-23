@@ -40,7 +40,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./uicheck/engine_env.mjs";
+import { engineEnv, homeEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -292,7 +292,6 @@ async function startSandbox(theme, recipe = {}) {
   fs.mkdirSync(homes, { recursive: true });
   const home = fs.mkdtempSync(path.join(homes, "mentat-home-"));
   const env = { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
-  if (recipe.prefill) writePrefill(home, work, recipe.prefill);
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   if (installed) {  // the extension looks for the installed `mentat` in ~/.local/bin

@@ -25,7 +25,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, churn, demo, focused
+from . import chatdates, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -3159,8 +3159,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
-            if text and not text.startswith("/"):
-                demo.use_prefill(agent.ws.root)
             if msg.get("steer_id") is not None:
                 ui.steered([msg.get("steer_id")])
             try:

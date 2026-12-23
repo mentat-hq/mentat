@@ -18,12 +18,6 @@ export function engineEnv(root, url, real) {
 // A home folder of the check's own. mentat keeps its engine setting, chats, stats and rules under ~, so a check in the
 // real home changes the person's installed mentat (Dec 23: it deleted ~/.config/mentat/engine). Only the agent and
 // VS Code get this home. The browser and the profile copy keep the real one: snap Chromium only starts there.
-// Recipe "prefill": "text" is the message `mentat demo` leaves for the folder it made (src/mentat/demo.py).
-export function writePrefill(home, root, text) {
-  const dir = path.join(home, ".local", "share", "mentat");
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "prefill.json"), JSON.stringify({ root: fs.realpathSync(root), text }));
-}
 export function homeEnv(home, real) {
   const mine = path.join(os.homedir(), ".local", "share", "mentat"), cache = path.join(os.homedir(), ".cache", "mentat");
   for (const d of [".config", ".cache", path.join(".local", "share")]) fs.mkdirSync(path.join(home, d), { recursive: true });

@@ -11,7 +11,7 @@ function read(name) {
   return fs.readFileSync(path.join(MEDIA, name), "utf8");
 }
 
-const KEYS = ["nonce", "railCls", "csp", "paletteCssUri", "railCssUri", "cssUri", "railJsUri", "mdJsUri", "jsUri", "workerCssUri", "workerJsUri", "chatJsUri", "first"];
+const KEYS = ["nonce", "railCls", "csp", "paletteCssUri", "railCssUri", "cssUri", "railJsUri", "mdJsUri", "jsUri", "workerCssUri", "workerJsUri", "chatJsUri"];
 // {{uriKey}} placeholder -> media file, for inline pages (headless tests, previews).
 const CSS = { paletteCssUri: "palette.css", railCssUri: "rail.css", cssUri: "panel.css", workerCssUri: "worker.css" };
 const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", jsUri: "panel.js", workerJsUri: "worker.js", chatJsUri: "chatview.js" };
@@ -29,11 +29,10 @@ function fill(html, opts) {
   }
   const vals = {};
   for (const k of KEYS) vals[k] = o[k] === undefined ? "" : o[k];
-  vals.first = String(vals.first).replace(/&/g, "&amp;").replace(/</g, "&lt;");  // the text in the input box
   return html.replace(new RegExp("\\{\\{(" + KEYS.join("|") + ")\\}\\}", "g"), (_, k) => String(vals[k]));
 }
 
-// opts: { nonce, railCls, csp, railCssUri, cssUri, railJsUri, mdJsUri, jsUri, first } for VS Code, or
+// opts: { nonce, railCls, csp, railCssUri, cssUri, railJsUri, mdJsUri, jsUri } for VS Code, or
 // { inline: true, nonce, railCls } to put the CSS and JS inside the page (headless tests, previews).
 function buildPanelHtml(opts) {
   return fill(read("panel.html"), opts);
