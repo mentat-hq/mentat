@@ -8,11 +8,11 @@
   },
   "steps": [
     {
-      "workbenchAssert": "(() => { const p = document.querySelector('.part.sidebar'); const vis = (e) => e.getClientRects().length > 0; const labels = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).map((e) => e.getAttribute('aria-label') || '').filter((l) => /New Chat|Chat History|Undo Last Edit|Update mentat|mentat Menu|Settings|More Actions/.test(l)).map((l) => l.split(' (')[0]); window.__labels = labels; return JSON.stringify(labels) === JSON.stringify(['New Chat', 'Chat History', 'Undo Last Edit', 'Settings']); })()",
+      "workbenchAssert": "(() => { const p = document.querySelector('.mentat-part'); const vis = (e) => e.getClientRects().length > 0; const labels = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).map((e) => e.getAttribute('aria-label') || '').filter((l) => /New Chat|Chat History|Undo Last Edit|Update mentat|mentat Menu|Settings|More Actions/.test(l)).map((l) => l.split(' (')[0]); window.__labels = labels; return JSON.stringify(labels) === JSON.stringify(['New Chat', 'Chat History', 'Undo Last Edit', 'Settings']); })()",
       "msg": "view title should be exactly: new chat, history, undo, settings"
     },
     {
-      "workbench": ".part.sidebar .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-gear"
     },
     {
       "frame": "settings",

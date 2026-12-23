@@ -48,7 +48,7 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 | `--vsix FILE` | load a built .vsix, e.g. `src/mentat/ext/mentat-agent.vsix` |
 | `--ext DIR` | load any extension folder (e.g. an old copy, to show a bug before a fix) |
 | `--theme dark,light` | Default Dark Modern / Default Light Modern (default: dark) |
-| `--sidebar 500` or `--sidebar 0,420` | drag the sidebar to 500 px (instead of recipe `"width"`); a list runs each width (0 = VS Code's own) |
+| `--sidebar 500` or `--sidebar 0,420` | drag the sidebar to 500 px (instead of recipe `"width"`); a list runs each width (0 = 298 px of panel, the width approved pictures are drawn at; with `--my-profile`, VS Code's own) |
 | recipe `"sidebar": 170` | that recipe always runs at 170 px (the phone layout), whatever `--sidebar` says |
 | `--size 1280x800` | window size |
 | `--setting k=v` | a VS Code setting, e.g. `--setting mentat.railStyle='"dots"'` |
@@ -130,8 +130,8 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   tooltip (`.m-tip.on`) show;
   `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
-- `{"workbench": ".part.sidebar .action-label.codicon-gear"}`: a real click on a workbench element outside the
-  webviews (a view title action, a tab). `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM.
+- `{"workbench": ".mentat-part .action-label.codicon-gear"}`: a real click on a workbench element outside the
+  webviews (a view title action, a tab). `.mentat-part` is the side bar mentat is in, left or right. `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM.
 - `{"frame": "settings"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the mentat
   Settings tab; `{"frame": "panel"}` goes back to the chat. In the Settings frame `s` is `{}`.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.

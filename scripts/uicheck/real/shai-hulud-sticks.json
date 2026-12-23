@@ -90,7 +90,7 @@
    "shot": "after-first"
   },
   {
-   "workbench": ".part.sidebar .action-label.codicon-add"
+   "workbench": ".mentat-part .action-label.codicon-add"
   },
   {
    "wait": "!s.messages.some((m) => m.text.includes('reply-one'))",

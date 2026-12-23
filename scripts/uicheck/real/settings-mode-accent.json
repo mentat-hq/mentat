@@ -8,11 +8,11 @@
   },
   "steps": [
     {
-      "workbenchAssert": "(() => { const p = document.querySelector('.part.sidebar'); const vis = (e) => e.getClientRects().length > 0; const gear = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).find((e) => /^Settings/.test(e.getAttribute('aria-label') || '')); const more = [...p.querySelectorAll('.action-label')].filter(vis).find((e) => /^More Actions/.test(e.getAttribute('aria-label') || '')); window.__gear = !!gear; return !!gear && !more && gear.classList.contains('codicon-gear'); })()",
+      "workbenchAssert": "(() => { const p = document.querySelector('.mentat-part'); const vis = (e) => e.getClientRects().length > 0; const gear = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).find((e) => /^Settings/.test(e.getAttribute('aria-label') || '')); const more = [...p.querySelectorAll('.action-label')].filter(vis).find((e) => /^More Actions/.test(e.getAttribute('aria-label') || '')); window.__gear = !!gear; return !!gear && !more && gear.classList.contains('codicon-gear'); })()",
       "msg": "mentat's view title should show a settings gear and no ... menu"
     },
     {
-      "workbench": ".part.sidebar .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-gear"
     },
     {
       "frame": "settings",
