@@ -196,6 +196,19 @@ def test_regression_leaves_rewritten_task_tests_to_the_task_check(tmp_path: Path
                     "--deselect 'tests/test_a.py::test_b[1]'", "node --check e.js"]
 
 
+def test_rewritten_tests_lists_changed_and_dropped_tests_only():
+    import run as bench_run
+
+    base = ("def helper():\n    return 1\n\n\ndef test_same():\n    assert helper()\n\n\n"
+            "def test_changed():\n    assert helper() == 1\n\n\ndef test_dropped():\n    pass\n\n\n"
+            "class TestBox:\n    def test_m(self):\n        assert 1\n")
+    hidden = ("def helper():\n    return 2\n\n\ndef test_same():\n    assert helper()\n\n\n"
+              "def test_changed():\n    assert helper() == 2\n\n\ndef test_new():\n    pass\n\n\n"
+              "class TestBox:\n    def test_m(self):\n        assert 2\n")
+    assert bench_run.rewritten_tests(base, hidden) == ["test_changed", "test_dropped", "TestBox::test_m"]
+    assert bench_run.rewritten_tests("def test_x(:\n", hidden) == []
+
+
 def test_main_survives_deleted_clone(tmp_path: Path, monkeypatch):
     import shutil
     import sys
