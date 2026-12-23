@@ -366,13 +366,16 @@ _WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su
                "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
                "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
                "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec",
-               "wsl", "wsl.exe", "powershell.exe", "pwsh.exe", "cmd.exe"}
+               "wsl", "wsl.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
+               "sshpass", "autossh", "slogin", "mosh", "sshfs", "ssh-copy-id", "pssh", "pdsh", "parallel-ssh",
+               "torsocks", "proxychains", "proxychains4", "caffeinate", "faketime", "entr", "dbus-run-session",
+               "tmux", "screen", "function", "coproc", "time", "ssh-agent", "rsh", "dbclient", "podman", "docker-compose"}
 
 _WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
                 "deno", "bun", "pwsh", "powershell"}
 
 # Shell words after which a new command starts (`if cd; then ...`, `! cd`, `{ cd; }`).
-_SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "coproc", "{", "}", "fi",
+_SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "{", "}", "fi",
                    "done", "esac"}
 
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
@@ -607,6 +610,8 @@ def _worm_tokenize(command: str) -> list[tuple[str, bool]]:
                 i += 1
             continue
         if ch in op_chars:
+            if in_word and ch in "<>" and re.fullmatch(r"\d+|\{\w+\}", "".join(buf)):
+                buf, in_word = [], False  # 2>file, {fd}>file: part of the redirect, not a word
             if in_word:
                 tokens.append(("".join(buf), False))
                 buf, in_word = [], False
@@ -654,17 +659,19 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
         return not (_is_worm_inline(prog) and (not inline_file or saw_herestring))
 
     redir = ""
+    both_ways = False  # after `&>file`: one sh reads the next word as an argument, another as a new command
     for w, is_op in tokens:
         if is_op:
             if "<<" in w and "<<<" not in w:
                 return "it uses a heredoc, which can't be checked"
             if redir:
                 return "its redirect syntax can't be checked"
-            if "(" in w or not set(w) & set("<>"):
+            if set(re.sub(r">\||[<>]&", "", w)) & set(";&|()\n"):  # also `;>x cmd`
+                both_ways = "&>" in w
                 if not end_of_command():
                     return stdin_code
                 first, uv_run, prog, inline_file, inline_opt_val, saw_herestring = True, "", "", True, False, False
-            else:
+            if "(" not in w and set(w) & set("<>"):
                 redir = w  # after a redirect it's a path
             continue
         if redir:  # the word after a redirect: a file, or here-string text (which an interpreter would run)
@@ -674,9 +681,11 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 if not first and _is_worm_inline(prog):
                     return stdin_code
                 continue
-            if not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
+            if w != "/dev/null" and not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
                 return f"it writes or reads {w}, outside Shai-Hulud's folders"
             continue
+        if both_ways:
+            return "its redirect syntax can't be checked"
         if "{" in w and ("," in w or ".." in w):
             return "it uses {a,b} braces, which can't be checked"  # {..,x} or {/tmp,.} expand to unseen paths
         if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _worm_text_ok(ui, w, zones, _depth):
@@ -697,8 +706,10 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 continue
             uv_run, first = "", True  # fall through: this word is the program
         if first:
-            if w in _SHELL_KEYWORDS:
+            if w in _SHELL_KEYWORDS or w == "-p":  # time -p
                 continue
+            if w.startswith("-"):
+                return "it can't be told which program runs"  # time -v, time -o file
             if _ASSIGN.match(w):  # X=val cmd: the value may be a path, and the command comes next
                 why = _assign_why(ui, w.split("=", 1)[1], zones)
                 if why:
@@ -711,7 +722,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 return stdin_code
             if prog.lower() in _WORM_BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
-            if "/" in w and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
+            if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
                 return f"it runs {w}, a program outside Shai-Hulud's folders"
             continue
         if prog == "uv" and w == "run" and not uv_run:
