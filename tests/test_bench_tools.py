@@ -397,3 +397,24 @@ def test_review_eval_warms_the_worker_through_the_engine(monkeypatch):
     monkeypatch.setattr(review_eval.llm, "chat", lambda payload, timeout: sent.append(payload) or {})
     review_eval._warm("gemma4:12b")
     assert started == [1] and sent[0]["model"] == "gemma4:12b" and sent[0]["options"]["num_predict"] == 1
+
+
+def test_summary_holds_seed_and_mentat_settings(tmp_path: Path, monkeypatch):
+    """A saved run says which seed and settings made it, not only its folder name. Secrets stay out."""
+    import json
+
+    import run as bench_run
+
+    monkeypatch.setenv("MENTAT_SEED", "43")
+    monkeypatch.setenv("MENTAT_SOME_SETTING", "medium")
+    monkeypatch.setenv("MENTAT_LLAMACPP_KEY_FILE", "/secret")
+    monkeypatch.setattr(bench_run, "TASKS", [])
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda name, model, harness: {"name": name})
+    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "m:1b", "--reviewer", "off", "--out", str(tmp_path / "o")])
+    assert bench_run.main() == 0
+    meta = json.loads((tmp_path / "o" / "summary.json").read_text())
+    assert meta["seed"] == "43"
+    assert meta["commit"] == meta["harness"]  # bench/analysis/views.sql reads `commit`
+    assert meta["env"]["MENTAT_SOME_SETTING"] == "medium"
+    assert meta["env"]["MENTAT_ENGINE"] == meta["engine"]["name"]  # the run's own switches win over the shell
+    assert "MENTAT_LLAMACPP_KEY_FILE" not in meta["env"]
