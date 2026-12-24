@@ -34,7 +34,7 @@ from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, pictures, resume, switches
 from . import version as version_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
-                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
+                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
 from . import rewind as rewind_mod
 from .repomap import repo_map
@@ -193,7 +193,7 @@ Keep every tool call small: this computer writes about 50 tokens a second, so a 
 takes minutes with nothing visible. Change existing files with replace_in_file. For a new file over
 about 150 lines, write_file the first part, then append_file the rest in parts. Never copy read_file's
 line numbers into file content.
-Big files (over 500 lines): never page through them. Call outline(path) to see their functions with line
+{sums}Big files (over 500 lines): never page through them. Call outline(path) to see their functions with line
 numbers, read_file only the range you need, then edit with replace_lines (guarded by first_line) or
 replace_in_file. Only change functions that exist in the code map or outline; never guess a name.
 Before editing a big file or changing several files, call submit_plan(files, symbols, steps): the names
@@ -1303,7 +1303,6 @@ class Agent:
             self.session_file.write_text(json.dumps(msgs))
             self.chat_record.seen()
 
-
     def load_session(self) -> int:
         if not self.session_file or not self.session_file.is_file():
             return 0
@@ -1325,7 +1324,7 @@ class Agent:
         worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
         if worm:
             mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
-        self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
+        self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode, sums=sums_note(self.model),
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
                                                     rules=self.ws.rules_for(engineering_rules()), version_note=version_mod.version_note(),
@@ -2478,6 +2477,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 ui.info(f"{name} isn't installed (mentat use {name} downloads it)")
             else:
                 agent.model = name
+                agent._system()  # some lines are for one model only
                 if box:
                     box.right = name
                 ui.info(f"model: {name}")
