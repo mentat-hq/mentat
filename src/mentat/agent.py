@@ -536,7 +536,7 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
         if lbl := pr_mod.check_label(raw):
             entry.update(check=lbl, result=pr_mod.check_result(result)[1])  # "12 passed in 3s": stated as a fact
-        if ok and pr_mod.is_pr_create(raw):
+        if (ok or "already exists" in result) and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
         return entry
