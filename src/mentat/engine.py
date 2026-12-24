@@ -76,7 +76,8 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
         if "draft" in f:
             out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
         elif entry.get("drafter_built_in"):
-            out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 3"]
+            n = os.environ.get("MENTAT_DRAFT_TEST", "3")  # only for bench/ladder/draft-crash.py: this commit is never merged
+            out += ["spec-type = ngram-mod,draft-mtp", f"spec-draft-n-max = {n}"]
     return "\n".join(out) + "\n"
 
 
