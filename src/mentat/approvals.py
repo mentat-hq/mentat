@@ -193,12 +193,18 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
 # short (`--del`) and short ones glued together (`-qf`), so the patterns below do too.
 _REST = r"""(?:[<>]&|&>|[^\n;&|'"\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*"""
 
+# `git checkout HEAD Makefile` puts the old file back over the changes: two names are a commit and a file. Not with -b,
+# -t or --orphan, where they are a new branch and its start. Only where a command can start, so a message may say it.
+_OPTION = r"(?:\s+-(?![a-zA-Z]*[bt]|-t(?!h)|-or)[^\s;&|<>]+)*"
+_NAME = r"\s+[^\s;&|<>()#'\"-][^\s;&|<>()]*(?=[\s;&|)]|$)"
+_CHECKOUT_FILE = r"(?:^|[\n;&|(])[ \t]*(?:\w+=\S*\s+)*(?:\S*/)?" + GIT + r"\s+checkout" + (_OPTION + _NAME) * 2
+
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
     (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
     (re.compile(r"\bfind\b.*\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"), "find that deletes or runs commands"),
-    (re.compile(GIT + rf"\s+push\b{_REST}\s(?:--for\w*|-\w*f|\+\S)"), "force-pushes"),
-    (re.compile(GIT + rf"\s+push\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
+    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--for\w*|-\w*f|\+\S)"), "force-pushes"),
+    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
     (re.compile(GIT + rf"\s+branch\b{_REST}\s(?:--d\w*|--forc\w*|-\w*[dDfMC])"), "deletes or overwrites a branch"),
     (re.compile(GIT + rf"\s+tag\b{_REST}\s(?:--d\w*|--forc\w*|-\w*[df])|{GIT}\s+update-ref\s"),
      "deletes or moves a tag or branch"),
@@ -209,8 +215,12 @@ _ALWAYS_ASK = [
     (re.compile(GIT + rf"\s+commit\b{_REST}\s--am\w*"), "rewrites the last commit"),
     (re.compile(GIT + r"\s+stash\s+(?:drop|clear)\b"), "deletes stashed changes"),
     (re.compile(GIT + rf"\s+(?:reset\b{_REST}\s--(?:h|me)\w*|clean\b{_REST}\s(?:--f\w*|-\w*[fdxX])|restore\s|"
-                rf"checkout\b{_REST}\s(?:--f\w*|--\s|-[a-zA-Z]*?[fB]|\.(?:\s|/|$)|:/|\S*(?:/|\*|\.[a-zA-Z]\w*)(?=\s|$))|"
-                rf"switch\b{_REST}\s(?:--for\w*|--di\w*|-[a-zA-Z]*?[fC]))"), "discards changes"),
+                rf"checkout\b{_REST}\s(?:--(?:f|ou|th|pa)\w*|--\s|-[a-zA-Z]*?[fB]|\.(?:\s|/|$)|:/|\S*(?:/|\*|\.[a-zA-Z]\w*)(?=\s|$))|"
+                rf"switch\b{_REST}\s(?:--for\w*|--di\w*|-[a-zA-Z]*?[fC])|"
+                rf"submodule\s+(?:update|deinit)\b{_REST}\s(?:--f\w*|-\w*f)|read-tree\b{_REST}\s--res\w*)|{_CHECKOUT_FILE}"),
+     "discards changes"),
+    (re.compile(GIT + rf"\s+(?:reflog\s+(?:expire|delete)|prune|filter-branch|filter-repo|gc\b{_REST}\s--pru\w*)(?=[\s=;&|)'\"]|$)"),
+     "deletes old commits for good"),
     (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
     (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
     (re.compile(r"(?:^|[\s;&|('\"`/\\])(?:wsl|wslg|bash|powershell|pwsh|cmd)\.exe\b", re.IGNORECASE),
