@@ -47,7 +47,7 @@ from .approvals import (
     always_ask_reason,
     auto_preset,  # noqa: F401 (re-exported: agent.auto_preset)
     command_prefix,
-    in_worm,
+    in_hands_off,
     preset_asks,  # noqa: F401 (re-exported)
     preset_runs,  # noqa: F401 (re-exported)
     remember,
@@ -56,9 +56,9 @@ from .approvals import (
     runs_unasked,
     sandbox_argv,
     split_chain,
-    worm_card_why,
-    worm_command_ok,  # noqa: F401 (re-exported)
-    worm_why,
+    hands_off_card_why,
+    hands_off_ok,  # noqa: F401 (re-exported)
+    hands_off_why,
 )
 from .workspace import (
     HEARTBEAT_SECONDS,
@@ -224,10 +224,10 @@ PLAN_MODE = """
 PLAN MODE: you can only read and search. Investigate, then reply with a numbered plan of the changes
 you would make (files, what changes, how to test). Don't try to edit anything."""
 
-WORM_MODE = """
-SHAI-HULUD MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
-stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked
-before it runs again). Anything that touches another path asks first. Commits on main are still refused. Stay inside these folders unless the user asks otherwise."""
+HANDS_OFF_MODE = """
+HANDS-OFF MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
+stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked before it runs again). Anything that touches another path asks first, and so does a push that overwrites or deletes something on the remote (--force, --delete). Commits on main are still refused.
+Stay inside these folders unless the user asks otherwise."""
 
 SYSOPS_MODE = """
 SYSOPS MODE: you are assisting with Linux server administration and diagnostics. Prefer read-only
@@ -379,10 +379,8 @@ _ANNOUNCE_RX = re.compile(
     r"(by\s+)?(\w+ing\b|write|create|read|run|check|update|edit|fix|add|implement|look|open|start|begin|proceed|apply|make|rewrite|search|inspect|test)",
     re.IGNORECASE)
 MAX_NUDGES = 2
-# gemma4 sometimes leaks its thinking-channel marker ("<channel|>") into the reply text.
-_CHANNEL_RX = re.compile(r"<\|?channel\|?>")
 
-from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_tool_call,  # noqa: E402,F401
+from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, NoMarker, _bad_tool_call,  # noqa: E402,F401
                       after_stream, retry_empty, text_tool_calls, think_cap as _think_cap, worker_extra)
 
 ReadBudget = churn.ReadBudget
@@ -587,7 +585,7 @@ class TerminalUI:
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
         self.allow = allow or []
         self.auto_edit = auto_edit
-        self.worm: list[Path] = []  # Shai-Hulud mode: folders where nothing asks (empty = mode off)
+        self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
         self.color = (sys.stdout.isatty() and not os.environ.get("NO_COLOR")) if color is None else color
 
@@ -639,7 +637,7 @@ class TerminalUI:
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
             print(self._c(code, line), file=self._side())
-        return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?", "edit")
+        return self.auto_edit or in_hands_off(self, path) or self._yes(f"Apply this change to {path}?", "edit")
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"), file=self._side())
@@ -647,8 +645,8 @@ class TerminalUI:
         forced = getattr(self, "force_card", False)
         if not forced and runs_unasked(self, command):
             return True
-        if getattr(self, "worm", None) and not forced:
-            print(self._c("2", worm_card_why(self, command)), file=self._side())
+        if getattr(self, "hands_off", None) and not forced:
+            print(self._c("2", hands_off_card_why(self, command)), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
                 self.answered(self.ask_kind, "deny")
@@ -692,7 +690,7 @@ class TerminalUI:
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
-        if kind != "credentials" and in_worm(self, path):
+        if kind != "credentials" and in_hands_off(self, path):
             return "once"
         print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
@@ -1321,9 +1319,9 @@ class Agent:
         if not hasattr(self, "role_note"):
             self.role_note = ""  # WORKER_ROLE for an orchestrator's worker
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
-        worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
-        if worm:
-            mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
+        unlocked = getattr(getattr(getattr(self, "ws", None), "ui", None), "hands_off", None)
+        if unlocked:
+            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked))
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode, sums=sums_note(self.model),
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
@@ -1540,7 +1538,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
-        capped, think_cap = False, _think_cap()
+        capped, think_cap, clean = False, _think_cap(), NoMarker()
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
@@ -1600,7 +1598,7 @@ class Agent:
             if "drafting" in chunk:  # llama-server streams tool-call arguments; Ollama goes silent
                 prog.drafted = chunk["drafting"] // 4  # characters to tokens, roughly
                 prog.chunk("drafting")
-            msg = chunk.get("message") or {}
+            msg = clean.chunk(chunk.get("message") or {}, last=finished)
             if msg.get("thinking") and think_cap and len(thinking) > think_cap and not calls:
                 capped = llm.abort(conn, socks) or True  # a reply that only thinks, at length, is stopped; the run asks for an action
                 break
@@ -1623,7 +1621,7 @@ class Agent:
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
         calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, len(thinking))
-        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
+        reply = {"role": "assistant", "content": content, **more}
         if thinking:
             reply["thinking"] = thinking
         if calls:
@@ -2363,7 +2361,7 @@ COMMANDS = [
     ("/help", "", "show commands and keys"),
     ("/status", "", "model, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
-    ("/mode", "[name]", "pick ask, edit or auto"),
+    ("/mode", "[name]", "pick ask, edit, auto or hands-off"),
     ("/thoughts", "", "print the model's thinking of the last run"),
     ("/copy", "", "copy the last answer"),
     ("/quote", "[message]", "quote the last answer in your next message"),
@@ -2389,7 +2387,7 @@ def _status(agent: "Agent") -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
+    return (f"model {agent.model} · {modes_mod.shown(modes_mod.current(agent))} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2432,7 +2430,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
+                    task = agent.ui._input(f"\n{modes_mod.shown(switch.mode)}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2745,8 +2743,8 @@ class JsonUI(TerminalUI):
         self.emit({"type": "info", "text": text})
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
-        if in_worm(self, path):
-            self.emit({"type": "info", "text": f"Shai-Hulud: edited {path} without asking"})
+        if in_hands_off(self, path):
+            self.emit({"type": "info", "text": f"Hands-off: edited {path} without asking"})
             return True
         if self.auto_edit:
             self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
@@ -2768,13 +2766,13 @@ class JsonUI(TerminalUI):
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (why := runs_unasked(self, command)):
-            who = {"worm": "Shai-Hulud: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
+            who = {"hands-off": "Hands-off: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         req_id = self._next_id()
         opts = remember_options(self, command)
-        if getattr(self, "worm", None) and not forced and not opts.get("why"):
-            opts["why"] = worm_card_why(self, command)
+        if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
+            opts["why"] = hands_off_card_why(self, command)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
         msg = self._wait(req_id, "approval", f"approve the command: {command}")
         approved = self._answer(self.ask_kind, msg)
@@ -2808,7 +2806,7 @@ class JsonUI(TerminalUI):
         return self._answer("ssh", msg), scope
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
-        if kind != "credentials" and in_worm(self, path):
+        if kind != "credentials" and in_hands_off(self, path):
             return "once"
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
@@ -3123,4 +3121,4 @@ def split_allow(text: str | None, sysops: bool = False) -> list[str]:
     return [a.strip() for a in text.split(",") if a.strip()]
 
 
-__all__ = ["sandbox_argv", "Identity", "_OWN_SRC", "add_commit_trailer", "command_env", "nested_run_reason", "ssh_target", "strip_line_numbers", "uv_python", "warning_note", "AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "worm_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]
+__all__ = ["sandbox_argv", "Identity", "_OWN_SRC", "add_commit_trailer", "command_env", "nested_run_reason", "ssh_target", "strip_line_numbers", "uv_python", "warning_note", "AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "hands_off_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]

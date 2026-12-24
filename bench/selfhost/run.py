@@ -290,7 +290,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             steps.event(now - t0, e)
             k = e.get("type")
             if k == "ready" and not sent_task:
-                send({"type": "task", "text": task["prompt"] + task.get("note", "") + SUFFIX})
+                send({"type": "task", "text": task["prompt"] + SUFFIX})
                 sent_task = True
             elif k == "trace" and isinstance(e.get("trace"), dict):
                 m["traces"].append(e["trace"])   # #384: one per agent/worker run, schema in docs/trace-schema.md
@@ -544,7 +544,6 @@ def main() -> int:
     ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
     ap.add_argument("--model", help="mentat: Ollama model (default gemma4:12b); claude: model alias (default: CLI default)")
     ap.add_argument("--only", help="comma-separated task ids")
-    ap.add_argument("--note", default="", help="mentat: text added to the task, such as how an earlier try ended")
     ap.add_argument("--repo", default=str(REPO), help="git repo to clone tasks from (needs the BASE commit)")
     ap.add_argument("--limit", type=int, default=900, help="seconds per task (default 900)")
     ap.add_argument("--harness", default=str(REPO), help="mentat checkout whose src/ runs as the agent (default: this repo)")
@@ -677,7 +676,6 @@ def main() -> int:
         tdir.mkdir(exist_ok=True)
         print(f"[{time.strftime('%H:%M:%S')}] {t['id']} ...", flush=True)
         clone, rev = prepare(t, Path(a.repo), work)
-        t = {**t, "note": f"\n\n{a.note}" if a.note else ""}
         if a.agent == "mentat":
             m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
                            Path(a.harness), not a.no_steer, switches)

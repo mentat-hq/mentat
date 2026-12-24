@@ -62,6 +62,8 @@ plan file (`bench/selfhost/ladder.py`) is in `bench/ladder/`.
 code runs only on the rented card, which holds no key. The job itself, beside the keys, always runs main. So a PR that
 changes `evals.yml` or what it calls gets `needs-review`, unarmed.
 
+- **A broken machine:** one that fails before the first run (setup, network, the plan's own check) is given back, and one other is
+  rented in another place if there is one. Both share the run's limits for money and time. The first one's files are in `first-try/`.
 - **Time limit:** nobody types one. `own_hours` in `vast.py` derives it from what runs: 45 minutes for an install test,
   30 plus 36 per task, or a plan's `HOURS` plus 1.25. Over 5 hours (8 tasks) is refused. It ends stuck jobs only: a box
   goes as soon as its test ends. The cap must pay for a card for that long, so a decision test needs the full $1.

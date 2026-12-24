@@ -1,8 +1,9 @@
-"""Shai-Hulud mode: no approvals, but only inside the folders the person picked."""
+"""Hands-off mode: no approvals, but only inside the folders the person picked."""
 import socket
 import subprocess
 import io
 import os
+import re
 import sys
 
 import pytest
@@ -18,7 +19,7 @@ def _ui(tmp_path: Path, zones=("proj", "dl")) -> agent.TerminalUI:
         (tmp_path / d).mkdir(exist_ok=True)
     ui = agent.TerminalUI(allow=agent.default_allow(), color=False)
     ui.access = access_mod.Access(tmp_path / "proj", home=tmp_path / "home")
-    ui.worm = [(tmp_path / z).resolve() for z in zones]
+    ui.hands_off = [(tmp_path / z).resolve() for z in zones]
     return ui
 
 
@@ -28,7 +29,7 @@ def test_commands_inside_the_folders_run(tmp_path: Path):
     for cmd in ["rm -rf build", f"rm -rf {dl}/old", f"mv notes.txt {dl}/", "git push origin topic",
                 "npm install", f"ls {dl}/*.zip | wc -l", "python3 scripts/build.py --out=dist",
                 "find . -name '*.o' -delete", "curl -o x.tgz https://example.com/x.tgz", "make 2>&1 | tail -5"]:
-        assert agent.worm_command_ok(ui, cmd), cmd
+        assert agent.hands_off_ok(ui, cmd), cmd
 
 
 def test_anything_reaching_outside_still_asks(tmp_path: Path):
@@ -38,32 +39,32 @@ def test_anything_reaching_outside_still_asks(tmp_path: Path):
                 "cd .. && rm -rf proj", "cat list | xargs rm -rf", "bash -c 'rm -rf ~'", "python3 -c 'import os'",
                 "sudo rm -rf build", "scp x odin:/tmp/", "rsync -a --delete . odin:backup", f"ls {tmp_path}/*",
                 "rm -rf ~/.ssh", "echo hi > ~/.bashrc", "cat <<EOF > x\nhi\nEOF", "env X=1 rm -rf ~"]:
-        assert not agent.worm_command_ok(ui, cmd), cmd
+        assert not agent.hands_off_ok(ui, cmd), cmd
 
 
 def test_off_when_no_folders(tmp_path: Path):
     ui = _ui(tmp_path, zones=())
-    assert not agent.worm_command_ok(ui, "ls")
-    assert not agent.in_worm(ui, "src/x.py")
+    assert not agent.hands_off_ok(ui, "ls")
+    assert not agent.in_hands_off(ui, "src/x.py")
 
 
 def test_edits_and_reads_inside_only(tmp_path: Path):
     ui = _ui(tmp_path)
-    assert agent.in_worm(ui, "src/x.py")
-    assert agent.in_worm(ui, str(tmp_path / "dl" / "a.txt"))
-    assert not agent.in_worm(ui, str(tmp_path / "other" / "a.txt"))
+    assert agent.in_hands_off(ui, "src/x.py")
+    assert agent.in_hands_off(ui, str(tmp_path / "dl" / "a.txt"))
+    assert not agent.in_hands_off(ui, str(tmp_path / "other" / "a.txt"))
     assert ui.approve_access(str(tmp_path / "dl" / "a"), "outside", ["once", "always"]) == "once"
 
 
 def test_home_and_system_folders_refused(tmp_path: Path):
     home = tmp_path / "home"
     (home / "Downloads").mkdir(parents=True)
-    assert access_mod.worm_folder_refusal(home, home=home)
-    assert access_mod.worm_folder_refusal(tmp_path, home=home)  # contains home
-    assert access_mod.worm_folder_refusal("/", home=home)
-    assert access_mod.worm_folder_refusal("/usr", home=home)
-    assert access_mod.worm_folder_refusal(tmp_path / "missing", home=home)
-    assert access_mod.worm_folder_refusal(home / "Downloads", home=home) == ""
+    assert access_mod.hands_off_folder_refusal(home, home=home)
+    assert access_mod.hands_off_folder_refusal(tmp_path, home=home)  # contains home
+    assert access_mod.hands_off_folder_refusal("/", home=home)
+    assert access_mod.hands_off_folder_refusal("/usr", home=home)
+    assert access_mod.hands_off_folder_refusal(tmp_path / "missing", home=home)
+    assert access_mod.hands_off_folder_refusal(home / "Downloads", home=home) == ""
 
 
 def test_set_mode_message(tmp_path: Path, monkeypatch):
@@ -76,7 +77,7 @@ def test_set_mode_message(tmp_path: Path, monkeypatch):
     lines = [json.dumps({"type": "set_mode", "mode": "shai-hulud", "folders": [str(proj), "/", str(Path.home())]}),
              json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
-    assert ui.worm == [proj.resolve()] and ui.auto_edit
+    assert ui.hands_off == [proj.resolve()] and ui.auto_edit
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     mode = [e for e in evs if e.get("type") == "mode"][-1]
     assert mode["mode"] == "shai-hulud" and mode["folders"] == [str(proj.resolve())]
@@ -97,18 +98,18 @@ def test_mode_note_and_system_prompt(tmp_path: Path, monkeypatch):
     notes = [e for e in evs if e.get("type") == "mode_note"]
     assert notes and notes[-1]["mode"] == "shai-hulud" and notes[-1]["text"] == "Shai-Hulud loose in 1 folder"
     assert notes[-1]["folders"] == [str(proj.resolve())]  # shown on hover
-    assert not any(e.get("type") == "info" and "Shai-Hulud" in e.get("text", "") for e in evs)
-    assert "SHAI-HULUD MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
+    assert not any(e.get("type") == "info" and "Hands-off" in e.get("text", "") for e in evs)
+    assert "HANDS-OFF MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
     out.truncate(0), out.seek(0)
     agent.json_repl(a, inp=io.StringIO(json.dumps({"type": "set_mode", "mode": "edit"}) + "\n" + json.dumps({"type": "quit"}) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     assert any(e.get("type") == "mode_note" and "back under the sand" in e["text"] for e in evs)
-    assert "SHAI-HULUD MODE" not in a.messages[0]["content"]
+    assert "HANDS-OFF MODE" not in a.messages[0]["content"]
 
 
 
 def test_quiet_set_mode_has_no_chat_line(tmp_path: Path):
-    """#299: the panel re-applies Shai-Hulud to a restarted agent with quiet; the mode is on, no second chat line."""
+    """#299: the panel re-applies Hands-off to a restarted agent with quiet; the mode is on, no second chat line."""
     proj = tmp_path / "proj"
     proj.mkdir()
     out = io.StringIO()
@@ -117,7 +118,7 @@ def test_quiet_set_mode_has_no_chat_line(tmp_path: Path):
     lines = [json.dumps({"type": "set_mode", "mode": "shai-hulud", "folders": [str(proj)], "quiet": True}),
              json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
-    assert ui.worm == [proj.resolve()] and ui.auto_edit
+    assert ui.hands_off == [proj.resolve()] and ui.auto_edit
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     assert [e for e in evs if e.get("type") == "mode"][-1]["mode"] == "shai-hulud"
     assert not any(e.get("type") == "mode_note" for e in evs)
@@ -140,21 +141,21 @@ def test_escapes_ask(tmp_path: Path):
     ui = _ui(tmp_path)
     (tmp_path / "proj" / "out").symlink_to(tmp_path / "other")
     for cmd in ESCAPES:
-        assert not agent.worm_command_ok(ui, cmd), cmd
+        assert not agent.hands_off_ok(ui, cmd), cmd
 
 
 def test_ordinary_commands_still_run(tmp_path: Path):
     ui = _ui(tmp_path)
     for cmd in ["X=1 touch decoy", "cat <(ls)", "git commit -m \"Don't crash on empty input\"",
                 "git commit -m 'fix login bug'", "ls > out.txt", "./run.sh", "python3 x.py < in.txt"]:
-        assert agent.worm_command_ok(ui, cmd), cmd
+        assert agent.hands_off_ok(ui, cmd), cmd
 
 
 def test_symlink_out_of_the_folder_is_not_editable(tmp_path: Path):
     ui = _ui(tmp_path)
     (tmp_path / "proj" / "out").symlink_to(tmp_path / "other")
     (tmp_path / "proj" / "dang").symlink_to(tmp_path / "other" / "new.txt")
-    assert not agent.in_worm(ui, "out/x") and not agent.in_worm(ui, "dang")
+    assert not agent.in_hands_off(ui, "out/x") and not agent.in_hands_off(ui, "dang")
 
 
 @pytest.mark.skipif(agent.sandbox_argv("true", [Path("/tmp")], Path("/tmp")) is None, reason="no usable bwrap")
@@ -166,7 +167,7 @@ def test_write_outside_from_a_script_asks(tmp_path: Path, monkeypatch):
     (proj / "run.sh").write_text(f"touch inside\ntouch {other}/decoy\n")
     ui = agent.TerminalUI(allow=[], color=False)
     a = agent.Agent(proj, "m", ui, enable_mcp=False)
-    ui.worm = [proj.resolve()]
+    ui.hands_off = [proj.resolve()]
     asked = []
     monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or False)
     out = a.ws.run_command("sh run.sh")
@@ -199,7 +200,7 @@ def test_pwd_and_path_extensions_run_in_the_folders(tmp_path: Path):
                 'PYTHONPATH="$PYTHONPATH:$PWD/src" python3 -m pytest -q', "ls $(pwd)/src", "ls `pwd`/src",
                 "ls ${PWD}/src", "export PATH=$(pwd)/bin:$PATH && make", "export CI=1 && uv run pytest",
                 "uv run pytest -q tests", "uv run python scripts/build.py", "uv run --with rich python x.py"]:
-        assert agent.worm_command_ok(ui, cmd), (cmd, agent.worm_why(ui, cmd))
+        assert agent.hands_off_ok(ui, cmd), (cmd, agent.hands_off_why(ui, cmd))
 
 
 # Each must still ask: a $VAR that isn't a plain search-path extension, or one that reaches outside.
@@ -216,8 +217,8 @@ DOLLAR_ESCAPES = [
 @pytest.mark.parametrize("cmd", DOLLAR_ESCAPES)
 def test_dollar_escapes_still_ask(tmp_path: Path, cmd: str):
     ui = _ui(tmp_path)
-    assert not agent.worm_command_ok(ui, cmd)
-    assert agent.worm_why(ui, cmd)
+    assert not agent.hands_off_ok(ui, cmd)
+    assert agent.hands_off_why(ui, cmd)
 
 
 def test_card_says_why_it_asks(tmp_path: Path):
@@ -226,12 +227,12 @@ def test_card_says_why_it_asks(tmp_path: Path):
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
     ui.access = access_mod.Access(proj, home=tmp_path / "home")
-    ui.worm = [proj.resolve()]
+    ui.hands_off = [proj.resolve()]
     ui._wait = lambda req_id, kind, what: {"approved": False}
     assert not ui.approve_command("ls $HOME")
     card = [json.loads(x) for x in out.getvalue().splitlines() if '"approve_command"' in x][-1]
-    assert card["remember"]["why"] == "Shai-Hulud asks: it uses $VARS or $(...), which can't be checked"
-    assert agent.worm_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside Shai-Hulud's folders")
+    assert card["remember"]["why"] == "Hands-off asks: it uses $VARS or $(...), which can't be checked"
+    assert agent.hands_off_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside the Hands-off folders")
 
 
 def test_bare_python_becomes_uv_run_in_uv_projects(tmp_path: Path):
@@ -258,21 +259,21 @@ def test_pr_create_colon_and_pytest_nodeid_approvals(tmp_path: Path, monkeypatch
     owned = "/tmp/mentat-pr-owned.md"
     monkeypatch.setattr(prtext, "OWN_BODY_FILES", {owned})
 
-    assert agent.worm_why(
+    assert agent.hands_off_why(
         ui, f"gh pr create --title 'Fix: skip install for REMOTE_WSL' --body-file {owned} --label needs-review"
     ) == ""
-    assert "outside Shai-Hulud's folders" in agent.worm_why(
+    assert "outside the Hands-off folders" in agent.hands_off_why(
         ui, "gh pr create --title 'Fix: ok' --body-file /tmp/untrusted.md"
     )
 
-    assert agent.worm_why(ui, "git commit -m 'Fix: login bug'") == ""
-    assert agent.worm_why(ui, "uv run pytest tests/test_x.py::test_one") == ""
+    assert agent.hands_off_why(ui, "git commit -m 'Fix: login bug'") == ""
+    assert agent.hands_off_why(ui, "uv run pytest tests/test_x.py::test_one") == ""
 
     for bad in [
         "uv run pytest ../outside/test_x.py::test_one",
         "git clone host:repo",
     ]:
-        assert agent.worm_why(ui, bad), bad
+        assert agent.hands_off_why(ui, bad), bad
 
 
 def test_space_and_alias_escapes_still_ask(tmp_path: Path):
@@ -284,7 +285,7 @@ def test_space_and_alias_escapes_still_ask(tmp_path: Path):
         "rm -rf 'my link'",
         "cat 'my link/secret'",
     ]:
-        assert agent.worm_why(ui, bad), bad
+        assert agent.hands_off_why(ui, bad), bad
 
 
 def test_multiline_safe_and_bypass_commands(tmp_path: Path):
@@ -297,7 +298,7 @@ def test_multiline_safe_and_bypass_commands(tmp_path: Path):
         "# comment\ngit status",
     ]
     for cmd in safe:
-        assert agent.worm_why(ui, cmd) == "", cmd
+        assert agent.hands_off_why(ui, cmd) == "", cmd
 
     unsafe = [
         "git status\nrm -rf /",
@@ -318,7 +319,7 @@ def test_multiline_safe_and_bypass_commands(tmp_path: Path):
         "ls > ; sudo id",
     ]
     for cmd in unsafe:
-        assert agent.worm_why(ui, cmd), cmd
+        assert agent.hands_off_why(ui, cmd), cmd
 
 
 def test_vscode_extension_install_uninstall_asks(tmp_path: Path):
@@ -330,8 +331,8 @@ def test_vscode_extension_install_uninstall_asks(tmp_path: Path):
         "/usr/bin/code --install-extension mentat.vsix",
         "echo ok\ncode --install-extension mentat.vsix",
     ]:
-        assert agent.worm_why(ui, bad), bad
-    assert agent.worm_why(ui, "code --list-extensions") == ""
+        assert agent.hands_off_why(ui, bad), bad
+    assert agent.hands_off_why(ui, "code --list-extensions") == ""
 
 
 def test_carbon_review_bypass_regressions(tmp_path: Path):
@@ -369,7 +370,7 @@ def test_carbon_review_bypass_regressions(tmp_path: Path):
         'echo "echo pwn" | bash +s x',
     ]
     for cmd in rejected:
-        assert agent.worm_why(ui, cmd), cmd
+        assert agent.hands_off_why(ui, cmd), cmd
 
     for ok_cmd in [
         "python3 -I scripts/prepush_lib.py",
@@ -380,10 +381,10 @@ def test_carbon_review_bypass_regressions(tmp_path: Path):
         "bash +e run.sh",
         "python3 -uW ignore scripts/prepush_lib.py",
     ]:
-        assert agent.worm_why(ui, ok_cmd) == "", ok_cmd
+        assert agent.hands_off_why(ui, ok_cmd) == "", ok_cmd
 
 
-def test_wsl_and_windows_interop_rejected_in_worm(tmp_path: Path):
+def test_wsl_and_windows_interop_rejected_in_hands_off(tmp_path: Path):
     ui = _ui(tmp_path)
     for bad in [
         "wsl.exe -u root id",
@@ -408,9 +409,9 @@ def test_wsl_and_windows_interop_rejected_in_worm(tmp_path: Path):
         "find . -execdir powershell.exe -c whoami +",
         r"find . -ok cmd.exe /c dir \;",
     ]:
-        assert agent.worm_why(ui, bad), bad
-    assert agent.worm_why(ui, "echo mycmd.exe") == ""
-    assert agent.worm_why(ui, "find . -name '*.o' -delete") == ""
+        assert agent.hands_off_why(ui, bad), bad
+    assert agent.hands_off_why(ui, "echo mycmd.exe") == ""
+    assert agent.hands_off_why(ui, "find . -name '*.o' -delete") == ""
 
 
 def test_sandbox_tmp_cleans_up_on_process_exit_and_recreates(tmp_path):
@@ -476,14 +477,14 @@ def test_hatch_build_hook_finalize_removes_tmp_dir(tmp_path, monkeypatch):
 
 # ---------- allowed commands run in the sandbox too ----------
 
-def _listed(tmp_path: Path, monkeypatch, allow, worm=True, yes=False):
+def _listed(tmp_path: Path, monkeypatch, allow, on=True, yes=False):
     """An agent whose commands on `allow` run without a card, and the list of cards it shows."""
     home, proj = tmp_path / "home", tmp_path / "home" / "proj"
     proj.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     ui = agent.TerminalUI(allow=allow, color=False)
     a = agent.Agent(proj, "m", ui, enable_mcp=False)
-    ui.worm = [proj.resolve()] if worm else []
+    ui.hands_off = [proj.resolve()] if on else []
     asked = []
     monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or (yes and q == "Allow this command?"))
     return a, ui, asked, home, proj
@@ -499,10 +500,10 @@ def test_ci_can_run_the_sandbox_tests():
 
 
 @needs_bwrap
-@pytest.mark.parametrize("worm", [True, False])
-def test_allowed_code_runs_in_the_project_without_asking(tmp_path: Path, monkeypatch, worm):
-    """The person's rule: Shai-Hulud adds no questions for work inside the folders. Code that can't be read runs."""
-    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "python3", "touch", "env"], worm)
+@pytest.mark.parametrize("on", [True, False])
+def test_allowed_code_runs_in_the_project_without_asking(tmp_path: Path, monkeypatch, on):
+    """The person's rule: Hands-off adds no questions for work inside the folders. Code that can't be read runs."""
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "python3", "touch", "env"], on)
     for i, cmd in enumerate(["bash -c 'touch $(echo f0)'", "bash -c 'X=f1; touch \"$X\"'", "bash -c 'cd $(pwd) && touch f2'",
                              "python3 -c \"open('/'.join(['.', 'f3']), 'w')\"", "touch $HOME/proj/f4",
                              "bash -c 'f=f5.py; touch \"${f%.py}\"'", "env A=1 bash -c 'touch `echo f6`'",
@@ -512,11 +513,11 @@ def test_allowed_code_runs_in_the_project_without_asking(tmp_path: Path, monkeyp
 
 
 @needs_bwrap
-@pytest.mark.parametrize("worm", [True, False])
+@pytest.mark.parametrize("on", [True, False])
 @pytest.mark.parametrize("cmd", ["bash run.sh", "bash -c 'touch $(echo ~)/decoy'", "bash -c 'cd $(echo ~); touch decoy'",
                                  "python3 -c \"import os; open(os.path.expanduser('~') + '/decoy', 'w')\""])
-def test_allowed_code_that_writes_outside_is_stopped_and_asks(tmp_path: Path, monkeypatch, cmd, worm):
-    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "python3"], worm)
+def test_allowed_code_that_writes_outside_is_stopped_and_asks(tmp_path: Path, monkeypatch, cmd, on):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "python3"], on)
     (proj / "run.sh").write_text("touch ~/decoy\n")
     out = a.ws.run_command(cmd)
     assert asked == ["Allow this command?"] and not (home / "decoy").exists(), out
@@ -539,7 +540,7 @@ def test_what_an_allowed_command_may_write(tmp_path: Path, monkeypatch):
     a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "docker", "ssh", "ls", "touch", "tail"])
     dl = tmp_path / "dl"
     dl.mkdir()
-    ui.worm = [dl.resolve()]
+    ui.hands_off = [dl.resolve()]
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
     assert approvals.runs_unasked(ui, "bash run.sh") == "list" and ui.sandbox == [proj.resolve(), dl.resolve()]
     assert approvals.runs_unasked(ui, f"touch {dl}/x") == "list"
@@ -604,7 +605,7 @@ needs_calc = pytest.mark.skipif(not approvals._read_only_works(), reason="no bwr
 
 
 def _calc(tmp_path: Path, monkeypatch, yes=False):
-    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, agent.default_allow(), worm=False, yes=yes)
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, agent.default_allow(), on=False, yes=yes)
     (proj / "n.txt").write_text("12\n30\n7\n")
     return a, ui, asked, home, proj
 
@@ -732,7 +733,7 @@ def test_a_word_or_redirect_in_front_does_not_hide_the_command(tmp_path: Path):
         assert not approvals.runs_unasked(ui, cmd), cmd
     for cmd in ["make 2>&1 | tail", "python3 a.py &>log", "python3 2>err a.py", "make >x 2>&1 &", "time -p make", "(make) >x 2>&1", "ls >|x",
                 "node a.js |& tee x", "make &>log && ls", "make &>/dev/null &", "make &>log; ls", "make 2>/dev/null || true", "head -2 >x", "npm install ssh2", "echo ssh"]:
-        assert approvals.runs_unasked(ui, cmd) == "worm", cmd
+        assert approvals.runs_unasked(ui, cmd) == "hands-off", cmd
 
 
 @pytest.fixture
@@ -747,7 +748,7 @@ def panel(tmp_path: Path, monkeypatch):
         out = io.StringIO()
         a = agent.Agent(proj, "m", agent.JsonUI(allow=[], out=out), enable_mcp=False, incognito=incognito)
         for m in messages:
-            (modes.set_mode_message if m["type"] == "set_mode" else modes.worm_message)(a.ui, a, m)
+            (modes.set_mode_message if m["type"] == "set_mode" else modes.folders_message)(a.ui, a, m)
         return [json.loads(x) for x in out.getvalue().splitlines()]
     run.home, run.proj = home, proj
     return run
@@ -788,3 +789,27 @@ def test_the_folder_list_never_waits_in_the_queue(panel):
     while '"worm_menu"' not in out.getvalue() and time.monotonic() < end:
         time.sleep(0.01)
     assert '"worm_menu"' in out.getvalue()
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push --force origin main", "git push -uf origin b", "git push --force-with-lease=b:abc", "git push origin +main",
+    "git push --delete origin b", "git push origin :b", "git push --mirror", "git push --prune origin",
+    "rm -rf build && git push -f", "git push 2>&1 --force", "git push \\\n --force",
+    "git push '--force'", "X=1 git push '-f'", "if true; then git push '-f'; fi", "(git push '-f')",
+    "git -C 'my dir' push -f", "git push origin 'feat&fix' --force", "git push -o 'title=a; b' origin +main",
+    "git submodule foreach 'git push -f'"])
+def test_a_push_that_overwrites_the_remote_always_asks(tmp_path: Path, cmd):
+    """The person, Dec 24 2026: a force push asks in Hands-off too, also after "always allow" on git push."""
+    ui = _ui(tmp_path, ".")
+    ui.allow = ["git push"]
+    assert agent.always_ask_reason(cmd) and approvals.runs_unasked(ui, cmd) == ""
+    assert "project" not in agent.remember_options(ui, cmd)
+    assert re.search("force-pushes|deletes a branch on the remote", agent.hands_off_card_why(ui, cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push", "git push -u origin fix-f", "git push origin main 2>&1", "git push --follow-tags", "git push; tail -f log",
+    "git commit -m 'push --force' && git push", "git push -o 'a --force b'", "git stash push -m f",
+    "git reset --hard", "rm -rf build", "git branch -D x"])
+def test_other_git_and_deletes_in_the_folder_ask_nothing(tmp_path: Path, cmd):
+    assert approvals.runs_unasked(_ui(tmp_path, "."), cmd) == "hands-off"

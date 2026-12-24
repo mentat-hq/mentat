@@ -4,8 +4,9 @@ From the Sonnet-vs-mentat bench (#366): one unrelated pytest failure sent the wo
 the time limit. Haiku instead checked that the failing test already failed on base. So does the done-gate:
 
 A failing test is left alone only when it fails on base with the same message, is not in the changed files' test
-files and the task doesn't name it: a test the task is about must pass. The full pytest is re-run with those tests
-deselected, and the final reply names them. Base = where the worker started (its own commits count as the change),
+files and the task doesn't name it: a test the task is about must pass. The full pytest is re-run and may fail in those
+tests only, and the final reply names them. pytest's own --deselect would also leave out every test whose name starts
+the same (test_old, test_older). Base = where the worker started (its own commits count as the change),
 checked out in a throwaway detached worktree (the working tree is never touched, so a kill or a second worker can't
 lose edits). Both runs get the write sandbox the failing check had: some tests fail only in there (#311).
 
@@ -38,6 +39,7 @@ class Run:
     ok: bool | None                                       # None: no result (pytest itself failed, timeout)
     passed: set[str] = field(default_factory=set)
     failed: dict[str, str] = field(default_factory=dict)  # node id -> short message
+    unseen: bool = False                                  # more failed than the summary lines name
 
 
 def parse(output: str) -> Run:
@@ -143,6 +145,10 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
     run = parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
     if run.ok and r.returncode != 0:
         run.ok = False   # something failed that the summary lines don't show
+    named = sum(kind != "PASSED" for kind, *_ in LINE.findall(r.stdout))
+    last = (r.stdout.strip().splitlines() or [""])[-1]
+    run.unseen = (sum(map(int, re.findall(r"\b(\d+) (?:failed|errors?)\b", last))) != named
+                  or re.search(r"^!{3,} .* !{3,}$", r.stdout, re.M) is not None)   # "!!! stopping after 1 failures !!!"
     return run
 
 
@@ -190,16 +196,16 @@ def same_failure(a: str | None, b: str) -> bool:
 
 
 class Focused:
-    """Per task: the tests that the done-gate deselected."""
+    """Per task: the tests that the done-gate left out."""
 
     def __init__(self, task: str = "", root: Path | None = None) -> None:
         self.task = task
         self.start = _head(root) if root is not None else ""   # the base when there is no worktree
-        self.skipped: list[str] = []     # node ids the done-gate deselected
+        self.skipped: list[str] = []     # node ids the done-gate left out
 
     def gate(self, agent, fails: list[tuple[str, str]], trip: Callable[[str], None]) -> list[tuple[str, str]]:
-        """Done-gate: a pytest failure made only of exempt tests (module doc) is dropped once the suite passes
-        with them deselected. Anything else is returned unchanged."""
+        """Done-gate: a pytest failure made only of exempt tests (module doc) is dropped once nothing
+        else fails in the full suite. Anything else is returned unchanged."""
         return [(label, result) for label, result in fails
                 if label != "pytest" or not self._only_pre_existing(agent, result, trip)]
 
@@ -213,7 +219,7 @@ class Focused:
         mine = set(test_files(agent.ws.root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
         skip = set(self.skipped)
         new_fails = dict(now.failed)
-        for _ in range(3):   # -x in _run_checks stops at the first failure; deselecting it may uncover more
+        for _ in range(3):   # -x in _run_checks stops at the first failure; the full run may show more
             if any(t.partition("::")[0] in mine or t.split("::")[-1].split("[")[0] in self.task for t in new_fails):
                 return False
             agent.ui.info(f"→ check on base: {len(new_fails)} failing test(s)")
@@ -226,9 +232,8 @@ class Focused:
                 _NON_TTY_DESELECT not in self.task
                 and not any(Path(f).name in ("test_cli.py", "test_cli_e2e.py") for f in mine)
             )
-            rest = pytest(agent.ws.root, [x for t in sorted(skip) for x in ("--deselect", t)],
-                          skip_non_tty=skip_non_tty, zones=zones)
-            if rest.ok is True:
+            rest = pytest(agent.ws.root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones)
+            if rest.ok is True or (rest.failed and not rest.unseen and skip.issuperset(rest.failed)):
                 self.skipped = sorted(skip)
                 trip("pre_existing_skipped")
                 agent.actions.append({"kind": "command", "what": "check: pytest", "status": "ok",

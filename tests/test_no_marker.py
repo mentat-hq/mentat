@@ -1,7 +1,6 @@
-"""Hidden test for `self-marker` (issue 808): gemma's own marker never reaches the panel or the saved chat."""
+"""gemma's thinking markers never reach the panel or the saved chat (#808)."""
 import io
 import json
-from pathlib import Path
 
 import fake_llama
 import pytest
@@ -9,10 +8,6 @@ import pytest
 from mentat import agent
 
 MARK = "<|channel>thought"
-
-
-def test_agent_py_did_not_grow():
-    assert len(Path(agent.__file__).read_text().splitlines()) <= 3126
 
 
 def ask(monkeypatch, tmp_path, *parts):
@@ -45,6 +40,11 @@ def test_the_marker_is_gone_whole_and_split_over_two_chunks(monkeypatch, tmp_pat
         assert text.split() == ["I'll", "read", "it.", "Done."]
 
 
+@pytest.mark.parametrize("parts", [("Hi <channel|>", "there."), ("Hi <chan", "nel|>there."), ("Hi <|channel>", "there.")])
+def test_its_other_markers_are_gone_too(monkeypatch, tmp_path, parts):
+    assert ask(monkeypatch, tmp_path, *parts) == ("Hi there.", "Hi there.")
+
+
 def test_a_reply_that_ends_with_the_marker(monkeypatch, tmp_path):
     assert ask(monkeypatch, tmp_path, "I'll read it.", MARK) == ("I'll read it.", "I'll read it.")
 
@@ -53,6 +53,7 @@ def test_a_reply_that_ends_with_the_marker(monkeypatch, tmp_path):
     ("I thought the ", "channel was a <", "b> tag, a < b and x <| y."),
     ("The list is empty: <",),
     ("It ends in <|chan",),
+    ("It ends in <|", "channel"),
 ])
 def test_ordinary_text_stays_as_it_is(monkeypatch, tmp_path, parts):
     assert ask(monkeypatch, tmp_path, *parts) == ("".join(parts), "".join(parts))

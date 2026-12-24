@@ -22,7 +22,7 @@ import { updatePlanBtn } from "./views/ModeStrip";
 const AUTO_STEPS = ["Look at the code", "Make the changes", "Run checks", "Report back"];
 // A question about the code (summarize, explain, review...) never edits, so the four phases above sat at 0/4 for the
 // whole run. It gets its own three steps; if its worker starts editing after all, it switches to the four.
-const READ_STEPS = ["Find the relevant files", "Read them", "Write the answer"];
+const READ_STEPS = ["Find the relevant files", "Read the files", "Write the answer"];
 const READ_ASK = /^\s*(?:\/explain\b|summari[sz]e|explain|describe|what\b|what's|why\b|how (?:does|do|is|are|can|would)|where\b|which\b|who\b|list\b|show me|tell me|give me an? (?:overview|summary)|walk me through|review|find\b|look at|check (?:what|how|whether|if)|is there|are there|does\b|do we|can you (?:explain|summari[sz]e|tell|describe|find|show))/i;
 const CHANGE_WORDS = /\b(?:fix|add|change|edit|write|create|implement|refactor|rename|remove|delete|update|make|bump|install|commit|push|merge|apply|replace|move|convert|generate|set up|run)\b/i;
 function readOnlyAsk(text: string): boolean {
@@ -55,6 +55,17 @@ export function jobSteps(job: Job): Step[] {
     return { text, state: i < cur ? (did ? "done" : "todo") : i === cur ? "cur" : "todo" };
   });
 }
+/** The step mentat is on, in place of the ack it started with. It changes only with the step; the line under it says what
+ *  happens inside the step. Until the first tool it is the ack, and at the end it says how it went. Text between two tools
+ *  doesn't change it: a long remark would flip it to the report and back. */
+export function stepLine(j: Job, ack: string): string {
+  if (!isOpen(j)) return ENDED[j.status] ?? ack;
+  const phases = j.kind === "read" && !j.flags.edit ? READ_STEPS : AUTO_STEPS;
+  if (j.steps.length) return j.steps[j.done] ?? phases.at(-1) ?? ack;
+  if (!j.tools && s.jobs.find((x) => x.home === j.home)?.id === j.id) return ack;  // a second worker starts at its first step
+  return phases[phases === READ_STEPS ? (j.flags.read ? 1 : 0) : j.flags.checking ? 2 : j.flags.edit ? 1 : 0] ?? ack;
+}
+const ENDED: Partial<Record<JobStatus, string>> = { done: "Done.", stopped: "Stopped.", failed: "Failed.", unfinished: "Not finished." };
 export const stepsDone = (steps: Step[]) => steps.filter((x) => x.state === "done" || x.state === "skip").length;
 
 /** What the transcript's header needs: a plain copy, so the worker view can keep it. */

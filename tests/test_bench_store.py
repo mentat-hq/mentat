@@ -158,6 +158,7 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert not allowed([])  # can't count: no run
 
 
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
 def test_a_decision_test_without_a_verdict_ends_red(tmp_path):
     text = (ROOT / ".github/workflows/evals.yml").read_text()
     script = textwrap.dedent(text.split("- name: What Claude reads")[1].split("run: |\n", 1)[1])

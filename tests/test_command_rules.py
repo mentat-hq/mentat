@@ -282,11 +282,11 @@ def test_checks_see_the_command_behind_a_cd(tmp_path: Path, monkeypatch):
     assert "OLDPWD" not in workspace.command_env()
 
 
-def test_shai_hulud_runs_a_command_behind_a_cd_to_the_project(tmp_path: Path):
+def test_hands_off_runs_a_command_behind_a_cd_to_the_project(tmp_path: Path):
     ui = _ui(tmp_path)
     asked = []
     ui._yes = lambda q: asked.append(q) or False
-    ui.worm = [ui.access.root]
+    ui.hands_off = [ui.access.root]
     ws = agent.Workspace(ui.access.root, ui)
     assert "NOT RUN" not in ws.run_command(f"cd {ws.root} && touch x") and not asked and (ws.root / "x").exists()
     assert "NOT RUN" in ws.run_command(f"cd {ws.root} && cd .. && touch y") and asked
@@ -461,6 +461,35 @@ DESTROYS = [
     'git commit -n -m x',
     'git commit -an -m x',
     'git tag -f v1',
+    'git checkout HEAD Makefile',
+    'git checkout HEAD~1 Makefile 2>&1',
+    'git -C sub checkout -q main -- Makefile',
+    'git status && git checkout -q main LICENSE',
+    'git checkout HEAD "Makefile"',
+    'git checkout HEAD "my file"',
+    'git checkout HEAD Makefile>out',
+    'git checkout "$(git merge-base a b)" Makefile',
+    'if ! git diff --quiet; then git checkout HEAD Makefile; fi',
+    'git diff --quiet || { git checkout HEAD Makefile; }',
+    'time git checkout HEAD Makefile',
+    "git submodule foreach 'git checkout HEAD Makefile'",
+    'bash -c "cd lib && git checkout HEAD Makefile"',
+    'git checkout -p',
+    'yes | git checkout -qp HEAD',
+    'git checkout --ours Makefile',
+    'git checkout --pathspec-from-file=list',
+    'git submodule update --init --force',
+    'git submodule --quiet update --force',
+    'git submodule deinit -f lib',
+    'git read-tree -u --reset HEAD',
+    'git send-pack --force origin main',
+    'git reflog expire --expire=now --all',
+    'git reflog delete HEAD@{1}',
+    'git gc --prune=now',
+    'git gc -q --prune',
+    'git prune',
+    'git filter-branch --all',
+    'git filter-repo --path a',
 ]
 KEEPS = [
     'git commit -m "note: -f and --hard" && git status',
@@ -506,6 +535,28 @@ KEEPS = [
     'git push --follow-tags',
     'git push --tags',
     'git branch --contains d',
+    'git checkout main 2>&1',
+    'git checkout main 2>/dev/null',
+    'git checkout main && make test',
+    'git checkout main\nmake test',
+    'git fetch origin\ngit checkout main\ngit pull --ff-only',
+    'git checkout $(git merge-base main fix)',
+    'git checkout main > out',
+    'git submodule update --init --filter=blob:none',
+    'git checkout -b fix main',
+    'git checkout -qb fix main',
+    'git checkout -b fix origin/main',
+    'git checkout --track -b fix origin/main',
+    'git checkout --orphan pages main',
+    'git checkout --detach HEAD',
+    'git commit -m "Explain git checkout of files"',
+    'git submodule update --init --recursive',
+    'git reflog',
+    'git reflog show main',
+    'git gc',
+    'git gc --auto',
+    'git remote prune origin',
+    'git fetch --prune',
 ]
 
 

@@ -26,7 +26,7 @@
     {"wait": "s.jobs.length === 1 && s.jobs[0].steps.some((x) => x.startsWith('cur:Change'))", "timeout": 15000},
     {"sleep": 400},
     {"assert": "s.jobs[0].chip.includes('Fix the dots rail colour') && s.jobs[0].status === 'working' && s.jobs[0].h === 22", "msg": "one fixed 22px worker line with the task title"},
-    {"assert": "s.jobs[0].ack.includes('Looking at the dots rail now.')", "msg": "the conductor's one-line ack sits above the line"},
+    {"assert": "s.jobs[0].ack === 'Change the dot colour'", "msg": "the line above says the step it is on, in the ack's place"},
     {"assert": "!s.messages.some((m) => m.text.includes('rail styles are in the README'))", "msg": "worker narration stays out of the chat"},
     {"assert": "s.jobs[0].steps.join('|') === 'done:Read the rail code|cur:Change the dot colour|todo:Run the checks'", "msg": "checklist from the worker's checklist tool"},
     {"assert": "/^1\\/3 · \\d+s$/.test(document.querySelector('.wchip .wc-meta').textContent)", "msg": "the working line shows steps done and the time, so a long run visibly moves (issues 313, 303)"},
