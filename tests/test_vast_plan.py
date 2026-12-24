@@ -103,9 +103,26 @@ def test_a_decision_test_for_another_model_never_rents(tmp_path, monkeypatch):
     (tmp_path / "plan.py").write_text("MODEL = 'qwen3.8:27b-q3'\n")
     monkeypatch.setattr(vast, "gate", lambda a: ({"id": "x"}, ""))
     monkeypatch.setattr(vast, "credit", lambda: pytest.fail("must refuse before touching Vast"))
-    assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b")) == 2
+    assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b", hours=5.0)) == 2
     (tmp_path / "plan.py").write_text("MODEL = 'gemma4:12b'\nHOURS = 4\n")  # would be cut off before its verdict
     assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b", hours=4.0)) == 2
+
+
+def test_the_time_limit_follows_from_what_runs(tmp_path, capsys):
+    (tmp_path / "plan.py").write_text("HOURS = 3.75\n")
+    def hours(**kw):
+        return vast.own_hours(argparse.Namespace(**{"only": None, **kw}))
+    assert hours(install_test=True) == 0.75
+    assert hours(only="pr201") == 1.1 and hours(only="pr201,pr206,pr261") == 2.3
+    assert hours(ladder=str(tmp_path / "plan.py")) == 5
+    (tmp_path / "plan.py").write_text("HOURS = 'nan'\n")
+    assert hours(ladder=str(tmp_path / "plan.py")) > 1e6  # refused, not guessed
+    assert hours(only="pr201", cells="x") is None
+    assert vast.run(argparse.Namespace(hours=None, only=None)) == 2  # the full suite: whoever starts it says how long
+    assert "pass --hours" in capsys.readouterr().out
+    for plan in (vast.Path(vast.__file__).parents[1] / "ladder").glob("*.py"):  # the plans we have fit GitHub's 5 hours
+        limit = hours(ladder=str(plan))
+        assert limit <= 5 and limit * vast.WIND_DOWN >= vast.ladder_says(str(plan), "HOURS") + 0.25
 
 
 def test_run_refuses_without_an_approved_plan(tmp_path, monkeypatch):

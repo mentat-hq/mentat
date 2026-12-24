@@ -59,18 +59,22 @@ changes what rents. `--remove` takes it all out. Uses no local GPU.
 
 ## Without odin
 `.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
-hand (Actions, "evals", Run workflow), up to 5 hours and $1: an install test, tasks by id, or a decision test whose
+hand (Actions, "evals", Run workflow), up to $1: an install test, tasks by id, or a decision test whose
 plan file (`bench/selfhost/ladder.py`) is in `bench/ladder/`.
 
 **Unmerged code is fine:** `code` takes any branch or full commit of this repo, and a plan file is read from there too. That
 code runs only on the rented card, which holds no key. The job itself, beside the keys, always runs main. So a PR that
 changes `evals.yml` or what it calls gets `needs-review`, unarmed.
 
+- **Time limit:** nobody types one. `own_hours` in `vast.py` derives it from what runs: 45 minutes for an install test,
+  30 plus 36 per task, or a plan's `HOURS` plus 1.25. Over 5 hours (8 tasks) is refused. It ends stuck jobs only: a box
+  goes as soon as its test ends. The cap must pay for a card for that long, so a decision test needs the full $1.
+  If it cuts a healthy run within 45 minutes of its last result, up to Jan 7 2027: back to a fixed 5 hours.
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
 - **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't
   touch each other's. One run at a time, and each starts by destroying what an earlier one left.
 - **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact.
-- **Logs are public**, so they show only the outcome, cost, verdict and one line per run (`public_result.py`). That is
+- **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). That is
   what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
 - **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.
 

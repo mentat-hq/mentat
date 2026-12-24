@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The part of a rented result that may be public: outcome, cost, verdict and one line per run.
+"""The part of a rented result that may be public: outcome, cost, verdict, one line per run, and the steps of an install test.
 
     python3 bench/remote/public_result.py RESULT_DIR
 
@@ -43,9 +43,13 @@ def public(folder: Path) -> str:
     meta, verdict = load(folder / "vast.json"), load(folder / "verdict.json")
     if "end" not in meta and (last := load(folder / "status.json")):  # the launcher was killed before it could sum up
         meta = {"end": f"cut off during {last.get('phase')}, see vast.ai for the cost", "cost": last.get("cost", "?")}
-    lines = [f"Run: {clean(meta.get('end', 'nothing was rented'), 160)}, ${clean(meta.get('cost', 0))}"]
+    lines = [f"Run: {clean(meta.get('end', 'nothing was rented'), 160)}, ${clean(meta.get('cost', 0))}"
+             + (f", and ${clean(meta['first_try_cost'])} for a first machine that was no use" if "first_try_cost" in meta else "")]
     if "end" not in meta and (log := folder / "launcher.log").exists():  # nothing ran on a rented machine: the launcher's own words
         lines += [f"log: {clean(x, 200)}" for x in log.read_text(errors="replace").splitlines()[-8:]]
+    if (steps := folder / "summary.md").exists() and not any((folder / x).exists() for x in ("summary.json", "rows.jsonl")):  # an install test: its steps, and why one failed
+        lines += [clean(x, 200) if x.startswith("- ") else f"log: {clean(x, 200)}" for x in
+                  steps.read_text(errors="replace").splitlines()[:40] if x.startswith(("- pass:", "- FAIL:", "    "))]
     if verdict:
         lines.append(f"Verdict: {clean(verdict.get('verdict'), 400)}")
     elif (folder / "rows.jsonl").exists():

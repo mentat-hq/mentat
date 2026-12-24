@@ -117,6 +117,10 @@ def test_what_is_public_is_short_and_plain(tmp_path):
     (tmp_path / "vast.json").unlink()
     (tmp_path / "status.json").write_text('{"phase": "bench", "cost": 0.1}')
     assert mod.public(tmp_path).startswith("Run: cut off during bench, see vast.ai for the cost, $0.1")
+    (tmp_path / "install").mkdir()
+    (tmp_path / "install/vast.json").write_text('{"end": "install test FAILED", "cost": 0.0045}')
+    (tmp_path / "install/summary.md").write_text("Install test: x.whl\n\n- pass: no-uv (0 s)\n- FAIL: setup (exit 1, 3 s)\n    ::error::no [room](http://e.vil)\nother\n")
+    assert mod.public(tmp_path / "install").splitlines()[1:] == ["- pass: no-uv (0 s)", "- FAIL: setup (exit 1, 3 s)", "log: :error:no  room (http:  e.vil)"]
     (tmp_path / "empty").mkdir()
     (tmp_path / "empty/launcher.log").write_text("no plan: no offer\n")
     assert mod.public(tmp_path / "empty") == "Run: nothing was rented, $0\nlog: no plan: no offer"
