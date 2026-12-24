@@ -1,0 +1,6 @@
+#!/usr/bin/python3
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX); s.connect("/box/gh.sock")
+s.sendall((json.dumps(sys.argv[1:]) + "\n").encode())
+d = json.loads(b"".join(iter(lambda: s.recv(65536), b"")))
+sys.stdout.write(d["out"]); sys.stderr.write(d["err"]); sys.exit(d["code"])

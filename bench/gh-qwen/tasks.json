@@ -1,0 +1,7 @@
+[
+ {"id":"window","prompt":"Which pull requests were merged on GitHub in this repository between 2026-12-23 18:00 UTC and 2026-12-23 20:00 UTC? List every number.","all":["845","846","847","849","850","851","852","853","855","858","860"],"not":["844","848","854","856","857","859","861","862"]},
+ {"id":"failed-run","prompt":"The GitHub Actions run 51512121510 of this repository failed. Which test failed, and what was missing on the machine?","all":["test_a_result_comes_back_and_is_unreadable_without_the_key|test_bench_store","age-keygen"],"not":[]},
+ {"id":"biggest-file","prompt":"In pull request 936 of this repository on GitHub, which file lost the most lines, and how many lines did it lose?","all":["tripwires\\.py","587"],"not":[]},
+ {"id":"new-asset","prompt":"On GitHub, which file is attached to this repository's release v0.2.797 that was not attached to release v0.2.719, apart from files that only have a new version number in their name?","all":["install\\.sh"],"not":[]},
+ {"id":"comment","prompt":"In the comments on GitHub issue 762 of this repository, which commit is named as the complete build, and which width does full-screen.json need at least?","all":["5c83527","1700"],"not":[]}
+]
