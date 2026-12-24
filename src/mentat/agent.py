@@ -2071,7 +2071,7 @@ class Agent:
         self.ui.answered = self.trace.approval
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
-        focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
+        focus = focused.Focused(task, self.ws.root)   # #430/#528: done-gate base-failure exemption always on
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
