@@ -40,6 +40,12 @@ class Chats:
         every = ([last] if last else []) + [c for c in self.agent.list_sessions() if not last or c["id"] != last["id"]]
         return [{"id": c["id"], "title": _title(c["title"]), "when": _when(c["ts"])} for c in every]
 
+    def find(self, words: str, rows: list[dict] | None = None) -> list[dict]:
+        """The chats with these words in the title. One with exactly this title comes first."""
+        want = " ".join(words.lower().split())
+        hits = [c for c in (self.rows() if rows is None else rows) if want in c["title"].lower()]
+        return sorted(hits, key=lambda c: bool(want) and c["title"].lower() != want)
+
     def open(self, sid: str) -> bool:
         """Leave the open chat, which is kept unless it is a ghost chat, for this one. False: it is gone."""
         a, last = self.agent, self._last()
@@ -68,7 +74,7 @@ class Chats:
     def command(self, words: str = "", sid: str | None = None, box=None) -> str:
         """`/resume [words]`: the chat picked in the menu, else the first in the list whose title has the words."""
         rows = self.rows()
-        hits = [c for c in rows if (c["id"] == sid if sid else words.lower() in c["title"].lower())]
+        hits = [c for c in rows if c["id"] == sid] if sid else self.find(words, rows)
         if not hits:
             return f"no saved chat has {words!r} in its title" if rows and words else "no saved chat for this folder"
         ghost = "The ghost chat is over: this chat is saved.\n" if self.agent.incognito else ""

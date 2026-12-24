@@ -117,7 +117,8 @@ class InputBox:
         from prompt_toolkit.keys import Keys
         from prompt_toolkit.styles import Style
 
-        self.switch, self.right = switch, right
+        self.switch, self.right, self.chats = switch, right, chats
+        self.list_first = False  # `mentat -r`: the box opens with the list of chats
         self._picked: str | None = None  # the chat chosen in the /resume menu
         self.menu: menu.Menu | None = None  # open: it has the keys, and its row stands where the text goes
         self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
@@ -257,12 +258,10 @@ class InputBox:
 
         @kb.add("enter", filter=~open_ & ~typing & Condition(lambda: self.session.default_buffer.text.strip() == "/resume"))
         def _(event):
-            rows = chats.rows() if chats else []
-            if not rows:
+            if not self._list():
                 return event.current_buffer.validate_and_handle()  # the chat says there is none
             event.current_buffer.reset()
             self.note, self._reading = "", None
-            self.menu = menu.Menu(switch, rows)
 
         def menu_key(event, name):
             menu_, did = self.menu, self.menu.key(name)
@@ -320,6 +319,13 @@ class InputBox:
         self.session.wrap_lines = ~typing  # a long folder path slides, or the box would grow
         self.session.app.ttimeoutlen = 0.1  # a lone Esc closes the menu at once, not after half a second
 
+    def _list(self) -> bool:
+        """Open the list of older chats. False: there is none."""
+        from . import menu
+        rows = self.chats.rows() if self.chats else []
+        self.menu = menu.Menu(self.switch, rows) if rows else None
+        return bool(rows)
+
     def take_pick(self) -> str | None:
         """The id of the chat picked in the menu, once; None when /resume was typed with words."""
         picked, self._picked = self._picked, None
@@ -354,6 +360,9 @@ class InputBox:
         from . import demo
         from prompt_toolkit.formatted_text import FormattedText
         self.note, self._reading, self.menu, self._picked = "", None, None, None
+        if self.list_first:
+            self.list_first = False
+            self.note = "" if self._list() else "no saved chat in this folder yet"
         typed, self.typed = self.typed, ""
         text = self.session.prompt(lambda: FormattedText(self._message()),
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),

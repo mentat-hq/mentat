@@ -737,6 +737,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if not root.is_dir():
         bad(f"not a folder: {root}")
         return 1
+    last, name = getattr(args, "last", False), getattr(args, "resume", None)
+    name = name if name is None else name.strip()
+    if why := _cannot_start_with(args, last, name):
+        bad(why)
+        return 1
     profile = "sysops" if getattr(args, "sysops", False) else getattr(args, "profile", "coder")
     sysops = profile == "sysops"
     plan = bool(args.plan or sysops)
@@ -836,11 +841,42 @@ def cmd_agent(args: argparse.Namespace) -> int:
         intro.done()
     a.reviewer_label = rev or "off"
     _start_mode(a, args)
-    if getattr(args, "resume", False):
-        n = a.load_session()
-        if n:
-            ui.info(f"resumed previous session ({n} messages)")
-    return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()))
+    if why := _cannot_resume(a, name, last, bool(args.task)):
+        bad(why)
+        return 1
+    return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
+
+
+def _cannot_start_with(args, last: bool, name: str | None) -> str:
+    """Why -c or -r don't go with the other arguments. Empty: they do."""
+    if args.json or not (last or name is not None):
+        return ""
+    if getattr(args, "incognito", False):
+        return "a ghost chat starts empty: leave out --incognito to open a saved chat"
+    if getattr(args, "orchestrator", False):
+        return "-c and -r don't work with --orchestrator"
+    if last or name:
+        return ""
+    if args.task or args.once:
+        return 'mentat -r shows a list. To send a message: mentat -c "MESSAGE" or mentat -r NAME "MESSAGE"'
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return "the list needs a terminal: use mentat -c for the last chat, or mentat -r NAME"
+    return ""
+
+
+def _cannot_resume(a, name: str | None, last: bool, task: bool) -> str:
+    """Why there is no one chat to open, before a message goes to the wrong one. Empty: there is."""
+    from . import resume
+    if not last and not name:
+        return ""  # a new chat, or the list
+    hits = resume.Chats(a).find(name or "")
+    if last:
+        return "" if hits else "no saved chat in this folder yet"
+    if not hits:
+        return f"no saved chat has {name!r} in its title. To send a message to the last chat: mentat -c \"MESSAGE\""
+    if task and len(hits) > 1 and hits[0]["title"].lower() != " ".join(name.lower().split()):
+        return f"{len(hits)} chats have {name!r} in the title: use more of it"
+    return ""
 
 
 def _start_mode(a, args: argparse.Namespace) -> str | None:
@@ -1120,7 +1156,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="sampling temperature for every model call, e.g. 0 for repeatable scripted runs "
                          "(same as MENTAT_TEMPERATURE=T)")
     ag.add_argument("--seed", type=_sampling(int), metavar="N", help="fixed sampling seed (same as MENTAT_SEED=N)")
-    ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
+    old = ag.add_mutually_exclusive_group()  # opening a saved chat; a TASK after it is sent there
+    old.add_argument("-c", "--continue", dest="last", action="store_true", help="open the last chat of this folder")
+    old.add_argument("-r", "--resume", nargs="?", const="", metavar="NAME",
+                     help="pick a chat of this folder from a list, or open the one with NAME in its title")
     ag.add_argument("--orchestrator", action="store_true",
                     help="run in orchestrator + disposable worker mode (same model, two contexts)")
     ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],
