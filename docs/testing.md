@@ -36,8 +36,8 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
 - Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state. CI real-vscode scores each one
-  0-100 against its approved mockup (scripts/mockups/approved.json) and fails under 90. Gallery of every state,
-  dark/light, 300/420/640 px: `node scripts/mockups/build.mjs`, page https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC.
+  0-100 against its approved mockup (scripts/mockups/approved.json) and fails under 90. The current design
+  of every screen: https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC (how it is made: docs/mockups.md).
 - Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
   `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
   (final check of a UI PR: add `--my-profile` for the person's own settings/theme/extensions/scaling;
