@@ -26,7 +26,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, focused, tour
+from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog, tour
 from . import steer as steer_mod
 from .requestchat import RequestInChat
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
@@ -2529,12 +2529,11 @@ class JsonUI(TerminalUI):
         self._out = out or sys.stdout
         self._seq = 0
         self._q: queue.Queue | None = None
-        self._deferred: list[dict] = []
         self._agent: "Agent | None" = None
         # Steer ids taken back (Stop, delete, "after this run") once they had already spilled into the queue as
         # tasks because the run was not busy yet: next_message drops those tasks (#213).
         self._unsteered: set = set()
-        self._out_lock = threading.Lock()
+        self.run_log = runlog.RunLog()
         self._gone = False  # the window closed: nobody reads what we say
         # Replies to approval/ask cards. The stdin reader files them here by id, so a worker waiting on one
         # never reads the main message queue (#62 made that queue shared, and the two readers stole each
@@ -2589,6 +2588,8 @@ class JsonUI(TerminalUI):
                 except json.JSONDecodeError:
                     continue
                 kind = msg.get("type")
+                if self.run_log.heard(msg, self, agent):
+                    continue
                 if kind == "cancel":
                     if busy():
                         (orchestrator.stop_pressed if orchestrator is not None else agent.cancel.set)()
@@ -2637,8 +2638,6 @@ class JsonUI(TerminalUI):
 
     def next_message(self, timeout: float | None = None) -> dict | None:
         assert self._q is not None
-        if self._deferred:
-            return self._deferred.pop(0)
         while True:
             try:
                 msg = self._q.get(timeout=timeout)
@@ -2679,11 +2678,12 @@ class JsonUI(TerminalUI):
         if _is_activity(event):
             self.last_activity = time.monotonic()
         try:
-            with self._out_lock:
+            with self.run_log.lock:
+                self.run_log.add(event)
                 self._out.write(json.dumps(event) + "\n")
                 self._out.flush()
         except BrokenPipeError:  # the window closed or reloaded: end as if stopped, not as a failed model call
-            with self._out_lock:  # once: a second signal would cut the clean-up short
+            with self.run_log.lock:  # once: a second signal would cut the clean-up short
                 gone, self._gone = self._gone, True
             if not gone:
                 os.kill(os.getpid(), signal.SIGTERM)
@@ -2719,6 +2719,7 @@ class JsonUI(TerminalUI):
                                        "detail": what[:300], "elapsed": int(now - start)})
             finally:
                 self.waiting = None
+                self.run_log.answered(req_id)  # also after Stop or a time limit
         for line in self._in:
             line = line.strip()
             if not line:
@@ -3021,8 +3022,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             if not text and not images:
                 continue
             demo.received(agent.ws.root, msg)
-            if msg.get("steer_id") is not None:
-                ui.steered([msg.get("steer_id")])
+            ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:
                     orchestrator.plan_only = agent.plan
