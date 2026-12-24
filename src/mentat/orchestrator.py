@@ -44,17 +44,9 @@ def _dirty_stop(summary: str, worker) -> bool:
             and bool(getattr(getattr(worker, "ws", None), "undo", None)))
 
 
-def conductor_sampling(model: str) -> dict:
-    """Model-card sampling for a conductor whose Modelfile default is off: NVIDIA's tool-calling setting for
-    nemotron (temp 0.6, top_p 0.95; its own default is temp 1, top_p 1). MENTAT_TEMPERATURE still wins."""
-    if model.lower().startswith("nemotron") and not os.environ.get("MENTAT_TEMPERATURE", "").strip():
-        return {"temperature": 0.6, "top_p": 0.95}
-    return {}
-
-
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = llm.DEFAULT_NUM_CTX) -> dict:
-    opts = llm.chat_options(num_ctx, **conductor_sampling(model))
+    opts = llm.chat_options(num_ctx)
     num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
     # server refuses a prompt that is still too long, it never drops old messages.

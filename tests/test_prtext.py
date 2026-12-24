@@ -223,7 +223,7 @@ def test_check_label_anchored_and_check_result_ignores_pipe_ok():
     assert ok2 and line2 == "OK"
 
 
-def test_final_checks_epochs_and_compose_reviewer_not_run(tmp_path):
+def test_final_checks_epochs_and_compose_not_run(tmp_path):
     root = _repo(tmp_path)
     ui = agent.JsonUI(out=io.StringIO(), allow=["git"])
     a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
@@ -243,10 +243,8 @@ def test_final_checks_epochs_and_compose_reviewer_not_run(tmp_path):
         {"files": [("panel.css", 2, 0)], "added": 2, "removed": 0},
         a.ws.final_checks(),
         [134],
-        reviewer_verdict="PASS (no issues)",
         not_run=["vscode-real-check"],
     )
-    assert "- Reviewer: PASS (no issues)" in body
     assert "- Not run: vscode-real-check" in body
 
 

@@ -5409,7 +5409,6 @@
     replace_in_file: "Edit",
     replace_lines: "Edit",
     ask_specialist: "Ask",
-    review: "Review",
     submit_plan: "Plan",
     remote_read: "Read",
     remote_write: "Write",
@@ -5434,7 +5433,6 @@
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
-    if (kind === "review") return "Final review";
     return kind.replace(/^step /, "Step ");
   }
   var groupById = (log2, id) => log2.items.findLast((x) => x.kind === "group" && x.id === id);
@@ -8688,7 +8686,6 @@
   var STALL_GPU_S = 45;
   var STALL_NOGPU_S = 150;
   var NO_UPDATES_S = 25;
-  var STALL_REVIEW_S = 180;
   var STALL_TOOL_S = 300;
   function whyStalled() {
     if (!s.busy || s.stopping) return "";
@@ -8696,8 +8693,7 @@
     const lost = "No updates from mentat for " + sec(quiet) + ". It may have lost its connection.";
     if (s.hasOrchestrator) return quiet > 9e4 ? lost : "";
     if (v.curPhase === "tool") {
-      const review = v.toolName === "review";
-      return quiet > (review ? STALL_REVIEW_S : STALL_TOOL_S) * 1e3 ? (review ? "Review" : "Tool") + " has produced no updates for " + sec(quiet) + ". It may be hung." : "";
+      return quiet > STALL_TOOL_S * 1e3 ? "Tool has produced no updates for " + sec(quiet) + ". It may be hung." : "";
     }
     if (v.curPhase === "person") return "";
     if (quiet > 6e4) return lost;
@@ -13688,7 +13684,6 @@
     replace_in_file: "Edit",
     replace_lines: "Edit",
     ask_specialist: "Ask",
-    review: "Review",
     submit_plan: "Plan",
     remote_read: "Read",
     remote_write: "Write",
@@ -13702,7 +13697,7 @@
         j.flags.edit = true;
         j.flags.checking = false;
       }
-      if (/^(run_command|review|remote_exec)$/.test(n)) {
+      if (/^(run_command|remote_exec)$/.test(n)) {
         j.flags.check = true;
         j.flags.checking = j.flags.edit;
       }
@@ -14372,7 +14367,7 @@
   }
   function actionsSummary(acts) {
     if (!acts?.length) return null;
-    const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits2 = acts.filter((a) => a.kind === "edit");
+    const cmds = acts.filter((a) => a.kind !== "edit"), edits2 = acts.filter((a) => a.kind === "edit");
     const bad = (xs, st2) => xs.filter((a) => a.status === st2).length;
     const parts2 = [];
     if (cmds.length) {
@@ -14386,9 +14381,8 @@
       const ok = edits2.filter((a) => a.status === "ok").length;
       parts2.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits2.length ? ", " + (edits2.length - ok) + " rejected" : ""), bad: ok < edits2.length });
     }
-    if (acts.some((a) => a.review && a.status !== "ok")) parts2.push({ t: "not reviewed", bad: true });
     const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)" : (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
+    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
     return { parts: parts2, title };
   }
   function addFoot(how, acts) {

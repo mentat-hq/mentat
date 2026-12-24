@@ -7,7 +7,7 @@ import type { HostMsg } from "../settings/messages";
 export type Name = keyof (typeof names)["events"];
 
 export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
-export interface Action { kind: string; what: string; status: string; review?: boolean }
+export interface Action { kind: string; what: string; status: string }
 export interface Preset { name: string; label: string; about?: string }
 export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string }
 export interface PastChat { id: string; title: string; ts: number }

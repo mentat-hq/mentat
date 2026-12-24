@@ -97,7 +97,7 @@ export function renderLive(): void {
 }
 
 // ---- the stall watchdog ----
-const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25, STALL_REVIEW_S = 180, STALL_TOOL_S = 300;
+const STALL_GPU_S = 45, STALL_NOGPU_S = 150, NO_UPDATES_S = 25, STALL_TOOL_S = 300;
 function whyStalled(): string {
   if (!s.busy || s.stopping) return "";
   const now = Date.now(), quiet = now - v.lastEventAt, sec = (ms: number) => fmtElapsed(Math.round(ms / 1000));
@@ -105,8 +105,7 @@ function whyStalled(): string {
   // The conductor watches the worker and retries or restarts it by itself; only a silent backend is ours to report.
   if (s.hasOrchestrator) return quiet > 90000 ? lost : "";
   if (v.curPhase === "tool") {
-    const review = v.toolName === "review";
-    return quiet > (review ? STALL_REVIEW_S : STALL_TOOL_S) * 1000 ? (review ? "Review" : "Tool") + " has produced no updates for " + sec(quiet) + ". It may be hung." : "";
+    return quiet > STALL_TOOL_S * 1000 ? "Tool has produced no updates for " + sec(quiet) + ". It may be hung." : "";
   }
   if (v.curPhase === "person") return "";
   if (quiet > 60000) return lost;
