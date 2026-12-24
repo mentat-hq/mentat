@@ -288,13 +288,8 @@ suite (73%): use them to see where the harness breaks, not as the release gate.
 
 ## Small-context switches and the smoke set (Dec 18)
 
-Two experimental harness switches, both off by default, aimed at the Dec 17 failures (#159 grep flailing,
-#160 re-reading masked output):
+An experimental harness switch, off by default, aimed at the Dec 17 failures (#159 grep flailing):
 
-- `--working-memory` / `MENTAT_WORKING_MEMORY=1` (src/mentat/memory.py): every tool result is distilled into
-  a one-line fact when it arrives. When the context passes 75%, the run is rebuilt instead of trimmed: the
-  system prompt, history and task stay first (Ollama's prefix cache still hits), then one note with the goal,
-  the plan and the facts, then the last steps verbatim.
 - `--code-map` / `MENTAT_CODE_MAP=1` (src/mentat/codemap.py): a `find_symbol(symbol)` tool that returns a
   definition's file:line range and its call sites in one call, from an index refreshed by mtime. A grep of a
   code name through run_command gets a one-line pointer to the definition prepended.
@@ -305,7 +300,7 @@ always-allow, a replay of the Dec 17 evening dogfood task (base eaee84a; its ref
 
 Old vs new on the same harness, review off so the switches are what's measured:
 
-    python3 bench/selfhost/run.py --harness H --smoke --reviewer off --working-memory --code-map --out .../smoke-new
+    python3 bench/selfhost/run.py --harness H --smoke --reviewer off --code-map --out .../smoke-new
     python3 bench/selfhost/run.py --harness H --smoke --reviewer off --out .../smoke-old
 
 ## Harness switches (Dec 18)
