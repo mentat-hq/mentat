@@ -2490,12 +2490,10 @@ HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n
 
 
 def _status(agent: "Agent") -> str:
-    ui = agent.ui
-    mode = "ask" if agent.plan else ("auto" if getattr(ui, "auto_edit", False) else "edit")
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {mode} mode\n"
+    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {modes_mod.current(agent)} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2505,18 +2503,16 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
     from .working import during  # here: working.py imports this module
     task = first_task
     box = None
+    switch = modes_mod.switcher(agent)
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
         try:
             from . import tui
         except ImportError:  # prompt_toolkit missing: plain prompt
             tui = None
         if tui:
-            def on_mode(mode: str) -> None:
-                agent.set_plan(mode == "ask")
-                ui.auto_edit = mode == "auto"
             rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
-            box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
-                               f"{agent.model} · review {rev}", on_mode,
+            box = tui.InputBox(modes_mod.current(agent),
+                               f"{agent.model} · review {rev}", switch,
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
                                history=None if agent.incognito else tui.history_file(), root=agent.ws.root)
             rows = shutil.get_terminal_size((80, 24)).lines
@@ -2534,7 +2530,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 continue
             try:
                 if box:
-                    box.mode = tui.mode_of(agent.plan, ui.auto_edit)  # /plan and /act change it too
+                    box.mode = modes_mod.current(agent)  # /plan and /act change it too
                     task = box.read().strip()
                 else:
                     task = agent.ui._input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
@@ -2548,7 +2544,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         if cmd in ("/quit", "/exit"):
             return 0
         if cmd in ("/plan", "/act"):
-            agent.set_plan(cmd == "/plan")
+            switch("ask" if cmd == "/plan" else "edit")
             ui.info(f"{'PLAN: read-only' if agent.plan else 'ACT: edits and commands allowed (with approval)'}")
         elif cmd == "/undo":
             undone = agent.ws.undo_last()
