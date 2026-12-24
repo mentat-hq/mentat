@@ -65,7 +65,7 @@ def family(model: str) -> str:
 
 def wanted(worker_model: str, setting: str = "auto") -> bool:
     """Is there a review after this worker? "auto" leaves Qwen out (the person's choice, Dec 24): of 40 finished Qwen runs
-    about 2 were wrong in a way a review could fix, and every run would wait for it. A reviewer set by name still runs."""
+    about 2 were wrong in a way a review could fix, and both models don't fit a 16 GB card at once. A reviewer set by name still runs."""
     setting = (setting or "auto").strip().lower()
     return setting not in ("off", "none", "false", "no") and (setting != "auto" or family(worker_model) != "qwen")
 
