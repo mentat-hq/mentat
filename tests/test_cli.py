@@ -405,7 +405,7 @@ def test_mode_menu_starts_shai_hulud_in_a_typed_folder(fake, proj, term, tmp_pat
     t.key(b"+\r")
     t.wait("add folder: ")
     t.key(f"{tmp_path}/raw\t".encode())   # Tab completes, a space in the name and all
-    t.wait("Works without asking in this")
+    t.wait("Works without")               # no more of it: a letter that already stood there (tmp path) is not drawn again
     t.key(b"\r")
     t.wait("■ …/raw photos")
     t.key(b"\r")
