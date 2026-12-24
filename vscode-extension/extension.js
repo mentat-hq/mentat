@@ -532,7 +532,7 @@ class MentatViewProvider {
 
     proc.on("error", (err) => {
       this._post({
-        type: "error",
+        type: "error", gone: true,
         text: `Could not start '${cmd}': ${err.message}. Run 'uv tool install --force git+https://github.com/mentat-hq/mentat' in WSL/Linux.`,
       });
       if (this._proc === proc) this._proc = null;
@@ -546,13 +546,13 @@ class MentatViewProvider {
         // Died mid-task (crash, OOM, killed): never leave the panel spinning. Say so, then start a fresh
         // agent, which restores the chat and notes where the task stopped (edits stay on disk).
         this._taskRunning = false;
-        this._post({ type: "cancelled", text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
+        this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
         setTimeout(() => this._ensureProcess(), 800);
         return;
       }
       if (code && code !== 0) {
-        this._post({ type: "info", text: `agent exited (code ${code})` });
+        this._post({ type: "info", gone: true, text: `agent exited (code ${code})` });
       }
     });
   }
@@ -1355,7 +1355,7 @@ class MentatViewProvider {
       this._stopTimer = setTimeout(() => {
         this._stopTimer = null;
         this._stopProcess();
-        this._post({ type: "cancelled", text: "Stopped (the agent didn't respond, so it was restarted)." });
+        this._post({ type: "cancelled", gone: true, text: "Stopped (the agent didn't respond, so it was restarted)." });
         this._ensureProcess();
       }, 5000);
     } else if (msg.type === "retry") {

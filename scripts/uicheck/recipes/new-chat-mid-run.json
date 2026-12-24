@@ -1,0 +1,28 @@
+{
+  "name": "new-chat-mid-run",
+  "about": "New chat while a run is going (issue 889): what the old run still says never shows in the new chat, and a message sent before the agent has answered keeps its bubble, still, in its place.",
+  "orchestrator": true,
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {"when": "first task", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"title": "First task"}}}]},
+      {"when": "first task", "steps": [{"think": "Planning a long answer...", "ms": 50}, {"pause": 30000}, {"say": "too late"}]},
+      {"when": "say hi", "steps": [{"pause": 1500}, {"say": "Hi.", "ms": 20}]}
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {"send": "first task"},
+    {"wait": "s.busy && document.querySelectorAll('.wchip').length === 1", "timeout": 15000},
+    {"sleep": 1000},
+    {"js": "window.__seen = []; window.__watch = () => { const log = document.getElementById('log'), hi = [...log.querySelectorAll('.msg-user, .user')].find((e) => e.textContent.includes('say hi')); const r = hi && hi.getBoundingClientRect(); window.__seen.push({ old: /Stopped|first task|First task/i.test(log.textContent), at: r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : '' }); window.__raf = requestAnimationFrame(window.__watch); }; window.__mentat.send('/clear'); window.__watch(); true"},
+    {"sleep": 0},
+    {"js": "window.__mentat.send('say hi'); true"},
+    {"wait": "!s.busy && s.messages.some((m) => m.text === 'Hi.')", "timeout": 20000},
+    {"js": "cancelAnimationFrame(window.__raf); true"},
+    {"assert": "s.messages.length === 2 && s.messages[0].text === 'say hi'", "msg": "only the new message and its answer are in the new chat"},
+    {"assert": "!window.__seen.some((f) => f.old)", "msg": "the old run never shows in the new chat"},
+    {"assert": "(() => { const at = window.__seen.map((f) => f.at), i = at.findIndex(Boolean); return i >= 0 && new Set(at.slice(i)).size === 1; })()", "msg": "the new bubble never moves or goes away"},
+    {"shot": "new-chat"}
+  ]
+}
