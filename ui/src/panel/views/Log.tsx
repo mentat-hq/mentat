@@ -11,6 +11,7 @@ import { JobLine } from "./JobLine";
 import { LiveLine } from "./LiveLine";
 import { Reply, User } from "./Message";
 import { hidePop } from "./StepPop";
+import { SecretCard } from "./Secret";
 import { WelcomeBox } from "./Welcome";
 import { Foot, McpNote, ModeNote, ReplyHead, RewindNote, Summary } from "./Notes";
 
@@ -32,6 +33,7 @@ const Entry = (p: { item: Item }) => (
     <Match when={pick(p.item, "head")}>{(i) => <ReplyHead item={i()} />}</Match>
     <Match when={pick(p.item, "foot")}>{(i) => <Foot item={i()} />}</Match>
     <Match when={pick(p.item, "mode")}>{(i) => <ModeNote item={i()} />}</Match>
+    <Match when={pick(p.item, "secret")}>{(i) => <SecretCard item={i()} />}</Match>
     <Match when={pick(p.item, "mcp")}>{(i) => <McpNote text={i().text} />}</Match>
     <Match when={pick(p.item, "rewound")}>{(i) => <RewindNote text={i().text} />}</Match>
     <Match when={pick(p.item, "summary")}>{(i) => <Summary html={i().html} />}</Match>

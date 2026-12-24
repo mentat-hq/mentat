@@ -58,7 +58,7 @@ def _terminal_chat(tmp_path: Path, monkeypatch, start: list[str], play) -> agent
 
     from mentat import tui
     ui = agent.TerminalUI(allow=[], color=False)
-    ui._yes = lambda question: False  # anything that asks is refused
+    ui._yes = lambda question, kind="": False  # anything that asks is refused
     (tmp_path / "proj").mkdir()
     a = agent.Agent(tmp_path / "proj", "m", ui, enable_mcp=False, incognito=True)
     cli._start_mode(a, _chat(start))

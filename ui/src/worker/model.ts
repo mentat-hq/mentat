@@ -53,7 +53,7 @@ export const emptyLog = (): WorkerLog => ({ items: [], seq: 0, last: 0, lastGrou
 
 const STEP_VERB: Record<string, string> = { run_command: "Run", read_file: "Read", list_files: "List", search: "Search", outline: "Outline",
   write_file: "Write", append_file: "Append", replace_in_file: "Edit", replace_lines: "Edit", ask_specialist: "Ask",
-  review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
+  submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
 // What a group's line says for each kind of call: [while it runs, after, one of them].
 const DID: Record<string, readonly [string, string, string]> = { Run: ["running", "ran", "command"], Read: ["reading", "read", "file"], Outline: ["reading", "read", "file"],
   List: ["listing", "listed", "folder"], Search: ["searching", "searched", "time"], Edit: ["editing", "edited", "file"], Write: ["editing", "edited", "file"], Append: ["editing", "edited", "file"] };
@@ -67,7 +67,6 @@ const verbOf = (name: string): string => STEP_VERB[name] || (name.startsWith("mc
 function runLabel(kind: string): string {
   if (kind === "restart") return "Restarted";
   if (kind === "retry") return "Fix retry";
-  if (kind === "review") return "Final review";
   return kind.replace(/^step /, "Step ");
 }
 

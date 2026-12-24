@@ -13,7 +13,7 @@ Runs under ~/.cache/mentat/gpu-run.sh (see docs/issue-triage.md). Logs: ~/.local
 import argparse, json, os, re, subprocess, sys, time
 
 REPO = ("mentat-hq", "mentat")
-MODEL = os.environ.get("TRIAGE_MODEL", "nemotron-3-nano:4b")
+MODEL = os.environ.get("TRIAGE_MODEL", "")  # empty: the model mentat runs on this machine
 DIR = os.path.expanduser("~/.local/share/mentat/triage")
 FIELDS = ("Priority", "Effort", "Agent")
 RULES = """You triage GitHub issues for mentat, a local-only coding agent for VS Code (orchestrator + worker on a 12B model).
@@ -127,8 +127,8 @@ def ask_mentat(issue, model):
             f"\n\nIssue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}")
     empty = os.path.join(DIR, "empty")  # a fixed path: it is part of mentat's system prompt, so runs repeat
     os.makedirs(empty, exist_ok=True)
-    r = subprocess.run(["mentat", "--json", "-C", empty, "-m", model, "--plan", "--incognito", "--no-checks",
-                        "--reviewer", "off", "--temperature", "0", "--seed", "1"],
+    r = subprocess.run(["mentat", "--json", "-C", empty, *(["-m", model] if model else []), "--plan", "--incognito", "--no-checks",
+                        "--temperature", "0", "--seed", "1"],
                        input=json.dumps({"type": "task", "text": task}) + "\n", capture_output=True, text=True, timeout=600)
     done = [e for e in map(_event, r.stdout.splitlines()) if e.get("type") in ("done", "error")]
     if r.returncode or not done or done[-1]["type"] == "error":
@@ -161,9 +161,10 @@ def ask(issue, model, via="mentat"):
 def ask_direct(issue, model):
     prompt = f"Issue #{issue['number']}: {issue['title']}\n\n{issue['body'][:3000]}"
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"))  # timer runs python3
-    from mentat import engine, llamacpp, llm  # the same door to a model as mentat itself, so it follows `mentat engine`
+    from mentat import engine, hardware, llamacpp, llm  # the same door to a model as mentat itself, so it follows `mentat engine`
     if not llamacpp.running():
         engine.start()
+    model = model or hardware.detect().model
     msgs = [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]
     # JSON mode doesn't hold the answer to SCHEMA, so check() catches bad values
     req = llm.body(model, msgs, 8192, options={"temperature": 0}, think=False, format="json")
@@ -181,7 +182,7 @@ def apply(issue, pick, todo, types, fields):
         gql("mutation($i:ID!,$f:[IssueFieldCreateOrUpdateInput!]!){setIssueFieldValue(input:{issueId:$i,issueFields:$f}){issue{number}}}",
             i=issue["id"], f=setf)
     gh("issue", "comment", str(issue["number"]), "--repo", "/".join(REPO), "--body",
-       f"Triage bot ({MODEL}) set {', '.join(f'{f} {pick[f]}' for f in todo)}: {pick['why'].strip()} Change any field and the bot leaves it alone.")
+       f"Triage bot ({MODEL or 'mentat'}) set {', '.join(f'{f} {pick[f]}' for f in todo)}: {pick['why'].strip()} Change any field and the bot leaves it alone.")
     effort = pick["Effort"] if "Effort" in todo else issue["values"].get("Effort")
     if effort == "L" and pick.get("split", "").strip():
         gh("issue", "comment", str(issue["number"]), "--repo", "/".join(REPO), "--body", f"Suggested split (gauge before dispatch): {pick['split'].strip()}")
@@ -230,7 +231,7 @@ def main():
                 continue
             apply(i, pick, miss, types, fields)
             st.setdefault(str(i["number"]), {}).update({f: pick[f] for f in miss})
-            log("runs.jsonl", {"issue": i["number"], "model": a.model, "set": {f: pick[f] for f in miss}, "why": pick["why"]})
+            log("runs.jsonl", {"issue": i["number"], "model": a.model or "default", "set": {f: pick[f] for f in miss}, "why": pick["why"]})
             done += 1
         except Exception as e:  # one bad issue must not stop the rest
             log("runs.jsonl", {"issue": i["number"], "error": str(e)[:300]})

@@ -51,7 +51,7 @@
     {"wait": "s.worker.status === 'working' && !document.querySelector('.turn-live .live-status').offsetHeight", "timeout": 3000},
     {"release": "median"},
     {"wait": "!s.busy && s.jobs[0].status === 'done'", "timeout": 40000},
-    {"assert": "/^3 commands, 1 failed · 4 edits · not reviewed · \\d+s$/.test(document.querySelector('.wchip .wc-meta').textContent) && !!document.querySelector('.wchip .acts-bad') && !document.querySelector('.done-foot')", "msg": "the worker's line says what it did, failures included, instead of a Done line"},
+    {"assert": "/^3 commands, 1 failed · 4 edits · \\d+s$/.test(document.querySelector('.wchip .wc-meta').textContent) && !!document.querySelector('.wchip .acts-bad') && !document.querySelector('.done-foot')", "msg": "the worker's line says what it did, failures included, instead of a Done line"},
     {"shot": "after"},
     {"assert": "Math.abs(window.__ind() - window.__ind0) < 0.5", "msg": "its mark is where the dots were"},
     {"js": "document.querySelector('.wchip .wc-more').click()"},

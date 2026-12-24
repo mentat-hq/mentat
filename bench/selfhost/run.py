@@ -126,7 +126,7 @@ def rewritten_tests(base: str, hidden: str) -> list[str]:
     return [name for name, body in old.items() if new.get(name) != body]
 
 
-def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
+def check(task: dict, clone: Path, rev: str, regression: bool = True) -> tuple[bool, bool, str]:
     """(task check passed, regression passed, log).
 
     The hidden test files are written only for the task check. REGRESSION runs on the agent's own tree, so
@@ -159,7 +159,7 @@ def check(task: dict, clone: Path, rev: str) -> tuple[bool, bool, str]:
     # REGRESSION would fail every correct fix (pr248, pr150, pr79, pr179, pr153, pr183, pr71). The task check grades
     # the new versions (#699).
     flags = "".join(f" --deselect {shlex.quote(t)}" for t in dict.fromkeys(skip))
-    for c in REGRESSION:
+    for c in REGRESSION if regression else ():
         if c.startswith("uv run") and flags:
             c += flags
         code, out = sh(c, clone)
@@ -194,10 +194,10 @@ def slim(ev: dict) -> dict:
 
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
-               steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
+               steer: bool = True, switches: dict | None = None) -> dict:
     steps = StepLog(clone, "HEAD", events_path.with_name("steps.jsonl"))   # #709: from outside, mentat never sees it
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
-           "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
+           "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
            "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"],
            "MENTAT_DEADLINE": str(int(time.time() + limit)), **(switches or {})}  # #649: no late retry worker
@@ -290,7 +290,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             steps.event(now - t0, e)
             k = e.get("type")
             if k == "ready" and not sent_task:
-                send({"type": "task", "text": task["prompt"] + SUFFIX})
+                send({"type": "task", "text": task["prompt"] + task.get("note", "") + SUFFIX})
                 sent_task = True
             elif k == "trace" and isinstance(e.get("trace"), dict):
                 m["traces"].append(e["trace"])   # #384: one per agent/worker run, schema in docs/trace-schema.md
@@ -490,7 +490,7 @@ def selftest(src: Path, tasks: list[dict]) -> int:
     with tempfile.TemporaryDirectory(prefix="mentat-selftest-") as tmp:
         for t in tasks:
             clone, rev = prepare(t, src, Path(tmp))
-            before, _, log0 = check(t, clone, rev)
+            before, _, log0 = check(t, clone, rev, regression=False)  # only the task's own check has to fail here
             subprocess.run(["git", "checkout", "-q", "."], cwd=clone)
             subprocess.run(["git", "clean", "-qfd"], cwd=clone)
             if "reference_commit" in t:  # a real fix commit: take the scoped files from it
@@ -544,6 +544,7 @@ def main() -> int:
     ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
     ap.add_argument("--model", help="mentat: Ollama model (default gemma4:12b); claude: model alias (default: CLI default)")
     ap.add_argument("--only", help="comma-separated task ids")
+    ap.add_argument("--note", default="", help="mentat: text added to the task, such as how an earlier try ended")
     ap.add_argument("--repo", default=str(REPO), help="git repo to clone tasks from (needs the BASE commit)")
     ap.add_argument("--limit", type=int, default=900, help="seconds per task (default 900)")
     ap.add_argument("--harness", default=str(REPO), help="mentat checkout whose src/ runs as the agent (default: this repo)")
@@ -552,7 +553,6 @@ def main() -> int:
     ap.add_argument("--engine", choices=engine_facts.ENGINES,
                     help="mentat: model engine (default: MENTAT_ENGINE, else llamacpp). Scores on different engines are "
                          "separate series, never compared")
-    ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
     ap.add_argument("--stop-zero", type=int, default=0, metavar="N",
                     help="score the rest as fails, unrun, once the first N tasks all fail (#366 cap)")
@@ -627,8 +627,6 @@ def main() -> int:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
     if a.conductor:
         switches["MENTAT_CONDUCTOR_MODEL"] = a.conductor
-    if a.reviewer.lower() not in ("auto", "off", "none", ""):
-        switches["MENTAT_REVIEWER_SAME_FAMILY"] = "1"  # a reviewer named outright runs, same family or not
     if a.summary:
         by_id: dict[str, dict] = {}
         metas = [json.loads((Path(d) / "summary.json").read_text()) for d in a.summary]
@@ -661,7 +659,7 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "commit": head, "base": BASE, "orchestrator": not a.no_orchestrator,
-            "engine": engine, "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
+            "engine": engine, "conductor": a.conductor or model, "switches": switches,
             "seed": os.environ.get("MENTAT_SEED"), "env": mentat_env(switches) if a.agent == "mentat" else {},
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for n, t in enumerate(tasks):
@@ -679,9 +677,10 @@ def main() -> int:
         tdir.mkdir(exist_ok=True)
         print(f"[{time.strftime('%H:%M:%S')}] {t['id']} ...", flush=True)
         clone, rev = prepare(t, Path(a.repo), work)
+        t = {**t, "note": f"\n\n{a.note}" if a.note else ""}
         if a.agent == "mentat":
             m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
-                           Path(a.harness), not a.no_steer, a.reviewer, switches)
+                           Path(a.harness), not a.no_steer, switches)
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
         if not clone.is_dir() or not (clone / ".git").exists():

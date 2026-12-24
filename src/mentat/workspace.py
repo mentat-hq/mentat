@@ -14,20 +14,22 @@ import socket
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import edittx
+from . import difftext, edittx
+from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
 
 if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
+from .cmdrules import GIT
 from .approvals import ReadOnly, _auto_allowed, each_command, runs_unasked, sandbox_argv
 
 
@@ -141,9 +143,9 @@ def warning_note(output: str) -> str:
 
 def add_commit_trailer(command: str, who: str) -> str:
     """Add a Co-Authored-By trailer to the first `git commit` in a command (shown to the person before it runs)."""
-    if "Co-Authored-By: mentat" in command:
+    if f"Co-Authored-By: {who}" in command:   # a line the model made up doesn't stand in for the real one
         return command
-    return re.sub(r"\bgit\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
+    return re.sub(GIT + r"\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
                   command, count=1)
 
 _LINE_NO_RX = re.compile(r"^ *\d+(?: |$)")
@@ -237,6 +239,28 @@ def _strip_short_numbers(text: str, start: int) -> str:
     if len(nums) != len(body) or abs(nums[0] - start) > 1 or any(b != a + 1 for a, b in zip(nums, nums[1:])):
         return text
     return "\n".join(re.sub(r"^ *\d+ ?", "", ln, count=1) if ln.strip() else ln for ln in lines)
+
+_NUMBER_NOTE = "\nnote: removed read_file line numbers from the new text. Never copy them into files."
+
+
+def drop_line_numbers(new: str, text: str) -> tuple[str, str]:
+    """Take read_file's number off each line of new that is a copy of a line of the file, as it was or changed a little
+    (#738: one line of an edit was written as "    1 hi"). read_file shows line n as f"{n:5} {line}", so the number says
+    which line was copied: one that belongs to the text has no such line behind it. Returns the text and a note."""
+    lines = [ln.rstrip("\r") for ln in text.split("\n")]
+    out = []
+    for ln in new.split("\n"):
+        m = re.match(r" *(\d+) ", ln)
+        n = int(m.group(1)) if m else 0
+        if m and 0 < n <= len(lines) and m.group(0) == f"{n:5} " and not lines[n - 1].startswith(m.group(0)):
+            rest, was = ln[m.end():], lines[n - 1]
+            if rest.rstrip("\r") == was or (was.strip() and difflib.SequenceMatcher(
+                    None, rest.strip(), was.strip(), autojunk=False).ratio() >= 0.6):
+                ln = rest
+        out.append(ln)
+    done = "\n".join(out)
+    return done, _NUMBER_NOTE if done != new else ""
+
 
 BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
 
@@ -420,6 +444,30 @@ def nested_run_reason(command: str) -> str:
 GHOST = "ghost chat"  # what git says instead of the request, which must not be saved
 
 
+def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: int = 12000) -> str:
+    """A unified diff of everything this run changed: first saved version of each file vs now."""
+    first: dict[Path, str | None] = {}
+    for p, old in undo:
+        first.setdefault(p, old)
+    parts = []
+    for p, old in first.items():
+        try:
+            new = p.read_text(errors="replace") if p.exists() else ""
+        except OSError:
+            continue
+        try:
+            rel = p.relative_to(root).as_posix()
+        except ValueError:
+            rel = str(p)
+        d = difftext.unified(old or "", new, rel, context=2)
+        if d:
+            parts.append(d)
+    out = "\n".join(parts)
+    if len(out) > max_chars:
+        out = out[:max_chars] + "\n...(diff cut)"
+    return out
+
+
 @dataclass
 class Workspace:
     root: Path
@@ -435,6 +483,7 @@ class Workspace:
     # Per-worker worktree (#worktrees): the first change moves the work into its own worktree and branch, so the
     # person's checkout is never switched or half-edited. home = the person's project folder once moved.
     use_worktree: bool = False
+    asked: str = ""  # how far the person wants the work taken: "commit", "push" or "pr" (facts.asked)
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
     ghost: bool = False  # ghost chat: branch names and commit messages don't quote the request
     target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
@@ -445,13 +494,16 @@ class Workspace:
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
     checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
-    reviewer_verdict: str = ""
+    pushed_head: tuple | None = None  # HEAD at the last `git push` that worked: a shallow clone has no other trace of it
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
+    issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
     edit_check: "edittx.EditCheck | None" = None
     check_env: dict = field(default_factory=dict)  # {variable: dirs put in front} for mentat's own check (checks.run)
+    ran_in: list | None = None       # the write sandbox (its folders) of the last command, None: it ran outside one
+    check_zones: list | None = None  # the same for mentat's own pytest check
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
 
     def final_checks(self) -> dict:
@@ -573,21 +625,24 @@ class Workspace:
                 words = shlex.split(seg)
             except ValueError:
                 words = seg.split()
-            if len(words) < 2 or words[0] != "git":
+            sub, rest = worktree_mod._git_subcommand(words)
+            if not sub:
                 continue
-            args = [w for w in words[1:] if not w.startswith("-")]
-            sub = args[0] if args else ""
+            args = [sub, *(w for w in rest if not w.startswith("-"))]
+            opts = words[words.index("git") + 1:len(words) - len(rest) - 1]
+            code, there = self._git(*opts, "rev-parse", "--abbrev-ref", "HEAD") if opts else (1, "")
+            on = there if code == 0 else branch   # `git -C DIR commit`: what counts is the branch in DIR
             if sub in ("checkout", "switch") and len(args) >= 2:
                 branch = args[-1]
-            elif sub in self._MAIN_WRITE_GIT and branch in protected:
-                return f"NOT RUN: `git {sub}` on {branch}. Nothing happened. {why}."
-            elif sub == "pull" and branch in protected and "--no-ff" in words:
-                return f"NOT RUN: `git pull --no-ff` on {branch} makes a merge commit. Use `git pull --ff-only`."
+            elif sub in self._MAIN_WRITE_GIT and on in protected:
+                return f"NOT RUN: `git {sub}` on {on}. Nothing happened. {why}."
+            elif sub == "pull" and on in protected and "--no-ff" in words:
+                return f"NOT RUN: `git pull --no-ff` on {on} makes a merge commit. Use `git pull --ff-only`."
             elif sub == "push":
                 refs = args[2:] if len(args) >= 3 else []
                 targets = {r.lstrip("+").split(":")[-1] for r in refs}
-                if (not refs and branch in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
-                        or ("HEAD" in targets and branch in protected):
+                if (not refs and on in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
+                        or ("HEAD" in targets and on in protected):
                     return f"NOT RUN: pushing to main is not allowed (it is protected). Nothing happened. {why}."
         return ""
 
@@ -725,8 +780,7 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
-        diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
-                                            f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
+        diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         saved_auto = getattr(self.ui, "auto_edit", False)
         if outside:
@@ -784,9 +838,10 @@ class Workspace:
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
         text = p.read_text()
+        new, note = drop_line_numbers(new, text)
         n = text.count(old)
         if n == 1:
-            return self._write(p, text.replace(old, new, 1))
+            return self._write(p, text.replace(old, new, 1)) + note
         if n == 0 and old.strip():
             # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
             src_lines = text.splitlines(keepends=True)
@@ -803,7 +858,7 @@ class Workspace:
                 repl = _reindent_replacement(matched_lines, old_lines, new)
                 if matched.endswith("\n") and repl and not repl.endswith("\n"):
                     repl += "\r\n" if matched.endswith("\r\n") else "\n"
-                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):]))
+                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
             first = old.splitlines()[0].strip()
@@ -849,6 +904,7 @@ class Workspace:
             first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
         new = _strip_short_numbers(new, start)
+        new, dropped = drop_line_numbers(new, text)
         repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
             repl += "\r\n" if lines[start - 1].endswith("\r\n") else "\n"
@@ -857,7 +913,7 @@ class Workspace:
             return result
         added = len(repl.splitlines())
         shift = added - (end - start + 1)
-        note = f"\nreplaced lines {start}-{end} with {added} line(s)"
+        note = dropped + f"\nreplaced lines {start}-{end} with {added} line(s)"
         if added:
             note += f" (now lines {start}-{start + added - 1})"
         if shift and end < len(lines):
@@ -896,6 +952,9 @@ class Workspace:
                 return (f"NOT WRITTEN: {self.rel(p)} already exists ({existing_lines} lines). "
                         "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
         content, note = self._content(content)
+        if p.is_file():
+            content, dropped = drop_line_numbers(content, p.read_text(errors="replace"))
+            note += dropped
         return self._write(p, content) + note
 
     def append_file(self, path: str, content: str | None = None) -> str:
@@ -950,6 +1009,9 @@ class Workspace:
             return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
                     "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
                     "then commit.")
+        leaks = self._secrets_in(command)
+        if leaks:
+            return leaks
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
             if why:
@@ -968,6 +1030,15 @@ class Workspace:
             if st_code == 0 and st_out:
                 return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
                         "changes before opening a PR.")
+            # A pull request shows what the remote has: #311's worker opened one for a commit it never pushed.
+            pushes = self._PUSH_RX.search(command[:pr_mod.gh_create_at(command)])
+            code, remotes = self._git("remote")
+            if not pushes and code == 0 and remotes and self.pushed_head != self._git("rev-parse", "HEAD"):
+                code, left = self._git("rev-list", "--count", "HEAD", "--not", "--remotes")
+                if code == 0 and left.isdigit() and left != "0":
+                    to = "origin" if "origin" in remotes.split() else remotes.split()[0]
+                    return (f"error: [fix-arg] NOT RUN: {left} commit{'s are' if left != '1' else ' is'} not pushed yet. "
+                            f"Run `git push -u {to} HEAD` first, then open the PR.")
             bad_debug = pr_mod.debug_artifacts(self.root)
             if bad_debug:
                 return (f"error: [fix-arg] NOT RUN: diff adds debug statements ({', '.join(bad_debug[:4])}). "
@@ -978,10 +1049,10 @@ class Workspace:
             command, _, err = pr_mod.rewrite_gh_create(
                 command, self.root, self.final_checks(), self.task_hint,
                 f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
-                reviewer_verdict=self.reviewer_verdict, require_issue=True)
+                require_issue=True, looked_up="\n".join(self.issues_read))
             if err:
                 self.pr_rejects += 1
-                return "error: [fix-arg] " + err
+                return "error: [fix-arg] " + err + ("\nNothing in this command ran: the `git push` did not run either." if pushes else "")
             try:
                 toks = shlex.split(command)
                 for i, tok in enumerate(toks[:-1]):
@@ -1041,6 +1112,9 @@ class Workspace:
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 argv = sandbox_argv(command, zones, self.root) if zones else None
+                self.ran_in = zones if argv else None
+                if self.retry is not None:
+                    self.retry.clear()   # asked for before this command started, so it was not about this command
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1115,6 +1189,8 @@ class Workspace:
                             "(e.g. /tmp) and copying it after, or pass a larger timeout." if disk else
                             "Likely causes: it is waiting for input (add -y or pipe input), it is a server or "
                             "watcher (don't run it in the foreground), or it is just slow (pass a larger timeout).")
+                if argv:
+                    why_hint += " It ran in a sandbox that writes only to this project, which can also make it wait."
                 return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
                         f"It may not have finished. {why_hint} Don't rerun it unchanged."
                         + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
@@ -1130,6 +1206,8 @@ class Workspace:
                 out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
             if self.cancel is not None and self.cancel.is_set():
                 return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+            if rc == 0 and self._PUSH_RX.search(command):
+                self.pushed_head = self._git("rev-parse", "HEAD")
             if check:
                 self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
                 self.checks_epoch[check] = len(self.undo)
@@ -1160,6 +1238,8 @@ class Workspace:
                     boundary = f"{pr_label} opened on {br} — start a New chat before picking up another issue."
                     self.ui.info(boundary)
                     out = (out + "\n" + boundary).strip()
+            if re.search(r"\bgh\s+(?:issue\b|api\s.*\bissues\b)", command):
+                self.issues_read.append(out[:8000])
             uh = ssh_mod.extract_ssh_user_host(command)
             if uh:
                 ssh_mod.remember_ssh_user(uh[1], uh[0])
@@ -1168,7 +1248,8 @@ class Workspace:
             if pr_body_file:
                 pr_mod.cleanup_body_file(pr_body_file)
 
-    _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*git\s+(?:-\S+\s+)*commit\b")
+    _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*" + GIT + r"\s+commit\b")
+    _PUSH_RX = re.compile(r"(?:^|&&|\|\||;|\n)\s*" + GIT + r"\s+push\b")
     _MARKER_RX = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)
 
     def _conflict_marked(self, command: str) -> list[str]:
@@ -1187,6 +1268,29 @@ class Workspace:
             except OSError:
                 continue
         return found
+
+    def _secrets_in(self, command: str) -> str:
+        """'' or a NOT RUN message: `command` would commit or push a secret (#373). The value is never repeated."""
+        try:
+            found = secretscan.scan_command(command, self.root, self.home)
+        except secretscan.PushApart:
+            return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
+                    "for secrets first. Nothing happened. Run the push as its own command.")
+        except (OSError, StopIteration) as e:
+            self.ui.info(f"(no secret scan before this command: {str(e)[:120]})")
+            return ""
+        if not found:
+            return ""
+        more = max(0, len(found) - 5)
+        where = ", ".join(map(str, found[:5])) + (f" and {more} more" if more else "")
+        self.ui.secret_found([asdict(f) for f in found[:5]], more, where)
+        if any(f.commit for f in found):
+            return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit no "
+                    "remote has yet, so changing the file now does not take it out. Stop and tell the person: they decide "
+                    "whether to rewrite that commit or, if the value is made up, to list the file in .gitleaks.toml.")
+        return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. Read it from an "
+                "environment variable or a file git ignores, then try again. If the value is made up, ask the person: "
+                f"they can end the line with a `{secretscan.ALLOW}` comment.")
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
@@ -1240,7 +1344,7 @@ class Workspace:
         return self.edit_check
 
     def rules_for(self, rules: str) -> str:
-        return worktree_mod.strip_git_rules(rules) if self.use_worktree else rules
+        return worktree_mod.strip_git_rules(rules, self.asked, self.target_branch) if self.use_worktree else rules
 
     def undo_last(self) -> str | None:
         if not self.undo:

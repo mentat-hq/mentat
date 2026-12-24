@@ -57,7 +57,7 @@
   }
   function shortDur(seconds) {
     const s3 = Math.max(0, Math.floor(seconds));
-    return s3 < 60 ? s3 + "s" : s3 < 3600 ? Math.floor(s3 / 60) + "m" : Math.floor(s3 / 3600) + "h" + String(Math.floor(s3 % 3600 / 60)).padStart(2, "0");
+    return s3 < 60 ? s3 + "s" : s3 < 3600 ? Math.floor(s3 / 60) + "m" : s3 >= 86400 ? Math.floor(s3 / 86400) + "d" : Math.floor(s3 / 3600) + "h" + String(Math.floor(s3 % 3600 / 60)).padStart(2, "0");
   }
   function fmtDur(ms) {
     const s3 = ms / 1e3;
@@ -4331,12 +4331,13 @@
     log: [],
     welcome: false,
     editing: null,
+    pastJobs: [],
     jobs: [],
     curJob: 0,
     splitJob: 0,
     editorJob: 0,
     pop: null,
-    live: { action: "Thinking", label: "", detail: false, time: "", needs: false },
+    live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
     curAction: "Thinking",
     stall: "",
     queuedTasks: [],
@@ -4419,6 +4420,11 @@
     for (const i of s.log) if (is(i, k)) out.push(i);
     return out;
   }
+  function ofLog(read2) {
+    const log2 = s.log;
+    void log2.length;
+    return untrack(() => read2(log2));
+  }
   function drop(id) {
     put2((x) => {
       const at2 = x.log.findIndex((i) => i.id === id);
@@ -4432,7 +4438,7 @@
       x.log = items2;
     });
   }
-  var ovPending = () => all("card").filter((c) => c.state === "open");
+  var ovPending = () => ofLog(() => all("card")).filter((c) => c.state === "open");
 
   // node_modules/solid-js/dist/internal.js
   var sharedConfig2 = sharedConfig;
@@ -4636,6 +4642,14 @@
   }
   function reclaimAttribute(node, name3) {
     if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set5) => set5.includes(name3.slice(name3.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
+  }
+  function claimElement(node, owner) {
+    if (claimHandlers !== null && !node._$claimed) {
+      node._$claimed = true;
+      if (owner === void 0) runClaimHandlers(claimHandlers, node);
+      else runWithOwner(owner, () => runClaimHandlers(claimHandlers, node));
+    }
+    return node;
   }
   function setAttribute(node, name3, value) {
     if (isHydrating(node)) return;
@@ -4969,8 +4983,8 @@
     }
     if (current === "") return parent.firstChild === null;
     if (current.nodeType) return parent.firstChild === current && parent.lastChild === current;
-    const first = parent.firstChild;
-    return first !== null && first.nodeType === 3 && parent.lastChild === first;
+    const first2 = parent.firstChild;
+    return first2 !== null && first2.nodeType === 3 && parent.lastChild === first2;
   }
   function removeOwnedChildren(parent, current) {
     if (Array.isArray(current)) {
@@ -4981,8 +4995,8 @@
     } else if (current.nodeType) {
       if (current.parentNode === parent) current.remove();
     } else {
-      const first = parent.firstChild;
-      if (first && first.nodeType === 3) first.remove();
+      const first2 = parent.firstChild;
+      if (first2 && first2.nodeType === 3) first2.remove();
     }
   }
   function cleanChildren(parent, current, marker, replacement) {
@@ -5011,6 +5025,7 @@
     if (!(e instanceof kind)) throw new Error("no #" + id + " on this page");
     return e;
   }
+  var lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   function closest(e, sel) {
     const x = e.target instanceof Element ? e.target.closest(sel) : null;
     return x instanceof HTMLElement ? x : null;
@@ -5176,12 +5191,24 @@
     return _el$;
   }
 
+  // src/shared/chat/Logo.tsx
+  var _tmpl$9 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
+  var _tmpl$22 = /* @__PURE__ */ template(`<svg><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5"></svg>`, 2);
+  var LogoShapes = () => [_tmpl$9(), _tmpl$22()];
+
   // src/shared/chat/Live.tsx
-  var _tmpl$9 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"></path><path d="M2 17 H14 Q17 17 17 14 V7">`);
-  var _tmpl$22 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
-  var Sigil = () => _tmpl$9();
+  var _tmpl$10 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt>`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
+  var Sigil = (p) => (() => {
+    var _el$ = _tmpl$10();
+    insert(_el$, createComponent(LogoShapes, {}));
+    effect2(() => p.play || void 0, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$, "data-play", _v$);
+    });
+    return _el$;
+  })();
   var Live2 = (p) => (() => {
-    var _el$2 = _tmpl$22();
+    var _el$2 = _tmpl$23();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
@@ -5191,7 +5218,9 @@
     });
     _el$2.addEventListener("click", () => p.onClick?.());
     insert(_el$2, () => {
-      return p.icon ?? createComponent(Sigil, {});
+      return p.icon ?? createComponent(Sigil, { get play() {
+        return p.play;
+      } });
     }, _el$3);
     insert(_el$4, () => {
       return p.act;
@@ -5229,9 +5258,9 @@
   })();
 
   // src/shared/chat/Rail.tsx
-  var _tmpl$10 = /* @__PURE__ */ template(`<div class=turn-rail><div class=turn-dots></div><button class=jump-latest data-tip="Jump to latest"aria-label="Jump to latest">`);
+  var _tmpl$11 = /* @__PURE__ */ template(`<div class=turn-rail><div class=turn-dots></div><button class=jump-latest data-tip="Jump to latest"aria-label="Jump to latest">`);
   var Rail = (p) => (() => {
-    var _el$ = _tmpl$10();
+    var _el$ = _tmpl$11();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -5303,16 +5332,16 @@
           dots.appendChild(d);
         }
       }
-      const left2 = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
+      const left3 = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
       const span = Math.max(1, log2.clientHeight);
       let f = 0.35;
       if (log2.scrollTop < span) f = 0.35 * (log2.scrollTop / span);
-      if (left2 < span) f = Math.max(f, 0.35 + 0.65 * (1 - left2 / span));
+      if (left3 < span) f = Math.max(f, 0.35 + 0.65 * (1 - left3 / span));
       const mid = log2.scrollTop + log2.clientHeight * f;
       let activeIdx = 0;
       if (pinned !== null && pinned < n) {
         activeIdx = pinned;
-      } else if (left2 <= 4) {
+      } else if (left3 <= 4) {
         activeIdx = n - 1;
       } else {
         const top0 = lr.top - log2.scrollTop;
@@ -5409,7 +5438,6 @@
     replace_in_file: "Edit",
     replace_lines: "Edit",
     ask_specialist: "Ask",
-    review: "Review",
     submit_plan: "Plan",
     remote_read: "Read",
     remote_write: "Write",
@@ -5434,7 +5462,6 @@
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
-    if (kind === "review") return "Final review";
     return kind.replace(/^step /, "Step ");
   }
   var groupById = (log2, id) => log2.items.findLast((x) => x.kind === "group" && x.id === id);
@@ -5560,13 +5587,13 @@
           const group2 = groupById(log2, log2.lastGroup);
           if (group2) flushHeld(log2, group2);
         }
-        const said = draft2 ? draft2.raw.trim() : "";
-        if (draft2 && said) {
-          draft2.raw = said;
+        const said2 = draft2 ? draft2.raw.trim() : "";
+        if (draft2 && said2) {
+          draft2.raw = said2;
           draft2.streaming = false;
         }
-        if (text2 && !(said && said.endsWith(text2))) {
-          if (draft2 && said && sameAnswer(said, text2)) log2.items.splice(log2.items.findIndex((x) => x.id === draft2.id), 1);
+        if (text2 && !(said2 && said2.endsWith(text2))) {
+          if (draft2 && said2 && sameAnswer(said2, text2)) log2.items.splice(log2.items.findIndex((x) => x.id === draft2.id), 1);
           log2.items.push({ kind: "say", id: ++log2.seq, raw: text2, streaming: false });
         }
         const how = String(ev.how || "Done");
@@ -5599,8 +5626,8 @@
   }
 
   // src/worker/Transcript.tsx
-  var _tmpl$11 = /* @__PURE__ */ template(`<div class=tail>`);
-  var _tmpl$23 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<div class=tail>`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
   var _tmpl$32 = /* @__PURE__ */ template(`<div class=tl>`);
   var _tmpl$42 = /* @__PURE__ */ template(`<div class=st><span></span><span class=v></span><span class=tg></span><span class=d>`);
   var _tmpl$52 = /* @__PURE__ */ template(`<div class="st note"><span class="ic dim">·</span><span class=tg>`);
@@ -5610,16 +5637,16 @@
   var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
   var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you → worker`);
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
-  var _tmpl$12 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$122 = /* @__PURE__ */ template(`<div>`);
   var Tail = (p) => (() => {
-    var _el$ = _tmpl$11();
+    var _el$ = _tmpl$12();
     insert(_el$, createComponent(For, {
       get each() {
         return p.lines;
       },
       keyed: false,
       get fallback() {
-        return _tmpl$23();
+        return _tmpl$24();
       },
       children: (x) => (() => {
         var _el$3 = _tmpl$32();
@@ -5843,7 +5870,7 @@
             return end(item());
           },
           children: (x) => (() => {
-            var _el$22 = _tmpl$12();
+            var _el$22 = _tmpl$122();
             insert(_el$22, () => {
               return x().text;
             });
@@ -5859,7 +5886,7 @@
 
   // src/worker/Worker.tsx
   var _tmpl$13 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="m5.4 8.2 1.8 1.8 3.4-3.7">`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="M5.5 8h5">`);
+  var _tmpl$25 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="M5.5 8h5">`);
   var _tmpl$33 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor>`);
   var _tmpl$43 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2 stroke-dasharray="1.6 2.3">`);
   var _tmpl$53 = /* @__PURE__ */ template(`<section class=wk-check aria-label=Steps>`);
@@ -5869,7 +5896,7 @@
   var _tmpl$93 = /* @__PURE__ */ template(`<i>`);
   var _tmpl$103 = /* @__PURE__ */ template(`<header class=wk-head><span class=wk-title></span><!>`);
   var _tmpl$113 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
-  var _tmpl$122 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
   var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
   var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
   var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
@@ -5908,7 +5935,7 @@
             return p.state === "skip";
           },
           get children() {
-            return _tmpl$24();
+            return _tmpl$25();
           }
         }),
         createComponent(Match, {
@@ -5925,8 +5952,8 @@
   function followSteps(list3, steps) {
     list3.scrollTop = 0;
     const at2 = steps.findIndex((s3) => s3.state === "cur" || s3.state === "stopped" || s3.state === "todo");
-    const row2 = list3.children[at2 < 0 ? steps.length - 1 : at2], first = list3.children[0];
-    if (steps.length > STEPS_SHOWN && row2 instanceof HTMLElement && first instanceof HTMLElement) list3.scrollTop = row2.offsetTop - first.offsetTop - row2.offsetHeight * (STEPS_SHOWN - 2);
+    const row2 = list3.children[at2 < 0 ? steps.length - 1 : at2], first2 = list3.children[0];
+    if (steps.length > STEPS_SHOWN && row2 instanceof HTMLElement && first2 instanceof HTMLElement) list3.scrollTop = row2.offsetTop - first2.offsetTop - row2.offsetHeight * (STEPS_SHOWN - 2);
     for (const a of list3.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
   }
   function Steps(p) {
@@ -6058,7 +6085,7 @@
             });
             return () => {
               return _c$2() ? (() => {
-                var _el$20 = _tmpl$122();
+                var _el$20 = _tmpl$123();
                 _el$20.addEventListener("click", () => opts.onBack?.());
                 insert(_el$20, createComponent(LineIcon, {
                   d: "M10 3.5 5.5 8l4.5 4.5",
@@ -6348,119 +6375,128 @@
   }
 
   // src/panel/views/OvParts.tsx
-  var _tmpl$16 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=3.6 fill=currentColor stroke=none></svg>`, 2);
-  var _tmpl$25 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=3.3></svg>`, 2);
-  var _tmpl$34 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=1 fill=currentColor stroke=none></svg>`, 2);
-  var _tmpl$44 = /* @__PURE__ */ template(`<svg><rect x=2.5 y=5 width=11 height=5.5 rx=1></svg>`, 2);
-  var _tmpl$54 = /* @__PURE__ */ template(`<svg><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2"></svg>`, 2);
-  var _tmpl$64 = /* @__PURE__ */ template(`<svg><path d="M4 1.8h5.5L12 4.3v9.9H4z"></svg>`, 2);
-  var _tmpl$74 = /* @__PURE__ */ template(`<svg><path d="M9.5 1.8v2.5H12"></svg>`, 2);
-  var _tmpl$84 = /* @__PURE__ */ template(`<svg><path d="m4 6 4 4 4-4"></svg>`, 2);
-  var _tmpl$94 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=5.6></svg>`, 2);
-  var _tmpl$104 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z"fill=currentColor></svg>`, 2);
-  var _tmpl$114 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6"></svg>`, 2);
-  var _tmpl$123 = /* @__PURE__ */ template(`<svg><path d="M8 5v3.2l2 1.3"></svg>`, 2);
-  var _tmpl$133 = /* @__PURE__ */ template(`<svg><path d="m5.6 8.2 1.7 1.7 3.2-3.4"></svg>`, 2);
-  var _tmpl$142 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor></svg>`, 2);
-  var _tmpl$152 = /* @__PURE__ */ template(`<svg><path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"></svg>`, 2);
-  var _tmpl$162 = /* @__PURE__ */ template(`<svg><path d="m2.2 8 5.8 3 5.8-3"></svg>`, 2);
-  var _tmpl$17 = /* @__PURE__ */ template(`<svg><path d="m2.2 10.8 5.8 3 5.8-3"></svg>`, 2);
-  var _tmpl$18 = /* @__PURE__ */ template(`<svg><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"></svg>`, 2);
-  var _tmpl$19 = /* @__PURE__ */ template(`<svg><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"></svg>`, 2);
-  var _tmpl$20 = /* @__PURE__ */ template(`<svg><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2"></svg>`, 2);
-  var _tmpl$21 = /* @__PURE__ */ template(`<svg><path d="M6 8h4M6 10.5h2.5"stroke-width=1.8></svg>`, 2);
-  var _tmpl$222 = /* @__PURE__ */ template(`<svg><path d="M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z"></svg>`, 2);
-  var _tmpl$232 = /* @__PURE__ */ template(`<svg><path d="M3 2.5h10v7.2L9.7 13H3z"></svg>`, 2);
-  var _tmpl$242 = /* @__PURE__ */ template(`<svg><path d="M9.7 13V9.7H13"></svg>`, 2);
-  var _tmpl$252 = /* @__PURE__ */ template(`<svg><rect x=1.8 y=3 width=12.4 height=10 rx=1.5></svg>`, 2);
-  var _tmpl$26 = /* @__PURE__ */ template(`<svg><circle cx=5.6 cy=6.6 r=1.2></svg>`, 2);
-  var _tmpl$27 = /* @__PURE__ */ template(`<svg><path d="m2.4 12 3.8-3.6 2.6 2.4 2-1.8 3 2.6"></svg>`, 2);
-  var _tmpl$28 = /* @__PURE__ */ template(`<svg><path d="M2.5 13.5h11"></svg>`, 2);
-  var _tmpl$29 = /* @__PURE__ */ template(`<svg><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5"stroke-width=1.8></svg>`, 2);
-  var _tmpl$30 = /* @__PURE__ */ template(`<svg><path d="M6.5 4h7M6.5 8h7M6.5 12h7"></svg>`, 2);
-  var _tmpl$31 = /* @__PURE__ */ template(`<svg><path d="m2 4 1 1 1.6-1.8M2 8l1 1 1.6-1.8"></svg>`, 2);
-  var _tmpl$322 = /* @__PURE__ */ template(`<svg><circle cx=3 cy=12 r=.9></svg>`, 2);
-  var _tmpl$332 = /* @__PURE__ */ template(`<svg><path d="M4.5 2v12M11.5 2v12"></svg>`, 2);
-  var _tmpl$342 = /* @__PURE__ */ template(`<svg><path d="M2.5 6h4M9.5 6h4M11.5 4v4"stroke-width=1.5></svg>`, 2);
-  var _tmpl$35 = /* @__PURE__ */ template(`<svg><path d="M2.5 11h4"stroke-width=1.5></svg>`, 2);
-  var _tmpl$36 = /* @__PURE__ */ template(`<svg><path d="M8 3.5v9M3.5 8h9"></svg>`, 2);
-  var _tmpl$37 = /* @__PURE__ */ template(`<svg><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></svg>`, 2);
-  var _tmpl$38 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=6.3></svg>`, 2);
-  var _tmpl$39 = /* @__PURE__ */ template(`<svg><path d="M5.3 8.2 7.2 10l3.5-3.8"></svg>`, 2);
-  var _tmpl$40 = /* @__PURE__ */ template(`<svg><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"></svg>`, 2);
-  var _tmpl$41 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=1.8></svg>`, 2);
-  var _tmpl$422 = /* @__PURE__ */ template(`<svg><path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"></svg>`, 2);
-  var _tmpl$432 = /* @__PURE__ */ template(`<svg><rect x=2 y=2.5 width=12 height=11 rx=1.5></svg>`, 2);
-  var _tmpl$442 = /* @__PURE__ */ template(`<svg><path d="M8 2.5v11M8 8h6"></svg>`, 2);
-  var _tmpl$45 = /* @__PURE__ */ template(`<svg><rect x=1.5 y=2.5 width=13 height=11 rx=1.6></svg>`, 2);
-  var _tmpl$46 = /* @__PURE__ */ template(`<svg><path d="M4.3 6.2 6.4 8l-2.1 1.8M8 10.2h3.6"></svg>`, 2);
-  var _tmpl$47 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor stroke=none></svg>`, 2);
-  var _tmpl$48 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round>`);
-  var GPU_ICON = {
-    run: () => _tmpl$16(),
-    idle: () => _tmpl$25(),
-    lock: () => [_tmpl$25(), _tmpl$34()],
-    ram: () => [_tmpl$44(), _tmpl$54()]
-  };
-  var File = () => [_tmpl$64(), _tmpl$74()];
+  var _tmpl$16 = /* @__PURE__ */ template(`<svg><path d="M4 1.8h5.5L12 4.3v9.9H4z"></svg>`, 2);
+  var _tmpl$26 = /* @__PURE__ */ template(`<svg><path d="M9.5 1.8v2.5H12"></svg>`, 2);
+  var _tmpl$34 = /* @__PURE__ */ template(`<svg><path d="m4 6 4 4 4-4"></svg>`, 2);
+  var _tmpl$44 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=5.6></svg>`, 2);
+  var _tmpl$54 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z"fill=currentColor></svg>`, 2);
+  var _tmpl$64 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6"></svg>`, 2);
+  var _tmpl$74 = /* @__PURE__ */ template(`<svg><path d="M8 5v3.2l2 1.3"></svg>`, 2);
+  var _tmpl$84 = /* @__PURE__ */ template(`<svg><path d="m5.6 8.2 1.7 1.7 3.2-3.4"></svg>`, 2);
+  var _tmpl$94 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor></svg>`, 2);
+  var _tmpl$104 = /* @__PURE__ */ template(`<svg><path d="m6 6 4 4M10 6l-4 4"></svg>`, 2);
+  var _tmpl$114 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=5.4 stroke-dasharray="1.6 2.2"></svg>`, 2);
+  var _tmpl$124 = /* @__PURE__ */ template(`<svg><circle cx=4.5 cy=3.8 r=1.5></svg>`, 2);
+  var _tmpl$133 = /* @__PURE__ */ template(`<svg><circle cx=4.5 cy=12.2 r=1.5></svg>`, 2);
+  var _tmpl$142 = /* @__PURE__ */ template(`<svg><circle cx=11.5 cy=5.4 r=1.5></svg>`, 2);
+  var _tmpl$152 = /* @__PURE__ */ template(`<svg><path d="M4.5 5.3v5.4M11.5 6.9c0 2.4-3 2.6-6 3.6"></svg>`, 2);
+  var _tmpl$162 = /* @__PURE__ */ template(`<svg><circle cx=4 cy=3.8 r=1.5></svg>`, 2);
+  var _tmpl$17 = /* @__PURE__ */ template(`<svg><circle cx=4 cy=12.2 r=1.5></svg>`, 2);
+  var _tmpl$18 = /* @__PURE__ */ template(`<svg><circle cx=12 cy=12.2 r=1.5></svg>`, 2);
+  var _tmpl$19 = /* @__PURE__ */ template(`<svg><path d="M4 5.3v5.4M12 10.7V6a2 2 0 0 0-2-2H7.8M9.5 2.2 7.7 4l1.8 1.8"></svg>`, 2);
+  var _tmpl$20 = /* @__PURE__ */ template(`<svg><path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"></svg>`, 2);
+  var _tmpl$21 = /* @__PURE__ */ template(`<svg><path d="m2.2 8 5.8 3 5.8-3"></svg>`, 2);
+  var _tmpl$222 = /* @__PURE__ */ template(`<svg><path d="m2.2 10.8 5.8 3 5.8-3"></svg>`, 2);
+  var _tmpl$232 = /* @__PURE__ */ template(`<svg><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"></svg>`, 2);
+  var _tmpl$242 = /* @__PURE__ */ template(`<svg><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"></svg>`, 2);
+  var _tmpl$252 = /* @__PURE__ */ template(`<svg><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2"></svg>`, 2);
+  var _tmpl$262 = /* @__PURE__ */ template(`<svg><path d="M6 8h4M6 10.5h2.5"stroke-width=1.8></svg>`, 2);
+  var _tmpl$27 = /* @__PURE__ */ template(`<svg><path d="M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z"></svg>`, 2);
+  var _tmpl$28 = /* @__PURE__ */ template(`<svg><path d="M3 2.5h10v7.2L9.7 13H3z"></svg>`, 2);
+  var _tmpl$29 = /* @__PURE__ */ template(`<svg><path d="M9.7 13V9.7H13"></svg>`, 2);
+  var _tmpl$30 = /* @__PURE__ */ template(`<svg><rect x=1.8 y=3 width=12.4 height=10 rx=1.5></svg>`, 2);
+  var _tmpl$31 = /* @__PURE__ */ template(`<svg><circle cx=5.6 cy=6.6 r=1.2></svg>`, 2);
+  var _tmpl$322 = /* @__PURE__ */ template(`<svg><path d="m2.4 12 3.8-3.6 2.6 2.4 2-1.8 3 2.6"></svg>`, 2);
+  var _tmpl$332 = /* @__PURE__ */ template(`<svg><path d="M2.5 13.5h11"></svg>`, 2);
+  var _tmpl$342 = /* @__PURE__ */ template(`<svg><path d="M4.5 11V8M8 11V4.5M11.5 11V6.5"stroke-width=1.8></svg>`, 2);
+  var _tmpl$35 = /* @__PURE__ */ template(`<svg><path d="M6.5 4h7M6.5 8h7M6.5 12h7"></svg>`, 2);
+  var _tmpl$36 = /* @__PURE__ */ template(`<svg><path d="m2 4 1 1 1.6-1.8M2 8l1 1 1.6-1.8"></svg>`, 2);
+  var _tmpl$37 = /* @__PURE__ */ template(`<svg><circle cx=3 cy=12 r=.9></svg>`, 2);
+  var _tmpl$38 = /* @__PURE__ */ template(`<svg><path d="M4.5 2v12M11.5 2v12"></svg>`, 2);
+  var _tmpl$39 = /* @__PURE__ */ template(`<svg><path d="M2.5 6h4M9.5 6h4M11.5 4v4"stroke-width=1.5></svg>`, 2);
+  var _tmpl$40 = /* @__PURE__ */ template(`<svg><path d="M2.5 11h4"stroke-width=1.5></svg>`, 2);
+  var _tmpl$41 = /* @__PURE__ */ template(`<svg><path d="M8 3.5v9M3.5 8h9"></svg>`, 2);
+  var _tmpl$422 = /* @__PURE__ */ template(`<svg><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></svg>`, 2);
+  var _tmpl$432 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=6.3></svg>`, 2);
+  var _tmpl$442 = /* @__PURE__ */ template(`<svg><path d="M5.3 8.2 7.2 10l3.5-3.8"></svg>`, 2);
+  var _tmpl$45 = /* @__PURE__ */ template(`<svg><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"></svg>`, 2);
+  var _tmpl$46 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=1.8></svg>`, 2);
+  var _tmpl$47 = /* @__PURE__ */ template(`<svg><path d="M6 6.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.6-.6 1V10M8 12.4h.01"></svg>`, 2);
+  var _tmpl$48 = /* @__PURE__ */ template(`<svg><rect x=2 y=2.5 width=12 height=11 rx=1.5></svg>`, 2);
+  var _tmpl$49 = /* @__PURE__ */ template(`<svg><path d="M8 2.5v11M8 8h6"></svg>`, 2);
+  var _tmpl$50 = /* @__PURE__ */ template(`<svg><rect x=1.5 y=2.5 width=13 height=11 rx=1.6></svg>`, 2);
+  var _tmpl$51 = /* @__PURE__ */ template(`<svg><path d="M4.3 6.2 6.4 8l-2.1 1.8M8 10.2h3.6"></svg>`, 2);
+  var _tmpl$522 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor stroke=none></svg>`, 2);
+  var _tmpl$532 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round>`);
+  var File = () => [_tmpl$16(), _tmpl$26()];
   var ICON = {
-    chev: () => _tmpl$84(),
-    wait: () => [_tmpl$94(), _tmpl$104()],
-    work: () => _tmpl$114(),
-    queue: () => [_tmpl$94(), _tmpl$123()],
-    done: () => [_tmpl$94(), _tmpl$133()],
-    stop: () => _tmpl$142(),
-    hold: GPU_ICON.run,
-    idle: GPU_ICON.idle,
-    lock: GPU_ICON.lock,
-    ram: GPU_ICON.ram,
-    cx: () => [
-      _tmpl$152(),
-      _tmpl$162(),
-      _tmpl$17()
+    chev: () => _tmpl$34(),
+    wait: () => [_tmpl$44(), _tmpl$54()],
+    work: () => _tmpl$64(),
+    queue: () => [_tmpl$44(), _tmpl$74()],
+    done: () => [_tmpl$44(), _tmpl$84()],
+    stop: () => _tmpl$94(),
+    fail: () => [_tmpl$44(), _tmpl$104()],
+    idle: () => _tmpl$114(),
+    branch: () => [
+      _tmpl$124(),
+      _tmpl$133(),
+      _tmpl$142(),
+      _tmpl$152()
     ],
-    inbox: () => [_tmpl$18(), _tmpl$19()],
-    rules: () => [_tmpl$64(), _tmpl$20()],
+    pr: () => [
+      _tmpl$162(),
+      _tmpl$17(),
+      _tmpl$18(),
+      _tmpl$19()
+    ],
+    cx: () => [
+      _tmpl$20(),
+      _tmpl$21(),
+      _tmpl$222()
+    ],
+    inbox: () => [_tmpl$232(), _tmpl$242()],
+    rules: () => [_tmpl$16(), _tmpl$252()],
     file: File,
     file_saved: File,
-    lines: () => [_tmpl$64(), _tmpl$21()],
-    folder: () => _tmpl$222(),
-    note: () => [_tmpl$232(), _tmpl$242()],
+    lines: () => [_tmpl$16(), _tmpl$262()],
+    folder: () => _tmpl$27(),
+    note: () => [_tmpl$28(), _tmpl$29()],
     screenshot: () => [
-      _tmpl$252(),
-      _tmpl$26(),
-      _tmpl$27()
-    ],
-    report: () => [_tmpl$28(), _tmpl$29()],
-    plan: () => [
       _tmpl$30(),
       _tmpl$31(),
       _tmpl$322()
     ],
-    diff: () => [
-      _tmpl$332(),
-      _tmpl$342(),
-      _tmpl$35()
+    report: () => [_tmpl$332(), _tmpl$342()],
+    plan: () => [
+      _tmpl$35(),
+      _tmpl$36(),
+      _tmpl$37()
     ],
-    plus: () => _tmpl$36(),
-    x: () => _tmpl$37(),
-    on: () => [_tmpl$38(), _tmpl$39()],
-    look: () => [_tmpl$40(), _tmpl$41()],
-    ask: () => [_tmpl$422(), _tmpl$38()],
-    job: () => [_tmpl$432(), _tmpl$442()],
-    terminal: () => [_tmpl$45(), _tmpl$46()],
-    halt: () => _tmpl$47()
+    diff: () => [
+      _tmpl$38(),
+      _tmpl$39(),
+      _tmpl$40()
+    ],
+    plus: () => _tmpl$41(),
+    x: () => _tmpl$422(),
+    on: () => [_tmpl$432(), _tmpl$442()],
+    look: () => [_tmpl$45(), _tmpl$46()],
+    ask: () => [_tmpl$47(), _tmpl$432()],
+    job: () => [_tmpl$48(), _tmpl$49()],
+    terminal: () => [_tmpl$50(), _tmpl$51()],
+    halt: () => _tmpl$522()
   };
   var isIcon = (name3) => Object.hasOwn(ICON, name3);
   var Icon = (p) => (() => {
-    var _el$54 = _tmpl$48();
-    insert(_el$54, () => {
+    var _el$59 = _tmpl$532();
+    insert(_el$59, () => {
       return ICON[p.name]();
     });
     effect2(() => p.w || 1.5, (_v$, _$p) => {
-      _v$ !== _$p && setAttribute(_el$54, "stroke-width", _v$);
+      _v$ !== _$p && setAttribute(_el$59, "stroke-width", _v$);
     });
-    return _el$54;
+    return _el$59;
   })();
   function named(rows2) {
     const seen = /* @__PURE__ */ new Map();
@@ -6573,11 +6609,11 @@
   }
 
   // src/panel/views/Notes.tsx
-  var _tmpl$49 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$210 = /* @__PURE__ */ template(`<div><!><!>`);
   var _tmpl$310 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
   var _tmpl$410 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
-  var _tmpl$55 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
+  var _tmpl$56 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
   var _tmpl$65 = /* @__PURE__ */ template(`<div class=mcp-note>`);
   var _tmpl$75 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
   var _tmpl$85 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
@@ -6591,7 +6627,7 @@
         return !!(p.lead || i > 0);
       })() ? " · " : void 0;
     }), (() => {
-      var _el$ = _tmpl$49();
+      var _el$ = _tmpl$55();
       insert(_el$, () => {
         return x().t;
       });
@@ -6642,7 +6678,7 @@
   })();
   var WormIcon = () => _tmpl$410();
   var ModeNote = (p) => (() => {
-    var _el$9 = _tmpl$55();
+    var _el$9 = _tmpl$56();
     var _el$10 = _el$9.firstChild;
     insert(_el$9, (() => {
       var _c$ = memo(() => {
@@ -6693,11 +6729,11 @@
   })();
 
   // src/panel/views/StepPop.tsx
-  var _tmpl$50 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
+  var _tmpl$57 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
   var _tmpl$211 = /* @__PURE__ */ template(`<div class=wp-cp><span class=wp-cpn></span><span class=wp-tx>`);
   var _tmpl$311 = /* @__PURE__ */ template(`<button class=wp-undo>Undo to here`);
   var _tmpl$411 = /* @__PURE__ */ template(`<div class=wp-head><span class=wp-title></span><span class=wp-count>`);
-  var _tmpl$56 = /* @__PURE__ */ template(`<div class=wp-now>`);
+  var _tmpl$58 = /* @__PURE__ */ template(`<div class=wp-now>`);
   var _tmpl$66 = /* @__PURE__ */ template(`<button class=wp-open>Open transcript`);
   var _tmpl$76 = /* @__PURE__ */ template(`<div><span class=wp-ic></span><span class=wp-tx>`);
   var _tmpl$86 = /* @__PURE__ */ template(`<span class=wp-sub>`);
@@ -6712,9 +6748,9 @@
         pinned
       };
     });
-    const mark = markEl.get(id);
-    if (!pop || !mark?.isConnected) return;
-    const r = mark.getBoundingClientRect(), w2 = Math.min(280, window.innerWidth - 16);
+    const mark2 = markEl.get(id);
+    if (!pop || !mark2?.isConnected) return;
+    const r = mark2.getBoundingClientRect(), w2 = Math.min(280, window.innerWidth - 16);
     pop.style.width = w2 + "px";
     pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w2 - 8)) + "px";
     const h = pop.offsetHeight;
@@ -6747,7 +6783,7 @@
       hidePop();
     };
     return [(() => {
-      var _el$ = _tmpl$50();
+      var _el$ = _tmpl$57();
       var _el$2 = _el$.firstChild;
       var _el$3 = _el$2.nextSibling;
       insert(_el$3, () => {
@@ -6858,7 +6894,7 @@
         } }) : void 0;
       }),
       (() => {
-        var _el$11 = _tmpl$56();
+        var _el$11 = _tmpl$58();
         insert(_el$11, (() => {
           var _c$2 = memo(() => {
             return p.job.status === "needs";
@@ -6918,7 +6954,7 @@
   }
 
   // src/panel/views/JobLine.tsx
-  var _tmpl$51 = /* @__PURE__ */ template(`<div><svg class=wc-hook viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"></path></svg><button class=wc-title data-tip="Open the worker's transcript"></button><button class=wc-ind><span class=wc-dots><i></i><i></i><i></i></span><span class=wc-mark></span></button><span class=wc-more><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="m6 4 4 4-4 4">`);
+  var _tmpl$59 = /* @__PURE__ */ template(`<div><svg class=wc-hook viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M3 1.5v4.5a4 4 0 0 0 4 4h5"></path></svg><button class=wc-title data-tip="Open the worker's transcript"></button><button class=wc-ind><span class=wc-dots><i></i><i></i><i></i></span><span class=wc-mark></span></button><span class=wc-more><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="m6 4 4 4-4 4">`);
   var _tmpl$212 = /* @__PURE__ */ template(`<span class=wc-meta data-tip-kind=list><!><span class=wc-took>`);
   var _tmpl$312 = /* @__PURE__ */ template(`<span class=wc-meta>`);
   var MARK2 = {
@@ -6943,12 +6979,12 @@
   };
   var ended = (j) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
   var JobLine = (p) => {
-    const mark = (e) => {
+    const mark2 = (e) => {
       e.stopPropagation();
       if (s.pop?.job === p.job.id && s.pop.pinned) hidePop();
       else showPop(p.job.id, true);
     };
-    var _el$ = _tmpl$51();
+    var _el$ = _tmpl$59();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.nextSibling;
@@ -6959,7 +6995,7 @@
     insert(_el$3, () => {
       return p.job.title;
     });
-    _el$4.addEventListener("click", mark);
+    _el$4.addEventListener("click", mark2);
     _el$4.addEventListener("mouseleave", () => {
       if (!s.pop?.pinned) hidePop();
     });
@@ -7026,12 +7062,39 @@
     return _el$;
   };
 
+  // src/panel/first.ts
+  var first = "";
+  var isFirst = () => !!first && input.value === first;
+  function setFirst(text2) {
+    if (text2 !== first && isFirst()) setInput(text2);
+    first = text2;
+  }
+  function offerFirst() {
+    if (first && !input.value) setInput(first);
+  }
+  function dropFirst() {
+    if (isFirst()) setInput("");
+  }
+  function focusFirst() {
+    if (!isFirst() || document.activeElement !== document.body) return;
+    input.setSelectionRange(first.length, first.length);
+    input.focus({ preventScroll: true });
+  }
+  function mountFirst() {
+    first = input.value;
+    syncSendState();
+    requestAnimationFrame(() => {
+      if (document.hasFocus()) focusFirst();
+    });
+    window.addEventListener("focus", focusFirst);
+  }
+
   // src/panel/views/Welcome.tsx
-  var _tmpl$57 = /* @__PURE__ */ template(`<svg class=w-sigil viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></path></g><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5">`);
+  var _tmpl$60 = /* @__PURE__ */ template(`<svg class=w-sigil viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
   var _tmpl$213 = /* @__PURE__ */ template(`<svg class=w-ghost aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z"fill=currentColor fill-opacity=.16></path><ellipse cx=6 cy=7.6 rx=1 ry=1.3 fill=currentColor stroke=none></ellipse><ellipse cx=10 cy=7.6 rx=1 ry=1.3 fill=currentColor stroke=none>`);
   var _tmpl$313 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M.8 15h1.4M6.2 15h9"stroke-width=1.3></path><path d="M3.5 15C3.5 8 6 4 10 3.2"stroke-width=3></path><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3"stroke-width=2.2>`);
   var _tmpl$412 = /* @__PURE__ */ template(`<div class=welcome><span class=w-sigil-slot><!><!></span><div class=welcome-title>mentat</div><div class=welcome-sub>`);
-  var _tmpl$58 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$510 = /* @__PURE__ */ template(`<span>`);
   var [w, setW] = createStore2({
     quote: "",
     ghost: false,
@@ -7058,7 +7121,6 @@
     });
   }
   var LOGO_REST = 3e3;
-  var lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   var resting = 0;
   var plays = 0;
   function playLogo(hover) {
@@ -7069,12 +7131,12 @@
     if (calm) runLogo(hover ? "fade-hover" : w.ghost ? "haunt-fade" : "fade");
     else runLogo((w.ghost ? "haunt" : "turn") + (hover ? "-hover" : ""));
   }
-  function runLogo(play) {
+  function runLogo(play2) {
     const it = logo, slot2 = it?.parentElement;
     if (!it || !slot2) return;
-    it.dataset.play = play;
+    it.dataset.play = play2;
     void Promise.allSettled(slot2.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
-      if (it.dataset.play !== play) return;
+      if (it.dataset.play !== play2) return;
       delete it.dataset.play;
       if (!lessMotion()) resting = window.setTimeout(() => {
         if (slot2.matches(":hover")) playLogo(true);
@@ -7084,12 +7146,13 @@
   var logoPlaying = () => !!logo?.isConnected && !!logo.dataset.play;
   var logoPlays = () => plays;
   var Sigil2 = () => (() => {
-    var _el$ = _tmpl$57();
+    var _el$ = _tmpl$60();
     ref(() => {
       return (e) => {
         logo = e;
       };
     }, _el$);
+    insert(_el$, createComponent(LogoShapes, {}));
     return _el$;
   })();
   var Ghost = () => _tmpl$213();
@@ -7124,7 +7187,7 @@
             return !!w.note.worm;
           })() ? createComponent(Worm, {}) : void 0;
         }), (() => {
-          var _el$10 = _tmpl$58();
+          var _el$10 = _tmpl$510();
           insert(_el$10, () => {
             return w.note.text;
           });
@@ -7251,7 +7314,8 @@
   }
 
   // src/panel/views/ModeStrip.tsx
-  var _tmpl$59 = /* @__PURE__ */ template(`<span class=preset>`);
+  var _tmpl$61 = /* @__PURE__ */ template(`<span class=preset>`);
+  var _tmpl$214 = /* @__PURE__ */ template(`<button class="st-btn on eye"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"></path><circle cx=8 cy=8 r=2>`);
   var modeBtn = {
     ask: byId("askModeBtn"),
     edit: byId("editModeBtn"),
@@ -7327,7 +7391,7 @@
       return own();
     },
     children: (p) => [" ", (() => {
-      var _el$ = _tmpl$59();
+      var _el$ = _tmpl$61();
       insert(_el$, (() => {
         var _c$ = memo(() => {
           return p().label.length > 12;
@@ -7342,10 +7406,38 @@
       return _el$;
     })()]
   })];
+  var [following, setFollowing] = createSignal2(null);
+  var Eye = () => createComponent(Show, {
+    get when() {
+      return following();
+    },
+    children: (f) => {
+      const tip = () => f().dot ? "Show the new edit" : f().on ? "Stop showing edits" : "Show edits as they happen";
+      var _el$2 = _tmpl$214();
+      _el$2.addEventListener("click", () => post({ type: "follow" }));
+      effect2(() => {
+        return {
+          e: !!f().on,
+          t: !!f().dot,
+          a: tip(),
+          o: tip(),
+          i: f().on ? "true" : "false"
+        };
+      }, ({ e, t, a, o, i }, _p$) => {
+        e !== _p$?.e && _el$2.classList.toggle("open", e);
+        t !== _p$?.t && _el$2.classList.toggle("late", t);
+        a !== _p$?.a && setAttribute(_el$2, "data-tip", a);
+        o !== _p$?.o && setAttribute(_el$2, "aria-label", o);
+        i !== _p$?.i && setAttribute(_el$2, "aria-pressed", i);
+      });
+      return _el$2;
+    }
+  });
   function mountModeStrip() {
     document.body.classList.add("m-edit");
     modeBtn.auto.textContent = "";
     render(() => createComponent(AutoLabel, {}), modeBtn.auto);
+    render(() => createComponent(Eye, {}), byId("followEye"));
     watch(() => own() ? "Auto: " + own()?.label + " preset" : s.curMode === "auto" ? "Click to pick a preset" : AUTO_TIP, (tip) => {
       modeBtn.auto.dataset.tip = tip;
     });
@@ -7380,12 +7472,12 @@
   }
 
   // src/panel/views/ModePop.tsx
-  var _tmpl$60 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round>`);
-  var _tmpl$214 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$67 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round>`);
+  var _tmpl$215 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$314 = /* @__PURE__ */ template(`<button class=mp-add>`);
   var _tmpl$413 = /* @__PURE__ */ template(`<div class=mp-row role=checkbox tabindex=0><!><span class=mp-path>`);
-  var _tmpl$510 = /* @__PURE__ */ template(`<div class=mp-title><span class=mp-title-t>Acts without asking in</span><span class="mp-ico mp-info"role=img data-tip="Elsewhere, everything still asks"aria-label="Elsewhere, everything still asks">`);
-  var _tmpl$67 = /* @__PURE__ */ template(`<div class=mp-list role=group>`);
+  var _tmpl$511 = /* @__PURE__ */ template(`<div class=mp-title><span class=mp-title-t>Acts without asking in</span><span class="mp-ico mp-info"role=img data-tip="Elsewhere, everything still asks"aria-label="Elsewhere, everything still asks">`);
+  var _tmpl$68 = /* @__PURE__ */ template(`<div class=mp-list role=group>`);
   var _tmpl$77 = /* @__PURE__ */ template(`<div class=mp-warn id=mpWarn>`);
   var _tmpl$87 = /* @__PURE__ */ template(`<div class=mp-foot><button class=mp-go data-tip="Release the worm"aria-label="Release the worm"><span>Release`);
   var _tmpl$96 = /* @__PURE__ */ template(`<button class="mp-row mp-chip"><!><!>`);
@@ -7422,10 +7514,10 @@
   function place(btn) {
     const wr = (pop2.offsetParent ?? pop2.parentElement ?? pop2).getBoundingClientRect(), br = btn.getBoundingClientRect();
     const mid = br.left - wr.left + br.width / 2;
-    const left2 = Math.max(8, Math.min(mid - 24, wr.width - pop2.offsetWidth - 8));
-    pop2.style.left = left2 + "px";
+    const left3 = Math.max(8, Math.min(mid - 24, wr.width - pop2.offsetWidth - 8));
+    pop2.style.left = left3 + "px";
     pop2.style.maxHeight = Math.max(90, wr.top - 12) + "px";
-    pop2.style.setProperty("--mp-arrow", Math.max(10, mid - left2 - 4) + "px");
+    pop2.style.setProperty("--mp-arrow", Math.max(10, mid - left3 - 4) + "px");
   }
   function fitPop(p) {
     p.classList.remove("down");
@@ -7487,14 +7579,14 @@
     worm: '<path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/>'
   };
   var Svg = (p) => (() => {
-    var _el$ = _tmpl$60();
+    var _el$ = _tmpl$67();
     effect2(() => ICONS[p.name] ?? FOLDER, (_v$) => {
       _el$.innerHTML = _v$;
     });
     return _el$;
   })();
   var Ico = (p) => (() => {
-    var _el$2 = _tmpl$214();
+    var _el$2 = _tmpl$215();
     insert(_el$2, createComponent(Svg, { get name() {
       return p.name;
     } }));
@@ -7578,7 +7670,7 @@
     };
     return [
       (() => {
-        var _el$7 = _tmpl$510();
+        var _el$7 = _tmpl$511();
         var _el$8 = _el$7.firstChild;
         var _el$9 = _el$8.nextSibling;
         insert(_el$7, createComponent(Ico, { name: "worm" }), _el$8);
@@ -7586,7 +7678,7 @@
         return _el$7;
       })(),
       (() => {
-        var _el$10 = _tmpl$67();
+        var _el$10 = _tmpl$68();
         insert(_el$10, createComponent(For, {
           get each() {
             return m.folders;
@@ -7728,8 +7820,8 @@
   }
 
   // src/panel/views/Attach.tsx
-  var _tmpl$61 = /* @__PURE__ */ template(`<button class=starter><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round></svg><span class=s-label>`);
-  var _tmpl$215 = /* @__PURE__ */ template(`<span class=img-chip><img alt="pasted image"><button data-tip="Remove image">×`);
+  var _tmpl$69 = /* @__PURE__ */ template(`<button class=starter><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round></svg><span class=s-label>`);
+  var _tmpl$216 = /* @__PURE__ */ template(`<span class=img-chip><img alt="pasted image"><button data-tip="Remove image">×`);
   var SPARK = '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>';
   var ICONS2 = {
     folder: '<path d="M2 3.5h4.5l1.5 1.5H14v7.5H2z"/>',
@@ -7853,13 +7945,13 @@
     flush();
   }
   function pick(c) {
-    const typed = input.value;
+    const typed = isFirst() ? "" : input.value;
     runStarter(c, typed.trim());
     if (c.prompt === "/init" && typed) setInput(typed);
   }
   var StarterBtn = (p) => {
     const hint = () => p.c.hint || (p.c.id !== "review" || p.c.source ? "" : st.dirty ? st.dirty + " uncommitted file" + (st.dirty === 1 ? "" : "s") : "Check the git diff");
-    var _el$ = _tmpl$61();
+    var _el$ = _tmpl$69();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("contextmenu", (e) => {
@@ -7943,7 +8035,7 @@
     },
     keyed: false,
     children: (b, i) => (() => {
-      var _el$4 = _tmpl$215();
+      var _el$4 = _tmpl$216();
       var _el$5 = _el$4.firstChild;
       var _el$6 = _el$5.nextSibling;
       _el$5.addEventListener("click", () => openLightbox(imgSrc(b())));
@@ -7986,8 +8078,8 @@
   }
 
   // src/panel/views/EditMessage.tsx
-  var _tmpl$68 = /* @__PURE__ */ template(`<textarea class=msg-edit-input rows=1 aria-label="Edit message">`);
-  var _tmpl$216 = /* @__PURE__ */ template(`<div class=msg-edit-bar><button class=msg-edit-btn data-tip=Cancel aria-label=Cancel><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8"></path></svg></button><button class="msg-edit-btn go"data-tip="Rerun from here"aria-label="Rerun from here"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round stroke-linejoin=round><path d="M3 8.5 6.2 11.5 13 4.5">`);
+  var _tmpl$70 = /* @__PURE__ */ template(`<textarea class=msg-edit-input rows=1 aria-label="Edit message">`);
+  var _tmpl$217 = /* @__PURE__ */ template(`<div class=msg-edit-bar><button class=msg-edit-btn data-tip=Cancel aria-label=Cancel><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8"></path></svg></button><button class="msg-edit-btn go"data-tip="Rerun from here"aria-label="Rerun from here"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round stroke-linejoin=round><path d="M3 8.5 6.2 11.5 13 4.5">`);
   var EditBox = (p) => {
     let ta, go;
     const fit = () => {
@@ -8013,7 +8105,7 @@
       }
     };
     return [(() => {
-      var _el$ = _tmpl$68();
+      var _el$ = _tmpl$70();
       _el$.addEventListener("keydown", onKey3);
       _el$.addEventListener("input", fit);
       ref(() => {
@@ -8026,7 +8118,7 @@
       });
       return _el$;
     })(), (() => {
-      var _el$2 = _tmpl$216();
+      var _el$2 = _tmpl$217();
       var _el$3 = _el$2.firstChild;
       var _el$4 = _el$3.nextSibling;
       _el$3.addEventListener("click", (e) => {
@@ -8047,8 +8139,8 @@
   };
 
   // src/panel/views/MessageBar.tsx
-  var _tmpl$69 = /* @__PURE__ */ template(`<div class=msg-bar>`);
-  var _tmpl$217 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$71 = /* @__PURE__ */ template(`<div class=msg-bar>`);
+  var _tmpl$218 = /* @__PURE__ */ template(`<button>`);
   var ACTS = {
     quote: {
       tip: "Quote in your message",
@@ -8083,13 +8175,13 @@
         setTimeout(() => setCopied(false), 1200);
       });
     };
-    var _el$ = _tmpl$69();
+    var _el$ = _tmpl$71();
     insert(_el$, createComponent(For, {
       get each() {
         return p.sent ? SENT : GOT;
       },
       children: (k) => (() => {
-        var _el$2 = _tmpl$217();
+        var _el$2 = _tmpl$218();
         _el$2.addEventListener("click", () => act2(k));
         setAttribute(_el$2, "data-act", k);
         effect2(() => {
@@ -8124,27 +8216,27 @@
   }
 
   // src/panel/views/Message.tsx
-  var _tmpl$70 = /* @__PURE__ */ template(`<div class=msg-imgs>`);
-  var _tmpl$218 = /* @__PURE__ */ template(`<img class=msg-img alt="pasted image">`);
+  var _tmpl$78 = /* @__PURE__ */ template(`<div class=msg-imgs>`);
+  var _tmpl$219 = /* @__PURE__ */ template(`<img class=msg-img alt="pasted image">`);
   var _tmpl$315 = /* @__PURE__ */ template(`<div class="msg user"><!><!>`);
   var _tmpl$414 = /* @__PURE__ */ template(`<span class=msg-react role=img>`);
-  var _tmpl$511 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!>`);
+  var _tmpl$512 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!>`);
   var _tmpl$610 = /* @__PURE__ */ template(`<div class=ack>`);
-  var _tmpl$78 = /* @__PURE__ */ template(`<div class=wchips>`);
+  var _tmpl$79 = /* @__PURE__ */ template(`<div class=wchips>`);
   var _tmpl$88 = /* @__PURE__ */ template(`<div>`);
   var { renderMarkdown } = window.mentatMd;
   var Images2 = (p) => memo(() => {
     return memo(() => {
       return !!p.images.length;
     })() ? (() => {
-      var _el$ = _tmpl$70();
+      var _el$ = _tmpl$78();
       insert(_el$, createComponent(For, {
         get each() {
           return p.images;
         },
         keyed: false,
         children: (b) => (() => {
-          var _el$2 = _tmpl$218();
+          var _el$2 = _tmpl$219();
           _el$2.addEventListener("click", () => openLightbox(imgSrc(b())));
           effect2(() => imgSrc(b()), (_v$, _$p) => {
             _v$ !== _$p && setAttribute(_el$2, "src", _v$);
@@ -8235,22 +8327,20 @@
         e: p.item.mid || void 0,
         t: p.item.quotes ? p.item.said : void 0,
         a: !!(!p.item.text && p.item.images.length > 0),
-        o: !!p.item.reaction,
-        i: !!editing(),
-        n: !!(editing() && !!s.editing?.wait)
+        o: !!editing(),
+        i: !!(editing() && !!s.editing?.wait)
       };
-    }, ({ e, t, a, o, i, n }, _p$) => {
+    }, ({ e, t, a, o, i }, _p$) => {
       e !== _p$?.e && setAttribute(_el$3, "data-mid", e);
       t !== _p$?.t && setAttribute(_el$3, "data-turn", t);
       a !== _p$?.a && _el$3.classList.toggle("img-only", a);
-      o !== _p$?.o && _el$3.classList.toggle("reacted", o);
-      i !== _p$?.i && _el$3.classList.toggle("editing", i);
-      n !== _p$?.n && _el$3.classList.toggle("edit-wait", n);
+      o !== _p$?.o && _el$3.classList.toggle("editing", o);
+      i !== _p$?.i && _el$3.classList.toggle("edit-wait", i);
     });
     return _el$3;
   };
   var Reply = (p) => (() => {
-    var _el$7 = _tmpl$511();
+    var _el$7 = _tmpl$512();
     var _el$8 = _el$7.firstChild;
     var _el$9 = _el$8.nextSibling;
     var _el$10 = _el$9.nextSibling;
@@ -8283,7 +8373,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$14 = _tmpl$78();
+          var _el$14 = _tmpl$79();
           insert(_el$14, createComponent(For, {
             get each() {
               return s.jobs.filter((j) => j.home === p.item.id && !j.live);
@@ -8333,9 +8423,104 @@
     return _el$7;
   })();
 
+  // src/panel/views/Secret.tsx
+  var _tmpl$80 = /* @__PURE__ */ template(`<div class=secret-row><a class=file-link><span class=secret-name></span><span class=secret-line></span></a><span class=secret-rule>`);
+  var _tmpl$220 = /* @__PURE__ */ template(`<span class=secret-dir>`);
+  var _tmpl$316 = /* @__PURE__ */ template(`<div class="card secret-card"><div class=secret-title><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><circle cx=5 cy=11 r=2.8></circle><path d="M7 9 13.2 2.8M9.4 6.6l1.8 1.8M11.6 4.4l1.6 1.6"></path></svg></div><!><!>`);
+  var _tmpl$415 = /* @__PURE__ */ template(`<div class=secret-rule>`);
+  function onSecret(ev) {
+    const turn2 = s.log.slice(s.log.findLastIndex((i) => i.k === "user") + 1);
+    const last2 = turn2.findLast((i) => i.k === "secret");
+    if (last2 && JSON.stringify(last2.found) === JSON.stringify(ev.found)) return;
+    add({
+      k: "secret",
+      found: ev.found,
+      more: ev.more
+    });
+    scroll();
+  }
+  var Row = (p) => {
+    const cut = () => p.at.file.lastIndexOf("/") + 1;
+    var _el$ = _tmpl$80();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$3.nextSibling;
+    var _el$5 = _el$2.nextSibling;
+    insert(_el$2, (() => {
+      var _c$ = memo(() => {
+        return !!cut();
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$6 = _tmpl$220();
+          insert(_el$6, () => {
+            return p.at.file.slice(0, cut());
+          });
+          return _el$6;
+        })() : void 0;
+      };
+    })(), _el$3);
+    insert(_el$3, () => {
+      return p.at.file.slice(cut());
+    });
+    insert(_el$4, () => {
+      return ":" + p.at.line;
+    });
+    insert(_el$5, () => {
+      return p.at.rule.replace(/-/g, " ");
+    });
+    effect2(() => {
+      return {
+        e: p.at.file,
+        t: p.at.line,
+        a: p.at.commit ? "commit " + p.at.commit : void 0,
+        o: p.at.rule
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$2, "data-path", e);
+      t !== _p$?.t && setAttribute(_el$2, "data-line", t);
+      a !== _p$?.a && setAttribute(_el$2, "data-tip", a);
+      o !== _p$?.o && setAttribute(_el$5, "data-tip", o);
+    });
+    return _el$;
+  };
+  var SecretCard = (p) => (() => {
+    var _el$7 = _tmpl$316();
+    var _el$8 = _el$7.firstChild;
+    var _el$10 = _el$8.nextSibling;
+    var _el$11 = _el$10.nextSibling;
+    insert(_el$8, () => {
+      return p.item.found.some((f) => f.commit) ? "Secret in a commit, not pushed" : "Secret found, not committed";
+    }, null);
+    insert(_el$7, createComponent(For, {
+      get each() {
+        return p.item.found;
+      },
+      keyed: false,
+      children: (f) => createComponent(Row, { get at() {
+        return f();
+      } })
+    }), _el$10);
+    insert(_el$7, (() => {
+      var _c$2 = memo(() => {
+        return !!p.item.more;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$12 = _tmpl$415();
+          insert(_el$12, () => {
+            return "+" + p.item.more + " more";
+          });
+          return _el$12;
+        })() : void 0;
+      };
+    })(), _el$11);
+    return _el$7;
+  })();
+
   // src/panel/views/Log.tsx
-  var _tmpl$71 = /* @__PURE__ */ template(`<div class="msg error">`);
-  var _tmpl$219 = /* @__PURE__ */ template(`<div id=turnLive class=turn-live><!><!>`);
+  var _tmpl$81 = /* @__PURE__ */ template(`<div class="msg error">`);
+  var _tmpl$221 = /* @__PURE__ */ template(`<div id=turnLive class=turn-live><!><!>`);
   var log = byId("log");
   var chat = scroller(log, { rail: byId("turnRail") });
   var scroll = chat.scroll;
@@ -8373,7 +8558,7 @@
           return pick2(p.item, "error");
         },
         children: (i) => (() => {
-          var _el$ = _tmpl$71();
+          var _el$ = _tmpl$81();
           insert(_el$, () => {
             return i().text;
           });
@@ -8422,6 +8607,14 @@
       }),
       createComponent(Match, {
         get when() {
+          return pick2(p.item, "secret");
+        },
+        children: (i) => createComponent(SecretCard, { get item() {
+          return i();
+        } })
+      }),
+      createComponent(Match, {
+        get when() {
           return pick2(p.item, "mcp");
         },
         children: (i) => createComponent(McpNote, { get text() {
@@ -8447,7 +8640,7 @@
     ];
   } });
   var TurnLive = () => (() => {
-    var _el$2 = _tmpl$219();
+    var _el$2 = _tmpl$221();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     insert(_el$2, createComponent(For, {
@@ -8561,8 +8754,45 @@
     },
     get time() {
       return s.live.time;
+    },
+    get play() {
+      return s.live.play;
     }
   });
+  var LOAD_SHOWN = 500;
+  var READY = 650;
+  var loading = false;
+  var play = "";
+  var playTimer = 0;
+  function setPlay(next) {
+    clearTimeout(playTimer);
+    const icon = document.querySelector("#liveStatus .work-icon");
+    if (icon && next) {
+      const now = getComputedStyle(icon);
+      icon.style.setProperty("--from-o", now.opacity);
+      icon.style.setProperty("--from-t", now.transform);
+    }
+    play = next;
+    put2((x) => {
+      x.live.play = next;
+    });
+  }
+  function resetLoading() {
+    loading = false;
+    clearTimeout(playTimer);
+    if (play) setPlay("");
+  }
+  function modelLoading(on2, ready) {
+    if (on2 === loading) return;
+    loading = on2;
+    if (on2) {
+      clearTimeout(playTimer);
+      playTimer = window.setTimeout(() => setPlay(lessMotion() ? "still" : "code"), LOAD_SHOWN);
+    } else if (ready && (play === "code" || play === "still")) {
+      setPlay(play === "code" ? "turn" : "fade");
+      playTimer = window.setTimeout(() => setPlay(""), READY);
+    } else setPlay("");
+  }
   function startLive() {
     v.runStart = v.lastEventAt = Date.now();
     lastProgress = null;
@@ -8576,7 +8806,8 @@
         label: pickQuote(),
         detail: false,
         time: "",
-        needs: false
+        needs: false,
+        play
       };
     });
   }
@@ -8653,6 +8884,7 @@
     }
     const stale = s.stopping ? "" : staleNote();
     if (stale) say2([detail ? label : "", stale].filter(Boolean).join(" · "));
+    modelLoading(v.curPhase === "loading" && !needs && !s.stopping, v.curPhase !== "reading" && !needs && !s.stopping);
     const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1e3)));
     put2((x) => {
       x.now = Date.now();
@@ -8661,7 +8893,8 @@
         label,
         detail,
         time,
-        needs: needs && !x.stopping
+        needs: needs && !x.stopping,
+        play
       };
       x.stall = whyStalled();
     });
@@ -8674,7 +8907,6 @@
   var STALL_GPU_S = 45;
   var STALL_NOGPU_S = 150;
   var NO_UPDATES_S = 25;
-  var STALL_REVIEW_S = 180;
   var STALL_TOOL_S = 300;
   function whyStalled() {
     if (!s.busy || s.stopping) return "";
@@ -8682,8 +8914,7 @@
     const lost = "No updates from mentat for " + sec(quiet) + ". It may have lost its connection.";
     if (s.hasOrchestrator) return quiet > 9e4 ? lost : "";
     if (v.curPhase === "tool") {
-      const review = v.toolName === "review";
-      return quiet > (review ? STALL_REVIEW_S : STALL_TOOL_S) * 1e3 ? (review ? "Review" : "Tool") + " has produced no updates for " + sec(quiet) + ". It may be hung." : "";
+      return quiet > STALL_TOOL_S * 1e3 ? "Tool has produced no updates for " + sec(quiet) + ". It may be hung." : "";
     }
     if (v.curPhase === "person") return "";
     if (quiet > 6e4) return lost;
@@ -8716,18 +8947,18 @@
   }
 
   // src/panel/views/Cards.tsx
-  var _tmpl$79 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
-  var _tmpl$220 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
-  var _tmpl$316 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
-  var _tmpl$415 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
-  var _tmpl$512 = /* @__PURE__ */ template(`<div class=card-actions>`);
+  var _tmpl$89 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
+  var _tmpl$223 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
+  var _tmpl$317 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
+  var _tmpl$416 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
+  var _tmpl$513 = /* @__PURE__ */ template(`<div class=card-actions>`);
   var _tmpl$611 = /* @__PURE__ */ template(`<span style=font-size:11px;opacity:0.6>Cancelled by Stop`);
   var _tmpl$710 = /* @__PURE__ */ template(`<button><svg width=14 height=14 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
-  var _tmpl$89 = /* @__PURE__ */ template(`<div class=card><div class=card-head><strong></strong><span class=stats><span class=stat-add></span> <span class=stat-del></span></span></div><pre>`);
+  var _tmpl$810 = /* @__PURE__ */ template(`<div class=card><div class=card-head><strong></strong><span class=stats><span class=stat-add></span> <span class=stat-del></span></span></div><pre>`);
   var _tmpl$97 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$106 = /* @__PURE__ */ template(`<button class=primary>Once`);
   var _tmpl$116 = /* @__PURE__ */ template(`<button class=outline>Session`);
-  var _tmpl$124 = /* @__PURE__ */ template(`<button class=outline>Always`);
+  var _tmpl$125 = /* @__PURE__ */ template(`<button class=outline>Always`);
   var _tmpl$134 = /* @__PURE__ */ template(`<button class=outline>Decline`);
   var _tmpl$143 = /* @__PURE__ */ template(`<div class=card><pre class=wrap></pre><!><!>`);
   var _tmpl$153 = /* @__PURE__ */ template(`<div class=cmd-label><!><!>`);
@@ -8737,16 +8968,16 @@
   var _tmpl$192 = /* @__PURE__ */ template(`<input class=ask-input placeholder="Type your reply and press Enter...">`);
   var _tmpl$202 = /* @__PURE__ */ template(`<button class=ask-reply-btn>Reply`);
   var _tmpl$2110 = /* @__PURE__ */ template(`<div class="card ask-card"><div class=ask-label>Question</div><div class=ask-q>`);
-  var _tmpl$223 = /* @__PURE__ */ template(`<button class=primary>Trust`);
+  var _tmpl$224 = /* @__PURE__ */ template(`<button class=primary>Trust`);
   var _tmpl$233 = /* @__PURE__ */ template(`<div class="card ssh-card"><div class="cmd-label host-label"><!><!></div><div class=ssh-q></div><!><!><!>`);
   var _tmpl$243 = /* @__PURE__ */ template(`<pre class="wrap ssh-fp">`);
   var _tmpl$253 = /* @__PURE__ */ template(`<span class=ssh-kt>`);
-  var _tmpl$262 = /* @__PURE__ */ template(`<div class=ssh-pw><input type=password autocomplete=off spellcheck=false><button class="icon-btn ssh-go"data-tip="Send once, never saved"aria-label="Send password"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3 8h9.5M8.5 4l4 4-4 4">`);
+  var _tmpl$263 = /* @__PURE__ */ template(`<div class=ssh-pw><input type=password autocomplete=off spellcheck=false><button class="icon-btn ssh-go"data-tip="Send once, never saved"aria-label="Send password"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3 8h9.5M8.5 4l4 4-4 4">`);
   var _tmpl$272 = /* @__PURE__ */ template(`<div class="card edit-card"><div class=card-head></div><ul class=edit-risks></ul><div class=card-actions>`);
   var _tmpl$282 = /* @__PURE__ */ template(`<li>`);
   var _tmpl$292 = /* @__PURE__ */ template(`<button class=primary data-tip="Saved first, can be undone">Roll back`);
   var _tmpl$302 = /* @__PURE__ */ template(`<button class=outline data-tip="Rewind the chat only">Keep files`);
-  var _tmpl$317 = /* @__PURE__ */ template(`<button class=outline>Cancel`);
+  var _tmpl$318 = /* @__PURE__ */ template(`<button class=outline>Cancel`);
   var { renderMarkdown: renderMarkdown2 } = window.mentatMd;
   var sshTitle = (ev) => {
     const who = (ev.user ? ev.user + "@" : "") + (ev.host || "");
@@ -8810,9 +9041,9 @@
     });
     scroll();
   }
-  var HostIcon = () => _tmpl$79();
+  var HostIcon = () => _tmpl$89();
   var Buttons = (p) => (() => {
-    var _el$2 = _tmpl$512();
+    var _el$2 = _tmpl$513();
     insert(_el$2, createComponent(Switch, {
       get fallback() {
         return p.children;
@@ -8824,7 +9055,7 @@
               return p.item.state === "accepted";
             },
             get children() {
-              return _tmpl$220();
+              return _tmpl$223();
             }
           }),
           createComponent(Match, {
@@ -8832,7 +9063,7 @@
               return p.item.state === "rejected";
             },
             get children() {
-              return _tmpl$316();
+              return _tmpl$317();
             }
           }),
           createComponent(Match, {
@@ -8840,7 +9071,7 @@
               return p.item.state === "replied";
             },
             get children() {
-              var _el$5 = _tmpl$415();
+              var _el$5 = _tmpl$416();
               insert(_el$5, () => {
                 return "✓ Replied: " + (p.item.answer || "(empty)");
               });
@@ -8912,7 +9143,7 @@
     const lines = createMemo2(() => diffLines(p.ev.diff || ""));
     const count = (cls) => lines().filter((l) => l.cls === cls).length;
     const resolve2 = (approved) => answerEdit(p.item.id, p.ev.id, approved);
-    var _el$10 = _tmpl$89();
+    var _el$10 = _tmpl$810();
     var _el$11 = _el$10.firstChild;
     var _el$12 = _el$11.firstChild;
     var _el$13 = _el$12.nextSibling;
@@ -9084,7 +9315,7 @@
               return rule();
             },
             get children() {
-              var _el$24 = _tmpl$124();
+              var _el$24 = _tmpl$125();
               _el$24.addEventListener("click", () => resolve2(true, "project"));
               effect2(() => alwaysTip(), (_v$, _$p) => {
                 _v$ !== _$p && setAttribute(_el$24, "data-tip", _v$);
@@ -9305,7 +9536,7 @@
       });
       return () => {
         return _c$5() ? (() => {
-          var _el$53 = _tmpl$262();
+          var _el$53 = _tmpl$263();
           var _el$54 = _el$53.firstChild;
           var _el$55 = _el$54.nextSibling;
           _el$54.addEventListener("keydown", (e) => {
@@ -9337,7 +9568,7 @@
             return isKey();
           },
           get children() {
-            var _el$48 = _tmpl$223();
+            var _el$48 = _tmpl$224();
             _el$48.addEventListener("click", () => resolve2(true));
             effect2(() => "Save this key for " + (p.ev.host || "host"), (_v$, _$p) => {
               _v$ !== _$p && setAttribute(_el$48, "data-tip", _v$);
@@ -9478,7 +9709,7 @@
             return _el$62;
           })(),
           (() => {
-            var _el$63 = _tmpl$317();
+            var _el$63 = _tmpl$318();
             _el$63.addEventListener("click", () => cancelEdit());
             return _el$63;
           })()
@@ -9498,11 +9729,11 @@
   var send = (m2) => host.post(m2);
 
   // src/settings/icons.tsx
-  var _tmpl$80 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
-  var _tmpl$221 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
-  var _tmpl$318 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3.5 6 8 10.5 12.5 6">`);
-  var _tmpl$416 = /* @__PURE__ */ template(`<svg viewBox="0 0 12 12"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 4.5l3 3 3-3">`);
-  var _tmpl$513 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d="M3.5 8.5 6.5 11.5 12.5 4.5">`);
+  var _tmpl$90 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
+  var _tmpl$225 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$319 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M3.5 6 8 10.5 12.5 6">`);
+  var _tmpl$417 = /* @__PURE__ */ template(`<svg viewBox="0 0 12 12"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 4.5l3 3 3-3">`);
+  var _tmpl$514 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d="M3.5 8.5 6.5 11.5 12.5 4.5">`);
   var FOLDER2 = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
   var BRANCH = '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>';
   var P = {
@@ -9529,16 +9760,16 @@
     workspace: FOLDER2
   };
   var Icon2 = (p) => (() => {
-    var _el$ = _tmpl$80();
+    var _el$ = _tmpl$90();
     effect2(() => P[p.name] || "", (_v$) => {
       _el$.innerHTML = _v$;
     });
     return _el$;
   })();
-  var XIcon = () => _tmpl$221();
-  var Chevron = () => _tmpl$318();
-  var ComboArrow = () => _tmpl$416();
-  var Check = () => _tmpl$513();
+  var XIcon = () => _tmpl$225();
+  var Chevron = () => _tmpl$319();
+  var ComboArrow = () => _tmpl$417();
+  var Check = () => _tmpl$514();
 
   // src/settings/store.ts
   var [s2, set3] = createStore2(
@@ -9548,8 +9779,8 @@
   var [rev, setRev] = createSignal2(0);
   var [visits, setVisits] = createSignal2(0);
   function applyState(m2) {
-    const first = !layout().length;
-    if (first) {
+    const first2 = !layout().length;
+    if (first2) {
       setLayout(m2.sections.map((sec) => {
         const cards = [];
         for (const r of sec.rows) {
@@ -9567,13 +9798,13 @@
       for (const sec of m2.sections) for (const r of sec.rows) {
         const old = d.rows[r.key];
         if (old) Object.assign(old, r);
-        else if (first) d.rows[r.key] = r;
+        else if (first2) d.rows[r.key] = r;
         d.changed[r.key] = Boolean(r.userSet) && !same(r.value, r.defaultValue);
       }
     });
     setRev((n) => n + 1);
     flush();
-    return first;
+    return first2;
   }
   function setValue(spec, value) {
     const { key, reload } = spec;
@@ -9591,18 +9822,18 @@
   var tf = (on2) => on2 ? "true" : "false";
 
   // src/settings/prs.tsx
-  var _tmpl$81 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-refresh"data-tip="Refresh PRs"aria-label="Refresh PRs">`);
-  var _tmpl$224 = /* @__PURE__ */ template(`<span class=pr-note role=status>`);
-  var _tmpl$319 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$417 = /* @__PURE__ */ template(`<span class=pr-prog>`);
-  var _tmpl$514 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><span class=pr-branch></span><!><!><!>`);
+  var _tmpl$91 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-refresh"data-tip="Refresh PRs"aria-label="Refresh PRs">`);
+  var _tmpl$226 = /* @__PURE__ */ template(`<span class=pr-note role=status>`);
+  var _tmpl$320 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$418 = /* @__PURE__ */ template(`<span class=pr-prog>`);
+  var _tmpl$515 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><span class=pr-branch></span><!><!><!>`);
   var _tmpl$612 = /* @__PURE__ */ template(`<span class="pr-num pr-ico">`);
   var _tmpl$711 = /* @__PURE__ */ template(`<span class=pr-num>`);
-  var _tmpl$810 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
+  var _tmpl$811 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
   var _tmpl$98 = /* @__PURE__ */ template(`<span class=pr-age>`);
   var _tmpl$107 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
   var _tmpl$117 = /* @__PURE__ */ template(`<svg><circle class=trunk-node cx=14 r=3.5></svg>`, 2);
-  var _tmpl$125 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
+  var _tmpl$126 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
   var _tmpl$135 = /* @__PURE__ */ template(`<svg><circle class=halo r=7.5></svg>`, 2);
   var _tmpl$144 = /* @__PURE__ */ template(`<svg><circle class="node installing"r=5.5></svg>`, 2);
   var _tmpl$154 = /* @__PURE__ */ template(`<svg class=graph aria-hidden=true><path class=trunk></path><path class=trunk d="M10 10 L14 3 L18 10"></path><circle class="node base"cx=14 r=5>`);
@@ -9736,7 +9967,7 @@
     });
   }
   var Refresh = () => (() => {
-    var _el$ = _tmpl$81();
+    var _el$ = _tmpl$91();
     _el$.addEventListener("click", () => load());
     insert(_el$, createComponent(Icon2, { name: "reset" }));
     effect2(() => {
@@ -9751,7 +9982,7 @@
     return _el$;
   })();
   var Note2 = (p) => (() => {
-    var _el$2 = _tmpl$224();
+    var _el$2 = _tmpl$226();
     insert(_el$2, () => {
       return p.text;
     });
@@ -9767,7 +9998,7 @@
     return _el$2;
   })();
   var Tag = (p) => (() => {
-    var _el$3 = _tmpl$319();
+    var _el$3 = _tmpl$320();
     insert(_el$3, () => {
       return p.text;
     });
@@ -9823,7 +10054,7 @@
           },
           tip: "Installing",
           cls: "clock"
-        }), _tmpl$417()];
+        }), _tmpl$418()];
       }) : createComponent(Tag, {
         get text() {
           return memo(() => {
@@ -9836,7 +10067,7 @@
     });
   }
   var Opt = (p) => (() => {
-    var _el$5 = _tmpl$514();
+    var _el$5 = _tmpl$515();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.nextSibling;
     var _el$8 = _el$7.nextSibling;
@@ -9873,7 +10104,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$13 = _tmpl$810();
+          var _el$13 = _tmpl$811();
           insert(_el$13, createComponent(Check, {}));
           return _el$13;
         })() : void 0;
@@ -9993,7 +10224,7 @@
         return memo(() => {
           return !at2().busy;
         })() ? [(() => {
-          var _el$19 = _tmpl$125();
+          var _el$19 = _tmpl$126();
           effect2(() => {
             return {
               e: !!p.it.on,
@@ -10200,18 +10431,18 @@
   })();
 
   // src/settings/controls.tsx
-  var _tmpl$90 = /* @__PURE__ */ template(`<button class=toggle role=switch>`);
-  var _tmpl$225 = /* @__PURE__ */ template(`<input class=text type=text spellcheck=false>`);
-  var _tmpl$320 = /* @__PURE__ */ template(`<div class=combo><button class=combo-btn tabindex=-1></button><div class=combo-list role=listbox>`);
-  var _tmpl$418 = /* @__PURE__ */ template(`<span class=combo-empty>No models found`);
-  var _tmpl$515 = /* @__PURE__ */ template(`<button class=combo-opt role=option>`);
+  var _tmpl$99 = /* @__PURE__ */ template(`<button class=toggle role=switch>`);
+  var _tmpl$227 = /* @__PURE__ */ template(`<input class=text type=text spellcheck=false>`);
+  var _tmpl$321 = /* @__PURE__ */ template(`<div class=combo><button class=combo-btn tabindex=-1></button><div class=combo-list role=listbox>`);
+  var _tmpl$419 = /* @__PURE__ */ template(`<span class=combo-empty>No models found`);
+  var _tmpl$516 = /* @__PURE__ */ template(`<button class=combo-opt role=option>`);
   var _tmpl$613 = /* @__PURE__ */ template(`<div class=seg role=group>`);
   var _tmpl$712 = /* @__PURE__ */ template(`<div class=seg-about>`);
-  var _tmpl$811 = /* @__PURE__ */ template(`<button>`);
-  var _tmpl$99 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$910 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
   var _tmpl$108 = /* @__PURE__ */ template(`<div>`);
   var _tmpl$118 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
-  var _tmpl$126 = /* @__PURE__ */ template(`<button class=turn-dot>`);
+  var _tmpl$127 = /* @__PURE__ */ template(`<button class=turn-dot>`);
   var _tmpl$136 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$145 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite><!><!>`);
   var _tmpl$155 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
@@ -10220,7 +10451,7 @@
   var _tmpl$183 = /* @__PURE__ */ template(`<div class=acts>`);
   var _tmpl$193 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
   var Toggle = (p) => (() => {
-    var _el$ = _tmpl$90();
+    var _el$ = _tmpl$99();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
     effect2(() => {
       return {
@@ -10243,7 +10474,7 @@
     createEffect2(() => [rev(), saved2()], ([, v3]) => {
       if (document.activeElement !== input2) input2.value = v3;
     });
-    var _el$2 = _tmpl$225();
+    var _el$2 = _tmpl$227();
     _el$2.addEventListener("keydown", (e) => {
       p.onKey?.(e);
       if (e.key === "Enter") {
@@ -10315,7 +10546,7 @@
         input2.focus();
       }
     };
-    var _el$3 = _tmpl$320();
+    var _el$3 = _tmpl$321();
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
     _el$3.addEventListener("keydown", esc);
@@ -10360,10 +10591,10 @@
             return opts();
           },
           get fallback() {
-            return _tmpl$418();
+            return _tmpl$419();
           },
           children: (v3) => (() => {
-            var _el$7 = _tmpl$515();
+            var _el$7 = _tmpl$516();
             _el$7.addEventListener("click", (e) => pick4(e, v3));
             insert(_el$7, v3 || "default");
             effect2(() => !!(v3 === text(p.spec.value)), (_v$, _$p) => {
@@ -10413,7 +10644,7 @@
         },
         keyed: (o) => o.value,
         children: (o) => (() => {
-          var _el$10 = _tmpl$811();
+          var _el$10 = _tmpl$812();
           _el$10.addEventListener("click", () => {
             if (p.spec.value !== o().value) {
               setValue(p.spec, o().value);
@@ -10445,7 +10676,7 @@
       return memo(() => {
         return p.spec.preview === "rail";
       })() ? (() => {
-        var _el$11 = _tmpl$99();
+        var _el$11 = _tmpl$910();
         var _el$12 = _el$11.firstChild;
         var _el$13 = _el$12.nextSibling;
         insert(_el$12, createComponent(Choices, {}));
@@ -10489,7 +10720,7 @@
             return [...Array(n).keys()];
           },
           children: (i) => (() => {
-            var _el$20 = _tmpl$126();
+            var _el$20 = _tmpl$127();
             _el$20.classList.toggle("active", !!(i === n - 3));
             return _el$20;
           })()
@@ -10803,15 +11034,15 @@
   };
 
   // src/settings/page.tsx
-  var _tmpl$91 = /* @__PURE__ */ template(`<div class=meta><!><!>`);
-  var _tmpl$226 = /* @__PURE__ */ template(`<button class="mini-ico ws"data-tip="Set for this workspace · clear"aria-label="Set for this workspace. Clear the workspace value">`);
-  var _tmpl$321 = /* @__PURE__ */ template(`<button class=mini-ico data-tip="Changed · reset to default"aria-label="Reset to default">`);
-  var _tmpl$419 = /* @__PURE__ */ template(`<span class=reload-note>Applies after a reload<button class=mini>Reload window`);
-  var _tmpl$516 = /* @__PURE__ */ template(`<div class=row><div><div class=label><span></span></div><!><!>`);
+  var _tmpl$100 = /* @__PURE__ */ template(`<div class=meta><!><!>`);
+  var _tmpl$228 = /* @__PURE__ */ template(`<button class="mini-ico ws"data-tip="Set for this workspace · clear"aria-label="Set for this workspace. Clear the workspace value">`);
+  var _tmpl$323 = /* @__PURE__ */ template(`<button class=mini-ico data-tip="Changed · reset to default"aria-label="Reset to default">`);
+  var _tmpl$420 = /* @__PURE__ */ template(`<span class=reload-note>Applies after a reload<button class=mini>Reload window`);
+  var _tmpl$517 = /* @__PURE__ */ template(`<div class=row><div><div class=label><span></span></div><!><!>`);
   var _tmpl$614 = /* @__PURE__ */ template(`<div class="row graph-row">`);
   var _tmpl$713 = /* @__PURE__ */ template(`<p class=desc>`);
-  var _tmpl$812 = /* @__PURE__ */ template(`<div class=card><h2><!><!>`);
-  var _tmpl$910 = /* @__PURE__ */ template(`<section class=section role=tabpanel>`);
+  var _tmpl$813 = /* @__PURE__ */ template(`<div class=card><h2><!><!>`);
+  var _tmpl$911 = /* @__PURE__ */ template(`<section class=section role=tabpanel>`);
   var _tmpl$109 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
   var _tmpl$119 = /* @__PURE__ */ template(`<button class=bar-btn>`);
   var PR_ROW = "action:try_pr";
@@ -10822,7 +11053,7 @@
     return el;
   };
   var Meta = (p) => (() => {
-    var _el$ = _tmpl$91();
+    var _el$ = _tmpl$100();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$, (() => {
@@ -10831,7 +11062,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$4 = _tmpl$226();
+          var _el$4 = _tmpl$228();
           _el$4.addEventListener("click", () => send({
             type: "reset",
             key: p.spec.key,
@@ -10844,7 +11075,7 @@
             return s2.changed[p.spec.key];
           },
           get children() {
-            var _el$5 = _tmpl$321();
+            var _el$5 = _tmpl$323();
             _el$5.addEventListener("click", () => send({
               type: "reset",
               key: p.spec.key,
@@ -10862,7 +11093,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$6 = _tmpl$419();
+          var _el$6 = _tmpl$420();
           var _el$7 = _el$6.firstChild;
           var _el$8 = _el$7.nextSibling;
           _el$8.addEventListener("click", () => send({ type: "reload_window" }));
@@ -10880,7 +11111,7 @@
     const o = spec.ollama || {};
     return !o.known ? "" : !o.running ? "Not running" : "Running" + (o.loaded?.length ? " · " + o.loaded.join(", ") + " loaded" : "");
   }
-  function Row(p) {
+  function Row2(p) {
     const is3 = (...kinds) => kinds.includes(p.spec.control);
     const wide = () => is3("chips", "segmented");
     const live = () => is3("service", "version");
@@ -10897,7 +11128,7 @@
       return memo(() => {
         return !is3("prs");
       })() ? (() => {
-        var _el$9 = _tmpl$516();
+        var _el$9 = _tmpl$517();
         var _el$10 = _el$9.firstChild;
         var _el$11 = _el$10.firstChild;
         var _el$12 = _el$11.firstChild;
@@ -10962,7 +11193,7 @@
     });
   }
   var CardBox = (p) => (() => {
-    var _el$17 = _tmpl$812();
+    var _el$17 = _tmpl$813();
     var _el$18 = _el$17.firstChild;
     var _el$19 = _el$18.firstChild;
     var _el$20 = _el$19.nextSibling;
@@ -10985,7 +11216,7 @@
         get when() {
           return s2.rows[key];
         },
-        children: (spec) => createComponent(Row, { get spec() {
+        children: (spec) => createComponent(Row2, { get spec() {
           return spec();
         } })
       })
@@ -11000,7 +11231,7 @@
       return layout();
     },
     children: (sec) => (() => {
-      var _el$21 = _tmpl$910();
+      var _el$21 = _tmpl$911();
       insert(_el$21, createComponent(For, {
         get each() {
           return sec.cards;
@@ -11119,9 +11350,9 @@
     statusTimer = window.setTimeout(() => el.classList.remove("on"), 1600);
   }
   function focusRow(key) {
-    const tab = sectionOf(key), el = document.getElementById("set-" + key);
-    if (!tab || !el) return;
-    showTab(tab);
+    const tab2 = sectionOf(key), el = document.getElementById("set-" + key);
+    if (!tab2 || !el) return;
+    showTab(tab2);
     el.scrollIntoView({ block: "nearest" });
     el.classList.add("flash");
     setTimeout(() => el.classList.remove("flash"), 900);
@@ -11235,18 +11466,18 @@
   }
 
   // src/panel/views/Usage.tsx
-  var _tmpl$100 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$227 = /* @__PURE__ */ template(`<div><span class=k></span><span class=v>`);
-  var _tmpl$323 = /* @__PURE__ */ template(`<div class=up-row><span class=k>Context<button class=up-ico id=upCompact data-tip="Summarize older messages"aria-label="Compact now"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"></path></svg></button></span><span class=v>`);
-  var _tmpl$420 = /* @__PURE__ */ template(`<div class=up-bar><div></div><div class=tick>`);
-  var _tmpl$517 = /* @__PURE__ */ template(`<div class=up-row><span class=k>VRAM</span><span class=v>`);
+  var _tmpl$101 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$229 = /* @__PURE__ */ template(`<div><span class=k></span><span class=v>`);
+  var _tmpl$324 = /* @__PURE__ */ template(`<div class=up-row><span class=k>Context<button class=up-ico id=upCompact data-tip="Summarize older messages"aria-label="Compact now"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M5 2.5 8 5.5 11 2.5M5 13.5 8 10.5 11 13.5M2.5 8h11"></path></svg></button></span><span class=v>`);
+  var _tmpl$421 = /* @__PURE__ */ template(`<div class=up-bar><div></div><div class=tick>`);
+  var _tmpl$518 = /* @__PURE__ */ template(`<div class=up-row><span class=k>VRAM</span><span class=v>`);
   var _tmpl$615 = /* @__PURE__ */ template(`<div class=up-bar><div>`);
   var _tmpl$714 = /* @__PURE__ */ template(`<span class=sub>`);
-  var _tmpl$813 = /* @__PURE__ */ template(`<div class=up-sep>`);
-  var _tmpl$911 = /* @__PURE__ */ template(`<div class="up-row up-sec"><span>Chats using the most</span><span>`);
+  var _tmpl$814 = /* @__PURE__ */ template(`<div class=up-sep>`);
+  var _tmpl$912 = /* @__PURE__ */ template(`<div class="up-row up-sec"><span>Chats using the most</span><span>`);
   var _tmpl$1010 = /* @__PURE__ */ template(`<div class=up-chat><span class=dot></span><span class=t></span><span class=v>`);
   var _tmpl$1110 = /* @__PURE__ */ template(`<div class=up-head><strong>Usage</strong><span class=up-acts><button id=upDetails data-tip="Stats for Nerds"aria-label="Stats for Nerds"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M1.5 8.5h3l2-5 3 9 2-4h3">`);
-  var _tmpl$127 = /* @__PURE__ */ template(`<span class=stats-k>`);
+  var _tmpl$128 = /* @__PURE__ */ template(`<span class=stats-k>`);
   var _tmpl$137 = /* @__PURE__ */ template(`<span class=stats-v>`);
   var _tmpl$146 = /* @__PURE__ */ template(`<div class=up-head><strong>Stats for Nerds</strong><span class=up-acts style=margin-left:auto><button id=closeStatsPop data-tip=Close>✕`);
   var _tmpl$156 = /* @__PURE__ */ template(`<div class=stats-grid><div class=stats-sec>Session</div><!><!><!><!><div class=stat-bar-wrap><div class=stat-bar-track><div></div></div></div><!><!><!><div class=stats-sec>All-Time (local)</div><!><!><!><!><!>`);
@@ -11266,7 +11497,7 @@
   var RingLabel = () => [createComponent(Ring, { get pct() {
     return full();
   } }), (() => {
-    var _el$ = _tmpl$100();
+    var _el$ = _tmpl$101();
     insert(_el$, () => {
       return (estimated() ? "~" : "") + Math.round(full() * 100) + "%";
     });
@@ -11324,8 +11555,8 @@
     const t = (until2 || "").replace(/ from now$/, "").replace(/^about an? /i, "1 ").replace(/ (second|minute|hour)s?$/, (_, x) => x.charAt(0));
     return /forever/i.test(t) ? " · kept" : t && !/stopping/i.test(t) ? " · " + t : "";
   }
-  var Row2 = (p) => (() => {
-    var _el$2 = _tmpl$227();
+  var Row3 = (p) => (() => {
+    var _el$2 = _tmpl$229();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     insert(_el$3, () => {
@@ -11342,7 +11573,7 @@
   function Context(p) {
     const pct = () => part3(p.d.used, p.d.total), at2 = () => Number(p.d.stats.compact_at_pct) || COMPACT_AT;
     return [(() => {
-      var _el$5 = _tmpl$323();
+      var _el$5 = _tmpl$324();
       var _el$6 = _el$5.firstChild;
       var _el$7 = _el$6.firstChild;
       var _el$8 = _el$7.nextSibling;
@@ -11357,7 +11588,7 @@
       });
       return _el$5;
     })(), (() => {
-      var _el$10 = _tmpl$420();
+      var _el$10 = _tmpl$421();
       var _el$11 = _el$10.firstChild;
       var _el$12 = _el$11.nextSibling;
       effect2(() => {
@@ -11379,7 +11610,7 @@
   function Vram(p) {
     const pct = () => part3(p.v.used_mb, p.v.total_mb), gpu = () => (p.v.name || "").replace(/^NVIDIA (GeForce )?/, "");
     return [(() => {
-      var _el$13 = _tmpl$517();
+      var _el$13 = _tmpl$518();
       var _el$14 = _el$13.firstChild;
       var _el$16 = _el$14.nextSibling;
       insert(_el$14, (() => {
@@ -11417,7 +11648,7 @@
   }
   function Loaded(p) {
     const mine = () => p.loaded.find((m2) => m2.name === p.model);
-    return [createComponent(Row2, {
+    return [createComponent(Row3, {
       get k() {
         return p.model;
       },
@@ -11431,7 +11662,7 @@
       get each() {
         return p.loaded.filter((m2) => m2.name !== p.model);
       },
-      children: (m2) => createComponent(Row2, {
+      children: (m2) => createComponent(Row3, {
         get k() {
           return m2.name;
         },
@@ -11443,9 +11674,9 @@
     })];
   }
   var TopChats = (p) => [
-    _tmpl$813(),
+    _tmpl$814(),
     (() => {
-      var _el$21 = _tmpl$911();
+      var _el$21 = _tmpl$912();
       var _el$22 = _el$21.firstChild;
       var _el$23 = _el$22.nextSibling;
       insert(_el$23, () => {
@@ -11539,7 +11770,7 @@
     })
   ];
   var Cell = (p) => [(() => {
-    var _el$32 = _tmpl$127();
+    var _el$32 = _tmpl$128();
     insert(_el$32, () => {
       return p.k;
     });
@@ -11763,11 +11994,11 @@
   }
 
   // src/panel/views/FilePage.tsx
-  var _tmpl$101 = /* @__PURE__ */ template(`<span class=ov-title><bdi>`);
-  var _tmpl$228 = /* @__PURE__ */ template(`<button class=fl-out data-tip="Open in editor"aria-label="Open in editor"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4">`);
-  var _tmpl$324 = /* @__PURE__ */ template(`<span class=stats><span class=stat-add></span> <span class=stat-del>`);
-  var _tmpl$421 = /* @__PURE__ */ template(`<span class=card-actions><!><!>`);
-  var _tmpl$518 = /* @__PURE__ */ template(`<div><span class=fl-n aria-hidden=true></span><span>`);
+  var _tmpl$110 = /* @__PURE__ */ template(`<span class=ov-title><bdi>`);
+  var _tmpl$230 = /* @__PURE__ */ template(`<button class=fl-out data-tip="Open in editor"aria-label="Open in editor"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4">`);
+  var _tmpl$325 = /* @__PURE__ */ template(`<span class=stats><span class=stat-add></span> <span class=stat-del>`);
+  var _tmpl$423 = /* @__PURE__ */ template(`<span class=card-actions><!><!>`);
+  var _tmpl$519 = /* @__PURE__ */ template(`<div><span class=fl-n aria-hidden=true></span><span>`);
   var MOST = 1e4;
   var [view, setView] = createSignal2(null);
   var from2 = null;
@@ -11831,6 +12062,7 @@
     if (!had || !(byId("fsTree").contains(had) || had === input)) byId("flBack").focus();
   }
   function onFile(ev) {
+    if (ev.again && ev.file !== view()?.file) return;
     const line2 = ev.line || 0, lines = ev.diff ? wholeDiff(ev.diff, ev.text) : ev.text.split("\n").map((text2, i) => ({
       n: i + 1,
       text: text2,
@@ -11894,7 +12126,7 @@
         return !!view();
       })() ? [
         (() => {
-          var _el$ = _tmpl$101();
+          var _el$ = _tmpl$110();
           var _el$2 = _el$.firstChild;
           insert(_el$2, () => {
             return view().title;
@@ -11905,7 +12137,7 @@
           return memo(() => {
             return !!(count("diff-add") + count("diff-del"));
           })() ? (() => {
-            var _el$4 = _tmpl$324();
+            var _el$4 = _tmpl$325();
             var _el$5 = _el$4.firstChild;
             var _el$6 = _el$5.nextSibling;
             var _el$7 = _el$6.nextSibling;
@@ -11922,7 +12154,7 @@
           return memo(() => {
             return card2()?.state === "open";
           })() ? (() => {
-            var _el$8 = _tmpl$421();
+            var _el$8 = _tmpl$423();
             var _el$9 = _el$8.firstChild;
             var _el$10 = _el$9.nextSibling;
             insert(_el$8, createComponent(IconButton, {
@@ -11945,7 +12177,7 @@
           })() : void 0;
         }),
         (() => {
-          var _el$3 = _tmpl$228();
+          var _el$3 = _tmpl$230();
           _el$3.addEventListener("click", () => view().edit());
           return _el$3;
         })()
@@ -11957,7 +12189,7 @@
       },
       keyed: false,
       children: (l) => (() => {
-        var _el$11 = _tmpl$518();
+        var _el$11 = _tmpl$519();
         var _el$12 = _el$11.firstChild;
         var _el$13 = _el$12.nextSibling;
         insert(_el$12, () => {
@@ -11996,14 +12228,14 @@
   }
 
   // src/panel/views/Hosts.tsx
-  var _tmpl$110 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Open terminal"></button><span class=hm role=radiogroup></span><!>`);
-  var _tmpl$229 = /* @__PURE__ */ template(`<span class=w>`);
-  var _tmpl$325 = /* @__PURE__ */ template(`<span class="w run"><!><!>`);
-  var _tmpl$423 = /* @__PURE__ */ template(`<button role=radio>`);
-  var _tmpl$519 = /* @__PURE__ */ template(`<button class=hx data-tip=Disconnect aria-label=Disconnect>`);
+  var _tmpl$111 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Open terminal"></button><span class=hm role=radiogroup></span><!>`);
+  var _tmpl$231 = /* @__PURE__ */ template(`<span class=w>`);
+  var _tmpl$326 = /* @__PURE__ */ template(`<span class="w run"><span class=wt>`);
+  var _tmpl$424 = /* @__PURE__ */ template(`<button role=radio>`);
+  var _tmpl$520 = /* @__PURE__ */ template(`<button class=hx data-tip=Disconnect aria-label=Disconnect>`);
   var _tmpl$616 = /* @__PURE__ */ template(`<button class="hx hs"data-tip="Stop it"aria-label=Stop>`);
   var _tmpl$715 = /* @__PURE__ */ template(`<div class=hosts><ul>`);
-  var _tmpl$814 = /* @__PURE__ */ template(`<div class=err>`);
+  var _tmpl$815 = /* @__PURE__ */ template(`<div class=err>`);
   var HOST_MODES = [
     {
       mode: "normal",
@@ -12028,6 +12260,7 @@
   var [hostError, setError] = createSignal2("");
   var sshSeq = -1;
   var busyHosts = () => [...new Set(runs().map((a) => a.host))];
+  var hasHosts = () => hosts().length > 0 || !!hostError();
   var hostRows = () => hosts().map((h) => ({
     ...h,
     runs: runs().filter((a) => a.host === h.alias)
@@ -12056,11 +12289,11 @@
   }
   var loginTimer = 0;
   function awaitLogin(alias) {
-    let left2 = LOGIN_ASKS;
+    let left3 = LOGIN_ASKS;
     clearInterval(loginTimer);
     loginTimer = window.setInterval(() => {
       const h = hosts().find((x) => x.alias === alias);
-      if (!left2-- || !h || h.connected || !ovIsOpen()) clearInterval(loginTimer);
+      if (!left3-- || !h || h.connected || !ovIsOpen()) clearInterval(loginTimer);
       else askHosts();
     }, LOGIN_ASK_MS);
   }
@@ -12079,7 +12312,7 @@
   var port = (h) => h.port && h.port !== 22 ? ":" + h.port : "";
   function HostLine(p) {
     const run2 = () => p.host.runs[0];
-    var _el$ = _tmpl$110();
+    var _el$ = _tmpl$111();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.nextSibling;
@@ -12093,7 +12326,7 @@
         return run2();
       },
       get fallback() {
-        var _el$7 = _tmpl$229();
+        var _el$7 = _tmpl$231();
         insert(_el$7, () => {
           return p.host.hostname + port(p.host);
         });
@@ -12103,9 +12336,8 @@
         return _el$7;
       },
       children: (r) => (() => {
-        var _el$8 = _tmpl$325();
+        var _el$8 = _tmpl$326();
         var _el$9 = _el$8.firstChild;
-        var _el$10 = _el$9.nextSibling;
         insert(_el$8, (() => {
           var _c$ = memo(() => {
             return r().kind === "job";
@@ -12114,9 +12346,9 @@
             return _c$() ? createComponent(Icon, { name: "job" }) : void 0;
           };
         })(), _el$9);
-        insert(_el$8, () => {
+        insert(_el$9, () => {
           return "$ " + r().what + (p.host.runs.length > 1 ? " +" + (p.host.runs.length - 1) : "");
-        }, _el$10);
+        });
         effect2(() => (r().kind === "job" ? "tmux job: " : "Running: ") + r().what, (_v$, _$p) => {
           _v$ !== _$p && setAttribute(_el$8, "data-tip", _v$);
         });
@@ -12135,9 +12367,9 @@
     insert(_el$5, createComponent(For, {
       each: HOST_MODES,
       children: (m2) => (() => {
-        var _el$11 = _tmpl$423();
-        _el$11.addEventListener("click", () => setRule(p.host.alias, m2.mode));
-        insert(_el$11, createComponent(Icon, { get name() {
+        var _el$10 = _tmpl$424();
+        _el$10.addEventListener("click", () => setRule(p.host.alias, m2.mode));
+        insert(_el$10, createComponent(Icon, { get name() {
           return m2.ico;
         } }));
         effect2(() => {
@@ -12150,14 +12382,14 @@
             n: m2.tip
           };
         }, ({ e, t, a, o, i, n }, _p$) => {
-          e !== _p$?.e && setAttribute(_el$11, "aria-checked", e);
-          t !== _p$?.t && _el$11.classList.toggle("on", t);
-          a !== _p$?.a && _el$11.classList.toggle("ask", a);
-          o !== _p$?.o && setAttribute(_el$11, "data-mode", o);
-          i !== _p$?.i && setAttribute(_el$11, "data-tip", i);
-          n !== _p$?.n && setAttribute(_el$11, "aria-label", n);
+          e !== _p$?.e && setAttribute(_el$10, "aria-checked", e);
+          t !== _p$?.t && _el$10.classList.toggle("on", t);
+          a !== _p$?.a && _el$10.classList.toggle("ask", a);
+          o !== _p$?.o && setAttribute(_el$10, "data-mode", o);
+          i !== _p$?.i && setAttribute(_el$10, "data-tip", i);
+          n !== _p$?.n && setAttribute(_el$10, "aria-label", n);
         });
-        return _el$11;
+        return _el$10;
       })()
     }));
     insert(_el$, createComponent(Show, {
@@ -12165,22 +12397,22 @@
         return run2();
       },
       get fallback() {
-        var _el$12 = _tmpl$519();
-        _el$12.addEventListener("click", () => post({
+        var _el$11 = _tmpl$520();
+        _el$11.addEventListener("click", () => post({
           type: "host_disconnect",
           alias: p.host.alias
         }));
-        insert(_el$12, createComponent(Icon, { name: "x" }));
-        return _el$12;
+        insert(_el$11, createComponent(Icon, { name: "x" }));
+        return _el$11;
       },
       children: (r) => (() => {
-        var _el$13 = _tmpl$616();
-        _el$13.addEventListener("click", () => post({
+        var _el$12 = _tmpl$616();
+        _el$12.addEventListener("click", () => post({
           type: "host_stop",
           id: r().id
         }));
-        insert(_el$13, createComponent(Icon, { name: "halt" }));
-        return _el$13;
+        insert(_el$12, createComponent(Icon, { name: "halt" }));
+        return _el$12;
       })()
     }), _el$6);
     effect2(() => {
@@ -12205,9 +12437,9 @@
     return _el$;
   }
   var Hosts = (p) => (() => {
-    var _el$14 = _tmpl$715();
-    var _el$15 = _el$14.firstChild;
-    insert(_el$15, createComponent(For, {
+    var _el$13 = _tmpl$715();
+    var _el$14 = _el$13.firstChild;
+    insert(_el$14, createComponent(For, {
       get each() {
         return p.hosts;
       },
@@ -12216,43 +12448,143 @@
         return h();
       } })
     }));
-    insert(_el$14, (() => {
+    insert(_el$13, (() => {
       var _c$2 = memo(() => {
         return !!p.error;
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$16 = _tmpl$814();
-          insert(_el$16, () => {
+          var _el$15 = _tmpl$815();
+          insert(_el$15, () => {
             return p.error;
           });
-          return _el$16;
+          return _el$15;
         })() : void 0;
       };
     })(), null);
-    return _el$14;
+    return _el$13;
   })();
   function mountHosts() {
     askHosts();
   }
 
+  // src/panel/views/Tabs.tsx
+  var _tmpl$120 = /* @__PURE__ */ template(`<button class=tb role=tab><span class=ti><!><!></span><span class=w>`);
+  var _tmpl$234 = /* @__PURE__ */ template(`<span class=n>`);
+  var TABS = [
+    {
+      tab: "ov",
+      ico: "inbox",
+      name: "Overview",
+      open: () => ovOpen()
+    },
+    {
+      tab: "cx",
+      ico: "cx",
+      name: "Context",
+      open: () => cxOpen()
+    },
+    {
+      tab: "hosts",
+      ico: "terminal",
+      name: "Hosts",
+      open: () => ovOpen("hosts")
+    }
+  ];
+  function tabKey(e) {
+    const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!by) return;
+    const all2 = [...e.currentTarget.parentElement?.querySelectorAll(".tb") ?? []];
+    e.preventDefault();
+    all2[(all2.indexOf(e.currentTarget) + by + all2.length) % all2.length]?.click();
+  }
+  var Tabs2 = (p) => createComponent(For, {
+    get each() {
+      return TABS.filter((t) => t.tab !== "hosts" || hasHosts());
+    },
+    children: (t) => (() => {
+      var _el$ = _tmpl$120();
+      var _el$2 = _el$.firstChild;
+      var _el$3 = _el$2.firstChild;
+      var _el$4 = _el$3.nextSibling;
+      var _el$5 = _el$2.nextSibling;
+      _el$.addEventListener("keydown", tabKey);
+      _el$.addEventListener("click", () => {
+        if (p.on !== t.tab) t.open();
+      });
+      insert(_el$2, createComponent(Icon, {
+        get name() {
+          return t.ico;
+        },
+        w: 1.4
+      }), _el$3);
+      insert(_el$2, createComponent(Show, {
+        get when() {
+          return memo(() => {
+            return t.tab === "ov";
+          })() && waiting();
+        },
+        children: (n) => (() => {
+          var _el$6 = _tmpl$234();
+          insert(_el$6, () => {
+            return badgeCount(n());
+          });
+          return _el$6;
+        })()
+      }), _el$4);
+      insert(_el$5, () => {
+        return t.name;
+      });
+      effect2(() => {
+        return {
+          e: !!(p.on === t.tab),
+          t: p.on === t.tab ? "true" : "false",
+          a: p.on === t.tab ? 0 : -1,
+          o: t.tab,
+          i: t.tab === "ov" && waiting() ? `${t.name}, ${waiting()} waiting on you` : t.name,
+          n: t.name
+        };
+      }, ({ e, t: t2, a, o, i, n }, _p$) => {
+        e !== _p$?.e && _el$.classList.toggle("on", e);
+        t2 !== _p$?.t && setAttribute(_el$, "aria-selected", t2);
+        a !== _p$?.a && setAttribute(_el$, "tabindex", a);
+        o !== _p$?.o && setAttribute(_el$, "data-tab", o);
+        i !== _p$?.i && setAttribute(_el$, "aria-label", i);
+        n !== _p$?.n && setAttribute(_el$, "data-tip", n);
+      });
+      return _el$;
+    })()
+  });
+  var focusTab = (page2) => {
+    byId(page2).querySelector(".tb.on")?.focus({ preventScroll: true });
+  };
+
   // src/panel/views/Overview.tsx
-  var _tmpl$111 = /* @__PURE__ */ template(`<li><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div></span><span class=ov-tm>`);
-  var _tmpl$230 = /* @__PURE__ */ template(`<div class=ov-s>`);
-  var _tmpl$326 = /* @__PURE__ */ template(`<ul class=ov-rows>`);
-  var _tmpl$424 = /* @__PURE__ */ template(`<section class=ov-sec><button class=ov-sh><span></span><span class=ov-n>`);
-  var _tmpl$520 = /* @__PURE__ */ template(`<div class=ov-empty><span>Nothing running`);
-  var _tmpl$617 = /* @__PURE__ */ template(`<div class=ov-rows>`);
-  var _tmpl$716 = /* @__PURE__ */ template(`<ul class="ov-rows ov-cx">`);
-  var DONE_SHOWN = 20;
+  var _tmpl$121 = /* @__PURE__ */ template(`<span><!><!>`);
+  var _tmpl$235 = /* @__PURE__ */ template(`<b>`);
+  var _tmpl$327 = /* @__PURE__ */ template(`<a class=ov-hang>`);
+  var _tmpl$425 = /* @__PURE__ */ template(`<div class=ov-hang>`);
+  var _tmpl$521 = /* @__PURE__ */ template(`<li><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div></span><span class=ov-tm>`);
+  var _tmpl$617 = /* @__PURE__ */ template(`<div class=ov-s>`);
+  var _tmpl$716 = /* @__PURE__ */ template(`<ul class=ov-rows>`);
+  var _tmpl$816 = /* @__PURE__ */ template(`<section class=ov-sec><button class=ov-sh><span></span><span class=ov-n></span></button><!><!>`);
+  var _tmpl$913 = /* @__PURE__ */ template(`<button class=ov-more>Show more <span>`);
+  var _tmpl$1011 = /* @__PURE__ */ template(`<div class="ov-sec ov-rest"><span class=ov-ico role=img aria-label="Nothing running"data-tip="Nothing running">`);
+  var _tmpl$1111 = /* @__PURE__ */ template(`<div id=ovHosts>`);
   var HOW2 = {
     done: "Done",
     stopped: "Stopped",
     failed: "Failed",
     unfinished: "Not finished"
   };
+  var HOW_ICO = {
+    done: "done",
+    stopped: "stop"
+  };
   var ovBtn = byId("ovBtn");
   var [open, setOpen2] = createSignal2(false);
+  var [onHosts2, setOnHosts] = createSignal2(false);
+  var tab = () => onHosts2() && hasHosts() ? "hosts" : "ov";
   var [shut, setShut] = createSignal2([]);
   var ovAgo = (t) => t ? shortDur((s.now - t) / 1e3) : "";
   function openCard(id) {
@@ -12267,119 +12599,227 @@
       v.ovFrom = true;
     }
   }
-  function ovModel() {
-    const wait = ovPending().map(({ id, waits: w2 }, i) => ({
-      key: "card:" + id,
-      k: "wait",
-      ico: "wait",
-      t: w2.title,
-      s: w2.kind + (w2.job ? " · " + w2.job : ""),
-      tm: ovAgo(w2.at),
-      act: "card:" + i,
-      open: () => openCard(id)
-    }));
-    const work = s.jobs.filter(isOpen2).map((j) => {
-      const st2 = j.steps.length ? " · " + Math.min(j.done, j.steps.length) + "/" + j.steps.length : "", needs = j.status === "needs";
+  function chatJobs() {
+    const items2 = ofLog((log2) => new Set(log2.map((i) => i.id)));
+    return s.jobs.filter((j) => isOpen2(j) || items2.has(j.home) || items2.has(j.ask));
+  }
+  function hang(branch2, files, pr) {
+    const n = /\/pull\/(\d+)/.exec(pr)?.[1];
+    if (n) return {
+      ico: "pr",
+      t: "#" + n,
+      s: "",
+      url: pr
+    };
+    return branch2 ? {
+      ico: "branch",
+      t: "",
+      s: branch2 + (files ? " · " + files + (files === 1 ? " file" : " files") : ""),
+      url: ""
+    } : void 0;
+  }
+  function nowRows(jobs, hosts2) {
+    const cards = ovPending();
+    const rows2 = jobs.filter(isOpen2).map((j) => {
+      const at2 = cards.findIndex((c) => c.waits.job === j.title), card2 = at2 < 0 ? void 0 : cards.splice(at2, 1)[0];
+      const steps = j.steps.length ? " · " + Math.min(j.done, j.steps.length) + "/" + j.steps.length : "", needs = !!card2 || j.status === "needs";
       return {
         key: "job:" + j.id,
         k: needs ? "wait" : "work",
         ico: needs ? "wait" : "work",
         t: j.title,
-        s: (needs ? "Needs you" : j.now || "Starting") + st2,
-        tm: ovAgo(j.start),
+        s: card2 ? card2.waits.kind + " · " + card2.waits.title : (needs ? "Needs you" : j.now || "Starting") + steps,
+        at: j.start,
         act: "job:" + j.id,
-        open: () => openJob(j.id)
+        hang: hang(j.branch, j.files.length, j.pr),
+        open: () => {
+          if (card2) openCard(card2.id);
+          else openJob(j.id);
+        }
       };
     });
-    if (s.busy && !s.curJob) work.push({
+    for (const { id, waits: w2 } of cards) rows2.push({
+      key: "card:" + id,
+      k: "wait",
+      ico: "wait",
+      t: w2.title,
+      s: w2.kind,
+      at: w2.at,
+      act: "card:" + id,
+      open: () => openCard(id)
+    });
+    if (s.busy && !s.curJob) rows2.push({
       key: "reply",
       k: "work",
       ico: "work",
       t: shortTitle(lastUserText()) || "Reply",
       s: s.curAction || "Thinking",
-      tm: ovAgo(v.workStart),
+      at: v.workStart,
       act: ""
     });
+    for (const r of hosts2.flatMap((h) => h.runs).filter((x) => x.kind === "job" || !s.busy)) rows2.push({
+      key: "host:" + r.id,
+      k: "work",
+      ico: "work",
+      t: r.what,
+      s: "On " + r.host,
+      at: 0,
+      act: "host:" + r.id,
+      open: () => ovOpen("hosts")
+    });
+    return rows2;
+  }
+  function doneRows(jobs) {
+    const row2 = (key, how, title, steps, end2, under2, go) => ({
+      end: end2,
+      row: {
+        key,
+        k: how === "done" ? "done" : how === "stopped" ? "stop" : "fail",
+        ico: HOW_ICO[how] ?? "fail",
+        t: title,
+        s: HOW2[how] + (steps ? " · " + steps + (steps === 1 ? " step" : " steps") : ""),
+        at: end2,
+        act: go ? key : "",
+        hang: under2,
+        open: go
+      }
+    });
+    const rows2 = jobs.filter((j) => HOW2[j.status]).map((j) => row2("job:" + j.id, j.status, j.title, j.tools, j.end, hang(j.branch, j.files.length, j.pr), () => openJob(j.id)));
+    const asks = ofLog(() => new Map(all("user").map((u) => [u.mid, u.id])));
+    for (const j of s.pastJobs) {
+      if (!HOW2[j.state] || jobs.some((x) => x.n === j.n)) continue;
+      const ask2 = j.mid ? asks.get(j.mid) : 0;
+      rows2.push(row2("past:" + j.n, j.state, j.title, 0, j.ended * 1e3, hang(j.branch, 0, j.pr), ask2 ? () => {
+        ovClose();
+        jumpToAsk(ask2);
+      } : void 0));
+    }
+    return rows2.sort((a, b) => b.end - a.end).map((x) => x.row);
+  }
+  function ovModel() {
+    const jobs = chatJobs(), hosts2 = hostRows(), now = nowRows(jobs, hosts2);
     const queue = s.queuedTasks.map((t) => ({
       key: "queue:" + t.id,
       k: "queue",
       ico: "queue",
       t: t.text || "Image",
       s: t.mode === "steer" ? "Steers this run" : s.queuePaused ? "Paused" : "After this run",
-      tm: "",
+      at: 0,
       act: "queue",
       open: () => {
         ovClose();
         input.focus();
       }
     }));
-    const done2 = s.jobs.filter((j) => HOW2[j.status]).sort((a, b) => b.end - a.end).slice(0, DONE_SHOWN).map((j) => ({
-      key: "job:" + j.id,
-      k: j.status === "done" ? "done" : "stop",
-      ico: j.status === "done" ? "done" : "stop",
-      t: j.title,
-      s: HOW2[j.status] + (j.tools ? " · " + j.tools + (j.tools === 1 ? " step" : " steps") : ""),
-      tm: ovAgo(j.end),
-      act: "job:" + j.id,
-      open: () => openJob(j.id)
-    }));
-    const hosts2 = hostRows();
     return {
-      wait,
-      work,
+      now,
+      waits: now.filter((r) => r.k === "wait").length,
       queue,
-      done: done2,
+      done: doneRows(jobs),
       hosts: hosts2,
-      hostError: hostError(),
-      cx: {
-        key: "cx",
-        k: "cx",
-        ico: "cx",
-        t: "Context",
-        s: cxCounts(),
-        tm: "",
-        act: "cx:",
-        open: cxOpen
-      },
-      nothing: !wait.length && !work.length && !queue.length && !done2.length && !busyHosts().length
+      hostError: hostError()
     };
   }
-  var Row3 = (p) => (() => {
-    var _el$ = _tmpl$111();
-    var _el$2 = _el$.firstChild;
-    var _el$3 = _el$2.nextSibling;
-    var _el$4 = _el$3.firstChild;
-    var _el$5 = _el$3.nextSibling;
-    _el$.addEventListener("keydown", (e) => {
-      if ((e.key === "Enter" || e.key === " ") && p.row.act) {
+  var HangLine = (p) => {
+    const inner2 = () => [createComponent(Icon, {
+      get name() {
+        return p.h.ico;
+      },
+      w: 1.4
+    }), (() => {
+      var _el$ = _tmpl$121();
+      var _el$2 = _el$.firstChild;
+      var _el$3 = _el$2.nextSibling;
+      insert(_el$, (() => {
+        var _c$ = memo(() => {
+          return !!p.h.t;
+        });
+        return () => {
+          return _c$() ? (() => {
+            var _el$4 = _tmpl$235();
+            insert(_el$4, () => {
+              return p.h.t;
+            });
+            return _el$4;
+          })() : void 0;
+        };
+      })(), _el$2);
+      insert(_el$, () => {
+        return p.h.s;
+      }, _el$3);
+      return _el$;
+    })()];
+    return memo(() => {
+      return memo(() => {
+        return !!p.h.url;
+      })() ? (() => {
+        var _el$5 = _tmpl$327();
+        var _o$ = getOwner();
+        insert(_el$5, inner2);
+        effect2(() => {
+          return {
+            e: p.h.url,
+            t: "Pull request " + p.h.t
+          };
+        }, ({ e, t }, _p$) => {
+          e !== _p$?.e && setAttribute(_el$5, "href", e);
+          t !== _p$?.t && setAttribute(_el$5, "aria-label", t);
+          claimElement(_el$5, _o$);
+        });
+        return _el$5;
+      })() : (() => {
+        var _el$6 = _tmpl$425();
+        insert(_el$6, inner2);
+        return _el$6;
+      })();
+    });
+  };
+  var Row4 = (p) => (() => {
+    var _el$7 = _tmpl$521();
+    var _el$8 = _el$7.firstChild;
+    var _el$9 = _el$8.nextSibling;
+    var _el$10 = _el$9.firstChild;
+    var _el$11 = _el$9.nextSibling;
+    _el$7.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && p.row.act && e.target === e.currentTarget) {
         e.preventDefault();
         e.currentTarget.click();
       }
     });
-    _el$.addEventListener("click", () => p.row.open?.());
-    insert(_el$2, createComponent(Icon, { get name() {
+    _el$7.addEventListener("click", (e) => {
+      if (!closest(e, "a")) p.row.open?.();
+    });
+    insert(_el$8, createComponent(Icon, { get name() {
       return p.row.ico;
     } }));
-    insert(_el$4, () => {
+    insert(_el$10, () => {
       return p.row.t;
     });
-    insert(_el$3, (() => {
-      var _c$ = memo(() => {
+    insert(_el$9, (() => {
+      var _c$2 = memo(() => {
         return !!p.row.s;
       });
       return () => {
-        return _c$() ? (() => {
-          var _el$6 = _tmpl$230();
-          insert(_el$6, () => {
+        return _c$2() ? (() => {
+          var _el$12 = _tmpl$617();
+          insert(_el$12, () => {
             return p.row.s;
           });
-          return _el$6;
+          return _el$12;
         })() : void 0;
       };
     })(), null);
-    insert(_el$5, () => {
-      return p.row.tm;
+    insert(_el$11, () => {
+      return ovAgo(p.row.at);
     });
+    insert(_el$7, createComponent(Show, {
+      get when() {
+        return p.row.hang;
+      },
+      children: (h) => createComponent(HangLine, { get h() {
+        return h();
+      } })
+    }), null);
     effect2(() => {
       return {
         e: readShallow([
@@ -12388,102 +12828,136 @@
           { inert: !p.row.act }
         ]),
         t: p.row.act ? 0 : void 0,
-        a: p.row.act || void 0,
-        o: p.row.tip || void 0
+        a: p.row.act || void 0
       };
-    }, ({ e, t, a, o }, _p$) => {
-      className(_el$, e, _p$?.e);
-      t !== _p$?.t && setAttribute(_el$, "tabindex", t);
-      a !== _p$?.a && setAttribute(_el$, "data-act", a);
-      o !== _p$?.o && setAttribute(_el$, "data-tip", o);
+    }, ({ e, t, a }, _p$) => {
+      className(_el$7, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$7, "tabindex", t);
+      a !== _p$?.a && setAttribute(_el$7, "data-act", a);
     });
-    return _el$;
+    return _el$7;
   })();
   var Rows = (p) => (() => {
-    var _el$7 = _tmpl$326();
-    insert(_el$7, createComponent(For, {
+    var _el$13 = _tmpl$716();
+    insert(_el$13, createComponent(For, {
       get each() {
         return p.rows;
       },
       keyed: (r) => r.key,
-      children: (r) => createComponent(Row3, { get row() {
+      children: (r) => createComponent(Row4, { get row() {
         return r();
       } })
     }));
-    return _el$7;
+    return _el$13;
   })();
   var toggle = (id) => {
     setShut((x) => x.includes(id) ? x.filter((y) => y !== id) : [...x, id]);
   };
-  function Section(p) {
+  function List(p) {
     const isShut = () => shut().includes(p.id);
-    var _el$8 = _tmpl$424();
-    var _el$9 = _el$8.firstChild;
-    var _el$10 = _el$9.firstChild;
-    var _el$11 = _el$10.nextSibling;
-    _el$9.addEventListener("click", () => toggle(p.id));
-    insert(_el$9, createComponent(Icon, {
-      name: "chev",
-      w: 1.6
-    }), _el$10);
-    insert(_el$10, () => {
-      return p.name;
-    });
-    insert(_el$11, () => {
-      return "· " + p.count;
-    });
-    insert(_el$8, () => {
-      return p.children;
-    }, null);
-    effect2(() => {
-      return {
-        e: !!isShut(),
-        t: p.id,
-        a: p.id,
-        o: isShut() ? "false" : "true"
-      };
-    }, ({ e, t, a, o }, _p$) => {
-      e !== _p$?.e && _el$8.classList.toggle("shut", e);
-      t !== _p$?.t && setAttribute(_el$8, "id", t);
-      a !== _p$?.a && setAttribute(_el$9, "data-sec", a);
-      o !== _p$?.o && setAttribute(_el$9, "aria-expanded", o);
-    });
-    return _el$8;
-  }
-  var List = (p) => memo(() => {
     return memo(() => {
-      return !!p.rows.length;
-    })() ? createComponent(Section, {
-      get id() {
-        return p.id;
-      },
-      get name() {
-        return p.name;
-      },
-      get count() {
-        return p.rows.length;
-      },
-      get children() {
-        return createComponent(Rows, { get rows() {
+      return memo(() => {
+        return !!p.rows.length;
+      })() ? (() => {
+        var _el$14 = _tmpl$816();
+        var _el$15 = _el$14.firstChild;
+        var _el$16 = _el$15.firstChild;
+        var _el$17 = _el$16.nextSibling;
+        var _el$18 = _el$15.nextSibling;
+        var _el$19 = _el$18.nextSibling;
+        _el$15.addEventListener("click", () => toggle(p.id));
+        insert(_el$16, () => {
+          return p.name;
+        });
+        insert(_el$17, () => {
+          return "· " + (p.count || p.rows.length);
+        });
+        insert(_el$15, createComponent(Icon, {
+          name: "chev",
+          w: 1.6
+        }), null);
+        insert(_el$14, createComponent(Rows, { get rows() {
           return p.rows;
-        } });
-      }
-    }) : void 0;
+        } }), _el$18);
+        insert(_el$14, () => {
+          return p.more;
+        }, _el$19);
+        effect2(() => {
+          return {
+            e: !!isShut(),
+            t: p.id,
+            a: p.id,
+            o: isShut() ? "false" : "true"
+          };
+        }, ({ e, t, a, o }, _p$) => {
+          e !== _p$?.e && _el$14.classList.toggle("shut", e);
+          t !== _p$?.t && setAttribute(_el$14, "id", t);
+          a !== _p$?.a && setAttribute(_el$15, "data-sec", a);
+          o !== _p$?.o && setAttribute(_el$15, "aria-expanded", o);
+        });
+        return _el$14;
+      })() : void 0;
+    });
+  }
+  var [showAll, setShowAll] = createSignal2(false);
+  var [left2, setLeft] = createSignal2(0);
+  function fitDone() {
+    const body4 = byId("ovBody"), rows2 = [...body4.querySelectorAll("#ovDone .ov-row")];
+    for (const r of rows2) r.hidden = false;
+    const end2 = body4.getBoundingClientRect().top + body4.clientHeight - body4.scrollTop - PAD, last2 = rows2.at(-1);
+    let n = rows2.length;
+    if (last2 && !untrack(showAll) && last2.getBoundingClientRect().bottom > end2) n = rows2.filter((r) => r.getBoundingClientRect().bottom + MORE_H <= end2).length;
+    rows2.forEach((r, i) => {
+      r.hidden = i >= n;
+    });
+    setLeft(rows2.length - n);
+  }
+  var MORE_H = 26;
+  var PAD = 14;
+  function more() {
+    const next = document.querySelector("#ovDone .ov-row[hidden][tabindex]") ?? document.querySelector("#ovDone .ov-sh");
+    setShowAll(true);
+    flush();
+    next?.focus({ preventScroll: true });
+  }
+  function ovNewChat() {
+    setShowAll(false);
+  }
+  var More = () => memo(() => {
+    return memo(() => {
+      return !!(left2() && !shut().includes("ovDone"));
+    })() ? (() => {
+      var _el$20 = _tmpl$913();
+      var _el$21 = _el$20.firstChild;
+      var _el$22 = _el$21.nextSibling;
+      _el$20.addEventListener("click", more);
+      insert(_el$22, () => {
+        return "· " + left2();
+      });
+      return _el$20;
+    })() : void 0;
   });
   var Top = (p) => [
-    createComponent(List, {
-      id: "ovWait",
-      name: "Waiting on you",
-      get rows() {
-        return p.m.wait;
-      }
-    }),
-    createComponent(List, {
-      id: "ovWork",
-      name: "Working",
-      get rows() {
-        return p.m.work;
-      }
+    memo(() => {
+      return memo(() => {
+        return !!p.m.now.length;
+      })() ? createComponent(List, {
+        id: "ovWork",
+        get name() {
+          return p.m.waits ? "Waiting on you" : "Working";
+        },
+        get count() {
+          return p.m.waits;
+        },
+        get rows() {
+          return p.m.now;
+        }
+      }) : (() => {
+        var _el$23 = _tmpl$1011();
+        var _el$24 = _el$23.firstChild;
+        insert(_el$24, createComponent(Icon, { name: "idle" }));
+        return _el$23;
+      })();
     }),
     createComponent(List, {
       id: "ovQueue",
@@ -12497,65 +12971,32 @@
       name: "Done",
       get rows() {
         return p.m.done;
+      },
+      get more() {
+        return createComponent(More, {});
       }
-    }),
-    memo(() => {
-      return memo(() => {
-        return !!p.m.nothing;
-      })() ? (() => {
-        var _el$12 = _tmpl$520();
-        var _el$13 = _el$12.firstChild;
-        insert(_el$12, createComponent(Icon, {
-          name: "inbox",
-          w: 1.3
-        }), _el$13);
-        return _el$12;
-      })() : void 0;
     })
   ];
-  var Mid = (p) => memo(() => {
+  var Page = (p) => memo(() => {
     return memo(() => {
-      return !!p.m.hosts.length;
-    })() ? createComponent(Section, {
-      id: "ovHosts",
-      name: "SSH hosts",
-      get count() {
-        return p.m.hosts.length;
-      },
-      get children() {
-        var _el$14 = _tmpl$617();
-        insert(_el$14, createComponent(Hosts, {
-          get hosts() {
-            return p.m.hosts;
-          },
-          get error() {
-            return p.m.hostError;
-          }
-        }));
-        return _el$14;
-      }
-    }) : createComponent(Show, {
-      get when() {
-        return p.m.hostError;
-      },
-      get children() {
-        return createComponent(Hosts, {
-          hosts: [],
-          get error() {
-            return p.m.hostError;
-          }
-        });
-      }
-    });
+      return tab() === "hosts";
+    })() ? (() => {
+      var _el$25 = _tmpl$1111();
+      insert(_el$25, createComponent(Hosts, {
+        get hosts() {
+          return p.m.hosts;
+        },
+        get error() {
+          return p.m.hostError;
+        }
+      }));
+      return _el$25;
+    })() : createComponent(Top, { get m() {
+      return p.m;
+    } });
   });
-  var End = (p) => (() => {
-    var _el$15 = _tmpl$716();
-    insert(_el$15, createComponent(Row3, { get row() {
-      return p.m.cx;
-    } }));
-    return _el$15;
-  })();
   var ovIsOpen = () => document.body.classList.contains("ov-open");
+  var tabsOpen = () => ovIsOpen() || cxIsOpen();
   function ovBadge() {
     flush();
   }
@@ -12566,31 +13007,32 @@
     if (n) return n + " waiting on you";
     return on2.length ? "Running on " + (on2.length === 1 ? on2[0] : on2.length + " hosts") : "Overview";
   }
-  function ovOpen() {
+  function ovOpen(at2 = "ov") {
     hidePop();
     closeUsage();
     cxClose();
+    setOnHosts(at2 === "hosts");
+    setShowAll(false);
     setOpen2(true);
     put2((x) => {
       x.now = Date.now();
     });
     showRight("ov-open");
-    ovBtn.classList.add("open");
     sideSync();
     askHosts();
-    cxSend({ op: "get" });
-    byId("ovBack").focus();
+    focusTab("overview");
   }
   function ovClose() {
     document.body.classList.remove("ov-open");
-    ovBtn.classList.remove("open");
     sideSync();
     setOpen2(false);
     flush();
   }
   function ovPress() {
-    if (ovIsOpen() && !fileOpen()) ovClose();
-    else ovOpen();
+    if (tabsOpen() && !fileOpen()) {
+      ovClose();
+      cxClose();
+    } else ovOpen();
   }
   function mountOverview() {
     createRoot2(() => {
@@ -12598,30 +13040,35 @@
       render(() => memo(() => {
         return memo(() => {
           return !!model();
-        })() ? createComponent(Top, { get m() {
+        })() ? createComponent(Page, { get m() {
           return model();
         } }) : void 0;
-      }), byId("ovTop"));
-      render(() => memo(() => {
-        return memo(() => {
-          return !!model();
-        })() ? createComponent(Mid, { get m() {
-          return model();
-        } }) : void 0;
-      }), byId("ovMid"));
-      render(() => memo(() => {
-        return memo(() => {
-          return !!model();
-        })() ? createComponent(End, { get m() {
-          return model();
-        } }) : void 0;
-      }), byId("ovEnd"));
+      }), byId("ovBody"));
+      render(() => createComponent(Tabs2, { get on() {
+        return tab();
+      } }), byId("ovTabs"));
+      watch(() => [
+        model(),
+        shut(),
+        showAll(),
+        tab()
+      ], fitDone);
     });
+    new ResizeObserver(() => {
+      if (ovIsOpen()) fitDone();
+    }).observe(byId("ovBody"));
     watch(waiting, (n) => {
       ovBtn.classList.toggle("needs", n > 0);
       byId("ovBtnN").textContent = byId("fsOvN").textContent = badgeCount(n);
     });
     watch(() => !!s.curJob || busyHosts().length > 0, (on2) => ovBtn.classList.toggle("running", on2));
+    watch(() => onHosts2() && !hasHosts(), (gone) => {
+      if (!gone) return;
+      setOnHosts(false);
+      queueMicrotask(() => {
+        if (ovIsOpen() && document.activeElement === document.body) focusTab("overview");
+      });
+    });
     watch(ovTip, (tip) => {
       ovBtn.dataset.tip = tip;
     });
@@ -12649,12 +13096,13 @@
   }
 
   // src/panel/views/Context.tsx
-  var _tmpl$120 = /* @__PURE__ */ template(`<li tabindex=0><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div><div class=ov-s></div></span><span class=ov-tm>`);
-  var _tmpl$231 = /* @__PURE__ */ template(`<button class=cx-rm>`);
-  var _tmpl$327 = /* @__PURE__ */ template(`<section class=ov-sec><div class="ov-sh cx-sh"><button class=cx-shb><span></span><span class=ov-n></span></button></div><ul class=ov-rows><!><!>`);
-  var _tmpl$425 = /* @__PURE__ */ template(`<button class=cx-add>`);
-  var _tmpl$521 = /* @__PURE__ */ template(`<div class=cx-empty>`);
+  var _tmpl$129 = /* @__PURE__ */ template(`<li tabindex=0><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div><div class=ov-s></div></span><span class=ov-tm>`);
+  var _tmpl$236 = /* @__PURE__ */ template(`<button class=cx-rm>`);
+  var _tmpl$328 = /* @__PURE__ */ template(`<section class=ov-sec><div class="ov-sh cx-sh"><button class=cx-shb><span></span><span class=ov-n></span></button></div><ul class=ov-rows><!><!>`);
+  var _tmpl$426 = /* @__PURE__ */ template(`<button class=cx-add>`);
+  var _tmpl$523 = /* @__PURE__ */ template(`<div class=cx-empty>`);
   var _tmpl$618 = /* @__PURE__ */ template(`<li class="ov-row cx-row cx-new"id=cxNewNote><span class=ov-ico></span><input class=cx-in id=cxNoteIn type=text spellcheck=false maxlength=300 placeholder="Note for mentat"aria-label="Note for mentat"><span class="ov-tm cx-enter">↵`);
+  var _tmpl$717 = /* @__PURE__ */ template(`<div class=cx-folder id=cxFolder><span><b></b> · every chat in this folder`);
   var WINDOW = 32768;
   var BUDGET = 3e3;
   var HOW3 = {
@@ -12675,10 +13123,6 @@
     });
   }
   var cxIsOpen = () => document.body.classList.contains("cx-open");
-  function cxCounts() {
-    const pins = data()?.pins.length || 0, notes = data()?.notes.length || 0;
-    return pins + " pinned · " + notes + (notes === 1 ? " note" : " notes");
-  }
   var cxK = (n) => n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k" : String(n || 0);
   function cxAgo(at2, now) {
     const sec = Math.max(0, now / 1e3 - (at2 || 0));
@@ -12767,8 +13211,8 @@
       })
     }
   })));
-  var Row4 = (p) => (() => {
-    var _el$ = _tmpl$120();
+  var Row5 = (p) => (() => {
+    var _el$ = _tmpl$129();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.firstChild;
@@ -12803,7 +13247,7 @@
         return p.row.rm;
       },
       children: (rm) => (() => {
-        var _el$7 = _tmpl$231();
+        var _el$7 = _tmpl$236();
         _el$7.addEventListener("click", () => rm().go());
         insert(_el$7, createComponent(Icon, {
           name: "x",
@@ -12840,9 +13284,9 @@
     });
     return _el$;
   })();
-  function Section2(p) {
+  function Section(p) {
     const isShut = () => shut2().includes(p.id);
-    var _el$8 = _tmpl$327();
+    var _el$8 = _tmpl$328();
     var _el$9 = _el$8.firstChild;
     var _el$10 = _el$9.firstChild;
     var _el$11 = _el$10.firstChild;
@@ -12866,7 +13310,7 @@
         return p.add;
       },
       children: (add3) => (() => {
-        var _el$16 = _tmpl$425();
+        var _el$16 = _tmpl$426();
         _el$16.addEventListener("click", () => add3().go());
         insert(_el$16, createComponent(Icon, {
           name: "plus",
@@ -12894,7 +13338,7 @@
         return p.rows;
       },
       keyed: (r) => r.key,
-      children: (r) => createComponent(Row4, { get row() {
+      children: (r) => createComponent(Row5, { get row() {
         return r();
       } })
     }), _el$15);
@@ -12904,7 +13348,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$17 = _tmpl$521();
+          var _el$17 = _tmpl$523();
           insert(_el$17, () => {
             return p.empty;
           });
@@ -12958,9 +13402,27 @@
     flush();
     byId("cxNoteIn").focus();
   }
-  function Page(p) {
+  function Page2(p) {
     return [
-      createComponent(Section2, {
+      createComponent(Show, {
+        get when() {
+          return p.data.root;
+        },
+        children: (root2) => (() => {
+          var _el$21 = _tmpl$717();
+          var _el$22 = _el$21.firstChild;
+          var _el$23 = _el$22.firstChild;
+          insert(_el$21, createComponent(Icon, {
+            name: "folder",
+            w: 1.4
+          }), _el$22);
+          insert(_el$23, () => {
+            return cxBase(root2());
+          });
+          return _el$21;
+        })()
+      }),
+      createComponent(Section, {
         id: "cxRules",
         name: "Instructions",
         get rows() {
@@ -12969,7 +13431,7 @@
         empty: "",
         hasFirst: true
       }),
-      createComponent(Section2, {
+      createComponent(Section, {
         id: "cxPins",
         name: "Pinned",
         get rows() {
@@ -12981,7 +13443,7 @@
           go: () => cxSend({ op: "pin_pick" })
         }
       }),
-      createComponent(Section2, {
+      createComponent(Section, {
         id: "cxNotes",
         name: "Notes",
         get rows() {
@@ -13006,7 +13468,7 @@
           });
         }
       }),
-      createComponent(Section2, {
+      createComponent(Section, {
         id: "cxSaved",
         name: "Saved",
         get rows() {
@@ -13034,7 +13496,7 @@
       x.now = Date.now();
     });
     cxSend({ op: "get" });
-    byId("cxBack").focus();
+    focusTab("cxPage");
   }
   function cxClose() {
     document.body.classList.remove("cx-open");
@@ -13062,7 +13524,7 @@
         get when() {
           return shown4()?.data;
         },
-        children: (d) => createComponent(Page, {
+        children: (d) => createComponent(Page2, {
           get data() {
             return d();
           },
@@ -13072,8 +13534,12 @@
         })
       }), byId("cxBody"));
       watch(() => shown4()?.data, meter);
+      render(() => createComponent(Tabs2, { on: "cx" }), byId("cxTabs"));
     });
-    byId("cxBack").onclick = ovOpen;
+    byId("cxBack").onclick = () => {
+      cxClose();
+      input.focus();
+    };
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) {
         cxClose();
@@ -13083,9 +13549,9 @@
   }
 
   // src/panel/views/FullScreen.tsx
-  var _tmpl$121 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
-  var _tmpl$234 = /* @__PURE__ */ template(`<div class=fs-h>`);
-  var _tmpl$328 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$130 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
+  var _tmpl$237 = /* @__PURE__ */ template(`<div class=fs-h>`);
+  var _tmpl$329 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var NARROW = 600;
   var RIGHT = [
     "wv-open",
@@ -13132,7 +13598,8 @@
     const covered = settingsOpen();
     btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
     btn("fsWide", body2.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
-    byId("fsOv").classList.toggle("on", body2.contains("ov-open") && !fileOpen());
+    byId("ovBtn").classList.toggle("open", tabsOpen());
+    byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
     byId("fsSet").classList.toggle("on", covered);
   }
   function fsToggle(what) {
@@ -13151,14 +13618,14 @@
     } else if (body2.contains("fs-full")) {
       const right = byId(fileOpen() ? "filePage" : body2.contains("cx-open") ? "cxPage" : body2.contains("ov-open") ? "overview" : "workerView");
       if (right.id === "workerView") workerView.focus();
-      if (!right.contains(document.activeElement)) right.querySelector("button")?.focus();
+      if (!right.contains(document.activeElement)) (right.querySelector(".tb.on") ?? right.querySelector("button"))?.focus();
     }
   }
   function fsChats() {
-    const first = all("user")[0];
-    const now = s.incognito || !first ? null : s.chatNow || {
+    const first2 = all("user")[0];
+    const now = s.incognito || !first2 ? null : s.chatNow || {
       ts: Date.now() / 1e3,
-      title: first.said.replace(/\s+/g, " ").trim().slice(0, 80)
+      title: first2.said.replace(/\s+/g, " ").trim().slice(0, 80)
     };
     const day = /* @__PURE__ */ new Date();
     day.setHours(0, 0, 0, 0);
@@ -13245,14 +13712,14 @@
         return memo(() => {
           return !!c().head;
         })() ? (() => {
-          var _el$3 = _tmpl$234();
+          var _el$3 = _tmpl$237();
           insert(_el$3, () => {
             return c().head;
           });
           return _el$3;
         })() : void 0;
       }), (() => {
-        var _el$ = _tmpl$121();
+        var _el$ = _tmpl$130();
         var _el$2 = _el$.firstChild;
         _el$.addEventListener("keydown", (e) => chatKey(e, c().id));
         _el$.addEventListener("click", (e) => openChat(e, c().id));
@@ -13264,7 +13731,7 @@
             return !c().on;
           });
           return () => {
-            return _c$() ? _tmpl$328() : void 0;
+            return _c$() ? _tmpl$329() : void 0;
           };
         })(), null);
         effect2(() => {
@@ -13300,8 +13767,8 @@
     byId("fsOv").onclick = () => {
       const back2 = settingsOpen();
       closeSettings();
-      if (ovIsOpen() && v.rightHidden && !fileOpen()) fsToggle("right");
-      else if (!back2 || !ovIsOpen()) ovPress();
+      if (tabsOpen() && v.rightHidden && !fileOpen()) fsToggle("right");
+      else if (!back2 || !tabsOpen()) ovPress();
     };
     byId("fsSet").onclick = () => {
       if (settingsOpen()) closeSettings();
@@ -13345,6 +13812,7 @@
   function setBusy(on2) {
     document.body.classList.toggle("busy", on2);
     if (s.busy !== on2) setTimeout(() => fsTurn(on2), 0);
+    resetLoading();
     if (on2) startLive();
     else {
       v.runStart = 0;
@@ -13413,12 +13881,13 @@
     if (v.curReply && out) settleReply(renderMarkdown3(out, false), out);
   }
   function submitTask(text2, imgs, ctx) {
-    const mid = newMid(), more = s.busy && s.hasOrchestrator;
-    if (!more) resetAssistant();
+    setFirst("");
+    const mid = newMid(), more2 = s.busy && s.hasOrchestrator;
+    if (!more2) resetAssistant();
     chat.auto = true;
-    if (!more) leaveWelcome();
+    if (!more2) leaveWelcome();
     addUserMsg(text2, imgs, mid);
-    if (!more) {
+    if (!more2) {
       setBusy(true);
       ensureWork();
     }
@@ -13440,10 +13909,13 @@
     closeSplit(true);
     put2((x) => {
       x.chatNow = null;
+      x.pastJobs = [];
       x.queuePaused = x.queuedTasks.length > 0;
     });
     clearLog();
+    offerFirst();
     showWelcome(fresh2);
+    if (fresh2) focusFirst();
     fsChats();
   }
 
@@ -13494,14 +13966,14 @@
     };
   }
   var jobSeq = 0;
-  function startJob(title, ack) {
+  function startJob(title, ack, n = 0, now = Date.now()) {
     if (s.curJob) {
       const id2 = s.curJob;
       finishJob(id2, "done");
       jobEvent(id2, { type: "end", how: "Done" });
     }
     ensureWork();
-    const home2 = ensureReply(), id = ++jobSeq, now = Date.now(), ask2 = all("user").pop();
+    const home2 = ensureReply(), id = ++jobSeq, ask2 = all("user").pop();
     putItem(home2, "reply", (i) => {
       if (ack) i.ack = ack;
       i.chips = true;
@@ -13512,6 +13984,7 @@
       x.now = now;
       x.jobs.push({
         id,
+        n,
         title,
         status: "working",
         kind,
@@ -13534,7 +14007,9 @@
         acts: null,
         branch: "",
         base: "",
-        cps: []
+        cps: [],
+        files: [],
+        pr: ""
       });
       x.curJob = id;
     });
@@ -13588,21 +14063,21 @@
     replace_in_file: "Edit",
     replace_lines: "Edit",
     ask_specialist: "Ask",
-    review: "Review",
     submit_plan: "Plan",
     remote_read: "Read",
     remote_write: "Write",
     remote_exec: "Run"
   };
+  var EDITS = /^(write_file|append_file|replace_in_file|replace_lines)$/;
   var MAX_JOB_EVENTS = 4e3;
   function apply2(j, ev, at2) {
     if (ev.type === "tool_start") {
       const n = ev.name || "";
-      if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) {
+      if (EDITS.test(n) || n === "remote_write") {
         j.flags.edit = true;
         j.flags.checking = false;
       }
-      if (/^(run_command|review|remote_exec)$/.test(n)) {
+      if (/^(run_command|remote_exec)$/.test(n)) {
         j.flags.check = true;
         j.flags.checking = j.flags.edit;
       }
@@ -13614,6 +14089,9 @@
         j.flags.report = false;
         j.toolAt = at2;
       }
+    } else if (ev.type === "tool_end") {
+      const file = ev.status === "ok" && EDITS.test(ev.name || "") ? firstLine(jobEvents.get(j.id)?.findLast((e) => e.type === "tool_start")?.detail) : "";
+      if (file && !j.files.includes(file)) j.files.push(file);
     } else if (ev.type === "say") {
       if (j.tools && ev.text.trim() && !j.flags.report) {
         j.flags.report = true;
@@ -13768,15 +14246,15 @@
   }
 
   // src/panel/views/QueueBar.tsx
-  var _tmpl$128 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
-  var _tmpl$235 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
-  var _tmpl$329 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
-  var _tmpl$426 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
-  var _tmpl$522 = /* @__PURE__ */ template(`<span class=q-spacer>`);
+  var _tmpl$131 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
+  var _tmpl$238 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$330 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
+  var _tmpl$427 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
+  var _tmpl$524 = /* @__PURE__ */ template(`<span class=q-spacer>`);
   var _tmpl$619 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Send the next queued message">Send next`);
-  var _tmpl$717 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Resume the queue">Resume`);
-  var _tmpl$815 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
-  var _tmpl$912 = /* @__PURE__ */ template(`<span class=q-img>`);
+  var _tmpl$718 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Resume the queue">Resume`);
+  var _tmpl$817 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
+  var _tmpl$914 = /* @__PURE__ */ template(`<span class=q-img>`);
   var change = (id, to) => put2((x) => {
     for (const t of x.queuedTasks) if (t.id === id) Object.assign(t, to);
   });
@@ -13846,12 +14324,12 @@
     setInput(text2);
     input.focus();
   }
-  var EditIcon = () => _tmpl$128();
-  var RemoveIcon = () => _tmpl$235();
-  var ClockIcon = () => _tmpl$329();
+  var EditIcon = () => _tmpl$131();
+  var RemoveIcon = () => _tmpl$238();
+  var ClockIcon = () => _tmpl$330();
   var Head = () => {
     const n = () => s.queuedTasks.length;
-    var _el$4 = _tmpl$426();
+    var _el$4 = _tmpl$427();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
     insert(_el$4, createComponent(ClockIcon, {}), _el$5);
@@ -13871,14 +14349,14 @@
       });
       return () => {
         return _c$2() ? [
-          _tmpl$522(),
+          _tmpl$524(),
           (() => {
             var _el$8 = _tmpl$619();
             _el$8.addEventListener("click", () => sendNextQueued());
             return _el$8;
           })(),
           (() => {
-            var _el$9 = _tmpl$717();
+            var _el$9 = _tmpl$718();
             _el$9.addEventListener("click", () => {
               put2((x) => {
                 x.queuePaused = false;
@@ -13892,8 +14370,8 @@
     })(), _el$6);
     return _el$4;
   };
-  var Row5 = (p) => (() => {
-    var _el$10 = _tmpl$815();
+  var Row6 = (p) => (() => {
+    var _el$10 = _tmpl$817();
     var _el$11 = _el$10.firstChild;
     var _el$12 = _el$11.nextSibling;
     var _el$13 = _el$12.nextSibling;
@@ -13912,7 +14390,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$16 = _tmpl$912();
+          var _el$16 = _tmpl$914();
           insert(_el$16, (() => {
             var _c$4 = memo(() => {
               return p.t.images.length === 1;
@@ -13952,7 +14430,7 @@
           return s.queuedTasks;
         },
         keyed: (t) => t.id,
-        children: (t) => createComponent(Row5, { get t() {
+        children: (t) => createComponent(Row6, { get t() {
           return t();
         } })
       })] : void 0;
@@ -13966,8 +14444,8 @@
   }
 
   // src/panel/views/Composer.tsx
-  var _tmpl$129 = /* @__PURE__ */ template(`<div class=md-quote>`);
-  var _tmpl$236 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
+  var _tmpl$138 = /* @__PURE__ */ template(`<div class=md-quote>`);
+  var _tmpl$239 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
   var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
   var input = byId("input", HTMLTextAreaElement);
   var card = byId("composerCard");
@@ -14086,13 +14564,13 @@
     return memo(() => {
       return !!s.quote;
     })() ? [(() => {
-      var _el$ = _tmpl$129();
+      var _el$ = _tmpl$138();
       insert(_el$, () => {
         return oneLine(s.quote);
       });
       return _el$;
     })(), (() => {
-      var _el$2 = _tmpl$236();
+      var _el$2 = _tmpl$239();
       _el$2.addEventListener("click", () => {
         setReplyQuote("");
         input.focus();
@@ -14260,6 +14738,15 @@
     scroll();
     return id;
   }
+  function addNote2(note, text2) {
+    const html = renderMarkdown5(text2, false), old = all("reply").find((i) => i.note === note);
+    const id = old?.id ?? addReply(html, text2);
+    putItem(id, "reply", (i) => {
+      i.note = note;
+      i.html = html;
+      i.raw = text2;
+    });
+  }
   function addError(text2) {
     clearWelcome();
     add({ k: "error", text: text2 });
@@ -14272,7 +14759,7 @@
   }
   function actionsSummary(acts) {
     if (!acts?.length) return null;
-    const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits2 = acts.filter((a) => a.kind === "edit");
+    const cmds = acts.filter((a) => a.kind !== "edit"), edits2 = acts.filter((a) => a.kind === "edit");
     const bad = (xs, st2) => xs.filter((a) => a.status === st2).length;
     const parts2 = [];
     if (cmds.length) {
@@ -14286,9 +14773,8 @@
       const ok = edits2.filter((a) => a.status === "ok").length;
       parts2.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits2.length ? ", " + (edits2.length - ok) + " rejected" : ""), bad: ok < edits2.length });
     }
-    if (acts.some((a) => a.review && a.status !== "ok")) parts2.push({ t: "not reviewed", bad: true });
-    const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)" : (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
+    const mark2 = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+    const title = acts.map((a) => (mark2[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
     return { parts: parts2, title };
   }
   function addFoot(how, acts) {
@@ -14303,6 +14789,10 @@
   function userAfter(id) {
     const at2 = s.log.findIndex((i) => i.id === id);
     return at2 >= 0 && s.log.some((i, n) => n > at2 && i.k === "user");
+  }
+  function noteAfter(id) {
+    const at2 = s.log.findIndex((i) => i.id === id);
+    return at2 >= 0 && s.log.some((i, n) => n > at2 && is(i, "reply") && !!i.note);
   }
   var flashing = /* @__PURE__ */ new WeakMap();
   function jumpToAsk(id) {
@@ -14343,8 +14833,10 @@
         log2.push(ask2);
         const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
         if (!(m2.images && typed === "Inspect this image.")) remember(typed);
+      } else if (m2.note) {
+        log2.push({ ...replyItem(renderMarkdown5(content, false), content, 0), note: m2.note });
       } else if (m2.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
-        if (m2.re && log2.at(-1)?.k !== "user") {
+        if (m2.re && log2.filter((i) => !(is(i, "reply") && i.note)).pop()?.k !== "user") {
           const want = norm(m2.re_ask || "");
           log2.push({ k: "head", id: newId(), title: m2.re, ask: want && users().reverse().find((u) => norm(plain2(u.html)) === want)?.id || 0 });
         }
@@ -14387,8 +14879,8 @@
   }
 
   // src/panel/views/Allowed.tsx
-  var _tmpl$130 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
-  var _tmpl$237 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$139 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
+  var _tmpl$240 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var allowPop = byId("allowPop");
   var allowTags = byId("allowTags");
   var allowStatus = byId("allowStatus");
@@ -14449,10 +14941,10 @@
         return items();
       },
       get fallback() {
-        return _tmpl$130();
+        return _tmpl$139();
       },
       children: (cmd, i) => (() => {
-        var _el$2 = _tmpl$237();
+        var _el$2 = _tmpl$240();
         var _el$3 = _el$2.firstChild;
         var _el$4 = _el$3.nextSibling;
         setAttribute(_el$2, "data-tip", cmd);
@@ -14490,14 +14982,14 @@
   }
 
   // src/panel/views/FileList.tsx
-  var _tmpl$131 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path>`);
-  var _tmpl$238 = /* @__PURE__ */ template(`<button class=fs-row><span></span><!>`);
-  var _tmpl$330 = /* @__PURE__ */ template(`<i>`);
-  var _tmpl$427 = /* @__PURE__ */ template(`<div class=fs-h>Waiting for you`);
-  var _tmpl$523 = /* @__PURE__ */ template(`<div class=fs-h>Changed`);
+  var _tmpl$140 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path>`);
+  var _tmpl$241 = /* @__PURE__ */ template(`<button class=fs-row><span></span><!>`);
+  var _tmpl$331 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$428 = /* @__PURE__ */ template(`<div class=fs-h>Waiting for you`);
+  var _tmpl$525 = /* @__PURE__ */ template(`<div class=fs-h>Changed`);
   var _tmpl$620 = /* @__PURE__ */ template(`<div class=fs-h>Project`);
-  var _tmpl$718 = /* @__PURE__ */ template(`<div class=fs-in>`);
-  var _tmpl$816 = /* @__PURE__ */ template(`<button class=fs-row><!><span>`);
+  var _tmpl$719 = /* @__PURE__ */ template(`<div class=fs-in>`);
+  var _tmpl$818 = /* @__PURE__ */ template(`<button class=fs-row><!><span>`);
   var body3 = document.body.classList;
   var [got, setGot] = createSignal2(null);
   var [open3, setOpen4] = createSignal2([]);
@@ -14562,7 +15054,7 @@
   var FILE = "M9 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.6zM9 1.8v3.8h3.8";
   var FOLDER3 = "M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z";
   var Svg2 = (p) => (() => {
-    var _el$ = _tmpl$131();
+    var _el$ = _tmpl$140();
     var _el$2 = _el$.firstChild;
     effect2(() => {
       return {
@@ -14576,7 +15068,7 @@
     return _el$;
   })();
   var FileRow = (p) => (() => {
-    var _el$3 = _tmpl$238();
+    var _el$3 = _tmpl$241();
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
     _el$3.addEventListener("click", () => p.go());
@@ -14590,7 +15082,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$6 = _tmpl$330();
+          var _el$6 = _tmpl$331();
           effect2(() => readShallow(["fs-dot", p.dot]), (_v$, _$p) => {
             className(_el$6, _v$, _$p);
           });
@@ -14626,7 +15118,7 @@
       memo(() => {
         return memo(() => {
           return !!edits().length;
-        })() ? _tmpl$427() : void 0;
+        })() ? _tmpl$428() : void 0;
       }),
       createComponent(For, {
         get each() {
@@ -14650,7 +15142,7 @@
       memo(() => {
         return memo(() => {
           return !!got()?.changed.length;
-        })() ? _tmpl$523() : void 0;
+        })() ? _tmpl$525() : void 0;
       }),
       createComponent(For, {
         get each() {
@@ -14679,14 +15171,14 @@
         },
         keyed: (r) => r.path,
         children: (r) => (() => {
-          var _el$10 = _tmpl$718();
+          var _el$10 = _tmpl$719();
           insert(_el$10, (() => {
             var _c$2 = memo(() => {
               return !!r().dir;
             });
             return () => {
               return _c$2() ? (() => {
-                var _el$11 = _tmpl$816();
+                var _el$11 = _tmpl$818();
                 var _el$12 = _el$11.firstChild;
                 var _el$13 = _el$12.nextSibling;
                 _el$11.addEventListener("click", () => flip3(r().path));
@@ -14768,6 +15260,7 @@
     "rewound",
     "edit_confirm",
     "reaction",
+    "note",
     "orch_reply",
     "steered",
     "think",
@@ -14784,6 +15277,7 @@
     "tool_end",
     "tool_output",
     "run_start",
+    "secret_found",
     "heartbeat",
     "usage",
     "approve_edit",
@@ -14819,6 +15313,9 @@
       case "files":
         onFiles(ev);
         return;
+      case "follow":
+        setFollowing(ev.on === void 0 ? null : { on: ev.on, dot: !!ev.dot });
+        return;
       case "open_settings":
         openSettings(ev.key);
         return;
@@ -14845,14 +15342,30 @@
         syncHint();
         break;
       case "restored":
-        if (ev.messages?.length) {
-          setReplyQuote("");
-          renderHistory(ev.messages);
+        onRestored(ev);
+        break;
+      case "asked":
+        if (ev.steered) {
+          keepSaid();
+          resetAssistant();
         }
+        addUserMsg(ev.text, ev.images, ev.mid, ev.at);
+        if (!s.busy) {
+          setBusy(true);
+          ensureWork();
+          v.runStart = v.workStart = ev.at;
+        } else if (ev.steered) ensureWork();
         break;
       case "cleared":
-        if (!ev.fresh && v.clearsDrawn) v.clearsDrawn--;
-        else {
+        ovNewChat();
+        if (!ev.fresh && v.clearsDrawn) {
+          v.clearsDrawn--;
+          if (s.welcome) {
+            setFirst(ev.first ?? "");
+            offerFirst();
+          }
+        } else {
+          setFirst(ev.first ?? "");
           emptyChat(!!ev.fresh);
           if (ev.fresh) closeSettings();
         }
@@ -14877,6 +15390,7 @@
         break;
       case "insert_input":
         closeSettings();
+        dropFirst();
         setInput(ev.text, true);
         input.focus();
         break;
@@ -14913,10 +15427,13 @@
         onRewound(ev);
         break;
       case "reaction": {
-        const last2 = all("user").pop();
-        if (last2 && ev.emoji) addReaction(last2.id, ev.emoji);
+        const users = all("user"), at2 = ev.mid ? users.find((u) => u.mid === ev.mid) : users.pop();
+        if (at2) addReaction(at2.id, ev.emoji ?? "");
         break;
       }
+      case "note":
+        addNote2(ev.id, ev.text);
+        break;
       case "orch_reply":
         if (!ev.text) break;
         addReply(renderMarkdown7(ev.text, false), ev.text);
@@ -14946,7 +15463,7 @@
         renderStable();
         break;
       case "job_start":
-        if (s.busy) startJob(ev.title || shortTitle(lastUserText()), ev.ack || "");
+        if (s.busy) startJob(ev.title || shortTitle(lastUserText()), ev.ack || "", ev.job, ev.at);
         break;
       case "checklist":
       case "plan":
@@ -14968,6 +15485,9 @@
         put2((x) => {
           x.editorJob = 0;
         });
+        break;
+      case "secret_found":
+        onSecret(ev);
         break;
       case "info":
         onInfo(ev.text || "");
@@ -15072,7 +15592,12 @@
       jobChanged(s.curJob);
     }
   }
-  function onRewound(ev) {
+  function setPastJobs(chat2) {
+    put2((x) => {
+      x.pastJobs = chat2?.jobs ?? [];
+    });
+  }
+  function dropRuns() {
     setReplyQuote("");
     closeSplit();
     hidePop();
@@ -15089,12 +15614,30 @@
       x.queuedTasks = [];
       x.queuePaused = false;
     });
+  }
+  function onRestored(ev) {
+    if (ev.run?.length) {
+      dropRuns();
+      clearLog();
+    }
+    if (ev.run?.length || ev.messages?.length) dropFirst();
+    if (ev.messages?.length) {
+      setReplyQuote("");
+      renderHistory(ev.messages);
+    }
+    setPastJobs(ev.chat);
+    const off = ev.now ? Date.now() - ev.now : 0;
+    for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off }));
+  }
+  function onRewound(ev) {
+    dropRuns();
     if (ev.messages?.length) renderHistory(ev.messages);
     else {
       clearWelcome();
       clearLog();
       forgetPrompts();
     }
+    setPastJobs(ev.chat);
     remember(ev.text || "");
     if (ev.note) add({ k: "rewound", text: ev.note.charAt(0).toUpperCase() + ev.note.slice(1) });
     submitTask(ev.text || "", ev.images ?? [], "");
@@ -15175,6 +15718,7 @@
     const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
     putJob(s.curJob, (j) => {
       j.acts = acts;
+      j.pr = ev.actions?.findLast((a) => a.url)?.url ?? "";
     });
     const ran = endJob("stopped", "Stopped", ev.text);
     setBusy(false);
@@ -15196,32 +15740,39 @@
       return;
     }
     const job = curJob();
-    if (job && text2 && v.curReply && userAfter(v.curReply)) {
-      const said = v.curRaw.trim();
-      settleReply(said ? renderMarkdown7(said, false) : "", said);
-      add({ k: "head", title: job.title, ask: job.ask });
+    const wrote = !!v.curReply && userAfter(v.curReply);
+    if (job && text2 && v.curReply && (wrote || noteAfter(v.curReply))) {
+      const said2 = v.curRaw.trim();
+      settleReply(said2 ? renderMarkdown7(said2, false) : "", said2);
+      if (wrote) add({ k: "head", title: job.title, ask: job.ask });
       addReply(reportHtml(text2, job), text2);
     } else if (v.curReply) {
       let out = v.curRaw.trim();
       if (text2 && !out.endsWith(text2)) out = (out ? out + "\n\n" : "") + text2;
       settleReply(reportHtml(out, job), out);
     } else if (text2) addReply(reportHtml(text2, job), text2);
-    const left2 = ev.unfinished ?? [], unfinished = left2.length > 0 || /^(\*\*)?not finished/i.test(text2);
+    const left3 = ev.unfinished ?? [], unfinished = left3.length > 0 || /^(\*\*)?not finished/i.test(text2);
     const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
     putJob(s.curJob, (j) => {
       j.acts = acts;
+      j.pr = ev.actions?.findLast((a) => a.url)?.url ?? "";
     });
     closeDone(endJob(unfinished ? "unfinished" : "done", unfinished ? "Not finished" : "Done", text2));
     setBusy(false);
     resetAssistant();
     if (job) scroll();
-    else if (hadWork || ev.actions?.length || left2.length) addFoot(unfinished ? "Not finished" : "Done", ev.actions);
+    else if (hadWork || ev.actions?.length || left3.length) addFoot(unfinished ? "Not finished" : "Done", ev.actions);
     nextInQueue();
   }
 
   // src/panel/testhook.ts
   var each = (root2, sel) => Array.from(root2.querySelectorAll(sel));
   var flat = (e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
+  var mark = (m2) => m2.querySelector(":scope > .msg-react")?.textContent ?? "";
+  var said = (m2) => {
+    const r = mark(m2), t = flat(m2);
+    return r && t.endsWith(r) ? t.slice(0, -r.length) : t;
+  };
   var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name2 = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
@@ -15271,8 +15822,8 @@
       logRect: place2(log),
       messages: each(log, ".msg").map((m2) => ({
         role: m2.classList.contains("user") ? "user" : "assistant",
-        text: flat(m2).slice(0, 300),
-        reaction: m2.querySelector(":scope > .msg-react")?.textContent ?? ""
+        text: said(m2).slice(0, 300),
+        reaction: mark(m2)
       })),
       editing: editBox()?.value ?? null,
       notes: all("rewound").map((n) => n.text),
@@ -15377,6 +15928,7 @@
     mountContext,
     mountSettings,
     mountWelcome,
+    mountFirst,
     mountTestHook
   ]) mount2();
   listen(on);
@@ -15390,12 +15942,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$138 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$141 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box2 = document.createElement("div"), shown4 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$138();
+      var _el$ = _tmpl$141();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

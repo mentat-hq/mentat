@@ -31,7 +31,6 @@
     "models --json",
     "models --dry-run",
     "models --model",
-    "models --reviewer",
     "use",
     "use --dry-run"
    ],
@@ -77,6 +76,15 @@
     "event:show_history",
     "event:set_history_days"
    ]
+  },
+  {
+   "id": "thinking",
+   "cli": [
+    "/thoughts"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the panel has each thought in the chat itself, folded: a click opens it"
   },
   {
    "id": "compact",
@@ -151,15 +159,6 @@
     "event:get_allow",
     "event:set_allow",
     "event:add_allow"
-   ]
-  },
-  {
-   "id": "reviewer",
-   "cli": [
-    "chat --reviewer"
-   ],
-   "ui": [
-    "setting:mentat.reviewer"
    ]
   },
   {
@@ -351,6 +350,15 @@
    "reason": "no UI view (issue 415)"
   },
   {
+   "id": "pr-watch",
+   "cli": [
+    "pr"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the panel's side is its own slice, rows in the Overview, after pictures (docs/plans/pr-watch.md, slice 3)"
+  },
+  {
    "id": "setup",
    "cli": [
     "setup",
@@ -362,7 +370,6 @@
     "setup --source",
     "setup --tier",
     "setup --update-vscode",
-    "setup --vision",
     "setup --yes",
     "uninstall",
     "uninstall --dry-run",
@@ -437,13 +444,31 @@
    "reason": "no CLI way to delete chats (issue 415)"
   },
   {
+   "id": "edit-message",
+   "cli": [
+    "/edit"
+   ],
+   "ui": [
+    "event:edit_message"
+   ]
+  },
+  {
+   "id": "copy-quote",
+   "cli": [
+    "/copy",
+    "/quote"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the panel has both as buttons on each message"
+  },
+  {
    "id": "steer-retry-edit",
    "cli": [],
    "ui": [
     "event:steer",
     "event:unsteer",
     "event:retry",
-    "event:edit_message",
     "event:restore_checkpoint"
    ],
    "exempt": "backlog",
@@ -553,6 +578,7 @@
    "id": "show-diff",
    "cli": [],
    "ui": [
+    "event:follow",
     "event:show_diff"
    ],
    "exempt": "ui-only",

@@ -14,6 +14,8 @@ import { logoPlaying, logoPlays, pinWelcome } from "./views/Welcome";
 
 const each = (root: ParentNode, sel: string) => Array.from(root.querySelectorAll<HTMLElement>(sel));
 const flat = (e: Element | null | undefined) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
+const mark = (m: Element) => m.querySelector(":scope > .msg-react")?.textContent ?? "";
+const said = (m: Element) => { const r = mark(m), t = flat(m); return r && t.endsWith(r) ? t.slice(0, -r.length) : t; };
 const shown = (e: HTMLElement | null) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
 const name = (b: HTMLElement) => b.textContent.trim() || b.getAttribute("aria-label") || "";
 const enabled = (b: HTMLElement) => !(b instanceof HTMLButtonElement && b.disabled);
@@ -49,8 +51,8 @@ function state() {
     workerShown: workerViewEl.getClientRects().length > 0,
     workerRect: s.splitJob ? place(workerViewEl) : null,
     logRect: place(log),
-    messages: each(log, ".msg").map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: flat(m).slice(0, 300),
-      reaction: m.querySelector(":scope > .msg-react")?.textContent ?? "" })),
+    messages: each(log, ".msg").map((m) => ({ role: m.classList.contains("user") ? "user" : "assistant", text: said(m).slice(0, 300),
+      reaction: mark(m) })),
     editing: editBox()?.value ?? null,
     notes: all("rewound").map((n) => n.text),
     input: input.value, images: s.pendingImages.length, incognito: s.incognito,

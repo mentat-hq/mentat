@@ -123,7 +123,7 @@ Every UI PR run of the real-vscode job writes:
 - **Sticky PR comment** (`<!-- mentat-ui-fidelity -->`, edited in place each run): pass or fail, the states under
   the gate (or the lowest eight when all pass) with their worst region, and coverage.
 - **Artifact** `real-vscode-screenshots`: every real render, `fidelity/mockups/`, `fidelity/scores.json`, and
-  `fidelity/side-by-side/<state>.png` (mockup | actual | diff, changed pixels in ember) for each state under the gate.
+  `fidelity/side-by-side/<state>.png` (mockup | actual | the actual screen with each changed area outlined) for each state under the gate.
 - **History**: each UI merge to main appends one JSON line (sha, time, pass count, min, mean, every state's
   score, uncovered ids) to `scores.jsonl` on the `fidelity-history` branch, since main itself is PR-only:
   `git fetch origin fidelity-history && git show FETCH_HEAD:scores.jsonl`.

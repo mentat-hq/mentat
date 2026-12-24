@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
+import { LogoShapes } from "./Logo";
 
-const Sigil = () => <svg class="work-icon active" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17" /><path d="M2 17 H14 Q17 17 17 14 V7" /></g></svg>;
+const Sigil = (p: { play?: string | undefined }) => <svg class="work-icon active" data-play={p.play || undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt"><LogoShapes /></svg>;
 
 export interface LiveProps {
   on: boolean;
@@ -10,6 +11,8 @@ export interface LiveProps {
   detail?: string | undefined;
   quote?: string | undefined;
   time: string;
+  /** What the sigil plays: "code" or "still" while a model loads, "turn" or "fade" once it is ready (panel.css). */
+  play?: string;
   /** Drawn instead of mentat's sigil. */
   icon?: JSX.Element;
   ids?: { box: string; act: string; detail: string; time: string };
@@ -22,7 +25,7 @@ export interface LiveProps {
 export const Live = (p: LiveProps): JSX.Element =>
   <div class={["live-status", { on: p.on }]} id={p.ids?.box} role={p.button ? "button" : undefined} tabindex={p.button ? 0 : undefined}
     onClick={() => p.onClick?.()} onKeyDown={(e) => { if (e.key === "Enter") p.onClick?.(); }}>
-    {p.icon ?? <Sigil />}
+    {p.icon ?? <Sigil play={p.play} />}
     <div class="live-lines">
       <span class="live-act" id={p.ids?.act}>{p.act}</span>
       <span class={["live-quote", { detail: p.detail !== undefined }]} id={p.ids?.detail} data-tip={p.detail ?? p.quote}>{p.detail ?? p.quote}</span>

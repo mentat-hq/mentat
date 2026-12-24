@@ -1,6 +1,6 @@
 {
   "name": "status-cluster",
-  "about": "Real VS Code check: the SSH hosts, Context and Overview icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a corner badge, 9+ past nine, so the row never shifts; icons take the mode's accent, and a kept-open ssh connection is a dot, not a number); the hosts popover sits above the row and opening the Overview closes it. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
+  "about": "Real VS Code check: the SSH hosts, Context and Overview icons and the context ring sit as one evenly spaced cluster at the right of the mode row (same width, gap <= 4px, counts as a corner badge, 9+ past nine, so the row never shifts; icons are grey in every mode, lit while something runs, and a kept-open ssh connection is a dot, not a number); the hosts popover sits above the row and opening the Overview closes it. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/status-cluster.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -51,8 +51,8 @@
       "sleep": 250
     },
     {
-      "assert": "getComputedStyle(document.getElementById('ovBtn')).color !== window.__c.edit",
-      "msg": "status icons change colour with the mode"
+      "assert": "getComputedStyle(document.getElementById('ovBtn')).color === window.__c.edit",
+      "msg": "status icons keep their colour when the mode changes"
     },
     {
       "host": {
@@ -74,8 +74,8 @@
       "timeout": 3000
     },
     {
-      "assert": "(() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return getComputedStyle(document.getElementById('ovBtn')).color === c; })()",
-      "msg": "a running ssh job lights the icon in the mode's accent"
+      "assert": "getComputedStyle(document.getElementById('ovBtn')).color === getComputedStyle(document.body).color",
+      "msg": "a running ssh job lights the icon in the text colour"
     },
     {
       "shot": "cluster-ask-running",
@@ -215,6 +215,9 @@
     {
       "wait": "document.body.classList.contains('ov-open')",
       "timeout": 4000
+    },
+    {
+      "click": "#ovTabs [data-tab=hosts]"
     },
     {
       "sleep": 300

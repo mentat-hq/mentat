@@ -57,7 +57,7 @@ def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket)
     conf = tmp_path / ".config/mentat"
     conf.mkdir(parents=True)
     key = subprocess.run(["age-keygen", "-o", str(conf / "bench-store.key")], check=True, capture_output=True, text=True)
-    env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url, "AWS_ACCESS_KEY_ID": "ID",
+    env = {"HOME": str(tmp_path), "TMPDIR": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url, "AWS_ACCESS_KEY_ID": "ID",
            "AWS_SECRET_ACCESS_KEY": "s3cret", "BENCH_STORE_PUBLIC": key.stderr.split()[-1]}
 
     def store(*args):
@@ -207,3 +207,21 @@ def test_what_is_public_is_short_and_plain(tmp_path):
     (tmp_path / "empty").mkdir()
     (tmp_path / "empty/launcher.log").write_text("no plan: no offer\n")
     assert mod.public(tmp_path / "empty") == "Run: nothing was rented, $0\nlog: no plan: no offer"
+
+
+def test_each_finished_run_shows_while_the_rest_still_goes(tmp_path):
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    line = next(x.strip() for x in text.splitlines() if "--live &" in x)
+    assert line.startswith("env -u VAST_API_KEY -u GH_TOKEN python3 ") and text.index(line) < text.index('exec >"$out/launcher.log"')
+    log, go = tmp_path / "rows.jsonl", tmp_path / "go"
+    env = {"PATH": os.environ["PATH"], "out": str(tmp_path), "VAST_API_KEY": "k", "GH_TOKEN": "t"}
+    # As in the step: the shell turns into the launcher, whose own output stays private.
+    p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", f'{line}\nexec >"$out/launcher.log" 2>&1\necho PRIVATE\nexec timeout 30 sh -c "while [ ! -e {go} ]; do sleep 0.1; done"'],
+                         cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True)
+    first = {"n": 1, "arm": "qwen", "task": "speed", "seed": 42, "end": "done", "pass": True, "wall_s": 90, "speed": 31.2, "why": "SECRET"}
+    log.write_text(json.dumps(first) + "\n" + "[" * 200_000 + '\n{"n": 2, "arm": "cut')
+    assert p.stdout.readline() == "- qwen speed 42: pass, done, 90 s, 31.2 tokens/s\n" and p.poll() is None
+    log.write_text("".join(json.dumps(r) + "\n" for r in (first, {**first, "n": 2, "arm": "x\n::error::", "tok_s": 9, "speed": "9" * 50}, {"voids": [1]})))
+    go.touch()  # the launcher ends right after its last row
+    rest, _ = p.communicate(timeout=30)
+    assert rest.splitlines() == ["- qwen speed 42: pass, done, 90 s, 31.2 tokens/s (void)", "- x :error: speed 42: pass, done, 90 s"]

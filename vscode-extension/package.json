@@ -173,11 +173,6 @@
           "default": true,
           "markdownDescription": "Workers edit in their own git worktree and branch, with an undoable checkpoint per step"
         },
-        "mentat.reviewer": {
-          "type": "string",
-          "default": "auto",
-          "markdownDescription": "Second model reviews. `auto` (not with Qwen), `off`, or a name."
-        },
         "mentat.orchestrator": {
           "type": "boolean",
           "default": true,

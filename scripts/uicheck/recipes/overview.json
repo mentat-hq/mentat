@@ -1,6 +1,6 @@
 {
   "name": "overview",
-  "about": "Overview page: the inbox icon in the mode strip (spice with a count while something waits on you) opens this chat's work grouped as Waiting on you, Working, Queued and Done, then the GPU queue. Rows open what they are: a card, a worker transcript.",
+  "about": "Overview page: the inbox icon in the mode strip (spice with a count while something waits on you) opens this chat's work grouped as Waiting on you, Working, Queued and Done. Tabs in its head switch to Context (this folder) and, with SSH hosts, to Hosts. Rows open what they are: a card, a worker transcript.",
   "files": {
     "README.md": "line one\nline two\n",
     "notes.txt": "a\nb\nc\n"
@@ -103,8 +103,8 @@
       "timeout": 3000
     },
     {
-      "assert": "!!document.querySelector('#ovBody .ov-empty')",
-      "msg": "nothing yet: the empty state"
+      "assert": "!!document.querySelector('#ovBody .ov-rest [aria-label=\"Nothing running\"]') && document.querySelector('#ovBody').textContent === '' && (window.__rest = JSON.stringify(document.querySelector('.ov-rest .ov-ico').getBoundingClientRect()))",
+      "msg": "nothing yet: a still ring, no words"
     },
     {
       "shot": "empty"
@@ -157,69 +157,6 @@
       "msg": "icon turns spice with the count"
     },
     {
-      "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "NVIDIA GeForce RTX 4060 Ti",
-            "used_mb": 10600,
-            "total_mb": 16380,
-            "util": 96
-          },
-          "ollama": {
-            "up": true,
-            "models": [
-              {
-                "name": "gemma4:12b",
-                "vram_mb": 1151
-              }
-            ]
-          },
-          "running": [
-            {
-              "name": "bench git-fix-push +2",
-              "where": "git-safety",
-              "pid": 2530280,
-              "seconds": 2100
-            }
-          ],
-          "waiting": [
-            {
-              "name": "run i10",
-              "where": "selffix",
-              "pid": 2434533,
-              "on": "idle",
-              "seconds": 3800
-            },
-            {
-              "name": "vram qwen3.5:4b",
-              "where": "tiers",
-              "pid": 2496772,
-              "on": "idle",
-              "seconds": 2500
-            },
-            {
-              "name": "react trial gemma4:12b",
-              "where": "mentat",
-              "pid": 2635647,
-              "on": "lock",
-              "seconds": 600
-            },
-            {
-              "name": "selffix-i10",
-              "where": "selffix",
-              "pid": 2750001,
-              "on": "ram",
-              "seconds": 120
-            }
-          ]
-        }
-      }
-    },
-    {
       "wait": "document.getElementById('ovBtn').dataset.tip === '1 waiting on you'",
       "timeout": 5000
     },
@@ -234,8 +171,26 @@
       "click": "#ovBtn"
     },
     {
-      "wait": "s.overview === 'ovWait:1,ovWork:1,ovQueue:2,ovDone:1'",
+      "wait": "s.overview === 'ovWork:1,ovQueue:2,ovDone:1' && document.querySelector('#ovWork .ov-sh').textContent === 'Waiting on you· 1'",
       "timeout": 4000
+    },
+    {
+      "host": {
+        "type": "worktree",
+        "branch": "mentat/rail-colour",
+        "base": "main"
+      }
+    },
+    {
+      "wait": "document.querySelector('#ovWork .ov-hang').textContent === 'mentat/rail-colour'",
+      "timeout": 3000
+    },
+    {
+      "assert": "JSON.stringify(document.querySelector('#ovWork .ov-ico').getBoundingClientRect()) === window.__rest",
+      "msg": "the worker's icon stands where the resting ring stood"
+    },
+    {
+      "assert": "(window.__below = document.getElementById('ovQueue').getBoundingClientRect().top) > 0"
     },
     {
       "assert": "(() => { const r = document.getElementById('overview').getBoundingClientRect(); return r.left === 0 && r.top === 0 && r.right === window.innerWidth; })()",
@@ -256,6 +211,90 @@
       "shot": "open"
     },
     {
+      "assert": "[...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov*,cx'",
+      "msg": "without SSH hosts there is no Hosts tab"
+    },
+    {
+      "assert": "document.activeElement.dataset.tab === 'ov' && document.querySelector('#ovTabs .n').textContent === '1'",
+      "msg": "the keyboard is on the open tab, which counts what waits"
+    },
+    {
+      "assert": "(() => { const b = document.querySelector('#ovTabs .tb.on'), p = document.createElement('i'); document.body.append(p); const rgb = (c) => { p.style.color = c; return getComputedStyle(p).color; }; const ok = getComputedStyle(b).color === rgb('var(--vscode-foreground)') && getComputedStyle(b.querySelector('.n')).backgroundColor === rgb('var(--m-spice)'); p.remove(); return ok; })()",
+      "msg": "the open tab is neutral, only the count of what waits is spice"
+    },
+    {
+      "host": {
+        "type": "hosts",
+        "hosts": [
+          {
+            "alias": "loki",
+            "hostname": "192.168.50.243",
+            "user": "mentat",
+            "port": 22,
+            "mode": "normal",
+            "connected": true
+          }
+        ]
+      }
+    },
+    {
+      "wait": "[...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov*,cx,hosts'",
+      "timeout": 3000
+    },
+    {
+      "js": "window.__tabs = JSON.stringify([...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).flatMap((t) => [...t.children].map((b) => b.getBoundingClientRect().left)))"
+    },
+    {
+      "js": "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))"
+    },
+    {
+      "wait": "document.body.classList.contains('cx-open') && !document.body.classList.contains('ov-open') && [...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov,cx*,hosts' && document.activeElement.dataset.tab === 'cx'",
+      "timeout": 3000
+    },
+    {
+      "assert": "window.__tabs === JSON.stringify([...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).flatMap((t) => [...t.children].map((b) => b.getBoundingClientRect().left)))",
+      "msg": "the tabs stay where they are on the Context page"
+    },
+    {
+      "click": "#cxTabs [data-tab=hosts]"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open') && [...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov,cx,hosts*' && !!document.querySelector('#ovHosts li[data-alias=loki]')",
+      "timeout": 3000
+    },
+    {
+      "assert": "window.__tabs === JSON.stringify([...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).flatMap((t) => [...t.children].map((b) => b.getBoundingClientRect().left)))",
+      "msg": "and on the Hosts tab"
+    },
+    {
+      "host": {
+        "type": "hosts",
+        "hosts": []
+      }
+    },
+    {
+      "wait": "!!document.getElementById('ovDone') && !document.querySelector('[data-tab=hosts]') && document.activeElement.dataset.tab === 'ov'",
+      "timeout": 3000
+    },
+    {
+      "click": "#ovTabs [data-tab=cx]"
+    },
+    {
+      "assert": "[200, 260, 320, 410, 425].every((w) => { const h = document.querySelector('#cxPage .ov-head'), t = document.getElementById('cxTok'); h.style.width = w + 'px'; h.style.boxSizing = 'border-box'; t.textContent = '12.4k / 128k'; const ok = document.querySelector('#cxTabs').lastElementChild.getBoundingClientRect().right <= document.getElementById('cxMeter').getBoundingClientRect().left && document.getElementById('cxMeter').getBoundingClientRect().right <= w; h.style.width = ''; return ok; })",
+      "msg": "the tabs and the meter share the head at every width"
+    },
+    {
+      "assert": "(() => { const h = document.querySelector('#cxPage .ov-head'); h.style.width = '320px'; const w = document.querySelector('.cx-bar').getBoundingClientRect().width; h.style.width = ''; return w === 36; })()",
+      "msg": "the usage bar keeps its width while there is room"
+    },
+    {
+      "click": "#cxTabs [data-tab=ov]"
+    },
+    {
+      "wait": "!!document.getElementById('ovDone') && !document.getElementById('ovHosts')",
+      "timeout": 3000
+    },
+    {
       "click": "#ovDone .ov-sh"
     },
     {
@@ -266,7 +305,7 @@
       "click": "#ovDone .ov-sh"
     },
     {
-      "click": "#ovWait .ov-row"
+      "click": "#ovWork .ov-row"
     },
     {
       "wait": "!document.body.classList.contains('ov-open')",
@@ -289,6 +328,142 @@
     {
       "assert": "s.workerShown",
       "msg": "a worker row opens its transcript"
+    },
+    {
+      "click": ".wk-back"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open')",
+      "timeout": 3000
+    },
+    {
+      "host": {
+        "type": "tool_start",
+        "name": "write_file",
+        "detail": "rail.css"
+      }
+    },
+    {
+      "host": {
+        "type": "tool_end",
+        "name": "write_file",
+        "status": "ok"
+      }
+    },
+    {
+      "wait": "document.querySelector('#ovWork .ov-hang').textContent === 'mentat/rail-colour · 1 file'",
+      "timeout": 3000
+    },
+    {
+      "host": {
+        "type": "done",
+        "text": "Changed the colour.",
+        "actions": [
+          {
+            "kind": "command",
+            "what": "gh pr create",
+            "status": "ok",
+            "url": "https://github.com/acme/shop/pull/12"
+          }
+        ]
+      }
+    },
+    {
+      "wait": "document.querySelector('#ovDone a.ov-hang')?.textContent === '#12'",
+      "timeout": 3000
+    },
+    {
+      "assert": "document.getElementById('ovQueue').getBoundingClientRect().top === window.__below",
+      "msg": "a worker that ends moves nothing below it"
+    },
+    {
+      "host": {
+        "type": "cleared"
+      }
+    },
+    {
+      "assert": "document.body.classList.contains('ov-open') && !document.getElementById('ovDone')",
+      "msg": "another chat does not show this chat's workers"
+    },
+    {
+      "host": {
+        "type": "restored",
+        "messages": [
+          {"role": "user", "content": "Round the cart prices", "mid": "umjj111111aaaaa"},
+          {"role": "assistant", "content": "Rounded them."}
+        ],
+        "chat": {
+          "jobs": [
+            {"n": 11, "title": "Read the shop code", "mid": "umjj111111aaaaa", "state": "done", "ended": 1766500000, "branch": "", "pr": ""},
+            {"n": 12, "title": "Read the shop code", "mid": "", "state": "done", "ended": 1766500100, "branch": "", "pr": ""},
+            {"n": 13, "title": "Add a cart test", "mid": "", "state": "done", "ended": 1766500200, "branch": "", "pr": ""},
+            {"n": 14, "title": "Rename prices to price_list", "mid": "", "state": "done", "ended": 1766500300, "branch": "", "pr": ""},
+            {"n": 15, "title": "Set up the pre-commit hook", "mid": "", "state": "done", "ended": 1766500400, "branch": "", "pr": ""},
+            {"n": 16, "title": "Fix the empty average", "mid": "", "state": "done", "ended": 1766500500, "branch": "", "pr": ""},
+            {"n": 17, "title": "Explain calc.py", "mid": "", "state": "done", "ended": 1766500600, "branch": "", "pr": ""},
+            {"n": 18, "title": "Tidy the docs", "mid": "", "state": "done", "ended": 1766500700, "branch": "", "pr": ""},
+            {"n": 19, "title": "Speed up the search", "mid": "", "state": "done", "ended": 1766500800, "branch": "", "pr": ""},
+            {"n": 20, "title": "Sort the imports", "mid": "", "state": "done", "ended": 1766500900, "branch": "", "pr": ""},
+            {"n": 21, "title": "Name the constants", "mid": "", "state": "done", "ended": 1766501000, "branch": "", "pr": ""},
+            {"n": 22, "title": "Drop the old config", "mid": "", "state": "done", "ended": 1766501100, "branch": "", "pr": ""},
+            {"n": 23, "title": "Test the shop cart", "mid": "", "state": "stopped", "ended": 1766501200, "branch": "mentat/shop-cart", "pr": ""},
+            {"n": 24, "title": "Run all tests", "mid": "", "state": "failed", "ended": 1766501300, "branch": "", "pr": ""},
+            {"n": 25, "title": "Round cart prices to cents", "mid": "umjj111111aaaaa", "state": "done", "ended": 1766501400, "branch": "mentat/round", "pr": "https://github.com/acme/shop/pull/12"}
+          ]
+        }
+      }
+    },
+    {
+      "wait": "s.overview.endsWith('ovDone:15')",
+      "timeout": 3000
+    },
+    {
+      "assert": "!!document.querySelector('.ov-rest') && document.getElementById('ovQueue').getBoundingClientRect().top === window.__below",
+      "msg": "nor does work that is over: the resting ring keeps its room"
+    },
+    {
+      "js": "for (const t of document.querySelectorAll('#ovDone .ov-tm')) t.textContent = '2d'"
+    },
+    {
+      "assert": "(() => { const b = document.getElementById('ovBody'), rows = [...document.querySelectorAll('#ovDone .ov-row')], n = rows.filter((r) => r.hidden).length; return b.scrollHeight <= b.clientHeight && n > 0 && !rows[0].hidden && document.querySelector('.ov-more').textContent === 'Show more · ' + n; })()",
+      "msg": "the oldest finished rows wait under Show more, nothing scrolls"
+    },
+    {
+      "shot": "past"
+    },
+    {
+      "js": "(async () => { const b = document.getElementById('ovBody'), bad = [], fits = async (css) => { b.style = css; for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); if (b.scrollHeight > b.clientHeight) bad.push(css); }; for (let h = 300; h <= 340; h += 4) await fits('flex: none; height: ' + h + 'px'); await fits(''); window.__bad = bad; })(); true"
+    },
+    {
+      "wait": "window.__bad?.length === 0",
+      "timeout": 5000
+    },
+    {
+      "click": ".ov-more"
+    },
+    {
+      "assert": "![...document.querySelectorAll('#ovDone .ov-row')].some((r) => r.hidden) && !document.querySelector('.ov-more') && document.activeElement !== document.body",
+      "msg": "Show more shows them all and keeps the keyboard in the list"
+    },
+    {
+      "click": "#ovDone .ov-row"
+    },
+    {
+      "wait": "!document.body.classList.contains('ov-open') && !!document.querySelector('.msg.user.re-flash')",
+      "timeout": 3000
+    },
+    {
+      "click": "#ovBtn"
+    },
+    {
+      "js": "window.addEventListener('click', (e) => { window.__link = e.target.closest('a')?.href; e.preventDefault(); }, { once: true })"
+    },
+    {
+      "click": "#ovDone a.ov-hang"
+    },
+    {
+      "assert": "window.__link === 'https://github.com/acme/shop/pull/12' && document.body.classList.contains('ov-open')",
+      "msg": "the link's click reaches VS Code, which opens it, and not the row"
     }
   ]
 }

@@ -218,6 +218,9 @@ def issue_refs(*texts: str) -> list[int]:
     return sorted(found)
 
 
+_NAMED = re.compile(r"(?:(?<![\w/.-])|(?<=issues/)|(?<=issue-))#?(\d+)\b", re.I)   # "#12", "issue 12", "issues/12"; not "issue12/"
+
+
 def extract_issue_meta(*texts: str) -> tuple[list[int], list[int], dict[int, str]]:
     """Extract (closes, refs_only, left_on_by_issue) across title, body, task_hint, branch and commits."""
     closes: set[int] = set()
@@ -266,8 +269,10 @@ _ANCHORED_CHECK = re.compile(
     r"go\s+test|cargo\s+(?:test|check)|compileall|py_compile|"
     r"make\s+(?:test|check)|(?:bash\s+|sh\s+|\./)?scripts/prepush\.sh)\b"
 )
-_RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|PASS[^\n]*|FAIL[^\n]*|\d+/\d+ passed[^\n]*|"
+_RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|(?-i:\b(?:PASS|FAIL)(?:ED)?\b)[^\n]*|\d+/\d+ passed[^\n]*|"
                           r"All checks passed[^\n]*|(?:^|(?<=\s))ok(?:\s|$)(?![\"'|])[^\n]*)", re.I)
+
+_COMMIT_LINE = re.compile(r"\[(?:detached HEAD|\S+) (?:\(root-commit\) )?[0-9a-f]{7,40}\] ")   # git's own: "[fix/failure 1a2b3c4] Title"
 
 
 def _split_check_segments(command: str) -> list[str]:
@@ -331,7 +336,7 @@ def check_label(command: str) -> str:
 def check_result(output: str) -> tuple[bool, str]:
     """(passed, one result line) from run_command's output ("exit code 0\\n..." or "FAILED (exit code N)")."""
     ok = output.startswith("exit code 0")
-    lines = [ln.strip(" =") for ln in output.splitlines()[1:] if ln.strip()]
+    lines = [ln.strip(" =") for ln in output.splitlines()[1:] if ln.strip() and not _COMMIT_LINE.match(ln)]
     hits = [m.group(1).strip(" =") for ln in lines for m in [_RESULT_LINE.search(ln)] if m]
     line = hits[-1] if hits else ("OK" if ok else output.split("\n", 1)[0])
     return ok, line[:100]
@@ -405,7 +410,7 @@ def changed_bullets(bullets: list[str], files: list, symbols: dict | None = None
 
 def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int], attribution: str = "", *,
             refs: list[int] | None = None, left_on: dict[int, str] | None = None,
-            reviewer_verdict: str = "", not_run: list[str] | None = None) -> str:
+            not_run: list[str] | None = None) -> str:
     """The PR body. checks: {command label: (passed, result line)}. The model's text is only the why and notes
     on the changed files; what changed and how it was tested come from git and the checks that really ran."""
     out = [why_text(parts["summary"]) or parts["summary"].strip()]
@@ -420,8 +425,6 @@ def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int
         out += [f"- `{cmd}`: {line if ok else 'FAILED: ' + line}" for cmd, (ok, line) in checks.items()]
     else:
         out.append("- Not tested: no tests or checks ran in this task.")
-    if reviewer_verdict:
-        out.append(f"- Reviewer: {reviewer_verdict}")
     if not_run:
         out.append(f"- Not run: {', '.join(not_run)}")
     issue_lines: list[str] = []
@@ -502,6 +505,11 @@ def _gh_create_span(command: str) -> tuple[int, int] | None:
     return None
 
 
+def gh_create_at(command: str) -> int:
+    """Where the `gh pr create` segment starts."""
+    return (_gh_create_span(command) or (0, 0))[0]
+
+
 def is_pr_create(command: str) -> bool:
     return _gh_create_span(command) is not None
 
@@ -541,8 +549,7 @@ def _cleanup_body_files() -> None:
 
 
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
-                      lenient: bool = False, *, reviewer_verdict: str = "",
-                      require_issue: bool = False) -> tuple[str, str, str]:
+                      lenient: bool = False, *, require_issue: bool = False, looked_up: str = "") -> tuple[str, str, str]:
     """(new command, body, error). error is a fix-it message for the model when the text is a wall or too thin
     (unless lenient: then it is cleaned up as well as possible). The body goes in a temp file (--body-file),
     so no shell quoting can break it."""
@@ -606,6 +613,13 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
                                                facts["branch"].replace("-", " "), *facts["commits"])
     issues = sorted(set(parts["closes"]) | set(closes) | set(flag_closes))
     labels = _extract_labels(keep)
+    if require_issue and task_hint:   # #311: a worker took the number out of the name of its folder
+        known = {int(n) for n in _NAMED.findall(f"{task_hint}\n{looked_up}") + re.findall(r"\d+", facts["branch"])}
+        own_closes, own_refs, _ = extract_issue_meta(raw_title, body or "")
+        made_up = [n for n in [*parts["closes"], *own_closes, *flag_closes, *own_refs] if n not in known]
+        if made_up:
+            return command, "", (f"PR NOT OPENED: nobody named issue #{made_up[0]} in this task. Take it out of the "
+                                 "title and body. If the task has no issue, pass --label no-issue.")
     if require_issue and "no-issue" not in labels:
         if not issues and not refs:
             return command, "", ("PR NOT OPENED: missing issue link. Add 'Closes #N' or 'Refs #N' (with "
@@ -617,7 +631,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
             "needs-review" not in labels):
         keep += ["--label", "needs-review"]
     text = compose(title, parts, facts, checks, issues, attribution,
-                   refs=refs, left_on=left_on, reviewer_verdict=reviewer_verdict)
+                   refs=refs, left_on=left_on)
     global _ATEXIT_REGISTERED
     fd, path = tempfile.mkstemp(prefix="mentat-pr-", suffix=".md")
     with open(fd, "w") as fh:

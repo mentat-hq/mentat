@@ -4,11 +4,12 @@ import { closeSplit, finishJob } from "./jobs";
 import { put, putItem, s, v } from "./store";
 import { forgetPrompts, restoreDraft, setReplyQuote } from "./views/Composer";
 import { fsChats, fsTurn } from "./views/FullScreen";
-import { nextQuote, putLive, startLive } from "./views/LiveLine";
+import { nextQuote, putLive, resetLoading, startLive } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { hidePop } from "./views/StepPop";
 import { setRing } from "./views/Usage";
 import { leaveWelcome, showWelcome } from "./views/Welcome";
+import { focusFirst, offerFirst, setFirst } from "./first";
 
 // One run, from the message that starts it to its end.
 
@@ -17,6 +18,7 @@ const { renderMarkdown } = window.mentatMd;
 export function setBusy(on: boolean): void {
   document.body.classList.toggle("busy", on);
   if (s.busy !== on) setTimeout(() => fsTurn(on), 0);
+  resetLoading();
   if (on) startLive();
   else { v.runStart = 0; finishWork(); }
   put((x) => {
@@ -72,6 +74,7 @@ export function keepSaid(): void {
 }
 
 export function submitTask(text: string, imgs: string[], ctx: string): void {
+  setFirst("");  // used up
   const mid = newMid(), more = s.busy && s.hasOrchestrator;  // the conductor takes a message at any time
   if (!more) resetAssistant();
   chat.auto = true;
@@ -97,9 +100,12 @@ export function emptyChat(fresh: boolean): void {
   closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
   put((x) => {
     x.chatNow = null;
+    x.pastJobs = [];
     x.queuePaused = x.queuedTasks.length > 0;  // as after Stop: the old run's "cancelled" is left out
   });
   clearLog();
+  offerFirst();
   showWelcome(fresh);
+  if (fresh) focusFirst();
   fsChats();
 }

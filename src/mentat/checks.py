@@ -155,6 +155,11 @@ def run(ws, label: str, cmd: str) -> str:
     ws.check_env = _venv_env(ws) if label == "pytest" and cmd.startswith("python3 ") else {}
     try:
         result = ws.run_command(cmd, timeout=300)
+        again = result.rsplit("\n\nAfter asking: ", 1)[-1]   # the sandbox stopped a write, so it ran once more outside
+        if again.startswith(("exit code 0", "FAILED (exit code")):
+            result = again
+        if label == "pytest":
+            ws.check_zones = ws.ran_in
     finally:
         ws.check_env = {}
     if label == "pytest" and not passed(result) and NO_PYTEST.search(result) and not TESTS_RAN.search(result):
@@ -166,6 +171,33 @@ def run(ws, label: str, cmd: str) -> str:
 
 def passed(result: str) -> bool:
     return result.startswith("exit code 0")
+
+
+_NAMED_FAILURE = re.compile(r"^(?:FAILED|ERROR) \S", re.M)
+_PROGRESS = re.compile(r"^([.sxXFE]+)\s*(?:\[\s*\d+%\])?$", re.M)   # pytest -q while it runs
+
+
+def leave_unfinished(ws, actions: list[dict], fails: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """`fails` without a run of all tests that only ran out of time, when tests have passed since the last edit.
+
+    They name no failing test, so there is nothing to fix: #311's worker had its fix, its passing tests and its PR
+    after 4 minutes, was told "some FAILED", and chased that until the person pressed Stop. The report says it instead."""
+    if ws.tests_ok_at != len(ws.undo):
+        return fails
+    left = []
+    for label, out in fails:
+        if label not in ("pytest", "npm test") or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
+            left.append((label, out))
+            continue
+        marks = "".join(_PROGRESS.findall(out))
+        bad = [f"{n} {word}" for n, word in ((marks.count("F"), "failed"), (marks.count("E"), "had errors")) if n]
+        for entry in reversed(actions):
+            if entry.get("what") == f"check: {label}" and entry.get("status") == "timed out":
+                entry.update(what=f"check: all of {label}", status="unfinished",
+                             detail="NOT FINISHED: " + out.split(":", 1)[0].lower()
+                             + (f", {' and '.join(bad)} in its last output" if bad else ""))
+                break
+    return left
 
 
 def failure_note(failures: list[tuple[str, str]], tries_left: int) -> str:

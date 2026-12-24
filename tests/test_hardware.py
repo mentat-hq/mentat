@@ -1,4 +1,4 @@
-"""Hardware tiers: model, reviewer and limits picked from VRAM (src/mentat/hardware.py)."""
+"""Hardware tiers: model and limits picked from VRAM (src/mentat/hardware.py)."""
 
 from __future__ import annotations
 
@@ -10,15 +10,16 @@ def test_tiers_by_vram():
     for vram in (12, 15):  # the 16 GB model doesn't fit there
         assert hardware.pick(vram).name == "full" and hardware.pick(vram).model == "gemma4:12b"
     assert hardware.pick(None, "full").model == "gemma4:12b" and hardware.pick(8, "full").context == 32768
-    assert hardware.pick(12).reviewer == "auto"
     small = hardware.pick(8)
-    assert small.name == "small" and small.model == "qwen3.5:4b" and small.reviewer == "off"
+    assert small.name == "small" and small.model == "qwen3.5:4b"
     assert hardware.pick(11).model == "qwen3.5:9b"
     cpu = hardware.pick(None)
     assert cpu.name == "cpu" and cpu.mode == "edit" and cpu.max_turns < 200 and "slow" in cpu.warning
     assert hardware.pick(4).name == "cpu"
     assert cpu.context == 16384  # #517: 8k cannot hold the worker prompt (~7.3k tokens)
     assert hardware.pick(16, "cpu").name == "cpu"
+    assert hardware.pick(24, "small").model == "qwen3.5:9b"  # forced: still one of the small tier's two models
+    assert hardware.pick(None, "small").model == hardware.pick(4, "small").model == "qwen3.5:4b"
 
 
 def test_env_overrides(monkeypatch):

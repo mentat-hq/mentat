@@ -8,10 +8,12 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "bench_backup.sh"
 needs_restic = pytest.mark.skipif(not shutil.which("restic"), reason="needs restic")
+# restic gives a restored folder back to its owner. In mentat's write sandbox root has no number to give it to.
+needs_owners = pytest.mark.skipif(os.name != "nt" and os.stat("/").st_uid == 65534, reason="can't restore owners in a sandbox")
 
 
 def _run(home: Path, *args: str, same_disk: str = "1") -> subprocess.CompletedProcess:
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "BENCH_BACKUP_SAME_DISK": same_disk}
+    env = {"HOME": str(home), "TMPDIR": str(home), "PATH": os.environ["PATH"], "BENCH_BACKUP_SAME_DISK": same_disk}
     return subprocess.run(["bash", str(SCRIPT), *args], check=False, env=env, capture_output=True, text=True, timeout=120)
 
 
@@ -31,7 +33,7 @@ def _home(tmp_path: Path) -> Path:
 def _files(home: Path, place: Path) -> str:
     key = home / ".config/mentat/bench-backup.key"
     return subprocess.run(["restic", "-r", str(place), "-p", str(key), "ls", "latest"], check=False, capture_output=True, text=True,
-                          env={"HOME": str(home), "PATH": os.environ["PATH"]}).stdout
+                          env={"HOME": str(home), "TMPDIR": str(home), "PATH": os.environ["PATH"]}).stdout
 
 
 def test_without_restic_it_says_what_to_install(tmp_path):
@@ -42,6 +44,7 @@ def test_without_restic_it_says_what_to_install(tmp_path):
 
 
 @needs_restic
+@needs_owners
 def test_copy_check_restore_and_the_password_stays_private(tmp_path):
     home, disk = _home(tmp_path), tmp_path / "disk"
     disk.mkdir()
@@ -57,6 +60,7 @@ def test_copy_check_restore_and_the_password_stays_private(tmp_path):
 
 
 @needs_restic
+@needs_owners
 def test_damaged_or_missing_copy_fails(tmp_path):
     home, disk = _home(tmp_path), tmp_path / "disk"
     r = _run(home, "--to", str(disk / "bench"))
@@ -85,6 +89,7 @@ def test_a_folder_on_the_same_disk_is_refused(tmp_path):
 
 
 @needs_restic
+@needs_owners
 def test_a_file_restic_cannot_read_is_named_and_the_rest_is_saved(tmp_path):
     home, disk, real = _home(tmp_path), tmp_path / "disk", shutil.which("restic")
     disk.mkdir()
@@ -92,6 +97,6 @@ def test_a_file_restic_cannot_read_is_named_and_the_rest_is_saved(tmp_path):
     fake = tmp_path / "bin/restic"  # a real copy, with the exit code of a file that vanished
     fake.write_text(f'#!/bin/sh\n{real} "$@" || exit $?\n[ "$1" != backup ] || exit 3\n')
     fake.chmod(0o755)
-    env = {"HOME": str(home), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "BENCH_BACKUP_SAME_DISK": "1"}
+    env = {"HOME": str(home), "TMPDIR": str(home), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "BENCH_BACKUP_SAME_DISK": "1"}
     r = subprocess.run(["bash", str(SCRIPT), "--to", str(disk / "bench")], check=False, env=env, capture_output=True, text=True)
     assert r.returncode == 0 and "a run restored, but some files" in r.stdout, r.stderr

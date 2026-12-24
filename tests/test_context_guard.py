@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, ctxguard, llm, orchestrator, reviewer
+from mentat import agent, ctxguard, llm, orchestrator
 import fake_llama
 from test_agent import FakeUI
 
@@ -55,8 +55,7 @@ def fake(monkeypatch):
 
 
 def _agent(tmp_path: Path, ctx: int = 8192) -> agent.Agent:
-    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), context=ctx, enable_mcp=False, auto_checks=False,
-                    reviewer="off")
+    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), context=ctx, enable_mcp=False, auto_checks=False)
     a.ws.branch_guard = False
     return a
 
@@ -356,30 +355,11 @@ def test_conductor_default_chat_uses_precall_estimate_and_refuses_overflow(monke
     assert len(logged) == 1 and logged[0].startswith("orchestrator: CONTEXT OVERFLOW")
 
 
-def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
-    """#485: reviewer.ask refuses pre-flight via ctxguard.fit without cutting and raises on post-call overflow."""
-    monkeypatch.setattr(reviewer, "_CAL", ctxguard.Calibration())
-    called = []
-    monkeypatch.setattr(llm, "chat", lambda *a, **k: called.append(True) or {"message": {"content": "{}"}})
-    with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("qwen3:4b", "fix", "", "+" + "x" * 10000, num_ctx=2048)
-    assert called == []
-
-    # Post-call prompt overflow (prompt_eval_count >= num_ctx - 8).
-    monkeypatch.setattr(llm, "chat", lambda *a, **k: {
-        "message": {"content": '{"verdict": "pass", "problems": []}'},
-        "prompt_eval_count": 16376, "eval_count": 8, "done_reason": "length",
-    })
-    with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
-
-
 def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     """#485: MENTAT_MAX_CTX clamps options['num_ctx']; prepare and verify_reply must enforce the clamped window."""
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setattr(agent, "_log_overflow", lambda _line: None)
     monkeypatch.setattr(orchestrator, "_CAL", ctxguard.Calibration())
-    monkeypatch.setattr(reviewer, "_CAL", ctxguard.Calibration())
 
     called = []
     monkeypatch.setattr(llm, "chat_streamed", lambda *a, **k: called.append("stream") or {"message": {"content": "ok"}})
@@ -389,9 +369,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     with pytest.raises(ctxguard.ContextOverflow):
         orchestrator._default_chat("m", [{"role": "system", "content": "s"},
                                          {"role": "user", "content": "u" * 24000}], None, num_ctx=32768)
-    with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("qwen3:4b", "fix", "", "+" + "d" * 12000, code="c" * 16000,
-                     num_ctx=16384)
     assert called == []
 
     # Post-call: 8186+6 tokens would pass against unclamped 32k/16k, but overflows clamped 8192.
@@ -402,8 +379,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
 
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=32768)
-    with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
 
 
 def test_orchestrator_turn1_overflow_rolls_back_and_turn2_succeeds(tmp_path):
@@ -470,3 +445,55 @@ def test_a_pasted_screenshot_is_not_counted_as_text():
     ctxguard.verify_reply(ctxguard.prompt_chars(messages), 2000, {"prompt_eval_count": 1500}, 32768, cal)
     assert cal.cpt == ctxguard.CHARS_PER_TOKEN  # the picture's tokens must not count as dense text
     assert not ctxguard.is_over_high(messages, 32768, swa=False)
+
+
+def _two_turns(a):
+    """Two turns that each wrote a file, and one command allowed for this chat."""
+    a.ui.chat_rules = [{"kind": "prefix", "rule": "uv run pytest"}]
+    for n in (1, 2):
+        a.checkpoints.append((len(a.messages), len(a.ws.undo)))
+        a._task_idx = len(a.messages)
+        a.messages.append({"role": "user", "content": f"turn {n}"})
+        assert a.ws.write_file(f"t{n}.txt", f"{n}\n").startswith("created")
+        a.messages.append({"role": "assistant", "content": f"wrote t{n}.txt"})
+    a.chat = lambda: {"role": "assistant", "content": "- wrote t1.txt and t2.txt"}
+
+
+@pytest.mark.parametrize("quiet", [False, True], ids=["between turns", "mid-run"])
+def test_condensing_keeps_approvals_and_undo(tmp_path, quiet):
+    a = _agent(tmp_path)
+    _two_turns(a)
+    allowed = list(a.ui.chat_rules)
+    a.compact(quiet=quiet)
+    assert a.ui.chat_rules == allowed
+    kept = [dict(m) for m in a.messages]
+
+    assert "reverted t2.txt" in a.rollback_turn()
+    assert not (tmp_path / "t2.txt").exists() and (tmp_path / "t1.txt").exists()
+    # The turn that was going goes with its task; an older one has no message left to cut.
+    assert a.messages == (kept[:1] if quiet else kept)
+    left = list(a.messages)
+    assert "reverted t1.txt" in a.rollback_turn()
+    assert not (tmp_path / "t1.txt").exists() and a.messages == left
+    assert a.rollback_turn() == "no checkpoint to restore"
+
+
+def test_a_message_edited_after_condensing_leaves_older_turns_alone(tmp_path):
+    from mentat import rewind
+    a = _agent(tmp_path)
+    _two_turns(a)
+    a.compact()
+    i = len(a.messages)
+    a.checkpoints.append((i, len(a.ws.undo)))
+    a.messages.append({"role": "user", "content": "turn 3"})
+    a.ws.write_file("t3.txt", "3\n")
+    ok, note = rewind.rewind(a, None, i)
+    assert ok and note == "files rolled back" and not (tmp_path / "t3.txt").exists()
+    assert (tmp_path / "t1.txt").exists() and (tmp_path / "t2.txt").exists() and len(a.checkpoints) == 2
+
+
+def test_a_new_chat_still_forgets_approvals_and_undo(tmp_path):
+    a = _agent(tmp_path)
+    _two_turns(a)
+    a.reset()
+    assert a.ui.chat_rules == [] and a.checkpoints == []

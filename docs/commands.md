@@ -7,7 +7,7 @@ mentat --auto-preset NAME  start in Auto mode with this preset: default, aggress
 mentat --incognito         don't save this chat
 mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
 mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
-mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
+mentat setup [--tier auto|cpu|small|small+|medium|large] [--model NAME] [--dry-run] [--yes]
                  [--fresh] [--keep-copilot] [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat models              tiers, what fits, what's downloaded
@@ -28,7 +28,10 @@ deletes those too). To remove the command as well, run `uv tool uninstall mentat
 ## In a terminal chat
 
 `/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto), `/model`, `/resume` (older chats),
-`/undo`, `/rollback`, `/paste` (a copied picture) and `/clear` (new chat).
+`/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
+
+`/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file
+edits at once, like `/rollback`, and puts your message back in the input to change and send again.
 
 ## The model server
 

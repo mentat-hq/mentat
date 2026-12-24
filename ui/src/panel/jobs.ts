@@ -64,19 +64,19 @@ export function jobMeta(job: Job) {
 }
 
 let jobSeq = 0;
-export function startJob(title: string, ack: string): void {
+export function startJob(title: string, ack: string, n = 0, now = Date.now()): void {
   if (s.curJob) { const id = s.curJob; finishJob(id, "done"); jobEvent(id, { type: "end", how: "Done" }); }
   ensureWork();
-  const home = ensureReply(), id = ++jobSeq, now = Date.now(), ask = all("user").pop();
+  const home = ensureReply(), id = ++jobSeq, ask = all("user").pop();
   putItem(home, "reply", (i) => { if (ack) i.ack = ack; i.chips = true; });
   jobEvents.set(id, []);
   const kind = readOnlyAsk(lastUserText()) ? "read" : "change";
   // While it runs its line stands last in the chat (live); finishJob puts it back under its ack (home).
   put((x) => {
     x.now = now;
-    x.jobs.push({ id, title, status: "working", kind, model: x.hasOrchestrator ? "" : x.modelName, now: "", ask: ask?.id ?? 0, askMid: ask?.mid ?? "",
+    x.jobs.push({ id, n, title, status: "working", kind, model: x.hasOrchestrator ? "" : x.modelName, now: "", ask: ask?.id ?? 0, askMid: ask?.mid ?? "",
       home, live: true, steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false },
-      start: now, end: 0, stepAt: now, stepTools: 0, tools: 0, toolAt: 0, ctx: null, acts: null, branch: "", base: "", cps: [] });
+      start: now, end: 0, stepAt: now, stepTools: 0, tools: 0, toolAt: 0, ctx: null, acts: null, branch: "", base: "", cps: [], files: [], pr: "" });
     x.curJob = id;
   });
   if (v.pendingThink) { jobEvent(id, { type: "think", text: v.pendingThink }); v.pendingThink = ""; }
@@ -107,19 +107,23 @@ export function finishJob(id: number, status: JobStatus): void {
 
 const STEP_VERB: Record<string, string> = { run_command: "Run", read_file: "Read", list_files: "List", search: "Search", outline: "Outline",
   write_file: "Write", append_file: "Append", replace_in_file: "Edit", replace_lines: "Edit", ask_specialist: "Ask",
-  review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
+  submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
+const EDITS = /^(write_file|append_file|replace_in_file|replace_lines)$/;
 const MAX_JOB_EVENTS = 4000;
 
 function apply(j: Job, ev: JobEvent, at: number): void {
   if (ev.type === "tool_start") {
     const n = ev.name || "";
-    if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) { j.flags.edit = true; j.flags.checking = false; }
-    if (/^(run_command|review|remote_exec)$/.test(n)) { j.flags.check = true; j.flags.checking = j.flags.edit; }
+    if (EDITS.test(n) || n === "remote_write") { j.flags.edit = true; j.flags.checking = false; }
+    if (/^(run_command|remote_exec)$/.test(n)) { j.flags.check = true; j.flags.checking = j.flags.edit; }
     if (/^(read_file|remote_read|outline)$/.test(n)) j.flags.read = true;
     if (n !== "checklist") {
       j.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);
       j.tools++; j.stepTools++; j.flags.report = false; j.toolAt = at;
     }
+  } else if (ev.type === "tool_end") {
+    const file = ev.status === "ok" && EDITS.test(ev.name || "") ? firstLine(jobEvents.get(j.id)?.findLast((e) => e.type === "tool_start")?.detail) : "";
+    if (file && !j.files.includes(file)) j.files.push(file);
   } else if (ev.type === "say") {
     if (j.tools && ev.text.trim() && !j.flags.report) { j.flags.report = true; j.now = "Writing the report"; }
   } else if (ev.type === "checklist" || ev.type === "plan") {

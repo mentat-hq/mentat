@@ -185,12 +185,24 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs,
                      chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
                          {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+    told = []
+    o.ui.emit = lambda ev: told.append(ev) if ev["type"] == "worktree" else None
     out1 = o.run("add a file")
     out2 = o.run("add another")
     wt = o.worktree
+    # A second worker says which worktree it goes on in: after a reload the window doesn't know it (#801).
+    assert [(e["path"], e.get("adopted", False)) for e in told] == [(str(wt.path), False), (str(wt.path), True)]
     assert wt is not None and (wt.path / "f0.txt").exists() and (wt.path / "f1.txt").exists()
     assert len(worktree.list_checkpoints(wt)) == 2
-    assert wt.branch in out1 and "2 checkpoints" in out2
+    assert wt.branch in out1 and "2 checkpoints, each one can be undone" in out2
+    # The worker's own commit is no checkpoint: the last live run of #311 offered an undo that the steps don't have.
+    (wt.path / "own.txt").write_text("x\n")
+    worktree.git(wt.path, "add", "own.txt")
+    assert worktree.git(wt.path, "commit", "-qm", "Add own.txt")[0] == 0
+    assert "2 checkpoints" in o.worktree_line() and len(worktree.list_checkpoints(wt)) == 3
+    base, wt.base = wt.base, worktree.git(wt.path, "rev-parse", "HEAD~1")[1]
+    assert "undone" not in o.worktree_line() and str(wt.path.name) in o.worktree_line()
+    wt.base = base
     assert not (repo / "f0.txt").exists()
     # a reloaded window picks the same worktree back up, also where it was noted before chats had records
     a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json", enable_mcp=False)
@@ -319,6 +331,15 @@ def test_worktree_strips_git_rules_and_blocks_branch_switch(ws):
     assert "Never work directly on main" not in stripped
     assert "isolated worktree" in stripped
     assert "Warnings and errors" in stripped
+    assert ("do not switch or create branches, commit, push, or run destructive git commands. Just edit files and run "
+            "tests.") in stripped
+    for ws.asked, has, not_ in (("commit", "do not push", "git push"), ("push", "git push -u origin HEAD", "gh pr create"),
+                                ("pr", "gh pr create", "do not push")):
+        rules = ws.rules_for(agent.DEFAULT_RULES)
+        assert has in rules and not_ not in rules and "Do not switch or create branches" in rules
+        assert "Never skip hooks" in rules and "Just edit files" not in rules
+    ws.target_branch = "fix/x"
+    assert "git push origin HEAD:fix/x" in ws.rules_for(agent.DEFAULT_RULES)
     out = ws.run_command("git fetch && git checkout -b mentat/hijack origin/main")
     assert out.startswith("error: [fix-arg] NOT RUN:") and "isolated worktree" in out
     assert worktree.branch_switch_blocked("git switch -c other")

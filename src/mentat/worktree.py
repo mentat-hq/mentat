@@ -2,9 +2,9 @@
 
 A worker that changes files works in its own worktree under `<repo>/.mentat/worktrees/<slug>`, on its own
 branch `mentat/<slug>`, so it never switches branches or leaves half-done edits in the person's checkout.
-The harness (not the model) commits a checkpoint after each finished step, so any step can be undone with one
-click: `restore` puts the files back as they were at a checkpoint and records that as a new commit, so the
-undo itself can be undone too. Nothing here pushes or touches any branch but the worktree's own.
+The harness commits a checkpoint after each finished step, besides any commit the worker makes itself, so any
+step can be undone with one click: `restore` puts the files back as they were at a checkpoint and records that as
+a new commit, so the undo itself can be undone too. Nothing here pushes or touches any branch but the worktree's own.
 """
 from __future__ import annotations
 
@@ -200,13 +200,16 @@ def checkpoint(wt: Worktree, label: str, trailer: str = "") -> dict | None:
     return cp
 
 
-def list_checkpoints(wt: Worktree) -> list[dict]:
+def list_checkpoints(wt: Worktree, mentat_only: bool = False) -> list[dict]:
+    """The commits on the task's branch, oldest first. mentat_only: without the worker's own commits."""
     code, out = git(wt.path, "log", "--reverse", "--format=%H%x09%s", f"{wt.base}..HEAD")
     if code != 0:
         return []
     cps = []
     for ln in out.splitlines():
         sha, _, subject = ln.partition("\t")
+        if mentat_only and not subject.startswith(CHECKPOINT_PREFIX):
+            continue
         label = subject[len(CHECKPOINT_PREFIX):] if subject.startswith(CHECKPOINT_PREFIX) else subject
         cps.append({"sha": sha, "label": label, "n": len(cps) + 1})
     return cps
@@ -291,11 +294,23 @@ def remove_scratch(root: Path, base: str = "", request: str = "", keep: set[str]
 _GIT_SECTION_RX = re.compile(r"(?m)^Git\n(?:\d+\. .*(?:\n|$))+")
 
 
-def strip_git_rules(rules: str) -> str:
-    """Replace the Git branch-management rules with a 1-line note for worktree workers (#431)."""
+_SHIP = {"commit": "commit your files on this branch, and do not push", "push": "commit your files on this branch, then {push}",
+         "pr": "1) commit your files on this branch, 2) {push}, 3) open the pull request with `gh pr create`"}
+
+
+def strip_git_rules(rules: str, asked: str = "", branch: str = "") -> str:
+    """Replace the Git branch-management rules with a short note for worktree workers (#431). asked: how far the person
+    wants the work taken (facts.asked), so the note never forbids what the task asks for (#1007). branch: an existing branch the work goes to."""
     note = ("Git\n1. mentat already placed you on your own branch in an isolated worktree; "
             "do not switch or create branches, commit, push, or run destructive git commands. "
             "Just edit files and run tests.")
+    if asked:
+        push = f"push with `git push origin HEAD:{branch}`" if branch else "push with `git push -u origin HEAD`"
+        note = ("Git\n1. mentat already placed you on your own branch in an isolated worktree: stay on it. Do not switch "
+                "or create branches, or run destructive git commands.\n"
+                "2. The person asked for this. When the whole request is finished (in a plan done step by step: only in "
+                f"the last step) and the tests you ran pass, before your final reply: {_SHIP[asked].format(push=push)}. "
+                "If there is nothing to commit, mentat already saved your edits: go on. Never skip hooks (--no-verify).")
     return _GIT_SECTION_RX.sub(lambda m: note + ("\n" if m.group(0).endswith("\n") else ""), rules, count=1)
 
 
@@ -345,5 +360,5 @@ def branch_switch_blocked(command: str) -> str:
                 blocked = True
         if blocked:
             return ("error: [fix-arg] NOT RUN: mentat already placed you on your own branch in an isolated worktree; "
-                    "do not switch or create branches. Just edit files and run tests.")
+                    "do not switch or create branches. Stay on this one; commit here if the person asked for it.")
     return ""

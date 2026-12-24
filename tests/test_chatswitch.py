@@ -57,6 +57,8 @@ def test_opening_an_old_chat_leaves_the_other_one_behind(repo, tmp_path):  # noq
     assert _allowed(h.main) == []
     assert "old.txt" in _said(h.orch.messages) and "new.txt" not in _said(h.orch.messages)
     assert h.orch.worktree.path == old.path  # its own worktree, so a follow-up sees its files
+    chat = h.events("restored")[-1]["chat"]  # the Overview lists the workers of this chat only
+    assert chat["id"] == sid and [(j["state"], j["branch"]) for j in chat["jobs"]] == [("done", old.branch)]
     # and back again: the chat just left still has its own
     _switch(h, {"type": "load_session", "id": h.main.list_sessions()[0]["id"]}, "restored")
     assert h.orch.worktree.path == new.path and "old.txt" not in _said(h.orch.messages)
@@ -71,6 +73,7 @@ def test_a_reloaded_window_keeps_the_opened_chats_worktree(repo, tmp_path):  # n
     h = Harness(repo, tmp_path)
     h.wait("restored")
     h.close()
+    assert len(h.events("restored")[-1]["chat"]["jobs"]) == 1
     assert h.orch.worktree.path == old.path and "new.txt" not in _said(h.orch.messages)
 
 

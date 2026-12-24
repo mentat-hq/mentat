@@ -40,7 +40,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
+import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -237,6 +237,20 @@ async function connect(port) {
   return { cdp, ev, top, inPanel, findPanel, useFrame, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
 }
 
+// As root (cloud containers) VS Code says "It is not recommended to run Code as root user", over the bottom of the
+// panel. It comes at any moment after the start, so it is closed as soon as it shows. Other notices stay.
+const CLOSE_ROOT_NOTICE = `(() => {
+  const close = () => { for (const t of document.querySelectorAll(".notification-toast")) if (/as root user/.test(t.textContent)) t.querySelector(".codicon-notifications-clear")?.click(); };
+  new MutationObserver(close).observe(document.documentElement, { childList: true, subtree: true }); close();
+})()`;
+// The text of a VS Code notice that lies over the panel ("" when none does).
+async function noticeOverPanel(c) {
+  const off = await c.panelOffset();
+  if (!off) return "";
+  const [x, y, w, h] = off;
+  return c.top(`(() => { for (const t of document.querySelectorAll(".notification-toast")) { const r = t.getBoundingClientRect(); if (r.width && r.height && r.left < ${x + w} && r.right > ${x} && r.top < ${y + h} && r.bottom > ${y}) return (t.querySelector(".notification-list-item-message") || t).textContent.trim().slice(0, 120) || "(no text)"; } return ""; })()`);
+}
+
 // ---------- start / stop one sandbox ----------
 async function startSandbox(theme, recipe = {}) {
   const tmp = fs.mkdtempSync(path.join(scratchBase(), "mentat-real-"));
@@ -296,6 +310,7 @@ async function startSandbox(theme, recipe = {}) {
   fs.mkdirSync(homes, { recursive: true });
   const home = fs.mkdtempSync(path.join(homes, "mentat-home-"));
   const env = { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
+  if (recipe.prefill) writePrefill(home, work, recipe.prefill);
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   if (installed) {  // the extension looks for the installed `mentat` in ~/.local/bin
@@ -303,8 +318,7 @@ async function startSandbox(theme, recipe = {}) {
   }
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
   env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
-  env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
-  // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
+  // The SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
   // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
   if (recipe.sshHosts) env.MENTAT_SSH_DIR = path.resolve(recipe.sshHosts);
   else env.MENTAT_HOSTS = "off";
@@ -327,6 +341,7 @@ async function startSandbox(theme, recipe = {}) {
   try {
     const c = await connect(port);
     await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
+    if (process.getuid && process.getuid() === 0) await c.top(CLOSE_ROOT_NOTICE);
     // mentat opens by itself, in the right side bar. Builds from before #791 (--ext, an approved mockup's commit)
     // sit in the left one: click their icon in the activity bar.
     let there = false;
@@ -490,9 +505,15 @@ async function runOne(recipe, theme) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
         else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else {
-          // From outside first: after a --regions panel capture the page can miss a move that starts on the target.
-          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          // From outside first: after a --regions panel capture the page can miss a move that starts on the target. And
+          // again while its tip stays away: on a busy machine a late focus change or resize in VS Code hides it for good.
+          const tip = JSON.stringify(step.hover);
+          for (let n = 0; n < 5; n++) {
+            if (n) log(`   (no tip after the mouse came, try ${n + 1}: ${step.hover})`);
+            await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+            await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+            if (!(await c.inPanel(`!!document.querySelector(${tip})?.dataset.tip`)) || await waitFor("!!document.querySelector('.m-tip.on')", 1500)) break;
+          }
         } }
       }
       else if ("key" in step) await c.key(step.key, step.shift);
@@ -567,6 +588,10 @@ async function runOne(recipe, theme) {
           }
           fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));
         }
+        // A notice over the panel hides what is under it in the picture: refuse it. Crops are never scored. In your own
+        // profile it can come from any of your extensions, so there it is only said.
+        const notice = step.crop || step.regions === false ? "" : await noticeOverPanel(c);
+        if (notice) { const m = `a VS Code notice covers the panel: ${JSON.stringify(notice)}`; if (myProfile) log(`   (${m})`); else failures.push(`${label}: ${m}`); }
         if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else if ("onDisk" in step) {  // is this text in a file VS Code keeps (logs, state)? "is": false says it must not be

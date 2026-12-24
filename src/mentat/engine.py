@@ -16,7 +16,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, reviewer, sources
+from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, sources
 
 DIR = llamacpp.KEY_FILE.parent
 MODELS = Path(os.environ.get("MENTAT_MODELS_DIR") or DIR.parent / "models")  # one folder per model, "gemma4:12b" -> gemma4-12b/
@@ -65,10 +65,8 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
         out += ["n-gpu-layers-draft = 0", "no-mmproj-offload = true"]
     for name in names:
         f, entry = files(name), sources.catalog().get(name) or {}
-        # The reviewer's smaller window keeps it small beside the worker. Any other model may be the worker.
-        ctx = min(tier.context, reviewer.REVIEW_CTX) if name == reviewer.PREFERRED[0] else tier.context
         # The alias is mentat's name: the server reads the part after ":" in a section name as a quantization.
-        out += ["", f"[{name.replace(':', '-')}]", f"alias = {name}", f"model = {f['model']}", f"ctx-size = {ctx}"]
+        out += ["", f"[{name.replace(':', '-')}]", f"alias = {name}", f"model = {f['model']}", f"ctx-size = {tier.context}"]
         if "mmproj" in f:
             out.append(f"mmproj = {f['mmproj']}")
             out += ([f"image-min-tokens = {IMAGE_TOKENS}", f"image-max-tokens = {IMAGE_TOKENS}"] if name.startswith(("gemma4", "qwen3.8"))

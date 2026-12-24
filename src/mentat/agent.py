@@ -26,15 +26,15 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, focused, tour
+from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog, tour
 from . import steer as steer_mod
+from .requestchat import RequestInChat
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, pictures, resume, switches
-from . import reviewer as reviewer_mod
+from . import gpuqueue, hardware, msgcmds, pictures, resume, switches
 from . import version as version_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
-                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
+                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
 from . import rewind as rewind_mod
 from .repomap import repo_map
@@ -105,7 +105,7 @@ def _is_activity(event: dict) -> bool:
         return False  # reading / loading: counted by the watchdog's own limit
     if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
         return False  # the watchdog's own actions aren't progress
-    return kind not in ("usage", "stats", "sessions", "trace")
+    return kind not in ("usage", "stats", "sessions", "trace", "note")
 
 
 MAX_TURNS = 200
@@ -193,7 +193,7 @@ Keep every tool call small: this computer writes about 50 tokens a second, so a 
 takes minutes with nothing visible. Change existing files with replace_in_file. For a new file over
 about 150 lines, write_file the first part, then append_file the rest in parts. Never copy read_file's
 line numbers into file content.
-Big files (over 500 lines): never page through them. Call outline(path) to see their functions with line
+{sums}Big files (over 500 lines): never page through them. Call outline(path) to see their functions with line
 numbers, read_file only the range you need, then edit with replace_lines (guarded by first_line) or
 replace_in_file. Only change functions that exist in the code map or outline; never guess a name.
 Before editing a big file or changing several files, call submit_plan(files, symbols, steps): the names
@@ -536,7 +536,7 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
         if lbl := pr_mod.check_label(raw):
             entry.update(check=lbl, result=pr_mod.check_result(result)[1])  # "12 passed in 3s": stated as a fact
-        if ok and pr_mod.is_pr_create(raw):
+        if (ok or "already exists" in result) and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
         return entry
@@ -563,8 +563,25 @@ ACCESS_QUESTIONS = {
 }
 
 
+def drop_typed_ahead() -> None:
+    """Throw away keys that wait unread in the terminal."""
+    try:
+        import termios
+    except ImportError:  # Windows
+        return
+    try:
+        termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except (termios.error, OSError, ValueError):  # not a terminal
+        pass
+
+
 class TerminalUI:
     """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
+
+    # Told what the person answered on each approval prompt. Agent.run points it at the run's trace (#509),
+    # and the next run points it on. Both lines count on one run asking at a time, as the orchestrator does.
+    answered = staticmethod(lambda kind, decision: None)
+    ask_kind = "command"  # "mcp" while approve_command asks for an MCP server or tool
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
@@ -580,7 +597,9 @@ class TerminalUI:
     def _side(self):  # thinking, notes, prompts: stderr when stdout is piped, so stdout is only the answer (#375)
         return sys.stdout if sys.stdout.isatty() else sys.stderr
 
-    def _input(self, prompt: str) -> str:
+    def _input(self, prompt: str, fresh: bool = True) -> str:
+        if fresh:  # a question: what was typed before it was shown is no answer to it
+            drop_typed_ahead()
         print(prompt, end="", flush=True, file=self._side())
         return input()
 
@@ -590,8 +609,15 @@ class TerminalUI:
     def think(self, text: str) -> None:
         print(self._c("2", text), end="", flush=True, file=self._side())
 
+    def show_thoughts(self) -> None:
+        pass  # they are on the screen already; WorkingUI keeps them for this
+
     def info(self, text: str) -> None:
         print(self._c("36", text), flush=True, file=self._side())
+
+    def secret_found(self, found: list[dict], more: int, text: str) -> None:
+        """A commit or push did not run because of these (#373). Never the value itself."""
+        self.info(f"Secret found, git did not run: {text}")
 
     def progress(self, state: dict) -> None:
         pass
@@ -599,18 +625,21 @@ class TerminalUI:
     def steered(self, ids: list) -> None:
         pass
 
-    def _yes(self, question: str) -> bool:
+    def _yes(self, question: str, kind: str = "") -> bool:
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
-        return self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        yes = self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        if kind:
+            self.answered(kind, "once" if yes else "deny")
+        return yes
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         for line in diff.splitlines():
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
             print(self._c(code, line), file=self._side())
-        return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?")
+        return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?", "edit")
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"), file=self._side())
@@ -621,11 +650,16 @@ class TerminalUI:
         if getattr(self, "worm", None) and not forced:
             print(self._c("2", worm_card_why(self, command)), file=self._side())
         if not self._yes("Allow this command?"):
+            if sys.stdin.isatty():  # else nobody was asked
+                self.answered(self.ask_kind, "deny")
             return False
         opts = remember_options(self, command)
         rule = opts.get("project")
-        if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?"):
+        always = bool(rule) and self._yes(
+            f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?")
+        if always:
             self.info(remember(self, "project", rule))
+        self.answered(self.ask_kind, "always" if always else "once")
         return True
 
     def ssh_prompt(self, kind: str, host: str, info: dict):
@@ -634,7 +668,7 @@ class TerminalUI:
             print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"), file=self._side())
             for f in info.get("fingerprints") or []:
                 print("  " + f, file=self._side())
-            return self._yes(f"Trust {host}?")
+            return self._yes(f"Trust {host}?", "ssh")
         if not sys.stdin.isatty():
             self.info("  (not a terminal: no password)")
             return None
@@ -647,11 +681,14 @@ class TerminalUI:
         if remember.get("why"):
             self.info(f"  {remember['why']}")
         if not self._yes(f"Allow on {host}?"):
+            if sys.stdin.isatty():  # else nobody was asked
+                self.answered("ssh", "deny")
             return False, None
         rule = remember.get("project")
-        if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} on {host}?"):
-            return True, "project"
-        return True, None
+        always = bool(rule) and self._yes(
+            f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} on {host}?")
+        self.answered("ssh", "always" if always else "once")
+        return True, "project" if always else None
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
@@ -663,9 +700,10 @@ class TerminalUI:
             return "no"
         opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
         ans = self._input(f"{opts} ").strip().lower()
-        if ans in ("a", "always") and "always" in choices:
-            return "always"
-        return "once" if ans in ("o", "once", "y", "yes") else "no"
+        choice = "always" if ans in ("a", "always") and "always" in choices else \
+                 "once" if ans in ("o", "once", "y", "yes") else "no"
+        self.answered("outside_folder", "deny" if choice == "no" else choice)
+        return choice
 
     def ask(self, question: str) -> str:
         print(self._c("35", f"? {question}"), file=self._side())
@@ -886,7 +924,7 @@ class Agent:
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
                    session_file: Path | None = None, enable_mcp: bool = True,
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
-                   auto_checks: bool = True, reviewer: str = "auto"):
+                   auto_checks: bool = True):
         self.ws = Workspace(root.resolve(), ui)
         self.ws.on_reroot = self._on_reroot
         self.attribution = attribution
@@ -949,11 +987,12 @@ class Agent:
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
+        self.effort = ""                              # orchestrator workers: the model's thinking level for coding
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
-        self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
         self._task_idx = 0
         self.chat_record = chatrecord.ChatRecord(self)
+        self.save_lock = threading.RLock()
         self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
@@ -1180,6 +1219,7 @@ class Agent:
                     if m.get(k):
                         entry[k] = m[k]
                 visible.append(entry)
+                visible += [{"role": "assistant", "content": n["text"], "note": n["id"]} for n in m.get("notes") or []]
         return visible
 
     def _wait_for_ollama(self, err: BaseException) -> None:
@@ -1257,11 +1297,11 @@ class Agent:
         if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
-        msgs = self._dehydrate_messages(self.messages[1:])
-        self.chat_record.save(msgs)
-        self.session_file.write_text(json.dumps(msgs))
-        self.chat_record.seen()
-
+        with self.save_lock:  # the main loop, a worker's end and a trouble note each save from their own thread
+            msgs = self._dehydrate_messages(self.messages[1:])
+            self.chat_record.save(msgs)
+            self.session_file.write_text(json.dumps(msgs))
+            self.chat_record.seen()
 
     def load_session(self) -> int:
         if not self.session_file or not self.session_file.is_file():
@@ -1284,7 +1324,7 @@ class Agent:
         worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
         if worm:
             mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
-        self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode,
+        self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode, sums=sums_note(self.model),
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
                                                     rules=self.ws.rules_for(engineering_rules()), version_note=version_mod.version_note(),
@@ -1330,7 +1370,14 @@ class Agent:
         self._system()
 
     def _approve_mcp(self, name: str, description: str) -> bool:
-        return self.ui.approve_command(f"start MCP server '{name}' (asked once): {description}")
+        return self._ask_mcp(f"start MCP server '{name}' (asked once): {description}")
+
+    def _ask_mcp(self, text: str) -> bool:
+        self.ui.ask_kind = "mcp"
+        try:
+            return self.ui.approve_command(text)
+        finally:
+            self.ui.ask_kind = "command"
 
     def _remote(self, name: str, args: dict) -> str:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
@@ -1473,7 +1520,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -1650,7 +1697,7 @@ class Agent:
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
-            if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
+            if not self._ask_mcp(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)
@@ -1708,48 +1755,6 @@ class Agent:
             if status in ("failed", "timed out"):
                 fails.append((label, result))
         return fails
-
-    def _review_due(self) -> bool:
-        if self.plan or not reviewer_mod.wanted(self.model, self.reviewer):
-            return False
-        if self.step is not None and self.work_plan is not None and self.step < len(self.work_plan.steps):
-            return False  # step-by-step: review once, after the last step
-        return bool(self._changed_files())
-
-    def _review(self, task: str) -> tuple[str, list[str]] | None:
-        """Ask a model from another family to review this run's diff. Returns (model, problems) or None."""
-        model = reviewer_mod.pick(self.model, llm.local_models(), self.reviewer)
-        if not model:
-            self.actions.append({"kind": "command", "review": True, "what": "review", "status": "declined",
-                                 "detail": "skipped: no model from another family installed"})
-            return None
-        diff = reviewer_mod.diff_from_undo(self.ws.root, self.ws.undo)
-        if not diff.strip():
-            return None
-        code = reviewer_mod.touched_code(self.ws.root, self.ws.undo)
-        self.ui.info(f"→ review: {model}")
-        fn = getattr(self.ui, "tool_start", None)
-        if fn:
-            fn("review", model)
-        plan_text = self.work_plan.text() if self.work_plan else ""
-
-        def wait(th) -> None:
-            while th.is_alive():
-                if self.cancel.is_set():
-                    raise Cancelled()
-                if self.retry.is_set():  # a stuck review is skipped, not retried
-                    self.retry.clear()
-                    return
-                th.join(0.2)
-
-        rv = reviewer_mod.run_review(model, task, plan_text, diff, code, wait, num_ctx=reviewer_mod.review_ctx(model, getattr(self, "peer_ctx", None)))
-        if self.trace is not None:
-            self.trace.reviews.append(rv.record())
-        self.actions.append(rv.action())
-        self._tool_end("review", rv.shown(), rv.action()["detail"])
-        self.ui.info(f"(review by {model}: " + {"pass": "PASS)", "flag": f"{len(rv.problems)} point(s); fixing)"}.get(
-            rv.outcome, f"{rv.action()['detail']}; the change stands without a review)"))
-        return (model, rv.problems) if rv.outcome == "flag" else None
 
     def _resolve_inside(self, rel: str) -> Path:
         p = self.ws.raw_path(rel)
@@ -1856,7 +1861,7 @@ class Agent:
             self.quiet = self.condensing = False
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
-        self.chat_record.across(self.reset)
+        guards.condense(self, mid_run=task is not None)
         self.last_prompt_tokens = 0
         if task is not None:
             # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
@@ -1868,7 +1873,7 @@ class Agent:
             self.messages.append({"role": "user", "content": (
                 f"Summary of earlier work (may be stale — verify git/files for current state):\n{summary}"
             )})
-            self.messages.append({"role": "assistant", "content": "Understood. Ready to continue."})
+            self.messages.append({"role": "assistant", "content": msgcmds.CONDENSED})
         self.save_session()
         return summary or "compacted"
 
@@ -1882,7 +1887,7 @@ class Agent:
             rel = self.ws.undo_last()
             if rel:
                 reverted.append(rel)
-        self.messages = self.messages[:msg_idx]
+        self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
         self.save_session()
         if reverted:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
@@ -1975,6 +1980,7 @@ class Agent:
         if not items:
             return False
         self.last_steer = " ".join(str(it.get("text") or "") for it in items)
+        self.ws.issues_read.append(self.last_steer)
         for it in items:
             text = str(it.get("text") or "") or "Look at this image."
             if getattr(self, "role_note", ""):  # a worker: say who wrote it (the person, or mentat through steer_worker)
@@ -2014,7 +2020,7 @@ class Agent:
                 self.claims_pending = False
         end = "error"
         try:
-            out = reviewer_mod.settle_fixup(self, self._run(task, images))   # #296: a fix-up the run left unchecked
+            out = self._run(task, images)
             end = trace_mod.end_of(out)
             return out
         except Cancelled:
@@ -2065,9 +2071,10 @@ class Agent:
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
                                      {**sw, "SLIM_TOOLS": switches.slim_for(self)}, self.context,
                                      getattr(self, "trace_parent", ""))
+        self.ui.answered = self.trace.approval
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
-        focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
+        focus = focused.Focused(task, self.ws.root)   # #430/#528: done-gate base-failure exemption always on
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
@@ -2080,7 +2087,6 @@ class Agent:
         self.work_plan = self.preset_plan
         plan_nudged = False
         check_tries = 0
-        reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
         ws_nudged = False
         checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
@@ -2213,19 +2219,17 @@ class Agent:
                     else:
                         checked_at = len(self.ws.undo)
                         fails = self._run_checks(changed)
-                        if not fails and not full_ok and not checks_mod.deadline_low(run_t0) and (
-                                checks_mod.detect(self.ws.root, changed, scoped=True)
-                                != checks_mod.detect(self.ws.root, changed, scoped=False)):
-                            fails = self._run_checks(changed, scoped=False)   # catches cross-file breaks
-                            full_ok = not fails
+                        full = (checks_mod.detect(self.ws.root, changed, scoped=True)
+                                == checks_mod.detect(self.ws.root, changed, scoped=False))
+                        if not fails and not full_ok and not full and not checks_mod.deadline_low(run_t0):
+                            fails, full = self._run_checks(changed, scoped=False), True   # catches cross-file breaks
+                            full_ok = not checks_mod.leave_unfinished(self.ws, [], fails)   # too slow once: not again
+                        if fails and full:
+                            slow = len(fails)
+                            fails = checks_mod.leave_unfinished(self.ws, self.actions, fails)
+                            if len(fails) < slow:
+                                trip("checks_unfinished")
                     fails = focus.gate(self, fails, trip) if (fails and focus is not None) else fails
-                    if self.review_mark is not None and any(not o.startswith("TIMED OUT") for _, o in fails):
-                        reply["content"] = reviewer_mod.undo_fixup(self, self.review_mark, fails, self.review_points) + \
-                            str(reply.get("content") or "")   # #296: the review fix-up broke a check: undo it
-                        fails, self.review_mark, checked_at = [], None, len(self.ws.undo)
-                        exports_checked_at = checked_at
-                    elif not fails:
-                        self.review_mark = None   # the fix-up passed its checks
                     if fails and check_tries < checks_mod.MAX_TRIES:
                         check_tries += 1
                         trip("checks_failed")
@@ -2238,14 +2242,6 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and not reviewed and self._review_due():
-                    reviewed = True  # once per task: after a repair round there is no second review
-                    problems = self._review(task)
-                    if problems:
-                        trip("review")
-                        self.review_mark, self.review_points = len(self.ws.undo), problems[1]
-                        self.messages.append({"role": "user", "content": reviewer_mod.note(*problems)})
-                        continue
                 if focus is not None and focus.skipped:   # #430: name the tests the done-gate left alone
                     reply["content"] = focus.disclosure() + str(reply.get("content") or "")
                 self.save_session()
@@ -2365,9 +2361,13 @@ class Agent:
 # The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
 COMMANDS = [
     ("/help", "", "show commands and keys"),
-    ("/status", "", "model, reviewer, mode, folder, context used"),
+    ("/status", "", "model, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
     ("/mode", "[name]", "pick ask, edit or auto"),
+    ("/thoughts", "", "print the model's thinking of the last run"),
+    ("/copy", "", "copy the last answer"),
+    ("/quote", "[message]", "quote the last answer in your next message"),
+    ("/edit", "", "undo the last turn and its edits, retype it"),
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
     ("/resume", "[words]", "pick an older chat of this folder"),
@@ -2381,7 +2381,7 @@ COMMANDS = [
 ]
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
         "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
-        "  Ctrl+V or Alt+V attaches a copied picture · so does pasting or dropping its file")
+        "  Ctrl+V attaches a copied picture (Alt+V in Windows Terminal) · so does pasting or dropping its file")
 HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
 
 
@@ -2389,7 +2389,7 @@ def _status(agent: "Agent") -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {modes_mod.current(agent)} mode\n"
+    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2406,8 +2406,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
         except ImportError:  # prompt_toolkit missing: plain prompt
             tui = None
         if tui:
-            rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
-            box = tui.InputBox(switch, f"{agent.model} · review {rev}",
+            box = tui.InputBox(switch, agent.model,
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
                                history=None if agent.incognito else tui.history_file(), root=agent.ws.root, chats=chats)
             rows = shutil.get_terminal_size((80, 24)).lines
@@ -2433,7 +2432,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{switch.mode}> ").strip()
+                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2478,12 +2477,30 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 ui.info(f"{name} isn't installed (mentat use {name} downloads it)")
             else:
                 agent.model = name
+                agent._system()  # some lines are for one model only
                 if box:
-                    rev = getattr(agent, "reviewer_label", None) or agent.reviewer
-                    box.right = f"{name} · review {rev}"
+                    box.right = name
                 ui.info(f"model: {name}")
         elif cmd == "/resume" or cmd.startswith("/resume "):
             ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))
+        elif cmd == "/thoughts":
+            ui.show_thoughts()
+        elif cmd == "/copy":
+            ui.info(during(ui, msgcmds.copy, agent))
+        elif cmd == "/edit":
+            typed, note = msgcmds.edit(agent) if box else ("", "/edit needs a terminal; /rollback undoes the last turn")
+            ui.info(note)
+            if typed:
+                box.typed = typed
+        elif cmd == "/quote" or cmd.startswith("/quote "):
+            quoted, words = msgcmds.quote(agent), task[6:].strip()
+            if quoted and words:
+                task = quoted + words
+                continue
+            if quoted and box:
+                box.typed = quoted
+            else:
+                ui.info("no answer to quote yet" if not quoted else "write your message after /quote")
         elif cmd == "/compact":
             during(ui, agent.compact)
             ui.info("conversation compacted")
@@ -2512,12 +2529,11 @@ class JsonUI(TerminalUI):
         self._out = out or sys.stdout
         self._seq = 0
         self._q: queue.Queue | None = None
-        self._deferred: list[dict] = []
         self._agent: "Agent | None" = None
         # Steer ids taken back (Stop, delete, "after this run") once they had already spilled into the queue as
         # tasks because the run was not busy yet: next_message drops those tasks (#213).
         self._unsteered: set = set()
-        self._out_lock = threading.Lock()
+        self.run_log = runlog.RunLog()
         self._gone = False  # the window closed: nobody reads what we say
         # Replies to approval/ask cards. The stdin reader files them here by id, so a worker waiting on one
         # never reads the main message queue (#62 made that queue shared, and the two readers stole each
@@ -2538,6 +2554,8 @@ class JsonUI(TerminalUI):
         q = self._q
 
         def queue_task(msg: dict) -> None:
+            if orchestrator is not None and orchestrator.typed_stop(msg):  # here: the queue may wait for the front model
+                msg["_stopped"] = True
             if orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
                 msg["_counted"] = True
                 with agent.steer_lock:
@@ -2570,6 +2588,8 @@ class JsonUI(TerminalUI):
                 except json.JSONDecodeError:
                     continue
                 kind = msg.get("type")
+                if self.run_log.heard(msg, self, agent):
+                    continue
                 if kind == "cancel":
                     if busy():
                         (orchestrator.stop_pressed if orchestrator is not None else agent.cancel.set)()
@@ -2577,7 +2597,7 @@ class JsonUI(TerminalUI):
                     else:
                         self.emit({"type": "cancelled", "idle": True})
                 elif kind == "retry":
-                    if busy():
+                    if busy() and not self.waiting:   # a card waits for the person: nothing is stuck
                         retry_target().retry.set()
                 elif kind == "steer":
                     item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
@@ -2618,8 +2638,6 @@ class JsonUI(TerminalUI):
 
     def next_message(self, timeout: float | None = None) -> dict | None:
         assert self._q is not None
-        if self._deferred:
-            return self._deferred.pop(0)
         while True:
             try:
                 msg = self._q.get(timeout=timeout)
@@ -2660,11 +2678,12 @@ class JsonUI(TerminalUI):
         if _is_activity(event):
             self.last_activity = time.monotonic()
         try:
-            with self._out_lock:
+            with self.run_log.lock:
+                self.run_log.add(event)
                 self._out.write(json.dumps(event) + "\n")
                 self._out.flush()
         except BrokenPipeError:  # the window closed or reloaded: end as if stopped, not as a failed model call
-            with self._out_lock:  # once: a second signal would cut the clean-up short
+            with self.run_log.lock:  # once: a second signal would cut the clean-up short
                 gone, self._gone = self._gone, True
             if not gone:
                 os.kill(os.getpid(), signal.SIGTERM)
@@ -2700,6 +2719,7 @@ class JsonUI(TerminalUI):
                                        "detail": what[:300], "elapsed": int(now - start)})
             finally:
                 self.waiting = None
+                self.run_log.answered(req_id)  # also after Stop or a time limit
         for line in self._in:
             line = line.strip()
             if not line:
@@ -2718,6 +2738,9 @@ class JsonUI(TerminalUI):
     def think(self, text: str) -> None:
         self.emit({"type": "think", "text": text})
 
+    def secret_found(self, found: list[dict], more: int, text: str) -> None:
+        self.emit({"type": "secret_found", "found": found, "more": more})
+
     def info(self, text: str) -> None:
         self.emit({"type": "info", "text": text})
 
@@ -2731,7 +2754,15 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_edit", "id": req_id, "path": path, "diff": diff,
                    "old": old or "", "new": new or ""})
-        return bool(self._wait(req_id, "approval", f"approve the edit to {path}").get("approved"))
+        return self._answer("edit", self._wait(req_id, "approval", f"approve the edit to {path}"))
+
+    def _answer(self, kind: str, msg: dict) -> bool:
+        """The card's answer. An empty reply means the run stopped while the card waited: nobody answered."""
+        approved = bool(msg.get("approved"))
+        if msg:
+            always = approved and msg.get("remember") in ("chat", "project")
+            self.answered(kind, "always" if always else "once" if approved else "deny")
+        return approved
 
     def approve_command(self, command: str) -> bool:
         self.sandbox = None
@@ -2746,7 +2777,7 @@ class JsonUI(TerminalUI):
             opts["why"] = worm_card_why(self, command)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
         msg = self._wait(req_id, "approval", f"approve the command: {command}")
-        approved = bool(msg.get("approved"))
+        approved = self._answer(self.ask_kind, msg)
         if approved and msg.get("remember") in ("chat", "project"):
             note = remember(self, str(msg["remember"]), opts.get("project"))
             if note:
@@ -2765,7 +2796,7 @@ class JsonUI(TerminalUI):
         what = f"trust the host key of {host}" if kind == "hostkey" else f"type the {kind} password for {host}"
         msg = self._wait(req_id, "approval", what)
         if kind == "hostkey":
-            return bool(msg.get("approved"))
+            return self._answer("ssh", msg)
         secret = msg.get("secret") if msg.get("approved") else None
         return secret if isinstance(secret, str) and secret else None
 
@@ -2774,7 +2805,7 @@ class JsonUI(TerminalUI):
         self.emit({"type": "approve_command", "id": req_id, "command": text, "host": host, "remember": remember})
         msg = self._wait(req_id, "approval", f"approve on {host}: {text}")
         scope = msg.get("remember") if msg.get("remember") in ("chat", "project") else None
-        return bool(msg.get("approved")), scope
+        return self._answer("ssh", msg), scope
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         if kind != "credentials" and in_worm(self, path):
@@ -2782,8 +2813,12 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
                    "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
-        choice = str(self._wait(req_id, "approval", f"allow access to {path}").get("choice") or "no")
-        return choice if choice in choices else "no"
+        msg = self._wait(req_id, "approval", f"allow access to {path}")
+        choice = str(msg.get("choice") or "no")
+        choice = choice if choice in choices else "no"
+        if msg:
+            self.answered("outside_folder", "deny" if choice == "no" else choice)
+        return choice
 
     def ask(self, question: str) -> str:
         req_id = self._next_id()
@@ -2851,7 +2886,7 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
         ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
         return
     ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
-             "images": entry.get("images") or [], "note": note})
+             "images": entry.get("images") or [], "note": note, "chat": agent.chat_record.view()})
 
 
 def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
@@ -2865,7 +2900,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     interrupted = agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
-        ui.emit({"type": "restored", "messages": visible})
+        ui.emit({"type": "restored", "messages": visible, "chat": agent.chat_record.view()})
         if orchestrator is not None:
             orchestrator.load_history(visible)
     chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or chatswitch.old_note(agent, orchestrator))
@@ -2986,10 +3021,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
-            if msg.get("deadline"):
-                os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])  # `mentat demo --test`: each message has its own
-            if msg.get("steer_id") is not None:
-                ui.steered([msg.get("steer_id")])
+            demo.received(agent.ws.root, msg)
+            ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:
                     orchestrator.plan_only = agent.plan
@@ -3002,28 +3035,17 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     if (cp := rewind_mod.code_mark(orchestrator)) is not None:
                         user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
+                    if msg.get("_stopped"):
+                        agent.save_session()
+                        continue
                     agent.save_session()  # the request survives a crash or window reload mid-task
                     if not orchestrator.busy:
                         agent.mark_inflight(req_text, saved=True)
 
-                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
-                                        ask: str = req_text) -> None:
-                        # re/re_ask: what this report answers, so a reload still shows its "replying to" header
-                        # when the person wrote again before it landed (ui/src/panel/chat.ts, the "head" item).
-                        entry = {"role": "assistant", "content": summary, "re_ask": ask[:200]}
-                        title = getattr(orchestrator, "job_title", "")
-                        if isinstance(title, str) and title:
-                            entry["re"] = title
-                        agent.messages.append(entry)
-                        agent.save_session()
-                        agent.clear_inflight()
-                        if was_cancelled:
-                            ui.emit({"type": "cancelled", "text": summary, "actions": worker_actions})
-                        else:
-                            ui.emit({"type": "done", "text": summary, "actions": worker_actions})
-
+                    said = RequestInChat(agent, orchestrator, user_entry)
                     try:
-                        reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                        reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
+                                                                   on_start=said.react, on_note=said.note)
                     except Exception:
                         agent.messages[:] = [m for m in agent.messages if m is not user_entry]
                         if not orchestrator.busy:
@@ -3031,10 +3053,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             agent.save_session()
                         raise
                     emoji = getattr(orchestrator, "reaction", None)
-                    if isinstance(emoji, str) and emoji:
-                        user_entry["reaction"] = emoji  # kept in the session JSON, shown under the bubble
-                        ui.emit({"type": "reaction", "emoji": emoji})
-                        agent.save_session()
+                    if reply is not None and isinstance(emoji, str) and emoji:  # None: a worker has it, on_start said so
+                        said.react(emoji)
                     if reply is not None and not worker_running:
                         agent.clear_inflight()  # answered directly, no work was started
                     if reply == "":  # the reaction was the whole answer

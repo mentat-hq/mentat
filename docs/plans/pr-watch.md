@@ -1,0 +1,25 @@
+# Plan: mentat watches the pull requests it opens
+
+**Next issue:** slice 2, not filed yet. Slice 1 (`mentat pr watch N`) is built: [how it works](../pr-watch.md#in-mentat-mentat-pr-watch-n).
+
+**Goal:** after mentat opens a pull request, it says what happened to it, and later repairs it. No model runs while it waits.
+The person agreed on Dec 24 2026: the watch is useful, no second small model, no general scheduling. That replaces nemotron in #357.
+
+**On main:** `loops.py` (jobs that finish later), `donegate.py` (is it merged?), `prwatch.py` (one watch, started by hand), `ci_classify.py`
+(why a job failed), and for this repo's own CI `scripts/pr_watch.py` ([why a PR went red](../pr-watch.md)). Nothing in mentat starts a watch.
+
+## Slices
+1. Done (#357): `mentat pr watch N`.
+2. S, agent core: a pull request opened by a worker is watched by itself, as a `ci` loop. One line in the chat when its state changes, once per
+   commit and state. Polls never count as worker activity, or they would hide a hung worker. A ghost chat keeps it in memory only.
+3. M, extension UI, picture first: rows in the Overview with a state and a coloured dot. A click opens the pull request. A quiet notice when it passes,
+   merges or needs the person. Merged rows leave after a set time, 10 minutes by default.
+4. M, agent core, security review: mentat's main model repairs a red one, under the limits below.
+
+## Limits for slice 4, in code
+- **Same failure in several pull requests:** one repair.
+- **Flakes:** only an infrastructure failure is run again, once per commit. A red main is reported, not repaired.
+- **Reproduce first:** a repair that doesn't turn the failure green locally isn't pushed.
+- **Never touched:** tests, CI files, check settings, approved pictures. Those go to the person.
+- **Stop:** after 3 tries, at the same error twice, or at the time limit.
+- **Never merged by mentat:** its own self-fix pull requests (`needs-review`).

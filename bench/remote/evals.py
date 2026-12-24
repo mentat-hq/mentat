@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Hands-off rental evals: a queue of GitHub issues, one weekly approval, a timer that runs them. Dev tooling on odin.
+"""Hands-off rental evals: a queue of GitHub issues, one approval per batch, one command that runs them. Started by hand.
 
     python3 bench/remote/evals.py queue                 # the eval issues and whether each is runnable
-    python3 bench/remote/evals.py bundle [--post]       # this week's plans; --post opens the batch issue
-    python3 bench/remote/evals.py tick                  # (timer) run an approved batch, sweep, comment results
+    python3 bench/remote/evals.py bundle [--post]       # a batch of plans; --post opens the batch issue
+    python3 bench/remote/evals.py tick                  # run an approved batch, sweep, comment results
     python3 bench/remote/evals.py status                # batches and where each eval stands
 
 The queue: open issues of Type "Eval" opened by the repo owner, each with a fenced spec block (the last one in the
@@ -21,13 +21,13 @@ body or in an owner comment wins, so a comment updates it):
     blocked: needs PR 317 (the twin tier)                       # any text: skipped until removed
     ```
 
-The approval: each Monday `bundle --post` makes one `vast.py plan` per runnable eval (cheapest first,
+The approval: `bundle --post` makes one `vast.py plan` per runnable eval (cheapest first,
 up to `--budget N` if given) and opens one "Eval batch" issue with every plan's text. A plan of $5 or
 less (`vast.py plan --auto`, bench/remote/plan.py) is pre-approved and runs without asking; its spend is
 posted after. Bigger ones wait for one 👍 reaction on the batch issue (👎 or closing it drops them). The plans get
 a 7-day approval window, and their ids bind what the issue shows.
 
-The runs: the hourly `tick` runs the pre-approved plans, and the rest once approved, one box at a time through `vast.py run`, which
+The runs: `tick` runs the pre-approved plans, and the rest once approved, one box at a time through `vast.py run`, which
 keeps every guard (reserve, per-box cap, 90% wind-down, reaper, destroy). Then `vast.py sweep`, a comment with the
 results and cost on each eval issue, and a summary on the batch issue. No Claude session watches any of it; a
 later session scores the results from the comments. An eval re-enters the queue only when its spec changes.
@@ -203,7 +203,7 @@ def batch_body(take: list[dict], wait: list[dict], skipped: list[str]) -> str:
                 f"${sum(x['spec']['cap'] for x in ask):.2f}).** 👎 or closing this issue drops them.", ""]
     if auto:
         out += [f"{len(auto)} plan(s) are pre-approved ({plans.auto_rule()}) and start "
-                "on the next hourly tick; their spend goes to the Rental spend ledger issue.", ""]
+                "on the next `evals.py tick`; their spend goes to the Rental spend ledger issue.", ""]
     out += ["Runs go one box at a time, each under its own cap with the 90% wind-down, and every box is destroyed "
             "after. Results are posted as a comment on each eval issue.", ""]
     for name, group in (("Needs your 👍", ask), ("Pre-approved", auto)):
@@ -404,7 +404,7 @@ def run_batch(b: dict, st: dict, approved: bool) -> None:
 
 def cmd_tick(_a) -> int:
     STATE.mkdir(parents=True, exist_ok=True)
-    code, out = vast(["watch"], timeout=300)  # the account watch runs every hour, batch or not
+    code, out = vast(["watch"], timeout=300)  # the account watch runs on every tick, batch or not
     if code:
         log(f"watch failed: {out.strip()[-300:]}")
     with (STATE / "tick.lock").open("a") as lock:

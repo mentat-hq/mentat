@@ -18,12 +18,22 @@ Superseded runs (cancelled by a newer push) say nothing. A new error posts a fre
 notified) and deletes the old one; the same error or a green run edits it in place. "Same error on #N" means another
 open PR fails the same way: fix it once.
 
-Classify a downloaded log yourself: `python3 scripts/ci_classify.py job.log --step "Python tests"`.
+Classify a downloaded log yourself: `uv run python -m mentat.ci_classify job.log --step "Python tests"`.
 Try the comment without posting: `GITHUB_TOKEN=... GITHUB_REPOSITORY=mentat-hq/mentat python3 scripts/pr_watch.py RUN_ID --dry-run`.
 
 Security: the workflow runs on `workflow_run` with main's token, so it never checks out or runs PR code. It runs
 main's scripts and reads runs only through the API. Log text and job/step names are PR-controlled and rendered inert
 (fenced, escaped, plain characters). The comment is advisory, never a merge gate.
+
+## In mentat: `mentat pr watch N`
+Works in any folder whose git remote is on GitHub, through your own signed-in `gh`. It waits for pull request N and ends
+with one line: merged, ready, conflict, closed, not ready, or red with the job, its first error line and the kind from the
+table above (`unknown` for a check whose log it can't read). Exit code 0 means merged or ready, 1 anything else, 2 that
+GitHub couldn't be asked.
+
+It asks once a minute, then more slowly, for 2 hours at most. It only reads: it never re-runs, repairs or merges. It
+doesn't compare with main, so an old approval that fails there too shows as `fidelity`. Next steps:
+[the plan](plans/pr-watch.md).
 
 ## Flake ledger
 A flake is a commit that failed and then passed the same workflow. `.github/workflows/flake-ledger.yml` logs every

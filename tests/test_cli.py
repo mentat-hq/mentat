@@ -23,7 +23,7 @@ from mentat import cli
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE = ROOT / "scripts" / "uicheck" / "fake_ollama.py"
-AGENT = ["--model", "fake:1b", "--incognito", "--reviewer", "off", "--no-checks"]
+AGENT = ["--model", "fake:1b", "--incognito", "--no-checks"]
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="pty and fake Ollama tests run on Linux/macOS")
 
@@ -170,6 +170,7 @@ SMOKE = {
     "engine": (["engine", "status"], "engine: "),
     "gpu": (["gpu", "--json"], '"engine"'),
     "loops": (["loops"], "No open loops."),
+    "pr": None,  # asks GitHub; covered by test_prwatch.py
     "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),
     "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),
@@ -248,7 +249,7 @@ def test_banner_without_terminal_is_plain_text_with_version(fake, proj):
     assert r.returncode == 0, r.stderr
     assert "\033" not in r.stdout + r.stderr and "\r" not in r.stdout
     # stdout is a pipe here, so the banner goes to stderr and stdout keeps only the answer (#375)
-    assert f"mentat {__version__}" in r.stderr and "fake:1b · review off" in r.stderr and "/help" in r.stderr
+    assert f"mentat {__version__}" in r.stderr and "fake:1b" in r.stderr and "/help" in r.stderr
     assert r.stdout.strip() == "Hi."
 
 
@@ -336,7 +337,7 @@ def test_trust_no_exits_without_starting(fake, proj, term):
     t.wait("Yes, I trust this folder")
     t.key(b"\r")  # the default is No, exit
     assert t.close() == 0
-    assert "review off" not in t.text
+    assert "fake:1b" not in t.text
 
 
 def test_home_folder_is_always_asked_with_a_warning(fake, tmp_path, term):
@@ -356,7 +357,7 @@ def test_input_box_mode_cycles_with_shift_tab(fake, proj, term):
     _trust(env, proj)
     t = term(AGENT, env, proj)
     t.wait("edit mode: asks before changes")
-    assert "fake:1b · review off" in t.text and 'Try "fix the failing test"' in t.text
+    assert "fake:1b" in t.text and 'Try "fix the failing test"' in t.text
     t.key(b"\x1b[Z")
     t.wait("Auto · Default")
     t.key(b"\x1b[Z")

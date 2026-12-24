@@ -46,6 +46,13 @@
    "extension",
    "panel"
   ],
+  "asked": [
+   "agent",
+   "panel"
+  ],
+  "attach": [
+   "extension"
+  ],
   "attach_context": [
    "extension",
    "panel"
@@ -126,7 +133,8 @@
    "panel"
   ],
   "edit": [
-   "agent"
+   "agent",
+   "extension"
   ],
   "edit_confirm": [
    "agent",
@@ -160,6 +168,10 @@
    "panel"
   ],
   "focus": [
+   "panel"
+  ],
+  "follow": [
+   "extension",
    "panel"
   ],
   "full_screen": [
@@ -293,6 +305,10 @@
   "open_worker_log": [
    "extension"
   ],
+  "note": [
+   "agent",
+   "panel"
+  ],
   "orch_reply": [
    "agent",
    "panel"
@@ -374,7 +390,6 @@
   ],
   "restored": [
    "agent",
-   "extension",
    "panel"
   ],
   "retry": [
@@ -386,7 +401,6 @@
   ],
   "rewound": [
    "agent",
-   "extension",
    "panel"
   ],
   "rollback": [
@@ -417,6 +431,10 @@
    "panel"
   ],
   "say": [
+   "agent",
+   "panel"
+  ],
+  "secret_found": [
    "agent",
    "panel"
   ],
@@ -587,6 +605,7 @@
   ],
   "worktree": [
    "agent",
+   "extension",
    "panel"
   ],
   "worm_add": [

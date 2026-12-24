@@ -193,6 +193,7 @@ def test_the_chat_sends_the_tagged_pictures(monkeypatch, tmp_path):
     assert sent[0]["images"] == [B64] and "[Image #1]" in sent[0]["content"]
 
 
+# Windows Terminal 1.23 sends "\x1bv" for Alt+V, and nothing for Ctrl+V with only a picture (wsl_terminal_check.ps1)
 @pytest.mark.parametrize("key", ["\x16", "\x1bv", paste("")])
 def test_paste_keys_attach_the_clipboard_picture_else_its_text(typed, monkeypatch, key):
     monkeypatch.setattr(pictures, "from_clipboard", lambda: (B64, ""))
@@ -252,8 +253,8 @@ def test_clipboard_text(desktop, monkeypatch):
 
 def test_a_long_note_takes_the_place_of_the_model_name(monkeypatch):
     from mentat import tui
-    box = tui.InputBox(EDIT, "gemma4:12b \u00b7 review auto", None)
-    monkeypatch.setattr(box, "_width", lambda: 80)
+    box = tui.InputBox(EDIT, "gemma4:12b", None)
+    monkeypatch.setattr(box, "_width", lambda: 64)
     box.note = "wl-paste is missing: install wl-clipboard"
     line = "".join(t for _, t in box._toolbar()[1:])
-    assert box.note in line and "gemma4" not in line and len(line) <= 81
+    assert box.note in line and "gemma4" not in line and len(line) <= 65

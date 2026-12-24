@@ -12,6 +12,7 @@ const crypto = require("crypto");
 const { Settings } = require("./settings/panel");
 const engine = require("./engine");
 const files = require("./files");
+const { Follow } = require("./follow");
 // Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
 
@@ -144,6 +145,8 @@ class MentatViewProvider {
   constructor(context, diffProvider) {
     this._context = context;
     this._diffProvider = diffProvider;
+    this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), blocked: () => !this._view || Boolean(this._big) });
+    context.subscriptions.push(this._follow);
     this._view = null;
     this._proc = null;
     this._buf = "";
@@ -165,7 +168,8 @@ class MentatViewProvider {
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) webviewView.badge = undefined;
     });
-    webviewView.onDidDispose(() => { if (this._view === webviewView) this._webviewReady = false; this._stopProcess(); });
+    // The agent and its run go on without a view (closed, or moved to the other side); the next one attaches to them.
+    webviewView.onDidDispose(() => { if (this._view === webviewView) { this._view = null; this._webviewReady = this._big = false; this._workerPanel?.dispose(); } });
 
     this._ensureProcess();
     if (!this._modelsChecked) { this._modelsChecked = true; ensureDefaultModels(this); }
@@ -489,8 +493,6 @@ class MentatViewProvider {
     if (this._incognito) args.push("--incognito");
     const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
     if (keepDays > 0) args.push("--history-days", String(keepDays));
-    const reviewer = String(cfg.get("reviewer", "auto") || "auto").trim();
-    if (reviewer !== "auto") args.push("--reviewer", reviewer);
     if (extraAllow.length > 0) {
       // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
       args.push("--allow-add", extraAllow.join(","));
@@ -509,6 +511,7 @@ class MentatViewProvider {
       ? cp.spawn(dev.python, ["-m", "mentat", ...args], { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] })
       : cp.spawn(cmd, args, { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] });
     this._proc = proc;
+    this._agentUp = false;  // "ready" came: it can answer an "attach"
 
     proc.stdout.on("data", (chunk) => {
       this._buf += chunk.toString("utf8");
@@ -541,11 +544,12 @@ class MentatViewProvider {
     proc.on("exit", (code, signal) => {
       // A restart spawns the new agent before the old one exits: only clear our own handle.
       const ours = this._proc === proc;
-      if (ours) this._proc = null;
+      if (ours) { this._proc = null; this._agentUp = false; }
       if (ours && this._taskRunning) {
         // Died mid-task (crash, OOM, killed): never leave the panel spinning. Say so, then start a fresh
         // agent, which restores the chat and notes where the task stopped (edits stay on disk).
         this._taskRunning = false;
+        if (!this._view) this._notice("mentat stopped unexpectedly.");
         this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
         setTimeout(() => this._ensureProcess(), 800);
@@ -563,6 +567,7 @@ class MentatViewProvider {
       this._proc.kill("SIGTERM");
     }
     this._proc = null;
+    this._agentUp = false;
   }
 
   _send(obj) {
@@ -572,24 +577,25 @@ class MentatViewProvider {
     }
   }
 
+  _notice(text) {
+    vscode.window.showInformationMessage(text, "Open mentat")
+      .then((open) => { if (open) vscode.commands.executeCommand("mentat.chatView.focus"); });
+  }
+
   _post(obj) {
+    if (obj.type === "cleared") obj = { ...obj, first: this._firstMessage() };
     if (this._view) this._view.webview.postMessage(obj);
   }
 
   async _openDiff(reqId, relPath, oldText, newText) {
-    const root = this._workspaceRoot();
-    const absPath = path.join(root, relPath);
-    const oldUri = fs.existsSync(absPath)
-      ? vscode.Uri.file(absPath)
-      : vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/old/${encodeURIComponent(relPath)}`);
-    if (!fs.existsSync(absPath)) {
-      this._diffProvider.set(oldUri, oldText || "");
-    }
+    // The text the agent edits, never the open folder's file: a worker edits its own copy (#801).
+    const oldUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/old/${encodeURIComponent(relPath)}`);
+    this._diffProvider.set(oldUri, oldText || "");
     const newUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/new/${encodeURIComponent(relPath)}`);
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
     // Any editor that opens shrinks a mentat that fills the window, and the card in the chat shows the change already.
-    if (!this._big) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
+    if (this._view && !this._big) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -628,13 +634,13 @@ class MentatViewProvider {
   }
 
   /** In full screen a file is read inside mentat, since any editor that opens ends it. False: show it in the editor. */
-  _readInside(file, line, change) {
+  _readInside(file, line, change, again) {
     this._fileAsk = null;  // an answer still on its way is for a file no longer wanted
     const diff = change && change.diff, gone = diff && !fs.existsSync(file);
     const text = !this._fullScreen || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
     if (text === null) return false;
     const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff });
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff, again: Boolean(again) });
     this._fileShown = { file, line, change };
     return true;
   }
@@ -650,19 +656,20 @@ class MentatViewProvider {
       return;
     }
     const again = msg.op === "again" && this._fileShown;
-    if (again && !again.change) { this._readInside(again.file, again.line); return; }
+    if (again && !again.change) { this._readInside(again.file, again.line, null, true); return; }
     const root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
     if (!root || !files.inside(root, rel) || (msg.op === "again" && !again)) return;
     const ask = this._fileAsk = {}, file = path.join(root, rel);
     const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
     if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
-    if (!this._readInside(file, 0, change) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
   }
 
   async _openFile(relPath, line, inEditor) {
     if (!relPath) return;
-    const absPath = path.isAbsolute(relPath) ? relPath : path.join(this._workspaceRoot(), relPath);
-    if (!fs.existsSync(absPath) || (!inEditor && this._readInside(absPath, line))) return;
+    // A chat's changes are in its worktree, so that copy comes first (#801).
+    const absPath = [this._workRoot, this._workspaceRoot()].filter(Boolean).map((r) => path.resolve(r, relPath)).find((p) => fs.existsSync(p));
+    if (!absPath || (!inEditor && this._readInside(absPath, line))) return;
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
       const ln = Math.max(0, (Number(line) || 1) - 1);
@@ -1076,11 +1083,13 @@ class MentatViewProvider {
       const msg = `mentat: job on ${ev.host} ${ok ? "finished" : ev.state === "done" ? "failed (exit " + ev.exit + ")" : "stopped"}: ${what}`;
       (ok ? vscode.window.showInformationMessage(msg) : vscode.window.showWarningMessage(msg));
     }
+    const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
     if (ev.type === "cancelled") {
       for (const [id, d] of this._pendingDiffs) {
         this._closeDiffTab(d.newUri).catch(() => {});
         this._diffProvider.delete(d.newUri);
+        this._diffProvider.delete(d.oldUri);
         this._pendingDiffs.delete(id);
       }
     }
@@ -1119,22 +1128,18 @@ class MentatViewProvider {
         ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
       }
       this._lastReady = ev;
+      this._agentUp = true;
     }
     // What the agent took, not what was asked: a refused folder must not come back with the next restart.
     if (ev.type === "mode" && ev.mode && this._liveMode) this._liveMode = { mode: ev.mode, folders: ev.folders };
     if (ev.type === "mode" && ev.mode && this._lastReady) {
       this._lastReady = { ...this._lastReady, mode: ev.mode, plan: Boolean(ev.plan) };  // a reloaded panel shows it
     }
-    if (ev.type === "restored") {
-      this._lastRestored = ev;
+    if (ev.type === "worktree") {
+      this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
+      if (ev.adopted) return;  // the panel drew it when it was made
     }
-    if (ev.type === "cleared") {
-      this._lastRestored = null;
-    }
-    if (ev.type === "rewound") {
-      // A reloaded panel shows the chat as rewound, not the turns that were dropped.
-      this._lastRestored = Array.isArray(ev.messages) && ev.messages.length ? { type: "restored", messages: ev.messages } : null;
-    }
+    if (ev.type === "cleared") this._workRoot = null;
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
@@ -1171,15 +1176,21 @@ class MentatViewProvider {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
       if (clean) log.append(clean.endsWith("\n") ? clean : clean + "\n");
     }
+    if (ev.type === "cleared") this._follow.reset();
+    if (ev.type === "edit") {
+      const { old, ...rest } = ev, mode = (this._modeMsg() || {}).mode;
+      this._follow.edit(ev, mode === "auto" || mode === "shai-hulud").catch(() => {});  // in Edit the approval card showed it first
+      this._post(rest);
+      return;
+    }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
-    if (this._view && !this._view.visible) {
-      if (ev.type === "done") {
-        this._view.badge = { value: 1, tooltip: "Mentat finished" };
-      } else if (ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "approve_access" || ev.type === "ask") {
-        this._view.badge = { value: 1, tooltip: "Mentat is waiting for your input" };
-      }
+    const waits = ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "approve_access" || ev.type === "ask" || ev.type === "ssh_prompt";
+    if (!this._view) {  // closed: a badge has nowhere to go
+      if (waits || broke || ev.type === "done") this._notice(waits ? "mentat is waiting for your answer." : broke || "mentat has finished.");
+    } else if (!this._view.visible && (waits || ev.type === "done")) {
+      this._view.badge = { value: 1, tooltip: waits ? "Mentat is waiting for your input" : "Mentat finished" };
     }
     this._post(ev);
   }
@@ -1187,7 +1198,8 @@ class MentatViewProvider {
   _onWebviewMessage(msg) {
     if (msg.type === "webview_ready") {
       if (this._lastReady) this._post(this._lastReady);
-      if (this._lastRestored) this._post(this._lastRestored);
+      if (this._agentUp) this._send({ type: "attach" });  // the chat, and its run as it stands
+      this._follow.tell();
       this._sendRepoHints();
       this._postStarters();
       this._webviewReady = true;
@@ -1229,6 +1241,7 @@ class MentatViewProvider {
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
+      if (!this._taskRunning) this._follow.reset();
       this._taskRunning = true;
       this._send(payload);
     } else if (msg.type === "approval") {
@@ -1236,6 +1249,7 @@ class MentatViewProvider {
       if (diff) {
         this._closeDiffTab(diff.newUri).catch(() => {});
         this._diffProvider.delete(diff.newUri);
+        this._diffProvider.delete(diff.oldUri);
         this._pendingDiffs.delete(msg.id);
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
@@ -1341,6 +1355,8 @@ class MentatViewProvider {
     } else if (msg.type === "full_screen") {
       this._fullScreen = Boolean(msg.on);
       this._big = Boolean(msg.big);
+    } else if (msg.type === "follow") {
+      this._follow.press().catch(() => {});
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
     } else if (msg.type === "files") {
@@ -1426,7 +1442,17 @@ class MentatViewProvider {
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),
       viewsJsUri: media("views.js"),
+      first: this._firstMessage(),
     });
+  }
+
+  /* The message `mentat demo` left for this folder (src/mentat/demo.py), or "". It waits outside the project, so a
+     cloned repo can't put words in the box. The agent marks it used when the first message is sent. */
+  _firstMessage() {
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".local", "share", "mentat", "prefill.json"), "utf8"));
+      return path.relative(d.root, fs.realpathSync(this._workspaceRoot())) === "" && !d.sent ? String(d.text || "") : "";
+    } catch (_) { return ""; }
   }
 
   // ---- Worker transcript beside the chat (split view). The chat panel owns the worker's events; this host
@@ -1600,7 +1626,7 @@ async function runQuiet(command) {
   try { await vscode.commands.executeCommand(command); } catch {}
 }
 
-const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "reviewer", "orchestrator", "attribution", "allowCommands"];
+const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands"];
 
 // Your own Auto presets, read by the terminal too (src/mentat/presets.py).
 const AUTO_PRESETS_FILE = path.join(os.homedir(), ".config", "mentat", "auto-presets.json");
@@ -1627,6 +1653,7 @@ function activate(context) {
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
   context.subscriptions.push(
+    { dispose: () => viewProvider._stopProcess() },  // it no longer ends with its view
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
       webviewOptions: { retainContextWhenHidden: true },
@@ -1664,7 +1691,7 @@ function activate(context) {
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
       if (e.affectsConfiguration("mentat.model")) viewProvider._modelChanged();
-      if (["model", "reviewer"].some((k) => e.affectsConfiguration(`mentat.${k}`))) ensureDefaultModels(viewProvider);
+      if (e.affectsConfiguration("mentat.model")) ensureDefaultModels(viewProvider);
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
       if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
       if (e.affectsConfiguration("mentat.railStyle")) {
@@ -1713,7 +1740,7 @@ function ensureDefaultModels(viewProvider) {
   const cfg = vscode.workspace.getConfiguration("mentat");
   const [cmd, base, env] = mentatCli();
   // The panel's own settings (profile, workspace, Remote-WSL), not the CLI's guess from the user settings file
-  const pre = [...base, "models", "ensure", "--reviewer", String(cfg.get("reviewer", "auto") || "auto")];
+  const pre = [...base, "models", "ensure"];
   const model = String(cfg.get("model", "") || "").trim();
   if (model) pre.push("--model", model);
   cp.execFile(cmd, [...pre, "--check", "--json"], { env, timeout: 30000 }, (err, stdout) => {

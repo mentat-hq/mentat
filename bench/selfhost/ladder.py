@@ -9,7 +9,7 @@ PLAN.py holds the rule, written and reviewed before the first run:
                                                                     # A harness switch also needs --switch NAME in that arm's ARGS
     HOURS = 4                                                       # past this no run starts: "no verdict"
     MODEL = "qwen3.8:27b-q3"
-    ARGS = ["--prs", "--limit", "1800", "--hang", "600", "--reviewer", "off"]    # for run.py; or {arm: [...]}
+    ARGS = ["--prs", "--limit", "1800", "--hang", "600"]    # for run.py; or {arm: [...]}
     def step(rows): ...    # rows: the valid runs so far. Returns the next run as (arm, task, seed), or the verdict as text.
                            # Let the arms take turns at going first: the second one can gain from a warm cache
     def check(): ...       # before the first run: raise unless the setting changes what the model gets (its prompt, say)

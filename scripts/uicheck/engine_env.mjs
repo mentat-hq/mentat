@@ -9,7 +9,7 @@ export function engineEnv(root, url, real) {
   // The address is named so the agent accepts a server started outside its sandbox home (engine.start).
   if (real) return { MENTAT_ENGINE: "llamacpp", MENTAT_LLAMACPP_API: REAL_MODEL };
   // An approved mockup's commit can be older than the switch to llama.cpp (#706). The fake model speaks both APIs.
-  // Only the fake model counts, not the ones downloaded here (a reviewer among them would change what is drawn).
+  // Only the fake model counts, not the ones downloaded here.
   const now = fs.existsSync(path.join(root, "scripts", "uicheck", "engine_env.mjs"));
   return now ? { MENTAT_ENGINE: "llamacpp", MENTAT_LLAMACPP_API: url, MENTAT_MODELS_DIR: "/nonexistent",
     MENTAT_LLAMA_SERVER: "/nonexistent" } : { MENTAT_ENGINE: "ollama", MENTAT_OLLAMA_API: url };
@@ -18,6 +18,12 @@ export function engineEnv(root, url, real) {
 // A home folder of the check's own. mentat keeps its engine setting, chats, stats and rules under ~, so a check in the
 // real home changes the person's installed mentat (Dec 23: it deleted ~/.config/mentat/engine). Only the agent and
 // VS Code get this home. The browser and the profile copy keep the real one: snap Chromium only starts there.
+// Recipe "prefill": "text" is the message `mentat demo` leaves for the folder it made (src/mentat/demo.py).
+export function writePrefill(home, root, text) {
+  const dir = path.join(home, ".local", "share", "mentat");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "prefill.json"), JSON.stringify({ root: fs.realpathSync(root), text }));
+}
 export function homeEnv(home, real) {
   const mine = path.join(os.homedir(), ".local", "share", "mentat"), cache = path.join(os.homedir(), ".cache", "mentat");
   for (const d of [".config", ".cache", path.join(".local", "share")]) fs.mkdirSync(path.join(home, d), { recursive: true });

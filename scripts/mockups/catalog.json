@@ -5,6 +5,7 @@
       "name": "Welcome",
       "recipes": [
         "starters",
+        "demo-first-message",
         "incognito-history",
         "logo-plays",
         "logo-fade"
@@ -14,6 +15,8 @@
       "name": "Chat and replies",
       "recipes": [
         "reply-streams",
+        "loading-logo",
+        "loading-logo-fade",
         "short-reply",
         "reply-to",
         "reactions",
@@ -73,6 +76,8 @@
       "name": "Status chips and SSH",
       "recipes": [
         "status-chips",
+        "follow-eye",
+        "live-edits",
         "status-cluster",
         "hosts-view",
         "ssh-prompts",
@@ -150,17 +155,17 @@
     "message-bar/quote-sent": "Quote in a sent message",
     "wide-chat/welcome-wide": "Wide-screen welcome layout",
     "wide-chat/conversation-wide": "Wide-screen conversation and column-docked rail",
-    "hosts-view/popover": "Hosts popover",
+    "hosts-view/popover": "Hosts tab",
     "overview/empty": "Overview, nothing running",
     "overview/badge": "Inbox icon: 1 waiting on you",
     "overview/open": "Overview: waiting, working, queued, done",
     "settings-unified-menu/settings-chat": "Settings: Project tab",
     "settings-unified-menu/settings-tools": "Settings: Models tab (Ollama, remove armed)",
     "settings-unified-menu/window": "Header icons: new chat, history, undo, settings",
-    "settings-mode-accent/settings-edit": "Settings in Edit mode (oasis)",
-    "settings-mode-accent/settings-auto": "Settings in Auto mode (spice)",
-    "settings-mode-accent/settings-ask": "Settings in Ask mode (bene)",
-    "settings-mode-accent/settings-shai-hulud": "Settings in Shai-Hulud mode (ibad)",
+    "settings-mode-accent/settings-edit": "Settings in Edit mode (no mode colour)",
+    "settings-mode-accent/settings-auto": "Settings in Auto mode (no mode colour)",
+    "settings-mode-accent/settings-ask": "Settings in Ask mode (no mode colour)",
+    "settings-mode-accent/settings-shai-hulud": "Settings in Shai-Hulud mode (no mode colour)",
     "settings-mode-accent/window": "Settings beside the chat",
     "settings-try-pr/nav-update": "Settings: Update icon at the end of the section strip",
     "settings-try-pr/pr-list": "Settings: Try a PR list open in place (Back to main current)",
@@ -178,6 +183,7 @@
     "ssh-terminal/connected": "Hosts popover after the terminal connected"
   },
   "exempt": {
+    "followEye": "A holder with no box of its own (display: contents); the eye button inside it is drawn and scored in the follow-eye and live-edits states.",
     "imgBar": "Pending-image chips need run.mjs's attachImage step, which real VS Code can't drive; the headless gallery state pasted-image/chip shows them.",
     "lightbox": "Opens from an image in a user message, which needs attachImage (run.mjs only); headless gallery state pasted-image/lightbox shows it.",
     "mpWarn": "Empty (zero size) until Shai-Hulud refuses a folder the person picked; the shai-hulud states show the popover it sits in.",

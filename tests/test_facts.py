@@ -7,6 +7,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from mentat import agent
 from mentat.orchestrator import Orchestrator
 from test_agent import FakeUI
@@ -51,8 +53,7 @@ def _orch(root: Path, script: list[dict]) -> Orchestrator:
         return {"message": {"role": "assistant", "content": "", "tool_calls": [
             {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
 
-    return Orchestrator(root, "gemma4:12b", ui=FakeUI(), worker_factory=worker, chat_fn=front, auto_checks=False,
-                        reviewer="off")
+    return Orchestrator(root, "gemma4:12b", ui=FakeUI(), worker_factory=worker, chat_fn=front, auto_checks=False)
 
 
 def test_pushed_while_a_commit_is_still_local_is_not_reported(tmp_path, monkeypatch):
@@ -179,3 +180,259 @@ def test_multiline_check_command_is_recorded_in_facts(tmp_path):
 
     gathered = facts.gather(tmp_path, [entry])
     assert gathered["checks"] == {"uv run pytest -q": (True, "5 passed in 0.12s")}
+
+
+def test_git_with_options_before_its_subcommand_counts(tmp_path):
+    """#311: `git -C DIR commit` was reported as "0 commits"."""
+    from mentat import approvals, facts, workspace
+    root = _repo(tmp_path)
+    acts = [{"kind": "command", "what": w, "status": "ok"} for w in (f"git -C {root} commit -m x", 'git -C "/a b" push')]
+    git = facts.gather(root, acts)["git"]
+    assert (git["commits"], git["pushes"]) == (1, 1)
+    for c in ("git -C . reset --hard", "git -C $(git rev-parse --show-toplevel) rebase main", "git -c a.b=c push --force", "git --git-dir=/x --work-tree '/a b' commit --amend"):
+        assert approvals.always_ask_reason(c), c
+    assert not approvals.always_ask_reason("git -C . status && echo push --force")
+    assert workspace.add_commit_trailer("git -C a commit -m x", "me") == "git -C a commit --trailer 'Co-Authored-By: me' -m x"
+
+
+def test_shipped_needs_a_push():
+    from mentat import facts, orchestrator
+    git = {"pushes": 0, "unpushed": 0, "commits": 1, "prs": ["u"], "auto_merge": False, "merged": False}
+    assert facts.unbacked("Fixed and shipped.", {"git": git, "checks": {}})
+    assert not facts.unbacked("Fixed and shipped.", {"git": git | {"pushes": 1}, "checks": {}})
+    assert "shipped" in orchestrator.check_claims("Fixed and shipped.", [])
+    kept = "I checked the changelog: the parser shipped in v0.2.7."
+    assert not facts.unbacked(kept, {"git": git, "checks": {}}) and not orchestrator.check_claims(kept, [])
+
+
+ASKED = {
+    "pr": [
+        "Fix the failing test and open a pull request.",
+        "Fix issue 311: the closing fence check. Commit the fix on a new branch and open a pull request (gh pr create).",
+        "fix #311 and open a PR",
+        "Fix #311, PR please",
+        "fix 311 and make a pr",
+        "Fix it and raise a PR against main",
+        "can you fix this and put up a PR?",
+        "Please fix the bug. I want a pull request for it.",
+        "I'd like a PR for this fix",
+        "Fix the bug. When done, a pull request please.",
+        "fix it; ship it as a PR",
+        "Fix it and give me a PR",
+        "fix and open pr",
+        "Fix the parser and then open up a pull request",
+        "Open a draft PR when you're done",
+        "Let's open a PR for the README fix",
+        "Could you open a pull request with the fix for #12?",
+        "Fix it and send me a pull request",
+        "Create a branch, fix the typo, commit, push, and open a PR",
+        "1. fix the bug\n2. run tests\n3. open a PR",
+        "- fix the bug\n- run the tests\n- open a pull request",
+        "Steps:\n* Fix answer.py\n* Commit\n* Push\n* Open PR",
+        "Fix it and open a PR. Don't push to main.",
+        "Don't touch main. Fix it and open a PR.",
+        "No rush. Fix it and open a PR.",
+        "Not sure why it fails, fix it and open a PR",
+        "The test is not passing, please fix and open a PR",
+        "without breaking the API, fix it and open a PR",
+        "now open the PR",
+        "Fix it, open a PR and arm auto-merge",
+        "Fix it. Then send a PR.",
+        "add tests, then file the PR",
+    ],
+    "push": [
+        "fix it and push",
+        "push to my branch",
+        "push your changes",
+        "fix the lint and push the fix to the PR branch",
+        "Fix CI on PR 44 and push",
+        "git push when done",
+        "address the review comments on the PR and push",
+        "try again and push it this time",
+        "ok now push",
+        "Fix test_push; it fails. Then push the fix",
+    ],
+    "commit": [
+        "fix the bug and commit",
+        "fix it and commit your changes",
+        "Fix it then commit with a clear message",
+        "commit your work when done",
+        "Fix and commit.",
+        "fix the bug, make a commit",
+        "commit all of this",
+        "Commit what you have",
+        "fix it and commit, don't open a PR",
+        "go ahead and commit",
+        "Rename `commit` to `checkpoint` and commit it",
+    ],
+    "": [
+        "The PR is already open (#990); fix the failing check there",
+        "There is an open pull request for this, #990. Fix the lint error on its branch.",
+        "Should I open a PR for this?",
+        "how do I open a pull request with gh?",
+        "What does git push -u do?",
+        "Why did you open a PR last time?",
+        "did you push it?",
+        "Did you commit the change?",
+        "Is it ok to push to main?",
+        "Explain how mentat decides when to open a pull request",
+        "Don't open a PR yet, just fix it",
+        "fix it but hold off on the PR",
+        "Fix it. No PR, no commit.",
+        "fix it; I'll open the PR myself",
+        "Fix it. I will commit and push it myself.",
+        "fix it and let me review before you push it",
+        "Fix the bug. Do not commit. I want to look first, then open a PR later.",
+        "fix it, never push to main",
+        "Fix it, but do NOT push.",
+        "add a button that opens a pull request",
+        "add a command to create a PR from the panel",
+        "Add a setting to make a PR draft by default",
+        "write a function to push it to the queue",
+        "fix the code that tries to push to the remote",
+        "The worker should commit the checkpoint; fix checkpoint()",
+        "Fix worktree.py so it can commit on a detached HEAD",
+        "change the prompt so workers are told to open a pull request only when asked",
+        "When the user clicks, push the state and render",
+        "refactor: you push this onto the stack and pop later; simplify it",
+        "Make the PR template shorter",
+        "make the PR title rule stricter in prtext.py",
+        "Create a test for the PR text builder",
+        "create a fake gh that refuses a PR for an unpushed branch",
+        "Send the PR url to the panel as an event",
+        "file a bug: the PR card shows twice",
+        "Submit button does nothing on the PR list; fix",
+        "we need to commit to a design; list the options",
+        "fix the bug in `git push` handling",
+        "Fix this:\n```\n$ git push\nerror: failed to push\n```",
+        "Here is the issue text:\n> When the person asks for a pull request and none is opened, mentat's final message says Done.\nFix it.",
+        "Issue 1007: A worker that is asked for a pull request also reads \"do not commit, push\". Fix it.",
+        "Issue: 'Commit the fix on a new branch and open a pull request' is in the task. Remove that from the prompt.",
+        "Fix issue 1008. Body: Wanted: If the request asked for a commit, push or pull request and there is none, mentat's own code writes it, for example \"PR: not opened\".",
+        "Read HANDOFF.md, then open PR 990 in the browser and tell me what failed",
+        "open the PR list and check which are red",
+        "look at the open PRs and summarise",
+        "review PR 12 and tell me if it is safe to merge",
+        "to open a PR we need the tests green; run them",
+        "You opened a PR without pushing. Why?",
+        "you push too early; fix the order in the prompt",
+        "try again",
+        "continue",
+        "yes",
+        "ok open it",
+        "merge it",
+        "Fix the docs and open an issue for the rest",
+        "Tidy the function. Also, make sure the PR description rule is covered by a test",
+        "Find out why pr_watch closed PR 950 and then make PR checks faster",
+        "to push it over the line, add two more tests",
+        "Please open src/mentat/prtext.py and make PR titles shorter",
+        "Open facts.py and fix the PR line",
+        "please send the PR number to stdout in pr_watch.py",
+        "make the commit message shorter",
+        "push the button to the left",
+    ],
+}
+
+
+@pytest.mark.parametrize("want, text", [(want, t) for want, texts in ASKED.items() for t in texts])
+def test_how_far_the_person_asks_to_take_the_work(want, text):
+    from mentat.facts import asked
+    assert asked(text) == want
+
+
+def test_a_later_message_changes_how_far():
+    from mentat.facts import asked
+    assert asked("continue", "pr") == "pr" and asked("also open a PR when done", "commit") == "pr"
+    assert asked("use tabs", "push") == "push" and asked("don't open a PR after all", "pr") == "push"
+    assert asked("please don't commit anything", "pr") == ""
+    issue = "Fix this issue:\n\nWhen asked, open a pull request.\n\nThen push it.\n\nThanks!"
+    assert asked(issue) == ""   # only the first and last paragraph are the person's order
+
+
+REPORT_311 = """Done. The bug: a commit changed the closing-fence check, so a fence of the same length never closed. I reverted it to `>=`.
+
+Verified:
+- `pytest tests/test_answer.py`: 23 passed
+- I did not commit, push or open the PR: my git rule is edit-and-test only."""
+
+
+def _did(what, status="ok", **k):
+    return {"kind": "command", "what": what, "status": status, **k}
+
+
+SHIPPED = [_did("git commit -qam x"), _did("git push"), _did("gh pr create", url="https://github.com/o/r/pull/1")]
+
+
+def test_a_missing_pull_request_is_said(tmp_path):
+    """#1008: the fourth live run of #311 ended with "Done." and no word about the pull request it was asked for."""
+    from mentat import facts
+    root = _repo(tmp_path)
+
+    def report(prose, actions, asked):
+        return facts.report(prose, facts.gather(root, actions, [(root / "calc.py", "old\n")], asked=asked))
+    out = report(REPORT_311, [], "pr")
+    assert out.startswith("The bug:") and "I did not commit, push or open the PR" in out.split("\n\n")[0]
+    assert "- PR: not opened, nothing pushed" in out
+    assert "Done" not in report("Done.", [], "pr")
+    assert "not opened" not in report("Done.", SHIPPED, "pr")
+    out = report("Done.", SHIPPED[:1], "pr")
+    assert "- PR: not opened" in out and out.count("not pushed") == 1 and "nothing" not in out
+    out = report("Done.", SHIPPED[:1], "push")
+    assert out.count("Git:") == 1 and "not pushed" in out
+    assert "- Git: nothing pushed" in report("Done.", [], "push")
+    assert "- Git: the worker made no commit" in report("Done.", [], "commit")
+    assert report("Done.", [], "").startswith("Done.") and "Git:" not in report("Done.", [], "")
+    assert report("Fixed: the parser closes fences.", [], "pr").startswith("Fixed: the parser")
+    there = agent.action_entry("run_command", {"command": "gh pr create --fill"}, "exit code 1\na pull request for branch "
+                               "\"x\" already exists:\nhttps://github.com/o/r/pull/7")
+    out = report("Done.", [*SHIPPED[:2], there], "pr")
+    assert "- PR: https://github.com/o/r/pull/7 (was already open)" in out and "not opened" not in out
+
+
+def test_what_the_worker_left_undone_stays_in_its_place(tmp_path):
+    from mentat import facts
+    root = _repo(tmp_path)
+    f = facts.gather(root, [], [(root / "calc.py", "old\n")])
+    text = "I did not touch the tests because they were right. That is why one line changed. It is small. Then more. " \
+           "I couldn't push. I couldn't reproduce it but all tests pass now."
+    assert facts.why(text, f)[0] == ("I did not touch the tests because they were right. That is why one line changed. "
+                                     "It is small. Then more. I couldn't push.")
+
+
+def test_the_final_message_says_the_pull_request_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    edit = _tool("replace_in_file", path="calc.py", old="return a - b", new="return a + b")
+    done = {"role": "assistant", "content": "Done. add() adds now."}
+    o = _orch(_repo(tmp_path), [edit, done])
+    out = o.run("Fix add and open a pull request")
+    assert "- PR: not opened, nothing pushed" in out and not out.startswith("Done")
+    assert o.asked == "pr"   # so a "continue" still knows
+    o.busy = True
+    assert o.add_steer({"id": "1", "text": "don't open a PR after all"}) and o.asked == "push"
+
+
+def test_the_workers_git_rule_follows_the_request(tmp_path, monkeypatch):
+    """#1007: the worker was told both "do not commit, push" and "open a pull request"."""
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    seen = []
+    for request in ("Fix add and open a pull request", "Fix add"):
+        (root := tmp_path / str(len(seen))).mkdir()
+        o = _orch(_repo(root), [{"role": "assistant", "content": "It is fine."}])
+        factory = o._worker_factory
+
+        def spy(*a, _factory=factory, **k):
+            w = _factory(*a, **k)
+            run = w.run
+            w.run = lambda *x, **y: seen.append(w.messages[0]["content"]) or run(*x, **y)
+            return w
+        o._worker_factory, o.worktrees = spy, True
+        o.run(request)
+    assert "3) open the pull request" in seen[0] and "commit, push, or run" not in seen[0]
+    assert "open the pull request" not in seen[1] and "commit, push, or run" in seen[1]
+
+
+def test_only_the_last_step_of_a_plan_ships():
+    from types import SimpleNamespace
+    plan = SimpleNamespace(steps=["a", "b", "c"], text=lambda done: "")
+    leave = "Leave commit, push and the pull request to the last step."
+    assert leave in Orchestrator.step_brief("r", plan, 2, []) and leave not in Orchestrator.step_brief("r", plan, 3, [])

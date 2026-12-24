@@ -7,9 +7,12 @@ import type { HostMsg } from "../settings/messages";
 export type Name = keyof (typeof names)["events"];
 
 export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
-export interface Action { kind: string; what: string; status: string; review?: boolean }
+export interface Action { kind: string; what: string; status: string; url?: string }
 export interface Preset { name: string; label: string; about?: string }
-export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string }
+export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
+/** What the agent keeps with a chat (src/mentat/chatrecord.py), as far as the panel shows it. Times are in seconds. */
+export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
+export interface ChatRecord { jobs: PastJob[] }
 export interface PastChat { id: string; title: string; ts: number }
 export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string; ctx?: string }
 export interface Checkpoint { sha: string; label: string; n: number }
@@ -39,6 +42,7 @@ export interface Stats {
 
 export interface Shapes {
   allow_list: { items?: string[]; pending?: boolean };
+  secret_found: { found: { file: string; line: number; rule: string; commit: string }[]; more: number };
   approve_access: { id: string; kind?: string; question?: string; choices?: string[] };
   approve_command: { id: string; command?: string; host?: string; remember?: Remember };
   approve_edit: { id: string; path: string; diff?: string; new?: string };
@@ -49,21 +53,23 @@ export interface Shapes {
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
   close_settings: object;
-  cleared: { fresh?: boolean };
+  cleared: { fresh?: boolean; first?: string };
   context: { op?: string; error?: string; context?: ContextData };
   context_changed: object;
   done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[] };
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
   error: { text?: string; gone?: boolean };
-  file: { path: string; file: string; line?: number; text: string; diff?: string };
+  file: { path: string; file: string; line?: number; text: string; diff?: string; again?: boolean };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
+  /** The eye: is the editor following the edits, and did one wait? No "on": nothing was edited yet. */
+  follow: { on?: boolean; dot?: boolean };
   heartbeat: { what?: string };
   hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };
   incognito: { on?: boolean };
   info: { text?: string; gone?: boolean };
   insert_input: { text: string };
-  job_start: { title?: string; ack?: string };
+  job_start: { job?: number; title?: string; ack?: string; at?: number };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
   open_allow: object;
@@ -72,12 +78,15 @@ export interface Shapes {
   plan: { steps?: string[]; done?: number };
   progress: Progress;
   rail_style: { value?: string };
-  reaction: { emoji?: string };
+  note: { id: string; text: string };  // trouble during a run; the same id again rewrites it
+  reaction: { emoji?: string; mid?: string };  // mid: the message it goes on, else the last one; no emoji takes it off
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
   reply: { text: string };
   repo_hints: { dirtyCount?: number };
-  restored: { messages?: OldMessage[] };
-  rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string };
+  /** The chat; with "run" also what its run said so far, each event as it came and when. */
+  restored: { messages?: OldMessage[]; chat?: ChatRecord; run?: (Msg & { at: number })[]; now?: number };
+  asked: { text: string; images: string[]; mid: string; at: number; steered?: boolean };
+  rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string; chat?: ChatRecord };
   run_init: object;
   run_start: { kind?: string; title?: string; model?: string };
   say: { text: string };

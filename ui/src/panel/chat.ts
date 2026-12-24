@@ -47,13 +47,18 @@ export function addReply(html: string, raw = "", at = Date.now()): number {
   scroll();
   return id;
 }
+/** A trouble note, or new text for the one with that id. */
+export function addNote(note: string, text: string): void {
+  const html = renderMarkdown(text, false), old = all("reply").find((i) => i.note === note);
+  const id = old?.id ?? addReply(html, text);
+  putItem(id, "reply", (i) => { i.note = note; i.html = html; i.raw = text; });
+}
 export function addError(text: string): void { clearWelcome(); add({ k: "error", text }); scroll(); }
 export function addReaction(id: number, emoji: string): void { putItem(id, "user", (i) => { i.reaction = emoji; }); }
 
 export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
   if (!acts?.length) return null;
-  // mentat's own review is no command the worker ran. One that did not happen says so in its own words.
-  const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits = acts.filter((a) => a.kind === "edit");
+  const cmds = acts.filter((a) => a.kind !== "edit"), edits = acts.filter((a) => a.kind === "edit");
   const bad = (xs: Action[], st: string) => xs.filter((a) => a.status === st).length;
   const parts: ActsSummary["parts"] = [];
   if (cmds.length) {
@@ -67,10 +72,8 @@ export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
     const ok = edits.filter((a) => a.status === "ok").length;
     parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
   }
-  if (acts.some((a) => a.review && a.status !== "ok")) parts.push({ t: "not reviewed", bad: true });
   const mark: Record<string, string> = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-  const title = acts.map((a) => (a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)"
-    : (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : ""))).join("\n");
+  const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
   return { parts, title };
 }
 export function addFoot(how: "Done" | "Stopped" | "Not finished", acts: Action[] | undefined): void {
@@ -83,6 +86,11 @@ export function addFoot(how: "Done" | "Stopped" | "Not finished", acts: Action[]
 export function userAfter(id: number): boolean {
   const at = s.log.findIndex((i) => i.id === id);
   return at >= 0 && s.log.some((i, n) => n > at && i.k === "user");
+}
+/** Did a trouble note come after this item? */
+export function noteAfter(id: number): boolean {
+  const at = s.log.findIndex((i) => i.id === id);
+  return at >= 0 && s.log.some((i, n) => n > at && is(i, "reply") && !!i.note);
 }
 const flashing = new WeakMap<HTMLElement, number>();
 /** Scrolls to an item and marks it for a moment. */
@@ -125,10 +133,12 @@ export function renderHistory(messages: OldMessage[]): void {
       log.push(ask);
       const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
       if (!(m.images && typed === "Inspect this image.")) remember(typed);  // the agent's text for a bare image
+    } else if (m.note) {
+      log.push({ ...replyItem(renderMarkdown(content, false), content, 0), note: m.note });
     } else if (m.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
       // A saved report that answers an earlier ask (the person wrote in between) keeps its header, which leads to the
       // last message before it whose text starts like the saved ask.
-      if (m.re && log.at(-1)?.k !== "user") {
+      if (m.re && log.filter((i) => !(is(i, "reply") && i.note)).pop()?.k !== "user") {
         const want = norm(m.re_ask || "");
         log.push({ k: "head", id: newId(), title: m.re, ask: (want && users().reverse().find((u) => norm(plain(u.html)) === want)?.id) || 0 });
       }

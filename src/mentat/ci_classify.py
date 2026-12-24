@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Sort a failed CI job into one kind of failure, and say whether a retry can help (#357).
 
 Kinds (the `kind` field):
@@ -13,8 +12,9 @@ Kinds (the `kind` field):
                   retried, at most once per commit (see may_retry).
   superseded      cancelled because a newer push replaced the run. Not a failure: say nothing.
 
-Pure stdlib, no network: scripts/pr_watch.py fetches jobs and logs and calls classify_job(). Offline use:
-  python3 scripts/ci_classify.py JOB_LOG.txt [--job-name NAME] [--conclusion failure] [--minutes 15.2]
+Pure stdlib, no network, no other mentat module: `mentat pr watch` (prwatch.py) and this repo's CI (scripts/pr_watch.py,
+which runs without mentat installed) fetch jobs and logs and call classify_job(). Offline use:
+  uv run python -m mentat.ci_classify JOB_LOG.txt [--job-name NAME] [--conclusion failure] [--minutes 15.2]
 prints the result as JSON (mentat and agent threads can run it on a downloaded log).
 """
 from __future__ import annotations
@@ -24,6 +24,7 @@ import json
 import re
 import sys
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 
 KINDS = ("timeout", "fidelity", "stale-approval", "conflict", "test-fail", "infra", "superseded")
 
@@ -186,6 +187,10 @@ def classify_job(
     if fid or "fidelity" in failed_step.lower():
         under = fidelity_states(lines)
         err, idx = first_error_line(lines)
+        if fid and not under and fid.group(1) == fid.group(2) and (gap := next((ln for ln in lines if ln.startswith("FAIL: ")), "")):
+            # every score passed: fidelity.mjs also fails when an element shows in no state at all (coverage)
+            return Result("fidelity", job, failed_step, gap, False, "Every score passed, but this isn't in any picture yet. "
+                          "Add a recipe shot that shows it; a re-run can't help.", context=context_around(lines, lines.index(gap), 4))
         if fid:
             err = fid.group(0)
         states = sorted(under)
@@ -222,6 +227,36 @@ def classify_job(
     first = next((i for i, ln in enumerate(lines) if not _command_echo(ln) and any(p.search(ln) for p in ERROR_LINE_PATTERNS[:3])), idx)
     return Result("test-fail", job, failed_step, err or (f"step '{failed_step}' failed" if failed_step else "job failed"),
                   False, "Reproduce locally, fix, push. A re-run gives the same result.", context=context_around(lines, first))
+
+
+def failed_step(job: dict) -> str:
+    for s in job.get("steps") or []:
+        if s.get("conclusion") in ("failure", "cancelled", "timed_out"):
+            return s.get("name", "")
+    for s in job.get("steps") or []:
+        if s.get("status") == "in_progress":
+            return s.get("name", "")
+    return ""
+
+
+def minutes(job: dict) -> float | None:
+    try:
+        a = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
+        b = datetime.fromisoformat(job["completed_at"].replace("Z", "+00:00"))
+        return (b - a).total_seconds() / 60
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def latest_check_runs(runs: list[dict]) -> list[dict]:
+    """Keep only the latest check-run per (app_id, name) so retried infra jobs never trigger false closes."""
+    latest: dict[tuple[object, str], dict] = {}
+    for r in runs:
+        key = ((r.get("app") or {}).get("id"), str(r.get("name") or ""))
+        prev = latest.get(key)
+        if prev is None or int(r.get("id") or 0) >= int(prev.get("id") or 0):
+            latest[key] = r
+    return list(latest.values())
 
 
 def conflict_result(pr: int) -> Result:

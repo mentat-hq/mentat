@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 
 ENGINE = Path(__file__).parents[1] / "vscode-extension" / "engine.js"
-MODELS = [{"name": "gemma4:12b", "bytes": 7.6e9, "loaded": True}, {"name": "nemotron-3-nano:4b", "bytes": 2.8e9, "loaded": False}]
+MODELS = [{"name": "gemma4:12b", "bytes": 7.6e9, "loaded": True}, {"name": "qwen3.5:4b", "bytes": 2.8e9, "loaded": False}]
 MENTAT = f"""#!/bin/sh
 echo "$@" >> "$HOME/calls"
 case "$2" in
   models) echo '{json.dumps(MODELS)}' ;;
-  status) printf 'engine: llamacpp\\nllama.cpp: running on http://127.0.0.1:11435\\n  gemma4:12b  (loaded)\\n  nemotron-3-nano:4b\\n' ;;
+  status) printf 'engine: llamacpp\\nllama.cpp: running on http://127.0.0.1:11435\\n  gemma4:12b  (loaded)\\n  qwen3.5:4b\\n' ;;
   unload) echo 'unloaded gemma4:12b' ;;
   remove) echo '  [fail] no model x'; exit 1 ;;
 esac
@@ -50,7 +50,7 @@ def ask(tmp_path):
 
 def test_llamacpp_goes_through_mentat_only(ask):
     got = ask("({ l: e.label(), a: await e.list(), b: await e.loaded(), s: await e.status(), u: await e.unload('gemma4:12b') })", "ollama")  # an old choice
-    assert got["l"] == "llama.cpp" and [m["name"] for m in got["a"]] == ["gemma4:12b", "nemotron-3-nano:4b"]
+    assert got["l"] == "llama.cpp" and [m["name"] for m in got["a"]] == ["gemma4:12b", "qwen3.5:4b"]
     assert got["b"] == [{"name": "gemma4:12b", "size": "7.6 GB", "processor": "", "until": ""}]
     assert got["s"] == {"known": True, "running": True, "loaded": ["gemma4:12b"]}
     assert ask("e.remove('x')", "llamacpp") == "no model x"  # the reason, without mentat's [fail] mark

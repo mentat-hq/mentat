@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, dockerhub, models, reviewer, sources
+from mentat import cli, dockerhub, models, sources
 from mentat.system import Runner
 
 TOKEN = dockerhub.token  # conftest replaces it: no test downloads
@@ -28,76 +28,73 @@ def _machine(monkeypatch, tmp_path, vram):
 
 def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
-    assert cli.default_models() == ["qwen3.8:27b-q3"]  # auto: no reviewer with Qwen
-    assert cli.default_models(reviewer_setting=reviewer.PREFERRED[0]) == ["qwen3.8:27b-q3", reviewer.PREFERRED[0]]
+    assert cli.default_models() == ["qwen3.8:27b-q3"]
     assert cli.default_models(model="qwen3.8:27b-q3")[0] == "qwen3.8:27b-q3"
     assert cli.models_in_use(model="qwen3.5:9b")[0] == "qwen3.5:9b"
-    assert cli.default_models(reviewer_setting="off") == ["qwen3.8:27b-q3"]
-    assert cli.default_models(reviewer_setting="qwen3.8:27b-q3") == ["qwen3.8:27b-q3"]
     _machine(monkeypatch, tmp_path, 8)
-    assert cli.default_models() == ["qwen3:8b"]  # no reviewer under 12 GB, as in setup
+    assert cli.default_models() == ["qwen3.5:4b"]
 
 
 def test_only_mentats_own_defaults_install_without_asking(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
     # a huge model or a typo in Settings never downloads silently: it goes through `mentat use` (asks)
-    assert cli.default_models(model="llama3.1:405b", reviewer_setting="off") == []
-    assert cli.default_models(model="qwen3.8:27b-q3", reviewer_setting="qwen3:4bb") == ["qwen3.8:27b-q3"]
+    assert cli.default_models(model="llama3.1:405b") == []
+    assert cli.default_models(model="qwen3.8:27b-q3") == ["qwen3.8:27b-q3"]
     # another tier's model is not this machine's default: a 30B model on a small machine asks first
     _machine(monkeypatch, tmp_path, 8)
     big = cli.TIERS["large"].model
-    assert cli.default_models(model=big, reviewer_setting="off") == []
-    assert cli.default_models(model=cli.VISION["small"][0], reviewer_setting="off") == [cli.VISION["small"][0]]
+    assert cli.default_models(model=big) == []
+    assert cli.default_models(model="qwen3.5:4b") == ["qwen3.5:4b"]
 
 
 def test_a_missing_model_that_is_not_a_default_is_asked_about_not_downloaded(monkeypatch, tmp_path, capsys):
     _machine(monkeypatch, tmp_path, 16)
     monkeypatch.setattr(cli.llm, "local_models", lambda: [])
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("never without a yes"))
-    assert cli.main(["models", "ensure", "--json", "--model", "llama3.1:405b", "--reviewer", "off"]) == 0
+    assert cli.main(["models", "ensure", "--json", "--model", "llama3.1:405b"]) == 0
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"missing": [], "ask": ["llama3.1:405b"]}
-    assert cli.ensure_defaults(Runner(), model="llama3.1:405b", reviewer_setting="off") == 0
+    assert cli.ensure_defaults(Runner(), model="llama3.1:405b") == 0
     assert "mentat use llama3.1:405b" in capsys.readouterr().out
 
 
 def test_terminal_update_follows_the_panel_settings(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
     path = tmp_path / "settings.json"
-    path.write_text('{\n  // comment\n  "mentat.model": "qwen3.5:9b",\n  "mentat.reviewer": "off",\n}\n')
+    path.write_text('{\n  // comment\n  "mentat.model": "qwen3.5:9b",\n}\n')
     monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
-    assert cli.models_in_use() == ["qwen3.5:9b"]  # the reviewer is off in the panel, so none
-    _machine(monkeypatch, tmp_path, 8)
+    assert cli.models_in_use() == ["qwen3.5:9b"]
+    _machine(monkeypatch, tmp_path, 10)
     monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
-    assert cli.default_models() == ["qwen3.5:9b"]  # the small tier's vision model is a default there
+    assert cli.default_models() == ["qwen3.5:9b"]  # the default there
 
 
 def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
-    monkeypatch.setattr(cli.llm, "local_models", lambda: ["qwen3.8:27b-q3", reviewer.PREFERRED[0], "x:1"])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["qwen3.8:27b-q3", "x:1"])
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: pytest.fail("nothing to download"))
     assert cli.ensure_defaults(Runner()) == 0
 
 
 def test_ensure_installs_only_missing_defaults_without_asking(monkeypatch, tmp_path, capsys):
     _machine(monkeypatch, tmp_path, 12)
-    monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b"])
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["x:1"])
     got = []
     monkeypatch.setattr(cli, "download_model", lambda r, m, source="auto": got.append(m) or m)
     assert cli.main(["models", "ensure", "--check", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"missing": [reviewer.PREFERRED[0]], "ask": []}
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"missing": ["gemma4:12b"], "ask": []}
     assert got == []
-    assert cli.main(["models", "ensure", "--reviewer", "auto"]) == 0
-    assert got == [reviewer.PREFERRED[0]]
+    assert cli.main(["models", "ensure"]) == 0
+    assert got == ["gemma4:12b"]
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: None)
     assert cli.main(["models", "ensure"]) == 1
 
 
-def test_fresh_machine_update_installs_the_missing_default_reviewer(monkeypatch, tmp_path):
-    """The person's second machine (Dec 19): 16 GB GPU, setup left gemma4:12b + qwen3.5:9b, no reviewer.
-    `mentat update` (the re-exec'd new CLI runs `update --ext-only`) installs nemotron without asking."""
+def test_fresh_machine_update_installs_the_missing_default_model(monkeypatch, tmp_path):
+    """The person's second machine (Dec 19): 16 GB GPU and only another model.
+    `mentat update` (the re-exec'd new CLI runs `update --ext-only`) installs the default without asking."""
     _machine(monkeypatch, tmp_path, 16)
     path = tmp_path / "settings.json"
-    path.write_text('{"mentat.model": "gemma4:12b"}')
+    path.write_text("{}")
     monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
     monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
     vsix = tmp_path / "m.vsix"
@@ -111,7 +108,7 @@ def test_fresh_machine_update_installs_the_missing_default_reviewer(monkeypatch,
         monkeypatch.setattr(cli.vscode, "install_extension", lambda *a, **k: None)
         monkeypatch.setattr(cli.vscode, "merge_json_file", lambda *a, **k: None)
         assert cli.main(["update", "--ext-only"]) == 0
-        assert got == ["nemotron-3-nano:4b"]
+        assert got == ["qwen3.8:27b-q3"]
 
 
 def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
@@ -129,7 +126,7 @@ def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
 
 def test_every_model_mentat_installs_is_in_the_catalog():
     cat = sources.catalog()
-    used = {t.model for t in models.TIERS.values()} | {m for m, _ in models.VISION.values()} | {reviewer.PREFERRED[0]}
+    used = {t.model for t in models.TIERS.values()}
     for m in used:
         assert m in cat, f"{m} has no entry in model_sources.json"
         assert cat[m].get("docker"), f"{m} has no Docker Hub copy"
