@@ -31,7 +31,7 @@ from . import steer as steer_mod
 from .requestchat import RequestInChat
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, pictures, resume, switches
+from . import gpuqueue, hardware, msgcmds, pictures, resume, stopping, switches
 from . import version as version_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -2552,8 +2552,7 @@ class JsonUI(TerminalUI):
         q = self._q
 
         def queue_task(msg: dict) -> None:
-            if orchestrator is not None and orchestrator.typed_stop(msg):  # here: the queue may wait for the front model
-                msg["_stopped"] = True
+            stopping.typed(msg, orchestrator)  # here: the queue may wait for the front model
             if orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
                 msg["_counted"] = True
                 with agent.steer_lock:
@@ -2569,12 +2568,8 @@ class JsonUI(TerminalUI):
             orchestrator.cancel = agent.cancel  # one Stop event for the front call, the worker and _wait
             orchestrator.steer_spill = spill
 
-        def busy() -> bool:
-            return agent.busy or bool(orchestrator is not None and orchestrator.busy)
-
-        def retry_target():
-            w = orchestrator.active_worker if orchestrator is not None else None
-            return w if w is not None else agent
+        def retry_target():  # None: no step to redo, as while the conductor still decides
+            return orchestrator.active_worker if orchestrator is not None else agent if agent.busy else None
 
         def read() -> None:
             for raw in src:
@@ -2589,14 +2584,13 @@ class JsonUI(TerminalUI):
                 if self.run_log.heard(msg, self, agent):
                     continue
                 if kind == "cancel":
-                    if busy():
-                        (orchestrator.stop_pressed if orchestrator is not None else agent.cancel.set)()
+                    if stopping.press(agent, orchestrator):
                         q.put({"type": "_wake"})
                     else:
                         self.emit({"type": "cancelled", "idle": True})
                 elif kind == "retry":
-                    if busy() and not self.waiting:   # a card waits for the person: nothing is stuck
-                        retry_target().retry.set()
+                    if (at := retry_target()) is not None and not self.waiting:  # a card waits for the person: nothing is stuck
+                        at.retry.set()
                 elif kind == "steer":
                     item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
                             "images": msg.get("images") if isinstance(msg.get("images"), list) else None,
@@ -2615,8 +2609,7 @@ class JsonUI(TerminalUI):
                     if not taken:
                         self._unsteered.add(sid)  # it may already sit in the queue as a task: don't run it
                 elif kind == "edit_message":
-                    if busy():
-                        agent.cancel.set()  # editing a sent message stops the work at once
+                    if stopping.press(agent, orchestrator):  # editing a sent message stops the work at once
                         q.put({"type": "_wake"})
                     q.put(msg)
                 elif kind in REPLY_TYPES:
@@ -3019,6 +3012,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
+            stopping.overtaken(msg, orchestrator)
             demo.received(agent.ws.root, msg)
             ui.run_log.started(msg, ui, agent)
             try:
@@ -3043,7 +3037,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     said = RequestInChat(agent, orchestrator, user_entry)
                     try:
                         reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
-                                                                   on_start=said.react, on_note=said.note)
+                                                                   on_start=said.react, on_note=said.note,
+                                                                   stops=msg.get("_stops"))
+                    except Cancelled as e:
+                        said.stopped(str(e))
+                        continue
                     except Exception:
                         agent.messages[:] = [m for m in agent.messages if m is not user_entry]
                         if not orchestrator.busy:

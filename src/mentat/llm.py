@@ -126,10 +126,11 @@ def chat(payload: dict, timeout: float) -> dict:
 
 
 def chat_streamed(payload: dict, timeout: float, silent: bool = False,
-                  idle: Callable[[], bool] = lambda: True) -> dict:
+                  idle: Callable[[], bool] = lambda: True, stopped: Callable[[], bool] = lambda: False) -> dict:
     """`chat`, streamed: the same reply shape, but a warm model that sends nothing for silent_limit() seconds while
     `idle()` says the GPU is idle raises Silent instead of holding the caller for `timeout` (#429). `silent` turns
-    the check on; `silence_limit` leaves out cold and CPU-run models."""
+    the check on; `silence_limit` leaves out cold and CPU-run models. Once `stopped()` is true the call ends at once, so
+    the engine is free for the next one."""
     limit = silence_limit(str(payload.get("model"))) if silent else 0.0
     conn, path = open_stream(timeout)
     lines: queue.Queue = queue.Queue()
@@ -147,6 +148,9 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
     content, thinking, calls, last, probed = "", "", [], time.monotonic(), 0.0
     try:
         while True:
+            if stopped():
+                abort(conn, socks)
+                raise ConnectionAbortedError("stopped by the person")
             try:
                 kind, val = lines.get(timeout=0.25)
             except queue.Empty:
