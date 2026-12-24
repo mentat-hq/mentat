@@ -115,6 +115,22 @@ First test (Dec 18): `reviewer-desc` on a 3060 12 GB in Poland at $0.055/h, PASS
 setup, mostly the model download), $0.056 of credit, about twice the price x time estimate (bandwidth and
 storage), so the runner adds the download to its estimate and the cap also watches the credit itself.
 
+### A second copy of the results (Dec 24 2026)
+
+The raw results are the only record of a run, and saved runs are replayed to test new ideas. `scripts/bench_backup.sh` keeps an
+encrypted copy of `~/.cache/mentat-bench` and the chat tests in a place of your choice, with [restic](https://restic.net):
+
+- **Set up once:** `scripts/bench_backup.sh --to PLACE`. PLACE is a folder, or a bucket of any S3-style service as
+  `s3:https://HOST/BUCKET`. The bucket's key goes in `~/.config/mentat/bench-backup.env` (see the script's header).
+- **Every day by itself:** `scripts/bench_backup.sh --daily`.
+- **Save the password** in `~/.config/mentat/bench-backup.key` in a password manager. If this machine dies, the copy is unreadable
+  without it.
+- **What a run proves:** a seventh of the copy is read back (all of it each week), and one finished run is restored and compared.
+- **Get everything back on a new machine:** `restic -r PLACE -p KEYFILE restore latest --target DIR`, then
+  `run.py --summary DIR/.../<run>`.
+
+Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
+
 ## Metrics (per task, summed per run)
 
 - `pass`, `wall_s`, `tool_calls`
