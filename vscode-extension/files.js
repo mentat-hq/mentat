@@ -71,4 +71,7 @@ async function list(project, branch, dirs) {
 /** What changed in a file since the last commit; "" for a new file. */
 const diff = (root, file) => git(root, ["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", file]);
 
-module.exports = { readText, list, diff, inside };
+/** The file's text in the last commit. */
+const head = (root, file) => git(root, ["show", "--no-textconv", "HEAD:./" + file]);
+
+module.exports = { readText, list, diff, head, inside };

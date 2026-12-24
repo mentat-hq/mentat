@@ -13,6 +13,9 @@ import type { Job } from "../store";
 import { input } from "./Composer";
 import { cxClose, cxIsOpen } from "./Context";
 import { fileOpen } from "./FilePage";
+import type { Ev } from "../events";
+import { post } from "../host";
+import { inTab, isDetails } from "../place";
 import { escFor, showRight, sideSync } from "./FullScreen";
 import { askHosts, busyHosts, hasHosts, hostError, hostRows, Hosts } from "./Hosts";
 import type { HostRow } from "./Hosts";
@@ -24,8 +27,9 @@ import { closeUsage } from "./Usage";
 
 /** What hangs under a row: the pull request it opened, else the branch it works on. */
 interface Hang { ico: "pr" | "branch"; t: string; s: string; url: string }
-interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; at: number; act: string; hang?: Hang; open?: () => void }
-interface OvModel { now: OvRow[]; waits: number; queue: OvRow[]; done: OvRow[]; hosts: HostRow[]; hostError: string }
+export interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; at: number; act: string; hang?: Hang; open?: () => void }
+export type OvRows = Record<"now" | "queue" | "done", OvRow[]>;
+interface OvModel extends OvRows { waits: number; hosts: HostRow[]; hostError: string }
 type SecId = "ovWork" | "ovQueue" | "ovDone";
 
 const HOW: Record<string, string> = { done: "Done", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
@@ -35,6 +39,7 @@ const ovBtn = byId("ovBtn");
 const [open, setOpen] = createSignal(false);
 const [onHosts, setOnHosts] = createSignal(false);
 const tab = (): "ov" | "hosts" => (onHosts() && hasHosts() ? "hosts" : "ov");
+const [sent, setSent] = createSignal<OvRows>({ now: [], queue: [], done: [] });  // Details: the rows, from the chat's page
 const [shut, setShut] = createSignal<readonly SecId[]>([]);
 
 const ovAgo = (t: number): string => (t ? shortDur((s.now - t) / 1000) : "");
@@ -86,12 +91,23 @@ function doneRows(jobs: Job[]): OvRow[] {
   }
   return rows.sort((a, b) => b.end - a.end).map((x) => x.row);
 }
+const waits = (now: OvRow[]): number => now.filter((r) => r.k === "wait").length;
 function ovModel(): OvModel {
-  const jobs = chatJobs(), hosts = hostRows(), now = nowRows(jobs, hosts);
+  const hosts = hostRows(), rows = isDetails ? sent() : ovRows(hosts);
+  return { ...rows, waits: waits(rows.now), hosts, hostError: hostError() };
+}
+function ovRows(hosts: HostRow[] = hostRows()): OvRows {
+  const jobs = chatJobs();
   const queue = s.queuedTasks.map((t): OvRow => ({ key: "queue:" + t.id, k: "queue", ico: "queue", t: t.text || "Image", s: t.mode === "steer" ? "Steers this run" : s.queuePaused ? "Paused" : "After this run", at: 0, act: "queue",
     open: () => { ovClose(); input.focus(); } }));
-  return { now, waits: now.filter((r) => r.k === "wait").length, queue, done: doneRows(jobs), hosts, hostError: hostError() };
+  return { now: nowRows(jobs, hosts), queue, done: doneRows(jobs) };
 }
+/** Details gets its rows from the chat's page; a click on one goes back there ("details_act"). */
+export function onDetails(ev: Ev<"details">): void {
+  const mine = (rows: OvRow[]) => rows.map((r): OvRow => ({ ...r, open: r.act ? () => post({ type: "details_act", key: r.key }) : undefined }));
+  setSent({ now: mine(ev.rows.now), queue: mine(ev.rows.queue), done: mine(ev.rows.done) });
+}
+export function onDetailsAct(key: string): void { Object.values(ovRows()).flat().find((r) => r.key === key)?.open?.(); }
 
 const HangLine = (p: { h: Hang }): JSX.Element => {
   const inner = () => <><Icon name={p.h.ico} w={1.4} /><span><Show when={p.h.t}><b>{p.h.t}</b></Show>{p.h.s}</span></>;
@@ -160,19 +176,20 @@ export const tabsOpen = (): boolean => ovIsOpen() || cxIsOpen();
 export function ovBadge(): void { flush(); }
 
 export const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
-export const waiting = (): number => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
+export const waiting = (): number => isDetails ? waits(sent().now) : ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
 function ovTip(): string {
   const n = waiting(), on = busyHosts();
   if (n) return n + " waiting on you";
   return on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : "Overview";
 }
-export function ovOpen(at: "ov" | "hosts" = "ov"): void {
+export function ovOpen(at: "ov" | "hosts" = "ov", focus = true): void {
+  if (inTab) { post({ type: "details_show", tab: at }); return; }
   hidePop(); closeUsage(); cxClose();
   setOnHosts(at === "hosts"); setShowAll(false); setOpen(true);
   put((x) => { x.now = Date.now(); });
   showRight("ov-open"); sideSync();
   askHosts();
-  focusTab("overview");
+  if (focus) focusTab("overview");
 }
 export function ovClose(): void { document.body.classList.remove("ov-open"); sideSync(); setOpen(false); flush(); }
 /** The Overview's button in the mode strip. */
@@ -195,6 +212,8 @@ export function mountOverview(): void {
     queueMicrotask(() => { if (ovIsOpen() && document.activeElement === document.body) focusTab("overview"); });
   });
   watch(ovTip, (tip) => { ovBtn.dataset.tip = tip; });
+  if (inTab) watch(() => JSON.stringify(ovRows()), (text) => { const rows: OvRows = JSON.parse(text); post({ type: "details", rows }); });
+  if (isDetails) { ovOpen("ov", false); return; }  // it has no chat to go back to
   ovBtn.onclick = (e) => { e.stopPropagation(); ovPress(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ovPress(); } };
   byId("ovBack").onclick = () => { ovClose(); input.focus(); };

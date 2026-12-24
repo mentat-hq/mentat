@@ -7,6 +7,7 @@ import type { Ev } from "../events";
 import { post } from "../host";
 import { closeSplit, workerView } from "../jobs";
 import { emptyChat } from "../run";
+import { inTab } from "../place";
 import { all, put, s, v } from "../store";
 import { input } from "./Composer";
 import { cxClose } from "./Context";
@@ -20,12 +21,14 @@ type RightPage = "wv-open" | "ov-open" | "cx-open" | "fl-open";
 
 const NARROW = 600;
 const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];  // and a file over them, in full screen only
-const fsMq = matchMedia("(min-width: 1200px)");
+const fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");  // the width full.css starts at
 const body = document.body.classList;
 let leaving = false;
 const [chats, setChats] = createSignal<ChatRow[]>([]);
 
 export const fullScreen = (): boolean => fsMq.matches;
+/** Is the list of chats or files away? In a narrow tab it lies over the chat instead of beside it. */
+export const leftHidden = (): boolean => (fsMq.matches ? body.contains("fs-noleft") : !body.contains("fs-over"));
 const rightHas = (): boolean => RIGHT.some((c) => body.contains(c)) || fileOpen();
 /** Opens the right column on a page. Call sideSync() when the page is ready. */
 export function showRight(page: RightPage): void { v.rightHidden = false; if (page !== "fl-open") fileHide(); body.add(page); }
@@ -57,7 +60,7 @@ function fsSync(): void {
     b.setAttribute("aria-label", tip);
     b.setAttribute("aria-disabled", String(!on));
   };
-  btn("fsLeft", (body.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
+  btn("fsLeft", (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
   const covered = settingsOpen();  // the right side is under it
   btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
   btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
@@ -65,7 +68,10 @@ function fsSync(): void {
   byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
   byId("fsSet").classList.toggle("on", covered);
 }
+/** A narrow tab has no room for the list beside the chat: it opens over it, until something is picked. */
+function overList(on: boolean): void { body.toggle("fs-over", on); fsSync(); }
 export function fsToggle(what: string): void {
+  if (inTab && !fsMq.matches && what === "left") { overList(!body.contains("fs-over")); return; }
   if (!fsMq.matches || (settingsOpen() && what !== "left")) return;
   const has = rightHas(), on = document.activeElement;
   if (what === "left") post({ type: "left_side", hidden: body.toggle("fs-noleft") });
@@ -107,7 +113,7 @@ export function onSessions(ev: Ev<"sessions">): void {
 // A message moves the chat to the top of the list at once; when the answer is in, the agent's own list replaces it.
 export function fsTurn(on: boolean): void {
   if (on) put((x) => { if (x.chatNow) x.chatNow.ts = Date.now() / 1000; });
-  if (on) fsChats(); else if (fsMq.matches) fsAsk();
+  if (on) fsChats(); else if (fsMq.matches || inTab) fsAsk();
 }
 const fsAsk = (): void => post({ type: "list_sessions" });
 
@@ -132,6 +138,10 @@ export function mountFullScreen(): void {
       <span>{c().title}</span>
       <Show when={!c().on}><button class="r-del" data-tip="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></Show>
     </div></>}</For>, byId("fsList"));
+  document.addEventListener("click", (e) => {  // a pick or a click beside the list closes it; a folder and Delete don't
+    if (body.contains("fs-over") && (closest(e, "#fsPane") ? closest(e, ".fs-row") && !closest(e, ".r-del, [data-dir]") : !closest(e, ".fs-corner"))) overList(false);
+  }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && body.contains("fs-over")) { overList(false); input.focus(); } });
   byId("fsNew").onclick = () => { closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
   byId("fsFind").onclick = () => post({ type: "show_history" });
   byId("fsGhost").onclick = () => { if (s.busy) return; closeSettings(); post({ type: "set_incognito", on: true }); input.focus(); };
@@ -147,6 +157,14 @@ export function mountFullScreen(): void {
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
   if (document.hasFocus()) post({ type: "panel_focus", on: true });
+  if (inTab) {  // a tab that gets the keyboard hands it to the message box, unless a click brought it
+    let clicked = 0;
+    window.addEventListener("pointerdown", () => { clicked = Date.now(); }, true);
+    const free = () => document.hasFocus() && document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
+    const take = () => setTimeout(() => { if (free() && Date.now() - clicked > 200) input.focus(); }, 60);
+    window.addEventListener("focus", take);
+    take();
+  }
   // big: mentat most likely fills the window. In a small or zoomed one that is under 1200 px, too narrow for the full screen layout.
   const bigMq = matchMedia("(min-width: 900px)");
   const tellHost = () => post({ type: "full_screen", on: fsMq.matches, big: bigMq.matches });
@@ -154,6 +172,7 @@ export function mountFullScreen(): void {
   bigMq.addEventListener("change", tellHost);
   fsMq.addEventListener("change", () => {
     tellHost();
+    body.remove("fs-over");
     if (!fsMq.matches && v.rightHidden) { closeSplit(true); ovClose(); cxClose(); fileHide(); }  // narrow has one column: the chat, not what was put away
     sideSync(); if (fsMq.matches) fsAsk();
   });

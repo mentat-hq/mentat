@@ -26,9 +26,10 @@ function counts(was, now) {
 }
 
 class Follow {
-  /** provider: serves the old text under `scheme`. blocked(): no editor may open now. post: tells the panel about the eye. */
-  constructor({ provider, scheme, blocked, post }) {
-    Object.assign(this, { provider, scheme, blocked, post });
+  /** provider: serves the old text under `scheme`. blocked(): no editor may open now. post: tells the panel about the eye.
+   *  home(): the group beside mentat when mentat is a tab. */
+  constructor({ provider, scheme, blocked, post, home }) {
+    Object.assign(this, { provider, scheme, blocked, post, home });
     this.on = true;    // the eye, as the person left it
     this.shows = 0;    // diffs opened so far
     this.opening = 0;  // our own opening closes tabs too
@@ -78,11 +79,11 @@ class Follow {
 
   _ours(tab) { const o = tab && tab.input && tab.input.original; return !!o && o.scheme === this.scheme && o.path.startsWith(LIVE); }
 
-  /** The group with our diff, else the one in use. */
-  _group() { const g = vscode.window.tabGroups; return g.all.find((x) => x.tabs.some((t) => this._ours(t))) || g.activeTabGroup; }
+  /** The group with our diff, else the one beside mentat's tab, else the one in use. */
+  _group() { const g = vscode.window.tabGroups; return g.all.find((x) => x.tabs.some((t) => this._ours(t))) || (this.home && this.home()) || g.activeTabGroup; }
 
-  /** Is that place empty, or does it hold our own diff? VS Code's start page counts as empty. */
-  _free() { const t = this._group().activeTab; return !t || this._ours(t) || (!t.input && t.label === "Welcome"); }
+  /** Is that place empty, or does it hold our own diff? VS Code's start page and mentat's Details count as empty. */
+  _free() { const t = this._group().activeTab; return !t || this._ours(t) || /mentat\.details$/.test((t.input && t.input.viewType) || "") || (!t.input && t.label === "Welcome"); }
 
   async _show() {
     const { last, old } = this, was = old.get(String(last.uri)), group = this._group();

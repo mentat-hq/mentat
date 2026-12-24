@@ -14,6 +14,7 @@ const engine = require("./engine");
 const files = require("./files");
 const { Follow } = require("./follow");
 // Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
+const { Tab } = require("./tab");
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
 
 /** A tooltip of six words at most (UI rule: details go in short tooltips). '' for empty text. */
@@ -145,8 +146,13 @@ class MentatViewProvider {
   constructor(context, diffProvider) {
     this._context = context;
     this._diffProvider = diffProvider;
-    this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), blocked: () => !this._view || Boolean(this._big) });
-    context.subscriptions.push(this._follow);
+    this._side = null;  // the view in the side bar; it stands empty while mentat is a tab
+    this._tab = new Tab({ extensionUri: context.extensionUri, html: (webview, page) => this._getHtml(webview, page),
+      onChat: (tab) => { if (tab) { this._listen(tab); this._use(tab); this._emptySide(); } else { this._drop(this._view); if (this._side) this._show(this._side); } },
+      onDetails: (msg) => this._onDetailsMessage(msg) });
+    this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), home: () => this._tab.group(),
+      blocked: () => !this._view || (this._tab.on ? !this._tab.split : Boolean(this._big)) });
+    context.subscriptions.push(this._follow, this._tab);
     this._view = null;
     this._proc = null;
     this._buf = "";
@@ -158,21 +164,74 @@ class MentatViewProvider {
     this._outChannel = vscode.window.createOutputChannel ? vscode.window.createOutputChannel("mentat") : null;
   }
 
+  /** Every window starts with mentat as a tab on the left; files that are open stand to its right. After a window reload
+   *  VS Code brings the tab back by itself, and a tab the person closes stays closed until the next start. A window that
+   *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
+  start() {
+    if (process.env.MENTAT_START === "side" || Tab.loose()) showOnce(this._context);
+    else if (!Tab.returns()) {
+      // VS Code opens its right side bar by itself in a folder it doesn't know, often with nothing in it. Closed once per
+      // folder: after that it stays as the person leaves it.
+      const seen = this._context.workspaceState;
+      if (!seen.get("mentat.bigSeen")) { seen.update("mentat.bigSeen", true); runQuiet("workbench.action.closeAuxiliaryBar"); }
+      this._openTab();
+    }
+  }
+
+  /** If the tab can't be made, mentat shows in the side bar. */
+  async _openTab() {
+    try { await this._tab.open(); } catch {
+      if (this._tab.on) return;
+      if (this._side && this._view !== this._side) this._show(this._side);  // a page in use keeps its text
+      vscode.commands.executeCommand("mentat.chatView.focus", { preserveFocus: true }).then(undefined, () => {});
+    }
+  }
+
   resolveWebviewView(webviewView) {
-    this._view = webviewView;
-    this._webviewReady = false;
+    this._side = webviewView;
     webviewView.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this._context.extensionUri, "media")] };
-    webviewView.webview.html = this._getHtml(webviewView.webview);
-
-    webviewView.webview.onDidReceiveMessage((msg) => this._onWebviewMessage(msg));
+    this._listen(webviewView);
     webviewView.onDidChangeVisibility(() => {
-      if (webviewView.visible) webviewView.badge = undefined;
+      if (!webviewView.visible) return;
+      webviewView.badge = undefined;
+      if (this._tab.taken) this._toTab();
     });
-    // The agent and its run go on without a view (closed, or moved to the other side); the next one attaches to them.
-    webviewView.onDidDispose(() => { if (this._view === webviewView) { this._view = null; this._webviewReady = this._big = false; this._workerPanel?.dispose(); } });
+    webviewView.onDidDispose(() => { this._side = null; this._drop(webviewView); });
+    if (this._tab.taken) { this._emptySide(); this._toTab(); } else this._show(webviewView);
+  }
 
+  _listen(view) { view.webview.onDidReceiveMessage((msg) => { if (this._view === view) this._onWebviewMessage(msg); }); }
+
+  /** The side bar was opened while mentat is a tab: one mentat at a time. */
+  _toTab() { runQuiet("workbench.action.closeAuxiliaryBar"); this._openTab(); }
+
+  /** The chat has moved to the tab: no second page goes on behind it. */
+  _emptySide() {
+    if (!this._side) return;
+    if (this._side.visible) runQuiet("workbench.action.closeAuxiliaryBar");
+    this._side.webview.html = "";
+  }
+
+  _show(view) { this._use(view); view.webview.html = this._getHtml(view.webview); }
+
+  _use(view) {
+    if (this._view && this._view !== view) this._workerPanel?.dispose();  // its page was fed by the old one
+    this._view = view;
+    this._webviewReady = this._big = this._fullScreen = false;
     this._ensureProcess();
     if (!this._modelsChecked) { this._modelsChecked = true; ensureDefaultModels(this); }
+  }
+
+  // The agent and its run go on without a view (closed, or moved to the other side); the next one attaches to them.
+  _drop(view) { if (this._view === view) { this._view = null; this._webviewReady = this._big = false; this._workerPanel?.dispose(); } }
+
+  /** The chat gets the keyboard, wherever it is. */
+  focus() { return this._tab.on ? this._tab.open() : runQuiet("mentat.chatView.focus"); }
+
+  _onDetailsMessage(msg) {
+    if (msg.type === "webview_ready") { if (this._lastReady) this._tab.tell(this._lastReady); }
+    else if (msg.type === "details_act") { this.focus(); this._post(msg); }
+    else if (msg.type === "context" || /^hosts?(_|$)/.test(msg.type)) this._onWebviewMessage(msg);
   }
 
   /* Hosts view terminal button: an interactive ssh in the editor area (can be split, dragged out or maximised;
@@ -191,7 +250,7 @@ class MentatViewProvider {
     // this doesn't guess "full screen": double-click the tab to maximise it, or drag it to its own window.
     const term = vscode.window.createTerminal({
       name, shellPath: argv[0], shellArgs: argv.slice(1), iconPath: new vscode.ThemeIcon("remote"),
-      location: { viewColumn: vscode.window.activeTextEditor ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active, preserveFocus: false },
+      location: { viewColumn: this._tab.on ? this._tab.beside : vscode.window.activeTextEditor ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active, preserveFocus: false },
     });
     term.show();
   }
@@ -214,18 +273,13 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
-  /** The mentat icon in the editor bar. full: mentat is already open in the secondary side bar, so it fills the window. */
-  async open(full) {
-    await runQuiet("mentat.chatView.focus");
-    if (!full) return;
-    await runQuiet("workbench.action.maximizeAuxiliaryBar");
-    if (this._view && !this._view.visible) await runQuiet("workbench.action.restoreAuxiliaryBar");  // it is on the other side after all
-  }
+  /** The mentat icon in the editor bar. full: mentat is already open in the side bar, so it becomes a tab. */
+  async open(full) { await (full ? this._openTab() : this.focus()); }
 
   /** Settings is a page of the panel. key: the row to show, e.g. "model" or "action:try_pr". */
   async openSettings(key) {
     this._settingsKey = key;
-    await runQuiet("mentat.chatView.focus");
+    await this.focus();
     if (this._webviewReady) this._showSettings();  // else as soon as the panel is up
   }
   _showSettings() {
@@ -326,7 +380,7 @@ class MentatViewProvider {
   }
 
   _openStarterFile(file) {
-    vscode.workspace.openTextDocument(file).then((doc) => vscode.window.showTextDocument(doc), () => {});
+    vscode.workspace.openTextDocument(file).then((doc) => vscode.window.showTextDocument(doc, this._beside()), () => {});
   }
 
   _historyKeepChanged() {
@@ -463,11 +517,11 @@ class MentatViewProvider {
       return;
     }
     if (fs.statSync(file).isDirectory()) { vscode.commands.executeCommand("revealInExplorer", uri); return; }
-    if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri); return; }
+    if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri, this._beside()); return; }
     if (this._readInside(file, line)) return;
     const doc = await vscode.workspace.openTextDocument(uri).then((d) => d, () => null);
     if (!doc) return;
-    const opts = { preview: true };
+    const opts = this._beside({ preview: true });
     if (line) { const pos = new vscode.Position(line - 1, 0); opts.selection = new vscode.Range(pos, pos); }
     vscode.window.showTextDocument(doc, opts);
   }
@@ -583,12 +637,13 @@ class MentatViewProvider {
 
   _notice(text) {
     vscode.window.showInformationMessage(text, "Open mentat")
-      .then((open) => { if (open) vscode.commands.executeCommand("mentat.chatView.focus"); });
+      .then((open) => { if (open) this.focus(); });
   }
 
   _post(obj) {
     if (obj.type === "cleared") obj = { ...obj, first: this._firstMessage() };
     if (this._view) this._view.webview.postMessage(obj);
+    this._tab.tell(obj);
   }
 
   async _openDiff(reqId, relPath, oldText, newText) {
@@ -599,7 +654,8 @@ class MentatViewProvider {
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
     // Any editor that opens shrinks a mentat that fills the window, and the card in the chat shows the change already.
-    if (this._view && !this._big) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
+    const where = this._tab.split ? this._beside({ preserveFocus: true }) : undefined;
+    if (this._view && (where || !(this._big || this._tab.on))) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `mentat proposed: ${relPath}`, where);
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -633,15 +689,18 @@ class MentatViewProvider {
   }
 
   askSelection() {
-    vscode.commands.executeCommand("mentat.chatView.focus");
+    this.focus();
     this._attachActiveContext(true);
   }
 
-  /** In full screen a file is read inside mentat, since any editor that opens ends it. False: show it in the editor. */
+  /** How to open something in VS Code's editor: when mentat is a tab, in the group beside it. */
+  _beside(options) { return this._tab.on ? { viewColumn: this._tab.beside, ...options } : options; }
+
+  /** With mentat over the whole window a file is read inside it, since any editor that opens ends that. False: show it in the editor. */
   _readInside(file, line, change, again) {
     this._fileAsk = null;  // an answer still on its way is for a file no longer wanted
     const diff = change && change.diff, gone = diff && !fs.existsSync(file);
-    const text = !this._fullScreen || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
+    const text = !this._fullScreen || this._tab.on || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
     if (text === null) return false;
     const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
     this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff, again: Boolean(again) });
@@ -666,7 +725,16 @@ class MentatViewProvider {
     const ask = this._fileAsk = {}, file = path.join(root, rel);
     const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
     if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
-    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+    if (this._tab.on && change && change.diff) { await this._showChange(root, rel, ask); return; }
+    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file), this._beside());
+  }
+
+  /** A changed file beside mentat's tab, against the last commit. A deleted one has nothing on its right. */
+  async _showChange(root, rel, ask) {
+    const now = vscode.Uri.file(path.join(root, rel)), was = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/head" + now.path }), none = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/none" + now.path });
+    this._diffProvider.set(was, await files.head(root, rel));
+    this._diffProvider.set(none, "");
+    if (ask === this._fileAsk) vscode.commands.executeCommand("vscode.diff", was, fs.existsSync(now.fsPath) ? now : none, path.basename(rel), this._beside({ preview: true }));
   }
 
   async _openFile(relPath, line, inEditor) {
@@ -678,7 +746,7 @@ class MentatViewProvider {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
       const ln = Math.max(0, (Number(line) || 1) - 1);
       const pos = new vscode.Position(ln, 0);
-      await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos), preview: true });
+      await vscode.window.showTextDocument(doc, { ...this._beside({ preview: true }), selection: new vscode.Range(pos, pos) });
     } catch {}
   }
 
@@ -1103,17 +1171,17 @@ class MentatViewProvider {
     }
     if (ev.type === "open_path" && ev.path) {
       if (this._readInside(ev.path)) return;
-      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, { preview: true }), () => {});
+      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, this._beside({ preview: true })), () => {});
       return;
     }
     if (ev.type === "rules_file" && ev.path) {
       this._rulesPath = ev.path;
-      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc), () => {});
+      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, this._beside()), () => {});
       if (ev.reset) vscode.window.showInformationMessage("mentat rules reset to the built-in list.");
       return;
     }
     if (ev.type === "presets_file" && ev.path) {
-      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc), () => {});
+      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, this._beside()), () => {});
       return;
     }
     if (ev.type === "context" && ev.context) this._ctx = ev.context;
@@ -1191,7 +1259,7 @@ class MentatViewProvider {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
     const waits = ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "approve_access" || ev.type === "ask" || ev.type === "ssh_prompt";
-    if (!this._view) {  // closed: a badge has nowhere to go
+    if (!this._view || (this._tab.on && !this._view.visible)) {  // closed, or a tab behind another: a badge has nowhere to go
       if (waits || broke || ev.type === "done") this._notice(waits ? "mentat is waiting for your answer." : broke || "mentat has finished.");
     } else if (!this._view.visible && (waits || ev.type === "done")) {
       this._view.badge = { value: 1, tooltip: waits ? "Mentat is waiting for your input" : "Mentat finished" };
@@ -1207,6 +1275,7 @@ class MentatViewProvider {
       this._sendRepoHints();
       this._postStarters();
       this._webviewReady = true;
+      if (this._draft) this._post({ type: "insert_input", text: this._draft });  // typed in the page that closed
       this._showSettings();
       return;
     }
@@ -1239,6 +1308,7 @@ class MentatViewProvider {
       return;
     }
     if (msg.type === "task") {
+      this._draft = "";  // sent: a page that opens this moment doesn't offer it again
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
       if (this._restartPending && !this._incognito) this._stopProcess();
@@ -1359,6 +1429,12 @@ class MentatViewProvider {
     } else if (msg.type === "full_screen") {
       this._fullScreen = Boolean(msg.on);
       this._big = Boolean(msg.big);
+    } else if (msg.type === "draft") {
+      this._draft = String(msg.text || "");
+    } else if (msg.type === "details") {
+      this._tab.tell(msg);
+    } else if (msg.type === "details_show") {
+      this._tab.showDetails(msg.tab);
     } else if (msg.type === "follow") {
       this._follow.press().catch(() => {});
     } else if (msg.type === "panel_focus") {
@@ -1392,13 +1468,13 @@ class MentatViewProvider {
     } else if (msg.type === "show_diff") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
-        vscode.commands.executeCommand("vscode.diff", diff.oldUri, diff.newUri, `Mentat proposed: ${diff.relPath}`);
+        vscode.commands.executeCommand("vscode.diff", diff.oldUri, diff.newUri, `mentat proposed: ${diff.relPath}`, this._beside());
       }
     }
   }
 
   async openAllowedCommands() {
-    if (!this._view) await vscode.commands.executeCommand("mentat.chatView.focus");
+    if (!this._view) await this.focus();
     else this._view.show(true);
     this._post({ type: "open_allow" });
     this._postAllowList();
@@ -1427,11 +1503,11 @@ class MentatViewProvider {
     if (this._proc) this._restartPending = true;
   }
 
-  _getHtml(webview) {
+  _getHtml(webview, page) {
     const nonce = crypto.randomBytes(16).toString("hex");
     const rawRail = normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"));
     const railCls = (rawRail === "sandworm" ? "rail-worm rail-head" : rawRail === "dots" ? "rail-dots" : "rail-line")
-      + (this._context.globalState.get("mentat.leftHidden", false) ? " fs-noleft" : "");
+      + (this._context.globalState.get("mentat.leftHidden", false) ? " fs-noleft" : "") + (page ? " " + page : "");
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
     const csp = `default-src 'none'; img-src data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`;
     return buildPanelHtml({
@@ -1442,6 +1518,8 @@ class MentatViewProvider {
       railCssUri: media("rail.css"),
       cssUri: media("panel.css"),
       settingsCssUri: media("settings.css"),
+      fullCssUri: media("full.css"),
+      fullFrom: page === "in-tab" ? 760 : page ? 1e5 : 1200,  // the tab has its right side beside it, and Details has no sides
       railJsUri: media("rail.js"),
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),
@@ -1466,7 +1544,7 @@ class MentatViewProvider {
     this._workerJob = { meta: job.meta, events: Array.isArray(job.events) ? job.events.slice() : [] };
     if (!this._workerPanel) {
       const panel = vscode.window.createWebviewPanel("mentat.worker", job.meta.title || "worker",
-        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+        { viewColumn: this._tab.on ? this._tab.beside : vscode.ViewColumn.Beside, preserveFocus: true },
         { enableScripts: true, retainContextWhenHidden: true,
           localResourceRoots: [vscode.Uri.joinPath(this._context.extensionUri, "media")] });
       panel.iconPath = vscode.Uri.joinPath(this._context.extensionUri, "media", "icon.svg");
@@ -1626,8 +1704,8 @@ function historyKeepDays(v) {
 }
 
 /** Before VS Code 1.102 the secondary side bar has no full size: the command is missing and nothing happens. */
-async function runQuiet(command) {
-  try { await vscode.commands.executeCommand(command); } catch {}
+async function runQuiet(command, ...args) {
+  try { await vscode.commands.executeCommand(command, ...args); } catch {}
 }
 
 const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands"];
@@ -1703,7 +1781,7 @@ function activate(context) {
       }
     })
   );
-  showOnce(context);
+  viewProvider.start();
   // F5 dev window: close the Welcome tab and open the mentat panel, so testing starts right away.
   if (devAgent()) {
     setTimeout(() => {
@@ -1712,7 +1790,7 @@ function activate(context) {
           if (!t.input && /^Welcome/.test(t.label)) vscode.window.tabGroups.close(t).then(undefined, () => {});
         }
       }
-      vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
+      viewProvider.focus();
     }, 500);
   }
 }

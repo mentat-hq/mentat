@@ -23,13 +23,29 @@
 2. 2a, M: following, holding and the eye. The extension keeps the first `old` per file and strips it before the panel.
    2b, S: edit rows, counts, links in the report. Undo, rollback, restored checkpoints and commands send no `edit` event,
    so totals come from the start text against the file on disk.
-3. M: a run outlives its view, and a view can attach to a running chat.
-4. M: mentat as an editor tab in a locked group, with an Overview tab that always stands on the right.
+3. M: a run outlives its view, and a view can attach to a running chat. The agent keeps the run (`runlog.py`): a new view
+   sends `attach` and gets the chat and the run's events so far. Closing the window still ends it, `continue` picks it up.
+4. M: mentat as a pinned editor tab in a locked group, with files and Details to its right.
+   4a the tab, its return after a reload, the tests below. 4b one helper that opens everything beside mentat, also the ssh
+   and run terminals and the log. 4c the start: every window opens with mentat big on the left over the full height (62% of
+   the editor area, half with several columns of files), and files that are open stand to its right in the columns and rows
+   they had. Only a window without a folder that shows a loose file, such as a commit message, is left alone. A tab the
+   person closes stays closed until the next start; a window reload brings both tabs back. No VS Code setting is written.
+   With nothing open mentat has the whole width. Only a click of the person opens the right side, in one step at VS Code's
+   half; an edit of mentat then waits with a dot on the eye. Once the right side is open, edits show there by themselves.
+   Overview opens a tab called "Details" there, with mentat's row (Overview, Context, Hosts).
 5. S: remove the read-only file pane, "Open in editor", the two corner buttons, Alt+Shift+B and Alt+M.
-6. M: Context as a tab on the right. Needs its own pictures.
+6. S/M: the list of chats is a section of VS Code's Explorer, above the files, with new chat, search, ghost chat, Overview
+   and Settings in its title row. Deciding test: on top and open without a hand, also after a reload, and the message box
+   moves in 0 frames. Then the tab's own column of chats and its file list go. mentat never closes the Explorer.
 
 ## Tests that decide slice 4
-- Mid-run: the tab's X, Ctrl+W, Close All and a window reload. The run goes on and the side bar shows it.
-- Closing the last file 20 times moves nothing.
+- Passed on Dec 24 2026, VS Code 1.151.1, clean profile and the person's own on odin: the message box moved in 0 frames while
+  a file, a diff and an editor terminal opened, over 20 last-file closes and on Close All. The bottom panel takes height
+  while it is open, and Explorer takes width; VS Code offers no way around that.
+- Passed on Dec 24 2026 in the cloud (clean profile): the start with nothing open, with VS Code's Welcome page, one file,
+  several columns, rows, unsaved text and a 1000 px window; two editor columns; a window reload; closing the tab; a narrow tab with Explorer open. VS Code's logo shows
+  1.2 to 1.6 s on a first start, until extensions run. Later starts bring the tabs back at once.
+- Open: mid-run, the tab's X, Ctrl+W, Close All and a window reload. The run goes on and the side bar shows it.
 
 If either fails, mentat stays in the side bar with the real editor next to it (slices 1 and 2). The read-only pane still goes.

@@ -5081,6 +5081,38 @@
     }));
   }
 
+  // src/panel/first.ts
+  var first = "";
+  var isFirst = () => !!first && input.value === first;
+  function setFirst(text2) {
+    if (text2 !== first && isFirst()) setInput(text2);
+    first = text2;
+  }
+  function offerFirst() {
+    if (first && !input.value) setInput(first);
+  }
+  function dropFirst() {
+    if (isFirst()) setInput("");
+  }
+  function focusFirst() {
+    if (!isFirst() || document.activeElement !== document.body) return;
+    input.setSelectionRange(first.length, first.length);
+    input.focus({ preventScroll: true });
+  }
+  function mountFirst() {
+    first = input.value;
+    syncSendState();
+    requestAnimationFrame(() => {
+      if (document.hasFocus()) focusFirst();
+    });
+    window.addEventListener("focus", focusFirst);
+  }
+
+  // src/panel/place.ts
+  var has = (cls) => document.body.classList.contains(cls);
+  var inTab = has("in-tab");
+  var isDetails = has("details");
+
   // src/shared/chat/icons.tsx
   var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path>`);
   var _tmpl$2 = /* @__PURE__ */ template(`<svg class=ctx-ring viewBox="0 0 14 14"><circle class=bg cx=7 cy=7 r=5.2>`);
@@ -5540,8 +5572,8 @@
     const words = (t) => t.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
     const a = words(draft2), b = words(report.split("\n").filter((ln) => !/^\W*(Changed|Checks|Git|PR|Undone by mentat):/.test(ln)).join("\n"));
     const share = (x, y) => {
-      const has = new Set(y);
-      return x.filter((w2) => has.has(w2)).length / (x.length || 1);
+      const has2 = new Set(y);
+      return x.filter((w2) => has2.has(w2)).length / (x.length || 1);
     };
     return a.length >= 12 && share(b, a) >= 0.8 && share(a, b) >= 0.5;
   }
@@ -7101,33 +7133,6 @@
     });
     return _el$;
   };
-
-  // src/panel/first.ts
-  var first = "";
-  var isFirst = () => !!first && input.value === first;
-  function setFirst(text2) {
-    if (text2 !== first && isFirst()) setInput(text2);
-    first = text2;
-  }
-  function offerFirst() {
-    if (first && !input.value) setInput(first);
-  }
-  function dropFirst() {
-    if (isFirst()) setInput("");
-  }
-  function focusFirst() {
-    if (!isFirst() || document.activeElement !== document.body) return;
-    input.setSelectionRange(first.length, first.length);
-    input.focus({ preventScroll: true });
-  }
-  function mountFirst() {
-    first = input.value;
-    syncSendState();
-    requestAnimationFrame(() => {
-      if (document.hasFocus()) focusFirst();
-    });
-    window.addEventListener("focus", focusFirst);
-  }
 
   // src/panel/views/Welcome.tsx
   var _tmpl$60 = /* @__PURE__ */ template(`<svg class=w-sigil viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
@@ -9095,7 +9100,7 @@
     clearWelcome();
     const [kind, title] = about(ev);
     const job = s.jobs.filter((j) => j.status === "working" || j.status === "needs").pop();
-    const waits = {
+    const waits2 = {
       kind,
       title: title.replace(/\s+/g, " ").trim().slice(0, 200),
       at: Date.now(),
@@ -9104,7 +9109,7 @@
     const id = add({
       k: "card",
       ev,
-      waits,
+      waits: waits2,
       state: "open",
       answer: ""
     });
@@ -12228,7 +12233,7 @@
       type: "show_diff",
       id: ev.id
     });
-    const lines = fullScreen() ? wholeDiff(ev.diff || "", ev.new || "") : [];
+    const lines = fullScreen() && !inTab ? wholeDiff(ev.diff || "", ev.new || "") : [];
     if (!lines.length || lines.length > MOST) {
       edit2();
       return;
@@ -12734,6 +12739,11 @@
   var [open, setOpen2] = createSignal2(false);
   var [onHosts2, setOnHosts] = createSignal2(false);
   var tab = () => onHosts2() && hasHosts() ? "hosts" : "ov";
+  var [sent, setSent] = createSignal2({
+    now: [],
+    queue: [],
+    done: []
+  });
   var [shut, setShut] = createSignal2([]);
   var ovAgo = (t) => t ? shortDur((s.now - t) / 1e3) : "";
   function openCard(id) {
@@ -12845,8 +12855,18 @@
     }
     return rows2.sort((a, b) => b.end - a.end).map((x) => x.row);
   }
+  var waits = (now) => now.filter((r) => r.k === "wait").length;
   function ovModel() {
-    const jobs = chatJobs(), hosts2 = hostRows(), now = nowRows(jobs, hosts2);
+    const hosts2 = hostRows(), rows2 = isDetails ? sent() : ovRows(hosts2);
+    return {
+      ...rows2,
+      waits: waits(rows2.now),
+      hosts: hosts2,
+      hostError: hostError()
+    };
+  }
+  function ovRows(hosts2 = hostRows()) {
+    const jobs = chatJobs();
     const queue = s.queuedTasks.map((t) => ({
       key: "queue:" + t.id,
       k: "queue",
@@ -12861,13 +12881,27 @@
       }
     }));
     return {
-      now,
-      waits: now.filter((r) => r.k === "wait").length,
+      now: nowRows(jobs, hosts2),
       queue,
-      done: doneRows(jobs),
-      hosts: hosts2,
-      hostError: hostError()
+      done: doneRows(jobs)
     };
+  }
+  function onDetails(ev) {
+    const mine = (rows2) => rows2.map((r) => ({
+      ...r,
+      open: r.act ? () => post({
+        type: "details_act",
+        key: r.key
+      }) : void 0
+    }));
+    setSent({
+      now: mine(ev.rows.now),
+      queue: mine(ev.rows.queue),
+      done: mine(ev.rows.done)
+    });
+  }
+  function onDetailsAct(key) {
+    Object.values(ovRows()).flat().find((r) => r.key === key)?.open?.();
   }
   var HangLine = (p) => {
     const inner2 = () => [createComponent(Icon, {
@@ -13150,13 +13184,20 @@
     flush();
   }
   var badgeCount = (n) => n > 9 ? "9+" : n > 0 ? String(n) : "";
-  var waiting = () => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;
+  var waiting = () => isDetails ? waits(sent().now) : ovPending().length || s.jobs.filter((j) => j.status === "needs").length;
   function ovTip() {
     const n = waiting(), on2 = busyHosts();
     if (n) return n + " waiting on you";
     return on2.length ? "Running on " + (on2.length === 1 ? on2[0] : on2.length + " hosts") : "Overview";
   }
-  function ovOpen(at2 = "ov") {
+  function ovOpen(at2 = "ov", focus = true) {
+    if (inTab) {
+      post({
+        type: "details_show",
+        tab: at2
+      });
+      return;
+    }
     hidePop();
     closeUsage();
     cxClose();
@@ -13169,7 +13210,7 @@
     showRight("ov-open");
     sideSync();
     askHosts();
-    focusTab("overview");
+    if (focus) focusTab("overview");
   }
   function ovClose() {
     document.body.classList.remove("ov-open");
@@ -13221,6 +13262,17 @@
     watch(ovTip, (tip) => {
       ovBtn.dataset.tip = tip;
     });
+    if (inTab) watch(() => JSON.stringify(ovRows()), (text2) => {
+      const rows2 = JSON.parse(text2);
+      post({
+        type: "details",
+        rows: rows2
+      });
+    });
+    if (isDetails) {
+      ovOpen("ov", false);
+      return;
+    }
     ovBtn.onclick = (e) => {
       e.stopPropagation();
       ovPress();
@@ -13635,6 +13687,13 @@
     byId("cxMeter").classList.toggle("over", d.tokens > (d.budget || BUDGET) + d.rules.reduce((a, r) => a + r.tokens, 0));
   }
   function cxOpen() {
+    if (inTab) {
+      post({
+        type: "details_show",
+        tab: "cx"
+      });
+      return;
+    }
     hidePop();
     closeUsage();
     ovClose();
@@ -13690,7 +13749,7 @@
       input.focus();
     };
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) {
+      if (e.key === "Escape" && !isDetails && cxIsOpen() && escFor("cxPage", e)) {
         cxClose();
         input.focus();
       }
@@ -13707,11 +13766,12 @@
     "ov-open",
     "cx-open"
   ];
-  var fsMq = matchMedia("(min-width: 1200px)");
+  var fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");
   var body2 = document.body.classList;
   var leaving = false;
   var [chats, setChats] = createSignal2([]);
   var fullScreen = () => fsMq.matches;
+  var leftHidden = () => fsMq.matches ? body2.contains("fs-noleft") : !body2.contains("fs-over");
   var rightHas = () => RIGHT.some((c) => body2.contains(c)) || fileOpen();
   function showRight(page2) {
     v.rightHidden = false;
@@ -13725,8 +13785,8 @@
     chat.syncSoon();
   }
   function fsSync() {
-    const has = rightHas();
-    if (!has && !leaving && (v.rightHidden || body2.contains("fs-full"))) {
+    const has2 = rightHas();
+    if (!has2 && !leaving && (v.rightHidden || body2.contains("fs-full"))) {
       leaving = true;
       queueMicrotask(() => {
         leaving = false;
@@ -13743,25 +13803,33 @@
       b.setAttribute("aria-label", tip);
       b.setAttribute("aria-disabled", String(!on2));
     };
-    btn("fsLeft", (body2.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
+    btn("fsLeft", (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
     const covered = settingsOpen();
-    btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
-    btn("fsWide", body2.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
+    btn("fsRight", (v.rightHidden || !has2 ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has2 && !covered);
+    btn("fsWide", body2.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has2 && !v.rightHidden && !covered);
     byId("ovBtn").classList.toggle("open", tabsOpen());
     byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
     byId("fsSet").classList.toggle("on", covered);
   }
+  function overList(on2) {
+    body2.toggle("fs-over", on2);
+    fsSync();
+  }
   function fsToggle(what) {
+    if (inTab && !fsMq.matches && what === "left") {
+      overList(!body2.contains("fs-over"));
+      return;
+    }
     if (!fsMq.matches || settingsOpen() && what !== "left") return;
-    const has = rightHas(), on2 = document.activeElement;
+    const has2 = rightHas(), on2 = document.activeElement;
     if (what === "left") post({
       type: "left_side",
       hidden: body2.toggle("fs-noleft")
     });
-    else if (what === "right" && has) v.rightHidden = !v.rightHidden;
-    else if (what === "wide" && has && !v.rightHidden) body2.toggle("fs-full");
+    else if (what === "right" && has2) v.rightHidden = !v.rightHidden;
+    else if (what === "wide" && has2 && !v.rightHidden) body2.toggle("fs-full");
     sideSync();
-    if (what === "left" || !has) return;
+    if (what === "left" || !has2) return;
     if (v.rightHidden) {
       if (!on2 || on2.closest(".ov, .worker-view")) input.focus();
     } else if (body2.contains("fs-full")) {
@@ -13818,7 +13886,7 @@
       if (x.chatNow) x.chatNow.ts = Date.now() / 1e3;
     });
     if (on2) fsChats();
-    else if (fsMq.matches) fsAsk();
+    else if (fsMq.matches || inTab) fsAsk();
   }
   var fsAsk = () => post({ type: "list_sessions" });
   function openChat(e, id) {
@@ -13897,6 +13965,15 @@
         return _el$;
       })()]
     }), byId("fsList"));
+    document.addEventListener("click", (e) => {
+      if (body2.contains("fs-over") && (closest(e, "#fsPane") ? closest(e, ".fs-row") && !closest(e, ".r-del, [data-dir]") : !closest(e, ".fs-corner"))) overList(false);
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && body2.contains("fs-over")) {
+        overList(false);
+        input.focus();
+      }
+    });
     byId("fsNew").onclick = () => {
       closeSettings();
       post({ type: "clear" });
@@ -13934,6 +14011,18 @@
       type: "panel_focus",
       on: true
     });
+    if (inTab) {
+      let clicked = 0;
+      window.addEventListener("pointerdown", () => {
+        clicked = Date.now();
+      }, true);
+      const free = () => document.hasFocus() && document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
+      const take = () => setTimeout(() => {
+        if (free() && Date.now() - clicked > 200) input.focus();
+      }, 60);
+      window.addEventListener("focus", take);
+      take();
+    }
     const bigMq = matchMedia("(min-width: 900px)");
     const tellHost = () => post({
       type: "full_screen",
@@ -13944,6 +14033,7 @@
     bigMq.addEventListener("change", tellHost);
     fsMq.addEventListener("change", () => {
       tellHost();
+      body2.remove("fs-over");
       if (!fsMq.matches && v.rightHidden) {
         closeSplit(true);
         ovClose();
@@ -14313,19 +14403,28 @@
       card2.querySelector(".card-actions button, .card-actions input")?.focus({ preventScroll: true });
     },
     onPopOut: (id) => {
-      const j = jobOf(id);
-      if (!j) return;
-      closeSplit();
-      put2((x) => {
-        x.editorJob = id;
-      });
-      post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
+      if (jobOf(id)) {
+        closeSplit();
+        popOut(id);
+      }
     }
   });
+  function popOut(id) {
+    const j = jobOf(id);
+    if (!j) return;
+    put2((x) => {
+      x.editorJob = id;
+    });
+    post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
+  }
   function openSplit(id) {
     const job = jobOf(id);
     if (!job) return;
     hidePop();
+    if (inTab) {
+      popOut(id);
+      return;
+    }
     ovClose();
     cxClose();
     v.ovFrom = false;
@@ -14632,7 +14731,18 @@
     }
     log.scrollTop = atEnd ? log.scrollHeight : logTop;
   }
+  var told = "";
+  var telling = 0;
+  function tellDraft() {
+    telling = 0;
+    const text2 = isFirst() ? "" : input.value;
+    if (text2 !== told) post({
+      type: "draft",
+      text: told = text2
+    });
+  }
   function syncSendState() {
+    telling ||= window.setTimeout(tellDraft, 150);
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
     fitInput();
   }
@@ -15158,7 +15268,7 @@
   var isOn = () => body3.contains("fs-files");
   var branch = () => jobOf(s.splitJob)?.branch || "";
   function ask(of = branch(), dirs = open3()) {
-    if (isOn() && fullScreen()) post({
+    if (isOn() && (inTab || fullScreen())) post({
       type: "files",
       op: "list",
       dirs,
@@ -15167,7 +15277,7 @@
   }
   function press() {
     closeSettings();
-    const hidden = body3.contains("fs-noleft");
+    const hidden = leftHidden();
     if (hidden) fsToggle("left");
     turn(hidden || !isOn());
   }
@@ -15181,7 +15291,7 @@
       const parts2 = ev.reveal.split("/");
       setOpen4((x) => [.../* @__PURE__ */ new Set([...x, ...parts2.map((_, i) => parts2.slice(0, i + 1).join("/"))])]);
       flush();
-      if (body3.contains("fs-noleft")) fsToggle("left");
+      if (leftHidden()) fsToggle("left");
       turn(true);
       return;
     }
@@ -15469,6 +15579,16 @@
         return;
       case "files":
         onFiles(ev);
+        return;
+      case "details":
+        onDetails(ev);
+        return;
+      case "details_act":
+        onDetailsAct(ev.key);
+        return;
+      case "details_show":
+        if (ev.tab === "cx") cxOpen();
+        else ovOpen(ev.tab);
         return;
       case "follow":
         setFollowing(ev.on === void 0 ? null : { on: ev.on, dot: !!ev.dot });

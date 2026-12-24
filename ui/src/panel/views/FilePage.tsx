@@ -8,6 +8,7 @@ import { post } from "../host";
 import { all, s } from "../store";
 import { answerEdit, CODICON, IconButton } from "./Cards";
 import { input } from "./Composer";
+import { inTab } from "../place";
 import { escFor, fullScreen, showRight, sideSync } from "./FullScreen";
 import { closeSettings } from "./Settings";
 import { hidePop } from "./StepPop";
@@ -69,7 +70,7 @@ export function onFile(ev: Ev<"file">): void {
 /** "Open diff" on a card. */
 export function showDiff(card: number, ev: Ev<"approve_edit">): void {
   const edit = () => post({ type: "show_diff", id: ev.id });
-  const lines = fullScreen() ? wholeDiff(ev.diff || "", ev.new || "") : [];
+  const lines = fullScreen() && !inTab ? wholeDiff(ev.diff || "", ev.new || "") : [];
   if (!lines.length || lines.length > MOST) { edit(); return; }
   show({ title: ev.path, file: "", lines, at: firstChange(lines), card, edit });
 }

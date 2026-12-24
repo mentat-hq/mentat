@@ -124,11 +124,27 @@
   "delete_sessions": [
    "extension"
   ],
+  "details": [
+   "extension",
+   "panel"
+  ],
+  "details_act": [
+   "extension",
+   "panel"
+  ],
+  "details_show": [
+   "extension",
+   "panel"
+  ],
   "diagnostics": [
    "extension"
   ],
   "done": [
    "agent",
+   "extension",
+   "panel"
+  ],
+  "draft": [
    "extension",
    "panel"
   ],
