@@ -20,6 +20,8 @@ def ws(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("cmd", [
     "git commit -m x",
+    "git -C . commit -m x",
+    "git -c a.b=c push origin main",
     "git merge docs/add-roadmap",
     "git add a && git commit -am x",
     "git push origin main",
@@ -97,3 +99,10 @@ def test_commit_with_conflict_markers_is_refused(ws, tmp_path):
     assert ws._conflict_marked("git status") == []  # not a commit: no check
     (tmp_path / "a.py").write_text("x = 2\n# ======= is fine on its own\n")
     assert ws._conflict_marked("git commit -am merge") == []
+
+
+def test_the_branch_in_the_named_folder_counts(ws, tmp_path):
+    other = tmp_path / "wt"
+    _git(ws.root, "worktree", "add", "-qb", "feature", str(other))
+    assert ws.main_git_guard(f"git -C {other} commit -m x") == ""
+    assert ws.main_git_guard(f"git -C {other} status && git commit -m x").startswith("NOT RUN")

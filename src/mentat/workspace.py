@@ -29,6 +29,7 @@ from .toolfmt import CALL_TAGS
 if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
+from .cmdrules import GIT
 from .approvals import ReadOnly, _auto_allowed, each_command, runs_unasked, sandbox_argv
 
 
@@ -144,7 +145,7 @@ def add_commit_trailer(command: str, who: str) -> str:
     """Add a Co-Authored-By trailer to the first `git commit` in a command (shown to the person before it runs)."""
     if "Co-Authored-By: mentat" in command:
         return command
-    return re.sub(r"\bgit\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
+    return re.sub(GIT + r"\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
                   command, count=1)
 
 _LINE_NO_RX = re.compile(r"^ *\d+(?: |$)")
@@ -492,6 +493,7 @@ class Workspace:
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
     checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
+    pushed_head: tuple | None = None  # HEAD at the last `git push` that worked: a shallow clone has no other trace of it
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
@@ -622,21 +624,24 @@ class Workspace:
                 words = shlex.split(seg)
             except ValueError:
                 words = seg.split()
-            if len(words) < 2 or words[0] != "git":
+            sub, rest = worktree_mod._git_subcommand(words)
+            if not sub:
                 continue
-            args = [w for w in words[1:] if not w.startswith("-")]
-            sub = args[0] if args else ""
+            args = [sub, *(w for w in rest if not w.startswith("-"))]
+            opts = words[words.index("git") + 1:len(words) - len(rest) - 1]
+            code, there = self._git(*opts, "rev-parse", "--abbrev-ref", "HEAD") if opts else (1, "")
+            on = there if code == 0 else branch   # `git -C DIR commit`: what counts is the branch in DIR
             if sub in ("checkout", "switch") and len(args) >= 2:
                 branch = args[-1]
-            elif sub in self._MAIN_WRITE_GIT and branch in protected:
-                return f"NOT RUN: `git {sub}` on {branch}. Nothing happened. {why}."
-            elif sub == "pull" and branch in protected and "--no-ff" in words:
-                return f"NOT RUN: `git pull --no-ff` on {branch} makes a merge commit. Use `git pull --ff-only`."
+            elif sub in self._MAIN_WRITE_GIT and on in protected:
+                return f"NOT RUN: `git {sub}` on {on}. Nothing happened. {why}."
+            elif sub == "pull" and on in protected and "--no-ff" in words:
+                return f"NOT RUN: `git pull --no-ff` on {on} makes a merge commit. Use `git pull --ff-only`."
             elif sub == "push":
                 refs = args[2:] if len(args) >= 3 else []
                 targets = {r.lstrip("+").split(":")[-1] for r in refs}
-                if (not refs and branch in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
-                        or ("HEAD" in targets and branch in protected):
+                if (not refs and on in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
+                        or ("HEAD" in targets and on in protected):
                     return f"NOT RUN: pushing to main is not allowed (it is protected). Nothing happened. {why}."
         return ""
 
@@ -1024,6 +1029,15 @@ class Workspace:
             if st_code == 0 and st_out:
                 return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
                         "changes before opening a PR.")
+            # A pull request shows what the remote has: #311's worker opened one for a commit it never pushed.
+            pushes = self._PUSH_RX.search(command[:pr_mod.gh_create_at(command)])
+            code, remotes = self._git("remote")
+            if not pushes and code == 0 and remotes and self.pushed_head != self._git("rev-parse", "HEAD"):
+                code, left = self._git("rev-list", "--count", "HEAD", "--not", "--remotes")
+                if code == 0 and left.isdigit() and left != "0":
+                    to = "origin" if "origin" in remotes.split() else remotes.split()[0]
+                    return (f"error: [fix-arg] NOT RUN: {left} commit{'s are' if left != '1' else ' is'} not pushed yet. "
+                            f"Run `git push -u {to} HEAD` first, then open the PR.")
             bad_debug = pr_mod.debug_artifacts(self.root)
             if bad_debug:
                 return (f"error: [fix-arg] NOT RUN: diff adds debug statements ({', '.join(bad_debug[:4])}). "
@@ -1037,7 +1051,7 @@ class Workspace:
                 require_issue=True, looked_up="\n".join(self.issues_read))
             if err:
                 self.pr_rejects += 1
-                return "error: [fix-arg] " + err
+                return "error: [fix-arg] " + err + ("\nNothing in this command ran: the `git push` did not run either." if pushes else "")
             try:
                 toks = shlex.split(command)
                 for i, tok in enumerate(toks[:-1]):
@@ -1191,6 +1205,8 @@ class Workspace:
                 out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]
             if self.cancel is not None and self.cancel.is_set():
                 return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
+            if rc == 0 and self._PUSH_RX.search(command):
+                self.pushed_head = self._git("rev-parse", "HEAD")
             if check:
                 self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
                 self.checks_epoch[check] = len(self.undo)
@@ -1231,7 +1247,8 @@ class Workspace:
             if pr_body_file:
                 pr_mod.cleanup_body_file(pr_body_file)
 
-    _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*git\s+(?:-\S+\s+)*commit\b")
+    _COMMIT_RX = re.compile(r"(?:^|&&|\|\||;)\s*" + GIT + r"\s+commit\b")
+    _PUSH_RX = re.compile(r"(?:^|&&|\|\||;|\n)\s*" + GIT + r"\s+push\b")
     _MARKER_RX = re.compile(r"^(?:<{7}|>{7})(?: |$)", re.M)
 
     def _conflict_marked(self, command: str) -> list[str]:
