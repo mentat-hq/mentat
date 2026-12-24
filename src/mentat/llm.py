@@ -1,6 +1,6 @@
 """The one place mentat sends a chat to its engine, llama.cpp's server (llamacpp.py).
 
-Every caller (the worker loop, specialists, the orchestrator, the reviewer) builds its request with `body` and
+Every caller (the worker loop, specialists, the orchestrator) builds its request with `body` and
 sends it with `chat` (one JSON reply), `chat_streamed` (the same reply, streamed so a silent model is caught) or
 `open_stream` (the worker's streamed reply). Only this machine is allowed.
 """

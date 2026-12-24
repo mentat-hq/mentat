@@ -20,8 +20,7 @@ def test_fields_match_the_doc():
 
 
 def test_every_guard_trip_in_the_loop_is_documented():
-    src = "\n".join((ROOT / "src" / "mentat" / f).read_text() for f in ("agent.py", "guards.py", "churn.py",
-                                                                        "reviewer.py", "switches.py"))
+    src = "\n".join((ROOT / "src" / "mentat" / f).read_text() for f in ("agent.py", "guards.py", "churn.py", "switches.py"))
     names = {n for call in re.findall(r"\btrip\((.*)\)\s*$", src, re.M) for n in re.findall(r'(?<!== )"([a-z_]+)"', call)}
     assert names, "the loop records no guard trips"
     missing = names - _doc_table("## Guard names")

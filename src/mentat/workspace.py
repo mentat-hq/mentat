@@ -420,6 +420,31 @@ def nested_run_reason(command: str) -> str:
 GHOST = "ghost chat"  # what git says instead of the request, which must not be saved
 
 
+def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: int = 12000) -> str:
+    """A unified diff of everything this run changed: first saved version of each file vs now."""
+    first: dict[Path, str | None] = {}
+    for p, old in undo:
+        first.setdefault(p, old)
+    parts = []
+    for p, old in first.items():
+        try:
+            new = p.read_text(errors="replace") if p.exists() else ""
+        except OSError:
+            continue
+        try:
+            rel = p.relative_to(root).as_posix()
+        except ValueError:
+            rel = str(p)
+        d = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
+                                         f"a/{rel}", f"b/{rel}", n=2))
+        if d:
+            parts.append(d)
+    out = "\n".join(parts)
+    if len(out) > max_chars:
+        out = out[:max_chars] + "\n...(diff cut)"
+    return out
+
+
 @dataclass
 class Workspace:
     root: Path
