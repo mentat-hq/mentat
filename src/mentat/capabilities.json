@@ -305,15 +305,6 @@
    "reason": "UI has no setting (issue 415)"
   },
   {
-   "id": "chat-code-map",
-   "cli": [
-    "chat --code-map"
-   ],
-   "ui": [],
-   "exempt": "backlog",
-   "reason": "UI has no setting and the extension never passes it (issue 415)"
-  },
-  {
    "id": "doctor",
    "cli": [
     "doctor",

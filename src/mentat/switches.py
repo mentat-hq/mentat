@@ -37,7 +37,7 @@ def count_start(trace):
 # ---------------------------------------------------------------- 11. slim worker tool schemas (#483)
 
 CORE_WORKER_TOOLS = frozenset({
-    "list_files", "read_file", "outline", "search", "find_symbol",
+    "list_files", "read_file", "outline", "search",
     "replace_in_file", "replace_lines", "write_file", "append_file",
     "run_command", "ask_user", "submit_plan", "checklist",
 })
