@@ -318,9 +318,8 @@ def test_pre_create_gate_blocks_stale_tests_dirty_tree_debug_and_missing_issue(t
     assert "nobody named" not in a.ws.run_command(closes)
 
 
-def test_needs_review_label_and_main_git_guard(tmp_path, monkeypatch):
+def test_needs_review_label_and_main_git_guard(tmp_path):
     root = _repo(tmp_path)
-    monkeypatch.delenv("MENTAT_SELFFIX", raising=False)
 
     # mentat/* branch auto-adds --label needs-review without duplicating
     new, _, err = prtext.rewrite_gh_create(_gh_cmd(), root, {})
@@ -328,13 +327,10 @@ def test_needs_review_label_and_main_git_guard(tmp_path, monkeypatch):
     new2, _, err2 = prtext.rewrite_gh_create(_gh_cmd(extra="--label needs-review"), root, {})
     assert not err2 and new2.count("needs-review") == 1
 
-    # non-mentat branch only adds needs-review when MENTAT_SELFFIX=1
+    # any other branch gets no such label
     subprocess.run(["git", "switch", "-qc", "agy/topic"], cwd=root, check=True, capture_output=True)
     new3, _, err3 = prtext.rewrite_gh_create(_gh_cmd(), root, {})
     assert not err3 and "needs-review" not in new3
-    monkeypatch.setenv("MENTAT_SELFFIX", "1")
-    new4, _, err4 = prtext.rewrite_gh_create(_gh_cmd(), root, {})
-    assert not err4 and "--label needs-review" in new4
 
     # main_git_guard does NOT suggest `gh pr merge <n> --auto --squash`
     subprocess.run(["git", "switch", "-q", "main"], cwd=root, check=True, capture_output=True)
@@ -359,17 +355,10 @@ def test_pr_create_on_mentat_branch_emits_new_chat_boundary(tmp_path, monkeypatc
     ui.approve_command = lambda c: True
     a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
 
-    monkeypatch.delenv("MENTAT_SELFFIX", raising=False)
     out = a.ws.run_command(_gh_cmd())
     expected = "PR #42 opened on mentat/dots — start a New chat before picking up another issue."
     assert expected in out
     assert expected in infos
-
-    infos.clear()
-    monkeypatch.setenv("MENTAT_SELFFIX", "1")
-    out2 = a.ws.run_command(_gh_cmd())
-    assert "start a New chat" not in out2
-    assert not any("start a New chat" in x for x in infos)
 
 
 def test_rewrite_strips_hallucinated_close_flag_and_tracks_own_body_file(tmp_path):

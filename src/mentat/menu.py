@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 from prompt_toolkit.utils import get_cwidth as wide
 
-from .access import worm_folder_refusal
+from .access import hands_off_folder_refusal
 from .modes import short
 
 # The panel's mode accents (media/palette.css): Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Hands-off (id shai-hulud) Ibad blue.
@@ -126,7 +126,7 @@ class Menu:
     def add(self, text: str) -> bool:
         """The folder typed after "+ folder": ticked, with the cursor on it. False: refused, and `warn` says why."""
         path = str((Path(self.switch.root) / Path(text.strip()).expanduser()).resolve())
-        why = worm_folder_refusal(path) if text.strip() else "type a path"
+        why = hands_off_folder_refusal(path) if text.strip() else "type a path"
         if why:
             self.warn = f"Not this one: {why}"
             return False

@@ -235,8 +235,8 @@ copy with up to three lines on how the one before ended. A try that ran out of t
 | a skipped test hides one with a longer name (`focused.py`) | 3 ran out of time | not fixed | $0.18 |
 | gemma's thinking marker in a reply (`agent.py`, #808) | 3 ran out of time | not fixed | $0.16 |
 
-$0.64 in all, with $0.19 for four cards that failed in setup before any try. One seed and three bugs: enough for the rule, not for
-a success rate. What it would take to look again: a model or harness that finishes such tasks well inside 15 minutes.
+$0.64 in all, with $0.19 for four cards that failed in setup before any try. One model, one kind of
+card, one seed and three bugs: enough for the rule, not for a success rate. Whether more time would have fixed the other two is not known.
 
 ## Tasks from merged PRs (Dec 18)
 

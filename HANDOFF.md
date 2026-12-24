@@ -86,7 +86,7 @@ up with odin off, and no timer starts any. Score them once at the end; never wat
 - Fix causes, add little: flaky required checks and too many open PRs are what the watchers (pr-watch, stall check, loops ledger) exist to cover.
 
 ## Issue metadata
-Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`, `mentat-selffix`). `.github/workflows/issue-triage.yml` flags issues missing a field.
+Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
 ## Issue triage bot (dev tooling)
 Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` fills missing ones with the local model through the headless `mentat --json` CLI and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.

@@ -627,8 +627,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         if not issues and refs and not any(n in left_on for n in refs):
             return command, "", ("PR NOT OPENED: a 'Refs #N' PR must include a 'Left on #N: ...' line "
                                  "describing what remains.")
-    if (facts.get("branch", "").startswith("mentat/") or os.environ.get("MENTAT_SELFFIX") == "1") and (
-            "needs-review" not in labels):
+    if facts.get("branch", "").startswith("mentat/") and "needs-review" not in labels:
         keep += ["--label", "needs-review"]
     text = compose(title, parts, facts, checks, issues, attribution,
                    refs=refs, left_on=left_on)

@@ -2,7 +2,7 @@
 """Zero-dependency summary report over mentat JSONL trace files (#509/#510).
 
 Usage:
-    python3 scripts/trace_report.py                  # latest local use/selffix traces
+    python3 scripts/trace_report.py                  # latest local traces
     python3 scripts/trace_report.py --bench          # latest bench traces
     python3 scripts/trace_report.py path/to/file.jsonl
     python3 scripts/trace_report.py --condensing     # how often chats are condensed, over all traces (#685)

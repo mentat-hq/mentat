@@ -282,11 +282,11 @@ def test_checks_see_the_command_behind_a_cd(tmp_path: Path, monkeypatch):
     assert "OLDPWD" not in workspace.command_env()
 
 
-def test_shai_hulud_runs_a_command_behind_a_cd_to_the_project(tmp_path: Path):
+def test_hands_off_runs_a_command_behind_a_cd_to_the_project(tmp_path: Path):
     ui = _ui(tmp_path)
     asked = []
     ui._yes = lambda q: asked.append(q) or False
-    ui.worm = [ui.access.root]
+    ui.hands_off = [ui.access.root]
     ws = agent.Workspace(ui.access.root, ui)
     assert "NOT RUN" not in ws.run_command(f"cd {ws.root} && touch x") and not asked and (ws.root / "x").exists()
     assert "NOT RUN" in ws.run_command(f"cd {ws.root} && cd .. && touch y") and asked

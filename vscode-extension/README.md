@@ -14,7 +14,7 @@
   - **Ask** — Read-only analysis, code review, and planning.
   - **Edit** — Asks before editing files or running shell commands *(default)*.
   - **Auto** — Auto-applies file edits inside the workspace and runs safe test/lint checks; still asks before arbitrary shell commands.
-  - **Hands-off** — Works without asking inside folders you pick; still asks for anything that reaches outside them.
+  - **Hands-off** — Works without asking inside folders you pick; still asks for anything that reaches outside them, and before a force push.
 - **Safety & recovery** — Side-by-side VS Code diff previews, 1-click **Undo**, per-turn **Rollback**, and **Chat History** to resume any past session.
 - **Prompt queuing** — Press Enter while `mentat` is computing to queue your next follow-up.
 - **Overview** — The inbox icon beside the mode switch opens this chat's work grouped as Waiting on you, Working, Queued and Done. It turns spice with a count when something waits on you.
