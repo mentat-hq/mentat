@@ -981,3 +981,4 @@
 {"attempt": 1, "error": "FAIL mode-accents (light)", "event": "pull_request", "job": "draw 10/12", "kind": "test-fail", "pr": [938], "result": "fail", "run": 51506048913, "sha": "57ba3012331db4dab92596853be4da980ffc4d71", "sig": "test-fail:fail mode-accents (light)", "step": "Shard result", "ts": "2026-12-24T04:13:13Z", "workflow": "real-vscode"}
 {"attempt": 1, "event": "pull_request", "pr": [939], "result": "pass", "run": 51507218886, "sha": "45b89c87aa86bef71240856766a8cc9df44526eb", "ts": "2026-12-24T04:14:14Z", "workflow": "real-vscode"}
 {"attempt": 1, "event": "pull_request", "pr": [], "result": "pass", "run": 51507542086, "sha": "6baa78c82edee5c26789ae66d2fab2d4489dd2d6", "ts": "2026-12-24T04:16:24Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "pull_request", "pr": [939], "result": "pass", "run": 51507218810, "sha": "45b89c87aa86bef71240856766a8cc9df44526eb", "ts": "2026-12-24T04:17:32Z", "workflow": "CI"}
