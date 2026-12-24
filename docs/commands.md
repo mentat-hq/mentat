@@ -30,6 +30,9 @@ deletes those too). To remove the command as well, run `uv tool uninstall mentat
 `/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto), `/model`, `/resume` (older chats),
 `/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
 
+`/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file
+edits at once, like `/rollback`, and puts your message back in the input to change and send again.
+
 ## The model server
 
 llama.cpp's server is the only model server ([why](decisions/2026-12-22-llama-cpp-engine.md)). It answers this computer only. mentat
