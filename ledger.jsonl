@@ -1746,3 +1746,4 @@
 {"attempt": 1, "error": "FAIL editor-tab-swap (dark)", "event": "pull_request", "job": "draw 3/12", "kind": "test-fail", "pr": [1088], "result": "fail", "run": 51686987031, "sha": "b8c36f381e05f1c3bf437eb539d720572f8c4e72", "sig": "test-fail:fail editor-tab-swap (dark)", "step": "Shard result", "ts": "2026-12-24T23:45:24Z", "workflow": "real-vscode"}
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51688380357, "sha": "dc3812080431367d965a2c1d1cbb4a7f4db817a6", "ts": "2026-12-24T23:46:07Z", "workflow": "CI"}
 {"attempt": 1, "event": "push", "pr": [], "result": "pass", "run": 51688690479, "sha": "dc3812080431367d965a2c1d1cbb4a7f4db817a6", "ts": "2026-12-24T23:46:38Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "pull_request", "pr": [1090], "result": "pass", "run": 51688825107, "sha": "96740cc743ca8b27de452f3b04f7364fff24d63c", "ts": "2026-12-24T23:47:44Z", "workflow": "real-vscode"}
