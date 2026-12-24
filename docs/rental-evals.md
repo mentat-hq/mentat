@@ -70,6 +70,8 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   30 plus 36 per task, or a plan's `HOURS` plus 1.25. Over 5 hours (8 tasks) is refused. It ends stuck jobs only: a box
   goes as soon as its test ends. The cap must pay for a card for that long, so a decision test needs the full $1.
   If it cuts a healthy run within 45 minutes of its last result, up to Jan 7 2027: back to a fixed 5 hours.
+- **Money:** $1 a run, one run at a time, and $5 for the runs created in the last 24 hours. The job adds up their caps, not
+  their real cost, so failed and cancelled runs count too. It refuses a re-run, which it couldn't count.
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
 - **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't
   touch each other's. One run at a time, and each starts by destroying what an earlier one left.
@@ -78,8 +80,10 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
 - **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.
 
-Setup, once, in the repo settings: an environment `evals`, deployment branch `main` only, with the owner as
-required reviewer and no bypass for admins: each run then waits for one click by the person. Agents never approve it.
+Setup, once, in the repo settings: an environment `evals`, deployment branch `main` only, and no
+bypass for admins. No required reviewer: only runs started with the owner's login go (`triggering_actor` in the job's `if`), and
+everyone else's are skipped, so they ask the owner. Before a second person can merge to main, changes to `.github/workflows/`
+need the owner's review, since the rule lives there.
 
 | Name | Kind | What |
 |---|---|---|
