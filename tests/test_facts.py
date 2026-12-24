@@ -409,3 +409,30 @@ def test_the_final_message_says_the_pull_request_is_missing(tmp_path, monkeypatc
     assert o.asked == "pr"   # so a "continue" still knows
     o.busy = True
     assert o.add_steer({"id": "1", "text": "don't open a PR after all"}) and o.asked == "push"
+
+
+def test_the_workers_git_rule_follows_the_request(tmp_path, monkeypatch):
+    """#1007: the worker was told both "do not commit, push" and "open a pull request"."""
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    seen = []
+    for request in ("Fix add and open a pull request", "Fix add"):
+        (root := tmp_path / str(len(seen))).mkdir()
+        o = _orch(_repo(root), [{"role": "assistant", "content": "It is fine."}])
+        factory = o._worker_factory
+
+        def spy(*a, _factory=factory, **k):
+            w = _factory(*a, **k)
+            run = w.run
+            w.run = lambda *x, **y: seen.append(w.messages[0]["content"]) or run(*x, **y)
+            return w
+        o._worker_factory, o.worktrees = spy, True
+        o.run(request)
+    assert "3) open the pull request" in seen[0] and "commit, push, or run" not in seen[0]
+    assert "open the pull request" not in seen[1] and "commit, push, or run" in seen[1]
+
+
+def test_only_the_last_step_of_a_plan_ships():
+    from types import SimpleNamespace
+    plan = SimpleNamespace(steps=["a", "b", "c"], text=lambda done: "")
+    leave = "Leave commit, push and the pull request to the last step."
+    assert leave in Orchestrator.step_brief("r", plan, 2, []) and leave not in Orchestrator.step_brief("r", plan, 3, [])
