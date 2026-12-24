@@ -2423,7 +2423,7 @@ COMMANDS = [
     ("/help", "", "show commands and keys"),
     ("/status", "", "model, reviewer, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
-    ("/mode", "name", "ask, edit, auto [preset] or shai-hulud FOLDER"),
+    ("/mode", "[name]", "pick ask, edit or auto"),
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
     ("/resume", "", "load the last saved chat for this folder"),
