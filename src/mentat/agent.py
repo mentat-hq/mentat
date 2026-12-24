@@ -25,7 +25,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatswitch, churn, focused
+from . import chatdates, chatrecord, chatswitch, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -985,16 +985,13 @@ class Agent:
         if not users:
             return None
         hdir.mkdir(parents=True, exist_ok=True)
-        ms = chatdates.filing_ms(self.session_file, hdir, self.history_days)
+        ms = chatdates.filing_ms(self.session_file, self.history_days)
         while (hdir / f"{ms}.json").exists():  # two chats filed in the same millisecond
             ms += 1
         sid = str(ms)
         title = " ".join(str(users[0]).split())[:80] or "Untitled chat"
         payload = {"id": sid, "ts": ms // 1000, "title": title, "messages": self.messages[1:]}
-        (hdir / f"{sid}.json").write_text(json.dumps(payload))
-        files = sorted(hdir.glob("*.json"), reverse=True)
-        for old in files[20:]:
-            old.unlink(missing_ok=True)
+        chatrecord.put(hdir / f"{sid}.json", payload)
         return sid
 
     def set_incognito(self, on: bool) -> bool:
@@ -1040,34 +1037,17 @@ class Agent:
             return 0
         cutoff_ms = (time.time() - days * 86400) * 1000
         n = 0
-        for f in hdir.glob("*.json"):
-            if f.stem.isdigit() and int(f.stem) < cutoff_ms:
-                f.unlink(missing_ok=True)
+        for c in chatrecord.filed(hdir, self._chat_tokens):
+            if c["ms"] < cutoff_ms:
+                (hdir / f"{c['id']}.json").unlink(missing_ok=True)
                 n += 1
         return n
 
     def list_sessions(self) -> list[dict]:
-        hdir = self._history_dir()
-        if not hdir or not hdir.is_dir():
-            return []
+        """Every past chat, newest first."""
         self.prune_history()
-        out: list[dict] = []
-        for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
-            try:
-                data = json.loads(f.read_text())
-            except (OSError, json.JSONDecodeError):
-                continue
-            msgs = data.get("messages") if isinstance(data, dict) else None
-            if not isinstance(msgs, list) or not msgs:
-                continue
-            turns = sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user")
-            out.append({
-                "id": str(data.get("id") or f.stem),
-                "ts": int(data.get("ts") or 0),
-                "title": str(data.get("title") or "Untitled chat"),
-                "turns": turns,
-            })
-        return out
+        return [{k: c[k] for k in ("id", "ts", "title", "turns")}
+                for c in chatrecord.filed(self._history_dir(), self._chat_tokens)]
 
     def clear_history(self) -> None:
         """Delete every past chat of this workspace and its worker transcripts (the live chat stays)."""
@@ -1104,7 +1084,7 @@ class Agent:
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.checkpoints = []
         self.save_session()
-        chatdates.keep(self.session_file, session_id)
+        chatdates.keep(self.session_file, int(data.get("ms") or session_id))
         path.unlink(missing_ok=True)
         return self._visible_messages()
 
@@ -1975,17 +1955,8 @@ class Agent:
         chats: list[dict] = []
         if users:
             chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
-        hdir = self._history_dir()
-        if hdir and hdir.is_dir():
-            for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
-                try:
-                    data = json.loads(f.read_text())
-                except (OSError, json.JSONDecodeError):
-                    continue
-                if isinstance(data, dict):
-                    t = self._chat_tokens(data.get("messages"))
-                    if t:
-                        chats.append({"title": str(data.get("title") or "Untitled chat"), "tokens": t, "current": False})
+        chats += [{"title": c["title"], "tokens": c["tokens"], "current": False}
+                  for c in chatrecord.filed(self._history_dir(), self._chat_tokens) if c["tokens"]]
         total = sum(c["tokens"] for c in chats)
         chats.sort(key=lambda c: c["tokens"], reverse=True)
         return {"chats": chats[:limit], "total": total, "count": len(chats)}
