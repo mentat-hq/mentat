@@ -787,7 +787,6 @@ def context_reply(agent: "Agent", msg: dict) -> dict:
     data["rules"] = rules
     data["tokens"] += sum(r["tokens"] for r in rules)
     data["window"] = int(getattr(agent, "context", 0) or 32768)
-    data["chat_saved"] = list(agent.chat_record.data["saved"])  # by name: the ones saved in the open chat
     return {"type": "context", "op": op, "error": err, "context": data}
 
 

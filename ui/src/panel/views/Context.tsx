@@ -4,7 +4,7 @@ import { createMemo, createRoot, createSignal, flush, For, Show } from "solid-js
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { byId, closest, watch } from "../../shared/dom";
-import type { ContextData, ContextSaved, Ev } from "../events";
+import type { ContextData, Ev } from "../events";
 import { post } from "../host";
 import { put, s } from "../store";
 import { input } from "./Composer";
@@ -27,10 +27,6 @@ const [open, setOpen] = createSignal(false), [noteOpen, setNoteOpen] = createSig
 const [shut, setShut] = createSignal<readonly SecId[]>([]);
 
 export function cxSend(m: { op: string; [field: string]: unknown }): void { post({ ...m, type: "context" }); }
-/** What was saved in the open chat. A deleted item leaves the folder's list, not the chat's. */
-export const chatSaved = (): ContextSaved[] => data()?.saved.filter((x) => data()?.chat_saved?.includes(x.name)) ?? [];
-/** Another chat is open now, with these. */
-export function setChatSaved(names: string[]): void { setData((d) => d && { ...d, chat_saved: names }); }
 export const cxIsOpen = (): boolean => document.body.classList.contains("cx-open");
 
 const cxK = (n: number): string => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n || 0));
@@ -129,7 +125,7 @@ export function cxClose(): void {
   flush();
 }
 export function onContext(ev: Ev<"context"> | Ev<"context_changed">): void {
-  if (ev.type === "context_changed") { cxSend({ op: "get" }); return; }  // also while closed, so that the Overview opens complete
+  if (ev.type === "context_changed") { if (cxIsOpen()) cxSend({ op: "get" }); return; }
   if (ev.context) setData(ev.context);
   if (ev.op === "note" && !ev.error) setNoteOpen(false);
   flush();

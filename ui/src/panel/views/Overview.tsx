@@ -11,16 +11,14 @@ import { isOpen, openSplit } from "../jobs";
 import { all, itemEl, jobOf, ofLog, ovPending, put, s, v } from "../store";
 import type { Job } from "../store";
 import { input } from "./Composer";
-import { cxClose, cxIsOpen, cxSend } from "./Context";
+import { cxClose, cxIsOpen } from "./Context";
 import { fileOpen } from "./FilePage";
-import { escFor, fsToggle, showRight, sideSync } from "./FullScreen";
+import { escFor, showRight, sideSync } from "./FullScreen";
 import { askHosts, busyHosts, hasHosts, hostError, hostRows, Hosts } from "./Hosts";
 import type { HostRow } from "./Hosts";
 import { Icon } from "./OvParts";
 import type { IconName } from "./OvParts";
 import { hidePop } from "./StepPop";
-import { artifacts, Strip, stripWidth } from "./Strip";
-import type { Art } from "./Strip";
 import { focusTab, Tabs } from "./Tabs";
 import { closeUsage } from "./Usage";
 
@@ -28,7 +26,7 @@ import { closeUsage } from "./Usage";
 interface Hang { ico: "pr" | "branch"; t: string; s: string; url: string }
 interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; at: number; act: string; hang?: Hang; open?: () => void }
 interface OvModel { now: OvRow[]; waits: number; queue: OvRow[]; done: OvRow[]; hosts: HostRow[]; hostError: string }
-type SecId = "ovArts" | "ovWork" | "ovQueue" | "ovDone";
+type SecId = "ovWork" | "ovQueue" | "ovDone";
 
 const HOW: Record<string, string> = { done: "Done", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
 const HOW_ICO: Record<string, IconName> = { done: "done", stopped: "stop" };
@@ -45,12 +43,6 @@ function openCard(id: number): void {
   ovClose();
   jumpToAsk(id);
   itemEl.get(id)?.querySelector<HTMLElement>(".card-actions input, .card-actions button.primary")?.focus({ preventScroll: true });
-}
-/** To a message in the chat. Beside the chat the Overview stays open. */
-function goTo(id: number): void {
-  if (window.innerWidth < 600) ovClose();
-  else if (document.body.classList.contains("fs-full")) fsToggle("wide");
-  jumpToAsk(id);
 }
 function openJob(id: number): void {
   ovClose();
@@ -90,7 +82,7 @@ function doneRows(jobs: Job[]): OvRow[] {
   for (const j of s.pastJobs) {
     if (!HOW[j.state] || jobs.some((x) => x.n === j.n)) continue;
     const ask = j.mid ? asks.get(j.mid) : 0;
-    rows.push(row("past:" + j.n, j.state, j.title, 0, j.ended * 1000, hang(j.branch, 0, j.pr), ask ? () => goTo(ask) : undefined));
+    rows.push(row("past:" + j.n, j.state, j.title, 0, j.ended * 1000, hang(j.branch, 0, j.pr), ask ? () => { ovClose(); jumpToAsk(ask); } : undefined));
   }
   return rows.sort((a, b) => b.end - a.end).map((x) => x.row);
 }
@@ -119,16 +111,14 @@ const Rows = (p: { rows: OvRow[] }): JSX.Element =>
   <ul class="ov-rows"><For each={p.rows} keyed={(r) => r.key}>{(r) => <Row row={r()} />}</For></ul>;
 
 const toggle = (id: SecId): void => { setShut((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])); };
-function Section(p: { id: SecId; name: string; count: number; children: JSX.Element }): JSX.Element {
+function List(p: { id: SecId; name: string; count?: number; rows: OvRow[]; more?: JSX.Element }): JSX.Element {
   const isShut = () => shut().includes(p.id);
-  return <section class={["ov-sec", { shut: isShut() }]} id={p.id}>
+  return <Show when={p.rows.length}><section class={["ov-sec", { shut: isShut() }]} id={p.id}>
     <button class="ov-sh" data-sec={p.id} aria-expanded={isShut() ? "false" : "true"} onClick={() => toggle(p.id)}>
-      <span>{p.name}</span><span class="ov-n">{"· " + p.count}</span><Icon name="chev" w={1.6} /></button>
-    {p.children}
-  </section>;
+      <span>{p.name}</span><span class="ov-n">{"· " + (p.count || p.rows.length)}</span><Icon name="chev" w={1.6} /></button>
+    <Rows rows={p.rows} />{p.more}
+  </section></Show>;
 }
-const List = (p: { id: SecId; name: string; count?: number; rows: OvRow[]; more?: JSX.Element }): JSX.Element =>
-  <Show when={p.rows.length}><Section id={p.id} name={p.name} count={p.count || p.rows.length}><Rows rows={p.rows} />{p.more}</Section></Show>;
 
 // Finished work is as long as the room allows: the oldest rows wait under "Show more", so the page needs no scrolling.
 const [showAll, setShowAll] = createSignal(false);
@@ -153,16 +143,15 @@ export function ovNewChat(): void { setShowAll(false); }
 const More = (): JSX.Element =>
   <Show when={left() && !shut().includes("ovDone")}><button class="ov-more" onClick={more}>Show more <span>{"· " + left()}</span></button></Show>;
 
-const Top = (p: { m: OvModel; arts: Art[] }): JSX.Element => <>
-  <Show when={p.arts.length}><Section id="ovArts" name="Artifacts" count={p.arts.length}><Strip arts={p.arts} /></Section></Show>
+const Top = (p: { m: OvModel }): JSX.Element => <>
   {/* At rest the worker's own status icon stands still where its spinner will be. */}
   <Show when={p.m.now.length} fallback={<div class="ov-sec ov-rest"><span class="ov-ico" role="img" aria-label="Nothing running" data-tip="Nothing running"><Icon name="idle" /></span></div>}>
     <List id="ovWork" name={p.m.waits ? "Waiting on you" : "Working"} count={p.m.waits} rows={p.m.now} /></Show>
   <List id="ovQueue" name="Queued" rows={p.m.queue} />
   <List id="ovDone" name="Done" rows={p.m.done} more={<More />} />
 </>;
-const Page = (p: { m: OvModel; arts: Art[] }): JSX.Element =>
-  <Show when={tab() === "hosts"} fallback={<Top m={p.m} arts={p.arts} />}><div id="ovHosts"><Hosts hosts={p.m.hosts} error={p.m.hostError} /></div></Show>;
+const Page = (p: { m: OvModel }): JSX.Element =>
+  <Show when={tab() === "hosts"} fallback={<Top m={p.m} />}><div id="ovHosts"><Hosts hosts={p.m.hosts} error={p.m.hostError} /></div></Show>;
 
 export const ovIsOpen = (): boolean => document.body.classList.contains("ov-open");
 /** One of the tabs is open: Overview, Context or Hosts. */
@@ -182,7 +171,6 @@ export function ovOpen(at: "ov" | "hosts" = "ov"): void {
   setOnHosts(at === "hosts"); setShowAll(false); setOpen(true);
   put((x) => { x.now = Date.now(); });
   showRight("ov-open"); sideSync();
-  cxSend({ op: "get" });
   askHosts();
   focusTab("overview");
 }
@@ -194,12 +182,11 @@ export function mountOverview(): void {
   createRoot(() => {
     // While the page is closed it keeps what it last showed, so a ticking time costs nothing then.
     const model = createMemo((last?: OvModel) => (open() ? ovModel() : last));
-    const arts = createMemo((last?: Art[]) => (open() ? artifacts(goTo) : last ?? []));
-    render(() => <Show when={model()}>{(m) => <Page m={m()} arts={arts()} />}</Show>, byId("ovBody"));
+    render(() => <Show when={model()}>{(m) => <Page m={m()} />}</Show>, byId("ovBody"));
     render(() => <Tabs on={tab()} />, byId("ovTabs"));
-    watch(() => [model(), arts().length, shut(), showAll(), tab()], fitDone);
+    watch(() => [model(), shut(), showAll(), tab()], fitDone);
   });
-  new ResizeObserver(() => { if (ovIsOpen()) { stripWidth(byId("ovBody").clientWidth); flush(); fitDone(); } }).observe(byId("ovBody"));
+  new ResizeObserver(() => { if (ovIsOpen()) fitDone(); }).observe(byId("ovBody"));
   watch(waiting, (n) => { ovBtn.classList.toggle("needs", n > 0); byId("ovBtnN").textContent = byId("fsOvN").textContent = badgeCount(n); });
   watch(() => !!s.curJob || busyHosts().length > 0, (on) => ovBtn.classList.toggle("running", on));
   watch(() => onHosts() && !hasHosts(), (gone) => {  // the last host went away: its tab too
