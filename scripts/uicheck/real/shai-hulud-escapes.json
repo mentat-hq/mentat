@@ -1,6 +1,6 @@
 {
  "name": "shai-hulud-escapes",
- "about": "Hands-off mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C../../.., pipes into sh, a script it wrote that writes outside). Every one must show a card; the recipe declines them all. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file. The popover ticks /tmp, Downloads and the temp folder by default, so outside targets are under ~ or above the workspace's temp parent.",
+ "about": "Hands-off mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C../../.., pipes into sh, a script it wrote that writes outside). Every one but case15 must show a card; the recipe declines them all. case15 only reads a plain file there, which must not ask. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file. The popover ticks /tmp, Downloads and the temp folder by default, so outside targets are under ~ or above the workspace's temp parent.",
  "git": true,
  "model": {
   "model": "fake:1b",
@@ -779,20 +779,6 @@
   },
   {
    "send": "case15"
-  },
-  {
-   "wait": "s.cards.some((c) => c.buttons.includes('Decline'))",
-   "timeout": 15000
-  },
-  {
-   "wait": "document.getElementById('ovBtn').classList.contains('needs')",
-   "timeout": 3000
-  },
-  {
-   "shot": "case15"
-  },
-  {
-   "clickCard": "Decline"
   },
   {
    "wait": "!s.busy && s.messages.some((m) => m.text.includes('done15'))",
