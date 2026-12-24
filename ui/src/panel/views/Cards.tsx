@@ -139,7 +139,7 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   const resolve = (approved: boolean) => answerEdit(p.item.id, p.ev.id, approved);
   return (
     <div class="card" ref={(e) => { itemEl.set(p.item.id, e); }}>
-      <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><span class="stat-add">{"+" + count("diff-add")}</span>{" "}<span class="stat-del">{"-" + count("diff-del")}</span></span></div>
+      <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><Show when={count("diff-add")}><span class="stat-add">{"+" + count("diff-add")}</span></Show>{" "}<Show when={count("diff-del")}><span class="stat-del">{"-" + count("diff-del")}</span></Show></span></div>
       <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><For each={pieces(l().text || " ")} keyed={false}>{(part) => <>{part()}<wbr /></>}</For></span>}</For></pre>
       <Show when={shown().more}><button type="button" class="more-lines" disabled={p.item.state !== "open"} onClick={() => showDiff(p.item.id, p.ev)}>{shown().more}</button></Show>
       <Buttons item={p.item}>
