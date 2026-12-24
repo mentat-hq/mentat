@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import warnings
 from dataclasses import replace
 from pathlib import Path
 
@@ -1188,6 +1189,7 @@ def _on_sigterm(_signum, _frame):
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    warnings.filterwarnings("ignore", category=SyntaxWarning)  # about code that mentat only reads, such as a command's
     p = build_parser()
     sub = next(a for a in p._actions if isinstance(a, argparse._SubParsersAction))
     if argv[:1] in (["-h"], ["--help"]):  # the chat's options, then the other commands
