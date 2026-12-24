@@ -114,6 +114,15 @@ def test_real_test_results_and_reverted_edits_are_the_facts(tmp_path):
     assert "passed (1 passed" in out
 
 
+def test_a_short_why_never_ends_inside_code():
+    from mentat import facts
+    f = {"files": [{"path": "a.py"}], "reverted": [], "checks": {}, "not_run": {}, "git": dict.fromkeys(
+        ["commits", "pushes", "prs", "auto_merge", "unpushed"], 0)}
+    code = "`int(round(... * 100))`"
+    prose = f"Prices were off. The cart used {code} for cents. It rounds once now. This is a fourth sentence."
+    assert facts.why(prose, f)[0] == f"Prices were off. The cart used {code} for cents. It rounds once now."
+
+
 def test_answers_keep_their_text():
     from mentat import facts
     f = {"files": [], "reverted": [], "checks": {}, "git": {"commits": 0, "pushes": 0, "prs": [], "auto_merge": False,
