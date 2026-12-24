@@ -4,11 +4,11 @@ Every open issue needs a Type, Priority, Effort and Agent (native GitHub issue f
 `.github/workflows/issue-triage.yml` flags issues missing one with `needs-triage`. `scripts/dev/triage.py` fills the
 gaps on odin with the local model, so nobody has to.
 
-- **What it does:** for each open issue missing a field it asks the model (`nemotron-3-nano:4b` by default, `TRIAGE_MODEL` or
+- **What it does:** for each open issue missing a field it asks the model (the one mentat runs on this machine, `TRIAGE_MODEL` or
   `--model` to change) for the four values plus a one-line reason, sets only the missing ones, comments with the
   reason and removes `needs-triage`. It never overwrites a field a person set.
 - **Through mentat's own CLI:** by default each question goes through the headless `mentat --json` (PLAN mode, an
-  empty temp folder, `--incognito`, reviewer and checks off), so every triage run also tests the CLI. The answer is
+  empty temp folder, `--incognito`, checks off), so every triage run also tests the CLI. The answer is
   read from the last `done` event and checked against the allowed values (one retry if it is malformed). A CLI
   failure is logged in `runs.jsonl`: file it as a bug. `--via direct` asks mentat's engine directly (JSON mode).
   Known CLI gaps: issues 375 (piped `--once` output mixes thinking into the answer) and 376 (no temperature
@@ -29,7 +29,8 @@ gaps on odin with the local model, so nobody has to.
   fallback. Change a wrong value in the issue sidebar and it is logged as an override.
 
 ## Model choice
-Only `nemotron-3-nano:4b` for now. A first `--eval` of `gemma4:12b` against the 41 issues the person had triaged by hand
+mentat's own model since Dec 24, so no second model is needed (docs/decisions/2026-12-24-no-reviewer.md). `qwen3.8:27b-q3` hasn't
+been scored on this yet; the baseline below is `nemotron-3-nano:4b`'s. A first `--eval` of `gemma4:12b` against the 41 issues the person had triaged by hand
 matched Type 33, Priority 12, Effort 22 and Agent 27 (of 41): Priority is a judgement call, so expect overrides.
 Comparing models properly is a rental eval that needs its own approved plan (issue 334).
 

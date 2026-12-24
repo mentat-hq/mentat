@@ -175,7 +175,7 @@ def ask(item, spec, mentat, model, temperature, seed):
     head = f"Work item ({item['work_item_type']})" if "work_item_type" in item else f"Issue #{item['id']}"
     task = (spec["rules"] + f"\nReply with one JSON object only, keys {keys}, why (one short sentence). Do not use tools."
             f"\n\n{head}: {item['title']}\n\n{item['body']}")
-    cmd = [*mentat, "--json", "-m", model, "--plan", "--incognito", "--no-checks", "--reviewer", "off",
+    cmd = [*mentat, "--json", *(["-m", model] if model else []), "--plan", "--incognito", "--no-checks",
            "--temperature", str(temperature), "--seed", str(seed)]
     # the folder's path is in mentat's system prompt, so it must be the same every run (a temp name made runs
     # differ by up to 6 points at temperature 0); it stays empty, and PLAN mode can't write to it
@@ -281,7 +281,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", choices=("ado", "github"), action="append", help="default: both")
     ap.add_argument("--runs", type=int, default=3)
-    ap.add_argument("--model", default=os.environ.get("TRIAGE_MODEL", "nemotron-3-nano:4b"))
+    ap.add_argument("--model", default=os.environ.get("TRIAGE_MODEL", ""), help="default: the model mentat runs on this machine")
     ap.add_argument("--temperature", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--mentat", default="mentat", help="command that runs the mentat CLI under test")
