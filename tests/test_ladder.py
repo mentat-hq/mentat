@@ -92,7 +92,7 @@ def test_failed_runs_never_count_and_a_missing_setting_ends_it(tmp_path, rows, d
 def test_it_goes_on_after_a_crash_and_refuses_a_changed_rule(tmp_path):
     out, plan = tmp_path / "out", tmp_path / "plan.py"
     plan.write_text(PAIR_PLAN + "\ndef run(arm, task, seed, env, folder):\n"
-                    "    if arm == 'medium' and not (folder.parent.parent / 'again').exists(): raise KeyboardInterrupt\n"
+                    "    if arm == 'medium' and not (folder.parent / 'again').exists(): raise KeyboardInterrupt\n"
                     "    return {'end': 'done', 'env': env, 'tok_s': 60}\n")
     with pytest.raises(KeyboardInterrupt):
         ladder.main([str(plan), "--out", str(out)])
@@ -113,14 +113,16 @@ def test_a_run_py_task_gets_only_its_arms_settings(tmp_path, monkeypatch):
         "r = {'id': 'pr230', 'end': 'done', 'pass': True, 'category': 'pass', 'wall_s': 5,\n"
         "     'traces': [{'eval_tokens': [100, None, 20], 'eval_ms': [1000, None, 1000]}]}\n"
         "pathlib.Path(sys.argv[-1], 'summary.json').write_text(json.dumps({'results': [r], 'env': env, 'harness': 'abc'}))\n")
+    (tmp_path / "probe.py").write_text("import sys\nprint(f'{sys.argv[1]}: prompt eval rate 900.0 tokens/s, eval rate 60.5 tokens/s')\n")
     monkeypatch.setattr(ladder, "HERE", tmp_path)
+    monkeypatch.setattr(ladder, "PROBE", tmp_path / "probe.py")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("MENTAT_REPO_MAP", "1")
-    (tmp_path / "plan.py").write_text(PAIR_PLAN + "ARGS = ['--prs']\n")
+    (tmp_path / "plan.py").write_text(PAIR_PLAN + "ARGS = ['--prs']\nMODEL = 'm:1b'\n")
     assert ladder.main([str(tmp_path / "plan.py"), "--out", str(tmp_path / "out")]) == 0
     today, medium = ladder.read_rows(tmp_path / "out/rows.jsonl")
     assert today["env"] == {"MENTAT_SEED": "42"} and medium["env"] == {"MENTAT_EFFORT": "medium", "MENTAT_SEED": "42"}
-    assert (today["tokens"], today["tok_s"], today["pass"]) == (120, 60.0, True)
+    assert (today["tokens"], today["tok_s"], today["pass"]) == (120, 60.5, True)
 
 
 @pytest.mark.parametrize(("body", "text"), [
@@ -138,12 +140,12 @@ def test_a_wrong_plan_or_a_moved_checkout_gives_no_verdict(tmp_path, body, text)
 
 def test_stopping_it_stops_the_run_too(tmp_path):
     (tmp_path / "run.py").write_text("import os, pathlib as p, sys, time\np.Path(sys.argv[-1], 'pid').write_text(f'{os.getpid()} ')\ntime.sleep(60)")
-    (tmp_path / "plan.py").write_text(PAIR_PLAN + "ARGS = []\n")
+    (tmp_path / "plan.py").write_text(PAIR_PLAN + "ARGS = []\nMODEL = 'm:1b'\n")
     code = (f"import sys, pathlib; sys.path.insert(0, {str(Path(ladder.__file__).parent)!r}); import ladder; "
-            f"ladder.HERE = pathlib.Path({str(tmp_path)!r}); ladder.commit_now = lambda: 'abc'; "
+            f"ladder.HERE = pathlib.Path({str(tmp_path)!r}); ladder.commit_now = lambda: 'abc'; ladder.PROBE = '/dev/null'; "
             f"ladder.main([{str(tmp_path / 'plan.py')!r}, '--out', {str(tmp_path / 'out')!r}])")
     p = subprocess.Popen([sys.executable, "-c", code], env={**os.environ, "HOME": str(tmp_path)})
-    pid, end = tmp_path / "out/runs/001-today-pr230-42/pid", time.time() + 20
+    pid, end = tmp_path / "out/001-today-pr230-42/pid", time.time() + 20
     while not (pid.exists() and pid.read_text()) and time.time() < end:
         time.sleep(0.05)
     p.send_signal(signal.SIGTERM)

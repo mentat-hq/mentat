@@ -99,6 +99,13 @@ def test_relaunches_fit_until_the_ceiling(tmp_path):
     assert state["launches"][0]["cost"] == 0.05
 
 
+def test_a_decision_test_for_another_model_never_rents(tmp_path, monkeypatch):
+    (tmp_path / "plan.py").write_text("MODEL = 'qwen3.8:27b-q3'\n")
+    monkeypatch.setattr(vast, "gate", lambda a: ({"id": "x"}, ""))
+    monkeypatch.setattr(vast, "credit", lambda: pytest.fail("must refuse before touching Vast"))
+    assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b")) == 2
+
+
 def test_run_refuses_without_an_approved_plan(tmp_path, monkeypatch):
     monkeypatch.setattr(plans, "PLANS", tmp_path)
     monkeypatch.delenv("MENTAT_VAST_PLAN", raising=False)
