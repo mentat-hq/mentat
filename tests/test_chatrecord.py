@@ -25,6 +25,7 @@ def test_a_chat_gets_its_own_things_back(repo, tmp_path):  # noqa: F811
     h.main.on_saved("plan.md")
     a = _now(h)
     assert a["worktree"]["path"] == str(h.orch.worktree.path) and a["saved"] == ["plan.md"]
+    assert agent.context_reply(h.main, {"op": "get"})["context"]["chat_saved"] == ["plan.md"]  # the Overview's strip
     job = a["jobs"][0]
     assert (job["state"], job["mid"], job["branch"]) == ("done", "m1", h.orch.worktree.branch)
     assert job["ended"] >= job["started"] > 0

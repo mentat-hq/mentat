@@ -97,7 +97,8 @@
     {
       "name": "Pages",
       "recipes": [
-        "overview"
+        "overview",
+        "overview-strip"
       ]
     },
     {
@@ -157,7 +158,9 @@
     "hosts-view/popover": "Hosts tab",
     "overview/empty": "Overview, nothing running",
     "overview/badge": "Inbox icon: 1 waiting on you",
-    "overview/open": "Overview: waiting, working, queued, done",
+    "overview/open": "Overview: waiting, queued, done",
+    "overview/past": "Overview of an opened chat, Show more",
+    "overview-strip/strip": "Artifacts of this chat",
     "settings-unified-menu/settings-chat": "Settings: Project tab",
     "settings-unified-menu/settings-tools": "Settings: Models tab (Ollama, remove armed)",
     "settings-unified-menu/window": "Header icons: new chat, history, undo, settings",

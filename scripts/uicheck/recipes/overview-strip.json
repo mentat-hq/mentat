@@ -1,0 +1,165 @@
+{
+  "name": "overview-strip",
+  "about": "The strip on top of the Overview: pictures the person attached to this chat, plans and reports saved in it. Arrows lead to the rest, nothing moves, a picture leads to its message, and another chat shows none of it.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {
+        "when": "^save the plan$",
+        "steps": [
+          {
+            "tool": {
+              "name": "save_item",
+              "arguments": {
+                "file": "median-plan.md",
+                "kind": "plan",
+                "content": "1. Add median\n2. Test it\n"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "save the plan",
+        "steps": [
+          {
+            "say": "Saved the plan.",
+            "ms": 20
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "js": "window.__mentat.pin()"
+    },
+    {
+      "send": "save the plan"
+    },
+    {
+      "wait": "!s.busy && s.jobs.length === 1 && s.jobs[0].status === 'done'",
+      "timeout": 20000
+    },
+    {
+      "click": "#ovBtn"
+    },
+    {
+      "wait": "[...document.querySelectorAll('#ovArts .ov-card')].map((c) => c.dataset.act).join() === 'saved:median-plan.md'",
+      "timeout": 5000
+    },
+    {
+      "assert": "!document.querySelector('.ov-pg')",
+      "msg": "one card needs no arrows"
+    },
+    {
+      "host": {
+        "type": "restored",
+        "messages": [
+          {
+            "role": "user",
+            "content": "The chart is wrong, see the picture.",
+            "images": [
+              "iVBORw0KGgoAAAANSUhEUgAAAPAAAACMAQMAAAB4e7ZrAAAABlBMVEX06tLIZCxpqEkUAAAAUklEQVR4nGNgGAXDH/D///8AwmLCr3BUelSaAun///8NmN2j0iNCGjWJ0dfu4ST9//+/weq0UemhKo1oZ9Df7mEgjSX4BovTRqVHpUelR8FwAAC3vBKYA3jv3QAAAABJRU5ErkJggg=="
+            ],
+            "mid": "a1"
+          },
+          {
+            "role": "assistant",
+            "content": "Fixed the chart."
+          },
+          {
+            "role": "user",
+            "content": "And these two.",
+            "images": [
+              "iVBORw0KGgoAAAANSUhEUgAAAPAAAACMAQMAAAB4e7ZrAAAABlBMVEXo7+kvfWstY8AqAAABNklEQVR4nO2WMW7DMAxFf9QA6VAgHjv6JvXN6qP0KD5Cj6AjeOjgocjvINNWQNIK3LRFAf3Bws8LScUKKAJVVVX/QJy26JnsN/ArOfr0geTF+Dyk5QnAwc/+QpLRje4AoPGCDyTJTy86fxr4mHJ4+DmZAQDOnBUX3CJfVHSXjLf1Od3kJHcV8i0fbRxyo7FE6R9+S+1Hcb2JG3HdnuStuNbEheilZGPiQnRBckacsOPEtvF6EupEv5+8gMOV+93aFZt4baaqrf54bS5OddU71O7FqdvoDskHceOe6CgumrgQvZQczO+cpF8AO5qHnARtLH8SfQeHPErfkje98z4ZPT4kPCQzOjgiX5RO61uxotOWXXzJngZOI82Hh9PWRxe/A8CbxrO8qUe0PTOVJq7CvFZVVfUn+gLVdYm0St7VNAAAAABJRU5ErkJggg==",
+              "iVBORw0KGgoAAAANSUhEUgAAAPAAAACMAQMAAAB4e7ZrAAAABlBMVEX///9aWmbQbAmrAAAAUElEQVR4nO3TMQoAIAxD0eAFvLJH9RhO6iSUUtyUEvLWT7cUEPmmrlADgHI/VX6QhU/wY/20xFOkzcLH/diwLfEUabPwMT82fUs8RdosQmED8xhDs40aEJQAAAAASUVORK5CYII="
+            ],
+            "mid": "a2"
+          },
+          {
+            "role": "assistant",
+            "content": "Done."
+          }
+        ],
+        "chat": {
+          "jobs": [],
+          "saved": [
+            "median-plan.md"
+          ]
+        }
+      }
+    },
+    {
+      "wait": "[...document.querySelectorAll('#ovArts .ov-card')].map((c) => c.dataset.act).join() === 'saved:median-plan.md,pic:2' && document.querySelector('#ovArts .ov-sh').textContent === 'Artifacts\u00b7 4'",
+      "timeout": 5000
+    },
+    {
+      "assert": "[...document.querySelectorAll('.ov-pg button')].map((b) => b.disabled).join() === 'true,false'",
+      "msg": "only Older leads on"
+    },
+    {
+      "js": "document.querySelector('#ovArts .ov-card i').textContent = '3m', window.__t = JSON.stringify([document.querySelector('.ov-pg'), document.querySelector('.ov-strip'), document.querySelector('.ov-rest')].map((e) => e.getBoundingClientRect()))"
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "shot": "strip"
+    },
+    {
+      "click": ".ov-pg [aria-label=Older]"
+    },
+    {
+      "assert": "[...document.querySelectorAll('#ovArts .ov-card')].map((c) => c.dataset.act).join() === 'pic:1,pic:0' && [...document.querySelectorAll('.ov-pg button')].map((b) => b.disabled).join() === 'false,true'",
+      "msg": "the rest"
+    },
+    {
+      "assert": "window.__t === JSON.stringify([document.querySelector('.ov-pg'), document.querySelector('.ov-strip'), document.querySelector('.ov-rest')].map((e) => e.getBoundingClientRect()))",
+      "msg": "arrows, strip and what is below stay where they are"
+    },
+    {
+      "js": "document.getElementById('overview').style.width = '420px'"
+    },
+    {
+      "wait": "document.querySelectorAll('#ovArts .ov-card').length === 3",
+      "timeout": 2000
+    },
+    {
+      "js": "document.getElementById('overview').style.width = '600px'"
+    },
+    {
+      "wait": "document.querySelectorAll('#ovArts .ov-card').length === 4 && !document.querySelector('.ov-pg')",
+      "timeout": 2000
+    },
+    {
+      "js": "document.getElementById('overview').style.width = ''"
+    },
+    {
+      "wait": "document.querySelectorAll('#ovArts .ov-card').length === 2",
+      "timeout": 2000
+    },
+    {
+      "click": "#ovArts [data-act^=pic]"
+    },
+    {
+      "wait": "!document.body.classList.contains('ov-open') && !!document.querySelector('.msg.user.re-flash .msg-img')",
+      "timeout": 3000
+    },
+    {
+      "click": "#ovBtn"
+    },
+    {
+      "wait": "document.querySelectorAll('#ovArts .ov-card').length === 2",
+      "timeout": 3000
+    },
+    {
+      "js": "window.__mentat.clear()"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open') && !document.getElementById('ovArts')",
+      "timeout": 3000
+    }
+  ]
+}
