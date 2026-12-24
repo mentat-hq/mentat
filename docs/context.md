@@ -1,7 +1,7 @@
 # Context page
 
-The stack icon in the panel's status cluster opens **Context**: what mentat gets with every message in this
-folder, and what it has saved. It uses the Overview page's frame.
+**Context** is a tab beside the Overview (the inbox icon above the message box, or the left side in full screen): what
+mentat gets with every message in this folder, and what it has saved. Every chat in the folder shares it.
 
 | Section | What it is | Sent to the model |
 |---|---|---|

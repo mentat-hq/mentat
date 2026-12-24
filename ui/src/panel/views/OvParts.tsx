@@ -1,12 +1,6 @@
 // What the Overview and the Context page are built from: icons and the head of a section that folds.
 import type { JSX } from "@solidjs/web";
 
-const GPU_ICON = {
-  run: () => <circle cx="8" cy="8" r="3.6" fill="currentColor" stroke="none" />,
-  idle: () => <circle cx="8" cy="8" r="3.3" />,
-  lock: () => <><circle cx="8" cy="8" r="3.3" /><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" /></>,
-  ram: () => <><rect x="2.5" y="5" width="11" height="5.5" rx="1" /><path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2" /></>,
-};
 const File = () => <><path d="M4 1.8h5.5L12 4.3v9.9H4z" /><path d="M9.5 1.8v2.5H12" /></>;
 const ICON = {
   chev: () => <path d="m4 6 4 4 4-4" />,
@@ -15,7 +9,6 @@ const ICON = {
   queue: () => <><circle cx="8" cy="8" r="5.6" /><path d="M8 5v3.2l2 1.3" /></>,
   done: () => <><circle cx="8" cy="8" r="5.6" /><path d="m5.6 8.2 1.7 1.7 3.2-3.4" /></>,
   stop: () => <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" />,
-  hold: GPU_ICON.run, idle: GPU_ICON.idle, lock: GPU_ICON.lock, ram: GPU_ICON.ram,
   cx: () => <><path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z" /><path d="m2.2 8 5.8 3 5.8-3" /><path d="m2.2 10.8 5.8 3 5.8-3" /></>,
   inbox: () => <><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6" /><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z" /></>,
   rules: () => <><path d="M4 1.8h5.5L12 4.3v9.9H4z" /><path d="M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2" /></>,
