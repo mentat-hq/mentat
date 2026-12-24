@@ -277,7 +277,8 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
             vsix = vscode.bundled_vsix()
             if vsix.is_file():
                 vscode.install_extension(r, code, str(vsix))
-                ok("Mentat local-only VS Code extension installed from disk")
+                ok("would install the Mentat extension from disk" if r.dry_run else
+                   "Mentat local-only VS Code extension installed from disk")
             settings = vscode.user_settings_path(m.os)
             if settings and not args.from_windows:  # the Windows side already wrote them
                 merged = dict(vscode.PRIVACY_SETTINGS)

@@ -1812,7 +1812,7 @@ class Agent:
             self.quiet = self.condensing = False
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
-        self.chat_record.across(self.reset)
+        guards.condense(self, mid_run=task is not None)
         self.last_prompt_tokens = 0
         if task is not None:
             # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
@@ -1838,7 +1838,7 @@ class Agent:
             rel = self.ws.undo_last()
             if rel:
                 reverted.append(rel)
-        self.messages = self.messages[:msg_idx]
+        self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
         self.save_session()
         if reverted:
             return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
@@ -2515,7 +2515,7 @@ class JsonUI(TerminalUI):
                     else:
                         self.emit({"type": "cancelled", "idle": True})
                 elif kind == "retry":
-                    if busy():
+                    if busy() and not self.waiting:   # a card waits for the person: nothing is stuck
                         retry_target().retry.set()
                 elif kind == "steer":
                     item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),

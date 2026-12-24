@@ -445,3 +445,55 @@ def test_a_pasted_screenshot_is_not_counted_as_text():
     ctxguard.verify_reply(ctxguard.prompt_chars(messages), 2000, {"prompt_eval_count": 1500}, 32768, cal)
     assert cal.cpt == ctxguard.CHARS_PER_TOKEN  # the picture's tokens must not count as dense text
     assert not ctxguard.is_over_high(messages, 32768, swa=False)
+
+
+def _two_turns(a):
+    """Two turns that each wrote a file, and one command allowed for this chat."""
+    a.ui.chat_rules = [{"kind": "prefix", "rule": "uv run pytest"}]
+    for n in (1, 2):
+        a.checkpoints.append((len(a.messages), len(a.ws.undo)))
+        a._task_idx = len(a.messages)
+        a.messages.append({"role": "user", "content": f"turn {n}"})
+        assert a.ws.write_file(f"t{n}.txt", f"{n}\n").startswith("created")
+        a.messages.append({"role": "assistant", "content": f"wrote t{n}.txt"})
+    a.chat = lambda: {"role": "assistant", "content": "- wrote t1.txt and t2.txt"}
+
+
+@pytest.mark.parametrize("quiet", [False, True], ids=["between turns", "mid-run"])
+def test_condensing_keeps_approvals_and_undo(tmp_path, quiet):
+    a = _agent(tmp_path)
+    _two_turns(a)
+    allowed = list(a.ui.chat_rules)
+    a.compact(quiet=quiet)
+    assert a.ui.chat_rules == allowed
+    kept = [dict(m) for m in a.messages]
+
+    assert "reverted t2.txt" in a.rollback_turn()
+    assert not (tmp_path / "t2.txt").exists() and (tmp_path / "t1.txt").exists()
+    # The turn that was going goes with its task; an older one has no message left to cut.
+    assert a.messages == (kept[:1] if quiet else kept)
+    left = list(a.messages)
+    assert "reverted t1.txt" in a.rollback_turn()
+    assert not (tmp_path / "t1.txt").exists() and a.messages == left
+    assert a.rollback_turn() == "no checkpoint to restore"
+
+
+def test_a_message_edited_after_condensing_leaves_older_turns_alone(tmp_path):
+    from mentat import rewind
+    a = _agent(tmp_path)
+    _two_turns(a)
+    a.compact()
+    i = len(a.messages)
+    a.checkpoints.append((i, len(a.ws.undo)))
+    a.messages.append({"role": "user", "content": "turn 3"})
+    a.ws.write_file("t3.txt", "3\n")
+    ok, note = rewind.rewind(a, None, i)
+    assert ok and note == "files rolled back" and not (tmp_path / "t3.txt").exists()
+    assert (tmp_path / "t1.txt").exists() and (tmp_path / "t2.txt").exists() and len(a.checkpoints) == 2
+
+
+def test_a_new_chat_still_forgets_approvals_and_undo(tmp_path):
+    a = _agent(tmp_path)
+    _two_turns(a)
+    a.reset()
+    assert a.ui.chat_rules == [] and a.checkpoints == []
