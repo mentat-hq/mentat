@@ -45,7 +45,7 @@ export interface Shapes {
   ask: { id: string; question?: string };
   attach_image: { b64?: string };
   auto_menu: { items?: AutoPreset[]; current?: string };
-  cancelled: { idle?: boolean; text?: string; actions?: Action[] };
+  cancelled: { idle?: boolean; text?: string; actions?: Action[]; gone?: boolean };  // gone: the agent itself ended
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
   close_settings: object;
@@ -55,13 +55,13 @@ export interface Shapes {
   done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[] };
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
-  error: { text?: string };
+  error: { text?: string; gone?: boolean };
   file: { path: string; file: string; line?: number; text: string; diff?: string };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
   heartbeat: { what?: string };
   hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };
   incognito: { on?: boolean };
-  info: { text?: string };
+  info: { text?: string; gone?: boolean };
   insert_input: { text: string };
   job_start: { title?: string; ack?: string };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };

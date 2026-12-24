@@ -31,6 +31,13 @@ import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
 
 const { renderMarkdown } = window.mentatMd;
 
+// What a run says. Between the panel's own clear and the agent's "cleared" it is the old chat's run that says it: the
+// agent reads the next message only after "cleared".
+const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "orch_reply", "steered", "think", "say",
+  "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
+  "tool_output", "run_start", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt",
+  "cancelled", "error", "done"]);
+
 export function on(ev: Msg): void {
   // These come on their own clock and say nothing about the run.
   switch (ev.type) {
@@ -45,6 +52,8 @@ export function on(ev: Msg): void {
     case "close_settings": closeSettings(); return;
   }
   v.lastEventAt = Date.now();
+  if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;  // no "cleared" comes any more
+  if (v.clearsDrawn && OF_A_RUN.has(ev.type)) return;
   switch (ev.type) {
     case "ready": onReady(ev); break;
     case "mode": onMode(ev); break;
