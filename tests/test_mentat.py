@@ -123,6 +123,7 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     assert "Model gemma4:12b" in out and "eviewer" not in out
     assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
     assert "mentat-agent.vsix" in out
+    assert "would install the Mentat extension" in out and "extension installed" not in out
 
 
 def test_setup_dry_run_linux_without_a_gpu(monkeypatch, capsys):
