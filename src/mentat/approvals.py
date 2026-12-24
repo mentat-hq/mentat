@@ -193,12 +193,17 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
 # short (`--del`) and short ones glued together (`-qf`), so the patterns below do too.
 _REST = r"""(?:[<>]&|&>|[^\n;&|'"\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*"""
 
+# Pushes that overwrite or delete something on the remote. They ask in Hands-off too (push_overwrites).
+_PUSH_OVERWRITES = [
+    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--for\w*|-\w*f|\+\S)"), "force-pushes"),
+    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
+]
+
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
     (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
     (re.compile(r"\bfind\b.*\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"), "find that deletes or runs commands"),
-    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--for\w*|-\w*f|\+\S)"), "force-pushes"),
-    (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
+    *_PUSH_OVERWRITES,
     (re.compile(GIT + rf"\s+branch\b{_REST}\s(?:--d\w*|--forc\w*|-\w*[dDfMC])"), "deletes or overwrites a branch"),
     (re.compile(GIT + rf"\s+tag\b{_REST}\s(?:--d\w*|--forc\w*|-\w*[df])|{GIT}\s+update-ref\s"),
      "deletes or moves a tag or branch"),
@@ -253,6 +258,23 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
 
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
+def push_overwrites(command: str, depth: int = 0) -> str:
+    """Why this push loses something on the remote, or "". Reads the words as the shell does, so quotes, `X=1 git` and
+    `if ...; then git` hide nothing. Not seen: a git alias or a script that does the push."""
+    try:
+        tokens = _worm_tokenize(command.replace("\\\n", ""))
+    except ValueError:
+        return ""
+    # Spaces, quotes and ; & | inside a word (a folder's name, a message) don't end it.
+    words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
+             for w, op in tokens]
+    text = " ".join(words)
+    if why := next((why for rx, why in _PUSH_OVERWRITES if rx.search(text)), ""):
+        return why
+    if depth < 2 and any(Path(w).name in _WORM_INLINE | {"eval", "foreach"} for w, op in tokens if not op):
+        return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
+    return ""
+
 def always_ask_reason(command: str, access=None) -> str:
     """Why a command must be approved every time ("" when it can be remembered)."""
     try:
@@ -300,6 +322,8 @@ def always_ask_reason(command: str, access=None) -> str:
             return why
     if "checkout" in norm and _checkout_puts_files_back(norm):
         return "discards changes"
+    if why := push_overwrites(command):
+        return why
     if access is not None and access.command_touches_secrets(command):
         return "reads credentials or secrets"
     return ""
@@ -678,6 +702,8 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
         tokens = _worm_tokenize(command)
     except ValueError:
         return "its quoting can't be read"
+    if why := push_overwrites(command):
+        return f"it {why}"
     first = True
     prog = ""
     inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it

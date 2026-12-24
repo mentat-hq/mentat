@@ -226,8 +226,8 @@ you would make (files, what changes, how to test). Don't try to edit anything.""
 
 WORM_MODE = """
 HANDS-OFF MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
-stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked
-before it runs again). Anything that touches another path asks first. Commits on main are still refused. Stay inside these folders unless the user asks otherwise."""
+stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked before it runs again). Anything that touches another path asks first, and so does a push that overwrites or deletes something on the remote (--force, --delete). Commits on main are still refused.
+Stay inside these folders unless the user asks otherwise."""
 
 SYSOPS_MODE = """
 SYSOPS MODE: you are assisting with Linux server administration and diagnostics. Prefer read-only
