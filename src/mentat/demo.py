@@ -106,6 +106,15 @@ def use_prefill(root: Path) -> None:
             pass  # it shows once more
 
 
+def received(root: Path, msg: dict) -> None:
+    """The JSON agent got a message to work on: a real one uses the waiting text up, and `mentat demo --test` sends a
+    deadline with each message (checks.deadline_low)."""
+    if msg.get("deadline"):
+        os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])
+    if str(msg.get("text") or "").strip():
+        use_prefill(root)
+
+
 # ---------- is it fixed? ----------
 
 CHECK_S = 20  # one check takes about 0.1 s; a shop that hangs is not fixed
