@@ -4,7 +4,7 @@
 #   scripts/secret-scan.sh <range>      scan one range, e.g. base..head
 #   scripts/secret-scan.sh --all        scan the full history
 #   scripts/secret-scan.sh --staged     scan staged changes only (used by .githooks/pre-commit)
-# Installs a pinned gitleaks into ~/.cache/mentat/bin on first use (needs Go), else fails with the install command.
+# Installs a pinned gitleaks into ~/.cache/mentat/bin on first use: with Go, or on Linux as a checksummed download.
 # Never bypass with --no-verify; fix the finding or add an explained entry to .gitleaks.toml.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -16,9 +16,25 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   if command -v go >/dev/null 2>&1; then
     echo "secret-scan: installing gitleaks $GL_VERSION into $GL_BIN" >&2
     GOBIN="$GL_BIN" go install "github.com/zricethezav/gitleaks/v8@$GL_VERSION" >&2 || true
+  elif [ "$(uname -s)" = Linux ]; then
+    # No Go: the release's own binary, only if it matches the checksum written here. A new version needs new checksums.
+    case "$(uname -m)" in
+      x86_64) arch=x64 sum=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
+      aarch64) arch=arm64 sum=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 ;;
+      *) arch="" ;;
+    esac
+    if [ -n "$arch" ]; then
+      echo "secret-scan: downloading gitleaks $GL_VERSION into $GL_BIN" >&2
+      tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+      url="https://github.com/gitleaks/gitleaks/releases/download/$GL_VERSION/gitleaks_${GL_VERSION#v}_linux_$arch.tar.gz"
+      if curl -fsSL -o "$tmp/gl.tgz" "$url" && echo "$sum  $tmp/gl.tgz" | sha256sum -c --quiet - >&2; then
+        mkdir -p "$GL_BIN"; tar -xzf "$tmp/gl.tgz" -C "$tmp" gitleaks && mv "$tmp/gitleaks" "$GL_BIN/gitleaks"
+      fi
+      rm -rf "$tmp"
+    fi
   fi
   if ! command -v gitleaks >/dev/null 2>&1; then
-    echo "secret-scan: gitleaks missing. Run: GOBIN=$GL_BIN go install github.com/zricethezav/gitleaks/v8@$GL_VERSION" >&2
+    echo "secret-scan: gitleaks missing. Install Go, then run: GOBIN=$GL_BIN go install github.com/zricethezav/gitleaks/v8@$GL_VERSION" >&2
     exit 2
   fi
 fi
