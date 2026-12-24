@@ -73,6 +73,8 @@
       "name": "Status chips and SSH",
       "recipes": [
         "status-chips",
+        "follow-eye",
+        "live-edits",
         "status-cluster",
         "hosts-view",
         "ssh-prompts",

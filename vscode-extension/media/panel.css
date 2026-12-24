@@ -503,6 +503,15 @@
   .st-btn:hover, .st-btn.open { opacity: 1; background: rgba(127,127,127,0.14); }
   .st-btn:focus-visible, .ctx-usage:focus-visible { opacity: 1; box-shadow: 0 0 0 1px var(--mode-accent) inset; }
   .st-btn svg { width: 14px; height: 14px; display: block; }
+  /* The eye: lit while the editor follows the edits, a dot when one waits. Neutral, because it says nothing about the
+     mode. Where mentat fills the window an editor would shrink it, so there is no eye (900 px, as in FullScreen.tsx). */
+  #followEye { display: contents; }
+  .eye.eye { padding: 0; border: 0; color: var(--vscode-descriptionForeground); }
+  .eye.eye:not(.open, :hover) { background: none; }
+  .eye.eye.open { color: var(--vscode-foreground); }
+  .eye.late::after { content: ""; position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--vscode-foreground);
+    box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background); }
+  @media (min-width: 900px) { .eye.eye { display: none; } }
   /* The count rides the icon's top right corner, mostly outside the drawing, so the icon stays readable. One
      glyph wide: the script shows 1 to 9, then "9+" (the tooltip has the exact number). */
   .st-n { position: absolute; left: 13px; top: -1px; min-width: 10px; height: 10px; padding: 0 2.5px; box-sizing: border-box;

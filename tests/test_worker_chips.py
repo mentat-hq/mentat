@@ -93,9 +93,9 @@ def test_extension_opens_worker_split_and_relays_replies():
         ViewColumn: {{ Beside: -2 }},
         Uri: {{ file: (p) => uri(p), parse: (s) => uri(s), joinPath: (b, ...p) => uri([b.toString(), ...p].join("/")) }},
         workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}),
-          registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}),
+          registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}),
           onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
-        window: {{
+        window: {{ tabGroups: {{ all: [], onDidChangeTabs: () => ({{ dispose() {{}} }}) }},
           registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }},
           createWebviewPanel: (type, title, show, opts) => {{
             const p = {{ type, title, show, opts, posted: [], revealed: 0, reveal() {{ this.revealed++; }},
