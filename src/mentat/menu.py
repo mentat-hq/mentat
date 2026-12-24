@@ -6,9 +6,13 @@ State and drawing only: the input box (tui.py) feeds it key names and shows its 
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import NamedTuple
 
 from prompt_toolkit.utils import get_cwidth as wide
+
+from .access import worm_folder_refusal
+from .modes import short
 
 # The panel's mode accents (media/palette.css): Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Ibad blue.
 COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a", "shai-hulud": "#4a8cff"}
@@ -24,7 +28,8 @@ class Item(NamedTuple):
 
 MODES = [Item("ask", "Ask", "Reads only, changes nothing", COLORS["ask"]),
          Item("edit", "Edit", "Asks before every change", COLORS["edit"]),
-         Item("auto", "Auto", "Edits and safe commands run without asking", COLORS["auto"], True)]
+         Item("auto", "Auto", "Edits and safe commands run without asking", COLORS["auto"], True),
+         Item("shai-hulud", "Shai-Hulud", "Nothing asks inside the folders you tick", COLORS["shai-hulud"], True)]
 
 
 def cut(text: str, width: int) -> str:
@@ -35,50 +40,103 @@ def cut(text: str, width: int) -> str:
     return text + "…" if width > 0 else ""
 
 
+TITLES = {"auto": "Auto ›", "worm": "Shai-Hulud ›", "path": "Shai-Hulud ›"}
+ADD = Item("+", "+ folder", "Add another folder", COLORS["shai-hulud"])
+
+
 class Menu:
-    """`key()` takes a key name or a typed letter and says what to do: None (stay), "close", or (mode, preset)."""
+    """`key()` takes a key name or a typed letter and says what to do: None (stay), "close", or the arguments of
+    modes.Switch.pick. `level` is the list on show: modes, auto (presets), worm (folders), or path (typing a folder)."""
 
-    def __init__(self, mode: str, presets: list[dict], preset: str):
-        self.presets = [Item(p["name"], p["label"], p["short"][:1].upper() + p["short"][1:], COLORS["auto"]) for p in presets]
-        self.preset = preset
-        self._open(MODES, mode)
+    def __init__(self, switch):
+        self.switch, self.warn, self.on = switch, "", set()
+        self._open("modes", switch.mode)
 
-    def _open(self, items: list[Item], value: str) -> None:
-        self.items, self.first, self.find = items, 0, ""
-        self.cur = next((i for i, it in enumerate(items) if it.value == value), 0)
+    def _open(self, level: str, value: str) -> None:
+        self.level, self.first, self.find = level, 0, ""
+        if level == "modes":
+            self.items = MODES
+        elif level == "auto":
+            self.items = [Item(p["name"], p["label"], p["short"][:1].upper() + p["short"][1:], COLORS["auto"])
+                          for p in self.switch.presets()]
+        else:
+            found = self.switch.folders()
+            self.on = {f["path"] for f in found if f["on"]}
+            self.items = [self._folder(f["path"], f["why"]) for f in found] + [ADD]
+        self.cur = next((i for i, it in enumerate(self.items) if it.value == value), 0)
+
+    @staticmethod
+    def _folder(path: str, why: str) -> Item:
+        name = short(path)
+        return Item(path, name, path if "…" in name else why, COLORS["shai-hulud"])
 
     def _hits(self) -> list[int]:
-        return [i for i, it in enumerate(self.items) if self.find.lower() in it.label.lower()]
+        return [i for i, it in enumerate(self.items) if self.find.lower() in it.label.lower() and (it is not ADD or not self.find)]
 
     def key(self, k: str):
-        top, hits = self.items is MODES, self._hits()
+        self.warn = ""
+        hits, it = self._hits(), self.items[self.cur]
         if k in ("left", "right"):
             self.find = ""
             self.cur = max(0, min(len(self.items) - 1, self.cur + (1 if k == "right" else -1)))
         elif k == "esc":
-            if self.find:
-                self.find = ""
-            elif top:
+            if not self.find and self.level == "modes":
                 return "close"
-            else:
-                self._open(MODES, "auto")
+            if not self.find:
+                self._open("modes", "auto" if self.level == "auto" else "shai-hulud")
+            self.find = ""
         elif k == "enter" and hits:
-            it = self.items[self.cur]
-            if not top:
-                return "auto", it.value
-            if not it.opens:
-                return it.value, None
-            self._open(self.presets, self.preset)
+            return self._enter(it)
         elif k == "tab" and self.find and hits:
             self.cur = next((i for i in hits if i > self.cur), hits[0])
-        elif k == "backspace" or (len(k) == 1 and k.isprintable() and not top):
+        elif self.level == "worm" and k in (" ", "+"):  # never letters here
+            if k == "+":
+                self.find, self.cur = "", len(self.items) - 1
+            elif hits and it is not ADD:
+                self.find = ""
+                self.on ^= {it.value}
+        elif k == "backspace" or (len(k) == 1 and k.isprintable() and self.level != "modes"):
             self.find = self.find[:-1] if k == "backspace" else (self.find + k).lstrip()
             if self.find and self._hits() and self.cur not in self._hits():
                 self.cur = self._hits()[0]
         return None
 
+    def _enter(self, it: Item):
+        if self.level == "auto":
+            return "auto", it.value
+        if self.level == "modes":
+            if not it.opens:
+                return it.value, None
+            self._open(*(("auto", self.switch.preset["name"]) if it.value == "auto" else ("worm", "")))
+        elif self.find:  # ends the search only: letters and Enter pick a preset, and must not start this by habit
+            self.find = ""
+        elif it is ADD:
+            self.level = "path"
+        elif not self.on:
+            self.warn = "Tick a folder first"
+        else:
+            return "shai-hulud", None, [i.value for i in self.items if i.value in self.on]
+        return None
+
+    def add(self, text: str) -> bool:
+        """The folder typed after "+ folder": ticked, with the cursor on it. False: refused, and `warn` says why."""
+        path = str((Path(self.switch.root) / Path(text.strip()).expanduser()).resolve())
+        why = worm_folder_refusal(path) if text.strip() else "type a path"
+        if why:
+            self.warn = f"Not this one: {why}"
+            return False
+        if path not in [i.value for i in self.items]:
+            self.items.insert(sum(i.value in self.on for i in self.items), self._folder(path, "Added. Deletes here can't be undone"))
+        self.on.add(path)
+        self.level, self.warn = "worm", ""
+        self.cur = [i.value for i in self.items].index(path)
+        return True
+
+    def _title(self, width: int) -> str:
+        return TITLES.get(self.level, "") if width >= 40 else ""
+
     def _room(self, width: int) -> int:
-        return width - (3 if self.items is MODES else 9)  # "❯ ", "Auto ›" and the last column
+        return width - 3 - len(self._title(width))  # "❯ ", the title and the last column
 
     def _window(self, room: int) -> tuple[int, int]:
         """First and last + 1 of the entries that fit, moved as little as it takes to show the current one."""
@@ -97,34 +155,58 @@ class Menu:
 
     def _name(self, i: int, room: int) -> str:
         it = self.items[i]
-        return f" {cut(it.label, max(1, min(24, room - 7)))}{' ›' if it.opens else ''} "
+        tick = "" if self.level != "worm" or it is ADD else "■ " if it.value in self.on else "□ "
+        return f" {tick}{cut(it.label, max(1, min(24, room - 7 - len(tick))))}{' ›' if it.opens else ''} "
+
+    def rule(self, width: int) -> list[tuple[str, str]]:
+        """The line above the menu. It names every ticked folder, also the ones the row has slid past."""
+        if self.level not in ("worm", "path"):
+            return [("class:rule", "─" * width)]
+        on = [i.label for i in self.items if i.value in self.on]
+        says = "acts without asking in: " + (" · ".join(on) or "nothing ticked yet")
+        for less in (f"acts without asking in {len(on)} folders", f"{len(on)} ticked"):
+            if wide(says) > width - 6:
+                says = less
+        return [("class:rule", "── "), (f"fg:{COLORS['shai-hulud' if on else 'auto']}", says),
+                ("class:rule", " " + "─" * (width - wide(says) - 4))]
 
     def row(self, width: int) -> list[tuple[str, str]]:
         """The menu line; it leaves the last column free, where the terminal's cursor waits."""
-        out = [("bold", "❯ ")] + ([] if self.items is MODES else [(f"fg:{COLORS['auto']} bold", "Auto ›")])
+        out = [("bold", "❯ "), (f"fg:{self.items[0].color} bold", self._title(width))]
+        if self.level == "path":
+            return out + [("class:hint", " add folder: ")]
         room = self._room(width)
         first, last = self._window(room)
         out += [("class:hint", " ‹ ")] if first else []
         for i in range(first, last):
-            out += [(f"fg:{self.items[i].color}" + (" reverse bold" if i == self.cur else ""), self._name(i, room)), ("", " ")]
+            color = "" if self.level == "worm" and i != self.cur and self.items[i].value not in self.on else f"fg:{self.items[i].color}"
+            out += [(color + (" reverse bold" if i == self.cur else ""), self._name(i, room)), ("", " ")]
         return out + ([("class:hint", "›")] if last < len(self.items) else [])
 
-    def status(self, width: int) -> list[tuple[str, str]]:
+    def status(self, width: int, note: str = "") -> list[tuple[str, str]]:
         """What the current entry does, and the keys. A narrow window cuts the first, then drops the second."""
-        it, hits, top = self.items[self.cur], self._hits(), self.items is MODES
+        it, hits, worm = self.items[self.cur], self._hits(), self.level == "worm"
         first, last = self._window(self._room(width))
-        where, about, keys = "", it.about, "←→ move · enter pick · esc " + ("close" if top else "back")
-        if self.find:
+        slides, where, about = first or last < len(self.items), "", self.warn or it.about
+        go = "space tick · enter " + ("update" if self.switch.mode == "shai-hulud" else "start") if worm else "enter pick"
+        keys = f"←→ move · {go} · esc " + ("close" if self.level == "modes" else "back")
+        if worm:
+            keys = "enter type a path · esc back" if it is ADD else f"{go} · esc back"
+        if self.level == "path":
+            about, keys = note or self.warn or "Nothing will ask in this folder either", "tab complete · enter add · esc back"
+        elif self.find:
             where = f"find: {cut(self.find, 20)} · "
             if hits:
                 where += f"{hits.index(self.cur) + 1} of {len(hits)} · " if self.cur in hits else ""
-                keys = "tab next match · enter pick · esc clear"
+                keys = "tab next · space tick · enter ok · esc clear" if worm else "tab next match · enter pick · esc clear"
             else:
                 about, keys = "no match", "backspace · esc clear"
-        elif first or last < len(self.items):
-            where, keys = f"{self.cur + 1} of {len(self.items)} · ", "a-z find · enter pick · esc back"
+        elif slides:
+            where = f"{self.cur + 1} of {len(self.items)} · "
+            keys = keys.replace("←→ move", "a-z find") if not worm else keys if it is ADD else f"a-z find · {go}"
         where = cut(where, width - 2)
         keys = keys + " " if wide(where) + len(keys) + 16 <= width else ""
         about = cut(about, width - wide(where) - len(keys) - 3)
         gap = max(0, width - 1 - wide(where) - wide(about) - len(keys))
-        return [("class:hint", " " + where), (f"fg:{it.color}", about), ("", " " * gap), ("class:right", keys)]
+        return [("class:hint", " " + where), (f"fg:{COLORS['auto'] if self.warn else it.color}", about), ("", " " * gap),
+                ("class:right", keys)]

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli, modes
+from mentat import access, agent, cli, modes
 
 
 def _agent(tmp_path: Path) -> agent.Agent:
@@ -150,8 +150,49 @@ def test_a_wrong_mode_command_changes_nothing(tmp_path: Path, line):
         assert a.ws.ui.worm == []
 
 
+def test_folder_list_ticks_only_a_git_project(tmp_path: Path, monkeypatch):
+    home, proj = tmp_path / "home", tmp_path / "home" / "proj"
+    for d in (proj / ".git", home / "Downloads", home / ".cache", home / "photos"):
+        d.mkdir(parents=True)
+    listed = access.worm_folders(proj, home=home)
+    assert [f["path"] for f in listed if f["on"]] == [str(proj)] and listed[0]["kind"] == "git"
+    assert {str(home / "Downloads"), str(home / ".cache")} < {f["path"] for f in listed}
+    assert access.worm_folders(proj, ["~no-such-user/x"], home) == listed, "a pick that is gone counts for nothing"
+    (proj / ".git").rmdir()
+    assert not any(f["on"] for f in access.worm_folders(proj, home=home))
+    again = access.worm_folders(proj, [str(home / "photos"), str(home), str(home / "gone")], home)
+    assert [f["path"] for f in again if f["on"]] == [str(home / "photos")]  # the last pick wins; home and gone folders never show
+    assert again[0]["path"] == str(home / "photos")
+
+
+@pytest.mark.parametrize("ghost", [False, True])
+def test_picked_folders_are_remembered_but_not_from_a_ghost_chat(tmp_path: Path, monkeypatch, ghost):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "zone").mkdir()
+    (tmp_path / "proj").mkdir()
+    a = agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()), enable_mcp=False, incognito=ghost)
+    switch = modes.Switch(a)
+    switch.pick("shai-hulud", None, [str(tmp_path / "zone")])
+    assert a.ws.ui.worm == [(tmp_path / "zone").resolve()]
+    assert [f["path"] for f in switch.folders() if f["on"]] == [str(tmp_path / "zone")]
+    switch("edit")
+    assert [f["path"] for f in switch.folders() if f["on"]] == ([] if ghost else [str(tmp_path / "zone")])
+
+
 def test_short_folder_names_keep_the_end(monkeypatch):
     monkeypatch.setenv("HOME", "/home/me")
     assert modes.short("/home/me/dev/shop") == "~/dev/shop" and modes.short("/tmp") == "/tmp"
     assert modes.short("/home/me/work/clients/client-01/photos") == "…/client-01/photos"
     assert modes.short("/srv/" + "x" * 40) == "…/" + "x" * 21 + "…"
+
+
+def test_a_picked_download_folder_keeps_its_warning_and_bad_files_do_no_harm(tmp_path: Path):
+    home, proj = tmp_path / "home", tmp_path / "proj"
+    (home / "Downloads").mkdir(parents=True)
+    proj.mkdir()
+    first = access.worm_folders(proj, [str(home / "Downloads")], home)[0]
+    assert first["on"] and first["kind"] == "download" and "undone" in first["why"]
+    acc = access.Access(proj, home=home)
+    for bad in (None, [], "/tmp", {str(proj.resolve()): "/tmp"}):
+        acc._save({"worm_folders": bad})
+        assert acc.worm_picked() == [] and acc.worm_picked([str(proj)]) == [str(proj)] == acc.worm_picked()

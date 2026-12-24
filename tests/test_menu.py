@@ -8,8 +8,34 @@ NAMES = ["Default", "Aggressive", "Builds", "Docs only", "Tests", "Lint fixes", 
          "Data cleanup", "日本語の設定", "A preset with a very long name that goes on", "x", "y", "z", "Deploy", "Notes"]
 
 
-def _menu(mode="auto", names=NAMES, preset="Aggressive") -> menu.Menu:
-    return menu.Menu(mode, [{"name": n, "label": n, "short": f"what {n} does"} for n in names], preset)
+class Switch:
+    """modes.Switch without an agent."""
+    label = lambda self: "edit"  # noqa: E731
+    root = "/"
+
+    def __init__(self, mode="auto", names=NAMES, folders=()):
+        self.mode, self.names, self.found, self.preset = mode, names, list(folders), {"name": "Aggressive"}
+
+    def presets(self):
+        return [{"name": n, "label": n, "short": f"what {n} does"} for n in self.names]
+
+    def folders(self):
+        return self.found
+
+    def pick(self, *picked):
+        raise AssertionError(f"picked {picked}")
+
+
+def _menu(mode="auto", names=NAMES) -> menu.Menu:
+    return menu.Menu(Switch(mode, names))
+
+
+def _worm(*folders, mode="edit") -> menu.Menu:
+    """Shai-Hulud's folder list; a name that starts with * is ticked."""
+    m = menu.Menu(Switch(mode, folders=sorted(({"path": f.lstrip("*"), "why": "why", "on": f[0] == "*"} for f in folders),
+                                              key=lambda f: not f["on"])))
+    _keys(m, "right", "right", "right", "enter")
+    return m
 
 
 def _keys(m: menu.Menu, *keys):
@@ -74,16 +100,7 @@ def test_no_key_leaks_out_of_the_open_menu():
     from prompt_toolkit.input.ansi_escape_sequences import ANSI_SEQUENCES
     from prompt_toolkit.output import DummyOutput
 
-    from mentat import approvals, tui
-
-    class Switch:
-        mode, preset, label = "edit", approvals.auto_preset("default"), lambda self: "edit"
-
-        def presets(self):
-            return list(approvals.AUTO_PRESETS.values())
-
-        def __call__(self, *picked):
-            raise AssertionError(f"picked {picked}")
+    from mentat import tui
 
     # Alt+key counts as Esc and then the key, so it closes the menu first.
     keys = sorted(k for k, v in ANSI_SEQUENCES.items() if k not in "\r\n\x03\x04\x1b" and not isinstance(v, tuple))
@@ -91,7 +108,7 @@ def test_no_key_leaks_out_of_the_open_menu():
     async def sweep() -> list[str]:
         leaks = []
         with create_pipe_input() as inp, create_app_session(input=inp, output=DummyOutput()):
-            box = tui.InputBox(Switch(), "m", commands=["/mode"])
+            box = tui.InputBox(Switch("edit"), "m", commands=["/mode"])
             box.session.history.append_string("an earlier message")
             box.session.app.clipboard.set_text("killed text")
             task = asyncio.ensure_future(box.session.prompt_async("> "))
@@ -107,3 +124,44 @@ def test_no_key_leaks_out_of_the_open_menu():
             await asyncio.gather(task, return_exceptions=True)
         return leaks
     assert asyncio.run(sweep()) == []
+
+
+def test_folders_tick_with_space_and_start_with_enter():
+    m = _worm("/srv/shop", "/srv/down loads", "/srv/temp")
+    assert _keys(m, "enter") is None and "Tick a folder first" in _text(m.status(100))
+    assert "nothing ticked yet" in _text(m.rule(100))
+    assert _keys(m, " ", "right", " ", "right", "left", " ", "enter") == ("shai-hulud", None, ["/srv/shop"])
+    assert _text(m.rule(100)).startswith("── acts without asking in: /srv/shop ─")
+
+
+def test_letters_in_the_folder_list_never_start_it():
+    m = _worm("*/srv/shop", "/srv/down loads", "/srv/temp")
+    _keys(m, *"down")
+    assert _on(m) == "/srv/down loads" and _keys(m, "enter") is None and not m.find  # Enter only ends the search
+    _keys(m, *"down", " ")
+    assert m.on == {"/srv/shop", "/srv/down loads"} and not m.find
+    _keys(m, *"xyz", " ")
+    assert len(m.on) == 2 and _keys(m, "enter") is None  # no match: Space and Enter do nothing
+    _keys(m, "esc", "+", " ")
+    assert _on(m) == "+ folder" and len(m.on) == 2
+    _keys(m, *"folder")
+    assert "no match" in _text(m.status(100))  # letters never find "+ folder"
+
+
+def test_add_a_folder(tmp_path):
+    m = _worm("*/srv/shop", "/srv/temp")
+    _keys(m, "+", "enter")
+    assert m.level == "path" and _text(m.row(100)).endswith("add folder: ")
+    assert not m.add("~") and "home folder" in _text(m.status(100)) and not m.add("") and not m.add("/nope/x")
+    assert m.add(str(tmp_path)) and m.level == "worm" and m.items[m.cur].value == str(tmp_path)
+    assert _keys(m, "enter") == ("shai-hulud", None, ["/srv/shop", str(tmp_path)])
+
+
+@pytest.mark.parametrize("width", [20, 30, 40, 60, 80, 100, 200])
+def test_folder_rows_fit_and_the_ticked_ones_stay_in_view(width):
+    m = _worm(*(f"{'*' if i % 3 else ''}/srv/work/client-{i:02d}/photos" for i in range(15)))
+    for step in [*["right"] * 16, *"client-1", "tab", *"zz", "esc", " ", *["left"] * 16]:
+        m.key(step)
+        assert get_cwidth(_text(m.row(width))) < width and get_cwidth(_text(m.status(width))) <= width
+        rule = _text(m.rule(width))
+        assert get_cwidth(rule) == width and (rule.count("client-") == len(m.on) or f"in {len(m.on)} folders" in rule or f"{len(m.on)} ticked" in rule)
