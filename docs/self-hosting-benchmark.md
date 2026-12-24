@@ -221,6 +221,22 @@ Next (in order, each has an issue labeled agy):
    after N edits to the same file without passing checks. Delete scratch files before finishing.
 3. Rerun the full suite on main. With 80% reached and stable, wire up the release gate.
 
+## Self-fix pilot (Dec 24 2026, #297)
+
+Can mentat fix its own small bugs with nobody watching? Three open bugs (`self-bullets`, `self-deselect`, `self-marker` in
+`bench/selfhost/self_fix.py`), up to 3 tries each, on one rented card for at most $1. The rule is in `bench/ladder/self-fix.py`:
+
+- **Go:** 2 of the 3 bugs fixed. mentat gets each small bug first, this way.
+- **Stop:** 2 of the 3 still open after 3 tries each. Self-fix ends, and the code only it uses is deleted.
+
+A try that hangs, crashes or takes over 15 minutes is a failed try. Each starts from a fresh copy, with up to three lines on how
+the one before ended. Before the first try the card proves each hidden test: it fails on the bug and passes with a known fix.
+
+If the card or the model server fails, so that there is no verdict, it is started again, at most 3 times ($3). None by Jan 3 2027
+counts as Stop.
+
+**Result:** not run yet.
+
 ## Tasks from merged PRs (Dec 18)
 
 `bench/selfhost/from_prs.py` turns merged Claude (`claude/*`) and agy (`agy/*`) PRs into tasks, so the suite grows
