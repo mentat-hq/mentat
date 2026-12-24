@@ -161,6 +161,7 @@ def test_new_chat_during_a_run_stops_it_and_keeps_its_report_out(repo, tmp_path,
     else:
         saved = json.loads((tmp_path / "s.history" / f"{filed[0]['id']}.json").read_text())
         assert "(stopped)" in saved["messages"][-1]["content"] and saved["chat"]["worktree"]["path"] == str(wt.path)
+        assert [j["state"] for j in saved["chat"]["jobs"]] == ["stopped"]
 
 
 def test_a_run_that_will_not_stop_keeps_its_chat(repo, tmp_path, monkeypatch):  # noqa: F811

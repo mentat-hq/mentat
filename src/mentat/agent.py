@@ -742,7 +742,8 @@ def context_reply(agent: "Agent", msg: dict) -> dict:
             store.remove_saved(str(msg.get("name") or ""))
         elif op == "save":
             src = Path(str(msg.get("path") or "")).expanduser()
-            store.save_item(str(msg.get("name") or src.name), src.read_bytes(), kind=str(msg.get("kind") or ""), by="you")
+            agent.on_saved(store.save_item(str(msg.get("name") or src.name), src.read_bytes(),
+                                           kind=str(msg.get("kind") or ""), by="you")["name"])
     except (OSError, ValueError, TypeError) as e:
         err = str(e)
     if op != "get" and not err:
@@ -968,6 +969,7 @@ class Agent:
         self.wm: memory_mod.WorkingMemory | None = None
         self._task_idx = 0
         self.chat_record = chatrecord.ChatRecord(self)
+        self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
 
@@ -1042,19 +1044,8 @@ class Agent:
 
     def clear_history(self) -> None:
         """Delete every past chat of this workspace and its worker transcripts (the live chat stays)."""
-        wdir = worker_log_dir(self.session_file)
-        for hdir in (self._history_dir(), wdir):
-            if not hdir or not hdir.is_dir():
-                continue
-            for f in hdir.glob("*"):
-                try:
-                    if f.is_file():
-                        f.unlink(missing_ok=True)
-                    elif f.is_dir():
-                        import shutil
-                        shutil.rmtree(f, missing_ok=True)
-                except Exception:
-                    pass
+        for folder in (self._history_dir(), worker_log_dir(self.session_file)):
+            chatrecord.empty(folder)
 
     def load_history_session(self, session_id: str) -> list[dict] | None:
         hdir = self._history_dir()
@@ -1077,6 +1068,7 @@ class Agent:
         self.chat_record.take(data.get("chat"), session_id, raw_msgs)
         self.save_session()
         chatdates.keep(self.session_file, int(data.get("ms") or session_id))
+        self.chat_record.seen()
         path.unlink(missing_ok=True)
         return self._visible_messages()
 
@@ -1281,8 +1273,9 @@ class Agent:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
         msgs = self._dehydrate_messages(self.messages[1:])
-        self.chat_record.save()
+        self.chat_record.save(msgs)
         self.session_file.write_text(json.dumps(msgs))
+        self.chat_record.seen()
 
 
     def load_session(self) -> int:
@@ -1332,6 +1325,7 @@ class Agent:
             else:
                 item = store.save_item(str(args.get("file") or args.get("name") or "item"), str(args.get("content") or ""),
                                        kind=str(args.get("kind") or ""), by="mentat")
+                self.on_saved(item["name"])
                 msg = f"saved {item['name']} ({item['kind']}) to the Context pane"
         except (OSError, ValueError) as e:
             return f"error: {e}"
@@ -2374,6 +2368,8 @@ class Agent:
                 self.trace.tool(name, safe_args, entry, ran)
                 if entry:
                     self.actions.append(entry)
+                    if entry.get("url"):
+                        self.chat_record.pr(entry["url"])
                 first = (result or "").split("\n", 1)[0]
                 self.timeline.append({"at": round(time.monotonic() - self._t0, 1), "tool": name,
                                       "status": entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok")})
