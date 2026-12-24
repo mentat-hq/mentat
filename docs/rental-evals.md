@@ -72,7 +72,8 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   If it cuts a healthy run within 45 minutes of its last result, up to Jan 7 2027: back to a fixed 5 hours.
 - **Money:** $1 a run. With `pr`, all runs for that open pull request share $5 in total. The code must be one of its commits, or
   the run is refused. After 100 eval runs of any kind since it was opened, its share closes. Runs without `pr` share $5 per 24 hours. The job adds up their caps, not
-  their real cost, so failed and cancelled runs count too. It waits a minute before counting, so that runs
+  their real cost, so failed and cancelled runs count too. Only a run that ended before the step that rents, such as one with
+  a mistyped plan, counts nothing. It waits a minute before counting, so that runs
   started together see each other. It refuses a re-run, which it couldn't count.
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
 - **Several at once:** each run labels its boxes `mentat-gh-<run id>-...` and destroys only those. Odin's `sweep` leaves

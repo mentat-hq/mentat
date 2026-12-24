@@ -1,7 +1,7 @@
 # Full screen as a dedicated mode: build note
 
-Designed with Fable, accepted by the person on Dec 23 2026 (also the left side in the theme's colours). Slices 1 and 2 are
-built; 3 follows in ui/src. Pictures and the mockup's source: /mnt/project-files/mentat-ui/full-screen-dedicated/ (they draw over the
+Designed with Fable, accepted by the person on Dec 23 2026 (also the left side in the theme's colours). All
+three slices are built. Pictures and the mockup's source: /mnt/project-files/mentat-ui/full-screen-dedicated/ (they draw over the
 panel as it was before Solid, so they no longer run).
 
 **Rule.** In full screen (panel 1200 px or wider) reading stays in mentat. Only editing by hand or a terminal leaves, through
@@ -39,11 +39,12 @@ and light. Approve the full-screen states again.
    through the chat's webview. Esc or Back returns to the same chat, its run and the page beside it. mentat's Settings icon is
    sliders, so the gear only means VS Code (Fable's pick, the person: "I like it"). Recipes: settings-inside, settings-narrow,
    real/settings-*.
-3. **Files.** Waiting (diffs), Changed (git status of the worktree mentat works in), then the project, folders read when opened,
+3. **Files.** A file or waiting change is read in the right side (`ui/src/panel/views/FilePage.tsx`, recipes file-page
+   and real/full-screen-file). The list on the left (`FileList.tsx`, recipes files-list and real/full-screen-files): Waiting (diffs), Changed (git status of the worktree mentat works in), then the project, folders read when opened,
    ignored files left out. The file view is the right side's fourth page. No create, rename, delete, search or tabs.
    Several workers: the worktree of the worker open in the right side, else the chat's own; "Open in editor" uses the same one.
    The diff there shows more lines around the change than the card. The list and the file text may scroll.
-   Images, binaries and files over 200 KB open in the editor.
+   Images, binaries and files over 200 KB or 10,000 lines open in the editor.
 
 Later: syntax colours, side-by-side diff, images.
 

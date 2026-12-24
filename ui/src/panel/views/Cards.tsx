@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { For, Match, onSettled, Show, Switch } from "solid-js";
+import { createMemo, For, Match, onSettled, Show, Switch } from "solid-js";
 import { nodes } from "../../shared/dom";
 import { cancelEdit, submitEdit, type EditCode } from "../edit";
 import type { Ev } from "../events";
@@ -85,7 +85,15 @@ export const IconButton = (p: { kind: "primary" | "outline"; name: string; path:
   <button class={[p.kind, "ic"]} aria-label={p.name} data-tip={p.name} onClick={() => p.onPress()}>
     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg></button>
 );
-export const isAdd = (l: string) => l.startsWith("+") && !l.startsWith("+++"), isDel = (l: string) => l.startsWith("-") && !l.startsWith("---");
+/** A diff's lines with their looks. "---" and "+++" are the header only before the first "@@": later a file's own line. */
+export function diffLines(diff: string): { text: string; cls: string }[] {
+  let inside = false;
+  return diff.split("\n").map((text) => {
+    const hunk = text.startsWith("@@");
+    inside = !text.startsWith("diff --git") && (inside || hunk || /^(-(?!--)|\+(?!\+\+))/.test(text));  // some diffs have no "@@"
+    return { text, cls: hunk ? "diff-hunk" : inside && text.startsWith("+") ? "diff-add" : inside && text.startsWith("-") ? "diff-del" : "diff-ctx" };
+  });
+}
 
 /** The person's yes or no to an edit, from its card or from the file beside the chat. */
 export function answerEdit(id: number, req: string, approved: boolean): void {
@@ -94,12 +102,13 @@ export function answerEdit(id: number, req: string, approved: boolean): void {
   post({ type: "approval", id: req, approved });
 }
 const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
-  const lines = () => (p.ev.diff || "").split("\n");
+  const lines = createMemo(() => diffLines(p.ev.diff || ""));
+  const count = (cls: string) => lines().filter((l) => l.cls === cls).length;
   const resolve = (approved: boolean) => answerEdit(p.item.id, p.ev.id, approved);
   return (
     <div class="card" ref={(e) => { itemEl.set(p.item.id, e); }}>
-      <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><span class="stat-add">{"+" + lines().filter(isAdd).length}</span>{" "}<span class="stat-del">{"-" + lines().filter(isDel).length}</span></span></div>
-      <pre><For each={lines()} keyed={false}>{(l) => <span class={isAdd(l()) ? "diff-add" : isDel(l()) ? "diff-del" : l().startsWith("@@") ? "diff-hunk" : "diff-ctx"}>{l() || " "}</span>}</For></pre>
+      <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><span class="stat-add">{"+" + count("diff-add")}</span>{" "}<span class="stat-del">{"-" + count("diff-del")}</span></span></div>
+      <pre><For each={lines()} keyed={false}>{(l) => <span class={l().cls}>{l().text || " "}</span>}</For></pre>
       <Buttons item={p.item}>
         <IconButton kind="primary" name="Accept" path={CODICON.check} onPress={() => resolve(true)} />
         <IconButton kind="outline" name="Reject" path={CODICON.close} onPress={() => resolve(false)} />

@@ -8886,8 +8886,17 @@
     });
     return _el$7;
   })();
-  var isAdd = (l) => l.startsWith("+") && !l.startsWith("+++");
-  var isDel = (l) => l.startsWith("-") && !l.startsWith("---");
+  function diffLines(diff) {
+    let inside = false;
+    return diff.split("\n").map((text2) => {
+      const hunk = text2.startsWith("@@");
+      inside = !text2.startsWith("diff --git") && (inside || hunk || /^(-(?!--)|\+(?!\+\+))/.test(text2));
+      return {
+        text: text2,
+        cls: hunk ? "diff-hunk" : inside && text2.startsWith("+") ? "diff-add" : inside && text2.startsWith("-") ? "diff-del" : "diff-ctx"
+      };
+    });
+  }
   function answerEdit(id, req, approved) {
     putItem(id, "card", (c) => {
       c.state = approved ? "accepted" : "rejected";
@@ -8900,7 +8909,8 @@
     });
   }
   var EditCard = (p) => {
-    const lines = () => (p.ev.diff || "").split("\n");
+    const lines = createMemo2(() => diffLines(p.ev.diff || ""));
+    const count = (cls) => lines().filter((l) => l.cls === cls).length;
     const resolve2 = (approved) => answerEdit(p.item.id, p.ev.id, approved);
     var _el$10 = _tmpl$89();
     var _el$11 = _el$10.firstChild;
@@ -8919,10 +8929,10 @@
       return p.ev.path;
     });
     insert(_el$14, () => {
-      return "+" + lines().filter(isAdd).length;
+      return "+" + count("diff-add");
     });
     insert(_el$16, () => {
-      return "-" + lines().filter(isDel).length;
+      return "-" + count("diff-del");
     });
     insert(_el$17, createComponent(For, {
       get each() {
@@ -8932,9 +8942,9 @@
       children: (l) => (() => {
         var _el$18 = _tmpl$97();
         insert(_el$18, () => {
-          return l() || " ";
+          return l().text || " ";
         });
-        effect2(() => readShallow(isAdd(l()) ? "diff-add" : isDel(l()) ? "diff-del" : l().startsWith("@@") ? "diff-hunk" : "diff-ctx"), (_v$, _$p) => {
+        effect2(() => readShallow(l().cls), (_v$, _$p) => {
           className(_el$18, _v$, _$p);
         });
         return _el$18;

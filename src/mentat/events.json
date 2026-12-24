@@ -125,6 +125,9 @@
    "extension",
    "panel"
   ],
+  "edit": [
+   "agent"
+  ],
   "edit_confirm": [
    "agent",
    "panel"
