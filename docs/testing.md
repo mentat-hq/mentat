@@ -46,6 +46,9 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
   The model server's log: `~/.local/share/mentat/engine/server.log`.
 
+- Windows Terminal with WSL (picture paste): CI job `WSL terminal` presses the real keys on a GitHub Windows machine, about 2
+  minutes, no laptop. By hand: Actions > WSL terminal > Run workflow. Not covered: dragging a file in, other keyboard layouts.
+
 ## Try a PR
 Menu "Try PR" / `mentat try N|main`: a green PR into VS Code profile "mentat dev" (own venv
 and extension id, devchannel.py); prod untouched. Dev Update = back to main.
