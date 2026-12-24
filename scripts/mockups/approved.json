@@ -88,9 +88,9 @@
       "note": "Overview tabs: the design the person approved on Dec 23"
     },
     "context-pane/closed": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "3f20f1177e58231439a37836e0d92da9779bc8ec",
+      "date": "2026-12-24",
+      "note": "Looks the same; its recipe now opens the Context tab, which older commits don't have"
     },
     "context-pane/hover-unpin": {
       "sha": "3f20f1177e58231439a37836e0d92da9779bc8ec",
@@ -178,14 +178,14 @@
       "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/ghost": {
-      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "sha": "3f20f1177e58231439a37836e0d92da9779bc8ec",
       "date": "2026-12-24",
-      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+      "note": "Overview tabs: the design the person approved on Dec 23"
     },
     "full-screen/needs-you": {
-      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "sha": "3f20f1177e58231439a37836e0d92da9779bc8ec",
       "date": "2026-12-24",
-      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+      "note": "Overview tabs: the design the person approved on Dec 23"
     },
     "full-screen/new-chat": {
       "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
@@ -718,9 +718,9 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-activity/running": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "3f20f1177e58231439a37836e0d92da9779bc8ec",
+      "date": "2026-12-24",
+      "note": "Overview tabs: the design the person approved on Dec 23"
     },
     "ssh-prompts/hostkey": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -738,14 +738,14 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "ssh-terminal/connected": {
-      "sha": "a425b510b465dea73c538f740b4b8873751b3663",
-      "date": "2026-12-23",
-      "note": "One status icon (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "3f20f1177e58231439a37836e0d92da9779bc8ec",
+      "date": "2026-12-24",
+      "note": "Overview tabs: the design the person approved on Dec 23"
     },
     "ssh-terminal/terminal": {
-      "sha": "a425b510b465dea73c538f740b4b8873751b3663",
-      "date": "2026-12-23",
-      "note": "One status icon (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "3f20f1177e58231439a37836e0d92da9779bc8ec",
+      "date": "2026-12-24",
+      "note": "Overview tabs: the design the person approved on Dec 23"
     },
     "stall-bar/stalled": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
