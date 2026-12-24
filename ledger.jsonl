@@ -1613,3 +1613,4 @@
 {"attempt": 1, "error": "FAIL reply-to (dark)", "event": "pull_request", "job": "draw 3/12", "kind": "test-fail", "pr": [1068], "result": "fail", "run": 51659251469, "sha": "b3a15135a6ffd7295b719d175b738a546c686dd5", "sig": "test-fail:fail reply-to (dark)", "step": "Shard result", "ts": "2026-12-24T20:20:36Z", "workflow": "real-vscode"}
 {"attempt": 1, "event": "pull_request", "pr": [1067], "result": "pass", "run": 51660492192, "sha": "4dd1a4f5a4b05bd2e24891be2eb58bd4d30f1690", "ts": "2026-12-24T20:26:45Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1067], "result": "pass", "run": 51660492287, "sha": "4dd1a4f5a4b05bd2e24891be2eb58bd4d30f1690", "ts": "2026-12-24T20:29:47Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "pull_request", "pr": [1069], "result": "pass", "run": 51660700942, "sha": "effe46de74282991619891cb738908491197fd87", "ts": "2026-12-24T20:31:18Z", "workflow": "CI"}
