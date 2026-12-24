@@ -503,9 +503,6 @@ class Orchestrator:
         worker.incognito = self.ghost
         if self.record is not None:
             worker.on_saved = self.record.saved
-        # Reviews by the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
-        worker.peer_ctx = {self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}
-        self.worker_ctx = getattr(worker, "context", hardware.max_ctx(llm.DEFAULT_NUM_CTX))
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.ghost = self.ghost
@@ -529,8 +526,6 @@ class Orchestrator:
             worker._system()
         if hasattr(worker, "auto_checks"):
             worker.auto_checks = self.auto_checks
-        if hasattr(worker, "reviewer"):
-            worker.reviewer = self.reviewer
         worker.trace_parent = self.trace_id  # #384: the worker's trace record names this request
         return worker
 
@@ -1326,10 +1321,10 @@ class Orchestrator:
             "and run the final checks."
         )
 
-    def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None, review=None,
+    def _run_worker(self, brief: str, images=None, take_early: bool = False, plan=None, step=None,
                     kind: str = "new", title: str = ""):
         """One disposable worker run. Returns (summary, the plan it worked to).
-        kind/title label the run in the panel: new, restart, retry, step N, review."""
+        kind/title label the run in the panel: new, restart, retry, step N."""
         self._last_worker_dirty = False
         root_before = self._work_root()
         scratch_before = set(worktree_mod.scratch_files(root_before))  # the person's own files stay
@@ -1351,8 +1346,6 @@ class Orchestrator:
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         summary, used_plan, worker_ok = "", None, False
-        if review is not None and hasattr(worker, "reviewer"):
-            worker.reviewer = review
         try:
             summary = worker.run(brief, images=images)
             worker_ok = True
@@ -1466,10 +1459,6 @@ class Orchestrator:
         else:
             why = _stop_reason(notes[stopped - 1]) if stopped else ("you stopped it" if self.was_cancelled else "")
             head = self.unfinished_head(len(plan.steps), done, left, failed, why)
-        if not left and not failed and not self.was_cancelled:
-            fix = self._review_all(original_request, plan)
-            if fix:
-                notes.append(fix)
         body = "\n\n".join(f"Step {i}: {n.strip()}" for i, n in enumerate(notes, 1))
         return f"{head.strip()}\n\n{body}"
 
@@ -1484,62 +1473,6 @@ class Orchestrator:
         bullets = bullets[:4] + ([f"and {more} more"] if more > 0 else [])
         return line + ("\nStill to do:\n" + "\n".join(f"- {b}" for b in bullets) if bullets else "")
 
-    def _review_all(self, original_request: str, plan) -> str:
-        """Step-by-step runs: one review of the whole diff across all steps, and one repair worker if needed."""
-        from . import reviewer
-        if not reviewer.wanted(self.worker_model, self.reviewer):
-            return ""
-        model = reviewer.pick(self.worker_model, llm.local_models(), self.reviewer)
-        diff = reviewer.diff_from_undo(self.root, self._undo_all)
-        code = reviewer.touched_code(self.root, self._undo_all)
-        if not model or not diff.strip():
-            return ""
-        self.ui.info(f"→ review: {model}")
-        peers = {self.worker_model: getattr(self, "worker_ctx", hardware.max_ctx(llm.DEFAULT_NUM_CTX)),
-                 self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}  # what _default_chat sends the conductor
-        rv = reviewer.run_review(model, original_request, plan.text(), diff, code,
-                                 lambda th: self._wait_reading(
-                                     th, (len(diff) + len(code or "") + len(original_request)) // 3, who="reviewer"),
-                                 num_ctx=reviewer.review_ctx(model, peers))
-        self._trace_review(rv)
-        self.actions.append(rv.action())
-        if rv.outcome != "flag":
-            if rv.outcome != "pass":
-                self.ui.info(f"(review by {model}: {rv.action()['detail']}; the change stands without a review)")
-            return ""
-        brief = (f"Original request:\n{original_request}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
-                 f"\n\n{reviewer.note(model, rv.problems)}")
-        mark, acts = len(self._undo_all), len(self.actions)
-        summary, _ = self._run_worker(brief, plan=plan, step=None, review="off", kind="review", title=original_request)
-        # #296: the fix-up worker's last result for each check; any still red means the fix-up broke something
-        last: dict[str, str] = {}
-        for x in self.actions[acts:]:
-            if x.get("kind") == "command" and str(x.get("what", "")).startswith("check: "):
-                last[x["what"]] = x.get("status", "")
-        red = [w[len("check: "):] for w, st in last.items() if st == "failed"]   # a timeout alone isn't proof
-        from . import trace as trace_mod   # stopped (step limit, loop) with edits and no check result: unverified
-        unchecked = not last and len(self._undo_all) > mark and trace_mod.end_of(summary) not in ("done", "unfinished")
-        if red or unchecked:
-            undone = []
-            for p, old in reversed(self._undo_all[mark:]):
-                try:
-                    p.unlink(missing_ok=True) if old is None else p.write_text(old)
-                    undone.append(str(p.name))
-                except OSError:
-                    pass
-            del self._undo_all[mark:]
-            if self.worktree is not None:   # the run's checkpoint holds the fix-up: commit the undo on top
-                worktree_mod.checkpoint(self.worktree, "undo the review fix-up",
-                                        f"mentat ({self.worker_model}) <mentat@local>" if self.attribution else "")
-            files = ", ".join(dict.fromkeys(reversed(undone)))
-            self.actions.append({"kind": "edit", "what": files, "status": "ok",
-                                 "detail": "REVERTED: review fix-up broke checks"})
-            why = f"checks failed after it ({', '.join(red)})" if red else "it stopped before its checks ran"
-            points = "\n".join(f"- {p}" for p in rv.problems)
-            return (f"(review fixes undone) The review fix-up's edits ({files}) were undone: {why}. The change stands "
-                    f"as it was before the review. Reviewer points not applied (check them by hand):\n{points}")
-        return f"(review fixes) {summary}"
-
     def _finish_conductor_trace(self, end: str) -> None:
         ct = getattr(self, "_conductor_trace", None)
         self._conductor_trace = None
@@ -1551,14 +1484,3 @@ class Orchestrator:
         if callable(emit) and hasattr(self.ui, "next_message"):
             emit({"type": "trace", "trace": rec})
         trace_mod.save(rec, self.transcript_dir is None)
-
-    def _trace_review(self, rv) -> None:
-        """#296: the step-by-step review is its own trace record (role "review", schema v2)."""
-        from . import trace as trace_mod
-        t = trace_mod.Trace(rv.model, "review", context=0, parent_id=self.trace_id)
-        t.reviews.append(rv.record())
-        rec = t.finish("done" if rv.outcome in ("pass", "flag") else "error")
-        emit = getattr(self.ui, "emit", None)
-        if callable(emit) and hasattr(self.ui, "next_message"):   # the JSON channel, as agent._finish_trace
-            emit({"type": "trace", "trace": rec})
-        trace_mod.save(rec, self.transcript_dir is None)   # no worker logs = incognito

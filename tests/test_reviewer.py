@@ -44,44 +44,6 @@ def _edit(old: str, new: str) -> dict:
         "path": "a.py", "old": old, "new": new}}}]}
 
 
-def test_review_problems_get_exactly_one_repair_round(tmp_path: Path, monkeypatch):
-    (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    asked = []
-
-    def fake_ask(model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
-        asked.append((model, diff))
-        return "PROBLEMS:\n- a.py: should be 3"
-
-    monkeypatch.setattr(reviewer, "ask", fake_ask)
-    a = _agent(tmp_path)
-    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."},
-                    _edit("x = 2", "x = 3"), {"role": "assistant", "content": "Fixed per review."}])
-    a.chat = lambda: next(replies)
-    out = a.run("set x")
-    assert out == "Fixed per review."
-    assert len(asked) == 1 and asked[0][0] == "qwen3.5:9b" and "+x = 2" in asked[0][1]
-    assert any("should be 3" in str(m.get("content")) for m in a.messages if m.get("role") == "user")
-    assert (tmp_path / "a.py").read_text() == "x = 3\n"
-
-
-def test_review_pass_and_skip(tmp_path: Path, monkeypatch):
-    (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PASS")
-    a = _agent(tmp_path)
-    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}])
-    a.chat = lambda: next(replies)
-    assert a.run("set x") == "Done."
-    assert {"kind": "command", "review": True, "what": "review: qwen3.5:9b", "status": "ok", "detail": "PASS"} in a.actions
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b"])
-    b = _agent(tmp_path)
-    replies = iter([_edit("x = 2", "x = 4"), {"role": "assistant", "content": "Done."}])
-    b.chat = lambda: next(replies)
-    assert b.run("set x") == "Done."
-    assert any(x["what"] == "review" and x["status"] == "declined" for x in b.actions)
-
-
 def test_reviewer_asks_with_a_small_context_and_json(monkeypatch):
     """#123: a small window, so the reviewer fits beside the worker (no swap), answering JSON."""
     sent = []
@@ -169,98 +131,6 @@ def test_ask_caps_the_reply_and_the_plan(monkeypatch):
     assert got["eval_count"] == 3 and got["load_duration"] == 2_000_000_000 and got["done_reason"] == "stop"
 
 
-def _traced(tmp_path: Path, monkeypatch, ask):
-    from mentat import trace
-    (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    monkeypatch.setattr(reviewer, "ask", ask)
-    a = _agent(tmp_path)
-    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}])
-    a.chat = lambda: next(replies)
-    assert a.run("set x") == "Done."      # no fix-up round: there is nothing to fix from
-    assert isinstance(a.trace, trace.Trace)
-    return a, a.trace.record["reviews"]
-
-
-def test_an_empty_review_is_recorded_as_unparsed(tmp_path: Path, monkeypatch):
-    a, reviews = _traced(tmp_path, monkeypatch, lambda *x, **k: {"text": "", "eval_count": 0, "load_duration": 5_000_000})
-    rv = next(x for x in a.actions if x["what"] == "review: qwen3.5:9b")
-    assert rv["status"] == "failed" and rv["detail"] == "UNPARSED: no usable answer"
-    assert reviews == [{"model": "qwen3.5:9b", "outcome": "unparsed", "problems": 0, "raw": "", "error": "",
-                        "done_reason": "", "prompt_tokens": 0, "eval_tokens": 0, "load_ms": 5, "total_ms": 0}]
-
-
-def test_a_failed_review_call_is_recorded_as_an_error(tmp_path: Path, monkeypatch):
-    def boom(*a, **k):
-        raise RuntimeError("context overflow")
-    a, reviews = _traced(tmp_path, monkeypatch, boom)
-    rv = next(x for x in a.actions if x["what"] == "review: qwen3.5:9b")
-    assert rv["status"] == "failed" and "context overflow" in rv["detail"]
-    assert reviews[0]["outcome"] == "error" and "context overflow" in reviews[0]["error"]
-
-
-def test_a_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch):
-    """#296: snapshot before the reviewer-driven fix-up, checks after it, undo if they fail."""
-    (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
-    a = _agent(tmp_path)
-    a.auto_checks = True
-    a._changed_files = lambda: ["a.py"]
-    runs = []
-
-    def checks(changed):
-        bad = (tmp_path / "a.py").read_text() == "x = 3\n"
-        runs.append(bad)
-        return [("pytest", "1 failed")] if bad else []
-
-    a._run_checks = checks
-    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."},
-                    _edit("x = 2", "x = 3"), {"role": "assistant", "content": "Fixed per review."}])
-    a.chat = lambda: next(replies)
-    out = a.run("set x")
-    assert (tmp_path / "a.py").read_text() == "x = 2\n"
-    assert out.startswith("Undid the review fix-up (a.py): checks failed after it (pytest).") and "pass again" in out
-    assert "Reviewer points not applied" in out and "- a.py: should be 3" in out
-    assert runs == [False, True, False]
-    assert a.trace.record["guards"].get("review_fixup_undone") == 1
-
-
-def test_a_fixup_left_unchecked_by_a_stop_is_checked_and_undone(tmp_path: Path, monkeypatch):
-    """#296: the fix-up round ended by the step limit (no checked "done"): settle_fixup checks it at the end."""
-    (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
-    monkeypatch.setattr(agent.hardware, "max_turns", lambda n: 3)
-    a = _agent(tmp_path)
-    a.auto_checks = True
-    a._changed_files = lambda: ["a.py"]
-    a._run_checks = lambda changed: [("pytest", "1 failed")] if (tmp_path / "a.py").read_text() == "x = 3\n" else []
-    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."}, _edit("x = 2", "x = 3")])
-    a.chat = lambda: next(replies)
-    out = a.run("set x")
-    assert (tmp_path / "a.py").read_text() == "x = 2\n" and out.startswith("Undid the review fix-up")
-    assert "Stopped after 3 steps" in out
-
-
-def test_a_timed_out_check_alone_does_not_undo_the_fixup(tmp_path: Path, monkeypatch):
-    (tmp_path / "a.py").write_text("x = 1\n")
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: "PROBLEMS:\n- a.py: should be 3")
-    a = _agent(tmp_path)
-    a.auto_checks = True
-    a._changed_files = lambda: ["a.py"]
-    slow = iter([True])
-    a._run_checks = lambda changed: ([("pytest", "TIMED OUT after 300 s")] if (tmp_path / "a.py").read_text() == "x = 3\n"
-                                     and next(slow, False) else [])
-    replies = iter([_edit("x = 1", "x = 2"), {"role": "assistant", "content": "Done."},
-                    _edit("x = 2", "x = 3"), {"role": "assistant", "content": "Fixed."},
-                    {"role": "assistant", "content": "Fixed, checks pass now."}])
-    a.chat = lambda: next(replies)
-    a.run("set x")
-    assert (tmp_path / "a.py").read_text() == "x = 3\n"   # the normal repair loop got it, nothing undone
-
-
 def test_reviewer_shares_a_peers_num_ctx_so_ollama_does_not_reload(monkeypatch):
     # #366: Ollama reloads a loaded model asked for another num_ctx; nemotron as conductor (32k) and reviewer
     # (16k) would reload at every switch. Same model as the conductor or worker = its num_ctx.
@@ -298,38 +168,9 @@ def test_reviewer_overflow_ends_as_error_not_pass(monkeypatch):
     assert reviewer.verdict(got["text"], got["done_reason"]) == ("pass", [])
 
 
-def test_agent_review_passes_peer_ctx_to_avoid_ollama_reload(tmp_path, monkeypatch):
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "nemotron-3-nano:4b"])
-    seen: list[int | None] = []
-
-    def fake_run_review(model, task, plan_text, diff, code, wait, num_ctx=None):
-        seen.append(num_ctx)
-        rv = reviewer.Review(model)
-        rv.finish({"text": '{"verdict": "pass", "problems": []}', "done_reason": "stop"}, None)
-        return rv
-
-    monkeypatch.setattr(reviewer, "run_review", fake_run_review)
-    a = _agent(tmp_path)
-    a.reviewer = "nemotron-3-nano:4b"
-    a.peer_ctx = {"nemotron-3-nano:4b": 32768}
-    a.ws.undo = [(tmp_path / "a.py", "x = 1\n")]
-    (tmp_path / "a.py").write_text("x = 2\n")
-    assert a._review("set x to 2") is None
-    assert seen == [32768]
-
-
 def test_a_review_that_was_not_done_is_not_shown_as_a_failed_step():
     """What the panel marks: sent-back points are a finished review, no usable answer or an error is one not done."""
     replies = {"ok": ['{"verdict": "pass", "problems": []}', '{"verdict": "problems", "problems": ["a.py: x"]}'], "declined": ["", "Looks fine"]}
     for mark, texts in replies.items():
         assert [reviewer.Review("m").finish(t).shown() for t in texts] == [mark] * 2
     assert reviewer.Review("m").finish(err=OSError("down")).shown() == "declined"
-
-
-def test_no_review_is_due_after_qwen_unless_a_reviewer_is_named(tmp_path):
-    a = _agent(tmp_path)
-    a.actions.append({"kind": "edit", "status": "ok", "what": "a.py"})
-    (tmp_path / "a.py").write_text("x = 2\n")
-    for model, setting, due in (("gemma4:12b", "auto", True), ("qwen3.8:27b-q3", "auto", False), ("qwen3.8:27b-q3", "gemma4:12b", True)):
-        a.model, a.reviewer = model, setting
-        assert a._review_due() is due, (model, setting)
