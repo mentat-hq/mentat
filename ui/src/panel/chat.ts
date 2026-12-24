@@ -47,6 +47,12 @@ export function addReply(html: string, raw = "", at = Date.now()): number {
   scroll();
   return id;
 }
+/** A trouble note, or new text for the one with that id. */
+export function addNote(note: string, text: string): void {
+  const html = renderMarkdown(text, false), old = all("reply").find((i) => i.note === note);
+  const id = old?.id ?? addReply(html, text);
+  putItem(id, "reply", (i) => { i.note = note; i.html = html; i.raw = text; });
+}
 export function addError(text: string): void { clearWelcome(); add({ k: "error", text }); scroll(); }
 export function addReaction(id: number, emoji: string): void { putItem(id, "user", (i) => { i.reaction = emoji; }); }
 
@@ -80,6 +86,11 @@ export function addFoot(how: "Done" | "Stopped" | "Not finished", acts: Action[]
 export function userAfter(id: number): boolean {
   const at = s.log.findIndex((i) => i.id === id);
   return at >= 0 && s.log.some((i, n) => n > at && i.k === "user");
+}
+/** Did a trouble note come after this item? */
+export function noteAfter(id: number): boolean {
+  const at = s.log.findIndex((i) => i.id === id);
+  return at >= 0 && s.log.some((i, n) => n > at && is(i, "reply") && !!i.note);
 }
 const flashing = new WeakMap<HTMLElement, number>();
 /** Scrolls to an item and marks it for a moment. */
@@ -122,10 +133,12 @@ export function renderHistory(messages: OldMessage[]): void {
       log.push(ask);
       const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
       if (!(m.images && typed === "Inspect this image.")) remember(typed);  // the agent's text for a bare image
+    } else if (m.note) {
+      log.push({ ...replyItem(renderMarkdown(content, false), content, 0), note: m.note });
     } else if (m.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
       // A saved report that answers an earlier ask (the person wrote in between) keeps its header, which leads to the
       // last message before it whose text starts like the saved ask.
-      if (m.re && log.at(-1)?.k !== "user") {
+      if (m.re && log.filter((i) => !(is(i, "reply") && i.note)).pop()?.k !== "user") {
         const want = norm(m.re_ask || "");
         log.push({ k: "head", id: newId(), title: m.re, ask: (want && users().reverse().find((u) => norm(plain(u.html)) === want)?.id) || 0 });
       }

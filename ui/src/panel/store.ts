@@ -45,6 +45,7 @@ export interface ReplyItem {
   raw: string;           // the text its bar copies and quotes, with the ack
   settled: boolean;      // it is whole, so it gets its bar
   at: number;
+  note?: string;         // the id of a trouble note, which can be rewritten
 }
 export type Item = UserItem | ReplyItem
   | { k: "live"; id: number }  // the live area, while mentat works (views/LiveLine.tsx)

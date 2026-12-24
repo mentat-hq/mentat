@@ -1,5 +1,5 @@
 import { cleanOut, shortTitle } from "../shared/format";
-import { actionsSummary, addError, addFoot, addReaction, addReply, addUserMsg, clearLog, lastUserText, renderHistory, userAfter, ensureReply } from "./chat";
+import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addUserMsg, clearLog, lastUserText, noteAfter, renderHistory, userAfter, ensureReply } from "./chat";
 import { cancelEdit, editConfirm } from "./edit";
 import type { Ev, Msg } from "./events";
 import { post, save } from "./host";
@@ -34,7 +34,7 @@ const { renderMarkdown } = window.mentatMd;
 
 // What a run says. Between the panel's own clear and the agent's "cleared" it is the old chat's run that says it: the
 // agent reads the next message only after "cleared".
-const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "orch_reply", "steered", "think", "say",
+const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "note", "orch_reply", "steered", "think", "say",
   "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
   "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt",
   "cancelled", "error", "done"]);
@@ -90,6 +90,7 @@ export function on(ev: Msg): void {
       if (at) addReaction(at.id, ev.emoji ?? "");
       break;
     }
+    case "note": addNote(ev.id, ev.text); break;
     case "orch_reply":
       if (!ev.text) break;
       addReply(renderMarkdown(ev.text, false), ev.text);
@@ -283,11 +284,12 @@ function onDone(ev: Ev<"done">): void {
     return;
   }
   const job = curJob();
-  if (job && text && v.curReply && userAfter(v.curReply)) {
-    // The person wrote again while the worker ran: the report goes to the bottom, tied to its ask by a header.
+  const wrote = !!v.curReply && userAfter(v.curReply);
+  if (job && text && v.curReply && (wrote || noteAfter(v.curReply))) {
+    // The report goes to the bottom, under what came meanwhile. When the person wrote again, a header ties it to its ask.
     const said = v.curRaw.trim();
     settleReply(said ? renderMarkdown(said, false) : "", said);
-    add({ k: "head", title: job.title, ask: job.ask });
+    if (wrote) add({ k: "head", title: job.title, ask: job.ask });
     addReply(reportHtml(text, job), text);
   } else if (v.curReply) {
     let out = v.curRaw.trim();

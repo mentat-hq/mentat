@@ -14512,6 +14512,15 @@
     scroll();
     return id;
   }
+  function addNote2(note, text2) {
+    const html = renderMarkdown5(text2, false), old = all("reply").find((i) => i.note === note);
+    const id = old?.id ?? addReply(html, text2);
+    putItem(id, "reply", (i) => {
+      i.note = note;
+      i.html = html;
+      i.raw = text2;
+    });
+  }
   function addError(text2) {
     clearWelcome();
     add({ k: "error", text: text2 });
@@ -14555,6 +14564,10 @@
     const at2 = s.log.findIndex((i) => i.id === id);
     return at2 >= 0 && s.log.some((i, n) => n > at2 && i.k === "user");
   }
+  function noteAfter(id) {
+    const at2 = s.log.findIndex((i) => i.id === id);
+    return at2 >= 0 && s.log.some((i, n) => n > at2 && is(i, "reply") && !!i.note);
+  }
   var flashing = /* @__PURE__ */ new WeakMap();
   function jumpToAsk(id) {
     const ask2 = itemEl.get(id);
@@ -14594,8 +14607,10 @@
         log2.push(ask2);
         const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
         if (!(m2.images && typed === "Inspect this image.")) remember(typed);
+      } else if (m2.note) {
+        log2.push({ ...replyItem(renderMarkdown5(content, false), content, 0), note: m2.note });
       } else if (m2.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
-        if (m2.re && log2.at(-1)?.k !== "user") {
+        if (m2.re && log2.filter((i) => !(is(i, "reply") && i.note)).pop()?.k !== "user") {
           const want = norm(m2.re_ask || "");
           log2.push({ k: "head", id: newId(), title: m2.re, ask: want && users().reverse().find((u) => norm(plain2(u.html)) === want)?.id || 0 });
         }
@@ -15019,6 +15034,7 @@
     "rewound",
     "edit_confirm",
     "reaction",
+    "note",
     "orch_reply",
     "steered",
     "think",
@@ -15172,6 +15188,9 @@
         if (at2) addReaction(at2.id, ev.emoji ?? "");
         break;
       }
+      case "note":
+        addNote2(ev.id, ev.text);
+        break;
       case "orch_reply":
         if (!ev.text) break;
         addReply(renderMarkdown7(ev.text, false), ev.text);
@@ -15454,10 +15473,11 @@
       return;
     }
     const job = curJob();
-    if (job && text2 && v.curReply && userAfter(v.curReply)) {
+    const wrote = !!v.curReply && userAfter(v.curReply);
+    if (job && text2 && v.curReply && (wrote || noteAfter(v.curReply))) {
       const said2 = v.curRaw.trim();
       settleReply(said2 ? renderMarkdown7(said2, false) : "", said2);
-      add({ k: "head", title: job.title, ask: job.ask });
+      if (wrote) add({ k: "head", title: job.title, ask: job.ask });
       addReply(reportHtml(text2, job), text2);
     } else if (v.curReply) {
       let out = v.curRaw.trim();
