@@ -194,7 +194,15 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     assert [(e["path"], e.get("adopted", False)) for e in told] == [(str(wt.path), False), (str(wt.path), True)]
     assert wt is not None and (wt.path / "f0.txt").exists() and (wt.path / "f1.txt").exists()
     assert len(worktree.list_checkpoints(wt)) == 2
-    assert wt.branch in out1 and "2 checkpoints" in out2
+    assert wt.branch in out1 and "2 checkpoints, each one can be undone" in out2
+    # The worker's own commit is no checkpoint: the last live run of #311 offered an undo that the steps don't have.
+    (wt.path / "own.txt").write_text("x\n")
+    worktree.git(wt.path, "add", "own.txt")
+    assert worktree.git(wt.path, "commit", "-qm", "Add own.txt")[0] == 0
+    assert "2 checkpoints" in o.worktree_line() and len(worktree.list_checkpoints(wt)) == 3
+    base, wt.base = wt.base, worktree.git(wt.path, "rev-parse", "HEAD~1")[1]
+    assert "undone" not in o.worktree_line() and str(wt.path.name) in o.worktree_line()
+    wt.base = base
     assert not (repo / "f0.txt").exists()
     # a reloaded window picks the same worktree back up, also where it was noted before chats had records
     a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json", enable_mcp=False)

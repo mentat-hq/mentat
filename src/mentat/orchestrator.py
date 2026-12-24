@@ -1269,14 +1269,14 @@ class Orchestrator:
         wt = self.worktree
         if wt is None:
             return ""
-        n = len(worktree_mod.list_checkpoints(wt))
+        n = len(worktree_mod.list_checkpoints(wt, mentat_only=True)) if callable(getattr(self.ui, "emit", None)) else 0
+        # Only the panel's steps can undo, and only mentat's own checkpoints, not a commit the worker made (#311).
+        undo = f"; {n} checkpoint{'' if n == 1 else 's'}, each one can be undone from the worker's steps" if n else ""
         rel = wt.path.relative_to(wt.home) if wt.home in wt.path.parents else wt.path
         if wt.detached:
             return (f"(mentat: the changes are in the detached worktree {rel}, at branch {wt.branch}'s tip; "
-                    f"push with `git push origin HEAD:{wt.branch}`; {n} checkpoint"
-                    f"{'' if n == 1 else 's'}, each one can be undone from the worker's steps.)")
-        return (f"(mentat: the changes are on branch {wt.branch}, in the worktree {rel}; {n} checkpoint"
-                f"{'' if n == 1 else 's'}, each one can be undone from the worker's steps.)")
+                    f"push with `git push origin HEAD:{wt.branch}`{undo}.)")
+        return (f"(mentat: the changes are on branch {wt.branch}, in the worktree {rel}{undo}.)")
 
     def restore_checkpoint(self, sha: str) -> tuple[bool, str]:
         """Panel "Undo to here": put the task's worktree back to a checkpoint (as a new commit, so it can be redone)."""
