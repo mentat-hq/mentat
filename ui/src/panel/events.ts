@@ -9,7 +9,7 @@ export type Name = keyof (typeof names)["events"];
 export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
 export interface Action { kind: string; what: string; status: string }
 export interface Preset { name: string; label: string; about?: string }
-export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string }
+export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
 export interface PastChat { id: string; title: string; ts: number }
 export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string; ctx?: string }
 export interface Checkpoint { sha: string; label: string; n: number }
@@ -75,6 +75,7 @@ export interface Shapes {
   plan: { steps?: string[]; done?: number };
   progress: Progress;
   rail_style: { value?: string };
+  note: { id: string; text: string };  // trouble during a run; the same id again rewrites it
   reaction: { emoji?: string; mid?: string };  // mid: the message it goes on, else the last one; no emoji takes it off
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
   reply: { text: string };

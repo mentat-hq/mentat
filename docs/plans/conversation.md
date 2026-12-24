@@ -1,6 +1,6 @@
 # Plan: a chat that talks while mentat works
 
-**Next issue:** #681, slice 1: trouble notes in the chat.
+**Next issue:** none filed. Slice 1 (#681) is built; slice 3 is next.
 
 **Goal (the person, Dec 22 2026):** "I want chat to feel more like a conversation", not one line and then nothing for an hour.
 Approved picture: `scripts/mockups/proposals/conversation.json`.
@@ -16,7 +16,7 @@ Approved picture: `scripts/mockups/proposals/conversation.json`.
 ## Slices, one at a time
 | # | Change | Where | Terminal |
 |---|---|---|---|
-| 1 | S/M. The watchdog's notes (retry, restart, stop) reach the chat. Today they are `info` lines in the worker's transcript only (`Orchestrator._watchdog`). They need an event of their own, since `info` also carries routine lines | event, panel | prints the line |
+| 1 | Done (#681): the watchdog's notes (retry, restart, stop) reach the chat as `note` events, kept on the message they follow so no model reads them | event, panel | no watchdog runs there today; both come with the shared session |
 | 2 | Done (#727): the live line is the last thing in the chat | panel | status line |
 | 3 | M. The input answers an open question. A default when nobody answers | session, panel | numbered options |
 | 4 | S. One plan sentence instead of "On it." | prompt | same text |

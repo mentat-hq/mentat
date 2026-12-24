@@ -16,7 +16,7 @@ class FakeOrch:
     def typed_stop(self, msg):
         return False
 
-    def submit(self, text, images=None, on_done=None, on_start=None):
+    def submit(self, text, images=None, on_done=None, on_start=None, on_note=None):
         on_done("Fixed. A stuck command now times out.", False, [])
         return None, True
 

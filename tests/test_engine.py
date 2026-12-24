@@ -47,7 +47,7 @@ def home(tmp_path, monkeypatch):
     server.write_text(STUB)
     server.chmod(0o755)
     for name in ("gemma4-12b/gemma-4-12b-it-Q4_K_M.gguf", "gemma4-12b/mtp-gemma.gguf", "gemma4-12b/mmproj-F16.gguf",
-                 "nemotron-3-nano-4b/n.gguf", "ornith-9b/mmproj-only.gguf"):
+                 "qwen3.5-4b/n.gguf", "ornith-9b/mmproj-only.gguf"):
         f = tmp_path / "models" / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.touch()
@@ -58,7 +58,7 @@ def home(tmp_path, monkeypatch):
 def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     monkeypatch.setenv("LLAMA_ARG_HOST", "0.0.0.0")
     monkeypatch.setenv("LLAMA_ARG_TOOLS", "all")
-    assert "gemma4:12b, nemotron-3-nano:4b" in engine.start()
+    assert "gemma4:12b, qwen3.5:4b" in engine.start()
     args, env = json.loads((home / "seen.json").read_text())
     assert env == [] and args[args.index("--host") + 1] == "127.0.0.1"
     assert {"--offline", "--no-ui", "--api-key-file", "--no-context-shift"} <= set(args) and args[args.index("--models-max") + 1] == "2" and args[args.index("--cors-origins") + 1] == "localhost"
@@ -73,13 +73,13 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
 
 
 def test_preset_pins_memory_and_names(home):
-    text = engine.preset(["gemma4:12b", "nemotron-3-nano:4b"], hardware.pick(16))
-    gemma, reviewer = text.split("[gemma4-12b]")[1].split("[nemotron-3-nano-4b]")
+    text = engine.preset(["gemma4:12b", "qwen3.5:4b"], hardware.pick(16))
+    gemma, qwen = text.split("[gemma4-12b]")[1].split("[qwen3.5-4b]")
     for line in ("parallel = 1", "fit = off", "cache-ram = 2048", "ctx-checkpoints = 8", "n-gpu-layers = 999"):
         assert line in text.split("[gemma4-12b]")[0]
     assert "alias = gemma4:12b\n" in gemma and "ctx-size = 32768" in gemma and "spec-type = draft-mtp" in gemma
-    assert "image-min-tokens = 512" in gemma and "image-max-tokens = 512" in gemma and "image" not in reviewer
-    assert "mmproj = " in gemma and "ctx-size = 32768" in reviewer and "draft" not in reviewer
+    assert "image-min-tokens = 512" in gemma and "image-max-tokens = 512" in gemma and "image" not in qwen
+    assert "mmproj = " in gemma and "ctx-size = 32768" in qwen and "draft" not in qwen
     cpu = engine.preset([], hardware.pick(None))
     assert "n-gpu-layers = 0" in cpu and "n-gpu-layers-draft = 0" in cpu and "ctx-size = 16384" in cpu
 
@@ -145,8 +145,8 @@ def test_models_are_listed_unloaded_and_removed(home, monkeypatch, capsys):
     monkeypatch.setattr(llamacpp, "unload", gone.append)
     assert cli.main(["engine", "models", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == [{"name": "gemma4:12b", "bytes": 0, "loaded": True, "files": {}},
-                                                   {"name": "nemotron-3-nano:4b", "bytes": 0, "loaded": False, "files": {}}]
-    assert engine.unload("nemotron-3-nano:4b").endswith("not loaded") and gone == []
+                                                   {"name": "qwen3.5:4b", "bytes": 0, "loaded": False, "files": {}}]
+    assert engine.unload("qwen3.5:4b").endswith("not loaded") and gone == []
     assert cli.main(["engine", "remove", "gemma4:12b"]) == 0 and gone == ["gemma4:12b"]
     assert [f.name for f in folder.iterdir()] == ["notes.txt"]  # only the model's files, never someone else's
     for args in (["remove"], ["remove", "../engine"], ["stop", "gemma4:12b"]):
@@ -265,8 +265,8 @@ def test_a_failed_check_keeps_a_model_that_works(home, monkeypatch, capsys):
 def test_refresh_tells_a_running_server(home):
     assert engine.refresh() == "" and not (home / "models.ini").exists()  # nothing runs, nothing to tell
     engine.start()
-    assert "removed" in engine.remove("nemotron-3-nano:4b")
-    assert "/models?reload=1" in (home / "paths").read_text() and "nemotron" not in (home / "models.ini").read_text()
+    assert "removed" in engine.remove("qwen3.5:4b")
+    assert "/models?reload=1" in (home / "paths").read_text() and "qwen3.5" not in (home / "models.ini").read_text()
     (home / "deaf").touch()
     assert "engine stop" in engine.refresh()
 
@@ -295,7 +295,7 @@ def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a: pytest.fail("Ollama isn't needed"))
-    assert llm.local_models() == ["gemma4:12b", "nemotron-3-nano:4b"] and llm.engine_name() == "llama.cpp"
+    assert llm.local_models() == ["gemma4:12b", "qwen3.5:4b"] and llm.engine_name() == "llama.cpp"
     engine.start()
 
     def crash():
@@ -330,7 +330,7 @@ def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path,
     assert cli.main(["offline", "off"]) == 0 and not offline.is_on()
     assert cli.main(["offline", "on"]) == 0 and offline.is_on() and "downloads no models" in capsys.readouterr().out
     run = cli.Runner(dry_run=False)
-    assert cli.fresh_reset(run, "nemotron-3-nano:4b") is True and llm.local_models() == ["gemma4:12b"]
+    assert cli.fresh_reset(run, "qwen3.5:4b") is True and llm.local_models() == ["gemma4:12b"]
     engine.start()
     assert cli.main(["uninstall", "--yes"]) == 0 and not llamacpp.running()
     assert not home.exists() and not llamacpp.CONFIG.exists()

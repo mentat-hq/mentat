@@ -1,0 +1,96 @@
+{
+ "name": "trouble-note",
+ "fixed": [],
+ "about": "What mentat does about a stuck worker shows in the chat as plain text (#681): the same trouble rewrites its note in place, and the worker's line stays the last thing. The notes are made-up events, so nothing waits for the real 3 minutes; tests/test_trouble_notes.py covers when they come.",
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^fix the title$",
+    "steps": [
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "title-notes",
+        "title": "Fix the title"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "title-notes",
+    "steps": [
+     {
+      "hold": "title"
+     },
+     {
+      "say": "The title is fixed."
+     }
+    ]
+   }
+  ]
+ },
+ "orchestrator": true,
+ "files": {
+  "README.md": "line one\n"
+ },
+ "steps": [
+  {
+   "send": "fix the title"
+  },
+  {
+   "wait": "s.busy && s.jobs.length === 1",
+   "timeout": 10000
+  },
+  {
+   "js": "window.postMessage({ type: 'note', id: 'n1', text: \"No progress for 3 minutes, so I'm trying that step again.\" }, '*')"
+  },
+  {
+   "wait": "s.messages.some((m) => m.text.includes('trying that step again'))",
+   "timeout": 5000
+  },
+  {
+   "assert": "s.jobs[0].status === 'working' && document.querySelector('.turn-live').getBoundingClientRect().top > [...document.querySelectorAll('.msg.assistant')].at(-1).getBoundingClientRect().bottom - 1",
+   "msg": "the worker goes on, its line under the note"
+  },
+  {
+   "js": "window.__top = [...document.querySelectorAll('.msg.assistant')].at(-1).offsetTop"
+  },
+  {
+   "js": "window.postMessage({ type: 'note', id: 'n1', text: \"No progress for 6 minutes, so I'm starting over with a fresh worker. It has happened 2 times now.\" }, '*')"
+  },
+  {
+   "wait": "s.messages.at(-1).text.includes('2 times now')",
+   "timeout": 5000
+  },
+  {
+   "assert": "s.messages.filter((m) => /No progress/.test(m.text)).length === 1 && [...document.querySelectorAll('.msg.assistant')].at(-1).offsetTop === window.__top",
+   "msg": "the same trouble rewrites its note in place"
+  },
+  {
+   "js": "window.postMessage({ type: 'note', id: 'n2', text: \"I edited `README.md` 10 times and no check passed in between, so I'm starting over with a fresh worker.\" }, '*')"
+  },
+  {
+   "wait": "s.messages.filter((m) => /fresh worker/.test(m.text)).length === 2 && !!document.querySelector('.msg.assistant code')",
+   "timeout": 5000
+  },
+  {
+   "release": "title"
+  },
+  {
+   "wait": "!s.busy",
+   "timeout": 15000
+  },
+  {
+   "assert": "s.messages.filter((m) => /fresh worker/.test(m.text)).length === 2",
+   "msg": "the notes stay when the worker is done"
+  },
+  {
+   "assert": "s.messages.at(-1).text !== '' && !/No progress|fresh worker/.test(s.messages.at(-1).text) && s.reHeads.length === 0",
+   "msg": "the report comes last, under the notes, with no reply header"
+  }
+ ]
+}

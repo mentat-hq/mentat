@@ -298,6 +298,10 @@
   "open_worker_log": [
    "extension"
   ],
+  "note": [
+   "agent",
+   "panel"
+  ],
   "orch_reply": [
    "agent",
    "panel"
