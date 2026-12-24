@@ -42,6 +42,16 @@
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
+    "editor-tab-swap/left": {
+      "sha": "e7c484b955f02b768f985b275c16460ecce79fcf",
+      "date": "2026-12-24",
+      "note": "Swap arrows between chat and code: the person on Dec 24 2026, 'a bit more fade and we are approved'; drawn with that extra fade"
+    },
+    "editor-tab-swap/right": {
+      "sha": "e7c484b955f02b768f985b275c16460ecce79fcf",
+      "date": "2026-12-24",
+      "note": "Swap arrows between chat and code: the person on Dec 24 2026, 'a bit more fade and we are approved'; drawn with that extra fade"
+    },
     "file-page/change": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",

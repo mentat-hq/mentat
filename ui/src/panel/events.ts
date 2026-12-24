@@ -108,6 +108,7 @@ export interface Shapes {
   toggle_side: { side: string };
   chats_act: { act: string; id: string };
   chats_shown: { on: boolean };
+  sides: { split: boolean; swapped: boolean };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };
   tool_start: { name?: string; detail?: string };

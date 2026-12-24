@@ -508,6 +508,10 @@
    "extension",
    "panel"
   ],
+  "sides": [
+   "extension",
+   "panel"
+  ],
   "show_diff": [
    "extension",
    "panel"
@@ -565,6 +569,10 @@
    "panel"
   ],
   "stop": [
+   "extension",
+   "panel"
+  ],
+  "swap_sides": [
    "extension",
    "panel"
   ],

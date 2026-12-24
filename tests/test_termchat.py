@@ -139,7 +139,8 @@ def test_a_message_during_a_run_is_queued_shown_when_read_and_given_back_on_stop
     talk.shows("❯ later draft")
     talk.inp.send_text("\033\rend")     # Alt+Enter: a second line, still in one row
     talk.shows("❯ end")
-    assert talk.box_rows() == [-4, -2, -1] and "stopped" in talk.term.all()
+    talk.shows("stopped")                   # printed above the box in a drawing of its own
+    talk.until(lambda: talk.box_rows() == [-4, -2, -1])
     talk.until(lambda: talk.got[-1]["type"] == "cancel")
     assert [(m["type"], m.get("text")) for m in talk.got] == [
         ("task", "go"), ("steer", "also this"), ("steer", "later"), ("steer", "and that"),

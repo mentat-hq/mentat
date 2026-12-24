@@ -14153,6 +14153,7 @@
       if (settingsOpen()) closeSettings();
       else openSettings();
     };
+    byId("swapSides").onclick = () => post({ type: "swap_sides" });
     byId("fsLeft").onclick = () => fsToggle("left");
     byId("fsRight").onclick = () => fsToggle("right");
     byId("fsWide").onclick = () => fsToggle("wide");
@@ -15804,6 +15805,10 @@
         break;
       case "chats_act":
         chatsAct(ev.act, ev.id);
+        return;
+      case "sides":
+        document.body.classList.toggle("split", ev.split);
+        document.body.classList.toggle("swapped", ev.swapped);
         return;
       case "chats_shown":
         document.body.classList.toggle("chats-away", !ev.on);
