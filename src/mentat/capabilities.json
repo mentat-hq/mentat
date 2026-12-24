@@ -350,6 +350,15 @@
    "reason": "no UI view (issue 415)"
   },
   {
+   "id": "pr-watch",
+   "cli": [
+    "pr"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the panel's side is its own slice, rows in the Overview, after pictures (docs/plans/pr-watch.md, slice 3)"
+  },
+  {
    "id": "setup",
    "cli": [
     "setup",
