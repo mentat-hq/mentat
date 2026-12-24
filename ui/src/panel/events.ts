@@ -43,7 +43,7 @@ export interface Shapes {
   allow_list: { items?: string[]; pending?: boolean };
   approve_access: { id: string; kind?: string; question?: string; choices?: string[] };
   approve_command: { id: string; command?: string; host?: string; remember?: Remember };
-  approve_edit: { id: string; path: string; diff?: string };
+  approve_edit: { id: string; path: string; diff?: string; new?: string };
   ask: { id: string; question?: string };
   attach_image: { b64?: string };
   auto_menu: { items?: AutoPreset[]; current?: string };
@@ -58,6 +58,7 @@ export interface Shapes {
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
   error: { text?: string };
+  file: { path: string; file: string; line?: number; text: string };
   gpu_queue: { available?: boolean; snap?: GpuSnap };
   heartbeat: { what?: string };
   hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };

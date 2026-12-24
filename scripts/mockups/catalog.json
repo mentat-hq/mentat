@@ -106,7 +106,9 @@
         "settings-try-pr",
         "settings-tabs",
         "settings-inside",
-        "settings-narrow"
+        "settings-narrow",
+        "file-page",
+        "full-screen-file"
       ]
     },
     {
