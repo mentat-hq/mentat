@@ -63,6 +63,13 @@ def family(model: str) -> str:
 
 
 
+def wanted(worker_model: str, setting: str = "auto") -> bool:
+    """Is there a review after this worker? "auto" leaves Qwen out (the person's choice, Dec 24): of 40 finished Qwen runs
+    about 2 were wrong in a way a review could fix, and every run would wait for it. A reviewer set by name still runs."""
+    setting = (setting or "auto").strip().lower()
+    return setting not in ("off", "none", "false", "no") and (setting != "auto" or family(worker_model) != "qwen")
+
+
 def review_ctx(model: str = "", peers: dict[str, int] | None = None) -> int:
     """MENTAT_REVIEW_CTX (the bench sends one num_ctx to every model, #366); else, when `model` is also the
     conductor or worker (`peers`: model -> the num_ctx it runs at), that same num_ctx, because Ollama reloads a
@@ -79,7 +86,7 @@ def review_ctx(model: str = "", peers: dict[str, int] | None = None) -> int:
 def pick(worker_model: str, installed: list[str], setting: str = "auto") -> str | None:
     """The reviewer model, or None (off, or nothing from another family installed)."""
     setting = (setting or "auto").strip()
-    if setting.lower() in ("off", "none", "false", "no", ""):
+    if not wanted(worker_model, setting):
         return None
     mine = family(worker_model)
     if setting.lower() != "auto":

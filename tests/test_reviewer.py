@@ -15,7 +15,8 @@ def test_pick_prefers_other_family():
     # ... and the swap they asked for goes through the same setting (--reviewer / mentat.reviewer), by name
     assert reviewer.pick("gemma4:12b", [*inst, "nemotron-3-nano:4b"], "qwen3.5:4b") == "qwen3.5:4b"
     assert reviewer.pick("gemma4:12b", ["gemma4:12b", "qwen3.5:9b"]) == "qwen3.5:9b"  # not preferred, still other family
-    assert reviewer.pick("qwen3.5:9b", inst) == "gemma4:12b"
+    assert reviewer.pick("qwen3.8:27b-q3", inst) is None  # auto leaves Qwen out
+    assert reviewer.pick("qwen3.8:27b-q3", inst, "gemma4:12b") == "gemma4:12b"  # by name it still runs
     assert reviewer.pick("gemma4:12b", ["gemma4:12b", "gemma3:4b"]) is None
     assert reviewer.pick("gemma4:12b", inst, "off") is None
     assert reviewer.pick("gemma4:12b", inst, "qwen3:14b") == "qwen3:14b"

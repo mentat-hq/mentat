@@ -28,7 +28,8 @@ def _machine(monkeypatch, tmp_path, vram):
 
 def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_path):
     _machine(monkeypatch, tmp_path, 16)
-    assert cli.default_models() == ["qwen3.8:27b-q3", reviewer.PREFERRED[0]]
+    assert cli.default_models() == ["qwen3.8:27b-q3"]  # auto: no reviewer with Qwen
+    assert cli.default_models(reviewer_setting=reviewer.PREFERRED[0]) == ["qwen3.8:27b-q3", reviewer.PREFERRED[0]]
     assert cli.default_models(model="qwen3.8:27b-q3")[0] == "qwen3.8:27b-q3"
     assert cli.models_in_use(model="qwen3.5:9b")[0] == "qwen3.5:9b"
     assert cli.default_models(reviewer_setting="off") == ["qwen3.8:27b-q3"]
@@ -78,8 +79,8 @@ def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
 
 
 def test_ensure_installs_only_missing_defaults_without_asking(monkeypatch, tmp_path, capsys):
-    _machine(monkeypatch, tmp_path, 16)
-    monkeypatch.setattr(cli.llm, "local_models", lambda: ["qwen3.8:27b-q3"])
+    _machine(monkeypatch, tmp_path, 12)
+    monkeypatch.setattr(cli.llm, "local_models", lambda: ["gemma4:12b"])
     got = []
     monkeypatch.setattr(cli, "download_model", lambda r, m, source="auto": got.append(m) or m)
     assert cli.main(["models", "ensure", "--check", "--json"]) == 0
