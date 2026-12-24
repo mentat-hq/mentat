@@ -940,6 +940,7 @@
      the steps are an overlay (.wpop) and the transcript opens beside the chat (worker.html). */
   .ack { margin-bottom: 2px; }
   .ack > :first-child { margin-top: 0; }
+  .ack.step { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* one row, so a new step moves nothing */
   .wchips { display: flex; flex-direction: column; margin: 0 0 6px; }
   .wchip { display: flex; align-items: center; gap: 5px; height: 22px; min-width: 0; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
   .wchip .wc-hook { width: 12px; height: 12px; flex-shrink: 0; margin: -6px 0 0 2px; color: color-mix(in srgb, var(--mode-soft) 70%, transparent); }
@@ -984,8 +985,8 @@
   @media (min-width: 600px) {
     body.side-open { padding-right: 50%; }
     .worker-view, body.side-open .ov { left: 50%; border-left: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
-    /* While its worker is open beside it, the chat keeps only the worker's line, unless the worker needs the person. */
-    .turn-live:not(.needs):has(> .wchip.viewing) .live-status { display: none; }
+    /* Two inputs side by side: no line above either. Their tops differ (mode strip, stall bar, a growing input). */
+    body.wv-open .composer-wrap { border-top-color: transparent; }
     body.wv-open .worker-view { animation: none; }
   }
   /* "Replying to" line above a reply that lands after the person wrote again: curved connector + what it answers.
