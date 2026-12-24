@@ -885,7 +885,7 @@ class Agent:
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
                    session_file: Path | None = None, enable_mcp: bool = True,
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
-                   auto_checks: bool = True, reviewer: str = "auto"):
+                   auto_checks: bool = True):
         self.ws = Workspace(root.resolve(), ui)
         self.ws.on_reroot = self._on_reroot
         self.attribution = attribution

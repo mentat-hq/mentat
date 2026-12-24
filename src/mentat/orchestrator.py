@@ -30,6 +30,7 @@ from . import ctxguard, llm
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
+from .workspace import diff_from_undo
 
 _CAL = ctxguard.Calibration()
 
@@ -399,7 +400,6 @@ class Orchestrator:
         chat_fn: Callable | None = None,
         transcript_dir: Path | None = None,
         auto_checks: bool = True,
-        reviewer: str = "auto",
         worktrees: bool = False,
     ):
         self.root = Path(root).resolve()
@@ -414,7 +414,6 @@ class Orchestrator:
         self._worker_factory = worker_factory or agent_mod.Agent
         self._chat_fn = chat_fn or _default_chat
         self.auto_checks = auto_checks
-        self.reviewer = reviewer
         # Per-worker worktree (#worktrees): workers change files in their own worktree and branch; the chat keeps
         # using it for follow-ups until the person starts a new chat.
         self.worktrees = worktrees
@@ -697,7 +696,7 @@ class Orchestrator:
             out += f" This request's worker has been restarted {self.restarts} time{'s' if self.restarts != 1 else ''}."
         return out
 
-    def _wait_reading(self, th: threading.Thread, prompt_est: int, who: str = "orchestrator") -> None:
+    def _wait_reading(self, th: threading.Thread, prompt_est: int) -> None:
         """Wait for a model call on th, Stop still working. The call isn't streamed, so nothing shows while
         the model reads the prompt, which takes minutes on a CPU. Say it's still reading, as the worker does, so the
         panel and the bench's silence check don't take it for a hang. The request's own timeout bounds a real one."""
@@ -710,7 +709,7 @@ class Orchestrator:
             now = time.monotonic()
             if progress and th.is_alive() and now >= next_beat:
                 next_beat = now + FRONT_BEAT_SECONDS
-                progress({"phase": "reading", "who": who, "tokens": 0, "tok_s": 0,
+                progress({"phase": "reading", "who": "orchestrator", "tokens": 0, "tok_s": 0,
                           "silent": round(now - start, 1), "elapsed": round(now - start, 1), "draft_est": 0,
                           "prompt_est": prompt_est, "gpu": None})
 
@@ -1308,8 +1307,7 @@ class Orchestrator:
             pass
         if not diff and self._undo_all:
             try:
-                from . import reviewer
-                diff = reviewer.diff_from_undo(self._work_root(), self._undo_all).strip()
+                diff = diff_from_undo(self._work_root(), self._undo_all).strip()
             except Exception:  # noqa: BLE001
                 pass
         diff_block = f"\n\nCurrent `git diff`:\n```diff\n{diff[:4000]}\n```" if diff else ""
