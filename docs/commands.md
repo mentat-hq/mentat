@@ -3,7 +3,7 @@
 ```
 mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
 mentat --shai-hulud PATH   act without asking inside PATH (repeatable)
-mentat --auto-preset default|aggressive   start in Auto mode with this preset
+mentat --auto-preset NAME  start in Auto mode with this preset: default, aggressive or one of your own
 mentat --incognito         don't save this chat
 mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
 mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
