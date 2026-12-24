@@ -57,7 +57,7 @@ def state(api: pw.Api, number: int) -> tuple[str, dict, list[str]]:
     if pr.get("mergeable") is False:
         return "conflict", pr, []
     got = api.get(f"/repos/{api.repo}/commits/{pr['head']['sha']}/check-runs?per_page=100&filter=latest") or {}
-    runs = [r for r in pw._latest_check_runs(got.get("check_runs") or []) if r["name"] in REQUIRED]
+    runs = [r for r in pw.cc.latest_check_runs(got.get("check_runs") or []) if r["name"] in REQUIRED]
     if bad := [r["name"] for r in runs if r.get("conclusion") in pw.FAIL_CONCLUSIONS]:
         return "red", pr, bad
     done = {r["name"] for r in runs if r.get("conclusion") == "success"}

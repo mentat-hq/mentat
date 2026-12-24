@@ -18,7 +18,7 @@ Superseded runs (cancelled by a newer push) say nothing. A new error posts a fre
 notified) and deletes the old one; the same error or a green run edits it in place. "Same error on #N" means another
 open PR fails the same way: fix it once.
 
-Classify a downloaded log yourself: `python3 scripts/ci_classify.py job.log --step "Python tests"`.
+Classify a downloaded log yourself: `uv run python -m mentat.ci_classify job.log --step "Python tests"`.
 Try the comment without posting: `GITHUB_TOKEN=... GITHUB_REPOSITORY=mentat-hq/mentat python3 scripts/pr_watch.py RUN_ID --dry-run`.
 
 Security: the workflow runs on `workflow_run` with main's token, so it never checks out or runs PR code. It runs

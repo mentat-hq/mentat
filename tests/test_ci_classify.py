@@ -1,18 +1,20 @@
-"""scripts/ci_classify.py and scripts/pr_watch.py (#357): sort CI failures, one retry rule, one sticky comment.
+"""src/mentat/ci_classify.py and scripts/pr_watch.py (#357): sort CI failures, one retry rule, one sticky comment.
 
 Fixtures in tests/fixtures/ci/ are trimmed real job logs from Dec 19 (timestamps kept, as GitHub serves them).
 """
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import ci_classify as cc  # noqa: E402
 import pr_watch as pw  # noqa: E402
+from mentat import ci_classify as cc  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "ci"
 
@@ -51,6 +53,13 @@ def test_cancelled_early_is_superseded():
     r = cc.classify_job(job="checks", conclusion="cancelled", log=log("timeout.txt"), minutes=3.0, limit_minutes=15)
     assert r.kind == "superseded"
     assert cc.classify_job(job="checks", conclusion="cancelled").kind == "superseded"
+
+
+def test_fidelity_coverage_gap_is_named_when_every_score_passed():
+    text = ("UI fidelity vs approved mockups: 354/354 states at 90.0+\n| a-dark | 100 | 100 | 100 | 100 | 1.0 |  |  |\n"
+            "FAIL: shown in no state (add a recipe shot): `#followEye`\n")
+    r = cc.classify_job(job="real-vscode", conclusion="failure", log=text, failed_step="UI fidelity vs approved mockups (gate 90)")
+    assert r.kind == "fidelity" and r.error_line.startswith("FAIL: shown in no state") and not r.states
 
 
 def test_fidelity_below_90_names_the_state():
@@ -626,3 +635,18 @@ def test_outsider_first_run_waiting_for_approval_is_not_a_failed_check(monkeypat
         "check_runs": [{"name": "checks", "status": "completed", "conclusion": "action_required"}]}
     assert pw.stale_sla_reason(api, pr, now=now, own=False) is None
     assert "checks" in pw.stale_sla_reason(api, pr, now=now, own=True)
+
+
+def test_workflows_that_check_out_the_scripts_also_get_the_classifier():
+    """scripts/pr_watch.py imports mentat.ci_classify, and most CI scripts import pr_watch."""
+    seen = 0
+    for f in (ROOT / ".github" / "workflows").glob("*.yml"):
+        for block in re.findall(r"sparse-checkout: (.*(?:\n {12}\S.*)*)", f.read_text()):
+            seen += 1
+            assert block.split() == ["|", "scripts", "src/mentat"], f.name
+    assert seen >= 6
+
+
+def test_ci_scripts_start_without_mentat_or_any_package_installed():
+    for name in ("pr_watch", "pr_size", "flake_ledger", "merged_issue_flag", "branch_cleanup"):
+        subprocess.run([sys.executable, "-I", "-S", str(ROOT / "scripts" / f"{name}.py"), "--help"], check=True, capture_output=True)

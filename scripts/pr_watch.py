@@ -2,7 +2,7 @@
 """Keep ONE sticky comment on a PR that says why its checks failed (#357). Run by .github/workflows/pr-watch.yml.
 
 Called after a "CI" or "real-vscode" run completes. It reads that run's jobs, annotations and logs through
-the GitHub API (never the PR's code), sorts each failure with scripts/ci_classify.py, and upserts one comment:
+the GitHub API (never the PR's code), sorts each failure with src/mentat/ci_classify.py, and upserts one comment:
 failing job, first error line, kind, whether a retry can help, ~40 log lines, and other open PRs with the same
 error. Infra failures are re-run once per commit, in code; nothing else is retried. `--scan` (run by
 .github/workflows/conflict-poll.yml on every push to main and every 15 minutes) checks every open PR for a merge
@@ -27,8 +27,8 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import ci_classify as cc  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # workflows run this without installing mentat
+from mentat import ci_classify as cc  # noqa: E402
 
 MARK = "<!-- mentat-pr-watch "
 WATCHED = ("CI", "real-vscode")
@@ -186,31 +186,12 @@ def _render(state: dict, now: str) -> str:
     green = [k for k, v in sections.items() if not v.get("results")]
     if green:
         out.append("Green: " + ", ".join(ident(g) for g in green))
-    out += ["", f"_Updated {now} by `.github/workflows/pr-watch.yml`; kinds in `scripts/ci_classify.py`. "
+    out += ["", f"_Updated {now} by `.github/workflows/pr-watch.yml`; kinds in `src/mentat/ci_classify.py`. "
             "A fidelity failure is never fixed by re-approving mockups (only the person approves)._"]
     return "\n".join(out)
 
 
 # ---------- GitHub reads ----------
-
-def failed_step(job: dict) -> str:
-    for s in job.get("steps") or []:
-        if s.get("conclusion") in ("failure", "cancelled", "timed_out"):
-            return s.get("name", "")
-    for s in job.get("steps") or []:
-        if s.get("status") == "in_progress":
-            return s.get("name", "")
-    return ""
-
-
-def minutes(job: dict) -> float | None:
-    try:
-        a = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
-        b = datetime.fromisoformat(job["completed_at"].replace("Z", "+00:00"))
-        return (b - a).total_seconds() / 60
-    except (KeyError, TypeError, ValueError, AttributeError):
-        return None
-
 
 def main_failing_states(api: Api) -> set[str]:
     """States under the gate on main's latest scored real-vscode run: those approvals are stale, not the PR's fault."""
@@ -238,7 +219,7 @@ def classify_run(api: Api, run: dict, attempt: int | None = None) -> list[dict]:
     main_states: set[str] | None = None
     results = []
     for j in bad:
-        step = failed_step(j)
+        step = cc.failed_step(j)
         if j.get("name") == "real-vscode" and step == "Every shard passed" and len(bad) > 1:
             continue  # only echoes a failed draw job, which is reported itself
         if j.get("name") == "checks" and step == "Verify required checks passed" and len(bad) > 1:
@@ -248,7 +229,7 @@ def classify_run(api: Api, run: dict, attempt: int | None = None) -> list[dict]:
         if "fidelity" in step.lower() and main_states is None:
             main_states = main_failing_states(api)
         r = cc.classify_job(job=j.get("name", "?"), conclusion=j["conclusion"], log=log, failed_step=step,
-                            annotations=notes, minutes=minutes(j), main_failing_states=main_states)
+                            annotations=notes, minutes=cc.minutes(j), main_failing_states=main_states)
         if r.kind == "superseded":
             continue
         d = r.to_dict()
@@ -415,17 +396,6 @@ def sla_age_minutes(pr: dict, now: datetime | None = None) -> float | None:
     return _age_minutes(pr.get("created_at"), now=now)
 
 
-def _latest_check_runs(runs: list[dict]) -> list[dict]:
-    """Keep only the latest check-run per (app_id, name) so retried infra jobs never trigger false closes."""
-    latest: dict[tuple[object, str], dict] = {}
-    for r in runs:
-        key = ((r.get("app") or {}).get("id"), str(r.get("name") or ""))
-        prev = latest.get(key)
-        if prev is None or int(r.get("id") or 0) >= int(prev.get("id") or 0):
-            latest[key] = r
-    return list(latest.values())
-
-
 def is_own_pr(pr: dict, repo: str) -> bool:
     """A PR one of the owner's agents opened (Claude threads, agy, mentat). The author is the owner's login for all of
     them, so that cannot tell. A branch of this repo can only be pushed by someone with write access, so a fork (an
@@ -462,7 +432,7 @@ def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
         raw_runs = (res.get("check_runs") if isinstance(res, dict) else None) or []
         failing = []
         fails = FAIL_CONCLUSIONS if own else FAIL_CONCLUSIONS - {"action_required"}  # a first-time contributor's run waits for approval
-        for r in _latest_check_runs(raw_runs):
+        for r in cc.latest_check_runs(raw_runs):
             if r.get("status") != "completed" or r.get("conclusion") not in fails:
                 continue
             fail_age = _age_minutes(r.get("completed_at"), now=cur)

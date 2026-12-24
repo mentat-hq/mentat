@@ -5,7 +5,7 @@
 **Goal:** after mentat opens a pull request, it says what happened to it, and later repairs it. No model runs while it waits.
 The person agreed on Dec 24 2026: the watch is useful, no second small model, no general scheduling. That replaces nemotron in #357.
 
-**On main:** `loops.py` (jobs that finish later), `donegate.py` (is it merged?), and for this repo's own CI `scripts/ci_classify.py` and
+**On main:** `loops.py` (jobs that finish later), `donegate.py` (is it merged?), and for this repo's own CI `src/mentat/ci_classify.py` and
 `scripts/pr_watch.py` ([why a PR went red](../pr-watch.md)). Nothing in mentat starts a watch.
 
 ## Slices
