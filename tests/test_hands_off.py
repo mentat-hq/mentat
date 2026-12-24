@@ -96,14 +96,14 @@ def test_mode_note_and_system_prompt(tmp_path: Path, monkeypatch):
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     notes = [e for e in evs if e.get("type") == "mode_note"]
-    assert notes and notes[-1]["mode"] == "shai-hulud" and notes[-1]["text"] == "Shai-Hulud loose in 1 folder"
+    assert notes and notes[-1]["mode"] == "shai-hulud" and notes[-1]["text"] == "Hands-off in 1 folder"
     assert notes[-1]["folders"] == [str(proj.resolve())]  # shown on hover
     assert not any(e.get("type") == "info" and "Hands-off" in e.get("text", "") for e in evs)
     assert "HANDS-OFF MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
     out.truncate(0), out.seek(0)
     agent.json_repl(a, inp=io.StringIO(json.dumps({"type": "set_mode", "mode": "edit"}) + "\n" + json.dumps({"type": "quit"}) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
-    assert any(e.get("type") == "mode_note" and "back under the sand" in e["text"] for e in evs)
+    assert any(e.get("type") == "mode_note" and "Hands-off is off" in e["text"] for e in evs)
     assert "HANDS-OFF MODE" not in a.messages[0]["content"]
 
 

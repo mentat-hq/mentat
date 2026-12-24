@@ -39,7 +39,8 @@ and light. Approve the full-screen states again.
    through the chat's webview. Esc or Back returns to the same chat, its run and the page beside it. mentat's Settings icon is
    sliders, so the gear only means VS Code (Fable's pick, the person: "I like it"). Recipes: settings-inside, settings-narrow, real/settings-resize,
    real/settings-*. From 760 x 600 px it is a box of one size, one plain list per section (the person picked it on Dec 24 2026; the
-   limit is `room` in `ui/src/settings/store.ts`): what grows comes last in a space of one height, so nothing scrolls or moves. Smaller, it is a page with the same rows;
+   limit is `room` in `ui/src/settings/store.ts`): what grows comes last in a space of one height, so nothing scrolls or moves.
+   It opens in the middle of VS Code's window when mentat stands alone and reaches that far (`ui/src/shared/place.ts` learns the place from the mouse), else in the middle of mentat's tab. Smaller, it is a page with the same rows;
    under 600 px of height it leaves out the rail preview and shows 3 pull requests, so it fits from 460 px on.
 3. **Files.** A file or waiting change is read in the right side (`ui/src/panel/views/FilePage.tsx`, recipes file-page
    and real/full-screen-file). The list on the left (`FileList.tsx`, recipes files-list and real/full-screen-files): Waiting (diffs), Changed (git status of the worktree mentat works in), then the project, folders read when opened,

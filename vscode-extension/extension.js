@@ -150,7 +150,8 @@ class MentatViewProvider {
     this._side = null;  // the view in the side bar; it stands empty while mentat is a tab
     this._tab = new Tab({ extensionUri: context.extensionUri, html: (webview, page) => this._getHtml(webview, page),
       onChat: (tab) => { if (tab) { this._listen(tab); this._use(tab); this._emptySide(); } else { this._drop(this._view); if (this._side) this._show(this._side); } },
-      onDetails: (msg) => this._onDetailsMessage(msg) });
+      onDetails: (msg) => this._onDetailsMessage(msg), onSides: (sides) => this._sides(sides),
+      swapped: { get: () => context.globalState.get("mentat.swapped", false), set: (on) => context.globalState.update("mentat.swapped", on) } });
     this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), home: () => this._tab.group(),
       blocked: () => !this._view || (this._tab.on ? !this._tab.split : Boolean(this._big)) });
     this._chats = new Chats({ context, html: (webview) => this._chatsHtml(webview), onAct: (what, id) => this._chatsAct(what, id),
@@ -246,6 +247,12 @@ class MentatViewProvider {
 
   // The agent and its run go on without a view (closed, or moved to the other side); the next one attaches to them.
   _drop(view) { if (this._view === view) { this._view = null; this._webviewReady = this._big = false; this._workerPanel?.dispose(); } }
+
+  /** Where the code stands, for the button that swaps the two. */
+  _sides(sides) {
+    this._post({ type: "sides", ...sides });
+    runQuiet("setContext", "mentat.split", sides.split);
+  }
 
   /** The chat gets the keyboard, wherever it is. */
   focus() { return this._tab.on ? this._tab.open() : runQuiet("mentat.chatView.focus"); }
@@ -471,7 +478,7 @@ class MentatViewProvider {
 
   async _wormAddFolder() {
     const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
-      openLabel: "Let Shai-Hulud act here" });
+      openLabel: "Allow Hands-off here" });
     if (uris && uris.length) this._send({ type: "worm_add", folders: uris.map((u) => u.fsPath) });
   }
 
@@ -1215,7 +1222,7 @@ class MentatViewProvider {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
       this._settings.setAgentVersion(ev.version);
-      // A new agent starts in its default mode: give it this window's mode. quiet: no second "loose in" chat line.
+      // A new agent starts in its default mode: give it this window's mode. quiet: no second Hands-off chat line.
       const mm = this._modeMsg();
       if (mm) {
         this._send({ ...mm, quiet: true });
@@ -1299,6 +1306,7 @@ class MentatViewProvider {
       this._webviewReady = true;
       if (this._draft) this._post({ type: "insert_input", text: this._draft });  // typed in the page that closed
       this._post({ type: "chats_shown", on: this._chats.shown });
+      this._tab.tellSides(true);
       this._showSettings();
       if (this._act) this._post(this._act);
       this._act = null;
@@ -1453,6 +1461,8 @@ class MentatViewProvider {
       this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
     } else if (msg.type === "chats") {
       this._chats.tell(msg);
+    } else if (msg.type === "swap_sides") {
+      this._tab.swap();
     } else if (msg.type === "show_chats") {
       this._chats.show();
     } else if (msg.type === "full_screen") {
@@ -1782,6 +1792,7 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.fullScreen", () => viewProvider.open(true)),
     ...["left", "right", "wide"].map((side) => vscode.commands.registerCommand("mentat.toggle" + side[0].toUpperCase() + side.slice(1),
       () => viewProvider._post({ type: "toggle_side", side }))),
+    vscode.commands.registerCommand("mentat.swapSides", () => viewProvider._tab.swap()),
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),
     vscode.commands.registerCommand("mentat.update", () => viewProvider._runUpdate()),
     vscode.commands.registerCommand("mentat.serverMenu", () => viewProvider.serverMenu()),
@@ -1819,7 +1830,7 @@ function activate(context) {
           if (!t.input && /^Welcome/.test(t.label)) vscode.window.tabGroups.close(t).then(undefined, () => {});
         }
       }
-      viewProvider.focus();
+      if (!viewProvider._view) viewProvider.focus();  // once it is up this would take the keyboard from the message box
     }, 500);
   }
 }

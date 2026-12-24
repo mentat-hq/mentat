@@ -30,6 +30,7 @@
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
+// Step {"command": "View: Split Editor Down"} runs a command from the Command Palette by its title.
 // Step {"reloadWindow": true} reloads the whole window; name the frame again after it.
 // Not supported here: "reload" (the headless runner's, skipped), "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //
@@ -481,6 +482,25 @@ const UI_LIMITS = `(() => {
 })()`;
 
 // ---------- one recipe in one theme ----------
+/** Runs a command by its title, through the Command Palette. */
+async function palette(c, title) {
+  const key = async (name, windowsVirtualKeyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await c.cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode }); };
+  // Right after a start or a swap a key can still go to a page that is loading: F1 again until the palette is there.
+  const until = async (test, what, again) => {
+    for (let i = 1; !(await c.top(test)); i++) {
+      if (i > 100) throw new Error(`Command Palette, "${title}": ${what}; keyboard on ${await c.top("document.activeElement.tagName + '.' + document.activeElement.className")}`);
+      if (again && i % 10 === 0) await again();
+      await sleep(100);
+    }
+  };
+  const open = () => key("F1", 112);
+  await open();
+  await until("document.activeElement.closest('.quick-input-widget') && document.activeElement.value === '>'", "it did not open", open);
+  await c.cdp("Input.insertText", { text: title });
+  await until(`(document.querySelector(".quick-input-widget .monaco-list-row.focused")?.getAttribute("aria-label") || "").startsWith(${JSON.stringify(title)})`, "the command is not on top");
+  await key("Enter", 13);
+}
+
 async function runOne(recipe, theme) {
   const tag = `${recipe.name}-${theme}` + (sidebars.length > 1 ? `-w${sidebar || "default"}` : "");
   const failures = [], shots = [], measures = {}, skipped = [];
@@ -554,11 +574,9 @@ async function runOne(recipe, theme) {
       else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("sleep" in step) await sleep(step.sleep);
       else if ("reloadWindow" in step) {  // by VS Code's own command: after a reload from outside, new webviews stay blank
-        const key = async (name, windowsVirtualKeyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await c.cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode }); };
-        await key("F1", 112); await sleep(700);
-        await c.cdp("Input.insertText", { text: "Developer: Reload Window" }); await sleep(900);
-        await key("Enter", 13); await sleep(2000);
+        await palette(c, "Developer: Reload Window"); await sleep(2000);
       }
+      else if ("command" in step) { await palette(c, step.command); await sleep(500); }
       else if ("measure" in step) { const name = step.as || step.measure; measures[name] = await measure(c, step.measure); log(`   measure ${name}: ${JSON.stringify(measures[name].map((r) => [r.left, r.top, r.right, r.bottom]))}`); }
       else if ("shot" in step) {
         // The turn rail is placed by a queued sync; on a slow machine a picture taken right after a card or a

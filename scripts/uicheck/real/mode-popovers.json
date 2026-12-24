@@ -1,6 +1,6 @@
 {
   "name": "mode-popovers",
-  "about": "Real VS Code check for the Shai-Hulud folder and Auto preset popovers: themed (no native checkbox or stock blue button), one icon per folder row, details in tooltips, an icon add-folder button, and the current preset marked by an icon. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/mode-popovers.json --theme dark,light",
+  "about": "Real VS Code check for the Hands-off folder and Auto preset popovers: themed (no native checkbox or stock blue button), one icon per folder row, details in tooltips, an icon add-folder button, and the current preset marked by an icon. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/mode-popovers.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [],

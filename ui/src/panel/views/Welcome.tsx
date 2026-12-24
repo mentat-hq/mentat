@@ -8,6 +8,7 @@ import { MENTAT_QUOTES, pickQuote } from "../quotes";
 import { put, s } from "../store";
 import { fitInput, syncHint, wrap } from "./Composer";
 import { chat } from "./Log";
+import { HandsOffIcon } from "./Notes";
 
 // The start screen: the logo, the ghost beside it, the line under the wordmark, and the slide on the first message.
 
@@ -66,15 +67,12 @@ const Ghost = () => <svg class="w-ghost" aria-hidden="true" viewBox="0 0 16 16" 
   <path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16" />
   <ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" /><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" />
 </svg>;
-const Worm = () => <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3" /><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3" /><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2" />
-</svg>;
 export const WelcomeBox = () => <div ref={(e) => { box = e; }} class={["welcome", { ghost: w.ghost }]}>
   <span class="w-sigil-slot" onPointerEnter={() => playLogo(true)}><Sigil /><Ghost /></span>
   <div class="welcome-title">mentat</div>
   <div ref={(e) => { sub = e; }} class={["welcome-sub", { note: !!w.note, worm: !!w.note?.worm }]} role={w.note ? "status" : undefined} data-tip={w.note?.folders.join("\n") || undefined}
     style={{ "min-height": w.height || undefined, "--sub-w": w.width || undefined }}>
-    <Show when={w.note} fallback={line()}>{(n) => <><Show when={n().worm}><Worm /></Show><span>{n().text}</span></>}</Show>
+    <Show when={w.note} fallback={line()}>{(n) => <><Show when={n().worm}><HandsOffIcon /></Show><span>{n().text}</span></>}</Show>
   </div>
 </div>;
 
