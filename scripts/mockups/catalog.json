@@ -152,7 +152,7 @@
     "message-bar/quote-sent": "Quote in a sent message",
     "wide-chat/welcome-wide": "Wide-screen welcome layout",
     "wide-chat/conversation-wide": "Wide-screen conversation and column-docked rail",
-    "hosts-view/popover": "Hosts popover",
+    "hosts-view/popover": "Hosts tab",
     "overview/empty": "Overview, nothing running",
     "overview/badge": "Inbox icon: 1 waiting on you",
     "overview/open": "Overview: waiting, working, queued, done",

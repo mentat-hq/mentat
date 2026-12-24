@@ -21,7 +21,8 @@ from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import edittx
+from . import difftext, edittx
+from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
 
@@ -238,6 +239,28 @@ def _strip_short_numbers(text: str, start: int) -> str:
         return text
     return "\n".join(re.sub(r"^ *\d+ ?", "", ln, count=1) if ln.strip() else ln for ln in lines)
 
+_NUMBER_NOTE = "\nnote: removed read_file line numbers from the new text. Never copy them into files."
+
+
+def drop_line_numbers(new: str, text: str) -> tuple[str, str]:
+    """Take read_file's number off each line of new that is a copy of a line of the file, as it was or changed a little
+    (#738: one line of an edit was written as "    1 hi"). read_file shows line n as f"{n:5} {line}", so the number says
+    which line was copied: one that belongs to the text has no such line behind it. Returns the text and a note."""
+    lines = [ln.rstrip("\r") for ln in text.split("\n")]
+    out = []
+    for ln in new.split("\n"):
+        m = re.match(r" *(\d+) ", ln)
+        n = int(m.group(1)) if m else 0
+        if m and 0 < n <= len(lines) and m.group(0) == f"{n:5} " and not lines[n - 1].startswith(m.group(0)):
+            rest, was = ln[m.end():], lines[n - 1]
+            if rest.rstrip("\r") == was or (was.strip() and difflib.SequenceMatcher(
+                    None, rest.strip(), was.strip(), autojunk=False).ratio() >= 0.6):
+                ln = rest
+        out.append(ln)
+    done = "\n".join(out)
+    return done, _NUMBER_NOTE if done != new else ""
+
+
 BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
 
 @dataclass
@@ -435,8 +458,7 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
             rel = p.relative_to(root).as_posix()
         except ValueError:
             rel = str(p)
-        d = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
-                                         f"a/{rel}", f"b/{rel}", n=2))
+        d = difftext.unified(old or "", new, rel, context=2)
         if d:
             parts.append(d)
     out = "\n".join(parts)
@@ -750,8 +772,7 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
-        diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
-                                            f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
+        diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         saved_auto = getattr(self.ui, "auto_edit", False)
         if outside:
@@ -809,9 +830,10 @@ class Workspace:
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
         text = p.read_text()
+        new, note = drop_line_numbers(new, text)
         n = text.count(old)
         if n == 1:
-            return self._write(p, text.replace(old, new, 1))
+            return self._write(p, text.replace(old, new, 1)) + note
         if n == 0 and old.strip():
             # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
             src_lines = text.splitlines(keepends=True)
@@ -828,7 +850,7 @@ class Workspace:
                 repl = _reindent_replacement(matched_lines, old_lines, new)
                 if matched.endswith("\n") and repl and not repl.endswith("\n"):
                     repl += "\r\n" if matched.endswith("\r\n") else "\n"
-                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):]))
+                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
             first = old.splitlines()[0].strip()
@@ -874,6 +896,7 @@ class Workspace:
             first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
         new = _strip_short_numbers(new, start)
+        new, dropped = drop_line_numbers(new, text)
         repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
             repl += "\r\n" if lines[start - 1].endswith("\r\n") else "\n"
@@ -882,7 +905,7 @@ class Workspace:
             return result
         added = len(repl.splitlines())
         shift = added - (end - start + 1)
-        note = f"\nreplaced lines {start}-{end} with {added} line(s)"
+        note = dropped + f"\nreplaced lines {start}-{end} with {added} line(s)"
         if added:
             note += f" (now lines {start}-{start + added - 1})"
         if shift and end < len(lines):
@@ -921,6 +944,9 @@ class Workspace:
                 return (f"NOT WRITTEN: {self.rel(p)} already exists ({existing_lines} lines). "
                         "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
         content, note = self._content(content)
+        if p.is_file():
+            content, dropped = drop_line_numbers(content, p.read_text(errors="replace"))
+            note += dropped
         return self._write(p, content) + note
 
     def append_file(self, path: str, content: str | None = None) -> str:
@@ -975,6 +1001,9 @@ class Workspace:
             return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
                     "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
                     "then commit.")
+        leaks = self._secrets_in(command)
+        if leaks:
+            return leaks
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
             if why:
@@ -1066,6 +1095,8 @@ class Workspace:
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 argv = sandbox_argv(command, zones, self.root) if zones else None
+                if self.retry is not None:
+                    self.retry.clear()   # asked for before this command started, so it was not about this command
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1212,6 +1243,28 @@ class Workspace:
             except OSError:
                 continue
         return found
+
+    def _secrets_in(self, command: str) -> str:
+        """'' or a NOT RUN message: `command` would commit or push a secret (#373). The value is never repeated."""
+        try:
+            found = secretscan.scan_command(command, self.root, self.home)
+        except secretscan.PushApart:
+            return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
+                    "for secrets first. Nothing happened. Run the push as its own command.")
+        except (OSError, StopIteration) as e:
+            self.ui.info(f"(no secret scan before this command: {str(e)[:120]})")
+            return ""
+        if not found:
+            return ""
+        where = ", ".join(map(str, found[:5])) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
+        self.ui.info(f"Stopped: a secret would be saved in git: {where}")
+        if any(f.commit for f in found):
+            return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit no "
+                    "remote has yet, so changing the file now does not take it out. Stop and tell the person: they decide "
+                    "whether to rewrite that commit or, if the value is made up, to list the file in .gitleaks.toml.")
+        return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. Read it from an "
+                "environment variable or a file git ignores, then try again. If the value is made up, ask the person: "
+                f"they can end the line with a `{secretscan.ALLOW}` comment.")
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""

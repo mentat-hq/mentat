@@ -1,6 +1,6 @@
 {
   "name": "overview",
-  "about": "Overview page: the inbox icon in the mode strip (spice with a count while something waits on you) opens this chat's work grouped as Waiting on you, Working, Queued and Done, then the GPU queue. Rows open what they are: a card, a worker transcript.",
+  "about": "Overview page: the inbox icon in the mode strip (spice with a count while something waits on you) opens this chat's work grouped as Waiting on you, Working, Queued and Done. Tabs in its head switch to Context (this folder) and, with SSH hosts, to Hosts. Rows open what they are: a card, a worker transcript.",
   "files": {
     "README.md": "line one\nline two\n",
     "notes.txt": "a\nb\nc\n"
@@ -157,69 +157,6 @@
       "msg": "icon turns spice with the count"
     },
     {
-      "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "NVIDIA GeForce RTX 4060 Ti",
-            "used_mb": 10600,
-            "total_mb": 16380,
-            "util": 96
-          },
-          "ollama": {
-            "up": true,
-            "models": [
-              {
-                "name": "gemma4:12b",
-                "vram_mb": 1151
-              }
-            ]
-          },
-          "running": [
-            {
-              "name": "bench git-fix-push +2",
-              "where": "git-safety",
-              "pid": 2530280,
-              "seconds": 2100
-            }
-          ],
-          "waiting": [
-            {
-              "name": "run i10",
-              "where": "selffix",
-              "pid": 2434533,
-              "on": "idle",
-              "seconds": 3800
-            },
-            {
-              "name": "vram qwen3.5:4b",
-              "where": "tiers",
-              "pid": 2496772,
-              "on": "idle",
-              "seconds": 2500
-            },
-            {
-              "name": "react trial gemma4:12b",
-              "where": "mentat",
-              "pid": 2635647,
-              "on": "lock",
-              "seconds": 600
-            },
-            {
-              "name": "selffix-i10",
-              "where": "selffix",
-              "pid": 2750001,
-              "on": "ram",
-              "seconds": 120
-            }
-          ]
-        }
-      }
-    },
-    {
       "wait": "document.getElementById('ovBtn').dataset.tip === '1 waiting on you'",
       "timeout": 5000
     },
@@ -254,6 +191,86 @@
     },
     {
       "shot": "open"
+    },
+    {
+      "assert": "[...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov*,cx'",
+      "msg": "without SSH hosts there is no Hosts tab"
+    },
+    {
+      "assert": "document.activeElement.dataset.tab === 'ov' && document.querySelector('#ovTabs .n').textContent === '1'",
+      "msg": "the keyboard is on the open tab, which counts what waits"
+    },
+    {
+      "host": {
+        "type": "hosts",
+        "hosts": [
+          {
+            "alias": "loki",
+            "hostname": "192.168.50.243",
+            "user": "mentat",
+            "port": 22,
+            "mode": "normal",
+            "connected": true
+          }
+        ]
+      }
+    },
+    {
+      "wait": "[...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov*,cx,hosts'",
+      "timeout": 3000
+    },
+    {
+      "js": "window.__tabs = JSON.stringify([...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).flatMap((t) => [...t.children].map((b) => b.getBoundingClientRect().left)))"
+    },
+    {
+      "js": "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}))"
+    },
+    {
+      "wait": "document.body.classList.contains('cx-open') && !document.body.classList.contains('ov-open') && [...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov,cx*,hosts' && document.activeElement.dataset.tab === 'cx'",
+      "timeout": 3000
+    },
+    {
+      "assert": "window.__tabs === JSON.stringify([...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).flatMap((t) => [...t.children].map((b) => b.getBoundingClientRect().left)))",
+      "msg": "the tabs stay where they are on the Context page"
+    },
+    {
+      "click": "#cxTabs [data-tab=hosts]"
+    },
+    {
+      "wait": "document.body.classList.contains('ov-open') && [...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).map((t) => [...t.children].map((b) => b.dataset.tab + (b.classList.contains('on') ? '*' : '')).join()).join('|') === 'ov,cx,hosts*' && !!document.querySelector('#ovHosts li[data-alias=loki]')",
+      "timeout": 3000
+    },
+    {
+      "assert": "window.__tabs === JSON.stringify([...document.querySelectorAll('.ov-tabs')].filter((t) => t.offsetParent).flatMap((t) => [...t.children].map((b) => b.getBoundingClientRect().left)))",
+      "msg": "and on the Hosts tab"
+    },
+    {
+      "host": {
+        "type": "hosts",
+        "hosts": []
+      }
+    },
+    {
+      "wait": "!!document.getElementById('ovDone') && !document.querySelector('[data-tab=hosts]') && document.activeElement.dataset.tab === 'ov'",
+      "timeout": 3000
+    },
+    {
+      "click": "#ovTabs [data-tab=cx]"
+    },
+    {
+      "assert": "[200, 260, 320, 410, 425].every((w) => { const h = document.querySelector('#cxPage .ov-head'), t = document.getElementById('cxTok'); h.style.width = w + 'px'; h.style.boxSizing = 'border-box'; t.textContent = '12.4k / 128k'; const ok = document.querySelector('#cxTabs').lastElementChild.getBoundingClientRect().right <= document.getElementById('cxMeter').getBoundingClientRect().left && document.getElementById('cxMeter').getBoundingClientRect().right <= w; h.style.width = ''; return ok; })",
+      "msg": "the tabs and the meter share the head at every width"
+    },
+    {
+      "assert": "(() => { const h = document.querySelector('#cxPage .ov-head'); h.style.width = '320px'; const w = document.querySelector('.cx-bar').getBoundingClientRect().width; h.style.width = ''; return w === 36; })()",
+      "msg": "the usage bar keeps its width while there is room"
+    },
+    {
+      "click": "#cxTabs [data-tab=ov]"
+    },
+    {
+      "wait": "!!document.getElementById('ovDone') && !document.getElementById('ovHosts')",
+      "timeout": 3000
     },
     {
       "click": "#ovDone .ov-sh"

@@ -78,6 +78,15 @@
    ]
   },
   {
+   "id": "thinking",
+   "cli": [
+    "/thoughts"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the panel has each thought in the chat itself, folded: a click opens it"
+  },
+  {
    "id": "compact",
    "cli": [
     "/compact"
