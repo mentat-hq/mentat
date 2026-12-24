@@ -5,9 +5,13 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
-from mentat import focused
+import pytest
+
+from mentat import approvals, checks, focused
 from test_checks import _agent, _edit
 
 MOD = "def add(a, b):\n    return a - b\n"
@@ -214,3 +218,60 @@ def test_done_gate_skips_the_full_run_near_the_deadline(tmp_path: Path, monkeypa
     replies = iter([_edit("mod.py", "return a + b", "return a + b + 1"), {"role": "assistant", "content": "Done."}])
     a.chat = lambda: next(replies)
     assert a.run("add should return 6 for (2, 3)") == "Done."
+
+
+def test_the_same_failure_with_another_temporary_folder():
+    a = "OSError: [Errno 22] lchown /tmp/tmp.a1B2/tmp: invalid argument"
+    assert focused.same_failure(a, a.replace("a1B2", "Zz9")) and not focused.same_failure(None, a)
+    assert focused.same_failure("AssertionError: the restore of the newest ru...", "AssertionError: the restore of the newest run fa...")
+    for x, y in (("assert 3 == 5", "assert 4 == 5"), ("", a), ("assert 'api/v1' == 1", "assert 'api/v3' == 1"),
+                 ("No such file: 'src/a/prompt.md'", "No such file: 'node_modules/x.js'")):
+        assert not focused.same_failure(x, y), (x, y)
+
+
+def test_the_workers_own_commit_is_the_change_not_the_base(tmp_path: Path):
+    """The worker commits its broken edit before the done-gate runs: that failure is its own, on every commit since."""
+    _repo(tmp_path)
+    git = lambda *a: subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+    (tmp_path / "tests" / "test_other.py").write_text("def test_new():\n    from mod import add\n    assert add(1, 1) == 0\n")
+    git("commit", "-qam", "start")
+    start = git("rev-parse", "HEAD")
+    (tmp_path / "mod.py").write_text("def add(a, b):\n    return a * b\n")
+    git("commit", "-qam", "the worker's edit")
+    assert focused.diff_files(tmp_path) == [] and focused.diff_files(tmp_path, start) == ["mod.py"]
+    assert focused.on_base(tmp_path, ["tests/test_other.py"]).ok is False
+    assert focused.on_base(tmp_path, ["tests/test_other.py"], start).ok is True
+    fail = "FAILED tests/test_other.py::test_new - assert 1 == 0"
+    a = _agent(tmp_path)
+    a.ws.worktree = SimpleNamespace(base=start)
+    assert focused.Focused("t").gate(a, [("pytest", fail)], lambda _: None) == [("pytest", fail)]
+
+
+@pytest.mark.skipif(not approvals.sandbox_ready(), reason="needs bubblewrap")
+def test_a_test_that_fails_only_in_the_sandbox_is_not_the_changes_fault(tmp_path: Path):
+    """#311: the check ran in the write sandbox, its comparison on base outside it, so the change got the blame."""
+    _repo(tmp_path)
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.mkdir()
+    (tmp_path / "mod.py").write_text("def add(a, b):\n    return a + b\n")
+    body = f"import os\ndef test_old():\n    assert os.access({str(outside)!r}, os.W_OK), 'can not write'\n"
+    (tmp_path / "tests" / "test_other.py").write_text(body)
+    subprocess.run(["git", "commit", "-qam", "needs a folder outside the project"], cwd=tmp_path, check=True)
+    a = _agent(tmp_path)
+    boxed = [True]
+
+    def approve(command):
+        a.ui.sandbox = [tmp_path] if boxed.pop() else None
+        return True
+
+    a.ui.approve_command = approve
+    cmd = f"{sys.executable} -m pytest -q -x"
+    out = checks.run(a.ws, "pytest", cmd)
+    assert "can not write" in out and a.ws.check_zones == [tmp_path]
+    assert focused.Focused("t").gate(a, [("pytest", out)], lambda _: None) == []
+    a.ws.check_zones = None   # what it did before: compare outside
+    assert focused.Focused("t").gate(a, [("pytest", out)], lambda _: None) == [("pytest", out)]
+    # A blocked write asks, and the run outside the sandbox is the one that counts.
+    (tmp_path / "tests" / "test_other.py").write_text(f"def test_old():\n    open({str(outside / 'x')!r}, 'w')\n")
+    boxed[:] = [False, True]
+    assert checks.passed(checks.run(a.ws, "pytest", cmd)) and a.ws.check_zones is None and not boxed

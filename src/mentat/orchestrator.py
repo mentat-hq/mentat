@@ -906,7 +906,7 @@ class Orchestrator:
             return out
         except agent_mod.Cancelled:
             self.was_cancelled, cond_end = True, "cancelled"
-            reply = "(Stopped by the person before finishing.)"
+            reply = self._with_ends(PERSON_STOP)
             self.messages.append({"role": "assistant", "content": self._memory_note(reply)})
             return reply
         except Exception as e:
@@ -994,8 +994,7 @@ class Orchestrator:
                                           images=images, kind="retry", title=user_text)
         summary = self._factual(summary)
         summary = replytext.tidy(summary)
-        if self.worktree_line():
-            summary = f"{summary}\n\n{self.worktree_line()}"
+        summary = self._with_ends(summary)
         self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
         return summary
 
@@ -1156,8 +1155,7 @@ class Orchestrator:
                 summary = f"error: {e}"
             finally:
                 summary = replytext.tidy(summary)
-                if self.worktree_line():
-                    summary = f"{summary}\n\n{self.worktree_line()}"
+                summary = self._with_ends(summary)
                 if self.record is not None:
                     failed = _stopped(summary) or summary.startswith(("error:", "NOT finished", "**Not finished"))
                     self.record.job_end("stopped" if self.was_cancelled else "failed" if failed else "done",
@@ -1201,6 +1199,12 @@ class Orchestrator:
     def _save_worktree(self) -> None:
         if self.record is not None:
             self.record.worktree(self.worktree.to_dict() if self.worktree is not None else None)
+
+    def _with_ends(self, summary: str) -> str:
+        """The summary, then what a stopped run had already opened (no report says it, #311) and where the work is."""
+        urls = [a["url"] for a in self.actions if a.get("url") and a["url"] not in summary] if self.was_cancelled else []
+        opened = f"Opened before the stop: {', '.join(dict.fromkeys(urls))}" if urls else ""
+        return "\n\n".join(x for x in (summary, opened, self.worktree_line()) if x)
 
     def worktree_line(self) -> str:
         """Where the changes are, added to the report, so neither the person nor the next worker looks for them in

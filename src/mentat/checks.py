@@ -155,6 +155,11 @@ def run(ws, label: str, cmd: str) -> str:
     ws.check_env = _venv_env(ws) if label == "pytest" and cmd.startswith("python3 ") else {}
     try:
         result = ws.run_command(cmd, timeout=300)
+        again = result.rsplit("\n\nAfter asking: ", 1)[-1]   # the sandbox stopped a write, so it ran once more outside
+        if again.startswith(("exit code 0", "FAILED (exit code")):
+            result = again
+        if label == "pytest":
+            ws.check_zones = ws.ran_in
     finally:
         ws.check_env = {}
     if label == "pytest" and not passed(result) and NO_PYTEST.search(result) and not TESTS_RAN.search(result):
