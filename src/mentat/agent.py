@@ -2572,7 +2572,7 @@ class JsonUI(TerminalUI):
                 kind = msg.get("type")
                 if kind == "cancel":
                     if busy():
-                        agent.cancel.set()
+                        (orchestrator.stop_pressed if orchestrator is not None else agent.cancel.set)()
                         q.put({"type": "_wake"})
                     else:
                         self.emit({"type": "cancelled", "idle": True})
