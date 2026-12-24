@@ -562,6 +562,18 @@ ACCESS_QUESTIONS = {
 }
 
 
+def drop_typed_ahead() -> None:
+    """Throw away keys that wait unread in the terminal."""
+    try:
+        import termios
+    except ImportError:  # Windows
+        return
+    try:
+        termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except (termios.error, OSError, ValueError):  # not a terminal
+        pass
+
+
 class TerminalUI:
     """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
 
@@ -584,7 +596,9 @@ class TerminalUI:
     def _side(self):  # thinking, notes, prompts: stderr when stdout is piped, so stdout is only the answer (#375)
         return sys.stdout if sys.stdout.isatty() else sys.stderr
 
-    def _input(self, prompt: str) -> str:
+    def _input(self, prompt: str, fresh: bool = True) -> str:
+        if fresh:  # a question: what was typed before it was shown is no answer to it
+            drop_typed_ahead()
         print(prompt, end="", flush=True, file=self._side())
         return input()
 
@@ -2397,7 +2411,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{switch.mode}> ").strip()
+                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
