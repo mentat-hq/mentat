@@ -37,6 +37,7 @@ A 429 or an outage says nothing about a box: it never counts toward giving it up
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 import contextlib
 import fcntl
@@ -44,7 +45,6 @@ import json
 import os
 import random
 import re
-import runpy
 import shlex
 import shutil
 import signal
@@ -414,12 +414,15 @@ def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = Fal
     return code, out
 
 
+OURS = ("vast.json", "status.json", "launcher.log", "reaper.log")  # written here: the box may not replace them
+
+
 def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
     host, port = target
     dest.mkdir(parents=True, exist_ok=True)
     e = " ".join(["ssh", "-i", shlex.quote(str(KEY)), "-p", str(port), *SSH_OPTS])
     try:
-        subprocess.run(["rsync", "-az", "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
+        subprocess.run(["rsync", "-az", *(f"--exclude=/{f}" for f in OURS), "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
                        capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
         log(f"rsync of {remote} timed out; the next sync retries")
@@ -654,13 +657,24 @@ def gate(a: argparse.Namespace) -> tuple[dict | None, str]:
     return p, ""
 
 
+def ladder_says(path: str, name: str) -> object:
+    """A constant such as MODEL = "..." from a decision test's plan. Read, not run: this process can hold the Vast key."""
+    got = [n.value for n in ast.parse(Path(path).read_text()).body if isinstance(n, ast.Assign)
+           and any(isinstance(t, ast.Name) and t.id == name for t in n.targets)]
+    return got[-1].value if got and isinstance(got[-1], ast.Constant) else None
+
+
 def run(a: argparse.Namespace) -> int:
     plan, why = gate(a)
     if plan is None:
         log(f"refusing to rent: {why}")
         return 2
-    if (test := getattr(a, "ladder", None)) and (wants := runpy.run_path(test).get("MODEL")) != a.model:
+    if (test := getattr(a, "ladder", None)) and (wants := ladder_says(test, "MODEL")) != a.model:
         log(f"refusing to rent: {test} tests {wants}, but --model is {a.model}")
+        return 2
+    # Past WIND_DOWN of the hours the test is stopped without a verdict, and the box needs about 15 minutes to be ready.
+    if test and a.hours * WIND_DOWN < float(ladder_says(test, "HOURS") or 1e9) + 0.25:
+        log(f"refusing to rent: {test} may take {ladder_says(test, 'HOURS')} h plus 15 minutes of setup; --hours {a.hours} is too short")
         return 2
     left = credit()
     if left - a.cap < RESERVE:

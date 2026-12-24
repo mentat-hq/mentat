@@ -59,13 +59,15 @@ changes what rents. `--remove` takes it all out. Uses no local GPU.
 
 ## Without odin
 `.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
-hand (Actions, "evals", Run workflow): an install test, or tasks by id, up to 5 hours and $1.
+hand (Actions, "evals", Run workflow), up to 5 hours and $1: an install test, tasks by id, or a decision test whose
+plan file (`bench/selfhost/ladder.py`) is on main in `bench/ladder/`.
 
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
 - **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't
   touch each other's. One run at a time, and each starts by destroying what an earlier one left.
 - **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact.
-- **Logs are public**, so they show only the outcome and the cost. The launcher's log is in the encrypted results.
+- **Logs are public**, so they show only the outcome, cost, verdict and one line per run (`public_result.py`). That is
+  what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
 - **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.
 
 Setup, once, in the repo settings: an environment `evals`, deployment branch `main` only, with the owner as

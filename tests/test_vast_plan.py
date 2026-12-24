@@ -104,6 +104,8 @@ def test_a_decision_test_for_another_model_never_rents(tmp_path, monkeypatch):
     monkeypatch.setattr(vast, "gate", lambda a: ({"id": "x"}, ""))
     monkeypatch.setattr(vast, "credit", lambda: pytest.fail("must refuse before touching Vast"))
     assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b")) == 2
+    (tmp_path / "plan.py").write_text("MODEL = 'gemma4:12b'\nHOURS = 4\n")  # would be cut off before its verdict
+    assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b", hours=4.0)) == 2
 
 
 def test_run_refuses_without_an_approved_plan(tmp_path, monkeypatch):
@@ -230,3 +232,11 @@ def test_the_github_launcher_owns_only_its_boxes_and_never_touches_the_account(m
     assert gh.attach_key(2)
     assert not gh.attach_key(2)  # no answer is not a yes
     assert asked[:2] == [("show", "instances"), ("attach", "ssh", "2", "ssh-ed25519 AAA mentat-bench")]
+
+
+def test_a_decision_plan_is_read_and_never_run(tmp_path):
+    plan = tmp_path / "plan.py"
+    plan.write_text(f'MODEL = "qwen3.8:27b-q3"\nopen({str(tmp_path / "ran")!r}, "w")\n')
+    assert vast.ladder_says(str(plan), "MODEL") == "qwen3.8:27b-q3" and not (tmp_path / "ran").exists()
+    plan.write_text("MODEL = pick()\n")
+    assert vast.ladder_says(str(plan), "MODEL") is None

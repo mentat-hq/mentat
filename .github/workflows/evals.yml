@@ -6,10 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       run: {description: "Run name: small letters, digits, dashes", required: true}
-      what: {description: "What runs", type: choice, options: [install-test, tasks], default: install-test}
+      what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
       only: {description: "tasks: ids, comma-separated"}
+      plan: {description: "decision-test: its plan, bench/ladder/NAME.py on main"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
-      model: {description: "tasks: model", default: "qwen3.8:27b-q3"}
+      model: {description: "Model (a decision test names its own, they must match)", default: "qwen3.8:27b-q3"}
       hours: {description: "Longest time, up to 5 hours", default: "1"}
       cap: {description: "Most it may cost, up to 1 dollar", default: "0.30"}
 
@@ -40,6 +41,7 @@ jobs:
       NAME: gh-${{ inputs.run }}
       WHAT: ${{ inputs.what }}
       ONLY: ${{ inputs.only }}
+      PLAN: ${{ inputs.plan }}
       TIER: ${{ inputs.tier }}
       MODEL: ${{ inputs.model }}
       HOURS: ${{ inputs.hours }}
@@ -54,7 +56,10 @@ jobs:
           [[ $NAME =~ ^gh-[a-z0-9][a-z0-9-]{0,40}$ && $ONLY =~ ^[a-z0-9,_-]*$ && $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]
           [[ $HOURS =~ ^[0-9](\.[0-9]+)?$ && $CAP =~ ^[0-9](\.[0-9]+)?$ ]]
           awk "BEGIN {exit !($HOURS > 0 && $HOURS <= 5 && $CAP > 0 && $CAP <= 1)}"
-          [ "$WHAT" = install-test ] || [ -n "$ONLY" ]
+          case $WHAT in
+            tasks) [ -n "$ONLY" ] ;;
+            decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ && -f $PLAN ]] ;;
+          esac
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
       - name: The bucket answers, before anything is rented
@@ -74,9 +79,13 @@ jobs:
           out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; mkdir -p "$out"; exec >"$out/launcher.log" 2>&1
           python3 bench/remote/vast.py kill
           args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --hours "$HOURS" --commit "$GITHUB_SHA" --model "$MODEL")
-          python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY" "${args[@]}"
+          python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY$PLAN" "${args[@]}"
           id=$(find "$HOME/.cache/mentat-bench/plans" -name '*.json' ! -name '*.state.json' -printf '%f' | cut -d. -f1)
-          if [ "$WHAT" = install-test ]; then args+=(--install-test); else args+=(--only "$ONLY"); fi
+          case $WHAT in
+            install-test) args+=(--install-test) ;;
+            tasks) args+=(--only "$ONLY") ;;
+            decision-test) args+=(--ladder "$PLAN") ;;
+          esac
           exec python3 bench/remote/vast.py run --approve "$id" "${args[@]}"  # exec: a cancel reaches it, and it destroys
       - name: No card of ours is left
         if: always()
@@ -91,5 +100,8 @@ jobs:
         run: |
           out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; [ -d "$out" ] || exit 0
           scripts/bench_store.sh put "$out" "$NAME-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.zst.age" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ ! -f "$out/vast.json" ] || jq -r '"\(.end // "crashed" | split(":")[0]), \(.tasks_done // 0) task(s), $\(.cost // 0)"' \
-            "$out/vast.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: What Claude reads
+        if: always()
+        run: |
+          said=$(python3 bench/remote/public_result.py "$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER")
+          echo "$said"; printf '```\n%s\n```\n' "$said" >>"$GITHUB_STEP_SUMMARY"
