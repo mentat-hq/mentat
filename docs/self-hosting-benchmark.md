@@ -223,21 +223,20 @@ Next (in order, each has an issue labeled agy):
 
 ## Self-fix pilot (Dec 24 2026, #297)
 
-Can mentat fix its own small bugs with nobody watching? Three open bugs (`self-bullets`, `self-deselect`, `self-marker` in
-`bench/selfhost/self_fix.py`) run at the same time, each on its own rented card. Up to 3 tries a bug, at most $3 in all. The rule
-is in `bench/selfhost/self_fix_pilot.py`:
+**Verdict: stop.** mentat fixed 1 of 3 of its own small bugs with nobody watching. The rule, written before the runs, asked for 2.
+Small bugs go to Claude, and the code only self-fix used is deleted. The trial's own code is in git at e391878.
 
-- **Go:** 2 of the 3 bugs fixed. mentat gets each small bug first, this way.
-- **Stop:** 2 of the 3 still open after 3 tries each. Self-fix ends, and the code only it uses is deleted.
+Each bug ran on its own rented RTX 4060 Ti with qwen3.8:27b-q3, on commit e893a08: up to 3 tries of 15 minutes, each from a fresh
+copy with up to three lines on how the one before ended. A try that ran out of time was a failed try. A hidden test decided.
 
-A try that hangs, crashes or takes over 15 minutes is a failed try. Each starts from a fresh copy, with up to three lines on how
-the one before ended. Before the first try each card proves its hidden test: it fails on the bug and passes with a known fix.
+| bug | tries | result | cost |
+| --- | --- | --- | --- |
+| first bullet under a heading (`markdown.js`) | wrong fix in 8 min, then right in 8.5 min | fixed on try 2 | $0.11 |
+| a skipped test hides one with a longer name (`focused.py`) | 3 ran out of time | not fixed | $0.18 |
+| gemma's thinking marker in a reply (`agent.py`, #808) | 3 ran out of time | not fixed | $0.16 |
 
-If a card or its model server fails, only that bug starts again, within the same $3. Not settled by Jan 3 2027 counts as Stop.
-
-**Result:** none yet. The first start (Dec 24, $0.14) ended before any try: two cards lost their network during setup, and the third
-had no `jq`, which one of mentat's own tests needs. In the second, on commit e893a08, one card's setup failed again ($0.05), so
-that bug (`self-marker`) got a new card on the same commit.
+$0.64 in all, with $0.19 for four cards that failed in setup before any try. One seed and three bugs: enough for the rule, not for
+a success rate. What it would take to look again: a model or harness that finishes such tasks well inside 15 minutes.
 
 ## Tasks from merged PRs (Dec 18)
 
