@@ -8,7 +8,7 @@ from pathlib import Path
 
 from mentat import agent as agent_mod
 from mentat import checks as checks_mod
-from mentat import churn, guards, memory, orchestrator
+from mentat import churn, guards, orchestrator
 from mentat.orchestrator import Orchestrator
 from mentat.workspace import Workspace
 
@@ -244,7 +244,6 @@ def test_agent_trim_notifies_both_reads_and_rereads(tmp_path: Path):
 
     a = _make_agent(tmp_path)
     a.context = 200   # high = 450 chars, target = 330 chars
-    a.working_memory = False
     a.reads = churn.ReadBudget()
     a.rereads = churn.RereadGuard()
 
@@ -281,51 +280,3 @@ def test_after_compaction_clears_reads_by_msg_and_preserves_seen(tmp_path: Path)
 
     assert a.reads.by_msg == []
     assert a.reads.seen == {"big.py": 50}
-
-
-def test_agent_trim_working_memory_rebuild_evicts_folded_only(tmp_path: Path):
-    old_p = tmp_path / "old.py"
-    tail_p = tmp_path / "tail.py"
-    old_p.write_text("\n".join(f"def old_{i}(): return {i}" for i in range(1, 101)))
-    tail_p.write_text("\n".join(f"def tail_{i}(): return {i}" for i in range(1, 11)))
-
-    a = _make_agent(tmp_path)
-    a.context = 500   # high = 1125 chars
-    a.working_memory = True
-    a.wm = memory.WorkingMemory(tmp_path)
-    a.reads = churn.ReadBudget()
-    a.rereads = churn.RereadGuard()
-
-    old_args = {"path": "old.py", "start": 1, "end": 100}
-    old_text = _paged_output(1, 100)
-    old_msg = {"role": "tool", "tool_name": "read_file", "content": old_text}
-    a.reads.record(old_args, old_text)
-    a.reads.bind(old_msg)
-    a.rereads.record(old_args, old_p, old_text)
-    a.rereads.bind(old_msg)
-
-    tail_args = {"path": "tail.py", "start": 1, "end": 10}
-    tail_text = _paged_output(1, 10)
-    tail_msg = {"role": "tool", "tool_name": "read_file", "content": tail_text}
-    a.reads.record(tail_args, tail_text)
-    a.reads.bind(tail_msg)
-    a.rereads.record(tail_args, tail_p, tail_text)
-    a.rereads.bind(tail_msg)
-
-    a.messages = [
-        {"role": "system", "content": "sys"},
-        {"role": "user", "content": "task"},
-        {"role": "assistant", "content": "a0"},
-        old_msg,
-        {"role": "assistant", "content": "t1"},
-        tail_msg,
-        *({"role": "assistant", "content": f"t{i}"} for i in range(2, 8)),
-    ]
-    a._task_idx = 1
-
-    a.trim()
-
-    assert "old.py" not in a.reads.seen
-    assert a.rereads.files["old.py"]["reads"] == []
-    assert a.reads.seen == {"tail.py": 10}
-    assert len(a.reads.by_msg) == 1 and a.reads.by_msg[0][0] is tail_msg

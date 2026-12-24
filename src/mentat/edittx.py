@@ -320,7 +320,7 @@ def _call_target_path(tcall: dict) -> str:
 
 def splice_failed_edit_turns(messages: list[dict], min_idx: int,
                              checkpoints: list[tuple[int, int]] | None = None,
-                             wm=None, rereads=None, reads=None,
+                             rereads=None, reads=None,
                              keep_paths: set[str] | None = None,
                              max_gap: int = 10) -> int:
     """#395 Ephemeral error rewind: once a clean edit succeeds, splice recent superseded failed/reverted
@@ -360,8 +360,6 @@ def splice_failed_edit_turns(messages: list[dict], min_idx: int,
         return 0
     for idx in sorted(drop, reverse=True):
         removed = messages.pop(idx)
-        if wm is not None:
-            wm.by_msg.pop(id(removed), None)
         if rereads is not None:
             rereads.masked(removed)
         if reads is not None:
