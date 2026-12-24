@@ -501,6 +501,8 @@ class Orchestrator:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
         worker.incognito = self.ghost
+        if self.record is not None:
+            worker.on_saved = self.record.saved
         # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
         worker.peer_ctx = {self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}
         self.worker_ctx = getattr(worker, "context", hardware.max_ctx(llm.DEFAULT_NUM_CTX))
@@ -1171,6 +1173,10 @@ class Orchestrator:
                 summary = replytext.tidy(summary)
                 if self.worktree_line():
                     summary = f"{summary}\n\n{self.worktree_line()}"
+                if self.record is not None:
+                    failed = _stopped(summary) or summary.startswith(("error:", "NOT finished", "**Not finished"))
+                    self.record.job_end("stopped" if self.was_cancelled else "failed" if failed else "done",
+                                        self.worktree.branch if self.worktree is not None else "", self.actions)
                 self.cancel.clear()
                 with self.lock:
                     self.busy = False
@@ -1197,6 +1203,8 @@ class Orchestrator:
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             emit({"type": "job_start", "job": self.jobs, "title": title, "ack": ack})
+        if self.record is not None:
+            self.record.job_start(self.jobs, title)
 
     def _remember_worktree(self, wt) -> None:
         """Saved the moment a worker creates it, not when the run ends: a run killed mid-way (window reload,
@@ -1394,6 +1402,8 @@ class Orchestrator:
             saved = agent_mod.save_worker_log(self.transcript_dir, worker, brief, log_summary)
             if saved:
                 self.last_worker_log = saved
+                if self.record is not None:
+                    self.record.job_log(saved.name)
             del worker  # disposable context
         return summary, used_plan
 

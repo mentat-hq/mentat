@@ -1,4 +1,5 @@
-"""What belongs to one chat, kept with it: an id that lasts, its worktree and branch.
+"""What belongs to one chat, kept with it: an id that lasts, its worktree and branch, pull request, jobs, the items it
+saved and its pictures.
 
 The open chat's record is `<session>.chat.json`, next to its messages. A filed chat carries its record in its own file,
 `<session>.history/<id>.json`, so deleting the chat deletes the record. A ghost chat's record stays in memory.
@@ -7,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -20,7 +22,7 @@ def _new(sid: str = "") -> dict:
     if not sid.isdigit():
         _last_id = max(_last_id + 1, int(time.time() * 1000))
         sid = str(_last_id)
-    return {"id": sid, "worktree": None}
+    return {"id": sid, "worktree": None, "pr": "", "jobs": [], "saved": [], "pictures": []}
 
 
 def _read(path: Path | None):
@@ -35,6 +37,14 @@ def put(path: Path, data) -> None:
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data))
     tmp.replace(path)
+
+
+def empty(folder: Path | None) -> None:
+    for f in folder.glob("*") if folder else ():
+        try:
+            shutil.rmtree(f) if f.is_dir() else f.unlink()
+        except OSError:
+            pass
 
 
 def file_chat(hdir: Path, record: dict, messages: list[dict], ms: int) -> str | None:
@@ -81,10 +91,21 @@ class ChatRecord:
     def __init__(self, agent):
         self.agent = agent
         self.lock = threading.RLock()  # a run ends on its own thread
+        self.stamp = None  # the messages file as this window last read or wrote it
         self.start()
 
     def start(self) -> None:
         self.data = _new()
+
+    def seen(self) -> None:
+        self.stamp = self._stamp()
+
+    def _stamp(self) -> tuple[int, int] | None:
+        try:
+            st = self.agent.session_file.stat()
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
 
     def open(self, saved, sid: str) -> None:
         """Take over a saved chat's record. A chat from before records has only its id."""
@@ -92,6 +113,9 @@ class ChatRecord:
         got = saved if isinstance(saved, dict) else {}
         self.data = {k: got[k] if isinstance(got.get(k), dict if v is None else type(v)) else v for k, v in blank.items()}
         self.data["id"] = blank["id"]
+        for j in self.data["jobs"]:
+            if j.get("state") == "running":  # mentat was closed under it
+                j["state"] = "stopped"
 
     def view(self) -> dict:
         with self.lock:
@@ -124,6 +148,7 @@ class ChatRecord:
         f, got = self._file(), _read(self._file())
         ms = str(self.agent.session_file.stat().st_mtime_ns // 1_000_000)
         self.open(got, str(got.get("id")) if isinstance(got, dict) else ms)
+        self.seen()
         if f and not isinstance(got, dict):
             self._write()
 
@@ -135,16 +160,27 @@ class ChatRecord:
         mark = next((m["worktree"] for m in reversed(messages) if "worktree" in m), None)
         self.open(saved or {"worktree": mark}, sid)
 
-    def save(self) -> None:
-        """Called just before the open chat's messages are written. Another chat in that file goes in the history."""
+    def save(self, messages: list[dict]) -> None:
+        """Called just before the open chat's messages are written. Another chat in that file goes in the history. So does
+        this one if another window went on with it: what is said here is then a chat of its own."""
         f = self.agent.session_file
-        if f.is_file() and not self.on_disk():
+        ours = self.on_disk()
+        if f.is_file() and not (ours and self._stamp() == self.stamp):
             other, old = _read(self._file()), _read(f)
             ms = f.stat().st_mtime_ns // 1_000_000
             if isinstance(old, list):
                 file_chat(self.agent._history_dir(), other if isinstance(other, dict) and str(other.get("id")).isdigit()
                           else _new(str(ms)), [m for m in old if isinstance(m, dict)], ms)
-        self._write()
+            if ours:
+                self.data["id"] = _new()["id"]
+        with self.lock:
+            have = {p["file"] for p in self.data["pictures"]}
+            for m in messages:
+                for ref in m.get("images") or []:
+                    if str(ref).startswith("file:") and ref[5:] not in have:
+                        have.add(ref[5:])
+                        self.data["pictures"].append({"file": ref[5:], "mid": m.get("mid") or ""})
+            self._write()
 
     def forget_file(self) -> None:
         if f := self._file():
@@ -165,3 +201,42 @@ class ChatRecord:
         with self.lock:
             self.data["worktree"] = info
             self._changed()
+
+    def pr(self, url: str) -> None:
+        with self.lock:
+            self.data["pr"] = url
+            self._changed()
+
+    def saved(self, name: str) -> None:
+        with self.lock:
+            self.data["saved"] = [name, *(n for n in self.data["saved"] if n != name)]
+            self._changed()
+
+    def job_start(self, n: int, title: str) -> None:
+        ask = next((m for m in reversed(self.agent.messages) if m.get("role") == "user"), {})
+        with self.lock:
+            self.data["jobs"].append({"n": n, "title": title, "mid": ask.get("mid") or "", "state": "running",
+                                      "started": int(time.time()), "ended": 0, "branch": "", "pr": "", "logs": []})
+            self._changed()
+
+    def job_log(self, name: str) -> None:
+        with self.lock:
+            if self.data["jobs"]:
+                self.data["jobs"][-1]["logs"].append(name)
+                self._changed()
+
+    def job_end(self, state: str, branch: str, actions: list[dict]) -> None:
+        with self.lock:
+            if not self.data["jobs"]:
+                return
+            url = next((a["url"] for a in reversed(actions) if a.get("url")), "")
+            self.data["jobs"][-1].update(state=state, ended=int(time.time()), branch=branch, pr=url)
+            self.data["pr"] = url or self.data["pr"]
+            self._changed()
+
+    def cut(self, messages: list[dict]) -> None:
+        """These messages were taken back: so are their jobs and pictures."""
+        gone = {m["mid"] for m in messages if m.get("mid")}
+        with self.lock:
+            for k in ("jobs", "pictures"):
+                self.data[k] = [x for x in self.data[k] if x.get("mid") not in gone]
