@@ -28,7 +28,7 @@ const SECTIONS = [
     { card: "Commands", action: "rules", label: "Approved commands", description: "What you allowed from a card", button: "Manage", icon: "list" },
     { card: "Reach", action: "add_folder", label: "Readable folders", description: "Folders outside the project to read", button: "Add", icon: "folder" },
     { card: "Reach", action: "trust_env", label: ".env values", description: "Values mentat may see unmasked", button: "Choose", icon: "key" },
-    { card: "Reach", action: "auto_presets", setting: "autoPresets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "out" },
+    { card: "Reach", action: "auto_presets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "out" },
   ] },
   { id: "project", title: "Project", rows: [
     { card: "Rules", action: "profile", label: "Profile", description: "A specialist role for this project", button: "Choose", icon: "person" },
@@ -173,11 +173,6 @@ class Settings {
       await this.update(cfg, m.key, undefined, target);
       this.post({ type: "saved", key: m.key });
     } else if (m.type === "action" && typeof m.action === "string") {
-      if (m.action === "auto_presets") {
-        // The same place the Auto popover's edit button opens: one way to edit presets.
-        vscode.commands.executeCommand("workbench.action.openSettingsJson", { revealSetting: { key: "mentat.autoPresets", edit: true } });
-        return;
-      }
       vscode.commands.executeCommand("mentat.menuAction", m.action);
       if (/^(start|stop|unload)$/.test(m.action)) for (const ms of [1500, 4000, 9000, 20000]) setTimeout(() => this.loadOllama(), ms);
     } else if (m.type === "pr_list") {

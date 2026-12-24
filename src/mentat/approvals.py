@@ -921,12 +921,13 @@ def _read_only_works() -> bool:
 AUTO_PRESETS = {
     "default": {"name": "default", "label": "Default",
                 "about": "Applies edits in the project and runs the safe allowlist; asks before other commands.",
-                "short": "edits and safe commands run; asks for the rest"},
+                "short": "edits and safe commands run; asks for the rest", "tip": "Asks before risky commands"},
     "aggressive": {"name": "aggressive", "label": "Aggressive", "aggressive": True,
                    "about": "Also runs any command that stays inside the project, without asking. Still asks for: "
                             "deleting files (rm -r/-f), force-push, history rewrites, discarding changes, sudo, "
                             "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c).",
-                   "short": "any command inside the project runs; asks for risky ones"},
+                   "short": "any command inside the project runs; asks for risky ones",
+                   "tip": "Runs project commands without asking"},
 }
 
 def auto_preset(spec) -> dict:
@@ -943,6 +944,7 @@ def auto_preset(spec) -> dict:
         out.update({"name": str(spec.get("name") or "custom")[:40], "label": str(spec.get("name") or "custom")[:40],
                     "about": str(spec.get("about") or f"Your preset, based on {base['label']}."),
                     "short": str(spec.get("about") or f"your preset, based on {base['label']}")[:70]})
+        out.pop("tip")
     out["allow"] = clean(spec.get("allow"))
     out["ask"] = clean(spec.get("ask"))
     return out

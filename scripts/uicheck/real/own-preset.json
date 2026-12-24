@@ -1,6 +1,6 @@
 {
   "name": "own-preset",
-  "about": "Your own Auto preset end to end in real VS Code: a preset in mentat.autoPresets shows in the Auto popover with the person icon and a short tooltip, picking it tags the Auto button, its allow rule runs `make` without a card, and its ask rule makes `ls` (safe in Default) ask. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/own-preset.json --theme dark,light --sidebar 0,420",
+  "about": "Your own Auto preset end to end in real VS Code: a preset from the old setting mentat.autoPresets moves to ~/.config/mentat/auto-presets.json, which the terminal reads too, and shows in the Auto popover with the person icon and a short tooltip, picking it tags the Auto button, its allow rule runs `make` without a card, and its ask rule makes `ls` (safe in Default) ask. The pencil opens that file. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/own-preset.json --theme dark,light --sidebar 0,420",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -11,7 +11,7 @@
     ],
     "default": "Done."
   },
-  "vscodeSettings": {
+  "userSettings": {
     "mentat.autoPresets": [ { "name": "Builds", "base": "default", "allow": ["make"], "ask": ["ls"], "about": "Runs make, asks before ls" } ]
   },
   "steps": [
@@ -34,6 +34,11 @@
     {"wait": "document.getElementById('ovBtn').classList.contains('needs')", "timeout": 3000},
     { "shot": "ask-card" },
     { "clickCard": "Decline" },
-    { "wait": "!s.busy", "timeout": 15000 }
+    { "wait": "!s.busy", "timeout": 15000 },
+    { "click": "#autoModeBtn" },
+    { "wait": "document.querySelector('#modePop.open .mp-add')", "timeout": 5000 },
+    { "js": "document.querySelector('#modePop .mp-add').click()" },
+    { "sleep": 1500 },
+    { "workbench": ".tab[data-resource-name='auto-presets.json']" }
   ]
 }

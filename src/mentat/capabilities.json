@@ -529,17 +529,8 @@
    ],
    "ui": [
     "event:set_auto_preset",
-    "setting:mentat.autoPresets"
-   ]
-  },
-  {
-   "id": "presets-and-look",
-   "cli": [],
-   "ui": [
     "event:auto_menu"
-   ],
-   "exempt": "backlog",
-   "reason": "no CLI menu to list presets, no custom presets, no rail style (issue 415)"
+   ]
   },
   {
    "id": "full-screen",

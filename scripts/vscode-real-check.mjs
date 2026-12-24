@@ -28,7 +28,7 @@
 // js, sleep, release, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
-// Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
+// Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Not supported here: "reload", "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //
@@ -258,13 +258,13 @@ async function startSandbox(theme, recipe = {}) {
   if (myProfile) {
     // Your settings win (theme, fonts, zoom, AI features, sidebars); only update/trust/telemetry noise is off.
     const mine = copyMyProfile(ud, exts, !installed);
-    const s = { ...mine.settings, ...quiet, ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
+    const s = { ...mine.settings, ...quiet, ...(recipe.userSettings || {}), ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
     fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify(s, null, 1));
     profile = `your profile (copy: ${mine.extensions} extensions, theme ${s["workbench.colorTheme"] || "VS Code default"}, zoom ${s["window.zoomLevel"] ?? 0})`;
   } else {
     fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
       "workbench.colorTheme": themeName, "window.zoomLevel": 0, ...quiet,
-      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden",
+      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden", ...(recipe.userSettings || {}),
     }, null, 1));
   }
   fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({

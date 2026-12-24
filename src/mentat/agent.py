@@ -2611,8 +2611,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
-                elif kind in ("worm_menu", "worm_add"):  # at once: a run must not hold up the popover
-                    threading.Thread(target=modes_mod.worm_message, args=(self, agent, msg), daemon=True).start()
+                elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
+                    threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)
