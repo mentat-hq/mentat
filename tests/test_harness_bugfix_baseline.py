@@ -280,3 +280,15 @@ def test_after_compaction_clears_reads_by_msg_and_preserves_seen(tmp_path: Path)
 
     assert a.reads.by_msg == []
     assert a.reads.seen == {"big.py": 50}
+
+
+def test_trim_masks_old_output_and_keeps_every_message(tmp_path: Path):
+    a = _make_agent(tmp_path)
+    a.context = 2000
+    a.messages = [{"role": "system", "content": "sys"}, {"role": "user", "content": "fix helper"}]
+    for i in range(12):
+        a.messages.append({"role": "assistant", "content": ""})
+        a.messages.append({"role": "tool", "content": f"{i}\n" + "x" * 900})
+    n = len(a.messages)
+    a.trim()
+    assert len(a.messages) == n and "(old output removed to save space)" in a.messages[3]["content"]

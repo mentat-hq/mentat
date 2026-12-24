@@ -43,13 +43,13 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `tool_calls` | int | tool calls the model made, `guarded_calls` included |
 | `tools` | {str: int} | tool calls that really ran, by tool name |
 | `guarded_calls` | int | tool calls a guard answered without running them (the guard is in `guards`) |
-| `repeated_searches` | int | searches that ran (search, find_symbol, shell grep/rg/find) asking the same thing as an earlier one in the run |
+| `repeated_searches` | int | searches that ran (search, shell grep/rg/find) asking the same thing as an earlier one in the run |
 | `edits` | int | edit tool calls that were saved |
 | `edit_failures` | int | edit tool calls that ran and failed, or were undone by the edit check (`REVERTED`) |
 | `edits_declined` | int | edits the person rejected |
 | `files_edited` | int | distinct files with a saved edit |
 | `guards` | {str: int} | how often each harness guard spoke (names below) |
-| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `CODE_MAP`, and `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, and `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it) |
 
 The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
 indexes in `compactions` gives the work turns only.

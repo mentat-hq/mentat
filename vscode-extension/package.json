@@ -227,45 +227,6 @@
             "Minimal dots"
           ],
           "description": "Chat turn rail"
-        },
-        "mentat.autoPresets": {
-          "type": "array",
-          "default": [],
-          "markdownDescription": "Your own Auto presets, picked by clicking **Auto** again in the mentat panel. Each one: `name`, `base` (`default` or `aggressive`), `allow` (command prefixes Auto may also run, e.g. `\"npm install\"`), `ask` (prefixes that always ask), optional `about`.",
-          "items": {
-            "type": "object",
-            "required": [
-              "name"
-            ],
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "about": {
-                "type": "string"
-              },
-              "base": {
-                "type": "string",
-                "enum": [
-                  "default",
-                  "aggressive"
-                ],
-                "default": "default"
-              },
-              "allow": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "ask": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          }
         }
       }
     }

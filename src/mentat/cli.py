@@ -721,8 +721,6 @@ def cmd_try(args: argparse.Namespace) -> int:
 # ---------- agent ----------
 
 def cmd_agent(args: argparse.Namespace) -> int:
-    if getattr(args, "code_map", False):
-        os.environ["MENTAT_CODE_MAP"] = "1"  # env, so workers the orchestrator spawns get it too
     if getattr(args, "temperature", None) is not None:  # env, so workers and the reviewer get it too
         os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
     if getattr(args, "seed", None) is not None:
@@ -1029,6 +1027,14 @@ def _sampling(kind):
     return parse
 
 
+def _auto_preset(name: str) -> str:
+    from . import presets
+    every, wrong = presets.load()
+    if name.strip().lower() not in every:
+        raise argparse.ArgumentTypeError(f"no preset {name!r}; there is: {', '.join(every)}" + (f" ({wrong})" if wrong else ""))
+    return name
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mentat",
                                 description="Private local-only AI coding: llama.cpp + open model + VS Code extension.")
@@ -1136,8 +1142,8 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--shai-hulud", action="append", default=[], metavar="PATH",
                     help="start in Shai-Hulud mode, free to edit and delete inside PATH (repeatable)")
-    ag.add_argument("--auto-preset", choices=["default", "aggressive"],
-                    help="start in auto mode with this preset")
+    ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
+                    help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
     # On by default since Dec 18 (the person's choice, to try it while stage two of the eval runs): auto picks
@@ -1147,8 +1153,6 @@ def build_parser() -> argparse.ArgumentParser:
                     help="model from another family that reviews the diff once per task: auto (default), off, or a name")
     ag.add_argument("--worktrees", action="store_true",
                     help="workers change files in their own git worktree and branch, with a checkpoint per step")
-    ag.add_argument("--code-map", action="store_true",
-                    help="experimental: give the worker a find_symbol tool backed by a symbol index (same as MENTAT_CODE_MAP=1)")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
                     help="don't run the project's checks (tests, syntax) after edits or repair failures")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")

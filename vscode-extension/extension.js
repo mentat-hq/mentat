@@ -376,34 +376,13 @@ class MentatViewProvider {
     qp.show();
   }
 
-  /** The Auto preset to send: a built-in name, or the person's own object from mentat.autoPresets. */
+  /** The Auto preset picked in this workspace, by name: the agent looks it up in the presets file (presets.py). */
   _autoPreset() {
-    const name = this._context.workspaceState.get("mentat.autoPreset", "default");
-    const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
-      .find((p) => p && typeof p === "object" && String(p.name || "") === name);
-    return own || (name === "aggressive" ? "aggressive" : "default");
-  }
-
-  /** Auto presets for the popover on the Auto button. */
-  _autoMenu() {
-    const cur = this._context.workspaceState.get("mentat.autoPreset", "default");
-    const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
-      .filter((p) => p && typeof p === "object" && String(p.name || "").trim());
-    const items = [
-      { id: "default", label: "Default", detail: "Asks before risky commands" },
-      { id: "aggressive", label: "Aggressive", hot: true, detail: "Runs project commands without asking" },
-      ...own.map((p) => ({ id: String(p.name), label: String(p.name), own: true,
-        // Tooltips stay short (six words at most): the preset's own words, cut to six, else what it builds on.
-        detail: shortTip(p.about) || `Your preset, based on ${p.base === "aggressive" ? "Aggressive" : "Default"}` })),
-    ];
-    this._post({ type: "auto_menu", items, current: cur });
+    return this._context.workspaceState.get("mentat.autoPreset", "default");
   }
 
   async _setAutoPreset(id) {
-    if (id === "__edit") {
-      vscode.commands.executeCommand("workbench.action.openSettingsJson", { revealSetting: { key: "mentat.autoPresets", edit: true } });
-      return;
-    }
+    if (id === "__edit") { this._send({ type: "edit_presets" }); return; }
     await this._context.workspaceState.update("mentat.autoPreset", String(id || "default"));
     await this._context.workspaceState.update("mentat.mode", "auto");
     this._liveMode = { mode: "auto" };
@@ -842,6 +821,10 @@ class MentatViewProvider {
       if (o) await this._menuAction(o.action);
       return;
     }
+    if (pick.action === "auto_presets") {
+      this._send({ type: "edit_presets" });
+      return;
+    }
     if (pick.action === "allowed_commands") {
       this.openAllowedCommands();
     } else if (pick.action === "rules") {
@@ -1130,6 +1113,10 @@ class MentatViewProvider {
       if (ev.reset) vscode.window.showInformationMessage("mentat rules reset to the built-in list.");
       return;
     }
+    if (ev.type === "presets_file" && ev.path) {
+      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc), () => {});
+      return;
+    }
     if (ev.type === "context" && ev.context) this._ctx = ev.context;
     if (ev.type === "rules" && this._awaitingRules) {
       this._awaitingRules = false;
@@ -1313,7 +1300,7 @@ class MentatViewProvider {
       this._liveMode = { mode: m };
       this._send(this._modeMsg());
     } else if (msg.type === "auto_menu") {
-      this._autoMenu();
+      this._send({ type: "auto_menu", current: this._autoPreset() });
     } else if (msg.type === "set_auto_preset") {
       this._setAutoPreset(msg.id);
     } else if (msg.type === "worm_menu") {
@@ -1630,9 +1617,27 @@ async function runQuiet(command) {
 
 const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "reviewer", "orchestrator", "attribution", "allowCommands"];
 
+// Your own Auto presets, read by the terminal too (src/mentat/presets.py).
+const AUTO_PRESETS_FILE = path.join(os.homedir(), ".config", "mentat", "auto-presets.json");
+
+/** Before Dec 24 2026 they were the setting mentat.autoPresets: copy them over once. Only your own settings count, since
+ * a workspace's come with a cloned project. Can go after Feb 2027. */
+function migrateAutoPresets() {
+  const cfg = vscode.workspace.getConfiguration("mentat");
+  const old = typeof cfg.inspect === "function" && (cfg.inspect("autoPresets") || {}).globalValue;
+  if (!Array.isArray(old) || !old.length) return;
+  try {
+    fs.mkdirSync(path.dirname(AUTO_PRESETS_FILE), { recursive: true });
+    fs.writeFileSync(AUTO_PRESETS_FILE, JSON.stringify(old, null, 2) + "\n", { flag: "wx" });  // never over an existing file
+  } catch (e) {
+    if (e.code !== "EEXIST") vscode.window.showWarningMessage(`mentat couldn't move your Auto presets to ${AUTO_PRESETS_FILE}: ${e.message}`);
+  }
+}
+
 function activate(context) {
   migrateRailStyle();
   migrateAllowCommands();
+  migrateAutoPresets();
   reloadOnNewBuild(context);
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
@@ -1645,6 +1650,8 @@ function activate(context) {
       if (viewProvider._rulesPath && path.resolve(doc.uri.fsPath) === path.resolve(viewProvider._rulesPath)) {
         viewProvider._send({ type: "reload_rules" });
       }
+      const mode = viewProvider._modeMsg();
+      if (path.resolve(doc.uri.fsPath) === AUTO_PRESETS_FILE && mode && mode.mode === "auto") viewProvider._send(mode);  // use the new rules now
       if (/[\\/]\.mentat[\\/]starters[\\/][^\\/]+\.md$/i.test(doc.uri.fsPath)) viewProvider._postStarters();
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
@@ -1673,10 +1680,6 @@ function activate(context) {
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
       if (e.affectsConfiguration("mentat.model")) viewProvider._modelChanged();
       if (["model", "reviewer"].some((k) => e.affectsConfiguration(`mentat.${k}`))) ensureDefaultModels(viewProvider);
-      const mm = viewProvider._modeMsg();
-      if (e.affectsConfiguration("mentat.autoPresets") && mm && mm.mode === "auto") {  // never flips Shai-Hulud to Auto
-        viewProvider._send({ type: "set_mode", mode: "auto", preset: viewProvider._autoPreset() });
-      }
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
       if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
       if (e.affectsConfiguration("mentat.railStyle")) {

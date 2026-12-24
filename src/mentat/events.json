@@ -59,6 +59,7 @@
    "panel"
   ],
   "auto_menu": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -131,6 +132,9 @@
   "edit_message": [
    "extension",
    "panel"
+  ],
+  "edit_presets": [
+   "extension"
   ],
   "end": [
    "panel"
@@ -321,6 +325,10 @@
   "pr_try": [
    "extension",
    "panel"
+  ],
+  "presets_file": [
+   "agent",
+   "extension"
   ],
   "progress": [
    "agent",

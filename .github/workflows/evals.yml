@@ -1,4 +1,5 @@
 name: evals
+run-name: "${{ inputs.run }} (up to $${{ inputs.cap }})"  # the daily limit reads the cap from here
 
 # One rented eval from start to saved result, with nobody's computer on: rent, run, encrypt, store, destroy.
 # docs/rental-evals.md#without-odin. Started by hand; every secret sits in the environment `evals`, for main only.
@@ -21,18 +22,17 @@ defaults:
   run:
     shell: bash  # with pipefail
 
-concurrency:  # one at a time: a run starts by destroying what an earlier one left
-  group: evals
-  cancel-in-progress: false
-
 jobs:
   eval:
-    if: github.ref == 'refs/heads/main'
+    # Only the owner's runs start: anyone else asks them. A re-run by someone else counts as that person's.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'
     runs-on: ubuntu-24.04
     environment: evals
+    concurrency: {group: evals, cancel-in-progress: false}  # one at a time: a run starts by destroying what an earlier one left
     timeout-minutes: 345  # over the longest run; GitHub stops a job at 360
     permissions:
       contents: read
+      actions: read  # the last day's runs, for the daily limit
       issues: write  # the cost goes on the spend ledger issue
     env:
       MENTAT_LAUNCHER: github
@@ -73,6 +73,16 @@ jobs:
           echo "testing $CODE at $commit"
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
+      - name: At most $5 in 24 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |  # adds up what earlier runs were allowed to cost, not what they did cost; a run without a readable cap counts as $1
+          [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "a re-run isn't counted: start a new run"; exit 1; }
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/evals.yml/runs?per_page=100&created=%3E%3D$(date -u -d '24 hours ago' +%FT%TZ)")
+          used=$(jq --argjson me "$GITHUB_RUN_ID" 'if .total_count > 100 then 100 else
+            [.workflow_runs[] | select(.id < $me and .conclusion != "skipped") | (.display_title | capture("\\(up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$").cap | tonumber) // 1] | add // 0 end' <<<"$runs")
+          echo "\$$used of \$5 already allowed in the last 24 hours, this run asks for up to \$$CAP"
+          awk -v used="$used" -v cap="$CAP" 'BEGIN {exit !(used + cap <= 5.000001)}'
       - name: The bucket answers, before anything is rented
         env: &store
           BENCH_STORE_URL: ${{ secrets.BENCH_STORE_URL }}

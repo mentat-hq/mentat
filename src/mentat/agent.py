@@ -36,7 +36,6 @@ from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, 
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
 from . import context as context_mod
 from . import rewind as rewind_mod
-from . import codemap as codemap_mod
 from .repomap import repo_map
 from . import trace as trace_mod, guards
 from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
@@ -305,14 +304,6 @@ CHECKLIST_TOOL = _tool(
     steps_="short steps, one per line (leave out to only update done)",
     done_="int:how many steps are finished so far",
 )
-CODEMAP_TOOL = _tool(
-    "find_symbol",
-    "Where is a function, class or method defined, and where is it used? One call returns its file:line range "
-    "and up to a dozen call sites. Use it for any code name before search, grep or paging through files.",
-    symbol="one code name, e.g. remember_options or Agent.trim",
-)
-CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
-                "then read_file just that range. Don't grep or page through files to find code.")
 NOTE_TOOL = _tool(
     "note",
     "Save a one-line note for this folder that you will see in every later chat (Context pane), e.g. a "
@@ -960,9 +951,6 @@ class Agent:
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
-        # Default off (MENTAT_CODE_MAP=1 or --code-map): a find_symbol index.
-        self.code_map = codemap_mod.enabled()
-        self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
         self._task_idx = 0
         self.chat_record = chatrecord.ChatRecord(self)
         self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
@@ -1291,8 +1279,7 @@ class Agent:
     def _system(self) -> None:
         if not hasattr(self, "role_note"):
             self.role_note = ""  # WORKER_ROLE for an orchestrator's worker
-        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "") + \
-            (CODEMAP_HINT if getattr(self, "code_map", False) else "")
+        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
         if worm:
             mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
@@ -1413,7 +1400,7 @@ class Agent:
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
             ([] if (self.plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
+            ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
 
@@ -1647,8 +1634,6 @@ class Agent:
             return gpuqueue.text(gpuqueue.snapshot())
         if name in ("note", "save_item", "read_saved"):
             return self.context_tool(name, args)
-        if name == "find_symbol" and self.codemap is not None:
-            return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":
             return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
         if name == "open_preview":
@@ -2077,8 +2062,7 @@ class Agent:
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
-                                     {**sw, "CODE_MAP": bool(self.codemap),
-                                      "SLIM_TOOLS": switches.slim_for(self)}, self.context,
+                                     {**sw, "SLIM_TOOLS": switches.slim_for(self)}, self.context,
                                      getattr(self, "trace_parent", ""))
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
@@ -2311,8 +2295,6 @@ class Agent:
                         rereads.record(safe_args, rpath, result)
                     if name in plan_mod.EDIT_TOOLS and not result.lower().startswith(("error", "not ")):
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
-                    if name == "run_command" and self.codemap is not None:
-                        result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -2611,8 +2593,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
-                elif kind in ("worm_menu", "worm_add"):  # at once: a run must not hold up the popover
-                    threading.Thread(target=modes_mod.worm_message, args=(self, agent, msg), daemon=True).start()
+                elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
+                    threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)

@@ -3,12 +3,13 @@ import shlex
 from pathlib import Path
 
 from . import access as access_mod
-from .approvals import AUTO_PRESETS, auto_preset
+from . import presets
+from .approvals import auto_preset
 
 
 def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path], list[str], dict | None]:
     """Switch to ask, edit, auto or shai-hulud (the panel's set_mode and the --shai-hulud/--auto-preset flags).
-    Refused Shai-Hulud folders come back with their reason; with none left the mode falls back to edit."""
+    Refused Shai-Hulud folders come back with their reason; with none left, or no such preset, the mode falls back to edit."""
     m = str(mode or "edit").strip().lower()
     zones, refused = [], []
     if m == "shai-hulud":
@@ -20,10 +21,12 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
                 zones.append(Path(str(f)).expanduser().resolve())
         if not zones:
             m = "edit"
+    p = presets.find(preset or "default") if m == "auto" else None
+    if m == "auto" and not p:  # deleted or misspelled since: Default could run what this one asked for
+        m, refused = "edit", [f"no Auto preset named {preset}"]
     agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
     agent.ws.ui.worm = zones
     agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the worm's folders
-    p = auto_preset(preset or "default") if m == "auto" else None
     agent.ws.ui.auto_preset = p
     return m, zones, refused, p
 
@@ -64,7 +67,7 @@ class Switch:
         return current(self.agent)
 
     def presets(self) -> list[dict]:
-        return [dict(p) for p in AUTO_PRESETS.values()]
+        return list(presets.load()[0].values())
 
     def folders(self) -> list[dict]:
         """What Shai-Hulud's menu lists; while it is on, exactly its folders are ticked."""
@@ -86,7 +89,8 @@ class Switch:
 
     def __call__(self, mode: str, preset=None, folders=None) -> str:
         """Change it; returns the new label."""
-        self.preset = apply_mode(self.agent, mode, folders, preset or self.preset)[3] or self.preset
+        self.preset = apply_mode(self.agent, mode, folders, preset or self.preset["name"])[3] or \
+            presets.find(self.preset["name"]) or auto_preset("default")
         return self.label()
 
     def command(self, text: str, piped: bool = False) -> str:
@@ -105,7 +109,8 @@ class Switch:
             want = " ".join(rest).lower()
             found = [p for p in self.presets() if want in (p["name"].lower(), p["label"].lower())]
             if want and not found:
-                return f"no preset {want!r}; there is: {', '.join(p['label'] for p in self.presets())}"
+                every, wrong = presets.load()
+                return f"no preset {want!r}; there is: {', '.join(p['label'] for p in every.values())}" + (f" · {wrong}" if wrong else "")
             return self(name, found[0]["name"] if want else None)
         if name == "shai-hulud" and rest:
             root = self.agent.access.root  # "." is the project, wherever mentat was started
@@ -123,7 +128,8 @@ def set_mode_message(ui, agent, msg: dict) -> None:
     ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": folders,
              "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
     if refused:
-        ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
+        why = "" if msg.get("mode") == "auto" else "Shai-Hulud won't take: "
+        ui.emit({"type": "error", "text": why + "; ".join(refused)})
     # quiet: the panel re-applying its mode to a restarted agent, which isn't news or a new pick.
     if msg.get("quiet"):
         return
@@ -135,6 +141,13 @@ def set_mode_message(ui, agent, msg: dict) -> None:
                  "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
     elif was_worm:
         ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
+
+
+POPOVERS = ("worm_menu", "worm_add", "auto_menu", "edit_presets")
+
+
+def popover_message(ui, agent, msg: dict) -> None:
+    worm_message(ui, agent, msg) if str(msg.get("type")).startswith("worm") else presets.message(ui, msg)
 
 
 def worm_message(ui, agent, msg: dict) -> None:
