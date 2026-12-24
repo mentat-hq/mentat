@@ -563,6 +563,9 @@ class Orchestrator:
         worker = self.active_worker
         if not self.busy or worker is None:
             return "Nothing is running right now."
+        if waiting := getattr(self.ui, "waiting", None):   # the flag would hit the next step, once they have answered
+            what = " ".join(str(waiting.get("what") or "answer a question").split())[:200]
+            return f"Nothing is stuck: the worker waits for you to {what}. Answer the card in the chat, or press Stop."
         worker.retry.set()
         return "Retrying the worker's current step" + (f" ({why})." if why else ".")
 
@@ -1004,7 +1007,7 @@ class Orchestrator:
             worker_active = self.busy
         status = self.status_line() if worker_active else ""
         if worker_active and RETRY_WORDS.match(user_text):
-            reply = self.retry_step("asked in chat") + (f" {status}" if status else "")
+            reply = self.retry_step("asked in chat") + (f" {status}" if status and not getattr(self.ui, "waiting", None) else "")
             with self.lock:
                 self.messages.append({"role": "assistant", "content": reply})
             return reply, True

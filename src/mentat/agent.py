@@ -2515,7 +2515,7 @@ class JsonUI(TerminalUI):
                     else:
                         self.emit({"type": "cancelled", "idle": True})
                 elif kind == "retry":
-                    if busy():
+                    if busy() and not self.waiting:   # a card waits for the person: nothing is stuck
                         retry_target().retry.set()
                 elif kind == "steer":
                     item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
