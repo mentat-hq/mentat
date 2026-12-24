@@ -62,6 +62,7 @@ function show(v: FileView): void {
 }
 /** The extension's answer to a file link, a pinned file or a log. */
 export function onFile(ev: Ev<"file">): void {
+  if (ev.again && ev.file !== view()?.file) return;  // read once more, but Back was pressed meanwhile
   const line = ev.line || 0, lines = ev.diff ? wholeDiff(ev.diff, ev.text) : ev.text.split("\n").map((text, i): Line => ({ n: i + 1, text, cls: i + 1 === line ? "at" : "" }));
   show({ title: ev.path, file: ev.file, lines, at: ev.diff ? firstChange(lines) : line, card: 0, edit: () => post({ type: "open_file", path: ev.file, line, editor: true }) });
 }

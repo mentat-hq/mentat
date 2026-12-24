@@ -490,9 +490,15 @@ async function runOne(recipe, theme) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
         else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else {
-          // From outside first: after a --regions panel capture the page can miss a move that starts on the target.
-          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          // From outside first: after a --regions panel capture the page can miss a move that starts on the target. And
+          // again while its tip stays away: on a busy machine a late focus change or resize in VS Code hides it for good.
+          const tip = JSON.stringify(step.hover);
+          for (let n = 0; n < 5; n++) {
+            if (n) log(`   (no tip after the mouse came, try ${n + 1}: ${step.hover})`);
+            await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+            await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+            if (!(await c.inPanel(`!!document.querySelector(${tip})?.dataset.tip`)) || await waitFor("!!document.querySelector('.m-tip.on')", 1500)) break;
+          }
         } }
       }
       else if ("key" in step) await c.key(step.key, step.shift);

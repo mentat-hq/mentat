@@ -11831,6 +11831,7 @@
     if (!had || !(byId("fsTree").contains(had) || had === input)) byId("flBack").focus();
   }
   function onFile(ev) {
+    if (ev.again && ev.file !== view()?.file) return;
     const line2 = ev.line || 0, lines = ev.diff ? wholeDiff(ev.diff, ev.text) : ev.text.split("\n").map((text2, i) => ({
       n: i + 1,
       text: text2,

@@ -623,13 +623,13 @@ class MentatViewProvider {
   }
 
   /** In full screen a file is read inside mentat, since any editor that opens ends it. False: show it in the editor. */
-  _readInside(file, line, change) {
+  _readInside(file, line, change, again) {
     this._fileAsk = null;  // an answer still on its way is for a file no longer wanted
     const diff = change && change.diff, gone = diff && !fs.existsSync(file);
     const text = !this._fullScreen || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
     if (text === null) return false;
     const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff });
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff, again: Boolean(again) });
     this._fileShown = { file, line, change };
     return true;
   }
@@ -645,13 +645,13 @@ class MentatViewProvider {
       return;
     }
     const again = msg.op === "again" && this._fileShown;
-    if (again && !again.change) { this._readInside(again.file, again.line); return; }
+    if (again && !again.change) { this._readInside(again.file, again.line, null, true); return; }
     const root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
     if (!root || !files.inside(root, rel) || (msg.op === "again" && !again)) return;
     const ask = this._fileAsk = {}, file = path.join(root, rel);
     const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
     if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
-    if (!this._readInside(file, 0, change) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
   }
 
   async _openFile(relPath, line, inEditor) {
