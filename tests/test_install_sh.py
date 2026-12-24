@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -136,3 +137,15 @@ def test_setup_can_ask_questions_when_piped(box):
     os.close(slave)
     os.close(master)
     assert b"answer=typed" in out
+
+
+def test_the_offline_bundle_carries_every_wheel_mentat_needs():
+    """Issue 950: the wheel's own needs were missing, so a clean computer without internet could not install it."""
+    bundle = runpy.run_path(str(ROOT / "scripts" / "build_offline_bundle.py"))
+    wheels = bundle["needed_wheels"](tomllib.loads((ROOT / "uv.lock").read_text()))
+    assert {w["url"].rsplit("/", 1)[1].split("-")[0] for w in wheels} == {"prompt_toolkit", "wcwidth"}
+    assert all(w["url"].endswith("-none-any.whl") and w["hash"].startswith("sha256:") for w in wheels)
+    with pytest.raises(ValueError, match="no wheel that fits every computer"):
+        bundle["needed_wheels"]({"package": [{"name": "mentat", "dependencies": [{"name": "a"}]}, {"name": "a", "wheels": []}]})
+    for text, here in ((bundle["INSTALL_SH"], '"$DIR"'), (bundle["INSTALL_PS1"], "$Dir")):
+        assert text.count(f"--no-index --find-links {here}") == 2 and "--no-deps" not in text

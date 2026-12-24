@@ -40,8 +40,11 @@ jobs:
         run: scripts/ci_pytest.sh
       - name: Build offline bundle
         run: |
+          uv lock --check  # the bundle's Python packages are the ones uv.lock names
           python3 scripts/build_offline_bundle.py
           cd dist && sha256sum mentat-*.whl mentat-agent.vsix mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+      - name: The offline bundle installs with an empty cache and no network
+        run: scripts/check_offline_bundle.sh
       - name: Write the release notes
         env:
           GH_TOKEN: ${{ github.token }}

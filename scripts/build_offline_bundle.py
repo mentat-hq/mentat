@@ -1,6 +1,6 @@
 """Build a self-contained offline installer tarball (dist/mentat-offline.tar.gz).
 
-Contains the zero-dependency Python wheel, the standalone VS Code .vsix extension,
+Contains mentat's Python wheel, the wheels it needs (pinned by uv.lock), the standalone VS Code .vsix extension,
 install.sh (Linux/WSL), install.ps1 (Windows), and README-OFFLINE.txt.
 Also writes dist/install.ps1 and dist/install.sh: the online installers, fixed to this build's release and wheel checksum.
 """
@@ -11,6 +11,8 @@ import hashlib
 import re
 import subprocess
 import tarfile
+import tomllib
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -24,9 +26,12 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 WHL="$(ls "$DIR"/mentat-*.whl | head -n 1)"
 
 if command -v uv >/dev/null 2>&1; then
-  uv tool install --offline --force --link-mode=copy "$WHL"
+  uv tool install --offline --no-index --find-links "$DIR" --force --link-mode=copy "$WHL"
 elif command -v python3 >/dev/null 2>&1; then
-  python3 -m pip install --no-index --no-deps --user --force-reinstall "$WHL"
+  python3 -m pip install --no-index --find-links "$DIR" --user --force-reinstall "$WHL" || {
+    echo "This Python lets pip install nothing for your user. Copy uv to this computer (one file, https://github.com/astral-sh/uv/releases), then run this again." >&2
+    exit 1
+  }
 else
   echo "Need uv or python3 installed." >&2
   exit 1
@@ -44,9 +49,9 @@ $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Whl = (Get-ChildItem -Path $Dir -Filter "mentat-*.whl" | Select-Object -First 1).FullName
 
 if (Get-Command uv -ErrorAction SilentlyContinue) {
-  uv tool install --offline --force --link-mode=copy $Whl
+  uv tool install --offline --no-index --find-links $Dir --force --link-mode=copy $Whl
 } elseif (Get-Command python -ErrorAction SilentlyContinue) {
-  python -m pip install --no-index --no-deps --user --force-reinstall $Whl
+  python -m pip install --no-index --find-links $Dir --user --force-reinstall $Whl
 } else {
   Write-Error "Need uv or python installed."
   exit 1
@@ -92,6 +97,34 @@ def pinned_installer(whl: Path, script: str = "install.ps1") -> str:
     return text
 
 
+def needed_wheels(lock: dict) -> list[dict]:
+    """The wheels mentat needs besides its own, as uv.lock pins them: url and hash, one per package, fit for any computer."""
+    packages = {p["name"]: p for p in lock["package"]}
+    names, todo = [], ["mentat"]
+    while todo:
+        for dep in packages[todo.pop()].get("dependencies", []):
+            if dep["name"] not in names:
+                names.append(dep["name"])
+                todo.append(dep["name"])
+    out = []
+    for name in names:
+        any_computer = [w for w in packages[name].get("wheels", []) if w["url"].endswith("-none-any.whl")]
+        if not any_computer:
+            raise ValueError(f"{name} has no wheel that fits every computer, so it can't go in the offline bundle")
+        out.append(any_computer[0])
+    return out
+
+
+def download(wheel: dict, folder: Path) -> Path:
+    with urllib.request.urlopen(wheel["url"], timeout=60) as r:
+        data = r.read()
+    if "sha256:" + hashlib.sha256(data).hexdigest() != wheel["hash"]:
+        raise ValueError(f"{wheel['url']} is not the file uv.lock names")
+    path = folder / wheel["url"].rsplit("/", 1)[1]
+    path.write_bytes(data)
+    return path
+
+
 def build_bundle() -> Path:
     DIST.mkdir(exist_ok=True)
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(DIST)], cwd=ROOT, check=True)
@@ -113,11 +146,12 @@ def build_bundle() -> Path:
     (stage / "install.sh").chmod(0o755)
     (stage / "install.ps1").write_text(INSTALL_PS1)
     (stage / "README-OFFLINE.txt").write_text(README_OFFLINE)
+    needed = [download(w, stage) for w in needed_wheels(tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8")))]
 
     with tarfile.open(out, "w:gz") as tf:
         tf.add(whl, arcname=f"mentat-offline/{whl.name}")
         tf.add(VSIX, arcname="mentat-offline/mentat-agent.vsix")
-        for name in ("install.sh", "install.ps1", "README-OFFLINE.txt"):
+        for name in ("install.sh", "install.ps1", "README-OFFLINE.txt", *(p.name for p in needed)):
             tf.add(stage / name, arcname=f"mentat-offline/{name}")
     return out
 
