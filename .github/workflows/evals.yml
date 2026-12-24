@@ -8,12 +8,11 @@ on:
       run: {description: "Run name: small letters, digits, dashes", required: true}
       what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
       code: {description: "Code to test: a branch or full commit, merged or not", default: main}
-      only: {description: "tasks: ids, comma-separated"}
+      only: {description: "tasks: ids, comma-separated, at most 7"}
       plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
       model: {description: "Model (a decision test names its own, they must match)", default: "qwen3.8:27b-q3"}
-      hours: {description: "Longest time, up to 5 hours", default: "1"}
-      cap: {description: "Most it may cost, up to 1 dollar", default: "0.30"}
+      cap: {description: "Most it may cost, up to 1 dollar (a decision test needs 1)", default: "0.30"}
 
 permissions:
   contents: read
@@ -46,7 +45,6 @@ jobs:
       PLAN: ${{ inputs.plan }}
       TIER: ${{ inputs.tier }}
       MODEL: ${{ inputs.model }}
-      HOURS: ${{ inputs.hours }}
       CAP: ${{ inputs.cap }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
@@ -56,8 +54,8 @@ jobs:
       - name: Check the inputs and install the tools
         run: |
           [[ $NAME =~ ^gh-[a-z0-9][a-z0-9-]{0,40}$ && $ONLY =~ ^[a-z0-9,_-]*$ && $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]
-          [[ $HOURS =~ ^[0-9](\.[0-9]+)?$ && $CAP =~ ^[0-9](\.[0-9]+)?$ ]]
-          awk "BEGIN {exit !($HOURS > 0 && $HOURS <= 5 && $CAP > 0 && $CAP <= 1)}"
+          [[ $CAP =~ ^[0-9](\.[0-9]+)?$ ]]
+          awk "BEGIN {exit !($CAP > 0 && $CAP <= 1)}"
           case $WHAT in
             tasks) [ -n "$ONLY" ] ;;
             decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ ]] ;;
@@ -91,15 +89,16 @@ jobs:
         run: |  # this log is public: the launcher's own goes into the encrypted results
           out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; mkdir -p "$out"; exec >"$out/launcher.log" 2>&1
           python3 bench/remote/vast.py kill
-          args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --hours "$HOURS" --commit "$COMMIT" --model "$MODEL")
-          python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY$PLAN on $CODE" "${args[@]}"
+          args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --commit "$COMMIT" --model "$MODEL")
+          python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY$PLAN on $CODE" --hours 5 "${args[@]}"
           id=$(find "$HOME/.cache/mentat-bench/plans" -name '*.json' ! -name '*.state.json' -printf '%f' | cut -d. -f1)
           case $WHAT in
             install-test) args+=(--install-test) ;;
-            tasks) args+=(--only "$ONLY") ;;
+            tasks) args+=(--only "$ONLY" -- --limit 1800 --hang 600) ;;
             decision-test) args+=(--ladder "$RUNNER_TEMP/plan.py") ;;
           esac
-          exec python3 bench/remote/vast.py run --approve "$id" "${args[@]}"  # exec: a cancel reaches it, and it destroys
+          # No --hours: the time limit follows from what runs. exec: a cancel reaches it, and it destroys.
+          exec python3 bench/remote/vast.py run --approve "$id" "${args[@]}"
       - name: No card of ours is left
         if: always()
         env:

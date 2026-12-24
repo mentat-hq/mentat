@@ -315,5 +315,5 @@ def test_terminal_clear_and_resume(tmp_path, monkeypatch):
     assert typed("/resume", "/clear") == [("no saved chat for this folder", 3), ("new conversation", 0)]
     (tmp_path / "s.json").write_text(json.dumps([{"role": "user", "content": "hi"}]))
     a.checkpoints = [(1, 0)]
-    assert typed("/resume") == [("resumed the saved chat", 0)]
+    assert typed("/resume") == [("resumed: hi", 0)]
     assert a.checkpoints == [] and _said(a.messages) == "hi"

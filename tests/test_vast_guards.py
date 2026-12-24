@@ -245,7 +245,7 @@ def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch):
 
     monkeypatch.setattr(vast, "run", fake_run)
     monkeypatch.setattr(vast, "log", lambda m: None)
-    assert vast.run_with_retry(argparse.Namespace()) == 0 and calls == [set(), {777}]
+    assert vast.run_with_retry(argparse.Namespace(cap=1.0)) == 0 and calls == [set(), {777}]
 
 
 def test_rate_limits_are_waited_out(monkeypatch):
@@ -454,10 +454,10 @@ def test_while_another_process_asks_only_a_recent_enough_listing_is_used(monkeyp
     assert api["calls"] == []
 
 
-def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None, entry="run"):
+def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None, entry="run", plan=None):
     """The real run() up to its boot loops, on a fake account; returns (exit code, the run's vast.json)."""
     _clock(monkeypatch)
-    for name, fake in (("gate", lambda a: ({"id": "p1"}, "")), ("credit", lambda patient=True: 200.0),
+    for name, fake in (("gate", lambda a: (plan or {"id": "p1"}, "")), ("credit", lambda patient=True: 200.0),
                        ("ensure_key", lambda: None), ("show_offers", lambda *a: None), ("instance", instance),
                        ("offers", lambda *a, **k: [{"id": 9, "_price": 0.5, "gpu_name": "4090", "geolocation": "X",
                                                     "inet_down_cost": 0, "machine_id": 777}]),
@@ -470,8 +470,11 @@ def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0,
         monkeypatch.setattr(vast.signal, "signal", lambda *a: None)
         monkeypatch.setattr(vast.signal, "pthread_sigmask", lambda *a: None)
     monkeypatch.setattr(vast.subprocess, "Popen", lambda *a, **k: argparse.Namespace(terminate=lambda: None))
-    monkeypatch.setattr(plans, "reserve", lambda *a, **k: "")
-    monkeypatch.setattr(plans, "update", lambda *a, **k: None)
+    if plan:  # the real bookkeeping
+        monkeypatch.setattr(plans, "PLANS", tmp_path)
+    else:
+        monkeypatch.setattr(plans, "reserve", lambda *a, **k: "")
+        monkeypatch.setattr(plans, "update", lambda *a, **k: None)
     a = argparse.Namespace(run="x", tier="high", cap=cap, hours=2.0, commit="a" * 40, allow_cn=False, bench=[],
                            interruptible=False, boot_timeout=boot, model="gemma4:12b")
     rc = getattr(vast, entry)(a)
@@ -508,6 +511,26 @@ def test_a_stopped_launcher_rents_no_second_box(monkeypatch, tmp_path, stop_at, 
         for s, h in before.items():
             signal.signal(s, h)
     assert rc == 1 and len(rented) == len(gone) == rents and all(survived)
+
+
+def test_a_machine_that_blocks_sudo_is_swapped_once(monkeypatch, tmp_path):
+    """Dec 24 2026: the first install test from GitHub met a host with "no new privileges", where no new user can install."""
+    rented = []
+    def setup(*a):
+        vast.time.sleep(60)
+        raise vast.Stop(vast.NO_SUDO)
+    monkeypatch.setattr(vast, "setup", setup)
+    monkeypatch.setattr(vast, "ssh", lambda *a, **k: (0, ""))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", lambda *a: None)
+    rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), cap=2.0,
+                     plan={"id": "p1", "boxes": 1, "ceiling": 2.0},  # GitHub's plan: the ceiling is one cap
+                     create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
+    assert rc == 1 and len(rented) == 2 and vast.NO_SUDO in meta["end"]
+    assert meta["first_try_cost"] > 0 and meta["cap"] == round(2.0 - meta["first_try_cost"], 4)
+    rented.clear()
+    monkeypatch.setattr(vast, "run", lambda a: setattr(a, "_start_failed", 1) or setattr(a, "_first", (0.1, False)) or rented.append(1) or 1)
+    assert vast.run_with_retry(argparse.Namespace(cap=1.0)) == 1 and len(rented) == 1  # the first box may still run
 
 
 def _limited(*a, **k):
