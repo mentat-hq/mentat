@@ -1,6 +1,7 @@
 """The chat's thinking line stays away while a prompt is open or a line is half written (#536)."""
 
 import io
+import re
 import time
 
 from mentat.working import WorkingUI
@@ -94,3 +95,85 @@ def test_no_line_in_a_very_narrow_terminal(monkeypatch):
     with ui.working():
         time.sleep(0.05)
     assert "thinking" not in out.getvalue()
+
+
+def _shown(out: Tty) -> str:
+    """What is left on the screen, without styles: `\\r\\033[K` takes the last line away."""
+    screen = ""
+    for part in re.split(r"(\r\033\[K)", re.sub(r"\033\[[\d;]*m", "", out.getvalue())):
+        screen = screen[:screen.rfind("\n") + 1] if part == "\r\033[K" else screen + part
+    return screen
+
+
+def _run(monkeypatch, color=True, columns="80"):
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setenv("COLUMNS", columns)
+    out = Tty()
+    monkeypatch.setattr("sys.stdout", out)
+    ui = WorkingUI(color=color)
+    ui.TICK = 60   # one frame at the start, so the text can be compared
+    return ui, out
+
+
+def _step(ui, thinking: str, text: str) -> None:
+    """One streamed reply, as Agent._stream sends it."""
+    for ch in thinking:
+        ui.think(ch)
+    if thinking and text:
+        ui.think("\n")
+    for ch in text:
+        ui.say(ch)
+    (ui.say if text else ui.think)("\n")
+
+
+def test_a_long_thought_leaves_one_line_and_can_be_opened(monkeypatch):
+    ui, out = _run(monkeypatch)
+    with ui.working():
+        _step(ui, "Let me see.\n" * 200, "")          # a thought that only ends in a tool call
+        ui.info("→ read_file(cart.py)")
+        ui._since -= 30                                # the tool took 30 s: that was no thinking
+        _step(ui, "Now I know.", "\n\nIt is total().")
+        ui.info("→ run_command(pytest -q)")
+        _step(ui, "", "Done.")
+    assert _shown(out) == ("→ read_file(cart.py)\nthought for 1s · /thoughts shows it\n\nIt is total().\n"
+                           "→ run_command(pytest -q)\nDone.\n")
+    size = len(out.getvalue())
+    ui.show_thoughts()
+    assert out.getvalue()[size:].count("Let me see.") == 200 and "Now I know." in out.getvalue()[size:]
+    with ui.working():
+        _step(ui, "", "Hello.")
+    ui.show_thoughts()
+    assert _shown(out).endswith("Hello.\nno thinking in the last run\n")
+
+
+def test_the_row_counts_the_same_seconds_as_the_live_line(monkeypatch):
+    ui, out = _run(monkeypatch, columns="30")
+    with ui.working():
+        ui.think("hm")
+        ui._since -= 41
+        ui.think(" yes")
+        _step(ui, "", "Yes.")
+        ui.think("more, in the same reply")            # no second row
+        ui.say("Really.")
+    assert _shown(out) == "thought for 41s\n\nYes.\nReally.", "a narrow terminal drops the hint"
+
+
+def test_interrupted_text_is_printed_as_written(monkeypatch):
+    ui, out = _run(monkeypatch)
+    try:
+        with ui.working():
+            ui.think("hm")
+            ui.say("Use `total(")
+            raise KeyboardInterrupt
+    except KeyboardInterrupt:
+        pass
+    assert _shown(out).endswith("\n\nUse `total(")
+    ui.show_thoughts()
+    assert _shown(out).endswith("hm\n")
+
+
+def test_no_color_prints_as_before(monkeypatch):
+    ui, out = _run(monkeypatch, color=False)
+    with ui.working():
+        _step(ui, "hm", "\n## A\n- **b** `c`")
+    assert _shown(out) == "hm\n\n## A\n- **b** `c`\n"

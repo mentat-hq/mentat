@@ -1,7 +1,8 @@
-"""Secrets in what a git command is about to push (#373). Local, no network, no extra program.
+"""Secrets in what a git command is about to commit or push (#373). Local, no network, no extra program.
 
-A push or a new pull request scans every commit no remote has yet, which also covers mentat's own checkpoints. Findings
-name the file, line and rule, never the value."""
+A commit is looked at before it runs: its `git add`s and `-a` are repeated on a copy of the index, with new objects in a
+temporary folder, and the added lines are scanned. A push or a new pull request scans every commit no remote has yet,
+which also covers mentat's own checkpoints. Findings name the file, line and rule, never the value."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import math
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -165,10 +167,11 @@ def _repo(folder: Path) -> Path | None:
 
 
 DIFF = ("--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--src-prefix=a/", "--dst-prefix=b/")
+_ADD_FLAGS = {"-A", "--all", "-u", "--update", "-f", "--force", "--no-ignore-removal"}
 
 
-def _commands(command: str) -> Iterator[list[str]]:
-    """The words of each command in a line."""
+def _commands(command: str, deep: int = 2) -> Iterator[list[str]]:
+    """The words of each command in a line, also inside `bash -c "..."` and `eval`."""
     for part, _ in each_command(command):
         try:
             words = shlex.split(part)
@@ -176,8 +179,13 @@ def _commands(command: str) -> Iterator[list[str]]:
             words = part.split()
         while words and (re.fullmatch(r"\w+=.*", words[0]) or words[0] == "sudo"):
             words = words[1:]
-        if words:
-            yield [os.path.basename(words[0]), *words[1:]]
+        if not words:
+            continue
+        words[0] = os.path.basename(words[0])
+        if deep and words[0] in ("bash", "sh", "zsh", "eval") and len(words) > 1:
+            yield from _commands(words[-1], deep - 1)
+        else:
+            yield words
 
 
 def git_steps(command: str, root: Path) -> list[tuple[Path, str, list[str]]]:
@@ -201,21 +209,55 @@ def git_steps(command: str, root: Path) -> list[tuple[Path, str, list[str]]]:
     return steps
 
 
+def _staged(steps: list[tuple[Path, str, list[str]]]) -> Iterator[str]:
+    """What the commits in these steps would add, worked out on a copy of the index."""
+    at = next(cwd for cwd, sub, _ in steps if sub == "commit")
+    top = Path(next(_git(at, "rev-parse", "--show-toplevel")))
+    index = at / next(_git(at, "rev-parse", "--git-path", "index"))
+    objects = (at / next(_git(at, "rev-parse", "--git-path", "objects"))).resolve()
+    with tempfile.TemporaryDirectory(prefix="mentat-scan-") as tmp:
+        env = {"GIT_INDEX_FILE": f"{tmp}/index", "GIT_OBJECT_DIRECTORY": f"{tmp}/objects",
+               "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(objects)}
+        os.mkdir(f"{tmp}/objects")
+        if index.is_file():
+            shutil.copyfile(index, f"{tmp}/index")
+        for cwd, sub, words in steps:
+            paths = [w for w in words if not w.startswith("-") and "$" not in w and "`" not in w]
+            flags = [w for w in words if w in _ADD_FLAGS]
+            if sub == "commit":
+                values = {w for opt, w in zip(words, words[1:]) if re.fullmatch(r"-[a-z]*[mFCct]", opt)}
+                paths = [w for w in paths if w not in values and (cwd / w).exists()]
+                flags = ["-u"] if any(re.fullmatch(r"-[a-z]*a[a-z]*|--all", w) for w in words) else []
+                if flags:
+                    cwd, paths = top, []
+            elif sub != "add":
+                continue
+            if not paths and not flags:
+                continue
+            try:
+                list(_git(cwd, "add", *flags, "--", *paths, env=env))
+            except OSError:
+                continue   # git will refuse it the same way when the command runs
+        yield from _git(top, "diff", "--cached", *DIFF, env=env)
+
+
 class PushApart(Exception):
     """The command commits and pushes at once, so the push can't be looked at first."""
 
 
 def scan_command(command: str, root: Path, home: Path | None = None) -> list[Finding]:
-    """The secrets a command would send. Raises OSError when git can't say. git only runs in the project (and
+    """The secrets a command would commit or send. Raises OSError when git can't say. git only runs in the project (and
     `home`, a worktree's checkout): another repo's config can name programs, and nobody approved the command yet."""
     steps = git_steps(command, root)
-    subs = {sub for _, sub, _ in steps}
-    if "push" not in subs:
+    commits, pushes = (any(sub == want for _, sub, _ in steps) for want in ("commit", "push"))
+    if not commits and not pushes:
         return []
     if any(_repo(cwd) not in {_repo(top) for top in (root, home) if top} for cwd, _, _ in steps):
         raise OSError("it works in another git project")
-    if "commit" in subs:
+    if commits and pushes:
         raise PushApart
+    if commits:
+        return scan_diff(_staged(steps), root)
     # Every branch and tag: which one goes out is not always in the command.
     return scan_diff(_git(steps[0][0], "log", "-p", "--format=commit %H", *DIFF, "--branches", "--tags", "HEAD", "--not",
                           "--remotes"), root)

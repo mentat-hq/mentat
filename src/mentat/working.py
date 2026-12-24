@@ -3,6 +3,9 @@
 The line is drawn only inside `WorkingUI.working()`, and only when the side stream is a terminal. Every
 output method clears it first, and it stays away while a question is open. While a line is half written it
 waits HALF_S seconds, then shows on the row below and leaves the cursor where it was.
+
+Where the line shows and colour is on, the model's thinking is not printed: the line counts it, `thought for 12s` stays above the
+text that follows, and /thoughts prints it (issue 856). A thought that ends in a tool call leaves nothing.
 """
 
 from __future__ import annotations
@@ -11,11 +14,13 @@ import functools
 import itertools
 import shutil
 import sys
+import textwrap
 import threading
 import time
 from contextlib import contextmanager, nullcontext
 
 from .agent import TerminalUI
+from .answer import Answer
 from .banner import DIM, FRAMES, SPICE, _c, is_tty, use_color
 
 
@@ -32,6 +37,7 @@ def _holding(method):
         done = False
         try:
             with self._lock:
+                self._answer.end()
                 self._clear()
                 self._holds += 1
             result = method(self, *args, **kwargs)
@@ -58,6 +64,9 @@ class WorkingUI(TerminalUI):
         self._holds = 0                  # open prompts (they nest)
         self._midline = False
         self._since = 0.0
+        self._live = False               # inside working(), on a terminal with colour
+        self._after_tool = False         # the last output was a tool's line or a note
+        self._answer = Answer()
 
     def _clear(self) -> None:
         if self._drawn:
@@ -76,13 +85,38 @@ class WorkingUI(TerminalUI):
             self._since = time.monotonic()
 
     def say(self, text: str) -> None:
-        self._emit(super().say, text, on_screen=self._side() is sys.stdout)
+        on_screen = self._side() is sys.stdout
+        if not self._live or not on_screen:
+            return self._emit(super().say, text, on_screen=on_screen)
+        with self._lock:
+            shown = self._answer.say(text, time.monotonic() - self._since, shutil.get_terminal_size().columns)
+            if not self._answer.begun:   # only the blank lines before a text
+                return
+            self._clear()
+            super().say(shown)
+            self._midline = not text.endswith("\n")
+            self._since = time.monotonic()
 
     def think(self, text: str) -> None:
-        self._emit(super().think, text)
+        if not self._live:
+            return self._emit(super().think, text)
+        with self._lock:
+            if self._answer.think(text) and self._after_tool:   # the seconds before were the tool's
+                self._since, self._after_tool = time.monotonic(), False
+
+    def show_thoughts(self) -> None:
+        if text := self._answer.thoughts():
+            width = max(20, shutil.get_terminal_size().columns)
+            for line in text.split("\n"):
+                super().think("\n".join(textwrap.wrap(line, width, replace_whitespace=False) or [""]) + "\n")
+        else:
+            self.info("no thinking in the last run" if self.color else "without colour the thinking is printed as it comes")
 
     def info(self, text: str) -> None:
-        self._emit(super().info, text, end="\n")
+        with self._lock:
+            self._answer.end()
+            self._after_tool = True
+            self._emit(super().info, text, end="\n")
 
     approve_edit = _holding(TerminalUI.approve_edit)
     approve_command = _holding(TerminalUI.approve_command)
@@ -115,6 +149,7 @@ class WorkingUI(TerminalUI):
             yield
             return
         self._holds, self._midline, self._since = 0, False, time.monotonic()
+        self._live, self._after_tool, self._answer = self.color, False, Answer()
         stop = threading.Event()
         thread = threading.Thread(target=self._animate, args=(stream, stop), daemon=True)
         thread.start()
@@ -123,5 +158,7 @@ class WorkingUI(TerminalUI):
         finally:
             stop.set()   # first: a second Ctrl-C must not leave the thread drawing
             with self._lock:
+                self._answer.end()
                 self._clear()
+                self._live = False
             thread.join()

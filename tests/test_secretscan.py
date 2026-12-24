@@ -102,20 +102,6 @@ def test_commit_and_push_go_apart(repo):
     assert "Run the push as its own command" in out and not (repo / "new.py").exists()
 
 
-def test_git_never_runs_in_another_project(repo, tmp_path):
-    mark = tmp_path / "ran"
-    for evil in (tmp_path / "evil", repo / "vendored"):
-        evil.mkdir()
-        git(evil, "init", "-q")
-        git(evil, "config", "core.fsmonitor", f"touch {mark}")
-        for command in (f"cd {evil} && git push", f"git -C {evil} push"):
-            with pytest.raises(OSError):
-                scan(command, repo)
-    git(repo, "config", "core.fsmonitor", f"touch {mark}")
-    scan("git push", repo)
-    assert not mark.exists()
-
-
 def test_a_change_too_large_to_scan_says_so(repo, monkeypatch):
     monkeypatch.setattr(secretscan, "SECONDS", 0)
     (repo / "a.py").write_text("x = 3\n" * 50)
@@ -154,3 +140,77 @@ def test_the_push_does_not_run_and_the_value_is_not_repeated(repo):
     assert "NOT RUN" in out and "a.py:1 (aws-access-token, commit" in out
     assert ws.ui.asked == [] and any("a.py:1" in i for i in ws.ui.infos)
     assert AWS not in out + "".join(ws.ui.infos) and git(repo, "rev-parse", "origin/work") == before
+
+
+def test_outside_a_git_repo_the_command_just_runs(tmp_path):
+    ws = agent.Workspace(tmp_path.resolve(), _UI())
+    assert "NOT RUN: this looks" not in ws.run_command("git push")
+
+
+def test_every_way_to_commit(repo):
+    (repo / "a.py").write_text(f"x = 1\ny = 2\nk = '{AWS}'\n")
+    (repo / "sub").mkdir()
+    (repo / "sub" / "new file.py").write_text(f"\n\nk = '{AWS}'\n")
+    tracked, new = "a.py:3 (aws-access-token)", "sub/new file.py:3 (aws-access-token)"
+    index = (repo / ".git" / "index").read_bytes()
+    objects = sorted((repo / ".git" / "objects").rglob("*"))
+    assert scan("git add a.py && git commit -m 'x; y'", repo) == [tracked]
+    assert scan("git add -A && git commit -m x", repo) == [tracked, new]
+    assert scan("git add . ; git commit -m x", repo) == [tracked, new]
+    assert scan("cd sub && git add 'new file.py' && git commit -m x", repo) == [new]
+    assert scan(f"git -C {repo} commit -am x", repo) == [tracked]
+    assert scan("git commit -m x a.py", repo) == [tracked]
+    assert scan("git commit -m x", repo) == []     # nothing staged: the secret stays out of the commit
+    assert scan("git status && ls", repo) == []
+    for other in ("(git add a.py && git commit -m x)", "if true; then git add a.py && git commit -m x; fi",
+                  "git add a.py & git commit -m x", "time git commit -am x", "sudo /usr/bin/git commit -am x",
+                  "bash -c 'git commit -am x'", 'cd "$(pwd)" && git commit -am x'):
+        assert scan(other, repo) == [tracked], other
+    assert (repo / ".git" / "index").read_bytes() == index
+    assert sorted((repo / ".git" / "objects").rglob("*")) == objects
+    git(repo, "add", "a.py")
+    assert scan("git commit -m x", repo) == [tracked]
+
+
+def test_options_of_the_command_never_run(repo, tmp_path):
+    (repo / "a.py").write_text("z\n")
+    mark = tmp_path / "ran"
+    scan(f"git -c core.fsmonitor='touch {mark}' add -A && git commit -m x", repo)
+    scan(f"git add $(touch {mark}) && git commit -m x", repo)
+    assert not mark.exists()
+
+
+def test_removing_a_secret_is_fine(repo):
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    git(repo, "commit", "-qam", "leak")
+    git(repo, "push", "-q", "origin", "work")
+    (repo / "a.py").write_text("k = 1\n")
+    assert scan("git commit -am x", repo) == []
+
+
+def test_git_never_runs_in_another_project(repo, tmp_path):
+    mark = tmp_path / "ran"
+    for evil in (tmp_path / "evil", repo / "vendored"):
+        evil.mkdir()
+        git(evil, "init", "-q")
+        git(evil, "config", "filter.x.clean", f"touch {mark}; cat")
+        (evil / ".gitattributes").write_text("* filter=x\n")
+        for command in (f"cd {evil} && git add -A && git commit -m x", f"git -C {evil} add . && git -C {evil} commit -m x"):
+            with pytest.raises(OSError):
+                scan(command, repo)
+    git(repo, "config", "core.fsmonitor", f"touch {mark}")
+    scan("git commit -am x", repo)
+    assert not mark.exists()
+
+
+def test_the_commit_does_not_run_and_the_value_is_not_repeated(repo):
+    ws = agent.Workspace(repo, _UI())
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    head = git(repo, "rev-parse", "HEAD")
+    out = ws.run_command("git commit -am x")
+    assert "NOT RUN" in out and "a.py:1 (aws-access-token)" in out
+    assert ws.ui.asked == [] and any("a.py:1" in i for i in ws.ui.infos)
+    assert AWS not in out + "".join(ws.ui.infos) and git(repo, "rev-parse", "HEAD") == head
+    (repo / "a.py").write_text("k = 1\n")
+    ws.run_command("git -c user.name=t -c user.email=t@localhost commit -am x")
+    assert git(repo, "rev-parse", "HEAD") != head

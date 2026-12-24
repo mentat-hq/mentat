@@ -608,6 +608,9 @@ class TerminalUI:
     def think(self, text: str) -> None:
         print(self._c("2", text), end="", flush=True, file=self._side())
 
+    def show_thoughts(self) -> None:
+        pass  # they are on the screen already; WorkingUI keeps them for this
+
     def info(self, text: str) -> None:
         print(self._c("36", text), flush=True, file=self._side())
 
@@ -2347,6 +2350,7 @@ COMMANDS = [
     ("/status", "", "model, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
     ("/mode", "[name]", "pick ask, edit or auto"),
+    ("/thoughts", "", "print the model's thinking of the last run"),
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
     ("/resume", "[words]", "pick an older chat of this folder"),
@@ -2461,6 +2465,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 ui.info(f"model: {name}")
         elif cmd == "/resume" or cmd.startswith("/resume "):
             ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))
+        elif cmd == "/thoughts":
+            ui.show_thoughts()
         elif cmd == "/compact":
             during(ui, agent.compact)
             ui.info("conversation compacted")
