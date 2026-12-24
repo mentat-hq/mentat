@@ -4,6 +4,7 @@ import { byId, watch } from "../../shared/dom";
 import type { Ev, Starter } from "../events";
 import { post } from "../host";
 import { put, s } from "../store";
+import { isFirst } from "../first";
 import { input, sendTask, setInput, syncSendState } from "./Composer";
 import { fitPop } from "./ModePop";
 
@@ -62,8 +63,8 @@ export function onStartersMenuRequest(): void {
 export function onRepoHints(ev: Ev<"repo_hints">): void { setSt((x) => { x.dirty = Number(ev.dirtyCount) || 0; }); flush(); }
 
 function pick(c: Starter): void {
-  const typed = input.value;
-  runStarter(c, typed.trim());  // like "/id text": what was already typed goes along
+  const typed = isFirst() ? "" : input.value;
+  runStarter(c, typed.trim());  // like "/id text": what was already typed goes along, but not the demo's message
   if (c.prompt === "/init" && typed) setInput(typed);  // it takes no text, so the draft stays
 }
 const StarterBtn = (p: { c: Starter }) => {
