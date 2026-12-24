@@ -232,29 +232,29 @@ def test_extra_models_reach_the_setup(monkeypatch, tmp_path):
     assert "uv run -q mentat engine get $m" in sent[0]  # the same install path as users
 
 
-def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch, tmp_path):
+def test_a_box_that_never_came_up_is_replaced_twice_elsewhere(monkeypatch, tmp_path):
     import argparse
     calls = []
 
     def fake_run(a):
-        calls.append(getattr(a, "_avoid", None))
-        if len(calls) == 1:
-            a._start_failed = 777, "Kentucky, US"
-            return 1
-        return 0
+        calls.append((a._avoid, a.cap))
+        a._start_failed = [(777, "Kentucky, US"), (8, None), (9, None)][len(calls) - 1]
+        a._first = (0.1 * len(calls), True)  # what all boxes cost so far
+        return 1
 
     monkeypatch.setattr(vast, "run", fake_run)
     monkeypatch.setattr(vast, "log", lambda m: None)
     monkeypatch.setattr(vast, "RESULTS", tmp_path)
-    assert vast.run_with_retry(argparse.Namespace(cap=1.0, hours=1.0, run="x", tier="high")) == 0 and calls == [None, (777, "Kentucky, US")]
+    assert vast.run_with_retry(argparse.Namespace(cap=1.0, hours=1.0, run="x", tier="high")) == 1
+    assert calls == [((), 1.0), (((777, "Kentucky, US"),), 0.9), (((777, "Kentucky, US"), (8, None)), 0.8)]
     found = [{"id": i, "machine_id": m, "geolocation": g, "dph_total": 0.1} for i, (m, g) in enumerate(
         [(777, "Kentucky, US"), (5, "Kentucky, US"), (6, "Quebec, CA"), (7, None)])]
     monkeypatch.setattr(vast, "vast", lambda *a, **k: found)
     monkeypatch.setattr(vast.guards, "expected_cost", lambda *a: 0)
-    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1])] == [2, 3]
-    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=(777, None))] == [1, 2, 3]
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1][0])] == [2, 3]
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=((777, None), (6, None)))] == [1, 3]
     del found[2:]
-    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1])] == [1]  # nowhere else: another machine there
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1][0])] == [1]  # nowhere else: another machine there
 
 
 def test_rate_limits_are_waited_out(monkeypatch):
@@ -490,9 +490,9 @@ def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0,
     return rc, json.loads((tmp_path / "results" / "x-vast-high" / "vast.json").read_text())
 
 
-@pytest.mark.parametrize("stop_at, rents", [("boot", 1), ("cleanup", 1), (None, 2)])
-def test_a_stopped_launcher_rents_no_second_box(monkeypatch, tmp_path, stop_at, rents):
-    """#825, with real signals: only a box that never came up on its own gets another try."""
+@pytest.mark.parametrize("stop_at, rents", [("boot", 1), ("cleanup", 1), (None, 3)])
+def test_a_stopped_launcher_rents_no_other_box(monkeypatch, tmp_path, stop_at, rents):
+    """#825, with real signals: only a box that never came up on its own gets other tries."""
     rented, gone, survived = [], [], []
     before = {s: signal.getsignal(s) for s in vast.STOPS}
 
@@ -523,7 +523,7 @@ def test_a_stopped_launcher_rents_no_second_box(monkeypatch, tmp_path, stop_at, 
 
 
 @pytest.mark.parametrize("why", [vast.NO_SUDO, "setup failed (exit 1); see setup.log"])
-def test_a_machine_that_breaks_in_setup_is_swapped_once(monkeypatch, tmp_path, why):
+def test_a_machine_that_breaks_in_setup_is_swapped_twice(monkeypatch, tmp_path, why):
     """Dec 24 2026: the first install test from GitHub met a host with "no new privileges", where no new user can install.
     Later that day a decision test's box failed its setup before anything ran."""
     rented = []
@@ -537,7 +537,7 @@ def test_a_machine_that_breaks_in_setup_is_swapped_once(monkeypatch, tmp_path, w
     rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), cap=2.0,
                      plan={"id": "p1", "boxes": 1, "ceiling": 2.0},  # GitHub's plan: the ceiling is one cap
                      create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
-    assert rc == 1 and len(rented) == 2 and why in meta["end"]
+    assert rc == 1 and len(rented) == 3 and why in meta["end"]
     assert meta["first_try_cost"] > 0 and meta["cap"] == round(2.0 - meta["first_try_cost"], 4)
     rented.clear()
     monkeypatch.setattr(vast, "run", lambda a: setattr(a, "_start_failed", (1, None)) or setattr(a, "_first", (0.1, False)) or rented.append(1) or 1)
@@ -796,6 +796,39 @@ def test_no_second_machine_when_the_test_no_longer_fits(monkeypatch, tmp_path):
     rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), ladder=str(test),
                      create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
     assert rc == 2 and len(rented) == 1 and "setup failed" in meta["end"] and clock
+
+
+def test_a_box_whose_card_cannot_start_goes_back_after_a_minute(monkeypatch, tmp_path):
+    clock, seen = _clock(monkeypatch), []
+
+    def instance(iid):
+        seen.append(1)
+        if len(seen) == 5:
+            raise vast.RateLimited("slow down")  # the last known state, once more: not another error
+        return {**BOX, "actual_status": "created", "status_msg": "Error: GPU error, unable to start instance." if len(seen) != 2 else "pulling"}
+    rc, meta = _boot(monkeypatch, tmp_path, instance, boot=600)
+    assert rc == 1 and "GPU error" in meta["end"] and len(seen) == 9 and clock  # one other word starts the count again
+
+
+def test_the_first_check_names_what_is_broken_before_any_download(monkeypatch, tmp_path):
+    import subprocess
+    for install in (False, True):
+        s = vast.setup_script(argparse.Namespace(model="gemma4:12b", install_test=install), "c" * 40)
+        assert s.index("PHASE check") < s.index("again get_tools") and "\n(apt-get" not in s
+        check = "set -eu; sleep() { :; }; timeout() { shift; \"$@\"; }\n" + s[s.index("echo PHASE check"):s.index("echo PHASE install" if not install else "touch")]
+        for fake, code, says in (("", 0, ""), ("nvidia-smi() { return 1; }", 76, "the graphics card does not answer"),
+                                 # the fourth round's lookup fails: it comes and goes
+                                 ('n=0; getent() { n=$((n+1)); [ $n != 24 ]; }', 76, "huggingface.co can not be looked up")):
+            fakes = "nvidia-smi() { :; }; getent() { :; }; " + fake + "\n"
+            r = subprocess.run(["bash", "-c", fakes + check], capture_output=True, text=True, check=False)
+            assert r.returncode == code and (f"CHECK FAILED: {says}" in r.stdout.splitlines() if says else "FAILED" not in r.stdout)
+    monkeypatch.setattr(vast, "watchdog_start", lambda d: "")
+    monkeypatch.setattr(vast.time, "sleep", lambda s: None)
+    monkeypatch.setattr(vast.guards, "parse_probe", lambda out: {"rc": 76, "phase": "check", "bytes": 0})
+    monkeypatch.setattr(vast, "ssh", lambda t, cmd, **k: (0, "+ bad\nCHECK FAILED: pypi.org can not be looked up\n" if "setup.log" in cmd and "launched" not in cmd
+                                                          else "launched key=yes id=7"))
+    with pytest.raises(vast.Stop, match=r"^first check: pypi.org can not be looked up$"):
+        vast.setup(("h", 1), _args(), "a" * 40, 0.0, {}, lambda where: None, tmp_path)
 
 
 def test_the_setup_scripts_try_the_network_again(tmp_path):
