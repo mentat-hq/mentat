@@ -13,8 +13,8 @@
    "sleep": 9000
   },
   {
-   "workbenchAssert": "[...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model') && /nemotron-3-nano:4b · 1 of 1 · \\d+%/.test(t.textContent))",
-   "msg": "no progress notification for nemotron-3-nano:4b with '1 of 1 · NN%'"
+   "workbenchAssert": "[...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes('Downloading default model') && /qwen3.8:27b-q3 · 1 of 1 · \\d+%/.test(t.textContent))",
+   "msg": "no progress notification for qwen3.8:27b-q3 with '1 of 1 · NN%'"
   },
   {
    "workbenchAssert": "![...document.querySelectorAll('.notification-toast')].some((t) => t.textContent.includes(\"isn't downloaded. Download it?\"))",

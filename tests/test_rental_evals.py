@@ -23,10 +23,10 @@ NOW = 1_800_000_000.0
 
 def test_spec_takes_the_last_block_and_defaults():
     texts = ["intro\n```eval\ncap: 1\n```", "```eval\ntier: 5090\nhours: 2.5  # long one\n"
-             "args: --review-eval nemotron-3-nano:4b --repeat 3 --fixup\n```"]
+             "args: --only a,b --sync-every 120\n```"]
     s, why = ev.parse_spec(ev.spec_block(texts))
     assert why == "" and s["tier"] == "5090" and s["hours"] == 2.5 and s["cap"] == ev.PER_PLAN
-    assert ev.run_opts(s["args"]) == ["--review-eval", "nemotron-3-nano:4b", "--repeat", "3", "--fixup"]
+    assert ev.run_opts(s["args"]) == ["--only", "a,b", "--sync-every", "120"]
 
 
 def test_spec_refuses_what_could_spend_or_run_more_than_it_says():

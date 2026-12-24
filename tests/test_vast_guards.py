@@ -658,8 +658,6 @@ def test_llamacpp_box_is_refused_before_renting_when_the_commit_lacks_the_engine
     cli = subprocess.run(["git", "show", "HEAD:src/mentat/cli.py"], capture_output=True, text=True).stdout
     why = vast.engine_missing(head)
     assert ("install" in why) == ('"install"' not in cli.split('add_parser("engine"')[1].split("set_defaults")[0])
-    ev = subprocess.run(["git", "show", "HEAD:bench/selfhost/review_eval.py"], capture_output=True, text=True).stdout
-    assert ("talks to Ollama" in vast.engine_missing(head, review_eval=True)) == ("11434" in ev)
     assert "can't read" in vast.engine_missing("0" * 40)
 
 

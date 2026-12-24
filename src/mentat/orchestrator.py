@@ -1487,7 +1487,7 @@ class Orchestrator:
     def _review_all(self, original_request: str, plan) -> str:
         """Step-by-step runs: one review of the whole diff across all steps, and one repair worker if needed."""
         from . import reviewer
-        if (self.reviewer or "auto").lower() in ("off", "none", "false", "no", ""):
+        if not reviewer.wanted(self.worker_model, self.reviewer):
             return ""
         model = reviewer.pick(self.worker_model, llm.local_models(), self.reviewer)
         diff = reviewer.diff_from_undo(self.root, self._undo_all)

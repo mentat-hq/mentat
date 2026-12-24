@@ -116,8 +116,12 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "Model qwen3.8:27b-q3" in out and out.count("would download it for llama.cpp") == 2
-    assert "Reviewer model nemotron-3-nano:4b" in out  # the reviewer model comes with setup on 12 GB or more
+    assert "Model qwen3.8:27b-q3" in out and out.count("would download it for llama.cpp") == 1
+    assert "Reviewer model" not in out  # Qwen works without one
+    monkeypatch.setattr(cli, "detect", lambda: fake_machine(vram=12.0))
+    assert cli.main(["setup", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Model gemma4:12b" in out and "Reviewer model nemotron-3-nano:4b" in out
     assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
     assert "mentat-agent.vsix" in out
 

@@ -1710,7 +1710,7 @@ class Agent:
         return fails
 
     def _review_due(self) -> bool:
-        if self.plan or (self.reviewer or "auto").lower() in ("off", "none", "false", "no", ""):
+        if self.plan or not reviewer_mod.wanted(self.model, self.reviewer):
             return False
         if self.step is not None and self.work_plan is not None and self.step < len(self.work_plan.steps):
             return False  # step-by-step: review once, after the last step

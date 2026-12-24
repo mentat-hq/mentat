@@ -16,7 +16,7 @@ body or in an owner comment wins, so a comment updates it):
     tasks: 10           # optional: plan --tasks, refused if the cap can't finish them
     model: gemma4:12b
     interruptible: no
-    args: --review-eval nemotron-3-nano:4b --repeat 3 --fixup   # vast.py run options (allowlisted)
+    args: --only a,b --sync-every 120   # vast.py run options (allowlisted)
     bench: --only a,b   # run.py arguments (after --)
     blocked: needs PR 317 (the twin tier)                       # any text: skipped until removed
     ```
@@ -65,7 +65,7 @@ MARK = "<!-- mentat-eval-batch -->"
 DEFAULTS = {"tier": "high", "cap": PER_PLAN, "hours": 2.0, "tasks": None, "model": "gemma4:12b",
             "interruptible": False, "args": "", "bench": "", "blocked": ""}
 # vast.py run options a spec may pass, and whether each takes a value. Anything else is refused.
-RUN_OPTS = {"--only": True, "--review-eval": True, "--repeat": True, "--fixup": False, "--sync-every": True,
+RUN_OPTS = {"--only": True, "--sync-every": True,
             "--engine": True}
 
 
@@ -230,10 +230,9 @@ def result_comment(item: dict, dest: Path, code: int, logtail: str) -> str:
     if meta.get("offer"):
         parts.append(f"Card: {meta['offer'].get('gpu_name')}, tasks done: {meta.get('tasks_done')}, "
                      f"box destroyed: {meta.get('destroyed')}.")
-    for name in ("summary.md", "fixup.md"):
-        if (dest / name).exists():
-            parts += ["", f"**{name}**", "", (dest / name).read_text()[:25000]]
-    if not any((dest / n).exists() for n in ("summary.md", "fixup.md")):
+    if (dest / "summary.md").exists():
+        parts += ["", "**summary.md**", "", (dest / "summary.md").read_text()[:25000]]
+    else:
         parts += ["", "No summary was written. Last lines of the run log:", "```", logtail[-3000:], "```"]
     parts += ["", f"Full results on odin: `{dest}`. Scoring is left for the next Claude check-in."]
     return "\n".join(parts)
