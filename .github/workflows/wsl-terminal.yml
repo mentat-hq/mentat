@@ -6,6 +6,8 @@ on:
   pull_request:
     paths: ["src/mentat/pictures.py", "src/mentat/tui.py", "src/mentat/windows.py", "install.ps1", "install.sh", "scripts/wsl_terminal_check.*", ".github/workflows/wsl-terminal.yml"]
   workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-rpokn7"]
 
 concurrency:
   group: wsl-terminal-${{ github.event.pull_request.number || github.ref }}
@@ -16,7 +18,8 @@ permissions:
 
 jobs:
   paste:
-    runs-on: windows-2025  # windows-2022 has no Windows Terminal and no WSL 2
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4]}}
+    runs-on: windows-2025
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
