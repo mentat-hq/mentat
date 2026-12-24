@@ -39,7 +39,7 @@
         <button id="askModeBtn" data-tip="Ask: read-only, no edits">Ask</button>
         <button id="editModeBtn" class="active edit" data-tip="Edit: asks before changes">Edit</button>
         <button id="autoModeBtn" data-tip="Auto: applies safe changes">Auto</button>
-        <button id="wormModeBtn" class="worm" data-tip="Shai-Hulud: no asking, picked folders" aria-label="Shai-Hulud mode"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3"/><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3"/><path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2"/></svg></button>
+        <button id="wormModeBtn" class="worm" data-tip="Hands-off: no asking, picked folders" aria-label="Hands-off mode"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5 7.5 8 3 12.5M8.5 3.5 13 8l-4.5 4.5" stroke-width="1.6"/></svg></button>
       </div>
       <span class="status-cluster">
         <span id="followEye"></span>
@@ -91,9 +91,9 @@
   <div class="ov-body" id="flBody" tabindex="0" role="group" aria-label="Text"></div>
 </div>
 <div class="worker-view" id="workerView" role="region" aria-label="Worker transcript"></div>
-<div id="settingsPage" role="region" aria-label="Settings"><div class="wrap">
-  <header class="bar"><button id="setBack" class="bar-btn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="as-page" d="M10 3.5 5.5 8l4.5 4.5"/><path class="as-box" d="M4 4l8 8M12 4l-8 8"/></svg></button>
-    <div class="tabs" id="secNav" role="tablist" aria-label="mentat settings"></div><span class="as-box" id="setTitle" role="heading" aria-level="1"></span><span class="status" id="status" aria-live="polite"></span><span class="as-box" role="status"><button id="setNeeds" hidden>Needs you</button></span><span class="bar-end" id="barEnd"></span></header>
+<div id="settingsPage" role="dialog" aria-modal="true" aria-label="Settings"><div class="wrap">
+  <header class="bar"><button id="setBack" class="bar-btn" data-tip="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <div class="tabs" id="secNav" role="tablist" aria-label="mentat settings"></div><span id="setTitle" role="heading" aria-level="1"></span><span class="status" id="status" aria-live="polite"></span><span role="status"><button id="setNeeds" hidden>Needs you</button></span><span class="bar-end" id="barEnd"></span></header>
   <div id="sections"></div>
 </div></div>
 <nav class="fs-pane" id="fsPane" aria-label="Chats and files">

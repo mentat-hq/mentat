@@ -647,6 +647,8 @@ class TerminalUI:
             return True
         if getattr(self, "hands_off", None) and not forced:
             print(self._c("2", hands_off_card_why(self, command)), file=self._side())
+        elif isinstance(forced, str) and forced:
+            print(self._c("2", forced), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
                 self.answered(self.ask_kind, "deny")
@@ -2768,6 +2770,8 @@ class JsonUI(TerminalUI):
         opts = remember_options(self, command)
         if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
             opts["why"] = hands_off_card_why(self, command)
+        elif isinstance(forced, str) and forced:
+            opts.setdefault("why", forced)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
         msg = self._wait(req_id, "approval", f"approve the command: {command}")
         approved = self._answer(self.ask_kind, msg)
@@ -2882,15 +2886,15 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
              "images": entry.get("images") or [], "note": note, "chat": agent.chat_record.view()})
 
 
-def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
+def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:  # terminal: termchat.py runs it, always a new chat
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
              **version_mod.versions()})
-    if not agent.incognito:  # a ghost chat shows no other chat
+    if not agent.incognito and not terminal:  # a ghost chat shows no other chat
         agent.load_session()
-    interrupted = agent.recover_inflight()
+    interrupted = None if terminal else agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
         ui.emit({"type": "restored", "messages": visible, "chat": agent.chat_record.view()})
@@ -2900,8 +2904,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
-    my_build, poll_s = daemons.current_build(), daemons.poll_interval()
-    daemons.register(agent.ws.root, my_build)
+    my_build, poll_s = daemons.current_build(), None if terminal else daemons.poll_interval()
+    terminal or daemons.register(agent.ws.root, my_build)
     while (msg := ui.next_message(timeout=poll_s)) is not None:
         if msg is daemons.IDLE:
             if daemons.should_exit_for_update(my_build, agent, ui, orchestrator):

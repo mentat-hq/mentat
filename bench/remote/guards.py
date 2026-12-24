@@ -25,10 +25,10 @@ from pathlib import Path
 PRIOR = {"setup_s": 900.0, "task_s": 600.0}
 PRIOR_SUITE = {"repo": 600.0, "heldout": 480.0}  # held-out PR tasks take ~5-15 min each; don't pool with fast repo runs
 MARGIN = 1.25  # a plan's cap covers the measured cost plus this much; run times vary task to task
-DERATE = 0.35  # real pull speed / advertised inet_down: Vast's figure is a peak, ollama.com pulls see far less
 BOOT_S = 150  # rent to ssh, typical
-MODEL_GB = 8.1  # gemma4:12b on disk
-MIN_MBPS = 20.0  # MB/s: below this a pull of 8 GB takes > 7 min, and the box is dropped
+USUAL_GB = 15  # a run's download when nobody says: qwen3.8:27b-q3's billed median over 35 cards (Dec 24 2026)
+PULL_MBPS = 44  # MB/s, the median of 56 real downloads; it hardly follows the advertised line, but can't exceed it
+MIN_MBPS = 20.0  # MB/s: below this a pull of 15 GB takes > 12 min, and the box is dropped
 READY_WITHIN = 720  # seconds from ssh up to ready for tasks (a good host needs ~5); past it the box is dropped
 
 
@@ -150,16 +150,16 @@ def check_cap(*, price: float | None, dl_cost: float, cap: float, hours: float, 
 
 # ---------------------------------------------------------------- picking a host
 
-def expected_cost(o: dict, run_hours: float, interruptible: bool = False, dl_gb: float = 11) -> float:
-    """What the whole run costs on this offer: the bench time, plus the time to pull the model at a realistic
-    share of the host's advertised download speed, plus the bandwidth fee, over the chance the host holds up."""
+def expected_cost(o: dict, run_hours: float, interruptible: bool = False, gb: float = USUAL_GB) -> float:
+    """What the whole run costs on this offer: the bench time, plus the time to download `gb` (PULL_MBPS, or the
+    host's advertised line if that is slower), plus the bandwidth fee on `gb`, over the chance the host holds up."""
     price = float(o["_price"])
-    mbps = max(1.0, float(o.get("inet_down") or 200)) * DERATE  # megabits/s; unknown = the search floor
-    pull_s = MODEL_GB * 8000 / mbps
+    mbs = min(PULL_MBPS, max(1.0, float(o.get("inet_down") or 200)) / 8)  # inet_down is Mb/s; unknown = the search floor
+    pull_s = gb * 1000 / mbs
     rel = float(o.get("reliability2") or o.get("reliability") or 0.95)
     if interruptible:
         rel *= 0.9  # a bid box can be taken back mid-run
-    cost = price * (run_hours + (BOOT_S + pull_s) / 3600) + float(o.get("inet_down_cost") or 0) * dl_gb
+    cost = price * (run_hours + (BOOT_S + pull_s) / 3600) + float(o.get("inet_down_cost") or 0) * gb
     return round(cost / max(0.5, min(1.0, rel)), 4)
 
 

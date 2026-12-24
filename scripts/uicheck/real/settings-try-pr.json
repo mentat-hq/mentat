@@ -27,12 +27,12 @@
       "timeout": 8000
     },
     {
-      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), bar = document.querySelector('.bar').getBoundingClientRect(); return u.closest('.bar-end') && b.width >= 24 && b.height === 26 && bar.right - b.right < 24 && u.dataset.tip === 'Update mentat'; })()",
-      "msg": "Update sits at the right end of the tab bar"
+      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), t = document.getElementById('setTitle').getBoundingClientRect(); return u.closest('.bar-end') && b.width >= 24 && b.height === 26 && b.left > t.left && b.top < t.bottom && u.dataset.tip === 'Update mentat'; })()",
+      "msg": "Update sits beside the title in a narrow box"
     },
     {
       "shot": "nav-update",
-      "crop": ".bar",
+      "crop": ".bar-end",
       "pad": 0
     },
     {
@@ -45,7 +45,7 @@
       "msg": "no quick pick opens at the top of the window"
     },
     {
-      "assert": "(() => { const r = document.getElementById('set-action:try_pr'), o = [...r.querySelectorAll('.pr-opt')], g = r.querySelector('svg.graph'), card = r.closest('.card'); return !r.querySelector('.act') && card.querySelector('h2 .pr-refresh') && g && g.querySelectorAll('.lane:not(.merge):not(.head-arrow)').length === 3 && g.querySelectorAll('.lane.merge').length === 3 && g.querySelectorAll('.trunk-node').length === 3 && g.querySelectorAll('.trunk').length === 2 && g.querySelectorAll('.lane.draft:not(.merge):not(.head-arrow)').length === 1 && o.map((x) => x.dataset.ref).join() === '482,479,470,main' && o[3].querySelector('.pr-ico svg') && !o[3].classList.contains('on') && g.querySelector('.node.base') && !g.querySelector('.node.base.on') && !r.querySelector('.pr-opt.on') && r.querySelector('.pr-about').textContent.includes('mentat dev window. Contacts GitHub.') && o.every((x) => x.getBoundingClientRect().height === 40) && o[0].querySelector('.pr-num').getBoundingClientRect().left >= g.getBoundingClientRect().right && o[0].querySelector('.pr-age').textContent === '2h' && o[0].querySelector('.pr-ci svg'); })()",
+      "assert": "(() => { const r = document.getElementById('set-action:try_pr'), o = [...r.querySelectorAll('.pr-opt')], g = r.querySelector('svg.graph'), card = r.closest('.card'); return !r.querySelector('.act') && card.querySelector('h2 .pr-refresh') && g && g.querySelectorAll('.lane:not(.merge):not(.head-arrow)').length === 3 && g.querySelectorAll('.lane.merge').length === 3 && g.querySelectorAll('.trunk-node').length === 3 && g.querySelectorAll('.trunk').length === 2 && g.querySelectorAll('.lane.draft:not(.merge):not(.head-arrow)').length === 1 && o.map((x) => x.dataset.ref).join() === '482,479,470,main' && o[3].querySelector('.pr-ico svg') && !o[3].classList.contains('on') && g.querySelector('.node.base') && !g.querySelector('.node.base.on') && !r.querySelector('.pr-opt.on') && ((a) => a.textContent.includes('uses GitHub') && a.scrollWidth <= a.clientWidth)(r.querySelector('.pr-about')) && o.every((x) => x.getBoundingClientRect().height === 40) && o[0].querySelector('.pr-num').getBoundingClientRect().left >= g.getBoundingClientRect().right && o[0].querySelector('.pr-age').textContent === '2h' && o[0].querySelector('.pr-ci svg'); })()",
       "msg": "git graph: main trunk at the bottom (not running in a prod window), three PR lanes with dashed merge arrows back to main, the draft lane dashed; rows 40 px with number, title, CI check and age right of the graph"
     },
     {

@@ -15,7 +15,7 @@ import { cxClose } from "./Context";
 import { fileHide, fileOpen } from "./FilePage";
 import { chat } from "./Log";
 import { ovClose, ovPress, tabsOpen, waiting } from "./Overview";
-import { closeSettings, openSettings, settingsCover, settingsOpen } from "./Settings";
+import { closeSettings, openSettings, settingsOpen } from "./Settings";
 
 type RightPage = "wv-open" | "ov-open" | "cx-open" | "fl-open";
 
@@ -40,7 +40,7 @@ export const escFor = (id: string, e: KeyboardEvent): boolean =>
 // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
 export function sideSync(): void {
   fsSync();
-  setFaded(settingsOpen() && !settingsCover());
+  setFaded(settingsOpen());
   body.toggle("side-open", rightHas() && !(v.rightHidden && fsMq.matches));
   chat.syncSoon();
 }
@@ -63,16 +63,14 @@ function fsSync(): void {
     b.setAttribute("aria-disabled", String(!on));
   };
   btn("fsLeft", inTab ? "Show chats" : (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
-  const covered = settingsCover();  // the right side is under it
-  btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
-  btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
+  btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has);
+  btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden);
   byId("ovBtn").classList.toggle("open", tabsOpen());
   byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
-  byId("fsSet").classList.toggle("on", covered);
 }
 export function fsToggle(what: string): void {
   if (inTab && what === "left") { post({ type: "show_chats" }); return; }
-  if (settingsOpen() && (what !== "left" || !settingsCover())) return;
+  if (settingsOpen()) return;
   if (!fsMq.matches) return;
   const has = rightHas(), on = document.activeElement;
   if (what === "left") post({ type: "left_side", hidden: body.toggle("fs-noleft") });

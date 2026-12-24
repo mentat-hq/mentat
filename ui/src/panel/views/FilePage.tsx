@@ -96,7 +96,7 @@ export function mountFilePage(): void {
   const answer = (yes: boolean) => { const c = card(); if (c?.ev.type === "approve_edit") answerEdit(c.id, c.ev.id, yes); input.focus(); };
   render(() => <Show when={view()}>{(v) => <>
     <span class="ov-title"><bdi>{v().title}</bdi></span>
-    <Show when={count("diff-add") + count("diff-del")}><span class="stats"><span class="stat-add">{"+" + count("diff-add")}</span>{" "}<span class="stat-del">{"-" + count("diff-del")}</span></span></Show>
+    <Show when={count("diff-add") + count("diff-del")}><span class="stats"><Show when={count("diff-add")}><span class="stat-add">{"+" + count("diff-add")}</span></Show>{" "}<Show when={count("diff-del")}><span class="stat-del">{"-" + count("diff-del")}</span></Show></span></Show>
     <Show when={card()?.state === "open"}><span class="card-actions">
       <IconButton kind="primary" name="Accept" path={CODICON.check} onPress={() => answer(true)} />
       <IconButton kind="outline" name="Reject" path={CODICON.close} onPress={() => answer(false)} /></span></Show>

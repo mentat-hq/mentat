@@ -96,14 +96,14 @@ def test_mode_note_and_system_prompt(tmp_path: Path, monkeypatch):
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     notes = [e for e in evs if e.get("type") == "mode_note"]
-    assert notes and notes[-1]["mode"] == "shai-hulud" and notes[-1]["text"] == "Shai-Hulud loose in 1 folder"
+    assert notes and notes[-1]["mode"] == "shai-hulud" and notes[-1]["text"] == "Hands-off in 1 folder"
     assert notes[-1]["folders"] == [str(proj.resolve())]  # shown on hover
     assert not any(e.get("type") == "info" and "Hands-off" in e.get("text", "") for e in evs)
     assert "HANDS-OFF MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
     out.truncate(0), out.seek(0)
     agent.json_repl(a, inp=io.StringIO(json.dumps({"type": "set_mode", "mode": "edit"}) + "\n" + json.dumps({"type": "quit"}) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
-    assert any(e.get("type") == "mode_note" and "back under the sand" in e["text"] for e in evs)
+    assert any(e.get("type") == "mode_note" and "Hands-off is off" in e["text"] for e in evs)
     assert "HANDS-OFF MODE" not in a.messages[0]["content"]
 
 
@@ -221,7 +221,8 @@ def test_dollar_escapes_still_ask(tmp_path: Path, cmd: str):
     assert agent.hands_off_why(ui, cmd)
 
 
-def test_card_says_why_it_asks(tmp_path: Path):
+def test_card_says_why_it_asks(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
     proj = tmp_path / "proj"
     proj.mkdir()
     out = io.StringIO()
@@ -231,8 +232,8 @@ def test_card_says_why_it_asks(tmp_path: Path):
     ui._wait = lambda req_id, kind, what: {"approved": False}
     assert not ui.approve_command("ls $HOME")
     card = [json.loads(x) for x in out.getvalue().splitlines() if '"approve_command"' in x][-1]
-    assert card["remember"]["why"] == "Hands-off asks: it uses $VARS or $(...), which can't be checked"
-    assert agent.hands_off_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside the Hands-off folders")
+    assert card["remember"]["why"] == "It uses $VARS or $(...), which can't be checked"
+    assert agent.hands_off_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside your folders")
 
 
 def test_bare_python_becomes_uv_run_in_uv_projects(tmp_path: Path):
@@ -262,7 +263,7 @@ def test_pr_create_colon_and_pytest_nodeid_approvals(tmp_path: Path, monkeypatch
     assert agent.hands_off_why(
         ui, f"gh pr create --title 'Fix: skip install for REMOTE_WSL' --body-file {owned} --label needs-review"
     ) == ""
-    assert "outside the Hands-off folders" in agent.hands_off_why(
+    assert "outside your folders" in agent.hands_off_why(
         ui, "gh pr create --title 'Fix: ok' --body-file /tmp/untrusted.md"
     )
 
@@ -525,7 +526,7 @@ def test_allowed_code_that_writes_outside_is_stopped_and_asks(tmp_path: Path, mo
 
 @needs_bwrap
 def test_allowed_command_seen_leaving_asks_before_it_runs(tmp_path: Path, monkeypatch):
-    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "touch", "cat", "sudo"])
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash", "touch", "cat", "sudo"], on=False)
     (home / ".aws").mkdir()
     monkeypatch.setenv("LANGUAGE", "en_US:en")
     monkeypatch.setenv("GIT_DIR", "x")
@@ -720,7 +721,10 @@ def test_a_calculation_cannot_change_kernel_settings(tmp_path: Path):
     assert r.returncode == 1 and ("Read-only file system" in r.stderr or "Permission denied" in r.stderr), r.stderr
 
 
-def test_a_word_or_redirect_in_front_does_not_hide_the_command(tmp_path: Path):
+@pytest.mark.parametrize("sandbox", [True, False])
+def test_a_word_or_redirect_in_front_does_not_hide_the_command(tmp_path: Path, monkeypatch, sandbox):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: sandbox)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     ui = _ui(tmp_path)
     for run in ("ssh box ls", "sudo ls", "docker ps"):
         for cmd in ["X", "2>err X", "2>err >out X", "{fd}>x X", "3<>f X", "time -p X", "ls;>x X", "ls &>x X", "function f { X; }; f",
@@ -730,7 +734,8 @@ def test_a_word_or_redirect_in_front_does_not_hide_the_command(tmp_path: Path):
             assert not approvals.runs_unasked(ui, cmd), cmd
     for cmd in ["sshpass -p x ssh box ls", "autossh box ls", "mosh box", "sshfs box:/ d", "echo 'print(1)' | python3 2>err",
                 "rm -rf &>log ~", "git push &>log box:/srv/r main", "grep -r x &>log .."]:
-        assert not approvals.runs_unasked(ui, cmd), cmd
+        held = sandbox and ("python3" in cmd or "git push" in cmd)  # in the sandbox these may run
+        assert bool(approvals.runs_unasked(ui, cmd)) == held, cmd
     for cmd in ["make 2>&1 | tail", "python3 a.py &>log", "python3 2>err a.py", "make >x 2>&1 &", "time -p make", "(make) >x 2>&1", "ls >|x",
                 "node a.js |& tee x", "make &>log && ls", "make &>/dev/null &", "make &>log; ls", "make 2>/dev/null || true", "head -2 >x", "npm install ssh2", "echo ssh"]:
         assert approvals.runs_unasked(ui, cmd) == "hands-off", cmd
@@ -797,19 +802,127 @@ def test_the_folder_list_never_waits_in_the_queue(panel):
     "rm -rf build && git push -f", "git push 2>&1 --force", "git push \\\n --force",
     "git push '--force'", "X=1 git push '-f'", "if true; then git push '-f'; fi", "(git push '-f')",
     "git -C 'my dir' push -f", "git push origin 'feat&fix' --force", "git push -o 'title=a; b' origin +main",
-    "git submodule foreach 'git push -f'"])
+    "git submodule foreach 'git push -f'",
+    "gh repo delete me/x --yes", "gh release delete v1 --yes", "gh api -X DELETE repos/me/x/git/refs/heads/b",
+    "gh api --method=DELETE /repos/me/x", "gh api repos/me/x/releases/12 -X delete", "gh pr close 5 --delete-branch",
+    "bash -c 'gh repo delete me/x --yes'", "curl -sX DELETE https://api.github.com/repos/me/x",
+    "gh api graphql -f query='mutation { deleteRef(input: {refId: 1}) { clientMutationId } }'"])
 def test_a_push_that_overwrites_the_remote_always_asks(tmp_path: Path, cmd):
     """The person, Dec 24 2026: a force push asks in Hands-off too, also after "always allow" on git push."""
     ui = _ui(tmp_path, ".")
     ui.allow = ["git push"]
     assert agent.always_ask_reason(cmd) and approvals.runs_unasked(ui, cmd) == ""
     assert "project" not in agent.remember_options(ui, cmd)
-    assert re.search("force-pushes|deletes a branch on the remote", agent.hands_off_card_why(ui, cmd))
+    assert re.search("force-pushes|deletes a .*(remote|GitHub)", agent.hands_off_card_why(ui, cmd))
 
 
 @pytest.mark.parametrize("cmd", [
     "git push", "git push -u origin fix-f", "git push origin main 2>&1", "git push --follow-tags", "git push; tail -f log",
     "git commit -m 'push --force' && git push", "git push -o 'a --force b'", "git stash push -m f",
-    "git reset --hard", "rm -rf build", "git branch -D x"])
+    "git reset --hard", "rm -rf build", "git branch -D x", "gh pr merge 5 --squash --delete-branch", "gh pr close 5",
+    "gh release delete-asset v1 a.zip", "gh api -X DELETE repos/me/x/issues/5/labels/a", "git commit -m 'stop gh repo delete'"])
 def test_other_git_and_deletes_in_the_folder_ask_nothing(tmp_path: Path, cmd):
     assert approvals.runs_unasked(_ui(tmp_path, "."), cmd) == "hands-off"
+
+
+THE_REPORTED_COMMAND = r"""cd /tmp && sed 's|s = s$|s = s|' /dev/null; sed -n '64,78p' PROJ/markdown.js | grep -n "s = s" ; node -e '
+const fs=require("fs");
+let src=fs.readFileSync("PROJ/markdown.js","utf8");
+src=src.replace("return parts.map", "console.log(\"prechain\", JSON.stringify(s)); return parts.map");
+const win={}; new Function("window", src)(win); // a comment
+win.mentatMd.renderMarkdown("## Title\n- one\n- two");
+'"""
+
+
+@pytest.mark.parametrize("cmd", [
+    THE_REPORTED_COMMAND, "X=build; rm -rf \"$X\"", "python3 - <<'EOF'\nprint(1 / 2)\nEOF", "cat <<EOF > notes.md\nssh and docker\nEOF",
+    "for f in *.py; do wc -l \"$f\"; done", "find . -name '*.pyc' -exec rm {} +", "ls | xargs -n1 basename", "timeout 60 make",
+    "cd src && ls", "git push -u origin $(git branch --show-current)", "git commit -m \"$(cat <<'EOF'\nFix ssh login\nEOF\n)\"",
+    "python3 -c 'import os; print(os.getcwd())'", "ls /etc", "grep -rn TODO ~/notes", "touch {a,b}.txt", "awk '$1 ~ /x/ {print $2}' a",
+    "python3 tools/docker/make.py $X", "cat ~/.cache/x/log", "git commit -m \"docker: $X\"", "rsync -a src/ $OUT",
+    "grep -rln ssh src | xargs sed -n 1,5p", "timeout 300 uv run pytest -q -k 'ssh or tmux'", "find . -name '*.py' -exec grep -l tmux {} +",
+    "node -e 'x.includes(\"docker\")'", "~/.cache/mentat/gpu-run.sh eval1 python3 bench/run.py"])
+def test_what_the_sandbox_can_hold_runs_unasked(tmp_path: Path, monkeypatch, cmd):
+    """The person, Dec 24 2026: "I am on hands off mode with tmp allowed and I keep getting asked to approve"."""
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    ui = _ui(tmp_path)
+    ui.access.home = Path("/home/someone")
+    cmd = cmd.replace("PROJ", str(tmp_path / "proj"))
+    assert approvals.runs_unasked(ui, cmd) == "hands-off", approvals.hands_off_asks(ui, cmd)
+    assert ui.sandbox == ui.hands_off
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    assert approvals.runs_unasked(ui, cmd) != "hands-off", "without a sandbox it still asks"
+
+
+@pytest.mark.parametrize("cmd", [
+    "docker run -v /:/h $IMG", "bash -c 'docker ps'", "uv run ssh box $X", "find . -exec docker cp {} b:/ +", "git -c alias.x='!git push -f' x", "cat ~/.config/gh/hosts.yml",
+    "ls | xargs -I{} ssh box {}", "sudo make $X", "cmd.exe /c $X", "code --install-extension $X", "rsync -a . box:$X",
+    "cat ~/.ssh/id_ed25519", "bash -c 'cat ~/.ssh/config'", "python3 - ~/.aws/credentials", "cat < ~/.netrc", "rm -rf ~", "rm -rf /",
+    "rm -rf $HOME/.cache/uv", "bash -c 'rm -rf ~/.cache'", "cd && rm -rf .cache", "bash -c 'cd; rm -rf .npm'", "rm -rf ~/.c*",
+    "echo $X > ~/.cache/x", "cd ~ && rm -rf .cache", "bash -c 'rm -rf /*'"])
+def test_what_the_sandbox_cannot_hold_still_asks(tmp_path: Path, monkeypatch, cmd):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    assert approvals.runs_unasked(_ui(tmp_path), cmd) == "", cmd
+
+
+def _guarded(tmp_path: Path, name: str, args: list[str]) -> subprocess.CompletedProcess:
+    real = tmp_path / "bin"
+    real.mkdir(exist_ok=True)
+    (real / name).write_text("#!/bin/sh\necho real\n")
+    (real / name).chmod(0o755)
+    env = {"PATH": f"{approvals._GUARD}:{real}:/usr/bin:/bin"}
+    return subprocess.run([str(approvals._GUARD / name), *args], env=env, capture_output=True, text=True)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="sh scripts, only used with bwrap")
+def test_the_guard_stops_what_must_ask_and_passes_the_rest(tmp_path: Path):
+    stopped = ["git push --force", "git push -uf origin b", "git -C d push origin +main", "git -c a=b push --delete origin b",
+               "git push origin :b", "git push --mirror", "git send-pack --force x", "gh repo delete me/x", "gh release delete v1",
+               "gh pr close 5 -d", "gh api -X DELETE repos/me/x", "gh api -XDELETE /repos/me/x/git/refs/heads/a/b",
+               "gh api repos/me/x/releases/3 --method=DELETE", "gh api graphql -f query=mutation{deleteRef(x)}"]
+    passed = ["git", "git push", "git push -u origin fix-f", "git push --follow-tags", "git push -o --force origin b", "git push origin a:b",
+              "git commit -m push -f", "git push --no-verify", "gh", "gh pr merge 5 --delete-branch", "gh release delete-asset v1 a",
+              "gh api -X DELETE repos/me/x/issues/1/labels/a", "gh api repos/me/x", "gh pr close 5"]
+    for cmd in stopped + passed:
+        name, *args = cmd.split()
+        r = _guarded(tmp_path, name, args)
+        assert ("not run without asking" in r.stderr and r.returncode and not r.stdout) if cmd in stopped else r.stdout == "real\n", (cmd, r)
+
+
+@needs_bwrap
+@pytest.mark.parametrize("cmd", ["F=--force; git push $F origin b", "sh push.sh 2>/dev/null || true",
+                                 "python3 -c \"import subprocess; subprocess.run(['git', 'push', '-f', 'origin', 'b'])\""])
+def test_a_hidden_force_push_asks(tmp_path: Path, monkeypatch, cmd):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, [])
+    git = lambda *x: subprocess.run(["git", *x], cwd=proj, check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+    git("init", "-q", "-b", "b"), git("init", "-q", "--bare", str(proj / "r.git")), git("remote", "add", "origin", str(proj / "r.git"))
+    who = ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty")
+    git(*who, "-m", "one"), git("push", "-q", "origin", "b"), git(*who, "--amend", "-m", "two")
+    (proj / "push.sh").write_text("git push -f origin b\n")
+    before = git("ls-remote", "origin", "b")
+    out = a.ws.run_command(cmd)
+    assert asked == ["Allow this command?"] and "declined" in out and git("ls-remote", "origin", "b") == before, out
+
+
+@needs_bwrap
+def test_unread_code_that_writes_outside_is_stopped_and_asks(tmp_path: Path, monkeypatch):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, [])
+    assert "exit code 0" in a.ws.run_command("X=in; touch $X") and (proj / "in").exists() and not asked
+    a.ws.run_command("X=~/out; touch $X")
+    assert asked == ["Allow this command?"] and not (home / "out").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="sh scripts, only used with bwrap")
+def test_two_guards_on_the_path_do_not_call_each_other(tmp_path: Path):
+    """mentat's own tests in a mentat sandbox: the installed guard and the worktree's."""
+    import shutil
+    shutil.copytree(approvals._GUARD, tmp_path / "other guard")
+    env = {"PATH": f"{tmp_path}/other guard:{approvals._GUARD}:{os.environ['PATH']}"}
+    assert "git version" in subprocess.run(["git", "--version"], env=env, capture_output=True, text=True, timeout=10).stdout
+
+
+def test_an_install_without_the_guard_asks(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    monkeypatch.setattr(approvals, "_GUARD", tmp_path)
+    assert approvals.runs_unasked(_ui(tmp_path), "ls $X") == ""
