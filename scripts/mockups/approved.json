@@ -267,10 +267,85 @@
       "date": "2026-12-24",
       "note": "Plain Settings list on small screens, the person's yes on the card of Dec 24 (PR 1069)"
     },
+    "shai-hulud-escapes/case0": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case1": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case10": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case11": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case12": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case14": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
     "shai-hulud-escapes/case16": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "shai-hulud-escapes/case2": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case3": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case4": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case5": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case6": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case7": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case8": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud-escapes/case9": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
+    },
+    "shai-hulud/outside-asks": {
+      "sha": "ea4e4ffb1dafe980550d8ff12ce8bffe567b688e",
+      "date": "2026-12-24",
+      "note": "The card says only the reason, without \"Hands-off asks\""
     },
     "step-line/done": {
       "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
