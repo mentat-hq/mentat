@@ -48,7 +48,7 @@ _CLAIMANT = re.compile(r"\b(?:I|I've|I'd|we|we've)\b|^\W*(?:(?:all|the|fixed and
 _HEDGE = re.compile(r"\b(?:not|never|no|if|once|should|will|would|could|can|may|might|need|needs|please|"
                     r"let me know|earlier|previously)\b|n't\b|\bby\s+(?!the\b|mentat\b|me\b)\w+|\?\s*$", re.I)
 # What the person orders mentat to do with git: "fix it, then open a PR". Strict on purpose: a miss only means no extra
-# line in the report, a false hit reports a finished job as unfinished.
+# line in the report, a false hit reports a finished job as unfinished and tells a worker to push (#1007).
 _SOFT = (r"(?:and|then|please|also|now|ok|okay|just|finally|let's|lets|(?:can|could|would|will) you|"
          r"(?:want|need|like) you to|remember to|be sure to|make sure to)")
 _ORDER = rf"(?:(?:^|[.,;:!\n])\s*(?:(?:[-*•]|\d+[.)])\s+)?(?:{_SOFT},?\s+)*|\b{_SOFT}\s+)"

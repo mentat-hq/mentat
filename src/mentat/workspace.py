@@ -483,6 +483,7 @@ class Workspace:
     # Per-worker worktree (#worktrees): the first change moves the work into its own worktree and branch, so the
     # person's checkout is never switched or half-edited. home = the person's project folder once moved.
     use_worktree: bool = False
+    asked: str = ""  # how far the person wants the work taken: "commit", "push" or "pr" (facts.asked)
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
     ghost: bool = False  # ghost chat: branch names and commit messages don't quote the request
     target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
@@ -1343,7 +1344,7 @@ class Workspace:
         return self.edit_check
 
     def rules_for(self, rules: str) -> str:
-        return worktree_mod.strip_git_rules(rules) if self.use_worktree else rules
+        return worktree_mod.strip_git_rules(rules, self.asked, self.target_branch) if self.use_worktree else rules
 
     def undo_last(self) -> str | None:
         if not self.undo:

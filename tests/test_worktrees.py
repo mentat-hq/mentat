@@ -323,6 +323,15 @@ def test_worktree_strips_git_rules_and_blocks_branch_switch(ws):
     assert "Never work directly on main" not in stripped
     assert "isolated worktree" in stripped
     assert "Warnings and errors" in stripped
+    assert ("do not switch or create branches, commit, push, or run destructive git commands. Just edit files and run "
+            "tests.") in stripped
+    for ws.asked, has, not_ in (("commit", "do not push", "git push"), ("push", "git push -u origin HEAD", "gh pr create"),
+                                ("pr", "gh pr create", "do not push")):
+        rules = ws.rules_for(agent.DEFAULT_RULES)
+        assert has in rules and not_ not in rules and "Do not switch or create branches" in rules
+        assert "Never skip hooks" in rules and "Just edit files" not in rules
+    ws.target_branch = "fix/x"
+    assert "git push origin HEAD:fix/x" in ws.rules_for(agent.DEFAULT_RULES)
     out = ws.run_command("git fetch && git checkout -b mentat/hijack origin/main")
     assert out.startswith("error: [fix-arg] NOT RUN:") and "isolated worktree" in out
     assert worktree.branch_switch_blocked("git switch -c other")

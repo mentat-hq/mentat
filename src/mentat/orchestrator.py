@@ -514,6 +514,7 @@ class Orchestrator:
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
+            ws.asked = self.asked  # the note about git in its rules follows it (#1007)
             ws.branch_hint = self.job_title
             ws.target_branch = self.target_branch
             if self.worktree is not None and self.target_branch and self.worktree.branch != self.target_branch:
@@ -1518,11 +1519,12 @@ class Orchestrator:
     @staticmethod
     def step_brief(original_request: str, plan, k: int, notes: list[str]) -> str:
         done = "\n\n".join(f"Step {i}: {n.strip()[:1200]}" for i, n in enumerate(notes, 1))
+        ship = "" if k == len(plan.steps) else "Leave commit, push and the pull request to the last step. "
         return (f"Original request:\n{original_request}\n\nThe accepted plan (steps marked [x] are done):\n"
                 f"{plan.text(done=k - 1)}\n\nNotes from earlier steps:\n{done or '(none)'}\n\n"
                 f"Do ONLY step {k} now: {plan.steps[k - 1]}\nThe plan is already accepted, so don't submit a new "
                 "one. An earlier worker may already have done this step: check first, and if it is done, just "
-                f"say so. Use outline and read only the lines you need. When step {k} is done, reply with no tool "
+                f"say so. {ship}Use outline and read only the lines you need. When step {k} is done, reply with no tool "
                 "call: 'Done:' what you changed and how you checked it, and 'Next:' anything the next step must know.")
 
     def _run_steps(self, original_request: str, plan, first_summary: str) -> str:
