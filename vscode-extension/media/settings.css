@@ -1,4 +1,4 @@
-/* mentat Settings (panel.html #settingsPage): a box over the panel (body.set-pop, at the end), or a page over the chat
+/* mentat Settings (panel.html #settingsPage): a box over the faded panel (body.set-pop, at the end), or a page over the chat
    and the right side where there is no room for one. Every rule sits
    inside #settingsPage, because names like .card and .row exist in panel.css too. Colours are neutral in
    every mode (palette.css). Every control has a fixed size, so saving never moves the layout. */
@@ -327,7 +327,8 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 
 /* The box: one size for every section, sections on the left, one plain list on the right. Nothing in it scrolls or moves. */
 body.set-pop #settingsPage {
-inset: 0; z-index: 70; overflow: hidden; background: none;  /* no dimming: it would stop at the edge of the tab, VS Code around it stays bright */
+inset: 0; z-index: 70; overflow: hidden; /* faded into the panel's own colour, so no dark block stands out beside VS Code's own parts */
+background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px);
 --line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 
 .as-page { display: none; }

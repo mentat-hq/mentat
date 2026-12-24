@@ -5,7 +5,7 @@ three slices are built. Pictures and the mockup's source: /mnt/project-files/men
 panel as it was before Solid, so they no longer run).
 
 **Rule.** In full screen (panel 1200 px or wider) reading stays in mentat. Only editing by hand or a terminal leaves, through
-one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width: as a box over the panel from 760 x 600 px, as a page in less.
+one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width: as a box over the faded panel from 760 x 600 px, as a page in less.
 
 **Out and back.** Out: VS Code's own restore button in mentat's title bar, always there, or "Open in editor" on a file.
 Back: that same button, or the mentat icon in the editor bar. The files button no longer leaves.

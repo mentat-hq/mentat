@@ -1,6 +1,6 @@
 {
  "name": "settings-resize",
- "about": "Settings stays open when mentat gets bigger or smaller: a page in the side bar, a box over the panel in full screen, on the same section, and the chat behind it works again after either is closed.",
+ "about": "Settings stays open when mentat gets bigger or smaller: a page in the side bar, a box over the faded panel in full screen, on the same section, and the chat behind it works again after either is closed.",
  "size": "1700x900",
  "model": {"model": "fake:1b", "default": "OK.", "turns": []},
  "steps": [

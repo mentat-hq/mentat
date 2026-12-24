@@ -1,4 +1,4 @@
-// Settings (docs/full-screen-dedicated.md): a box over the panel, or, where there is no room for one, a page over
+// Settings (docs/full-screen-dedicated.md): a box over the faded panel, or, where there is no room for one, a page over
 // the chat and the right side. The page itself is ui/src/settings; the extension answers it.
 import { flush } from "solid-js";
 import { byId, watch } from "../../shared/dom";
