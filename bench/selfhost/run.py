@@ -159,7 +159,7 @@ def check(task: dict, clone: Path, rev: str, regression: bool = True) -> tuple[b
     # REGRESSION would fail every correct fix (pr248, pr150, pr79, pr179, pr153, pr183, pr71). The task check grades
     # the new versions (#699).
     flags = "".join(f" --deselect {shlex.quote(t)}" for t in dict.fromkeys(skip))
-    for c in REGRESSION if regression else ():
+    for c in task.get("regression", REGRESSION) if regression else ():
         if c.startswith("uv run") and flags:
             c += flags
         code, out = sh(c, clone)
@@ -550,6 +550,8 @@ def main() -> int:
     ap.add_argument("--agent", default="mentat", choices=["mentat", "claude"])
     ap.add_argument("--model", help="mentat: Ollama model (default gemma4:12b); claude: model alias (default: CLI default)")
     ap.add_argument("--only", help="comma-separated task ids")
+    ap.add_argument("--tasks", help="a JSON file of tasks to run instead, for --repo of another project; a task's own "
+                    "\"regression\" commands replace mentat's tests")
     ap.add_argument("--note", default="", help="mentat: text added to the task, such as how an earlier try ended")
     ap.add_argument("--repo", default=str(REPO), help="git repo to clone tasks from (needs the BASE commit)")
     ap.add_argument("--limit", type=int, default=900, help="seconds per task (default 900)")
@@ -599,9 +601,12 @@ def main() -> int:
     if a.sweep:
         return sweep(a)
     pick = a.only.split(",") if a.only else (HINGE if a.hinge else (SMOKE if a.smoke else None))
-    by_id = {t["id"]: t for t in ALL_TASKS}  # --only order is run order (--stop-zero reads the first N)
+    listed = json.loads(Path(a.tasks).read_text()) if a.tasks else ALL_TASKS
+    by_id = {t["id"]: t for t in listed}  # --only order is run order (--stop-zero reads the first N)
     if pick:
         tasks = [by_id[i] for i in pick if i in by_id]
+    elif a.tasks:
+        tasks = listed
     elif a.heldout:
         tasks = [t for t in PR_TASKS if t.get("heldout")]
     else:
