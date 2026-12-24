@@ -191,6 +191,39 @@ def untouched(plan: Plan, actions: list[dict]) -> list[str]:
     return [f for f in plan.files if Path(f).as_posix().removeprefix("./") not in norm]
 
 
+_RUN = re.compile(r"^(?:re-?run|run)\b", re.I)
+_VERIFY = re.compile(r"^(?:verify|check|test)\b", re.I)
+_SHIP = re.compile(r"\b(?:commit|push|merge|pull request|PR|release)\b", re.I)
+_TESTED = re.compile(r"^check: (?:pytest|npm test)$|\bpytest\b|\bunittest\b|\bnpm (?:run )?test\b")
+
+
+def _names(plan: Plan, step: str) -> set[str]:
+    """The planned files a step names, by path or by file name."""
+    return {f for f in plan.files
+            if re.search(rf"(?<![\w./-]){re.escape(Path(f).name)}(?![\w-])", re.sub(r"\S*/", "", step))}
+
+
+def step_done(plan: Plan, k: int, actions: list[dict]) -> bool:
+    """True when the edits so far prove that step k (from 1) was already done by a worker sent for an earlier step.
+
+    Only a file that belongs to step k alone proves it: "every planned file was edited" also holds after step 1 of 6
+    in one file, and in 37 of 77 saved runs a later step still changed code after it (Dec 24)."""
+    named = [_names(plan, s) for s in plan.steps]
+    verify = [bool(_RUN.match(s) or (_VERIFY.match(s) and not n)) and not _SHIP.search(s)
+              for s, n in zip(plan.steps, named)]
+    left = untouched(plan, actions)
+    if left or _SHIP.search(plan.steps[k - 1]):
+        return False
+    if any(not n and not v for n, v in zip(named, verify)):
+        return False  # a step that names no file: an edit could belong to it
+    if verify[k - 1]:
+        last = max((i for i, a in enumerate(actions) if a.get("kind") == "edit"), default=-1)
+        return (all(step_done(plan, j, actions) for j in range(2, k) if not verify[j - 1])
+                and any(a.get("kind") == "command" and a.get("status") == "ok" and _TESTED.search(str(a.get("what")))
+                        for a in actions[last + 1:]))
+    return bool(named[k - 1]) and not any(named[k - 1] & n for j, n in enumerate(named, 1) if j != k and not verify[j - 1])
+
+
 # ---------- coverage: does the plan carry every point the person listed? ----------
 # Dec 18 self-fix runs: on the PR 215 review mentat planned 1 of 4 numbered points, and twice after
 # "yes, and also X" it re-planned without X. Most of the supervisor's nudges that day were this.
