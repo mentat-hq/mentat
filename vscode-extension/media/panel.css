@@ -328,6 +328,14 @@
     padding: 6px; border-radius: 5px; background: var(--vscode-sideBar-background);
   }
   .card-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .secret-title { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .secret-title svg { width: 13px; height: 13px; flex: none; color: var(--m-danger); }
+  .secret-row { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; min-width: 0; }
+  .secret-row .file-link { display: flex; min-width: 0; font-size: 11px; font-family: var(--vscode-editor-font-family); }
+  .secret-dir, .secret-name { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+  .secret-dir { flex-shrink: 99999; }  /* the folder gives way first, the line number never */
+  .secret-line, .secret-row .secret-rule { flex: none; }
+  .secret-rule { font-size: 11px; color: var(--vscode-descriptionForeground); }
   @media (max-width: 220px) {
     .topbar { padding: 4px 6px; gap: 2px; }
     /* Left padding keeps the turn rail's gutter (rail.css: left 5px, 12px wide), same 22px as wide panels; 6px put text under it on phones. */

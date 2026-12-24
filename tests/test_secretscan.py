@@ -215,3 +215,13 @@ def test_the_commit_does_not_run_and_the_value_is_not_repeated(repo):
     (repo / "a.py").write_text("k = 1\n")
     ws.run_command("git -c user.name=t -c user.email=t@localhost commit -am x")
     assert git(repo, "rev-parse", "HEAD") != head
+
+
+def test_the_panel_gets_a_card_without_the_value(repo):
+    ui, events = agent.JsonUI(), []
+    ui.emit = events.append
+    (repo / "a.py").write_text(f"k = '{AWS}'\n" * 7)
+    agent.Workspace(repo, ui).run_command("git commit -am x")
+    card = next(e for e in events if e["type"] == "secret_found")
+    assert card["more"] == 2 and card["found"][0] == {"file": "a.py", "line": 1, "rule": "aws-access-token", "commit": ""}
+    assert AWS not in str(events)

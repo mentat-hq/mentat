@@ -24,6 +24,9 @@ export interface Job {
   ctx: { used: number; total: number } | null; acts: ActsSummary | null; branch: string; base: string; cps: Checkpoint[];
 }
 
+/** A line that looks like a secret: where it is, never what it says. commit is empty before the commit. */
+export interface Secret { file: string; line: number; rule: string; commit: string }
+
 /** What a card waits for, as the Overview lists it. */
 export interface Waits { kind: string; title: string; at: number; job: string }
 export type CardEvent = Ev<"approve_edit"> | Ev<"approve_command"> | Ev<"approve_access"> | Ev<"ask"> | Ev<"ssh_prompt">;
@@ -51,6 +54,7 @@ export type Item = UserItem | ReplyItem
   | { k: "head"; id: number; title: string; ask: number }
   | { k: "foot"; id: number; text: string; cls: string; acts: ActsSummary | null }
   | { k: "mode"; id: number; text: string; worm: boolean; folders: string[] }
+  | { k: "secret"; id: number; found: Secret[]; more: number }
   | { k: "mcp"; id: number; text: string }
   | { k: "rewound"; id: number; text: string }
   | { k: "summary"; id: number; html: string };
