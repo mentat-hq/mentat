@@ -193,12 +193,6 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
 # short (`--del`) and short ones glued together (`-qf`), so the patterns below do too.
 _REST = r"""(?:[<>]&|&>|[^\n;&|'"\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*"""
 
-# `git checkout HEAD Makefile` puts the old file back over the changes: two names are a commit and a file. Not with -b,
-# -t or --orphan, where they are a new branch and its start. Only where a command can start, so a message may say it.
-_OPTION = r"(?:\s+-(?![a-zA-Z]*[bt]|-t(?!h)|-or)[^\s;&|<>]+)*"
-_NAME = r"\s+[^\s;&|<>()#'\"-][^\s;&|<>()]*(?=[\s;&|)]|$)"
-_CHECKOUT_FILE = r"(?:^|[\n;&|(])[ \t]*(?:\w+=\S*\s+)*(?:\S*/)?" + GIT + r"\s+checkout" + (_OPTION + _NAME) * 2
-
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
     (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
@@ -215,11 +209,11 @@ _ALWAYS_ASK = [
     (re.compile(GIT + rf"\s+commit\b{_REST}\s--am\w*"), "rewrites the last commit"),
     (re.compile(GIT + r"\s+stash\s+(?:drop|clear)\b"), "deletes stashed changes"),
     (re.compile(GIT + rf"\s+(?:reset\b{_REST}\s--(?:h|me)\w*|clean\b{_REST}\s(?:--f\w*|-\w*[fdxX])|restore\s|"
-                rf"checkout\b{_REST}\s(?:--(?:f|ou|th|pa)\w*|--\s|-[a-zA-Z]*?[fB]|\.(?:\s|/|$)|:/|\S*(?:/|\*|\.[a-zA-Z]\w*)(?=\s|$))|"
+                rf"checkout\b{_REST}\s(?:--(?:f|ou|th|pa)\w*|--\s|-[a-zA-Z]*?[fBp]|\.(?:\s|/|$)|:/|\S*(?:/|\*|\.[a-zA-Z]\w*)(?=\s|$))|"
                 rf"switch\b{_REST}\s(?:--for\w*|--di\w*|-[a-zA-Z]*?[fC])|"
-                rf"submodule\s+(?:update|deinit)\b{_REST}\s(?:--f\w*|-\w*f)|read-tree\b{_REST}\s--res\w*)|{_CHECKOUT_FILE}"),
+                rf"submodule\s+(?:-\S+\s+)*(?:update|deinit)\b{_REST}\s(?:--f(?!i)\w*|-\w*f)|read-tree\b{_REST}\s--res\w*)"),
      "discards changes"),
-    (re.compile(GIT + rf"\s+(?:reflog\s+(?:expire|delete)|prune|filter-branch|filter-repo|gc\b{_REST}\s--pru\w*)(?=[\s=;&|)'\"]|$)"),
+    (re.compile(GIT + rf"\s+(?:reflog\s+(?:expire|delete|drop)|prune|filter-branch|filter-repo|gc\b{_REST}\s--pru\w*)(?=[\s=;&|)'\"]|$)"),
      "deletes old commits for good"),
     (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
     (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
@@ -233,6 +227,29 @@ _ALWAYS_ASK = [
     (re.compile(r"\bcode(?:-insiders)?\b(?:[^\n;&|'\"]|'[^']*'|\"(?:\\.|[^\"\\])*\")*\s--(?:un)?install-extension\b"),
      "installs or removes a VS Code extension"),
 ]
+
+_GIT_TAKES_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"}
+
+def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
+    """`git checkout HEAD Makefile` puts the old file back over the changes: two names are a commit and a file. Not
+    with -b, -t or --orphan, where they are a new branch and its start."""
+    for text, _ in each_command(command):
+        try:
+            tokens = _worm_tokenize(re.sub(r"\$\([^()]*\)|`[^`]*`", "X", text))
+        except ValueError:
+            continue
+        words = [w for i, (w, op) in enumerate(tokens) if not op and not (i and tokens[i - 1][1])]  # no redirects
+        if depth < 2 and any(Path(w).name in _WORM_INLINE | {"eval", "foreach"} for w in words) and any(
+                _checkout_puts_files_back(w, depth + 1) for w in words if "checkout" in w and " " in w):
+            return True
+        for at in (i + 1 for i, w in enumerate(words) if Path(w).name == "git"):
+            while at < len(words) and words[at].startswith("-"):
+                at += 2 if words[at] in _GIT_TAKES_VALUE else 1
+            args = words[at + 1:]
+            if words[at:at + 1] == ["checkout"] and sum(not w.startswith("-") for w in args) > 1 and not any(
+                    re.match(r"-[a-zA-Z]*[bt]|--tr|--or", w) for w in args):
+                return True
+    return False
 
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
@@ -281,6 +298,8 @@ def always_ask_reason(command: str, access=None) -> str:
     for rx, why in _ALWAYS_ASK:
         if any(re.match(r"\S*git\s", b) and rx.search(b) for b in bare):
             return why
+    if "checkout" in norm and _checkout_puts_files_back(norm):
+        return "discards changes"
     if access is not None and access.command_touches_secrets(command):
         return "reads credentials or secrets"
     return ""
