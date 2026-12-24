@@ -63,7 +63,7 @@ Version 2 adds one field and one `role` value. Every version 1 field is unchange
 
 | field | type | meaning |
 |---|---|---|
-| `reviews` | [obj] | one entry per reviewer call in the run (#296): `model`, `outcome` (`pass`, `flag` = problems sent back, `unparsed` = empty, cut off at `num_predict` or not the asked JSON, `error` = the call failed or was skipped), `problems` (count), `raw` (the reply, first 2000 characters), `error`, `done_reason`, `prompt_tokens`, `eval_tokens`, `load_ms` (model load time), `total_ms` |
+| `reviews` | [obj] | always empty since Dec 24 2026, when mentat's reviewer was removed. Before: one entry per reviewer call in the run (#296): `model`, `outcome` (`pass`, `flag` = problems sent back, `unparsed` = empty, cut off at `num_predict` or not the asked JSON, `error` = the call failed or was skipped), `problems` (count), `raw` (the reply, first 2000 characters), `error`, `done_reason`, `prompt_tokens`, `eval_tokens`, `load_ms` (model load time), `total_ms` |
 
 `role` may also be `review`: the orchestrator's one review of a whole step-by-step run is its own record, with
 `parent_id` set to the request, `model` = the reviewer, no turns, `wall_s` about 0, and the review in `reviews`. A `raw` reply is model text about the diff,
@@ -116,8 +116,8 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
 | `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
-| `review` | the reviewer found problems |
-| `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296) |
+| `review` | the reviewer found problems (until Dec 24 2026) |
+| `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296, until Dec 24 2026) |
 | `same_read` | the same read twice in a row with no change |
 | `reread` | lines already read twice got a note instead (#160) |
 | `read_paging` | open-ended paging through a big file got a note |
