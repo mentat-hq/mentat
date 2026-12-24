@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-24 02:21 UTC: 857 finished runs, 45 failed jobs, 6 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-24 02:22 UTC: 858 finished runs, 45 failed jobs, 6 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
