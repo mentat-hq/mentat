@@ -56,6 +56,7 @@
       { "command": "mentat.fullScreen", "title": "mentat in Full Screen", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
       { "command": "mentat.toggleLeft", "title": "Show or Hide Left Side (Full Screen)", "category": "mentat" },
       { "command": "mentat.toggleRight", "title": "Show or Hide Right Side (Full Screen)", "category": "mentat" },
+      { "command": "mentat.swapSides", "title": "Swap Sides", "category": "mentat", "enablement": "mentat.split" },
       { "command": "mentat.toggleWide", "title": "Right Side Full Width (Full Screen)", "category": "mentat" },
       {
         "command": "mentat.newChat",

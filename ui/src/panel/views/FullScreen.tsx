@@ -157,6 +157,7 @@ export function mountFullScreen(): void {
   byId("fsGhost").onclick = ghostChat;
   byId("fsOv").onclick = overview;
   byId("fsSet").onclick = () => { if (settingsOpen()) closeSettings(); else openSettings(); };
+  byId("swapSides").onclick = () => post({ type: "swap_sides" });
   byId("fsLeft").onclick = () => fsToggle("left");
   byId("fsRight").onclick = () => fsToggle("right");
   byId("fsWide").onclick = () => fsToggle("wide");

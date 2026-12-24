@@ -15,7 +15,8 @@ const Module = require("module"), ran = [], made = [], back = {}, moved = [], af
 let grid = null, wide = 2000;
 const group = (labels = []) => ({ tabs: labels.map((label, i) => ({ label, isActive: i === labels.length - 1 })), get viewColumn() { return columns().indexOf(this) + 1; } });
 const left = [], columns = () => [...left, ...groups.all.filter((g) => !left.includes(g))];  // `all` is in the order of making, as in VS Code
-const groups = { all: [], close: async (tabs) => groups.all.forEach((g) => { g.tabs = g.tabs.filter((t) => !tabs.includes(t)); }) };
+const heardGroups = [], hear = (f) => { heardGroups.push(f); return { dispose() {} }; };
+const groups = { onDidChangeTabGroups: hear, onDidChangeTabs: hear, get activeTabGroup() { const on = made.find((p) => !p.dead && p.active); return groups.all.find((g) => on && g.tabs.includes(on.tab)) || groups.all.at(-1); }, all: [], close: async (tabs) => groups.all.forEach((g) => { g.tabs = g.tabs.filter((t) => !tabs.includes(t)); }) };
 const old = (type, at) => { const tab = { label: "old", input: { viewType: "mainThreadWebview-" + type } }; at.tabs.unshift(tab); return tab; };
 groups.all.push(group());
 const panel = (type, title, column) => {
@@ -40,6 +41,10 @@ const vscode = {
     const name = full.replace("workbench.action.", "");
     ran.push([name, ...args]);
     if (name === "newGroupLeft") { left.unshift(group()); groups.all.push(left[0]); }
+    if (name.startsWith("moveActiveEditorGroup")) {  // the group in use changes places with its neighbour
+      const all = columns(), i = all.indexOf(groups.activeTabGroup), j = i + (name.endsWith("Right") ? 1 : -1);
+      if (all[j]) { [all[i], all[j]] = [all[j], all[i]]; left.splice(0, left.length, ...all); }
+    }
     if (after[name]) after[name]();
     if (name === "vscode.getEditorLayout") { ran.pop(); return grid || { orientation: 0, groups: columns().map(() => ({ size: wide / columns().length })) }; }
   } },
@@ -47,7 +52,9 @@ const vscode = {
 const load = Module._load;
 Module._load = (name, ...rest) => (name === "vscode" ? vscode : load(name, ...rest));
 const { Tab } = require(process.argv[1]);
-const heard = [], tab = new Tab({ extensionUri: "ext", html: (_, page) => page, onChat: (view) => moved.push(!!view), onDetails: (m) => heard.push(m.type) });
+let right = false;
+const heard = [], sides = [], tab = new Tab({ extensionUri: "ext", html: (_, page) => page, onChat: (view) => moved.push(!!view), onDetails: (m) => heard.push(m.type),
+  onSides: (s) => sides.push(s), swapped: { get: () => right, set: (on) => { right = on; } } });
 const names = () => ran.map((r) => r[0]);
 """
 
@@ -131,6 +138,30 @@ def test_files_never_open_over_the_chat():
     out = run("""await tab.open(); await tab.showDetails("ov"); const at = [tab.beside]; made[1].dispose(); groups.all.pop(); at.push(tab.beside, tab.group().tabs.length);
       tab._adoptDetails(panel("mentat.details", "Details", 1)); at.push(tab.beside); return at;""")
     assert out == [2, 2, 0, 2]  # Details closed with its group gone, then Details dragged to the chat's group
+
+
+def test_swap_puts_the_code_on_the_other_side_and_new_files_follow():
+    out = run("""groups.all = [group(["a.py"]), group(["b.py"])]; await tab.open(); const at = [tab.chat.viewColumn, tab.beside];
+      await tab.swap(); at.push(tab.chat.viewColumn, tab.beside, right); const s = tab.sides; await tab.swap(); at.push(tab.chat.viewColumn, tab.beside, right); return [at, s];""")
+    assert out == [[1, 2, 3, 2, True, 1, 2, False], {"split": True, "swapped": True}]
+
+
+def test_a_swapped_chat_gets_its_first_file_to_the_left():
+    out = run("""right = true; await tab.open(); const at = [tab.chat.viewColumn, tab.split]; tab.chat.active = false; groups.all.push(group(["a.py"]));
+      heardGroups[0](); await new Promise((r) => setTimeout(r, 50)); at.push(tab.chat.viewColumn, tab.beside); await tab._moved(); return [at, names().filter((n) => /^move/.test(n)), sides.at(-1)];""")
+    assert out == [[1, False, 2, 1], ["moveActiveEditorGroupLeft"], {"split": True, "swapped": True}]
+
+
+def test_a_swapped_start_and_nothing_to_swap():
+    out = run("""await tab.swap(); right = true; groups.all = [group(["a.py"])]; await tab.open(); return [tab.chat.viewColumn, tab.beside, right];""")
+    assert out == [2, 1, True]
+
+
+def test_no_swap_with_files_in_rows_or_a_tab_closed_meanwhile():
+    out = run("""groups.all = [group(["a.py"]), group(["b.py"])]; await tab.open(); grid = { orientation: 0, groups: [{}, { groups: [{}, {}] }] };
+      await tab._moved(); const at = [tab.sides.split]; await tab.swap(); at.push(tab.chat.viewColumn, right);
+      grid = null; await tab._moved(); at.push(tab.sides.split); const p = tab.swap(); tab.chat.dispose(); await p; return [at, right, names().filter((n) => /^move/.test(n)), sides.at(-1)];""")
+    assert out == [[False, 1, False, True], False, [], {"split": False, "swapped": False}]
 
 
 SIZES = "(function size(g) { return g.groups ? g.groups.map(size) : Math.round(g.size * 100); })(ran.find((r) => r[0] === 'vscode.setEditorLayout')[1])"
