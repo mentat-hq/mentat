@@ -39,10 +39,6 @@ async function until(test) {
   for (let i = 0; i < 10 && !test(); i++) await new Promise((r) => setTimeout(r, 30));
   return test();
 }
-async function inFront(panel) {
-  if (!panel.active) panel.reveal();
-  return until(() => panel.active);
-}
 
 class Tab {
   /** html(webview, page): the page to show. onChat(view or null): the chat moved into the tab or out of it. onDetails: its messages. */
@@ -76,9 +72,15 @@ class Tab {
     try { await this._build(); } finally { this.opening = false; }
   }
 
+  /** VS Code is bringing the tab back after a reload: it is in view, so it is handed over by itself. */
+  static returns() { return vscode.window.tabGroups.all.some((g) => g.activeTab && isOf(g.activeTab, CHAT)); }
+
+  /** No folder, but a file: the window was opened for that file alone. */
+  static loose() { return !(vscode.workspace.workspaceFolders || []).length && vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => !isWelcome(t) && !isOf(t, CHAT) && !isOf(t, DETAILS))); }
+
   async _build() {
     await this._clear(CHAT);
-    const groups = vscode.window.tabGroups.all, files = groups.some((g) => g.tabs.length), was = await layout();
+    const groups = vscode.window.tabGroups.all, was = await layout();
     const first = column(1), spare = !first || (!first.tabs.length && (groups.length === 1 || lone(was)));  // an empty first group is mentat's place already
     const next = spare ? column(2) : first, shown = next ? next.tabs.findIndex((t) => t.isActive && !isWelcome(t)) : -1;
     const pinned = shown >= 0 && next.tabs[shown].isPinned;  // Details goes after the pinned ones
@@ -87,8 +89,13 @@ class Tab {
     const chat = this._panel(CHAT, "mentat", { viewColumn: vscode.ViewColumn.One });
     this._adoptChat(chat);
     // These act on the editor in use. The chat's page takes the keyboard once it has loaded, so ours is brought back to
-    // the front first; another editor than ours is never pinned or locked.
-    const run = async (panel, ...command) => { if (this.chat === chat && await inFront(panel)) await quiet(...command); };
+    // the front first, for up to 3 s in a slow window; another editor than ours is never pinned or locked. A closed
+    // panel throws when asked whether it is active.
+    const open = (panel) => this.chat === chat && (panel === chat || this.details === panel);
+    const run = async (panel, ...command) => {
+      for (let i = 0; i < 10 && open(panel) && !panel.active; i++) { panel.reveal(); await until(() => !open(panel) || panel.active); }
+      if (open(panel) && panel.active) await quiet(...command);
+    };
     await run(chat, "workbench.action.pinEditor");
     await run(chat, "workbench.action.lockEditorGroup");
     // Before Details is made: a new layout hands the keyboard back to the first group.
@@ -100,7 +107,7 @@ class Tab {
     this._adoptDetails(details);
     await run(details, "workbench.action.pinEditor");
     // The file they had open stays in view. Again when the chat's page took the keyboard just then.
-    for (let i = 0; i < 3 && shown >= 0 && (!i || !(await until(() => !details.visible))); i++) await run(details, "workbench.action.openEditorAtIndex", shown + (pinned ? 0 : 1));
+    for (let i = 0; i < 3 && shown >= 0 && (!i || !(await until(() => !open(details) || !details.visible))); i++) await run(details, "workbench.action.openEditorAtIndex", shown + (pinned ? 0 : 1));
     if (this.chat === chat) chat.reveal();
   }
 

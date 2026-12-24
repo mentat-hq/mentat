@@ -533,7 +533,7 @@
   .eye.eye.open { color: var(--vscode-foreground); }
   .eye.late::after { content: ""; position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: var(--vscode-foreground);
     box-shadow: 0 0 0 1.5px var(--vscode-sideBar-background); }
-  @media (min-width: 900px) { .eye.eye { display: none; } }
+  @media (min-width: 900px) { body:not(.in-tab) .eye.eye { display: none; } }
   /* The count rides the icon's top right corner, mostly outside the drawing, so the icon stays readable. One
      glyph wide: the script shows 1 to 9, then "9+" (the tooltip has the exact number). */
   .st-n { position: absolute; left: 13px; top: -1px; min-width: 10px; height: 10px; padding: 0 2.5px; box-sizing: border-box;
@@ -940,6 +940,7 @@
      the steps are an overlay (.wpop) and the transcript opens beside the chat (worker.html). */
   .ack { margin-bottom: 2px; }
   .ack > :first-child { margin-top: 0; }
+  .ack.step { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* one row, so a new step moves nothing */
   .wchips { display: flex; flex-direction: column; margin: 0 0 6px; }
   .wchip { display: flex; align-items: center; gap: 5px; height: 22px; min-width: 0; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
   .wchip .wc-hook { width: 12px; height: 12px; flex-shrink: 0; margin: -6px 0 0 2px; color: color-mix(in srgb, var(--mode-soft) 70%, transparent); }
@@ -984,8 +985,8 @@
   @media (min-width: 600px) {
     body.side-open { padding-right: 50%; }
     .worker-view, body.side-open .ov { left: 50%; border-left: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
-    /* While its worker is open beside it, the chat keeps only the worker's line, unless the worker needs the person. */
-    .turn-live:not(.needs):has(> .wchip.viewing) .live-status { display: none; }
+    /* Two inputs side by side: no line above either. Their tops differ (mode strip, stall bar, a growing input). */
+    body.wv-open .composer-wrap { border-top-color: transparent; }
     body.wv-open .worker-view { animation: none; }
   }
   /* "Replying to" line above a reply that lands after the person wrote again: curved connector + what it answers.
@@ -1309,3 +1310,11 @@
   .fs-corner button:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
   .fs-corner button[aria-disabled="true"] { opacity: 0.35; background: none; cursor: default; }
   .fs-corner svg { width: 15px; height: 15px; }
+  /* mentat as an editor tab: the right side is a tab of its own (Details), and the list of chats stays in reach when narrow. */
+  body:is(.in-tab, .details) :is(#fsOv, #ovBtn, .fs-corner.r) { display: none !important; }
+  body.in-tab { padding-top: 36px; }
+  body.in-tab .fs-corner.l, body.in-tab.fs-over .fs-pane { display: flex; }
+  body.in-tab #settingsPage .bar { padding-left: 68px; }  /* clear of the two icons */
+  body.details > :not(.ov, script, .tip) { display: none !important; }
+  body.details .ov { left: 0; border: 0; }
+  body.details :is(#ovBack, #cxBack) { display: none; }

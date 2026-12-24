@@ -9,7 +9,7 @@
   {"js": "const at = Date.now() - 65000; window.postMessage({type: 'restored', messages: [{role: 'user', content: 'Earlier question'}, {role: 'assistant', content: 'Earlier answer'}], chat: {jobs: [{n: 1, title: 'Earlier work', state: 'done', mid: '', ended: at / 1000, branch: '', pr: ''}, {n: 2, title: 'Fix the parser', state: 'running', mid: 'm1', ended: 0, branch: '', pr: ''}]}, run: [{type: 'asked', text: 'Fix the parser', images: [], mid: 'm1', at}, {type: 'job_start', job: 2, title: 'Fix the parser', ack: 'On it.', at}, {type: 'checklist', steps: ['Read it', 'Fix it'], done: 1, at: at + 9000}, {type: 'tool_start', name: 'read_file', detail: 'parser.py', at: at + 9000}, {type: 'tool_end', name: 'read_file', status: 'ok', at: at + 9100}, {type: 'approve_command', id: 7, command: 'make test', at: at + 9200}]}, '*'); 1"},
   {"wait": "s.busy && s.jobs.length === 1 && s.cards.length === 1", "timeout": 5000},
   {"assert": "!/came before/.test(document.getElementById('log').textContent)", "msg": "nothing from before the answer stays"},
-  {"assert": "/Earlier answer[^]*Fix the parser[^]*On it\\./.test(document.getElementById('log').textContent)", "msg": "the chat, then the run"},
+  {"assert": "/Earlier answer[^]*Fix the parser[^]*Fix it/.test(document.getElementById('log').textContent)", "msg": "the chat, then the run"},
   {"wait": "/1m/.test(document.querySelector('.wc-line, .wc')?.textContent || document.getElementById('log').textContent)", "timeout": 5000},
   {"host": {"type": "done", "text": "The parser is fixed.", "actions": []}},
   {"wait": "!s.busy && s.jobs[0].status === 'done' && /The parser is fixed/.test(document.getElementById('log').textContent)", "timeout": 5000},

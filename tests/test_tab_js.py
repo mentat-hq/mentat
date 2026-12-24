@@ -24,8 +24,10 @@ const panel = (type, title, column) => {
   const p = { type, title, tab, visible: true, sent: [], shown: 0, get viewColumn() { return columns().findIndex((g) => g.tabs.includes(tab)) + 1; },
     webview: { postMessage: (m) => p.sent.push(m), onDidReceiveMessage: (f) => heard.push(f) },
     reveal: () => { p.shown++; }, onDidDispose: (f) => gone.push(f), dispose: () => { p.dead = true; at.tabs = at.tabs.filter((t) => t !== tab); gone.forEach((f) => f()); }, say: (m) => heard.forEach((f) => f(m)) };
+  let on = false;
+  Object.defineProperty(p, "active", { get() { if (p.dead) throw new Error("Webview is disposed"); return on; }, set(v) { on = v; } });
   at.tabs.push(tab);
-  made.forEach((x) => { x.active = false; });
+  made.filter((x) => !x.dead).forEach((x) => { x.active = false; });
   p.active = true;
   made.push(p);
   return p;
@@ -161,6 +163,34 @@ def test_a_pinned_file_in_view_stays_in_view():
     assert out == ["openEditorAtIndex", 0]
 
 
+@pytest.mark.parametrize("folder, tabs, loose", [("[]", '["COMMIT_EDITMSG"]', True), ('["x"]', '["a.py"]', False), ("[]", "[]", False), ("[]", '["Welcome"]', False)])
+def test_a_window_for_one_loose_file_is_told_apart(folder, tabs, loose):
+    assert run(f"vscode.workspace = {{ workspaceFolders: {folder} }}; groups.all = [group({tabs})]; return Tab.loose();") is loose
+
+
+def test_a_reload_that_brings_the_tab_back_is_told_from_a_new_start():
+    assert run("""const out = [Tab.returns()]; const t = old("mentat.chat", groups.all[0]); out.push(Tab.returns());
+      groups.all[0].activeTab = t; return [...out, Tab.returns()];""") == [False, False, True]
+
+
 def test_vs_codes_welcome_page_stays_covered():
     out = run("""groups.all = [group(["Welcome"])]; await tab.open(); return [columns().map((g) => g.tabs.map((t) => t.label)), names()];""")
     assert out[0] == [["mentat"], ["Welcome", "Details"]] and "openEditorAtIndex" not in out[1]
+
+
+@pytest.mark.parametrize("env, loose, returns, did", [
+    ("side", False, False, "side"), ("", True, False, "side"), ("", False, True, ""), ("", False, False, "tab")])
+def test_start_picks_the_tab_the_side_bar_or_nothing(env, loose, returns, did):
+    src = TAB.with_name("extension.js").read_text()
+    body = src[src.index("  start() {"):src.index("  /** If the tab can't be made")]
+    code = f"""let did = ""; const showOnce = () => {{ did = "side"; }}, Tab = {{ loose: () => {json.dumps(loose)}, returns: () => {json.dumps(returns)} }};
+      class P {{ {body} _openTab() {{ did = "tab"; }} }} process.env.MENTAT_START = {json.dumps(env)}; new P().start(); process.stdout.write(did);"""
+    assert subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30, check=True).stdout == did
+
+
+@pytest.mark.parametrize("closed, left", [("Details", ["mentat"]), ("mentat", [])])
+def test_a_tab_closed_while_it_opens_breaks_nothing(closed, left):
+    out = run(f"""after.pinEditor = () => made.filter((p) => p.title === {json.dumps(closed)} && !p.dead).forEach((p) => p.dispose());
+      groups.all = [group(["a.py"])]; await tab.open(); return {{ left: made.filter((p) => !p.dead).map((p) => p.title), on: tab.on, keyboard: made[0].shown }};""")
+    assert out["left"] == left and out["on"] is bool(left)
+    assert out["keyboard"] >= 1 or not left

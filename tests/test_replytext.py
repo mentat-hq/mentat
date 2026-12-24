@@ -46,6 +46,20 @@ def test_tidy_turns_a_semicolon_list_into_bullets_and_drops_empty_fields():
     assert out.count("\n- ") == 4
 
 
+def test_code_is_never_cut():
+    code = "`int(round(... * 100))`"
+    assert replytext.sentences(f"It used {code}. Now it's exact.") == [f"It used {code}.", "Now it's exact."]
+    assert replytext.sentences("A lone ` mark. Next one.") == ["A lone ` mark.", "Next one."]
+    loop = "`for (i = 0; i < n; i++) x; y`"
+    assert replytext.tidy(f"Fixed the loop {loop} in a.js.") == f"Fixed the loop {loop} in a.js."
+    for pad in range(300, 420):  # one long sentence, cut near its code
+        for after in (" ", ", ", ". then "):
+            out = replytext.tidy("word " * (pad // 5) + "y" * (pad % 5) + f" {code}{after}" + "word " * 30)
+            assert code in out, out
+    diff = "Compare with `git diff main..HEAD`."
+    assert replytext.tidy(diff) == diff and replytext.wall_problems(diff) == []
+
+
 def test_a_list_heading_is_not_an_empty_field():
     assert "Summary of changes:" in replytext.tidy(GOOD)
 

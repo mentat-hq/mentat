@@ -6,6 +6,7 @@ import type { JSX } from "@solidjs/web";
 import { byId, closest, watch } from "../../shared/dom";
 import type { ContextData, Ev } from "../events";
 import { post } from "../host";
+import { inTab, isDetails } from "../place";
 import { put, s } from "../store";
 import { input } from "./Composer";
 import { escFor, showRight, sideSync } from "./FullScreen";
@@ -111,6 +112,7 @@ function meter(d: ContextData | null | undefined): void {
 }
 
 export function cxOpen(): void {
+  if (inTab) { post({ type: "details_show", tab: "cx" }); return; }
   hidePop(); closeUsage(); ovClose();
   showRight("cx-open"); sideSync();
   setOpen(true);
@@ -140,5 +142,5 @@ export function mountContext(): void {
     render(() => <Tabs on="cx" />, byId("cxTabs"));
   });
   byId("cxBack").onclick = () => { cxClose(); input.focus(); };
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !isDetails && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
 }

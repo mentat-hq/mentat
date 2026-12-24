@@ -18,6 +18,34 @@ _EMPTY_INLINE = re.compile(r"[ \t]*\b[A-Z][\w /-]{0,30}:[ \t]*(?:\.[ \t]*)+(?=\s
 _PATH = re.compile(r"(?<![\w/`])(?:[\w.-]+/)+([\w.-]+\.\w+)\b")   # a/b/c.py -> c.py in a bullet
 _SENT_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`*(\"'])")
 _CODE_FENCE = re.compile(r"^\s*```", re.M)
+_CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", re.S)   # `code`, or ``code with a ` in it``
+
+
+_DOUBLED = re.compile(r"(?<![.])\.\.(?!\.)")
+
+
+def _code_apart(text: str) -> list[str]:
+    """The text in pieces: prose, code, prose, ... so code always has an odd index."""
+    out, at = [], 0
+    for m in _CODE.finditer(text):
+        out += [text[at:m.start()], m.group(0)]
+        at = m.end()
+    return [*out, text[at:]]
+
+
+def split_text(rx: re.Pattern, text: str) -> list[str]:
+    """rx.split, but never inside a piece of code: the ". " in `round(... * 100)` ends no sentence."""
+    code = [m.span() for m in _CODE.finditer(text)]
+    out, at = [], 0
+    for m in rx.finditer(text):
+        if not any(a < m.start() < b for a, b in code):
+            out.append(text[at:m.start()])
+            at = m.end()
+    return [*out, text[at:]]
+
+
+def sentences(text: str) -> list[str]:
+    return split_text(_SENT_END, text)
 
 
 def _blocks(text: str) -> list[str]:
@@ -32,7 +60,7 @@ def _is_listish(block: str) -> bool:
 def _semi_parts(block: str) -> list[str]:
     if "\n" in block.strip() or _CODE_FENCE.search(block):
         return []
-    parts = [p.strip() for p in re.split(r";\s+", block) if p.strip()]
+    parts = [p.strip() for p in split_text(re.compile(r";\s+"), block) if p.strip()]
     return parts if len(parts) >= SEMI_LIST_MIN else []
 
 
@@ -49,14 +77,16 @@ def _split_long(block: str, limit: int) -> list[str]:
     """A long prose paragraph -> its first sentence(s) under `limit`, then the rest as its own paragraph."""
     if len(block) <= limit or _CODE_FENCE.search(block) or _is_listish(block):
         return [block]
-    sents = _SENT_END.split(block)
+    sents = sentences(block)
     head = ""
     for s in sents:
         if head and len(head) + 1 + len(s) > limit:
             break
         head = (head + " " + s).strip()
     if not head or len(head) > limit:
-        cut = block[:limit].rsplit(" ", 1)[0]
+        code = [m.span() for m in _CODE.finditer(block)]
+        spaces = [m.start() for m in re.finditer(" ", block[:limit])]
+        cut = block[:max((i for i in spaces if not any(a < i < b for a, b in code)), default=limit)]
         return [cut + " …", "… " + block[len(cut):].strip()]
     rest = block[len(head):].strip()
     return [head] + (_split_long(rest, PARA_MAX) if rest else [])
@@ -69,7 +99,7 @@ def tidy(text: str) -> str:
         return t
     t = _EMPTY_FIELD.sub("", t)
     t = _EMPTY_INLINE.sub("", t)
-    t = re.sub(r"(?<![.])\.\.(?!\.)", ".", t)      # "active.." -> "active."
+    t = "".join(x if i % 2 else _DOUBLED.sub(".", x) for i, x in enumerate(_code_apart(t)))   # "active.." -> "active."
     out: list[str] = []
     for b in _blocks(t):
         b = b.strip()
@@ -94,7 +124,7 @@ def wall_problems(text: str) -> list[str]:
             probs.append("a list joined with semicolons: " + b[:60] + "…")
         if _EMPTY_INLINE.search(b):
             probs.append("an empty field: " + _EMPTY_INLINE.search(b).group(0).strip())
-        if re.search(r"(?<![.])\.\.(?!\.)", b):
+        if any(_DOUBLED.search(x) for x in _code_apart(b)[::2]):
             probs.append("a doubled period")
     if blocks and _EMPTY_FIELD.search(blocks[-1]):
         probs.append("an empty field at the end: " + _EMPTY_FIELD.search(blocks[-1]).group(0).strip())
