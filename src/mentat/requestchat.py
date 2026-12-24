@@ -2,6 +2,20 @@
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
+from . import rewind
+
+
+def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=None) -> dict:
+    """The person's message as the chat keeps it."""
+    entry: dict = {"role": "user", "content": text}
+    if images:
+        entry["images"] = images
+    if isinstance(msg.get("mid"), str) and msg["mid"]:
+        entry["mid"] = msg["mid"][:64]
+    if (cp := rewind.code_mark(orchestrator)) is not None:
+        entry["cp"] = cp  # the code as it was: editing this message rolls back to here
+    return entry
+
 
 class RequestInChat:
     def __init__(self, agent, orchestrator, entry: dict) -> None:

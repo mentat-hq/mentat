@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llm, sources, stopping
+from . import ctxguard, llm, sources
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
@@ -144,6 +144,7 @@ MAX_RESTARTS = 2     # restarts for one kind of trouble (edit tripwire, stall, a
 # After a cap: one fresh worker from the original request, with budgets of its own (#314), then a clean stop.
 FRESH_NOTE = "\x00fresh"
 PERSON_STOP = "(Stopped by the person before finishing.)"
+TO_WORKER = "(The person wrote to fedaykin, the running worker:) "
 STUCK_EDITS = 10     # edits to one file with no passing check in between = going round in circles (#87, #122)
 
 
@@ -549,8 +550,7 @@ class Orchestrator:
             if item.get("via") == "worker":
                 # Typed in the worker's own chat: the conductor gets a copy, so it stays in the loop (it would
                 # otherwise report or redo the old plan).
-                self.messages.append({"role": "user", "content": "(The person wrote to fedaykin, the running worker:) "
-                                      + str(item.get("text") or "")})
+                self.messages.append({"role": "user", "content": TO_WORKER + str(item.get("text") or "")})
             worker = self.active_worker
             if worker is None:
                 self.pending_steer.append(item)
@@ -643,10 +643,9 @@ class Orchestrator:
 
     def typed_stop(self, msg: dict) -> bool:
         """A "stop" typed during a run (stopping.WORDS) is the Stop button: at once, without asking the model."""
-        if not self.live or msg.get("images") or not stopping.WORDS.match(str(msg.get("text") or "")):
+        if not self.stop_pressed():  # the run's own end says it, in the Stop button's words
             return False
-        self.stop_pressed()  # the run's own end says it, in the Stop button's words
-        self.remember(str(msg["text"]))
+        self.remember((TO_WORKER if msg.get("via") == "worker" else "") + str(msg["text"]))
         return True
 
     def _stop_line(self) -> str:

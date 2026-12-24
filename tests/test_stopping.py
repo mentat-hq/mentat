@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent
+from mentat import agent, orchestrator
 from mentat.orchestrator import PERSON_STOP, Orchestrator
 from test_hang_regressions import _events, _pipe, _send, _wait_for
 from test_stop_orchestrator import _dispatch
@@ -53,7 +53,7 @@ class Chat:
         assert not self.loop.is_alive() and _events(self.out)
 
 
-@pytest.mark.parametrize("stop", [{"type": "cancel"}, {"type": "task", "text": "stop it now"}])
+@pytest.mark.parametrize("stop", [{"type": "cancel"}, {"type": "task", "text": "stop, wrong repo"}])
 def test_stop_while_the_front_model_decides_starts_no_worker(tmp_path: Path, stop):
     asked = threading.Event()
 
@@ -71,7 +71,7 @@ def test_stop_while_the_front_model_decides_starts_no_worker(tmp_path: Path, sto
     assert not c.workers and not c.orch.live and not c.orch.cancel.is_set() and c.ends() == ["cancelled"]
     c.close()
     assert [m["content"] for m in c.orch.messages[1:]][-1] == PERSON_STOP
-    assert ("stop it now" in [m["content"] for m in c.main.messages]) is (stop["type"] == "task")
+    assert ("stop, wrong repo" in [m["content"] for m in c.main.messages]) is (stop["type"] == "task")
 
 
 def test_stop_while_a_question_is_answered_mid_run_keeps_mentat_alive(tmp_path: Path):
@@ -99,6 +99,21 @@ def test_stop_while_a_question_is_answered_mid_run_keeps_mentat_alive(tmp_path: 
     assert len(asked) == 3 and len(c.workers) == 1
     assert "also rename the file" in [m["content"] for m in c.orch.messages]
     c.close()
+
+
+@pytest.mark.parametrize("via", ["chat", "worker"])
+def test_a_stop_typed_as_a_steer_stops_the_run(tmp_path: Path, via):
+    c = Chat(tmp_path, _dispatch)
+    c.say("long job")
+    c.running()
+    _send(c.feed, {"type": "steer", "id": "w1", "text": "stop, wrong file", "via": via})
+    assert _wait_for(lambda: c.ends() == ["cancelled"]), _events(c.out)
+    kinds = [e["type"] for e in _events(c.out)]
+    assert kinds.index("steered") < kinds.index("cancelled")
+    c.close()
+    assert ("stop, wrong file" in [m["content"] for m in c.main.messages]) is (via == "chat")
+    copy = [m["content"] for m in c.orch.messages if "wrong file" in m["content"]]
+    assert copy == [(orchestrator.TO_WORKER if via == "worker" else "") + "stop, wrong file"]
 
 
 def test_a_message_right_after_a_stop_is_a_new_request(tmp_path: Path):
@@ -154,3 +169,32 @@ def test_a_restart_of_the_worker_does_not_cancel_a_question(tmp_path: Path):
     _send(c.feed, {"type": "cancel"})
     assert _wait_for(lambda: c.ends() == ["cancelled"])
     c.close()
+
+
+def test_a_typed_stop_and_waiting_messages_without_an_orchestrator(tmp_path: Path):
+    inp, feed = _pipe()
+    out = io.StringIO()
+    a = agent.Agent(tmp_path, "m", agent.JsonUI(inp=inp, out=out), enable_mcp=False)
+    asked = []
+
+    def chat():
+        asked.append(a.messages[-1]["content"])
+        if len(asked) == 1:
+            a.cancel.wait(20)
+            raise agent.Cancelled()
+        return {"role": "assistant", "content": "Hello."}
+
+    a.chat = chat  # type: ignore[method-assign]
+    loop = threading.Thread(target=agent.json_repl, args=(a,), kwargs={"inp": inp}, daemon=True)
+    loop.start()
+    _send(feed, {"type": "task", "text": "long job"})
+    assert _wait_for(lambda: asked)
+    _send(feed, {"type": "task", "text": "then this"})
+    _send(feed, {"type": "task", "text": "STOP STOP"})
+    assert _wait_for(lambda: any(e["type"] == "cancelled" for e in _events(out)))
+    _send(feed, {"type": "task", "text": "hi"})
+    assert _wait_for(lambda: any(e["type"] == "done" for e in _events(out)))
+    assert len(asked) == 2 and not a.runs_pending
+    assert [m["content"] for m in a.messages if m["role"] == "user"] == ["long job", "then this", "STOP STOP", "hi"]
+    _send(feed, {"type": "quit"})
+    loop.join(5)
