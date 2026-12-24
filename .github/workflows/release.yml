@@ -29,6 +29,7 @@ jobs:
         run: |
           v="v$(python3 -c 'import sys; sys.path.insert(0, "src"); from pathlib import Path; from mentat.vsix import build_version; print(build_version(Path(".")))')"
           echo "Tag for this commit: \`$v\`" >>"$GITHUB_STEP_SUMMARY"
+          echo "TAG=$v" >>"$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$v" ]; then
             echo "::error::tag $GITHUB_REF_NAME, but this commit builds $v"; exit 1
           fi
@@ -36,16 +37,21 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME is not on main"; exit 1
           fi
       - name: Run tests
-        run: |
-          xdist=""
-          if grep -q 'name = "pytest-xdist"' uv.lock 2>/dev/null; then
-            xdist="-n auto --dist worksteal"
-          fi
-          uv run --group dev pytest -q $xdist
+        run: scripts/ci_pytest.sh
       - name: Build offline bundle
         run: |
           python3 scripts/build_offline_bundle.py
           cd dist && sha256sum mentat-*.whl mentat-agent.vsix mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |  # since the last published release: GitHub's own choice is the last tag, also one that was never released
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$last" = "$TAG" ]; then echo "::error::$TAG is already published"; exit 1; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+            -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$last" --jq .body >notes.md
+          [ -s notes.md ] || { echo "::error::GitHub wrote no release notes"; exit 1; }
+          cat notes.md >>"$GITHUB_STEP_SUMMARY"
       - name: Keep the files of a trial run
         if: github.event_name != 'push'
         uses: actions/upload-artifact@v4
@@ -65,6 +71,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           fail_on_unmatched_files: true
+          body_path: notes.md
           files: |
             dist/mentat-*.whl
             dist/mentat-agent.vsix
