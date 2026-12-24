@@ -40,7 +40,7 @@ from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -2279,7 +2279,7 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
+                if not fails and (note := tripwires.at_done(self, task, trip)):
                     self.messages.append({"role": "user", "content": note})
                     continue
                 if not fails and not reviewed and self._review_due():
