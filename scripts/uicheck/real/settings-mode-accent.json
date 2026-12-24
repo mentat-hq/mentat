@@ -141,6 +141,13 @@
       "click": "#wormModeBtn"
     },
     {
+      "wait": "document.querySelector('#modePop.open .mp-row[data-path=\"/var/tmp\"]')",
+      "timeout": 5000
+    },
+    {
+      "click": "#modePop .mp-row[data-path='/var/tmp']"
+    },
+    {
       "wait": "document.querySelector('#modePop.open .mp-go:not(:disabled)')",
       "timeout": 5000
     },
