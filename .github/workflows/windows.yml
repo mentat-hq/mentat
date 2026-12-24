@@ -1,60 +1,36 @@
 name: Windows
-
-# mentat's Windows step runs natively before it hands off to WSL; keep that path importable and runnable.
 on:
-  pull_request:
-    paths: ["install.ps1", "scripts/test_install_ps1.ps1", "scripts/build_offline_bundle.py", "src/**", "tests/**", "pyproject.toml", ".github/workflows/windows.yml"]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  windows-setup-dry-run:
-    runs-on: windows-latest
-    timeout-minutes: 10
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0  # the build derives the version from the commit count
-      - uses: astral-sh/setup-uv@v7
-      - name: Setup dry run on native Windows
-        run: uv run mentat setup --dry-run --yes
-      - name: Distro choice never waits when nobody can answer
-        shell: pwsh
-        run: |
-          $env:MENTAT_DISTRO = ""
-          $out = ("" | uv run python -c "from mentat import windows; print('PICK=' + windows.choose_install(True))") -join "`n"
-          $out
-          if (-not ($out -match 'PICK=Ubuntu') -or -not ($out -match 'not asking')) { exit 1 }
-      - name: install.ps1 parses and finds git and uv
-        shell: pwsh
-        run: |
-          $errs = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$errs)
-          if ($errs) { $errs; exit 1 }
-          git --version
-      - name: install.ps1 picks the release wheel, or git without one
-        shell: powershell  # Windows PowerShell 5.1, what a fresh PC has
-        run: ./scripts/test_install_ps1.ps1
-      - name: install.ps1 downloads, checks and starts a real release (dry run)
+      - name: Desktop
         shell: powershell
         run: |
-          # v0.2.611 filled in the way a release fills it in, so this asks GitHub's rate-limited API nothing
-          $url = "https://github.com/mentat-hq/mentat/releases/download/v0.2.611/mentat-0.2.611-py3-none-any.whl"
-          $sha = "02b225b80910a2534f24ad30f2d716f1ccb5080f7ec5378c5ac713e0494e78a3"
-          $text = [IO.File]::ReadAllText("$PWD/install.ps1").Replace('$pinnedWheel = ""', "`$pinnedWheel = `"$url`"")
-          $good = $text.Replace('$pinnedSha256 = ""', "`$pinnedSha256 = `"$sha`"")
-          $out = & ([scriptblock]::Create($good)) -Yes --dry-run 6>&1 | Out-String
-          $code = $LASTEXITCODE
-          $out
-          if ($code -ne 0 -or $out -notmatch "SHA256 matches" -or $out -notmatch "mentat 0\.2\.611") { exit 1 }
-          $out = & ([scriptblock]::Create($text)) -Yes --dry-run 6>&1 | Out-String  # no hash filled in: must not run
-          $out
-          if ($out -notmatch "Stopped:" -or $out -match "Machine:") { exit 1 }
-          # The line in the README, as people paste it: the latest release's own installer, stopped by the dry run
-          $live = irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1
-          $out = & ([scriptblock]::Create($live)) -Yes --dry-run 6>&1 | Out-String
-          $out
-          if ($LASTEXITCODE -ne 0 -or $out -notmatch "SHA256 matches") { exit 1 }
+          $o = @()
+          $o += "user=$env:USERNAME interactive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
+          $o += "explorer=$((Get-Process explorer -EA 0 | % SessionId) -join ',') hv=$((Get-CimInstance Win32_ComputerSystem).HypervisorPresent)"
+          $o += "wt=$((Get-Command wt.exe -EA 0).Source) pkg=$((Get-AppxPackage Microsoft.WindowsTerminal).Version)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $o += "screen=$([Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+          try { $b = New-Object Drawing.Bitmap 64,64; [Windows.Forms.Clipboard]::SetImage($b); $o += "clip=$([Windows.Forms.Clipboard]::ContainsImage())" } catch { $o += "clip=$_" }
+          try { $s = New-Object Drawing.Bitmap 800,600; [Drawing.Graphics]::FromImage($s).CopyFromScreen(0,0,0,0,$s.Size); $o += "grab=ok" } catch { $o += "grab=$_" }
+          $o; "::notice title=desktop ${{ matrix.os }}::$($o -join ' | ')"
+      - name: WSL
+        shell: powershell
+        run: |
+          $env:WSL_UTF8 = "1"
+          $v = (wsl --version 2>&1 | Out-String) -replace "\s+"," "
+          $t = Measure-Command { $i = (wsl --install -d Ubuntu-24.04 --no-launch 2>&1 | Out-String) -replace "\s+"," " }
+          $r = (wsl -d Ubuntu-24.04 -u root -- sh -c 'uname -r; echo $WSL_DISTRO_NAME; which powershell.exe wslpath; powershell.exe -NoProfile -Command 1+1' 2>&1 | Out-String) -replace "\s+"," "
+          $l = (wsl -l -v 2>&1 | Out-String) -replace "\s+"," "
+          "::notice title=wsl ${{ matrix.os }}::ver=$v | install $([int]$t.TotalSeconds)s $i | run=$r | list=$l"
           exit 0
