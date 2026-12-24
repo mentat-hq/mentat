@@ -4208,8 +4208,8 @@
       sync: true
     });
     memo2.toArray = () => {
-      const v2 = memo2();
-      return Array.isArray(v2) ? v2 : v2 != null ? [v2] : [];
+      const v3 = memo2();
+      return Array.isArray(v3) ? v3 : v3 != null ? [v3] : [];
     };
     return memo2;
   }
@@ -5017,8 +5017,8 @@
     return Array.from(t.content.childNodes);
   }
   function watch(value, apply3) {
-    createRoot2(() => createEffect2(value, (v2) => {
-      apply3(v2);
+    createRoot2(() => createEffect2(value, (v3) => {
+      apply3(v3);
     }));
   }
 
@@ -5383,8 +5383,8 @@
       get auto() {
         return auto;
       },
-      set auto(v2) {
-        auto = !!v2;
+      set auto(v3) {
+        auto = !!v3;
       },
       unpin() {
         pinned = null;
@@ -5425,7 +5425,7 @@
   var MARK = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
   var TAIL_LINES = 3;
   var THINK_MAX = 2e4;
-  var str = (v2) => String(v2 || "");
+  var str = (v3) => String(v3 || "");
   var verbOf = (name2) => STEP_VERB[name2] || (name2.startsWith("mcp__") ? "MCP" : name2.replace(/_/g, " "));
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
@@ -6516,13 +6516,13 @@
     get when() {
       return p.vram;
     },
-    children: (v2) => (() => {
+    children: (v3) => (() => {
       var _el$ = _tmpl$49();
       var _el$2 = _el$.firstChild;
       effect2(() => {
         return {
-          e: "VRAM " + (v2().used / 1024).toFixed(1) + " / " + Math.round(v2().total / 1024) + " GB",
-          t: Math.min(100, v2().used / v2().total * 100).toFixed(0) + "%"
+          e: "VRAM " + (v3().used / 1024).toFixed(1) + " / " + Math.round(v3().total / 1024) + " GB",
+          t: Math.min(100, v3().used / v3().total * 100).toFixed(0) + "%"
         };
       }, ({ e, t }, _p$) => {
         e !== _p$?.e && setAttribute(_el$, "data-tip", e);
@@ -11299,8 +11299,8 @@
     send({ type: "set", key, value, reload: Boolean(reload) });
   }
   var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  var text = (v2) => String(v2 || "");
-  var list2 = (v2) => Array.isArray(v2) ? v2.map(String) : [];
+  var text = (v3) => String(v3 || "");
+  var list2 = (v3) => Array.isArray(v3) ? v3.map(String) : [];
   var tf = (on2) => on2 ? "true" : "false";
 
   // src/settings/prs.tsx
@@ -11950,11 +11950,11 @@
     let input2;
     const saved2 = () => p.spec.value == null ? "" : String(p.spec.value);
     const commit = () => {
-      const v2 = input2.value.trim();
-      if (v2 !== text(p.spec.value)) setValue(p.spec, v2);
+      const v3 = input2.value.trim();
+      if (v3 !== text(p.spec.value)) setValue(p.spec, v3);
     };
-    createEffect2(() => [rev(), saved2()], ([, v2]) => {
-      if (document.activeElement !== input2) input2.value = v2;
+    createEffect2(() => [rev(), saved2()], ([, v3]) => {
+      if (document.activeElement !== input2) input2.value = v3;
     });
     var _el$2 = _tmpl$230();
     _el$2.addEventListener("keydown", (e) => {
@@ -12004,11 +12004,11 @@
       document.addEventListener("click", away);
       return () => document.removeEventListener("click", away);
     });
-    const pick4 = (e, v2) => {
+    const pick4 = (e, v3) => {
       e.stopPropagation();
-      input2.value = v2;
+      input2.value = v3;
       show2(false);
-      if (v2 !== text(p.spec.value)) setValue(p.spec, v2);
+      if (v3 !== text(p.spec.value)) setValue(p.spec, v3);
     };
     const onListKey = (e) => {
       const all2 = items2(), at2 = all2.findIndex((o) => o === document.activeElement);
@@ -12075,11 +12075,11 @@
           get fallback() {
             return _tmpl$423();
           },
-          children: (v2) => (() => {
+          children: (v3) => (() => {
             var _el$7 = _tmpl$519();
-            _el$7.addEventListener("click", (e) => pick4(e, v2));
-            insert(_el$7, v2 || "default");
-            effect2(() => !!(v2 === text(p.spec.value)), (_v$, _$p) => {
+            _el$7.addEventListener("click", (e) => pick4(e, v3));
+            insert(_el$7, v3 || "default");
+            effect2(() => !!(v3 === text(p.spec.value)), (_v$, _$p) => {
               _v$ !== _$p && _el$7.classList.toggle("on", _v$);
             });
             return _el$7;
@@ -12112,8 +12112,8 @@
       rev();
       return null;
     });
-    const look = (v2) => {
-      setHover(v2);
+    const look = (v3) => {
+      setHover(v3);
       flush();
     };
     const now = () => hover() ?? text(p.spec.value);
@@ -12179,8 +12179,8 @@
         return p.value || "line";
       },
       keyed: true,
-      children: (v2) => {
-        const worm = v2 === "sandworm", isDots = v2 === "dots";
+      children: (v3) => {
+        const worm = v3 === "sandworm", isDots = v3 === "dots";
         const n = isDots ? 8 : 7;
         let dots;
         onSettled(() => {
@@ -13968,12 +13968,7 @@
       case "/plan":
       case "/act":
         setInput("");
-        v.isPlan = cmd === "/plan";
-        updatePlanBtn();
-        post({
-          type: "set_plan",
-          plan: v.isPlan
-        });
+        setMode(cmd === "/plan" ? "ask" : "edit");
         return true;
       case "/init":
         input.value = INIT;

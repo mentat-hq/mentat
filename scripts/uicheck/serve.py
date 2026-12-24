@@ -198,7 +198,7 @@ class Bridge:
 
     # Same translation as _onWebviewMessage in extension.js. Host-only actions (file pickers, model
     # downloads, menus) are dropped: they need VS Code.
-    PASS = {"task", "answer", "set_plan", "set_mode", "undo", "clear", "compact", "rollback", "stats",
+    PASS = {"task", "answer", "set_mode", "undo", "clear", "compact", "rollback", "stats",
             "list_sessions", "load_session", "retry", "steer", "unsteer",
             "set_incognito", "restore_checkpoint", "edit_message"}
 

@@ -1301,8 +1301,6 @@ class MentatViewProvider {
       this._showServerMenu();
     } else if (msg.type === "answer") {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
-    } else if (msg.type === "set_plan") {
-      this._send({ type: "set_plan", plan: Boolean(msg.plan) });
     } else if (msg.type === "set_mode") {
       const m = String(msg.mode || "edit");
       if (m === "shai-hulud") {
