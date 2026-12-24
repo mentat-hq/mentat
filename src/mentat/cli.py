@@ -645,6 +645,11 @@ def cmd_update(args: argparse.Namespace) -> int:
     settings = vscode.user_settings_path(os_name)
     if settings:
         vscode.merge_json_file(settings, vscode.PRIVACY_SETTINGS, r)
+    phone = vscode.update_phone_copy(r, str(vsix))
+    if phone:
+        ok("The phone's copy is updated too. Reload the page if it's open there.")
+    elif phone is False:
+        warn("The phone's copy wasn't updated. Open its page once so VS Code is ready there, then run: mentat update --ext-only")
     ok("Mentat updated (CLI + VS Code extension). Reload VS Code: Ctrl+Shift+P > Developer: Reload Window.")
     if not r.dry_run:
         _warn_stale_daemons(write_stamp=True)
