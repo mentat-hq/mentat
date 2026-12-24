@@ -1,7 +1,7 @@
 {
  "name": "full-screen-approval",
- "about": "An edit that waits for a yes opens VS Code's diff beside a narrow mentat, but not in full screen: any editor that opens there would end it, and the card shows the change. The second message waits a second, as a person would: the extension hears of full screen a moment after the panel is wide, and this model answers within 20 ms.",
- "size": "1700x900",
+ "about": "An edit that waits for a yes opens VS Code's diff beside a narrow mentat, but not when mentat fills the window, here one too small for the full screen layout: any editor that opens there would shrink it, and the card shows the change. The second message waits a second, as a person would: the extension hears of full screen a moment after the panel is wide, and this model answers within 20 ms.",
+ "size": "1150x768",
  "files": {
   "calc.py": "def add(a, b):\n    return a - b\n"
  },
@@ -114,7 +114,7 @@
    "workbench": ".part.auxiliarybar .action-label[aria-label^=\"Maximize\"]"
   },
   {
-   "wait": "innerWidth >= 1200",
+   "wait": "innerWidth >= 1000",
    "timeout": 8000
   },
   {
@@ -131,11 +131,11 @@
    "sleep": 1500
   },
   {
-   "workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width >= 1200 && ![...document.querySelectorAll('.editor-group-container .tab')].some((t) => /Mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))",
+   "workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width >= 1000 && ![...document.querySelectorAll('.editor-group-container .tab')].some((t) => /Mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))",
    "msg": "in full screen no diff opens and mentat stays full"
   },
   {
-   "assert": "innerWidth >= 1200"
+   "assert": "innerWidth >= 1000"
   },
   {
    "clickCard": "Accept"

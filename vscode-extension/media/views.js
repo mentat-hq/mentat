@@ -13318,11 +13318,14 @@
       type: "panel_focus",
       on: true
     });
+    const bigMq = matchMedia("(min-width: 900px)");
     const tellHost = () => post({
       type: "full_screen",
-      on: fsMq.matches
+      on: fsMq.matches,
+      big: bigMq.matches
     });
     tellHost();
+    bigMq.addEventListener("change", tellHost);
     fsMq.addEventListener("change", () => {
       tellHost();
       if (!fsMq.matches && v.rightHidden) {
