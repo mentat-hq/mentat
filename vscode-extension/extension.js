@@ -169,7 +169,13 @@ class MentatViewProvider {
    *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
   start() {
     if (process.env.MENTAT_START === "side" || Tab.loose()) showOnce(this._context);
-    else if (!Tab.returns()) this._openTab();
+    else if (!Tab.returns()) {
+      // VS Code opens its right side bar by itself in a folder it doesn't know, often with nothing in it. Closed once per
+      // folder: after that it stays as the person leaves it.
+      const seen = this._context.workspaceState;
+      if (!seen.get("mentat.bigSeen")) { seen.update("mentat.bigSeen", true); runQuiet("workbench.action.closeAuxiliaryBar"); }
+      this._openTab();
+    }
   }
 
   /** If the tab can't be made, mentat shows in the side bar. */
