@@ -303,8 +303,7 @@ async function startSandbox(theme, recipe = {}) {
   }
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
   env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
-  env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
-  // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
+  // The SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
   // "sshHosts": DIR (scripts/ssh-test-hosts.sh) talks to those throwaway hosts instead, never the real ones.
   if (recipe.sshHosts) env.MENTAT_SSH_DIR = path.resolve(recipe.sshHosts);
   else env.MENTAT_HOSTS = "off";
@@ -490,9 +489,15 @@ async function runOne(recipe, theme) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
         else { const [r] = await measure(c, step.hover); if (!r) failures.push(`${label}: nothing matches`); else {
-          // From outside first: after a --regions panel capture the page can miss a move that starts on the target.
-          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-          await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+          // From outside first: after a --regions panel capture the page can miss a move that starts on the target. And
+          // again while its tip stays away: on a busy machine a late focus change or resize in VS Code hides it for good.
+          const tip = JSON.stringify(step.hover);
+          for (let n = 0; n < 5; n++) {
+            if (n) log(`   (no tip after the mouse came, try ${n + 1}: ${step.hover})`);
+            await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+            await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+            if (!(await c.inPanel(`!!document.querySelector(${tip})?.dataset.tip`)) || await waitFor("!!document.querySelector('.m-tip.on')", 1500)) break;
+          }
         } }
       }
       else if ("key" in step) await c.key(step.key, step.shift);

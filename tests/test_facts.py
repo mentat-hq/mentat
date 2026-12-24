@@ -51,8 +51,7 @@ def _orch(root: Path, script: list[dict]) -> Orchestrator:
         return {"message": {"role": "assistant", "content": "", "tool_calls": [
             {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
 
-    return Orchestrator(root, "gemma4:12b", ui=FakeUI(), worker_factory=worker, chat_fn=front, auto_checks=False,
-                        reviewer="off")
+    return Orchestrator(root, "gemma4:12b", ui=FakeUI(), worker_factory=worker, chat_fn=front, auto_checks=False)
 
 
 def test_pushed_while_a_commit_is_still_local_is_not_reported(tmp_path, monkeypatch):

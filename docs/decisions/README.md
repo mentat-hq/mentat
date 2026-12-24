@@ -3,6 +3,7 @@
 One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-DD-slug.md`, then run
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
+- 2026-12-24 [mentat has no reviewer model](2026-12-24-no-reviewer.md)
 - 2026-12-23 [Testing fails fast: screen an idea once, then delete or confirm](2026-12-23-fail-fast-testing.md)
 - 2026-12-23 [Build for any hardware](2026-12-23-any-hardware.md)
 - 2026-12-22 [Rentals of $5 or less run without asking, no weekly cap](2026-12-22-rental-five-dollars-each.md)

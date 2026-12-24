@@ -46,6 +46,13 @@
       "click": "#ovBtn"
     },
     {
+      "wait": "!!document.querySelector('#ovTabs [data-tab=hosts]')",
+      "timeout": 10000
+    },
+    {
+      "click": "#ovTabs [data-tab=hosts]"
+    },
+    {
       "wait": "!!document.querySelector('#ovHosts li.busy[data-alias=\"test-plain\"] .w.run')",
       "timeout": 10000
     },

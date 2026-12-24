@@ -28,7 +28,7 @@ deletes those too). To remove the command as well, run `uv tool uninstall mentat
 ## In a terminal chat
 
 `/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto), `/model`, `/resume` (older chats),
-`/undo`, `/rollback`, `/paste` (a copied picture) and `/clear` (new chat).
+`/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
 
 ## The model server
 

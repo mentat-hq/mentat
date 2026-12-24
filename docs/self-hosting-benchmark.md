@@ -219,26 +219,7 @@ Next (in order, each has an issue labeled agy):
    steer path). Rerun `--only dots-circles,dots-no-shift,plan-checkbox`.
 2. #122 Spec adherence and flailing: when the prompt gives exact strings, the plan should quote them. Stop
    after N edits to the same file without passing checks. Delete scratch files before finishing.
-3. #123 Review latency: keep the reviewer warm, or run it only on bigger diffs.
-4. Rerun the full suite on main. With 80% reached and stable, wire up the release gate.
-
-## Next: after-fixes re-run and the review A/B (#123), for agy to finish
-
-The person approved this on Dec 17. Run everything on odin in the benchmark clones, never in the person's checkout.
-
-1. **After-fixes re-run** (started Dec 17 ~23:05 UTC, review on auto = qwen3.5:9b): results in
-   `~/.cache/mentat-bench/results/*-after-fixes/`. If it isn't there or is incomplete, run it again:
-   `cd ~/.cache/mentat-bench/main && git fetch origin main && git reset --hard origin/main`, then
-   `python3 bench/selfhost/run.py --harness ~/.cache/mentat-bench/main --out ~/.cache/mentat-bench/results/$(date +%Y%m%d-%H%M)-after-fixes`.
-2. **Review off**: the same command with `--reviewer off` and an `-review-off` out folder.
-3. **Review by gemma4:12b** (no model swap since PR 153): `--reviewer gemma4:12b`, `-review-gemma` folder.
-4. Read each run with `python3 bench/selfhost/run.py --summary <dir>`. The table has a `review s (points)`
-   column and a line with the median wall time and review totals. For the review runs, check in each task's
-   `events.jsonl` whether the review points changed the result (task failed before the repair and passed after).
-5. Record pass/15, median wall time, review seconds and points for all three runs in a new section here.
-6. **Decide:** if neither review run passes more tasks than review off, make review off by default
-   (`--reviewer` default and `mentat.reviewer` setting to `off`; checks still run), in a PR with
-   auto-merge, and close #123 with the numbers. If review helps, keep it and use the faster of qwen/gemma.
+3. Rerun the full suite on main. With 80% reached and stable, wire up the release gate.
 
 ## Tasks from merged PRs (Dec 18)
 
@@ -306,7 +287,6 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `ONE_WORKER_TESTS` | a plan for one file over 1,500 lines plus its test files stays with one worker, instead of a fresh worker and a full test run per step (bench/ladder/one-worker-tests.py, until 2027-01-06) | planning a test made a worker slower than leaving it out (pr230: 23.8 against 8.6 minutes) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 
 **Did it fire?** Every switch above counts itself in the trace's `guards`
@@ -488,10 +468,10 @@ sets `MENTAT_HW`, `MENTAT_VRAM_GB` and `MENTAT_NUM_GPU=0` for the CPU tier. Resu
   Not re-measured yet.
 - **Reviewer:** revab-qwen3b (RTX 4090, gemma4:12b, `--reviewer qwen3:4b`) ran 15 tasks and passed 14. The
   reviewer answered PASS on all 15 in about 0.3 s, including plan-checkbox, which failed. Its review-off pair
-  failed setup, so there is no same-box baseline. Offline (`bench/selfhost/review_eval.py`, 15 good and 22 bad
+  failed setup, so there is no same-box baseline. Offline (a benchmark deleted since, 15 good and 22 bad
   diffs), qwen3:4b caught 10/22 and flagged 1/15 good ones. qwen3.5:4b caught 20/22 but flagged 11/15, which is
-  too noisy. Default: **review off**
-  (`--reviewer` and `mentat.reviewer`). `auto` picks nemotron-3-nano:4b when it is installed (the person's choice on Dec 18: in the repeated verdict eval it caught 13/22 broken diffs and flagged 2/15 good ones), else qwen3:4b, on a full-tier GPU. The reviewer only advises: its points go to the worker for one fix-up run. Whether that helps (stage two, `review_eval.py --fixup`) is not measured yet, so the default stays off. To swap in the sharper but noisier one, name it: `--reviewer qwen3.5:4b` or the `mentat.reviewer` setting.
+  too noisy. **Removed on Dec 24** (the person's choice): in 258 saved runs nemotron-3-nano:4b caught 1 of 37 wrong
+  changes, and no run edited anything after its notes. docs/decisions/2026-12-24-no-reviewer.md
 
 
 ## Baseline tier: a normal laptop (8 GB RAM, no GPU) (Dec 18 retries, rented, mentat 6969ea4, #271)

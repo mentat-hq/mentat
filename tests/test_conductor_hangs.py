@@ -9,6 +9,7 @@ import pytest
 
 from mentat import agent, orchestrator
 from mentat.orchestrator import Orchestrator
+from mentat.plan import Plan
 
 
 def _dispatch(model, messages, tools):
@@ -48,8 +49,18 @@ def test_retry_interrupts_a_running_command(tmp_path: Path):
     assert not ws.retry.is_set()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_a_retry_from_before_the_command_does_not_kill_it(tmp_path: Path):
+    ws = agent.Workspace(tmp_path.resolve(), _UI())
+    ws.retry = threading.Event()
+    ws.retry.set()
+    res = ws.run_command("sleep 0.5; echo ran")
+    assert "ran" in res and "INTERRUPTED" not in res, res
+
+
 def _orch(tmp_path, monkeypatch, behaviours, chat_fn=_dispatch):
-    """behaviours[i] decides what worker i does: 'stuck' ignores retry and waits for Stop, 'ok' finishes."""
+    """behaviours[i] decides what worker i does: 'stuck' ignores retry and waits for Stop, 'ok' finishes, 'red' leaves
+    failing checks, 'cut' is stopped mid-edit, 'plan' does step 1 of a big plan."""
     monkeypatch.setattr(orchestrator, "STALL_SECONDS", 0.3)
     out = io.StringIO()
     ui = agent.JsonUI(out=out)
@@ -64,6 +75,14 @@ def _orch(tmp_path, monkeypatch, behaviours, chat_fn=_dispatch):
             w.brief = task
             if kind == "ok":
                 return "done fine"
+            if kind == "red":
+                return "NOT finished: checks still fail"
+            if kind == "cut":
+                w.ws.undo.append((tmp_path / "dots.py", None))
+                return "Stopped after 5 steps."
+            if kind == "plan":
+                w.work_plan = Plan(["a.py"], [], ["Add a", "Add b", "Add c"], big=True)
+                return "Done: a"
             while not w.cancel.is_set():  # stuck: no events at all, retry does nothing
                 time.sleep(0.02)
             w.was_cancelled = True
@@ -103,6 +122,60 @@ def test_conductor_gives_up_after_max_restarts(tmp_path: Path, monkeypatch):
     assert "start fresh" in done["summary"]
     assert "Stopped by the person" not in done["summary"]  # the conductor stopped it, not the person
     assert not orch.busy
+
+
+@pytest.mark.parametrize("behaviours, kept", [
+    (["red", "stuck", "ok"], "Previous worker left failing checks"),
+    (["cut", "stuck", "ok"], "fix the dots"),
+    (["plan", "stuck", "ok"], "Do ONLY step 2 now: Add b"),
+], ids=["checks retry", "unfinished edits retry", "plan step"])
+def test_a_later_worker_is_restarted_too(tmp_path: Path, monkeypatch, behaviours, kept):
+    """#712: only the first worker of a request was; a restart of a later one ended the run as if the person stopped it."""
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, behaviours)
+    assert _until(lambda: "summary" in done, 15), out.getvalue()
+    assert not done["cancelled"] and "Stopped by" not in done["summary"], done
+    assert len(spawned) == (4 if behaviours[0] == "plan" else 3)
+    brief = spawned[2][0].brief
+    assert "stopped and restarted because: no progress" in brief and kept in brief and "fix the dots" in brief
+    assert orch.restarts == 1 and orch._restart_note is None
+    if behaviours[0] == "plan":
+        assert brief.count("1. Add a") == 1 and "[x] 1. Add a" in brief and "then finish the step." in brief
+        assert done["summary"].startswith("Finished all 3 plan steps."), done
+
+
+def test_later_workers_share_the_restart_budget(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["red", "stuck"])
+    assert _until(lambda: "summary" in done, 25), out.getvalue()
+    assert len(spawned) == 1 + 2 * (1 + orchestrator.MAX_RESTARTS)
+    assert done["cancelled"] and done["summary"].startswith("(Stopped by mentat's conductor:")
+
+
+@pytest.mark.parametrize("behaviours", [["red", "stuck"], ["plan", "stuck"]], ids=["checks retry", "plan step"])
+def test_a_real_stop_still_stops_a_later_worker(tmp_path: Path, monkeypatch, behaviours):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, behaviours)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: len(spawned) == 2 and hasattr(spawned[1][0], "brief"))
+    orch.cancel.set()  # what Stop does
+    assert _until(lambda: "summary" in done)
+    assert done["cancelled"] and "by mentat" not in done["summary"] and len(spawned) == 2
+    assert "you stopped it" in done["summary"] or orchestrator.PERSON_STOP in done["summary"]
+
+
+@pytest.mark.parametrize("behaviours", [["stuck"], ["red", "stuck"]], ids=["first worker", "checks retry"])
+def test_stop_wins_over_a_restart_that_is_due(tmp_path: Path, monkeypatch, behaviours):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, behaviours)
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    n = len(behaviours)
+    assert _until(lambda: len(spawned) == n and hasattr(spawned[-1][0], "brief"))
+    stop = threading.Event()  # holds the worker until both are pressed
+    monkeypatch.setattr(orch, "cancel", type("Held", (), {"set": lambda s: None, "clear": lambda s: None,
+                                                          "is_set": lambda s: stop.is_set()})())
+    assert orch.restart_worker("stall").startswith("Restarting")
+    orch.stop_pressed()
+    stop.set()
+    spawned[-1][0].cancel.set()
+    assert _until(lambda: "summary" in done)
+    assert done["cancelled"] and len(spawned) == n
 
 
 def test_tripwire_and_stall_restarts_have_their_own_budgets(tmp_path: Path, monkeypatch):
@@ -211,6 +284,23 @@ def test_idle_worker_can_still_be_restarted_by_the_model(tmp_path: Path, monkeyp
     orch.ui.last_activity = time.monotonic() - 120  # quiet for two minutes
     reply, _ = orch.submit("what is taking this long?")
     assert reply.startswith("Restarting the worker")
+    assert _until(lambda: "summary" in done)
+
+
+def test_try_again_while_a_card_waits_retries_nothing(tmp_path: Path, monkeypatch):
+    orch, out, spawned, done = _orch(tmp_path, monkeypatch, ["stuck"])
+    monkeypatch.setattr(orchestrator, "STALL_SECONDS", 999)
+    assert _until(lambda: orch.active_worker is not None)
+    orch.ui.waiting = {"kind": "approval", "what": "approve the command `rm -rf build`", "since": time.time()}
+    reply, _ = orch.submit("try again")
+    assert reply == ("Nothing is stuck: the worker waits for you to approve the command `rm -rf build`. "
+                     "Answer the card in the chat, or press Stop.")
+    assert not orch.active_worker.retry.is_set()
+    orch.ui.start_reader(orch.active_worker, inp=io.StringIO('{"type": "retry"}\n'), orchestrator=orch)   # the Retry button
+    assert _until(lambda: orch.ui._reader_done) and not orch.active_worker.retry.is_set()
+    orch.ui.waiting = None
+    assert orch.submit("try again")[0].startswith("Retrying the worker's current step")
+    orch.stop_worker()
     assert _until(lambda: "summary" in done)
 
 

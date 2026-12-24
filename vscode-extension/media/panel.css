@@ -518,13 +518,14 @@
   .hosts .hm button + button { border-left: 1px solid color-mix(in srgb, var(--mode-soft) 30%, transparent); }
   .hosts .hm button:hover, .hosts .hx:hover, .hosts .ht:hover, .hosts .hm button:focus-visible, .hosts .hx:focus-visible, .hosts .ht:focus-visible { opacity: 1; background: rgba(127,127,127,0.16); }
   .hosts .hm button.on { opacity: 1; color: var(--vscode-editor-background); background: var(--mode-soft); }
-    .hosts svg { width: 12px; height: 12px; display: block; }
+  .hosts svg { width: 12px; height: 12px; display: block; }
   .hosts .hx { border-radius: 4px; }
   .hosts .ht { border-radius: 4px; color: var(--vscode-foreground); opacity: 1; flex-shrink: 0; }
   .hosts .hx { flex-shrink: 0; }
   .hosts li:not(.live) .hx { visibility: hidden; }
   .hosts li.busy .hd { background: var(--vscode-foreground); border-color: var(--vscode-foreground); animation: hostsRun 1.6s ease-in-out infinite; }
   .hosts .w.run { opacity: 1; color: var(--vscode-foreground); font-family: var(--vscode-editor-font-family, monospace); display: flex; align-items: center; gap: 4px; }
+  .hosts .wt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .hosts .w.run svg { width: 10px; height: 10px; flex-shrink: 0; }
   .hosts li.busy .hx { visibility: visible; color: var(--vscode-foreground); opacity: 1; }
   .hosts .err { margin: 6px 2px 0; font-size: 10.5px; color: var(--m-danger); }
@@ -1012,17 +1013,29 @@
   .queue-item .q-mode.steer { color: var(--mode-soft); border-color: color-mix(in srgb, var(--mode-soft) 55%, transparent); opacity: 1; }
   .cmd-why { font-size: 11px; opacity: 0.7; margin: 2px 0 0; }
   .done-foot .acts-bad { color: var(--m-danger); }
-  /* Overview page (inbox icon in the mode strip): Waiting on you, Working, Queued, Done, SSH hosts,
-     Context, GPU. Over the chat, or beside it from 600px (.side-open above). */
+  /* The right side (inbox icon in the mode strip): tabs for Overview, Context and Hosts. Over the chat, or beside it
+     from 600px (.side-open above). */
   .ov { display: none; position: fixed; inset: 0; z-index: 45; flex-direction: column; min-width: 0;
     background: var(--vscode-sideBar-background); color: var(--vscode-foreground); font-size: 12px; }
   body.ov-open #overview, body.cx-open #cxPage { display: flex; }
-  .ov-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px; min-width: 0;
+  .ov-head { container-type: inline-size; display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px; min-width: 0;
     border-bottom: 1px solid color-mix(in srgb, var(--mode-soft) 18%, var(--vscode-panel-border)); }
   .ov-head > button, .fl-head > button { flex-shrink: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer;
     color: var(--vscode-descriptionForeground); display: inline-flex; align-items: center; justify-content: center; }
   :is(.ov-head, .fl-head) > button:is(:hover, :focus-visible) { background: rgba(127,127,127,0.14); color: var(--vscode-foreground); outline: none; }
   :is(.ov-head, .fl-head) > button svg { width: 14px; height: 14px; }
+  .ov-tabs { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .tb { display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0; height: 26px; padding: 0 9px 0 11px; border: 0; border-radius: 6px;
+    background: none; color: var(--vscode-descriptionForeground); font: inherit; white-space: nowrap; cursor: pointer; }
+  .tb:hover, .tb:focus-visible { background: color-mix(in srgb, var(--mode-soft) 14%, transparent); color: var(--vscode-foreground); outline: none; }
+  .tb.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
+  body.vscode-high-contrast .tb.on { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
+  .tb.on:focus-visible { box-shadow: inset 0 0 0 1px var(--mode-accent); }
+  .ti { position: relative; display: inline-flex; }
+  .ti svg { width: 14px; height: 14px; }
+  .ti .n { position: absolute; left: 9px; top: -6px; box-sizing: border-box; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 8px;
+    background: var(--mode-accent); color: var(--vscode-sideBar-background); font-size: 9px; line-height: 13px; font-weight: 600; text-align: center; }
+  @container (max-width: 399px) { .tb .w { display: none; } }  /* the head's own width inside its padding */
   .ov-title { flex: 1 1 auto; min-width: 0; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ov-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 0 14px; scrollbar-width: thin; }
   .ov-sec { margin-top: 6px; }
@@ -1045,15 +1058,6 @@
   .ov-t { font-weight: 600; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ov-s { font-size: 11px; line-height: 15px; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ov-tm { min-width: 26px; line-height: 16px; text-align: right; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
-  .ov-cx { margin-top: 6px; }
-  .ov-gpu .ov-row { min-height: 24px; padding: 4px 10px; align-items: center; }
-  .ov-gpu .ov-ico { margin-top: 0; }
-  .ov-gpu .ov-t { font-weight: 400; }
-  .ov-gpu .ov-row.k-hold .ov-t { font-weight: 600; }
-  .ov-gpu .ov-row.k-hold .ov-ico { color: var(--vscode-foreground); }
-  .ov-vram { display: inline-block; width: 40px; height: 4px; margin-left: auto; border-radius: 2px; overflow: hidden;
-    background: color-mix(in srgb, var(--vscode-descriptionForeground) 30%, transparent); }
-  .ov-vram i { display: block; height: 100%; background: var(--mode-soft); }
   .ov-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 16px; color: var(--vscode-descriptionForeground); }
   .ov-empty svg { width: 22px; height: 22px; color: var(--mode-soft); }
   @media (max-width: 220px) { .ov-row { column-gap: 6px; padding: 5px 6px; } .ov-sh { padding: 0 6px; } }
@@ -1066,9 +1070,12 @@
   @media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 2px 5px; } .ctx-usage span { display: none; } }
   @media (max-width: 199px) { .mode-seg { gap: 1px; } .mode-seg button { padding: 2px 4px; } .ctx-usage { display: none; } }
   /* Context page: what the model gets with every message, and saved items. Overview's frame (.ov-*). */
-  .cx-meter { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 10.5px;
+  .cx-folder { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+  .cx-folder svg { width: 14px; height: 14px; color: var(--mode-soft); }
+  .cx-folder b { font-weight: 600; color: var(--vscode-foreground); }
+  .cx-meter { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 10.5px;
     font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
-  .cx-bar { display: inline-block; width: 36px; height: 4px; border-radius: 2px; overflow: hidden;
+  .cx-bar { display: inline-block; width: 36px; flex: 0 1 auto; min-width: 0; height: 4px; border-radius: 2px; overflow: hidden;
     background: color-mix(in srgb, var(--mode-soft) 22%, transparent); }
   .cx-bar i { display: block; height: 100%; min-width: 2px; background: var(--mode-soft); }
   .cx-meter.over .cx-bar i { background: var(--m-danger); }
@@ -1086,6 +1093,7 @@
   .cx-row .cx-rm { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); visibility: hidden;
     background: var(--vscode-sideBar-background); }
   .cx-row:hover .cx-rm, .cx-row:focus-within .cx-rm { visibility: visible; }
+  .cx-row:is(:hover, :focus-within):has(.cx-rm) .ov-tm { visibility: hidden; }  /* the × takes its place */
   .cx-row.by-mentat .ov-ico { color: var(--vscode-foreground); }
   .cx-row.missing .ov-t { text-decoration: line-through; }
   #cxSaved .ov-ico { color: var(--mode-soft); }
@@ -1206,7 +1214,7 @@
     body:not(.side-open) .worker-view, body:not(.side-open) .ov { visibility: hidden; }  /* put away, still open */
     .worker-view .wk-head, .ov-head { padding-right: 74px; }
     body.fs-noleft.fs-full .worker-view .wk-head, body.fs-noleft.fs-full .ov-head { padding-left: 68px; }
-    .worker-view .wk-pop, body:not(.fs-noleft) #ovBtn { display: none !important; }  /* full width and the left side do their work here */
+    .worker-view .wk-pop, #ovBack, #cxBack, body:not(.fs-noleft) #ovBtn { display: none !important; }  /* full width and the left side do their work here */
     body .ghost-bar { position: fixed; top: 3px; right: auto; left: 64px; z-index: 60; padding: 0; }  /* third in the left group */
     body.fs-noleft.fs-full:is(:has(#log > .welcome), :has(.ghost-switch.on)) :is(.wk-head, .ov-head) { padding-left: 94px; }
     body:not(.fs-noleft) .ghost-bar { display: none !important; }

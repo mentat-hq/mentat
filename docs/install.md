@@ -70,7 +70,7 @@ Setup also installs the `mentat` command (with `uv tool install`), so afterwards
 ## What setup does
 
 1. Downloads [llama.cpp](https://github.com/ggml-org/llama.cpp)'s server into your home folder, checked against a pinned checksum. It listens on localhost only, with a `32k` context window on 12 GB+ GPUs (`16k` on smaller/CPU tiers). It asks for sudo only when a common system library is missing.
-2. Picks the best model that fits your GPU (`qwen3.8:27b-q3` on GPUs with 16 GB or more, `gemma4:12b` on 12–15 GB, both with Vision; on 12 GB+ GPUs setup also downloads the cross-family diff reviewer `nemotron-3-nano:4b`) and downloads it.
+2. Picks the best model that fits your GPU (`qwen3.8:27b-q3` on GPUs with 16 GB or more, `gemma4:12b` on 12–15 GB, both with Vision) and downloads it.
 3. Installs VS Code if needed (Linux), checks it's new enough, and installs Mentat's bundled local-only
    VS Code extension from disk (zero network calls).
 4. Privacy and safety defaults: VS Code telemetry, experiments, update checks, and extension auto-updates

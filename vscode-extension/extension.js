@@ -532,7 +532,7 @@ class MentatViewProvider {
 
     proc.on("error", (err) => {
       this._post({
-        type: "error",
+        type: "error", gone: true,
         text: `Could not start '${cmd}': ${err.message}. Run 'uv tool install --force git+https://github.com/mentat-hq/mentat' in WSL/Linux.`,
       });
       if (this._proc === proc) this._proc = null;
@@ -546,13 +546,13 @@ class MentatViewProvider {
         // Died mid-task (crash, OOM, killed): never leave the panel spinning. Say so, then start a fresh
         // agent, which restores the chat and notes where the task stopped (edits stay on disk).
         this._taskRunning = false;
-        this._post({ type: "cancelled", text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
+        this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
         setTimeout(() => this._ensureProcess(), 800);
         return;
       }
       if (code && code !== 0) {
-        this._post({ type: "info", text: `agent exited (code ${code})` });
+        this._post({ type: "info", gone: true, text: `agent exited (code ${code})` });
       }
     });
   }
@@ -577,19 +577,14 @@ class MentatViewProvider {
   }
 
   async _openDiff(reqId, relPath, oldText, newText) {
-    const root = this._workspaceRoot();
-    const absPath = path.join(root, relPath);
-    const oldUri = fs.existsSync(absPath)
-      ? vscode.Uri.file(absPath)
-      : vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/old/${encodeURIComponent(relPath)}`);
-    if (!fs.existsSync(absPath)) {
-      this._diffProvider.set(oldUri, oldText || "");
-    }
+    // The text the agent edits, never the open folder's file: a worker edits its own copy (#801).
+    const oldUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/old/${encodeURIComponent(relPath)}`);
+    this._diffProvider.set(oldUri, oldText || "");
     const newUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/new/${encodeURIComponent(relPath)}`);
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
-    // Any editor that opens ends full screen, and the card in the chat shows the change already.
-    if (!this._fullScreen) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
+    // Any editor that opens shrinks a mentat that fills the window, and the card in the chat shows the change already.
+    if (!this._big) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -628,13 +623,13 @@ class MentatViewProvider {
   }
 
   /** In full screen a file is read inside mentat, since any editor that opens ends it. False: show it in the editor. */
-  _readInside(file, line, change) {
+  _readInside(file, line, change, again) {
     this._fileAsk = null;  // an answer still on its way is for a file no longer wanted
     const diff = change && change.diff, gone = diff && !fs.existsSync(file);
     const text = !this._fullScreen || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
     if (text === null) return false;
     const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff });
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff, again: Boolean(again) });
     this._fileShown = { file, line, change };
     return true;
   }
@@ -650,19 +645,20 @@ class MentatViewProvider {
       return;
     }
     const again = msg.op === "again" && this._fileShown;
-    if (again && !again.change) { this._readInside(again.file, again.line); return; }
+    if (again && !again.change) { this._readInside(again.file, again.line, null, true); return; }
     const root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
     if (!root || !files.inside(root, rel) || (msg.op === "again" && !again)) return;
     const ask = this._fileAsk = {}, file = path.join(root, rel);
     const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
     if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
-    if (!this._readInside(file, 0, change) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
   }
 
   async _openFile(relPath, line, inEditor) {
     if (!relPath) return;
-    const absPath = path.isAbsolute(relPath) ? relPath : path.join(this._workspaceRoot(), relPath);
-    if (!fs.existsSync(absPath) || (!inEditor && this._readInside(absPath, line))) return;
+    // A chat's changes are in its worktree, so that copy comes first (#801).
+    const absPath = [this._workRoot, this._workspaceRoot()].filter(Boolean).map((r) => path.resolve(r, relPath)).find((p) => fs.existsSync(p));
+    if (!absPath || (!inEditor && this._readInside(absPath, line))) return;
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
       const ln = Math.max(0, (Number(line) || 1) - 1);
@@ -1081,6 +1077,7 @@ class MentatViewProvider {
       for (const [id, d] of this._pendingDiffs) {
         this._closeDiffTab(d.newUri).catch(() => {});
         this._diffProvider.delete(d.newUri);
+        this._diffProvider.delete(d.oldUri);
         this._pendingDiffs.delete(id);
       }
     }
@@ -1128,8 +1125,13 @@ class MentatViewProvider {
     if (ev.type === "restored") {
       this._lastRestored = ev;
     }
+    if (ev.type === "worktree") {
+      this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
+      if (ev.adopted) return;  // the panel drew it when it was made
+    }
     if (ev.type === "cleared") {
       this._lastRestored = null;
+      this._workRoot = null;
     }
     if (ev.type === "rewound") {
       // A reloaded panel shows the chat as rewound, not the turns that were dropped.
@@ -1236,6 +1238,7 @@ class MentatViewProvider {
       if (diff) {
         this._closeDiffTab(diff.newUri).catch(() => {});
         this._diffProvider.delete(diff.newUri);
+        this._diffProvider.delete(diff.oldUri);
         this._pendingDiffs.delete(msg.id);
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
@@ -1340,6 +1343,7 @@ class MentatViewProvider {
       this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
     } else if (msg.type === "full_screen") {
       this._fullScreen = Boolean(msg.on);
+      this._big = Boolean(msg.big);
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
     } else if (msg.type === "files") {
@@ -1354,7 +1358,7 @@ class MentatViewProvider {
       this._stopTimer = setTimeout(() => {
         this._stopTimer = null;
         this._stopProcess();
-        this._post({ type: "cancelled", text: "Stopped (the agent didn't respond, so it was restarted)." });
+        this._post({ type: "cancelled", gone: true, text: "Stopped (the agent didn't respond, so it was restarted)." });
         this._ensureProcess();
       }, 5000);
     } else if (msg.type === "retry") {

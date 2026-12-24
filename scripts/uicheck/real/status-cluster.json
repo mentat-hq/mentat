@@ -217,6 +217,9 @@
       "timeout": 4000
     },
     {
+      "click": "#ovTabs [data-tab=hosts]"
+    },
+    {
       "sleep": 300
     },
     {

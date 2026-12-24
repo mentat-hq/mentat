@@ -15,7 +15,7 @@ issue comments.
 4. **Hourly, tick.** `evals.py tick` runs the pre-approved plans, and the rest once approved, one box at a time through `vast.py run --approve`, which
    keeps every guard: the $1 reserve, the per-box cap and hours, the 90% wind-down, the reaper and the destroy.
    After each run: `vast.py sweep`, then a comment on the eval issue with the cost, card, tasks done and
-   `summary.md`/`fixup.md`. The batch issue is closed with a one-line status per eval.
+   `summary.md`. The batch issue is closed with a one-line status per eval.
 5. **Score.** At the next check-in, Claude reads the comments and decides what changes. An eval runs again only
    when its spec changes.
 
@@ -40,7 +40,7 @@ hours: 2            # wall clock per box (default 2)
 tasks: 10           # optional: the plan is refused if the cap can't finish them
 model: gemma4:12b
 interruptible: no
-args: --review-eval nemotron-3-nano:4b --repeat 3 --fixup   # vast.py run options: --only --review-eval --repeat --fixup --sync-every
+args: --only a,b --sync-every 120   # vast.py run options: --only --sync-every --engine
 bench: --only a,b   # run.py arguments
 blocked: why        # optional: skipped until removed
 ```
@@ -81,6 +81,7 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
 - **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact. One that never finished starting can't,
   so each run first destroys the boxes of GitHub runs that have ended (`vast.py sweep --github`).
   Until a next run starts, nothing else does: odin leaves them alone.
+- **Red** means a refusal, a failed install test, tasks without a result, or a decision test without a verdict. A verdict is green, also when it says no.
 - **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). That is
   what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
 - **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.

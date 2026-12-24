@@ -2,13 +2,11 @@
 
 ## A computer without internet
 
-**This doesn't work on a clean computer yet** ([issue 950](https://github.com/mentat-hq/mentat/issues/950)): the installer
-stops when Python's `prompt-toolkit` package isn't already in uv's cache. The easy way is to run the normal setup while the
-computer is online, then take it offline.
-
-Each [release](https://github.com/mentat-hq/mentat/releases/latest) has `mentat-offline.tar.gz` (about 1 MB): mentat itself, the VS Code extension, and an
+Each [release](https://github.com/mentat-hq/mentat/releases/latest) has `mentat-offline.tar.gz` (about 2 MB): mentat itself, the Python packages it needs, the VS Code extension, and an
 installer for Linux and WSL (`install.sh`) and for Windows (`install.ps1`). On Windows run both: `install.ps1` in PowerShell for the
-extension, `install.sh` inside WSL for mentat itself. The computer needs uv or Python already.
+extension, `install.sh` inside WSL for mentat itself. The computer needs Python 3.11 or newer and uv, which is one file you can copy to it from
+[uv's releases](https://github.com/astral-sh/uv/releases). Without uv the installer tries pip, which newer Ubuntu and Debian refuse.
+Releases up to v0.2.797 lack the Python packages and stop on a clean computer.
 To build it from the code: `python3 scripts/build_offline_bundle.py`.
 
 It doesn't hold the model server or a model. Copy both from a computer where mentat already works: the folders `engine` and

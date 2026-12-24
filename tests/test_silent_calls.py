@@ -102,7 +102,7 @@ def test_worker_rule_exempts_a_busy_or_unknown_gpu():
 
 
 def test_worker_asks_once_more_then_gives_up(tmp_path):
-    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), enable_mcp=False, auto_checks=False, reviewer="off")
+    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), enable_mcp=False, auto_checks=False)
     calls = []
 
     def once():

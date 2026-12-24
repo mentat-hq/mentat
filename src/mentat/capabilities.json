@@ -31,7 +31,6 @@
     "models --json",
     "models --dry-run",
     "models --model",
-    "models --reviewer",
     "use",
     "use --dry-run"
    ],
@@ -77,6 +76,15 @@
     "event:show_history",
     "event:set_history_days"
    ]
+  },
+  {
+   "id": "thinking",
+   "cli": [
+    "/thoughts"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the panel has each thought in the chat itself, folded: a click opens it"
   },
   {
    "id": "compact",
@@ -152,15 +160,6 @@
     "event:set_allow",
     "event:add_allow"
    ]
-  },
-  {
-   "id": "reviewer",
-   "cli": [
-    "chat --reviewer"
-   ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "The reviewer is being removed everywhere; Settings went first"
   },
   {
    "id": "orchestrator",

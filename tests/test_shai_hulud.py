@@ -549,7 +549,7 @@ def test_what_an_allowed_command_may_write(tmp_path: Path, monkeypatch):
     agent.remember(ui, "chat", {"kind": "prefix", "rule": "docker"})
     assert approvals.runs_unasked(ui, "docker build . | tail -5") == "list" and ui.sandbox is None
     assert approvals.runs_unasked(ui, "docker ps && bash run.sh") == "list" and ui.sandbox
-    agent.remember(ui, "chat", {"kind": "prefix", "rule": "./docker"})  # a script in the project, not docker
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "./docker x"})  # a script in the project, not docker
     assert approvals.runs_unasked(ui, "./docker x") == "list" and ui.sandbox
     # $TMPDIR is the sandbox's own folder only for what runs in it
     for cmd in ["docker run -v $TMPDIR/home/u:/x img", "docker ps | sort -o $TMPDIR/x"]:

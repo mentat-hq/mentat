@@ -19,6 +19,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .cmdrules import command_prefix, stays_with_more_words
+
 DEFAULT_SSH_USERS_PATH = Path.home() / ".config" / "mentat" / "ssh_users.json"
 _SSH_USER_HOST_RE = re.compile(r"\bssh\b[^\n;|&]*?\b([A-Za-z0-9._-]+)@([A-Za-z0-9._-]+)")
 
@@ -375,10 +377,6 @@ def remote_always_ask(command: str) -> str:
     return ""
 
 
-_MULTIWORD = {"systemctl", "docker", "podman", "git", "apt", "apt-get", "dnf", "yum", "zfs", "zpool", "kubectl",
-              "npm", "pnpm", "yarn", "make", "service", "ip", "pip", "uv", "cargo", "go", "helm", "tmux"}
-
-
 def remote_prefix(command: str) -> str:
     """The rule "Always" saves for a simple remote command (docker restart, make), else ""."""
     cmds = _split_commands(command)
@@ -387,11 +385,7 @@ def remote_prefix(command: str) -> str:
     w = cmds[0]
     if not w or "=" in w[0] or w[0] == "sudo":
         return ""
-    if len(w) > 2 and w[0] in ("docker", "podman") and w[1] == "compose" and not w[2].startswith("-"):
-        return " ".join(w[:3])
-    if len(w) > 1 and w[0] in _MULTIWORD and not w[1].startswith("-"):
-        return " ".join(w[:2])
-    return w[0]
+    return command_prefix(command) if stays_with_more_words(command) else ""   # a host's rules match by their start alone
 
 
 def _rule_covers(rule: dict, command: str) -> bool:

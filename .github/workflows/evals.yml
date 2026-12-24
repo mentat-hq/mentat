@@ -144,5 +144,9 @@ jobs:
       - name: What Claude reads
         if: always()
         run: |
-          said=$(python3 bench/remote/public_result.py "$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER")
+          out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; said=$(python3 bench/remote/public_result.py "$out")
           echo "$said"; printf '```\n%s\n```\n' "$said" >>"$GITHUB_STEP_SUMMARY"
+          case $WHAT in  # nothing to show for it: red, so that nobody has to watch
+            decision-test) jq -es 'length == 1 and (.[0] | .decided == true and (.verdict | tostring | startswith("No verdict") | not))' "$out/verdict.json" ;;
+            tasks) jq -es 'length == 1 and (.[0].results | length > 0)' "$out/summary.json" ;;
+          esac >/dev/null 2>&1 || { echo "::error::no verdict or no results, the lines above say why"; exit 1; }

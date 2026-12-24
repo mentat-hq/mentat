@@ -587,6 +587,7 @@
   ],
   "worktree": [
    "agent",
+   "extension",
    "panel"
   ],
   "worm_add": [

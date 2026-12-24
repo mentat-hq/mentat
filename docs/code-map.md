@@ -7,7 +7,7 @@
   `done`/`cancelled` with `actions`).
 - Harness (Dec 17): `outline.py` (outline tool + code map; `replace_lines` in agent.py), `plan.py`
   (`submit_plan`, big-file edit gate, step-per-worker big plans), `checks.py` (checks after edits, 3 repair
-  tries), `reviewer.py` (other-family model reviews the diff once). Worker logs: `<session>.workers/`.
+  tries). Worker logs: `<session>.workers/`.
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
   `Agent` per job with the user's request verbatim; workers can't spawn workers. Emits `run_start`; the
   agent emits `tool_start`/`tool_end`; the panel draws them as run cards (`ui/src/panel/jobs.ts`, `views/JobLine.tsx`).

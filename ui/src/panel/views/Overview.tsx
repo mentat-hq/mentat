@@ -1,6 +1,6 @@
 // Overview (inbox icon in the mode strip), the one place for status (issue 293): this chat's work grouped like Claude's
-// Overview (Waiting on you, Working, Queued, Done), then SSH hosts and the context. It opens
-// beside the chat when there is room, else over it, so opening it moves nothing.
+// Overview (Waiting on you, Working, Queued, Done). Its tabs also hold the context and the SSH hosts (Tabs.tsx). It
+// opens beside the chat when there is room, else over it, so opening it moves nothing.
 import { createMemo, createRoot, createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
@@ -10,30 +10,32 @@ import { jumpToAsk, lastUserText } from "../chat";
 import { isOpen, openSplit } from "../jobs";
 import { itemEl, jobOf, ovPending, put, s, v } from "../store";
 import { input } from "./Composer";
-import { cxClose, cxCounts, cxOpen, cxSend } from "./Context";
+import { cxClose, cxIsOpen } from "./Context";
 import { fileOpen } from "./FilePage";
 import { escFor, showRight, sideSync } from "./FullScreen";
-import { askHosts, busyHosts, hostError, hostRows, Hosts } from "./Hosts";
+import { askHosts, busyHosts, hasHosts, hostError, hostRows, Hosts } from "./Hosts";
 import type { HostRow } from "./Hosts";
 import { Icon } from "./OvParts";
 import type { IconName } from "./OvParts";
 import { hidePop } from "./StepPop";
+import { focusTab, Tabs } from "./Tabs";
 import { closeUsage } from "./Usage";
 
 interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; tm: string; act: string; tip?: string; open?: () => void }
 interface OvModel {
   wait: OvRow[]; work: OvRow[]; queue: OvRow[]; done: OvRow[];
   hosts: HostRow[]; hostError: string;
-  cx: OvRow;
   nothing: boolean;
 }
-type SecId = "ovWait" | "ovWork" | "ovQueue" | "ovDone" | "ovHosts";
+type SecId = "ovWait" | "ovWork" | "ovQueue" | "ovDone";
 
 const DONE_SHOWN = 20;
 const HOW: Record<string, string> = { done: "Done", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
 const ovBtn = byId("ovBtn");
 
 const [open, setOpen] = createSignal(false);
+const [onHosts, setOnHosts] = createSignal(false);
+const tab = (): "ov" | "hosts" => (onHosts() && hasHosts() ? "hosts" : "ov");
 const [shut, setShut] = createSignal<readonly SecId[]>([]);
 
 const ovAgo = (t: number): string => (t ? shortDur((s.now - t) / 1000) : "");
@@ -61,9 +63,8 @@ function ovModel(): OvModel {
   const done = s.jobs.filter((j) => HOW[j.status]).sort((a, b) => b.end - a.end).slice(0, DONE_SHOWN).map((j): OvRow => ({ key: "job:" + j.id, k: j.status === "done" ? "done" : "stop", ico: j.status === "done" ? "done" : "stop",
     t: j.title, s: HOW[j.status] + (j.tools ? " · " + j.tools + (j.tools === 1 ? " step" : " steps") : ""), tm: ovAgo(j.end), act: "job:" + j.id, open: () => openJob(j.id) }));
   const hosts = hostRows();
-  return { wait, work, queue, done, hosts, hostError: hostError(),
-    cx: { key: "cx", k: "cx", ico: "cx", t: "Context", s: cxCounts(), tm: "", act: "cx:", open: cxOpen },
-    nothing: !wait.length && !work.length && !queue.length && !done.length && !busyHosts().length };
+  for (const r of hosts.flatMap((h) => h.runs).filter((x) => x.kind === "job" || !s.busy)) work.push({ key: "host:" + r.id, k: "work", ico: "work", t: r.what, s: "On " + r.host, tm: "", act: "host:" + r.id, open: () => ovOpen("hosts") });
+  return { wait, work, queue, done, hosts, hostError: hostError(), nothing: !wait.length && !work.length && !queue.length && !done.length };
 }
 
 const Row = (p: { row: OvRow }): JSX.Element =>
@@ -95,47 +96,48 @@ const Top = (p: { m: OvModel }): JSX.Element => <>
   <List id="ovDone" name="Done" rows={p.m.done} />
   <Show when={p.m.nothing}><div class="ov-empty"><Icon name="inbox" w={1.3} /><span>Nothing running</span></div></Show>
 </>;
-const Mid = (p: { m: OvModel }): JSX.Element =>
-  <Show when={p.m.hosts.length} fallback={<Show when={p.m.hostError}><Hosts hosts={[]} error={p.m.hostError} /></Show>}>
-    <Section id="ovHosts" name="SSH hosts" count={p.m.hosts.length}><div class="ov-rows"><Hosts hosts={p.m.hosts} error={p.m.hostError} /></div></Section>
-  </Show>;
-const End = (p: { m: OvModel }): JSX.Element => <>
-  <ul class="ov-rows ov-cx"><Row row={p.m.cx} /></ul>
-</>;
+const Page = (p: { m: OvModel }): JSX.Element =>
+  <Show when={tab() === "hosts"} fallback={<Top m={p.m} />}><div id="ovHosts"><Hosts hosts={p.m.hosts} error={p.m.hostError} /></div></Show>;
 
 export const ovIsOpen = (): boolean => document.body.classList.contains("ov-open");
+/** One of the tabs is open: Overview, Context or Hosts. */
+export const tabsOpen = (): boolean => ovIsOpen() || cxIsOpen();
 /** Everything the page and the badge show is state, so they follow a change by themselves; this draws what is still due. */
 export function ovBadge(): void { flush(); }
 
-const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
+export const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
 export const waiting = (): number => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
 function ovTip(): string {
   const n = waiting(), on = busyHosts();
   if (n) return n + " waiting on you";
   return on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : "Overview";
 }
-export function ovOpen(): void {
+export function ovOpen(at: "ov" | "hosts" = "ov"): void {
   hidePop(); closeUsage(); cxClose();
-  setOpen(true);
+  setOnHosts(at === "hosts"); setOpen(true);
   put((x) => { x.now = Date.now(); });
-  showRight("ov-open"); ovBtn.classList.add("open"); sideSync();
-  askHosts(); cxSend({ op: "get" });
-  byId("ovBack").focus();
+  showRight("ov-open"); sideSync();
+  askHosts();
+  focusTab("overview");
 }
-export function ovClose(): void { document.body.classList.remove("ov-open"); ovBtn.classList.remove("open"); sideSync(); setOpen(false); flush(); }
+export function ovClose(): void { document.body.classList.remove("ov-open"); sideSync(); setOpen(false); flush(); }
 /** The Overview's button in the mode strip. */
-export function ovPress(): void { if (ovIsOpen() && !fileOpen()) ovClose(); else ovOpen(); }
+export function ovPress(): void { if (tabsOpen() && !fileOpen()) { ovClose(); cxClose(); } else ovOpen(); }
 
 export function mountOverview(): void {
   createRoot(() => {
     // While the page is closed it keeps what it last showed, so a ticking time costs nothing then.
     const model = createMemo((last?: OvModel) => (open() ? ovModel() : last));
-    render(() => <Show when={model()}>{(m) => <Top m={m()} />}</Show>, byId("ovTop"));
-    render(() => <Show when={model()}>{(m) => <Mid m={m()} />}</Show>, byId("ovMid"));
-    render(() => <Show when={model()}>{(m) => <End m={m()} />}</Show>, byId("ovEnd"));
+    render(() => <Show when={model()}>{(m) => <Page m={m()} />}</Show>, byId("ovBody"));
+    render(() => <Tabs on={tab()} />, byId("ovTabs"));
   });
   watch(waiting, (n) => { ovBtn.classList.toggle("needs", n > 0); byId("ovBtnN").textContent = byId("fsOvN").textContent = badgeCount(n); });
   watch(() => !!s.curJob || busyHosts().length > 0, (on) => ovBtn.classList.toggle("running", on));
+  watch(() => onHosts() && !hasHosts(), (gone) => {  // the last host went away: its tab too
+    if (!gone) return;
+    setOnHosts(false);
+    queueMicrotask(() => { if (ovIsOpen() && document.activeElement === document.body) focusTab("overview"); });
+  });
   watch(ovTip, (tip) => { ovBtn.dataset.tip = tip; });
   ovBtn.onclick = (e) => { e.stopPropagation(); ovPress(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ovPress(); } };

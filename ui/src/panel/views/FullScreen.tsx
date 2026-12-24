@@ -12,7 +12,7 @@ import { input } from "./Composer";
 import { cxClose } from "./Context";
 import { fileHide, fileOpen } from "./FilePage";
 import { chat } from "./Log";
-import { ovClose, ovIsOpen, ovPress } from "./Overview";
+import { ovClose, ovPress, tabsOpen } from "./Overview";
 import { closeSettings, openSettings, settingsOpen } from "./Settings";
 
 interface ChatRow { id: string; title: string; on: boolean; head: string }
@@ -61,7 +61,8 @@ function fsSync(): void {
   const covered = settingsOpen();  // the right side is under it
   btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
   btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
-  byId("fsOv").classList.toggle("on", body.contains("ov-open") && !fileOpen());
+  byId("ovBtn").classList.toggle("open", tabsOpen());
+  byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
   byId("fsSet").classList.toggle("on", covered);
 }
 export function fsToggle(what: string): void {
@@ -77,7 +78,7 @@ export function fsToggle(what: string): void {
   else if (body.contains("fs-full")) {
     const right = byId(fileOpen() ? "filePage" : body.contains("cx-open") ? "cxPage" : body.contains("ov-open") ? "overview" : "workerView");
     if (right.id === "workerView") workerView.focus();
-    if (!right.contains(document.activeElement)) right.querySelector("button")?.focus();
+    if (!right.contains(document.activeElement)) (right.querySelector<HTMLElement>(".tb.on") ?? right.querySelector("button"))?.focus();
   }
 }
 
@@ -137,7 +138,7 @@ export function mountFullScreen(): void {
   byId("fsOv").onclick = () => {
     const back = settingsOpen();
     closeSettings();
-    if (ovIsOpen() && v.rightHidden && !fileOpen()) fsToggle("right"); else if (!back || !ovIsOpen()) ovPress();
+    if (tabsOpen() && v.rightHidden && !fileOpen()) fsToggle("right"); else if (!back || !tabsOpen()) ovPress();
   };
   byId("fsSet").onclick = () => { if (settingsOpen()) closeSettings(); else openSettings(); };
   byId("fsLeft").onclick = () => fsToggle("left");
@@ -146,8 +147,11 @@ export function mountFullScreen(): void {
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
   if (document.hasFocus()) post({ type: "panel_focus", on: true });
-  const tellHost = () => post({ type: "full_screen", on: fsMq.matches });
+  // big: mentat most likely fills the window. In a small or zoomed one that is under 1200 px, too narrow for the full screen layout.
+  const bigMq = matchMedia("(min-width: 900px)");
+  const tellHost = () => post({ type: "full_screen", on: fsMq.matches, big: bigMq.matches });
   tellHost();
+  bigMq.addEventListener("change", tellHost);
   fsMq.addEventListener("change", () => {
     tellHost();
     if (!fsMq.matches && v.rightHidden) { closeSplit(true); ovClose(); cxClose(); fileHide(); }  // narrow has one column: the chat, not what was put away

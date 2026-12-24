@@ -1,0 +1,142 @@
+{
+ "name": "worktree-files",
+ "about": "Real VS Code only (issue 801): a worker edits its own copy of the project. The diff an edit asks about starts from that copy, and a file link in the report opens it, also for a file the project does not have.",
+ "orchestrator": true,
+ "worktrees": true,
+ "git": true,
+ "files": {
+  "app.py": "x = 1\n"
+ },
+ "vscodeSettings": {
+  "mentat.autoEdit": false,
+  "diffEditor.renderSideBySide": true,
+  "diffEditor.useInlineViewWhenSpaceIsLimited": false
+ },
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^change x twice$",
+    "steps": [
+     {
+      "say": "On it."
+     },
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "x-notes",
+        "title": "Change x twice"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "x-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "write_file",
+       "arguments": {
+        "path": "app.py",
+        "content": "x = 2\n"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "x-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "write_file",
+       "arguments": {
+        "path": "app.py",
+        "content": "x = 3\n"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "x-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "write_file",
+       "arguments": {
+        "path": "extra.py",
+        "content": "y = 9\n"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "x-notes",
+    "steps": [
+     {
+      "say": "Changed app.py:1 and added extra.py:1 today."
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "send": "change x twice"
+  },
+  {
+   "wait": "document.querySelectorAll('.card .diff-add').length === 1",
+   "timeout": 20000
+  },
+  {
+   "workbenchAssert": "(() => { const at = (side) => [...document.querySelectorAll('.editor.' + side + ' .view-line')].map((l) => l.textContent.replace(/\\u00a0/g, ' ').trim()).filter(Boolean).join(); return at('original') === 'x = 1' && at('modified') === 'x = 2'; })()",
+   "msg": "the first diff goes from 1 to 2",
+   "timeout": 10000
+  },
+  {
+   "clickCard": "Accept"
+  },
+  {
+   "wait": "document.querySelectorAll('.card .diff-add').length === 2",
+   "timeout": 20000
+  },
+  {
+   "workbenchAssert": "(() => { const at = (side) => [...document.querySelectorAll('.editor.' + side + ' .view-line')].map((l) => l.textContent.replace(/\\u00a0/g, ' ').trim()).filter(Boolean).join(); return at('original') === 'x = 2' && at('modified') === 'x = 3'; })()",
+   "msg": "the second diff goes from 2 to 3, not from the project's 1",
+   "timeout": 10000
+  },
+  {
+   "clickCard": "Accept"
+  },
+  {
+   "wait": "document.querySelectorAll('.card .diff-add').length === 3",
+   "timeout": 20000
+  },
+  {
+   "clickCard": "Accept"
+  },
+  {
+   "wait": "!s.busy && document.querySelectorAll('#log .file-link').length >= 2",
+   "timeout": 20000
+  },
+  {
+   "js": "[...document.querySelectorAll('#log .file-link')].find((a) => a.dataset.path === 'app.py').click()"
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /app\\.py/.test(t.textContent)) && [...document.querySelectorAll('.editor-instance .view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ').trim() === 'x = 3')",
+   "msg": "the link opens the worker's app.py"
+  },
+  {
+   "js": "[...document.querySelectorAll('#log .file-link')].find((a) => a.dataset.path === 'extra.py').click()"
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /extra\\.py/.test(t.textContent)) && [...document.querySelectorAll('.editor-instance .view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ').trim() === 'y = 9')",
+   "msg": "the link opens a file only the worker's copy has"
+  }
+ ]
+}

@@ -83,7 +83,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 - `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry. Setup also turns off VS Code's telemetry, its
   update checks and extension auto-updates, and offers to disable Copilot.
-- Setting up a machine that has no internet at all doesn't work out of the box yet: see [Offline install](docs/offline.md).
+- A machine that has no internet at all can be set up from files you copy to it: see [Offline install](docs/offline.md).
 
 ## You stay in control
 

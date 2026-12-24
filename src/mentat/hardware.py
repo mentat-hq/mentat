@@ -1,10 +1,10 @@
 """Hardware tiers: what mentat runs on this machine's GPU (or CPU), picked from VRAM.
 
-| tier  | VRAM     | model           | reviewer | context | jobs                                  |
-| full  | 16 GB+   | qwen3.8:27b-q3  | auto     | 32k     | as today                              |
-| full  | 12-15 GB | gemma4:12b      | auto     | 32k     | as today; the 16 GB model doesn't fit |
-| small | 6-12 GB  | 9b at 10 GB+, else 4b | off      | 16k     | as today; the checks are the safety net |
-| cpu   | <6 GB    | qwen3.5:4b      | off      | 16k     | short; Edit first; Auto warns it's slow |
+| tier  | VRAM     | model           | context | jobs                                  |
+| full  | 16 GB+   | qwen3.8:27b-q3  | 32k     | as today                              |
+| full  | 12-15 GB | gemma4:12b      | 32k     | as today; the 16 GB model doesn't fit |
+| small | 6-12 GB  | 9b at 10 GB+, else 4b | 16k     | as today; the checks are the safety net |
+| cpu   | <6 GB    | qwen3.5:4b      | 16k     | short; Edit first; Auto warns it's slow |
 
 The small and cpu models keep vision, because people paste screenshots. Measured on odin:
 docs/self-hosting-benchmark.md "Hardware tiers".
@@ -28,7 +28,6 @@ class HwTier:
     name: str
     label: str
     model: str
-    reviewer: str      # "auto" or "off"
     context: int       # cap on num_ctx
     max_turns: int     # model steps per worker run
     mode: str          # the panel's starting mode: "auto" or "edit"
@@ -50,15 +49,15 @@ def pick(vram_gb: float | None, forced: str | None = None) -> HwTier:
         name = "full" if (vram_gb or 0) >= 12 else "small" if (vram_gb or 0) >= 6 else "cpu"
     if name == "full":
         model = pick_tier(max(vram_gb or 0, 12)).model  # the one setup downloads; 12: this tier can be forced
-        return HwTier("full", "GPU", model, "auto", 32768, MAX_TURNS_FULL, "auto", vram_gb)
+        return HwTier("full", "GPU", model, 32768, MAX_TURNS_FULL, "auto", vram_gb)
     if name == "small":
         model = "qwen3.5:9b" if (vram_gb or 0) >= 10 else "qwen3.5:4b"  # 9b at 16k needs ~8.5 GB
-        return HwTier("small", "small GPU", model, "off", 16384, MAX_TURNS_FULL, "auto", vram_gb,
-                      "Small GPU: one model, no second reviewer. The checks still run.")
+        return HwTier("small", "small GPU", model, 16384, MAX_TURNS_FULL, "auto", vram_gb,
+                      "Small GPU: a smaller model with less context.")
     # 16k, not 8k: the worker's prompt and task alone need ~7.3k tokens, so at 8k no worker could start (#517).
-    # Measured at 16k on a 4 vCPU box with a 12 GB cap: qwen3.5:4b plus the small reviewer peaked at 8.8 GB; this tier runs no reviewer.
+    # Measured at 16k on a 4 vCPU box with a 12 GB cap: qwen3.5:4b plus a second small model peaked at 8.8 GB.
     # Not gated on RAM: inside WSL only about half the laptop's memory is visible, and 8 GB machines are unmeasured.
-    return HwTier("cpu", "CPU", "qwen3.5:4b", "off", 16384, 40, "edit", vram_gb, SLOW)
+    return HwTier("cpu", "CPU", "qwen3.5:4b", 16384, 40, "edit", vram_gb, SLOW)
 
 
 def detect() -> HwTier:
@@ -75,7 +74,7 @@ def detect() -> HwTier:
 
 
 def apply_env(tier: HwTier, simulated: bool = False) -> None:
-    """Export the tier's limits so every Agent (front model and workers) and the reviewer follow them."""
+    """Export the tier's limits so every Agent (front model and workers) follows them."""
     os.environ["MENTAT_MAX_CTX"] = str(tier.context)
     os.environ["MENTAT_MAX_TURNS"] = str(tier.max_turns)
     # On the CPU the first prompt alone can take minutes to read (a rented CPU run timed every task out at the
