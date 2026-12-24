@@ -91,9 +91,9 @@
   <div class="ov-body" id="flBody" tabindex="0" role="group" aria-label="Text"></div>
 </div>
 <div class="worker-view" id="workerView" role="region" aria-label="Worker transcript"></div>
-<div id="settingsPage" role="region" aria-label="Settings"><div class="wrap">
-  <header class="bar"><button id="setBack" class="bar-btn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="as-page" d="M10 3.5 5.5 8l4.5 4.5"/><path class="as-box" d="M4 4l8 8M12 4l-8 8"/></svg></button>
-    <div class="tabs" id="secNav" role="tablist" aria-label="mentat settings"></div><span class="as-box" id="setTitle" role="heading" aria-level="1"></span><span class="status" id="status" aria-live="polite"></span><span class="as-box" role="status"><button id="setNeeds" hidden>Needs you</button></span><span class="bar-end" id="barEnd"></span></header>
+<div id="settingsPage" role="dialog" aria-modal="true" aria-label="Settings"><div class="wrap">
+  <header class="bar"><button id="setBack" class="bar-btn" data-tip="Close (Esc)" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    <div class="tabs" id="secNav" role="tablist" aria-label="mentat settings"></div><span id="setTitle" role="heading" aria-level="1"></span><span class="status" id="status" aria-live="polite"></span><span role="status"><button id="setNeeds" hidden>Needs you</button></span><span class="bar-end" id="barEnd"></span></header>
   <div id="sections"></div>
 </div></div>
 <nav class="fs-pane" id="fsPane" aria-label="Chats and files">
