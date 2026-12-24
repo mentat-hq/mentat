@@ -3,7 +3,8 @@ import shlex
 from pathlib import Path
 
 from . import access as access_mod
-from .approvals import AUTO_PRESETS, auto_preset
+from . import presets
+from .approvals import auto_preset
 
 
 def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path], list[str], dict | None]:
@@ -23,7 +24,7 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
     agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
     agent.ws.ui.worm = zones
     agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the worm's folders
-    p = auto_preset(preset or "default") if m == "auto" else None
+    p = (presets.find(preset or "default") or auto_preset("default")) if m == "auto" else None
     agent.ws.ui.auto_preset = p
     return m, zones, refused, p
 
@@ -64,7 +65,7 @@ class Switch:
         return current(self.agent)
 
     def presets(self) -> list[dict]:
-        return [dict(p) for p in AUTO_PRESETS.values()]
+        return list(presets.load()[0].values())
 
     def folders(self) -> list[dict]:
         """What Shai-Hulud's menu lists; while it is on, exactly its folders are ticked."""
@@ -86,7 +87,7 @@ class Switch:
 
     def __call__(self, mode: str, preset=None, folders=None) -> str:
         """Change it; returns the new label."""
-        self.preset = apply_mode(self.agent, mode, folders, preset or self.preset)[3] or self.preset
+        self.preset = apply_mode(self.agent, mode, folders, preset or self.preset["name"])[3] or self.preset
         return self.label()
 
     def command(self, text: str, piped: bool = False) -> str:
@@ -105,7 +106,8 @@ class Switch:
             want = " ".join(rest).lower()
             found = [p for p in self.presets() if want in (p["name"].lower(), p["label"].lower())]
             if want and not found:
-                return f"no preset {want!r}; there is: {', '.join(p['label'] for p in self.presets())}"
+                every, wrong = presets.load()
+                return f"no preset {want!r}; there is: {', '.join(p['label'] for p in every.values())}" + (f" · {wrong}" if wrong else "")
             return self(name, found[0]["name"] if want else None)
         if name == "shai-hulud" and rest:
             root = self.agent.access.root  # "." is the project, wherever mentat was started

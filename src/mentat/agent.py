@@ -40,7 +40,7 @@ from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest, presets
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -2647,8 +2647,10 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
-                elif kind in ("worm_menu", "worm_add"):  # at once: a run must not hold up the popover
+                elif kind in ("worm_menu", "worm_add"):  # at once: a run must not hold up a popover
                     threading.Thread(target=modes_mod.worm_message, args=(self, agent, msg), daemon=True).start()
+                elif kind in ("auto_menu", "edit_presets"):
+                    threading.Thread(target=presets.message, args=(self, msg), daemon=True).start()
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)

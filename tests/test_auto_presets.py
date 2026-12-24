@@ -3,8 +3,10 @@ import io
 import json
 from pathlib import Path
 
+import pytest
+
 from mentat import access as access_mod
-from mentat import agent
+from mentat import agent, cli, modes, presets
 
 
 def _ui(tmp_path: Path, preset) -> agent.TerminalUI:
@@ -95,3 +97,71 @@ def test_the_ask_list_sees_every_command(tmp_path: Path):
     for cmd in ["ls", "echo pytest", "echo 'x; pytest'", 'echo "a; pytest"', "ls # pytest", "git pushx", "pytest-3 -q", "cat a 2>&1 | grep pytest",
                 'git commit -m "$(date +%F) pytest fixes"', "command -v pytest"]:
         assert not agent.preset_asks(ui, cmd), cmd
+
+
+@pytest.fixture
+def own_file(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    file = presets.path()
+
+    def write(content) -> None:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(content if isinstance(content, str) else json.dumps(content))
+    return write
+
+
+def _panel(tmp_path: Path) -> agent.Agent:
+    (tmp_path / "proj").mkdir(exist_ok=True)
+    return agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()), enable_mcp=False)
+
+
+def _said(a: agent.Agent) -> list[dict]:
+    return [json.loads(x) for x in a.ui._out.getvalue().splitlines()]
+
+
+def test_own_presets_in_the_terminal_and_in_vs_code(tmp_path: Path, own_file):
+    own_file([{"name": "Docs only", "base": "aggressive", "ask": ["make"], "about": "One two three four five six seven"}])
+    a = _panel(tmp_path)
+    switch = modes.Switch(a)
+    assert switch.command("/mode auto docs only") == "Auto · Docs only"
+    switch("edit")
+    switch("auto")  # back to the last one, with its base
+    assert a.ws.ui.auto_preset["aggressive"] and a.ws.ui.auto_preset["ask"] == ["make"]
+    presets.message(a.ui, {"type": "auto_menu"})
+    menu = _said(a)[-1]
+    assert menu["current"] == "Docs only" and [i["id"] for i in menu["items"]] == ["default", "aggressive", "Docs only"]
+    assert [i["hot"] for i in menu["items"]] == [False, True, False]
+    assert all(len(i["detail"].split()) <= 6 for i in menu["items"])
+    own_file([])  # deleted while picked: Default, never something looser
+    modes.set_mode_message(a.ui, a, {"mode": "auto", "preset": "Docs only"})
+    assert a.ws.ui.auto_preset["name"] == "default"
+
+
+@pytest.mark.parametrize("content, wrong", [
+    ("[{", "line 1"), ('{"name": "x"}', "must be a list"), ([{"base": "aggressive"}], "needs a name"),
+    ([{"name": "x", "base": "aggressive", "ask": "git push"}], "must be lists")])
+def test_a_broken_presets_file_says_so_and_loosens_nothing(tmp_path: Path, own_file, content, wrong):
+    own_file(content)
+    a = _panel(tmp_path)
+    assert list(presets.load()[0]) == ["default", "aggressive"]
+    assert wrong in modes.Switch(a).command("/mode auto x") and modes.current(a) == "edit"
+    presets.message(a.ui, {"type": "auto_menu"})
+    assert wrong in _said(a)[-1]["text"]
+
+
+def test_the_pencil_makes_the_file_once(tmp_path: Path, own_file):
+    a = _panel(tmp_path)
+    presets.message(a.ui, {"type": "edit_presets"})
+    assert _said(a)[-1] == {"type": "presets_file", "path": str(presets.path())}
+    assert presets.find("builds")["allow"] == ["make"] and not presets.load()[1]
+    own_file([{"name": "Mine"}])
+    presets.message(a.ui, {"type": "edit_presets"})
+    assert presets.find("Mine") and not presets.find("Builds")
+
+
+def test_the_flag_takes_own_presets(own_file, capsys):
+    own_file([{"name": "Builds"}])
+    assert cli.build_parser().parse_args([cli.CHAT, "--auto-preset", "builds"]).auto_preset == "builds"
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args([cli.CHAT, "--auto-preset", "nope"])
+    assert "there is: default, aggressive, builds" in capsys.readouterr().err
