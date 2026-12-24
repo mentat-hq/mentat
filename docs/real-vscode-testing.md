@@ -134,6 +134,7 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   webviews (a view title action, a tab). `.mentat-part` is the side bar mentat is in, left or right.
   `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM, again and again until it holds or the step's
   `timeout` (15 s) ends.
+- `{"onDisk": "words"}`: the words are in a file VS Code keeps (logs, state); with `"is": false` they must be in none.
 - `{"frame": "settings"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the mentat
   Settings tab; `{"frame": "worker"}` is the editor tab with a worker's transcript (read it with
   `window.__worker.state()`); `{"frame": "panel"}` goes back to the chat. Outside the chat `s` is `{}`.
