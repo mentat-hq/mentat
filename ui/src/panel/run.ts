@@ -81,9 +81,10 @@ export function submitTask(text: string, imgs: string[], ctx: string): void {
   post({ type: "task", text, images: imgs, ...(ctx ? { ctx } : {}), mid });
 }
 
-/** fresh: the panel empties the chat itself, before the agent's own "cleared" comes back. */
+/** fresh: the panel empties the chat itself, before the agent's own "cleared" comes back. Until then a run that was
+ *  still going winds down, and on.ts leaves out what it says. */
 export function emptyChat(fresh: boolean): void {
-  if (fresh && !s.busy) v.clearsDrawn++;  // while busy the agent answers after the old run ends: that one must clear what it still drew
+  if (fresh) v.clearsDrawn++;
   restoreDraft();  // no prompt of the chat being left stays
   forgetPrompts();
   put((x) => { x.ctxEstimate = 0; });
@@ -94,7 +95,10 @@ export function emptyChat(fresh: boolean): void {
   setBusy(false);
   hidePop();
   closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
-  put((x) => { x.chatNow = null; });
+  put((x) => {
+    x.chatNow = null;
+    x.queuePaused = x.queuedTasks.length > 0;  // as after Stop: the old run's "cancelled" is left out
+  });
   clearLog();
   showWelcome(fresh);
   fsChats();

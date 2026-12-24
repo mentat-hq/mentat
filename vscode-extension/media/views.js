@@ -13425,7 +13425,7 @@
     post({ type: "task", text: text2, images: imgs, ...ctx ? { ctx } : {}, mid });
   }
   function emptyChat(fresh2) {
-    if (fresh2 && !s.busy) v.clearsDrawn++;
+    if (fresh2) v.clearsDrawn++;
     restoreDraft();
     forgetPrompts();
     put2((x) => {
@@ -13440,6 +13440,7 @@
     closeSplit(true);
     put2((x) => {
       x.chatNow = null;
+      x.queuePaused = x.queuedTasks.length > 0;
     });
     clearLog();
     showWelcome(fresh2);
@@ -14762,6 +14763,38 @@
 
   // src/panel/on.ts
   var { renderMarkdown: renderMarkdown7 } = window.mentatMd;
+  var OF_A_RUN = /* @__PURE__ */ new Set([
+    "restored",
+    "rewound",
+    "edit_confirm",
+    "reaction",
+    "orch_reply",
+    "steered",
+    "think",
+    "say",
+    "job_start",
+    "checklist",
+    "plan",
+    "worktree",
+    "checkpoint",
+    "worker_reply",
+    "info",
+    "progress",
+    "tool_start",
+    "tool_end",
+    "tool_output",
+    "run_start",
+    "heartbeat",
+    "usage",
+    "approve_edit",
+    "approve_command",
+    "approve_access",
+    "ask",
+    "ssh_prompt",
+    "cancelled",
+    "error",
+    "done"
+  ]);
   function on(ev) {
     switch (ev.type) {
       case "hosts":
@@ -14794,6 +14827,8 @@
         return;
     }
     v.lastEventAt = Date.now();
+    if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;
+    if (v.clearsDrawn && OF_A_RUN.has(ev.type)) return;
     switch (ev.type) {
       case "ready":
         onReady(ev);
