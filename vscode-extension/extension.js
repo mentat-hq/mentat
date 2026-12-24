@@ -13,7 +13,6 @@ const { Settings } = require("./settings/panel");
 const engine = require("./engine");
 const files = require("./files");
 const { Follow } = require("./follow");
-// Turn rail look and shaping, shared with the Settings page's preview (media/rail.*).
 const { Tab } = require("./tab");
 const { Chats } = require("./chats");
 const { buildPanelHtml, buildWorkerHtml, buildChatsHtml } = require("./webview");
@@ -1643,8 +1642,7 @@ class MentatViewProvider {
 // What mentat.railStyle offered before: they are gone, so they become the default.
 const RAIL_STYLE_MIGRATION = { sandworm: "line", worm: "line", head: "line" };
 function normalizeRailStyle(v) {
-  const s = RAIL_STYLE_MIGRATION[v] || v;
-  return ["dots", "stars", "resonance", "stitch"].includes(s) ? s : "line";
+  return ["dots", "stars", "resonance", "stitch"].includes(v) ? v : "line";
 }
 function migrateRailStyle() {
   const cfg = vscode.workspace.getConfiguration("mentat");

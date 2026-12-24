@@ -54,16 +54,17 @@
   background-color: var(--mode-soft); background-clip: border-box; opacity: var(--o, 0.35);
 }
 :scope .turn-dots .turn-dot:hover { opacity: 0.75; background-color: var(--mode-soft); }
-/* Active: a real 8px circle with a -1px margin, so it takes the same 6px slot as the others (nothing shifts,
-   centre stays on whole pixels). No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
+/* Active: a real 8px circle whose margins fill up to its own dot's or dash's height (-1px around for a dot), so nothing
+   shifts and it stays on whole pixels. No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
 :scope .turn-dots .turn-dot.active, :scope .turn-dots .turn-dot.active:hover {
-  width: 8px; height: 8px; margin: -1px 0; padding: 0; border-radius: 50%;
+  --mt: round(down, calc((var(--dh, 6px) - 8px) / 2), 1px);
+  width: 8px; height: 8px; margin: var(--mt) 0 calc(var(--dh, 6px) - 8px - var(--mt)); padding: 0; border-radius: 50%;
   background-color: var(--vscode-foreground); opacity: 1; box-shadow: none;
   filter: drop-shadow(0 0 2px color-mix(in srgb, var(--vscode-foreground) 60%, transparent));
 }
 }
-/* Resonance: centred bars. The current bar rings: a
-   thin echo above and below. Only the padding around the painted content box changes, so nothing moves. */
+/* Resonance: centred bars. The current one rings: a thin echo above and below. Only the padding around the painted
+   content box changes, so nothing moves. */
 @scope (.rail-resonance) to (:scope .pv) {
 :scope .turn-dots .turn-dot {
   --w: 6px; width: 12px; height: 8px; border-radius: 0; padding: 3px calc((12px - var(--w)) / 2); opacity: calc(0.1 + 0.45 * var(--t, 1));
@@ -80,9 +81,8 @@
 :scope.busy .turn-dot:last-child::before, :scope.busy .turn-dot:last-child::after { animation: rail-ring 1.6s ease-in-out infinite alternate; }
 }
 @keyframes rail-ring { from { opacity: 0; } to { opacity: 0.6; } }
-/* Stars: a four-point star per turn, joined by a thread. All have one shape, small and faint for the oldest and growing
-   to the newest (--t). --x is its place across the rail and
-   --nx the next one's, fixed for each place in the row (shapeMarks). */
+/* Stars: a four-point star per turn, joined by a thread. All have one shape, small and faint for the oldest and
+   growing to the newest. */
 @scope (.rail-stars) to (:scope .pv) {
 :scope .turn-dots .turn-dot { width: 12px; height: 12px; padding: 0; background: none; opacity: 1; }
 :scope .turn-dots .turn-dot::after {
@@ -93,7 +93,7 @@
 }
 :scope .turn-dots .turn-dot:not(:last-child)::before {
   --a: calc(var(--x, 6) * 0.72px + var(--nx, 6) * 0.28px); --b: calc(var(--x, 6) * 0.28px + var(--nx, 6) * 0.72px);
-  content: ""; position: absolute; left: 0; top: 9px; width: 12px; height: 5px; background: var(--mode-soft); opacity: calc(0.7 * var(--o, 0.35));
+  content: ""; position: absolute; left: 0; top: 9px; width: 12px; height: 5px; background: var(--mode-soft); opacity: calc(0.14 + 0.21 * var(--t, 1));
   clip-path: polygon(var(--a) 0, calc(var(--a) + 1px) 0, calc(var(--b) + 1px) 100%, var(--b) 100%); pointer-events: none; transition: opacity 0.15s;
 }
 :scope .turn-dots .turn-dot:hover::before, :scope .turn-dots .turn-dot:has(+ .turn-dot:hover)::before { opacity: 0.6; }
@@ -114,9 +114,8 @@
 :scope .turn-dots .turn-dot:is(:hover, .active)::before { transform: rotate(-35deg); }
 :scope .turn-dots .turn-dot.turn-dot.active { opacity: 1; }
 :scope .turn-dots .turn-dot.active::before { top: 3.625px; height: 1.75px; background: var(--vscode-foreground); }
-:scope.busy .turn-dot:last-child::before { animation: rail-stitch 1.6s ease-in-out infinite alternate; }
+:scope.busy .turn-dot:last-child::before { animation: rail-twinkle 1.6s ease-in-out infinite alternate; }
 }
-@keyframes rail-stitch { from { transform: rotate(-35deg) scaleX(0.5); } to { transform: rotate(-35deg); } }
 @scope (:is(.rail-resonance, .rail-stars, .rail-stitch)) to (:scope .pv) {
 :scope .turn-dots::before { display: none; }
 :scope .jump-latest { margin-top: 2px; }

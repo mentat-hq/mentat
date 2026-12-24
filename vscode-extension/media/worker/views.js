@@ -5078,6 +5078,7 @@
           };
           dots.appendChild(d);
         }
+        shapeMarks(dots.children);
       }
       const left = Math.max(0, log.scrollHeight - log.scrollTop - log.clientHeight);
       const span = Math.max(1, log.clientHeight);
@@ -5098,7 +5099,6 @@
         }
       }
       const activeDot = Math.floor(activeIdx / per);
-      shapeMarks(dots.children);
       Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
       dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
     }

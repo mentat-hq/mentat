@@ -9,8 +9,8 @@ function shapeMarks(marks) {
   for (let i = 0; i < n; i++) {
     const t = n > 1 ? i / (n - 1) : 1;
     const k = n >= 8 && t < 0.4 ? (0.4 - t) / 0.4 : 0;
-    const v = { "--t": (1 - (1 - t) * Math.min(1, (n - 1) / 6)).toFixed(2), "--o": (0.2 + 0.3 * t).toFixed(2), "--dw": (k > 0.2 ? 4 : 6) + "px", "--dh": Math.round(6 + 5 * k) + "px", "--x": at[i % 13], "--nx": at[(i + 1) % 13] };
-    for (const [name, value] of Object.entries(v)) marks[i].style.setProperty(name, String(value));
+    const v = { "--t": (1 - (1 - t) * Math.min(1, (n - 1) / 6)).toFixed(2), "--o": (0.2 + 0.3 * t).toFixed(2), "--dw": (k > 0.2 ? 4 : 6) + "px", "--dh": Math.round(6 + 5 * k) + "px", "--x": at[i % at.length], "--nx": at[(i + 1) % at.length] };
+    for (const [name, value] of Object.entries(v)) marks[i].style.setProperty(name, value);
   }
 }
 
