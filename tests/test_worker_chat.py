@@ -65,3 +65,13 @@ def test_progress_probes_do_not_block(tmp_path: Path, monkeypatch):
             break
         time.sleep(0.05)
     assert p.gpu == 77
+
+
+def test_a_new_worker_knows_the_issue_numbers_named_in_the_chat(tmp_path: Path):
+    """A pull request may only name an issue that someone named (#311); a retry worker starts with an empty workspace."""
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    orch.messages.append({"role": "user", "content": "Look at issue 500"})
+    first = orch._spawn_worker()
+    first.ws.issues_read.append("501\tOPEN\tDots")   # it ran `gh issue list`
+    again = orch._spawn_worker()
+    assert "Look at issue 500" in again.ws.issues_read and "501\tOPEN\tDots" in again.ws.issues_read

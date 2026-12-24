@@ -494,6 +494,7 @@ class Workspace:
     checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
     reviewer_verdict: str = ""
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
+    issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
@@ -1032,7 +1033,7 @@ class Workspace:
             command, _, err = pr_mod.rewrite_gh_create(
                 command, self.root, self.final_checks(), self.task_hint,
                 f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
-                reviewer_verdict=self.reviewer_verdict, require_issue=True)
+                reviewer_verdict=self.reviewer_verdict, require_issue=True, looked_up="\n".join(self.issues_read))
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err
@@ -1171,6 +1172,8 @@ class Workspace:
                             "(e.g. /tmp) and copying it after, or pass a larger timeout." if disk else
                             "Likely causes: it is waiting for input (add -y or pipe input), it is a server or "
                             "watcher (don't run it in the foreground), or it is just slow (pass a larger timeout).")
+                if argv:
+                    why_hint += " It ran in a sandbox that writes only to this project, which can also make it wait."
                 return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
                         f"It may not have finished. {why_hint} Don't rerun it unchanged."
                         + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
@@ -1216,6 +1219,8 @@ class Workspace:
                     boundary = f"{pr_label} opened on {br} — start a New chat before picking up another issue."
                     self.ui.info(boundary)
                     out = (out + "\n" + boundary).strip()
+            if re.search(r"\bgh\s+(?:issue\b|api\s.*\bissues\b)", command):
+                self.issues_read.append(out[:8000])
             uh = ssh_mod.extract_ssh_user_host(command)
             if uh:
                 ssh_mod.remember_ssh_user(uh[1], uh[0])

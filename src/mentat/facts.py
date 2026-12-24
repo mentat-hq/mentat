@@ -50,6 +50,7 @@ _HARNESS_LEAD = re.compile(r"^(?:NOT finished:[^\n]*?\)\.\s*|Plan check:[^\n]*?\
 _STEPS_LEAD = re.compile(r"^(?:Finished all \d+ plan steps\.|\*\*Not finished:\*\*)")
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z`*(\"'])")
 _URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+_ALL_TESTS = re.compile(r"\b(?:all|full|whole|entire|every|suite)\b", re.I)
 _BULLET = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+")
 
 
@@ -100,8 +101,8 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
                  else (str(a.get("check") or "") or prtext.check_label(what)))
         if label and a.get("status") in ("ok", "failed", "timed out"):
             checks[label] = (a.get("status") == "ok", str(a.get("result") or a.get("detail", "")))
-        elif what.startswith("check: ") and a.get("status") == "declined":
-            not_run[label] = str(a.get("detail", "")).removeprefix("NOT RUN: ")
+        elif what.startswith("check: ") and a.get("status") in ("declined", "unfinished"):
+            not_run[label] = str(a.get("detail", ""))
     git = {"commits": len(_ok(actions, r"\bgit\s+commit\b")), "pushes": len(_ok(actions, r"\bgit\s+push\b")),
            "prs": [a.get("url") or "" for a in _ok(actions, r"\bgh\s+pr\s+create\b")],
            "auto_merge": bool(_ok(actions, r"\bgh\s+pr\s+merge\b.*--auto")),
@@ -143,6 +144,8 @@ def unbacked(sentence: str, facts: dict) -> str:
         checks = facts["checks"]
         if facts.get("not_run") and not any(ok and "test" in label for label, (ok, _) in checks.items()):
             return "the tests did not run (see Checks)"
+        if _ALL_TESTS.search(sentence) and any(d.startswith("NOT FINISHED") for d in facts.get("not_run", {}).values()):
+            return "the run of all tests did not finish (see Checks)"
         if not checks:
             return "no test or check ran in this task"
         if not all(ok for ok, _ in checks.values()):
@@ -201,6 +204,11 @@ def _short(text: str, n: int = 90) -> str:
     return text if len(text) <= n else text[:n - 1].rsplit(" ", 1)[0] + "…"
 
 
+def _not_run(detail: str) -> str:
+    state, _, why_ = detail.partition(": ")
+    return f"{state} ({_short(why_, 90)})" if why_ else f"NOT RUN ({_short(detail, 60)})"
+
+
 def bullets(facts: dict, removed: list[tuple[str, str]] | None = None) -> list[str]:
     out = []
     files = facts["files"]
@@ -223,7 +231,7 @@ def bullets(facts: dict, removed: list[tuple[str, str]] | None = None) -> list[s
         parts = [f"`{_short(cmd, 50)}` {'passed' if ok else 'FAILED'}"
                  + (f" ({_short(line, 40)})" if line and line not in ("OK", "exit code 0") else "")
                  for cmd, (ok, line) in facts["checks"].items()]
-        parts += [f"`{_short(label, 50)}` NOT RUN ({_short(line, 60)})" for label, line in facts.get("not_run", {}).items()]
+        parts += [f"`{_short(label, 50)}` {_not_run(line)}" for label, line in facts.get("not_run", {}).items()]
         out.append("Checks: " + ", ".join(parts))
     elif files:
         out.append("Checks: none ran")

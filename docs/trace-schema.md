@@ -115,6 +115,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `plan_untouched` | it stopped with files from its plan unchanged |
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
+| `checks_unfinished` | the run of all tests ran out of time after the change's own tests passed; reported, not sent back (#311) |
 | `slim_tools` | SLIM_TOOLS: the run got the trimmed tool list (once per run) |
 | `review` | the reviewer found problems (until Dec 24 2026) |
 | `review_fixup_undone` | checks failed after the edits made for the reviewer's points; they were undone (#296, until Dec 24 2026) |

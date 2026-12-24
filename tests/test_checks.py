@@ -462,3 +462,70 @@ def test_a_missing_pytest_is_not_a_failure_for_the_model(tmp_path: Path):
         assert [f[0] for f in a._run_checks(["a.py"])] == ["pytest"]
     say["out"] = "exit code 2\nerror: Failed to spawn: `pytest`\n  Caused by: No such file"   # the same in a uv project
     assert a._run_checks(["a.py"]) == []
+
+
+SLOW = ("TIMED OUT after 300 seconds: mentat killed the command and every process it started. It may not have finished."
+        "\nLast output:\n......................s.... [ 45%]\n..F........E....... [ 92%]")
+
+
+def _pr_run(tmp_path, monkeypatch, all_tests: str, scoped: str = "exit code 0\n1 passed in 0.1s"):
+    """An agent that edits a.py and says it is done; test_a.py answers `scoped`, the run of all tests `all_tests`."""
+    (tmp_path / "tests").mkdir()
+    for name in ("a", "b"):
+        (tmp_path / f"{name}.py").write_text("x = 1\n")
+        (tmp_path / "tests" / f"test_{name}.py").write_text(f"import {name}\ndef test():\n    assert {name}.x\n")
+    _git_init_commit(tmp_path)
+    monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
+    a, ran = _agent(tmp_path), []
+
+    def run_command(cmd, timeout=None):
+        if "pytest" not in cmd:
+            return "exit code 0\n"
+        ran.append(cmd)
+        out = scoped if "test_a.py" in cmd else all_tests
+        if not out.startswith("TIMED OUT"):
+            a.ws.tests_ok_at = len(a.ws.undo) if checks.passed(out) else None
+        return out
+
+    a.ws.run_command = run_command
+    replies = iter([_edit("a.py", "x = 1\n", "x = 2\n"), {"role": "assistant", "content": "Fixed. All tests pass."},
+                    {"role": "assistant", "content": "Again."}, {"role": "assistant", "content": "Again."},
+                    {"role": "assistant", "content": "Again."}])
+    a.chat = lambda: next(replies)
+    return a, ran, a.run("Set x to 2 in a.py")
+
+
+def test_a_full_run_that_only_ran_out_of_time_does_not_send_the_worker_back(tmp_path: Path, monkeypatch):
+    """#311: the fix, its tests and the PR were done after 4 minutes; "some FAILED" kept the worker busy until Stop."""
+    a, ran, out = _pr_run(tmp_path, monkeypatch, SLOW)
+    assert out == "Fixed. All tests pass." and len(ran) == 2   # its own tests, then all of them, and no second round
+    got = facts.gather(tmp_path, a.actions, a.ws.undo)
+    said = facts.report(out, got)
+    assert "`all of pytest` NOT FINISHED (timed out after 300 seconds, 1 failed and 1 had errors in its last output)" in said
+    assert "`pytest` passed" in said and "FAILED" not in said
+    assert facts.unbacked("All tests pass.", got) == "the run of all tests did not finish (see Checks)"
+    assert facts.unbacked("The tests for a.py pass.", got) == ""
+
+
+def test_a_run_that_names_its_failure_or_the_changes_own_hanging_test_still_goes_back(tmp_path: Path, monkeypatch):
+    _, _, out = _pr_run(tmp_path, monkeypatch, "FAILED (exit code 1)\nFAILED tests/test_b.py::test - assert 0")
+    assert out == "Again."   # it was sent back once
+    named = tmp_path / "named"
+    named.mkdir()
+    _, _, out = _pr_run(named, monkeypatch, SLOW + "\nFAILED tests/test_b.py::test - assert 0")
+    assert out == "Again."
+    sub = tmp_path / "hang"
+    sub.mkdir()
+    _, _, out = _pr_run(sub, monkeypatch, SLOW, scoped=SLOW)   # nothing has passed: it may be the edit that hangs
+    assert out == "Again."
+
+
+def test_only_the_timed_out_run_of_all_tests_is_left(tmp_path: Path):
+    a = _agent(tmp_path)
+    a.ws.tests_ok_at = 0
+    fails = [("mypy", SLOW), ("pytest", "FAILED (exit code 1)"), ("npm test", SLOW), ("pytest", SLOW)]
+    ran = [{"what": "check: pytest", "status": "timed out"}, {"what": "check: pytest", "status": "ok"}]
+    assert checks.leave_unfinished(a.ws, ran, fails) == fails[:2]
+    assert [x["status"] for x in ran] == ["unfinished", "ok"]
+    a.ws.tests_ok_at = None
+    assert checks.leave_unfinished(a.ws, [], fails) == fails

@@ -168,6 +168,33 @@ def passed(result: str) -> bool:
     return result.startswith("exit code 0")
 
 
+_NAMED_FAILURE = re.compile(r"^(?:FAILED|ERROR) \S", re.M)
+_PROGRESS = re.compile(r"^([.sxXFE]+)\s*(?:\[\s*\d+%\])?$", re.M)   # pytest -q while it runs
+
+
+def leave_unfinished(ws, actions: list[dict], fails: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """`fails` without a run of all tests that only ran out of time, when tests have passed since the last edit.
+
+    They name no failing test, so there is nothing to fix: #311's worker had its fix, its passing tests and its PR
+    after 4 minutes, was told "some FAILED", and chased that until the person pressed Stop. The report says it instead."""
+    if ws.tests_ok_at != len(ws.undo):
+        return fails
+    left = []
+    for label, out in fails:
+        if label not in ("pytest", "npm test") or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
+            left.append((label, out))
+            continue
+        marks = "".join(_PROGRESS.findall(out))
+        bad = [f"{n} {word}" for n, word in ((marks.count("F"), "failed"), (marks.count("E"), "had errors")) if n]
+        for entry in reversed(actions):
+            if entry.get("what") == f"check: {label}" and entry.get("status") == "timed out":
+                entry.update(what=f"check: all of {label}", status="unfinished",
+                             detail="NOT FINISHED: " + out.split(":", 1)[0].lower()
+                             + (f", {' and '.join(bad)} in its last output" if bad else ""))
+                break
+    return left
+
+
 def failure_note(failures: list[tuple[str, str]], tries_left: int) -> str:
     parts = ["(Automatic note from mentat, not the person.) mentat ran the project's checks after your edits "
              "and some FAILED, so the task is not done yet:"]

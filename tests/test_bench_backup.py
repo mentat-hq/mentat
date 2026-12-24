@@ -11,7 +11,7 @@ needs_restic = pytest.mark.skipif(not shutil.which("restic"), reason="needs rest
 
 
 def _run(home: Path, *args: str, same_disk: str = "1") -> subprocess.CompletedProcess:
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "BENCH_BACKUP_SAME_DISK": same_disk}
+    env = {"HOME": str(home), "TMPDIR": str(home), "PATH": os.environ["PATH"], "BENCH_BACKUP_SAME_DISK": same_disk}
     return subprocess.run(["bash", str(SCRIPT), *args], check=False, env=env, capture_output=True, text=True, timeout=120)
 
 
@@ -31,7 +31,7 @@ def _home(tmp_path: Path) -> Path:
 def _files(home: Path, place: Path) -> str:
     key = home / ".config/mentat/bench-backup.key"
     return subprocess.run(["restic", "-r", str(place), "-p", str(key), "ls", "latest"], check=False, capture_output=True, text=True,
-                          env={"HOME": str(home), "PATH": os.environ["PATH"]}).stdout
+                          env={"HOME": str(home), "TMPDIR": str(home), "PATH": os.environ["PATH"]}).stdout
 
 
 def test_without_restic_it_says_what_to_install(tmp_path):

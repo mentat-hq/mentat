@@ -24,6 +24,7 @@ def repo(tmp_path):
     root = tmp_path.resolve() / "repo"
     root.mkdir()
     git(root, "init", "-q", "-b", "work")
+    git(root, "config", "core.hooksPath", ".git/hooks")   # not the person's own global hook, which may scan too
     (root / "a.py").write_text("x = 1\ny = 2\n")
     git(root, "add", ".")
     git(root, "commit", "-qm", "first")
