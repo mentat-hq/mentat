@@ -373,6 +373,9 @@ named failure uses the after-score below. Every model run here and in the score 
 - Stop a task, a step or the test once its remaining runs can't change the decision, in the best and the worst case for the idea.
   "Looks lost" stops only at a readout, on a number written in the plan before the first run, and decides delete. "Looks won"
   never stops a test.
+- A single run stops early only when no result it could still give changes the decision, such as the second arm of a time
+  comparison once its total passes the bound. A run that decides solved-or-not goes to its `--limit`: pr257 passed at 18.1 min
+  against 5.7. A stopped run is logged "stopped, verdict fixed": never a fail, a time or a hang.
 - Run first what can decide soonest. Pair runs by task and seed.
 - Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
 
