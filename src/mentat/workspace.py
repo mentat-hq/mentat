@@ -711,6 +711,18 @@ class Workspace:
                 pass
         return ""
 
+    def _tell_edit(self, p: Path, old: str | None, new: str, undone: bool = False) -> None:
+        """Tell the panel about an edit that is on disk and checked (or was just undone), so it can show the change.
+        `file` is where it really is, in the worktree if there is one; `line` is the first line that differs."""
+        emit = getattr(self.ui, "emit", None)
+        if not callable(emit) or old == new:
+            return
+        was, now = (x.removesuffix("\n").split("\n") if x else [] for x in (old, new))   # only \n ends a line, as in an editor
+        diff = list(difflib.unified_diff(was, now, lineterm="", n=0))[2:]   # without the ---/+++ lines
+        emit({"type": "edit", "path": self.rel(p), "file": str(p), "old": old or "", "created": old is None, "undone": undone,
+              "line": next((n for n, (a, b) in enumerate(zip(was, now), 1) if a != b), min(len(was), len(now)) + 1),
+              "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
+
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
@@ -746,7 +758,9 @@ class Workspace:
                 msg = tx.note(self.rel(p), broke)
                 self.edit_reverts.append(tx.reverted[-1])
                 self.ui.info(f"(edit check: undid the edit to {self.rel(p)}: {broke.splitlines()[0][:120]})")
+                self._tell_edit(p, old, new, undone=True)
                 return msg
+        self._tell_edit(p, old, new)
         note = self._syntax_note(p, new)
         if tx is not None and tx.last_warning:
             note += tx.last_warning
