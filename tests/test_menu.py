@@ -30,8 +30,8 @@ def _menu(mode="auto", names=NAMES) -> menu.Menu:
     return menu.Menu(Switch(mode, names))
 
 
-def _worm(*folders, mode="edit") -> menu.Menu:
-    """Shai-Hulud's folder list; a name that starts with * is ticked."""
+def _folders(*folders, mode="edit") -> menu.Menu:
+    """Hands-off's folder list; a name that starts with * is ticked."""
     m = menu.Menu(Switch(mode, folders=sorted(({"path": f.lstrip("*"), "why": "why", "on": f[0] == "*"} for f in folders),
                                               key=lambda f: not f["on"])))
     _keys(m, "right", "right", "right", "enter")
@@ -135,7 +135,7 @@ def test_no_key_leaks_out_of_the_open_menu():
 
 
 def test_folders_tick_with_space_and_start_with_enter():
-    m = _worm("/srv/shop", "/srv/down loads", "/srv/temp")
+    m = _folders("/srv/shop", "/srv/down loads", "/srv/temp")
     assert _keys(m, "enter") is None and "Tick a folder first" in _text(m.status(100))
     assert "nothing ticked yet" in _text(m.rule(100))
     assert _keys(m, " ", "right", " ", "right", "left", " ", "enter") == ("shai-hulud", None, ["/srv/shop"])
@@ -143,7 +143,7 @@ def test_folders_tick_with_space_and_start_with_enter():
 
 
 def test_letters_in_the_folder_list_never_start_it():
-    m = _worm("*/srv/shop", "/srv/down loads", "/srv/temp")
+    m = _folders("*/srv/shop", "/srv/down loads", "/srv/temp")
     _keys(m, *"down")
     assert _on(m) == "/srv/down loads" and _keys(m, "enter") is None and not m.find  # Enter only ends the search
     _keys(m, *"down", " ")
@@ -157,17 +157,17 @@ def test_letters_in_the_folder_list_never_start_it():
 
 
 def test_add_a_folder(tmp_path):
-    m = _worm("*/srv/shop", "/srv/temp")
+    m = _folders("*/srv/shop", "/srv/temp")
     _keys(m, "+", "enter")
     assert m.level == "path" and _text(m.row(100)).endswith("add folder: ")
     assert not m.add("~") and "home folder" in _text(m.status(100)) and not m.add("") and not m.add("/nope/x")
-    assert m.add(str(tmp_path)) and m.level == "worm" and m.items[m.cur].value == str(tmp_path)
+    assert m.add(str(tmp_path)) and m.level == "hands-off" and m.items[m.cur].value == str(tmp_path)
     assert _keys(m, "enter") == ("shai-hulud", None, ["/srv/shop", str(tmp_path)])
 
 
 @pytest.mark.parametrize("width", [20, 30, 40, 60, 80, 100, 200])
 def test_folder_rows_fit_and_the_ticked_ones_stay_in_view(width):
-    m = _worm(*(f"{'*' if i % 3 else ''}/srv/work/client-{i:02d}/photos" for i in range(15)))
+    m = _folders(*(f"{'*' if i % 3 else ''}/srv/work/client-{i:02d}/photos" for i in range(15)))
     for step in [*["right"] * 16, *"client-1", "tab", *"zz", "esc", " ", *["left"] * 16]:
         m.key(step)
         assert get_cwidth(_text(m.row(width))) < width and get_cwidth(_text(m.status(width))) <= width

@@ -392,7 +392,7 @@ def test_mode_menu_picks_an_auto_preset(fake, proj, term):
     assert t.close() == 0
 
 
-def test_mode_menu_starts_shai_hulud_in_a_typed_folder(fake, proj, term, tmp_path):
+def test_mode_menu_starts_hands_off_in_a_typed_folder(fake, proj, term, tmp_path):
     env = _xterm(fake({}))
     _trust(env, proj)
     (tmp_path / "raw photos").mkdir()
@@ -416,7 +416,7 @@ def test_mode_menu_starts_shai_hulud_in_a_typed_folder(fake, proj, term, tmp_pat
     assert t.close() == 0
 
 
-def test_shift_tab_leaves_shai_hulud(fake, proj, term, tmp_path):
+def test_shift_tab_leaves_hands_off(fake, proj, term, tmp_path):
     env = _xterm(fake({}))
     _trust(env, proj)
     zone = tmp_path / "zone"

@@ -12,7 +12,7 @@ import json
 import shutil
 from pathlib import Path
 
-MODES = ("ask", "edit", "auto")  # Shift+Tab never reaches Shai-Hulud, it only leaves it
+MODES = ("ask", "edit", "auto")  # Shift+Tab never reaches Hands-off, it only leaves it
 READING = "reading the clipboard"
 
 
@@ -288,7 +288,7 @@ class InputBox:
             if menu_too:
                 self.menu = None
             else:
-                self.menu.level, self.menu.warn = "worm", ""
+                self.menu.level, self.menu.warn = "hands-off", ""
 
         @kb.add("enter", filter=typing, eager=True)
         def _(event):
