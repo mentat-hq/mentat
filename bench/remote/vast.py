@@ -547,13 +547,8 @@ nvidia-smi --query-compute-apps=used_memory --format=csv,noheader | grep -q . ||
 }
 
 
-def engine_missing(commit: str, review_eval: bool = False) -> str:
+def engine_missing(commit: str) -> str:
     """Why a llama.cpp box can't work at this commit, checked before anything is rented ('' = it can)."""
-    if review_eval:
-        ev = subprocess.run(["git", "show", f"{commit}:bench/selfhost/review_eval.py"], capture_output=True, text=True,
-                            check=False, cwd=Path(__file__).resolve().parent)  # timers start in any folder
-        if "11434" in ev.stdout:
-            return f"review_eval.py at {commit[:9]} talks to Ollama itself: pin a newer --commit"
     cli = subprocess.run(["git", "show", f"{commit}:src/mentat/cli.py"], capture_output=True, text=True, check=False,
                          cwd=Path(__file__).resolve().parent)
     if cli.returncode:
@@ -677,7 +672,7 @@ def own_hours(a: argparse.Namespace) -> float | None:
     if getattr(a, "ladder", None):
         says = ladder_says(a.ladder, "HOURS")
         return (says if isinstance(says, (int, float)) and 0 < says < 24 else 1e9) + 1.25  # its last run may start at HOURS and take 30 minutes
-    if not a.only or getattr(a, "cells", None) or getattr(a, "review_eval", None):
+    if not a.only or getattr(a, "cells", None):
         return None
     return round(0.5 + 0.6 * len(a.only.split(",")), 2)  # 30 minutes a task, plus cloning and grading
 
@@ -706,7 +701,7 @@ def run(a: argparse.Namespace) -> int:
     commit = a.commit or plan.get("commit") or subprocess.run(
         ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
     fresh = getattr(a, "install_test", False)
-    if not fresh and (why := engine_missing(commit, bool(getattr(a, "review_eval", "")))):
+    if not fresh and (why := engine_missing(commit)):
         log(f"refusing to rent: {why}")
         return 2
     dest = RESULTS / f"{a.run}-vast-{a.tier}"
@@ -871,15 +866,6 @@ def run(a: argparse.Namespace) -> int:
             if code:
                 raise Stop(f"could not copy the plan: {out[-300:]}")
             bench = ["python3", "bench/selfhost/ladder.py", "/root/ladder-plan.py", "--out", f"/root/results/{a.run}"]
-        if a.review_eval:
-            # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
-            models = [m for m in a.review_eval.split(",") if m]
-            ev, d = "uv run python bench/selfhost/review_eval.py", shlex.quote(f"/root/results/{a.run}")
-            bench = ["sh", "-c", " && ".join([f"uv run -q mentat engine get {shlex.quote(m)} >>/root/pull.log 2>&1" for m in models]
-                                             + [f"{ev} --build {d}", f"{ev} --run {d} --repeat {int(a.repeat)} "
-                                                + " ".join(map(shlex.quote, models))]
-                                             + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
-                                                if a.fixup else []))]
         if fresh:
             bench = ["sh", "-c", f"bash bench/remote/install_test.sh /root/wheel/mentat-*.whl /root/results/{shlex.quote(a.run)}"]
         # Peak system RAM, VRAM and the engine's status, sampled every 10 s next to the results (synced with them).
@@ -1267,13 +1253,8 @@ def main() -> int:
                    help="MB/s: a slower model download destroys the box (judged over 90 s)")
     r.add_argument("--image", default=None, help="Docker image (default: ubuntu:24.04)")
     r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
-    r.add_argument("--review-eval", metavar="MODELS", help="run bench/selfhost/review_eval.py with these "
-                   "comma-separated reviewer models instead of the task suite (--model is loaded beside them)")
     r.add_argument("--install-test", action="store_true", help="instead of the task suite: build the commit's wheel "
                    "and install it as a new user would, then doctor and the demo test (install_test.sh)")
-    r.add_argument("--repeat", type=int, default=1, help="with --review-eval: review every case this many times")
-    r.add_argument("--fixup", action="store_true", help="with --review-eval: also stage two, the worker's "
-                   "fix-up run on each reviewer's notes and the task's check")
     r.add_argument("--cells", metavar="FILE", help="run several run.py runs in a row, one per line: <name> <args>; "
                    "each into <run>/<name> (role factorial, #366)")
     r.add_argument("--ladder", metavar="PLAN.py", help="run a decision test that stops and scores itself (bench/selfhost/ladder.py)")
