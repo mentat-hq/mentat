@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-24 05:54 UTC: 1061 finished runs, 50 failed jobs, 7 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-24 05:54 UTC: 1062 finished runs, 50 failed jobs, 8 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
@@ -12,3 +12,4 @@ Last 7 days, updated 2026-12-24 05:54 UTC: 1061 finished runs, 50 failed jobs, 7
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL worker-wide (light) ` | [51262107146](https://github.com/mentat-hq/mentat/actions/runs/51262107146) |
 | 1 | `draw 10/12 ` | `Shard result ` | test-fail | `FAIL worker-chat (light) ` | [51271496917](https://github.com/mentat-hq/mentat/actions/runs/51271496917) |
 | 1 | `draw 6/12 ` | `Shard result ` | test-fail | `FAIL full-screen-file (light) ` | [51500815754](https://github.com/mentat-hq/mentat/actions/runs/51500815754) |
+| 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_uicheck_browser.py::test_ctrl_c_leaves_no_browser[during a run] - AssertionError: ` | [51521051707](https://github.com/mentat-hq/mentat/actions/runs/51521051707) |
