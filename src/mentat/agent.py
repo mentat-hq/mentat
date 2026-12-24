@@ -29,7 +29,7 @@ from . import chatdates, chatrecord, chatswitch, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, pictures, switches
+from . import gpuqueue, hardware, pictures, resume, switches
 from . import reviewer as reviewer_mod
 from . import version as version_mod
 from . import memory as memory_mod
@@ -2426,7 +2426,7 @@ COMMANDS = [
     ("/mode", "[name]", "pick ask, edit or auto"),
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
-    ("/resume", "", "load the last saved chat for this folder"),
+    ("/resume", "[words]", "pick an older chat of this folder"),
     ("/undo", "", "revert the last edit"),
     ("/rollback", "", "revert the last turn"),
     ("/paste", "[prompt]", "attach the clipboard screenshot"),
@@ -2455,7 +2455,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
     from .working import during  # here: working.py imports this module
     task = first_task
     box = None
-    switch = modes_mod.Switch(agent)
+    switch, chats = modes_mod.Switch(agent), resume.Chats(agent)
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
         try:
             from . import tui
@@ -2465,7 +2465,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
             box = tui.InputBox(switch, f"{agent.model} · review {rev}",
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
-                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root)
+                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root, chats=chats)
             rows = shutil.get_terminal_size((80, 24)).lines
             from .banner import SIGIL
             print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
@@ -2519,7 +2519,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         elif cmd == "/help":
             ui.info(HELP)
         elif cmd == "/status":
-            ui.info(_status(agent))
+            ui.info(_status(agent) + chats.holds())
         elif cmd == "/model" or cmd.startswith("/model "):
             name = task.split(None, 1)[1].strip() if " " in task.strip() else ""
             if not name:
@@ -2532,11 +2532,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                     rev = getattr(agent, "reviewer_label", None) or agent.reviewer
                     box.right = f"{name} · review {rev}"
                 ui.info(f"model: {name}")
-        elif cmd == "/resume":
-            n = agent.load_session()
-            if n:
-                chatswitch.forget(agent)
-            ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
+        elif cmd == "/resume" or cmd.startswith("/resume "):
+            ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))
         elif cmd == "/compact":
             during(ui, agent.compact)
             ui.info("conversation compacted")
