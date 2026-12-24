@@ -5,7 +5,7 @@ three slices are built. Pictures and the mockup's source: /mnt/project-files/men
 panel as it was before Solid, so they no longer run).
 
 **Rule.** In full screen (panel 1200 px or wider) reading stays in mentat. Only editing by hand or a terminal leaves, through
-one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width.
+one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width: as a box over the faded panel from 760 x 600 px, as a page in less.
 
 **Out and back.** Out: VS Code's own restore button in mentat's title bar, always there, or "Open in editor" on a file.
 Back: that same button; the mentat icon in the editor bar opens mentat as a tab (docs/plans/editor-beside.md). The files button no longer leaves.
@@ -17,7 +17,7 @@ VS Code un-maximizes mentat whenever an editor opens.
 |---|---|
 | Edit mode opens a diff editor by itself for every approval (`_openDiff`) | Not opened; the chat card shows the diff |
 | "Open diff" on a card, file links in the chat, Context page files, logs (`open_path`) | Read-only in the right side |
-| Settings row, gear, `mentat.openSettings`, "All settings" | Settings page inside the panel; the editor tab is deleted |
+| Settings row, gear, `mentat.openSettings`, "All settings" | Settings inside the panel; the editor tab is deleted |
 | Files button | Swaps the chat list for files |
 | Agent rules, starters, auto presets, settings.json | Editor, marked with the icon |
 | Context page folders (`revealInExplorer`) | The files list, opened at that folder |
@@ -37,8 +37,9 @@ and light. Approve the full-screen states again.
 2. **Settings inside.** Built: one page in the panel's own document (`ui/src/panel/views/Settings.tsx`, `ui/src/settings/`,
    `media/settings.css` under `#settingsPage`), at every width; the editor tab is gone. `settings/panel.js` answers its messages
    through the chat's webview. Esc or Back returns to the same chat, its run and the page beside it. mentat's Settings icon is
-   sliders, so the gear only means VS Code (Fable's pick, the person: "I like it"). Recipes: settings-inside, settings-narrow,
-   real/settings-*.
+   sliders, so the gear only means VS Code (Fable's pick, the person: "I like it"). Recipes: settings-inside, settings-narrow, real/settings-resize,
+   real/settings-*. From 760 x 600 px it is a box of one size, one plain list per section (the person picked it on Dec 24 2026; the
+   limit is `room` in `ui/src/settings/store.ts`): what grows comes last in a space of one height, so nothing scrolls or moves.
 3. **Files.** A file or waiting change is read in the right side (`ui/src/panel/views/FilePage.tsx`, recipes file-page
    and real/full-screen-file). The list on the left (`FileList.tsx`, recipes files-list and real/full-screen-files): Waiting (diffs), Changed (git status of the worktree mentat works in), then the project, folders read when opened,
    ignored files left out. The file view is the right side's fourth page. No create, rename, delete, search or tabs.
@@ -50,12 +51,13 @@ Later: syntax colours, side-by-side diff, images.
 
 ## Must hold (recipe steps)
 - Opening and closing Settings or files moves neither the left side nor the four top buttons.
-- Back, Esc, the Settings row and the open chat's row return to the same chat, scroll position and typed text.
+- Back or X, Esc and a click beside the box (from the page: the Settings row and the open chat's row) return to the same chat, scroll position and typed text.
 - Esc in the file view closes it, also during a run, and never stops the run.
 - The restore button leaves full screen and maximizing again brings the same view back.
-- Esc in Settings never stops a run (`escFor`); Esc in an open dropdown only closes the dropdown.
+- Esc in Settings never stops a run (`escFor`); Esc in an open dropdown only closes the dropdown, and in a half-typed field
+  brings the saved value back.
 - While a run is on, other chats stay dimmed and a click on them does nothing, also from Settings.
-- An approval that arrives during Settings puts a dot on Back.
+- An approval that arrives during Settings puts a dot on Back, or "Needs you" beside the box's X.
 - Leaving with "Open in editor" and coming back with the full-screen button keeps the chat, the list and the open file.
 - No Settings tab scrolls from 300 px up at 720 px height, also with 40 allowed commands.
 - Real VS Code on odin, then `--my-profile`.
