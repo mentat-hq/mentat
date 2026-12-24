@@ -30,8 +30,8 @@
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
-// Step {"reload": true} reloads the whole window; name the frame again after it.
-// Not supported here: "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
+// Step {"reloadWindow": true} reloads the whole window; name the frame again after it.
+// Not supported here: "reload" (the headless runner's, skipped), "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //
 // --regions: at every full shot also save the panel alone (OUT/<tag>-<shot>.panel.png) and its named regions
 // (OUT/<tag>-<shot>.regions.json, scripts/mockups/regions.mjs), for the fidelity score (scripts/mockups/fidelity.mjs).
@@ -553,7 +553,7 @@ async function runOne(recipe, theme) {
       else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat ? window.__mentat.state() : null")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("sleep" in step) await sleep(step.sleep);
-      else if ("reload" in step) {  // by VS Code's own command: after a reload from outside, new webviews stay blank
+      else if ("reloadWindow" in step) {  // by VS Code's own command: after a reload from outside, new webviews stay blank
         const key = async (name, windowsVirtualKeyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await c.cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode }); };
         await key("F1", 112); await sleep(700);
         await c.cdp("Input.insertText", { text: "Developer: Reload Window" }); await sleep(900);
