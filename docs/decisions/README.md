@@ -5,6 +5,7 @@ One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-D
 
 - 2026-12-24 [Qwen's worker thinks at medium, chats stay at the model's own level](2026-12-24-worker-thinks-at-medium.md)
 - 2026-12-24 [mentat has no reviewer model](2026-12-24-no-reviewer.md)
+- 2026-12-24 [Muse Glimmer 1.5 30B is dropped, qwen3.8:27b-q3 stays the model for 16 GB cards](2026-12-24-muse-glimmer-dropped.md)
 - 2026-12-23 [Testing fails fast: screen an idea once, then delete or confirm](2026-12-23-fail-fast-testing.md)
 - 2026-12-23 [Build for any hardware](2026-12-23-any-hardware.md)
 - 2026-12-22 [Rentals of $5 or less run without asking, no weekly cap](2026-12-22-rental-five-dollars-each.md)

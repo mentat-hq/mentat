@@ -1,0 +1,16 @@
+{
+ "name": "agent-stderr",
+ "about": "Real VS Code only: Python prints on stderr all through the run (its import times), as it does for a harmless warning. The job still ends as done, with nothing red in the chat.",
+ "orchestrator": true,
+ "env": {"PYTHONPROFILEIMPORTTIME": "1"},
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^make the dots amber$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "amber-notes", "title": "Make the dots amber"}}}]},
+  {"when": "amber-notes", "steps": [{"say": "The dots are amber."}]}
+ ]},
+ "steps": [
+  {"send": "make the dots amber"},
+  {"wait": "!s.busy && s.jobs.length === 1", "timeout": 30000},
+  {"assert": "s.jobs[0].status === 'done'", "msg": "the job is done, not failed"},
+  {"assert": "!document.querySelector('.msg.error') && !document.getElementById('log').textContent.includes('import time')", "msg": "nothing of it shows in the chat"}
+ ]
+}
