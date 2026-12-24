@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import churn
+from . import churn, plan
 
 COMPACT_HEAD = ("\n\n(Context was compacted. Summary of your work on this task so far; "
                 "it may be stale, verify git/files for the current state:)\n")
@@ -29,13 +29,16 @@ def compacted_task(content: str, summary: str) -> str:
 
 
 def after_compaction(agent) -> None:
-    """An in-run compaction dropped every message: forget per-message bookkeeping."""
+    """An in-run compaction dropped every message: forget per-message bookkeeping, and
+    repeat the plan to a worker that is doing the rest of it."""
     rr = getattr(agent, "rereads", None)
     if rr is not None:
         rr.forget_messages()
     rd = getattr(agent, "reads", None)
     if rd is not None:
         rd.forget_messages()
+    if note := plan.rest_note(agent):
+        agent.messages.append({"role": "user", "content": note})  # the summary may have dropped the steps
 
 
 def reread_guard() -> churn.RereadGuard:

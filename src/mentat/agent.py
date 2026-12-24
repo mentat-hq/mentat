@@ -1792,8 +1792,7 @@ class Agent:
 
     def submit_plan(self, args: dict) -> str:
         if self.preset_plan is not None:
-            return (f"The plan is already accepted; don't submit a new one. Do step {self.step}: "
-                    f"{self.preset_plan.steps[(self.step or 1) - 1]}")
+            return "The plan is already accepted; don't submit a new one. " + plan_mod.what_now(self)
         plan = plan_mod.parse(args.get("files"), args.get("symbols"), args.get("steps"))
         ok, msg = plan_mod.check(plan, self._resolve_inside)
         if not ok:
@@ -1812,8 +1811,7 @@ class Agent:
             plan.steps += [f"(asked by the person) {p[:200]}" for p in left]
         shown = plan.text()
         if isinstance(self.ui, JsonUI):
-            self.ui.emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
-                          "done": 0, "big": plan.big})
+            plan_mod.show(self.ui, plan)
         self.ui.info("Plan:\n" + shown)
         if not getattr(self.ui, "auto_edit", False):
             answer = self.ui.ask(f"Plan:\n{shown}\n\nGo ahead? (yes, or say what to change)").strip()
@@ -2242,6 +2240,8 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
+                if not fails and plan_mod.take_rest(self, run_t0, trip):
+                    continue
                 if focus is not None and focus.skipped:   # #430: name the tests the done-gate left alone
                     reply["content"] = focus.disclosure() + str(reply.get("content") or "")
                 self.save_session()

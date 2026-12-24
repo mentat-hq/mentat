@@ -113,6 +113,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `announce_nudge` | the reply said what it would do but did not do it |
 | `unfinished_edit` | it stopped after a failed edit it never redid |
 | `plan_untouched` | it stopped with files from its plan unchanged |
+| `plan_rest` | the step 1 worker of a big plan had changed every planned file; asked to finish the plan itself, so no step workers |
 | `whitespace_diff` | it stopped with a whitespace-only diff |
 | `checks_failed` | checks failed after its edits; asked to fix them |
 | `checks_unfinished` | the run of all tests ran out of time after the change's own tests passed; reported, not sent back (#311) |

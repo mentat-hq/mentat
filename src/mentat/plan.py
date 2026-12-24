@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import outline as outline_mod
+from . import checks, outline as outline_mod
 
 HUGE_FILE = 1500      # lines; a plan touching a file this big runs one step per worker
 MAX_FILES = 3         # more files than this also runs one step per worker
@@ -191,37 +191,56 @@ def untouched(plan: Plan, actions: list[dict]) -> list[str]:
     return [f for f in plan.files if Path(f).as_posix().removeprefix("./") not in norm]
 
 
-_RUN = re.compile(r"^(?:re-?run|run)\b", re.I)
-_VERIFY = re.compile(r"^(?:verify|check|test)\b", re.I)
-_SHIP = re.compile(r"\b(?:commit|push|merge|pull request|PR|release)\b", re.I)
-_TESTED = re.compile(r"^check: (?:pytest|npm test)$|\bpytest\b|\bunittest\b|\bnpm (?:run )?test\b")
+# ---------- a step 1 worker that did more than step 1 ----------
+
+REST_NOTE = ("(Automatic note from mentat, not the person.) You have already changed every file in the plan, so no other "
+             "worker takes over: finish the whole plan yourself.\n{plan}\nCompare steps 2 to {last} with your edits. "
+             "Do what is missing now. When nothing is missing, reply with the summary of the whole task.")
 
 
-def _names(plan: Plan, step: str) -> set[str]:
-    """The planned files a step names, by path or by file name."""
-    return {f for f in plan.files
-            if re.search(rf"(?<![\w./-]){re.escape(Path(f).name)}(?![\w-])", re.sub(r"\S*/", "", step))}
+def show(ui, plan: Plan, done: int = 0) -> None:
+    ui.emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps, "done": done,
+             "big": plan.big})
 
 
-def step_done(plan: Plan, k: int, actions: list[dict]) -> bool:
-    """True when the edits so far prove that step k (from 1) was already done by a worker sent for an earlier step.
+def what_now(agent) -> str:
+    """The rest of the answer to a second submit_plan."""
+    return f"Do step {agent.step}: {agent.preset_plan.steps[agent.step - 1]}" if agent.step else "Finish its steps."
 
-    Only a file that belongs to step k alone proves it: "every planned file was edited" also holds after step 1 of 6
-    in one file, and in 37 of 77 saved runs a later step still changed code after it (Dec 24)."""
-    named = [_names(plan, s) for s in plan.steps]
-    verify = [bool(_RUN.match(s) or (_VERIFY.match(s) and not n)) and not _SHIP.search(s)
-              for s, n in zip(plan.steps, named)]
-    left = untouched(plan, actions)
-    if left or _SHIP.search(plan.steps[k - 1]):
+
+def rest_note(agent) -> str:
+    """The note for a worker that took the rest of its plan ('' for any other): said once, and again after a compaction."""
+    if agent.step is not None or agent.preset_plan is None:
+        return ""
+    return REST_NOTE.format(plan=agent.preset_plan.text(done=1), last=len(agent.preset_plan.steps))
+
+
+def take_rest(agent, started: float, trip) -> bool:
+    """True when the step 1 worker of a big plan is told to go on with the rest, called when it wants to finish.
+
+    It changed every planned file and its checks pass, so a fresh worker per step would mostly look everything up again
+    to say "already done": 122 of 168 such workers in saved runs changed nothing. But 46 did, so no step is skipped by
+    guessing: the worker that still has it all in view compares the rest with its edits. Step 1 of a one-file plan
+    always changes "every file", so that one stays split, like a worker that compacted its chat or is short of time."""
+    from .agent import unfinished_edits
+    plan = agent.work_plan
+    ran = {a.get("what"): a.get("status") for a in agent.actions if str(a.get("what")).startswith("check: ")}
+    if (plan is None or untouched(plan, agent.actions) or unfinished_edits(agent.actions, agent.ws.root)
+            or {"failed", "timed out"} & set(ran.values())):  # a reply without a new edit runs no check again
         return False
-    if any(not n and not v for n, v in zip(named, verify)):
-        return False  # a step that names no file: an edit could belong to it
-    if verify[k - 1]:
-        last = max((i for i, a in enumerate(actions) if a.get("kind") == "edit"), default=-1)
-        return (all(step_done(plan, j, actions) for j in range(2, k) if not verify[j - 1])
-                and any(a.get("kind") == "command" and a.get("status") == "ok" and _TESTED.search(str(a.get("what")))
-                        for a in actions[last + 1:]))
-    return bool(named[k - 1]) and not any(named[k - 1] & n for j, n in enumerate(named, 1) if j != k and not verify[j - 1])
+    if rest_note(agent):  # it already took the rest, and ends now
+        if callable(getattr(agent.ui, "emit", None)):
+            show(agent.ui, plan, done=len(plan.steps))
+        return False
+    if (agent.step != 1 or agent.preset_plan is not None or not plan.big or len(plan.files) < 2
+            or agent.trace.compactions or checks.deadline_low(started)):
+        return False
+    # The orchestrator starts step workers for a big plan only. As a preset plan it can't be split again.
+    agent.step, agent.preset_plan, plan.big = None, plan, False
+    agent.ui.info("(continuing: every planned file is changed, so this worker finishes the plan)")
+    agent.messages.append({"role": "user", "content": rest_note(agent)})
+    trip("plan_rest")
+    return True
 
 
 # ---------- coverage: does the plan carry every point the person listed? ----------

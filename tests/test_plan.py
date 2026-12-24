@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import json
 from pathlib import Path
 
-from mentat import agent, plan
+import pytest
+
+from mentat import agent, guards, plan
 from mentat.orchestrator import Orchestrator
 from test_agent import FakeUI
 
@@ -145,6 +149,152 @@ def test_orchestrator_runs_big_plan_one_step_per_worker(tmp_path: Path):
     assert "[x] 1. add the message" in _StepWorker.briefs[1] and "Done: step 1" in _StepWorker.briefs[1]
     assert "Do ONLY step 3 now: save settings" in _StepWorker.briefs[2]
     assert out.startswith("Finished all 3 plan steps.")
+
+
+def _call(name, **args):
+    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
+
+
+def _say(text):
+    return {"role": "assistant", "content": text}
+
+
+def _edit(path, new):
+    return _call("replace_in_file", path=path, old="pass", new=new)
+
+
+def _run_split(tmp_path: Path, files: str, *workers, checks=lambda changed: []):
+    """A real worker per script of replies, under a real orchestrator with the panel's event stream."""
+    (tmp_path / "huge.py").write_text("def f():\n    pass\n" + "".join(f"# {i}\n" for i in range(1600)))
+    (tmp_path / "b.py").write_text("def g():\n    pass\n")
+    plan_call = _call("submit_plan", files=files, symbols="", steps="1. change f\n2. change g\n3. run the tests")
+    scripts, made, out = iter(workers), [], io.StringIO()
+
+    def factory(root, model, **kw):
+        a = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        a.ws.ensure_branch = lambda: (True, "")
+        replies = iter(([plan_call] if not made else []) + next(scripts))
+        a.chat = lambda: next(replies)
+
+        def run_checks(changed, scoped=True):
+            fails = checks(changed)
+            a.actions.append({"kind": "command", "what": "check: pytest", "status": "failed" if fails else "ok"})
+            return fails
+
+        a._run_checks = run_checks
+        made.append(a)
+        return a
+
+    ui = agent.JsonUI(out=out, auto_edit=True)
+    ui.check_diagnostics = lambda path: []  # else each edit waits for VS Code
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory,
+                        chat_fn=lambda *a: {"message": _call("dispatch_worker", notes="")})
+    summary = orch.run("change f and g")
+    events = [json.loads(ln) for ln in out.getvalue().splitlines()]
+    return made, summary, [e for e in events if e["type"] == "plan"]
+
+
+def test_a_worker_that_changed_every_planned_file_finishes_the_plan(tmp_path: Path):
+    # Dec 24, the person's study: worker 1 did all 3 steps, then steps 2 and 3 each got a fresh worker (over 2 minutes)
+    made, summary, shown = _run_split(tmp_path, "huge.py, b.py", [
+        _edit("huge.py", "return 1"), _edit("b.py", "return 2"), _say("Done: step 1."), _say("Both functions changed.")])
+    assert made[0].trace.guards.get("plan_rest") == 1
+    assert len(made) == 1 and "Both functions changed." in summary
+    asked = [str(m["content"]) for m in made[0].messages if "finish the whole plan yourself" in str(m.get("content"))]
+    assert len(asked) == 1 and "[x] 1. change f" in asked[0] and "[ ] 3. run the tests" in asked[0]
+    assert (shown[-1]["done"], len(shown[-1]["steps"])) == (3, 3)
+
+
+def test_the_same_worker_does_a_step_that_was_still_missing(tmp_path: Path):
+    made, _, _ = _run_split(tmp_path, "huge.py, b.py", [
+        _edit("huge.py", "return 1"), _edit("b.py", "x = 1\n    pass"), _say("Done: step 1."),
+        _call("submit_plan", files="b.py", symbols="", steps="1. again\n2. more"), _edit("b.py", "return 2"), _say("All done.")])
+    assert len(made) == 1 and "return 2" in (tmp_path / "b.py").read_text()
+    assert any("already accepted" in str(m.get("content")) for m in made[0].messages)
+
+
+@pytest.mark.parametrize("files, first", [
+    ("huge.py, b.py", [_edit("huge.py", "return 1")]),                              # a planned file is unchanged
+    ("huge.py, b.py", [_edit("huge.py", "return 1"), _edit("b.py", "return 2"), _call(
+        "replace_in_file", path="b.py", old="not there", new="x"), _say("Done.")]),  # its last edit failed
+], ids=["file left", "failed edit"])
+def test_a_plan_that_is_not_all_edited_stays_split(tmp_path: Path, files, first):
+    made, _, _ = _run_split(tmp_path, files, first + [_say("Done: step 1.")], [_say("Done: step 2.")], [_say("Done: step 3.")])
+    assert not any("finish the whole plan yourself" in str(m.get("content")) for a in made for m in a.messages)
+    assert len(made) == (3 if len(first) == 1 else 1)
+
+
+def test_a_one_file_plan_stays_split(tmp_path: Path):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    a = _agent(tmp_path)
+    a.step, a.work_plan = 1, plan.Plan(["a.py"], [], [f"s{i}" for i in range(6)], big=True)
+    a.actions = [{"kind": "edit", "what": "a.py", "status": "ok"}]
+    a.trace = type("T", (), {"compactions": []})()
+    assert not plan.take_rest(a, 0.0, lambda name: None) and a.work_plan.big  # after step 1 of 6 "every file" is changed
+
+
+def test_the_rest_starts_only_after_the_checks_pass(tmp_path: Path):
+    # Before that, "do what is missing" could commit and open a pull request with failing code
+    seen = []
+
+    def checks(changed):
+        seen.append(changed)
+        return [("pytest", "1 failed")] if len(seen) == 1 else []
+
+    made, _, _ = _run_split(tmp_path, "huge.py, b.py", [
+        _edit("huge.py", "return 1"), _edit("b.py", "x = 1\n    pass"), _say("Done: step 1."),
+        _edit("b.py", "return 2"), _say("Fixed."), _say("All done.")], checks=checks)
+    notes = [str(m["content"]) for m in made[0].messages if m["role"] == "user"]
+    failed = next(i for i, n in enumerate(notes) if "some FAILED" in n)
+    assert len(made) == 1 and "finish the whole plan yourself" in notes[failed + 1]
+
+
+def test_checks_that_fail_in_the_rest_get_one_retry_and_no_step_workers(tmp_path: Path):
+    def checks(changed):
+        return [("pytest", "1 failed")] if "BROKEN" in (tmp_path / "b.py").read_text() else []
+
+    made, summary, shown = _run_split(tmp_path, "huge.py, b.py", [
+        _edit("huge.py", "return 1"), _edit("b.py", "x = 1\n    pass"), _say("Done: step 1."),
+        *[r for i in range(9) for r in (_edit("b.py", f"BROKEN = {i}\n    pass"), _say("Done."))]],
+        [_say("Still broken.")], checks=checks)
+    assert len(made) == 2 and made[1].step is None and "Still broken." in summary
+    assert shown[-1]["done"] == 0  # not shown as finished
+
+
+def test_a_worker_that_gives_up_on_failing_checks_does_not_take_the_rest(tmp_path: Path):
+    made, _, _ = _run_split(tmp_path, "huge.py, b.py", [
+        _edit("huge.py", "return 1"), _edit("b.py", "return 2"), _say("Done: step 1."), _say("I can't fix it.")],
+        [_say("Done: step 2.")], [_say("Done: step 3.")], checks=lambda changed: [("pytest", "1 failed")])
+    assert len(made) == 3
+
+
+def test_a_failed_edit_in_the_rest_is_not_shown_as_finished(tmp_path: Path):
+    bad = _call("replace_in_file", path="b.py", old="not there", new="x")
+    _, _, shown = _run_split(tmp_path, "huge.py, b.py", [
+        _edit("huge.py", "return 1"), _edit("b.py", "return 2"), _say("Done: step 1."), bad, _say("Done."), _say("Can't.")])
+    assert shown[-1]["done"] == 0
+
+
+@pytest.mark.parametrize("why", ["compacted", "late"])
+def test_a_worker_with_no_room_left_hands_the_plan_on(tmp_path: Path, monkeypatch, why):
+    monkeypatch.setattr(plan.checks, "deadline_low", lambda *a: why == "late")
+    a = _agent(tmp_path)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    a.step, a.work_plan = 1, plan.Plan(["a.py", "b.py"], [], ["s1", "s2"], big=True)
+    a.actions = [{"kind": "edit", "what": f, "status": "ok"} for f in ("a.py", "b.py")]
+    a.trace = type("T", (), {"compactions": [3] if why == "compacted" else []})()
+    assert not plan.take_rest(a, 0.0, lambda name: None) and a.work_plan.big and a.step == 1
+
+
+def test_a_compaction_repeats_the_rest_of_the_plan(tmp_path: Path):
+    a = _agent(tmp_path)
+    a.preset_plan, a.step = plan.Plan(["a.py", "b.py"], [], ["s1", "s2"]), None
+    a.messages = [{"role": "system", "content": ""}]
+    guards.after_compaction(a)
+    assert "[ ] 2. s2" in a.messages[-1]["content"]
+    a.step, a.messages = 2, []  # a step worker's own request holds the plan
+    guards.after_compaction(a)
+    assert a.messages == []
 
 
 def test_commas_inside_a_step_do_not_split_it():
