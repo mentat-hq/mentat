@@ -49,7 +49,7 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `edits_declined` | int | edits the person rejected |
 | `files_edited` | int | distinct files with a saved edit |
 | `guards` | {str: int} | how often each harness guard spoke (names below) |
-| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, and `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `CODE_MAP`, and `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it) |
 
 The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
 indexes in `compactions` gives the work turns only.

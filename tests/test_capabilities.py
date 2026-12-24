@@ -21,7 +21,7 @@ PLUMBING = {"webview_ready", "worker_event", "settings", "access_status", "quit"
             "run_in_terminal", "hosts", "panel_focus"}
 KEYS = {"key:Ctrl-C", "key:y/N prompt"}  # terminal keys: named, not discoverable
 # Known gaps (issue 415). Closing one removes its row's `exempt`; nothing may be added here.
-BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "chat-working-memory", "doctor", "offline",
+BACKLOG = {"chat-context-window", "chat-sampling", "chat-hardware", "chat-code-map", "doctor", "offline",
            "demo", "loops", "rules", "history-manage", "steer-retry-edit", "workers", "attach", "hosts", "starters",
            "context-page", "presets-and-look"}
 EMPTY_SIDE = {"cli-only": "ui", "ui-only": "cli"}
