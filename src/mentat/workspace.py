@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import ReadOnly, _auto_allowed, each_command, guard_log, read_guard_log, runs_unasked, sandbox_argv
+from .approvals import (ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, read_guard_log, runs_unasked,
+                        sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -646,13 +647,13 @@ class Workspace:
                     return f"NOT RUN: pushing to main is not allowed (it is protected). Nothing happened. {why}."
         return ""
 
-    def raw_path(self, rel: str) -> Path:
-        return self._from_home((self.root / Path(rel or ".").expanduser()).resolve())
+    def raw_path(self, rel: str, new: bool = False) -> Path:
+        return scratch_path(self.ui, self._from_home((self.root / Path(rel or ".").expanduser()).resolve()), new)
 
-    def path(self, rel: str, write: bool = False) -> Path:
+    def path(self, rel: str, write: bool = False, new: bool = False) -> Path:
         if write and CALL_TAGS.search(rel or ""):
             raise PermissionError(f"{rel[:80]!r} is not a file name: it holds tool-call tags")
-        p = self.raw_path(rel)
+        p = self.raw_path(rel, new)
         inside = p == self.root or self.root in p.parents
         if self.access is None:
             if not inside:
@@ -943,7 +944,7 @@ class Workspace:
     EXISTING_WRITE_MAX_LINES_TX = 200   # higher threshold when edittx.enabled() guards against broken rewrites
 
     def write_file(self, path: str, content: str | None = None) -> str:
-        p = self.path(path, write=True)
+        p = self.path(path, write=True, new=True)
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
@@ -1115,11 +1116,15 @@ class Workspace:
                 for k, dirs in self.check_env.items():
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
-                argv = sandbox_argv(command, zones, self.root) if zones else None
+                scratch = scratch_for(self.ui, command)
+                argv = sandbox_argv(command, zones, self.root, scratch=scratch) if zones else None
                 stopped = guard_log() if argv else ""
                 if stopped:
                     env["MENTAT_GUARD_LOG"] = stopped
                 self.ran_in = zones if argv else None
+                boxed = argv is not None
+                if argv is None and scratch:
+                    argv = approved_argv(command, self.root)
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
                 proc = subprocess.Popen(
@@ -1196,7 +1201,7 @@ class Workspace:
                             "(e.g. /tmp) and copying it after, or pass a larger timeout." if disk else
                             "Likely causes: it is waiting for input (add -y or pipe input), it is a server or "
                             "watcher (don't run it in the foreground), or it is just slow (pass a larger timeout).")
-                if argv:
+                if boxed:
                     why_hint += " It ran in a sandbox that writes only to this project, which can also make it wait."
                 return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
                         f"It may not have finished. {why_hint} Don't rerun it unchanged."
@@ -1207,7 +1212,7 @@ class Workspace:
                 again = self.run_command(orig, timeout, _ask=held[:1].upper() + held[1:])
                 return (f"mentat stopped part of it, since {held}, which needs the person's yes, and asked them "
                         f"before running the whole command again.\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
-            if argv and rc != 0 and "read-only file system" in out.lower():
+            if boxed and rc != 0 and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
                 again = self.run_command(orig, timeout, _ask="It tried to write outside your folders")
@@ -1232,7 +1237,7 @@ class Workspace:
             out += warning_note(out)
             out += worktree_note + uv_note
             if rc != 0:
-                if argv and isinstance(zones, ReadOnly):
+                if boxed and isinstance(zones, ReadOnly):
                     out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "
                             "system's programs, no network and no environment variables.")
                 if "is already checked out at" in out or "is already used by worktree" in out:
@@ -1241,7 +1246,7 @@ class Workspace:
                           or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
                     out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
                             f"Commit here and push with `git push origin HEAD:{br}`.")
-                return f"FAILED (exit code {rc})\n{out}"
+                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}"
             if is_create:
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
                 if br_code == 0 and br.startswith("mentat/"):
