@@ -78,12 +78,13 @@ esac
 restic check --quiet --read-data-subset="${part:-$(date +%u)/7}" || fail "the copy is damaged or can't be read"
 
 # Prove it can come back: the newest run that finished over 10 minutes ago, restored and compared with the original.
+# Restored beside the originals, since /tmp can be memory.
 run=
 while IFS=' ' read -r _ dir; do
   if grep -q '"finished"' "$dir/summary.json" && ! git -C "$dir" rev-parse >/dev/null 2>&1; then run=$dir; break; fi
 done < <(find "${src[@]}" -name summary.json -mmin +10 -printf '%T@ %h\n' | sort -rn)
 [ -n "$run" ] || fail "no finished run to test a restore with"
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d -p "$cache"); trap 'rm -rf "$tmp"' EXIT
 restic restore latest --quiet --tag mentat-bench --target "$tmp" --include "$run" >/dev/null || fail "restic restore"
 diff -r --no-dereference "$run" "$tmp$run" >/dev/null || fail "the restored $run differs from the original"
 echo "bench backup ok: $(restic stats --mode raw-data latest | sed -n 's/^ *Total Size: *//p') in $RESTIC_REPOSITORY, checked, and $(basename "$run") restored$note"

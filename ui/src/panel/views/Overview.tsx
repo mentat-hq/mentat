@@ -11,6 +11,7 @@ import { isOpen, openSplit } from "../jobs";
 import { itemEl, jobOf, ovPending, put, s, v } from "../store";
 import { input } from "./Composer";
 import { cxClose, cxCounts, cxOpen, cxSend } from "./Context";
+import { fileOpen } from "./FilePage";
 import { escFor, showRight, sideSync } from "./FullScreen";
 import { askGpu, gpuDur, gpuQueue, gpuRows, gpuVram, hasGpuQueue, VramBar } from "./Gpu";
 import type { Vram } from "./Gpu";
@@ -130,7 +131,7 @@ export function ovOpen(): void {
 }
 export function ovClose(): void { document.body.classList.remove("ov-open"); ovBtn.classList.remove("open"); sideSync(); setOpen(false); flush(); }
 /** The Overview's button in the mode strip. */
-export function ovPress(): void { if (ovIsOpen()) ovClose(); else ovOpen(); }
+export function ovPress(): void { if (ovIsOpen() && !fileOpen()) ovClose(); else ovOpen(); }
 
 export function mountOverview(): void {
   createRoot(() => {

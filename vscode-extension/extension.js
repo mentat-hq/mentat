@@ -11,6 +11,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { Settings } = require("./settings/panel");
 const engine = require("./engine");
+const files = require("./files");
 // Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
 // Same list as access.py _SYSTEM_DIRS: Shai-Hulud may never be given one of these as a whole.
@@ -533,6 +534,7 @@ class MentatViewProvider {
     const uri = vscode.Uri.file(file);
     if (fs.statSync(file).isDirectory()) { vscode.commands.executeCommand("revealInExplorer", uri); return; }
     if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri); return; }
+    if (this._readInside(file, line)) return;
     const doc = await vscode.workspace.openTextDocument(uri).then((d) => d, () => null);
     if (!doc) return;
     const opts = { preview: true };
@@ -699,10 +701,19 @@ class MentatViewProvider {
     this._attachActiveContext(true);
   }
 
-  async _openFile(relPath, line) {
+  /** In full screen a file is read inside mentat, since any editor that opens ends it. False: show it in the editor. */
+  _readInside(file, line) {
+    const text = !this._fullScreen || !this._view || !this._view.visible ? null : files.readText(file);
+    if (text === null) return false;
+    const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text });
+    return true;
+  }
+
+  async _openFile(relPath, line, inEditor) {
     if (!relPath) return;
     const absPath = path.isAbsolute(relPath) ? relPath : path.join(this._workspaceRoot(), relPath);
-    if (!fs.existsSync(absPath)) return;
+    if (!fs.existsSync(absPath) || (!inEditor && this._readInside(absPath, line))) return;
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
       const ln = Math.max(0, (Number(line) || 1) - 1);
@@ -1125,6 +1136,7 @@ class MentatViewProvider {
       this._stopTimer = null;
     }
     if (ev.type === "open_path" && ev.path) {
+      if (this._readInside(ev.path)) return;
       vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, { preview: true }), () => {});
       return;
     }
@@ -1292,7 +1304,7 @@ class MentatViewProvider {
     } else if (msg.type === "open_output") {
       if (this._outChannel) this._outChannel.show(true);
     } else if (msg.type === "open_file") {
-      this._openFile(msg.path, msg.line);
+      this._openFile(msg.path, msg.line, msg.editor);
     } else if (msg.type === "run_in_terminal" && msg.command) {
       const term = vscode.window.terminals.find((t) => t.name === "mentat") || vscode.window.createTerminal("mentat");
       term.show();

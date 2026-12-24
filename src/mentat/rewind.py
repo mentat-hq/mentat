@@ -124,6 +124,8 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
             note = _undo_in_place(agent, i)
     else:
         note = "files kept"
+    if hasattr(agent, "chat_record"):
+        agent.chat_record.cut(agent.messages[i:])
     agent.messages = agent.messages[:i]
     if hasattr(agent, "checkpoints"):
         agent.checkpoints = [c for c in agent.checkpoints if c[0] < i]

@@ -141,6 +141,8 @@ Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
 - transcript (`events.jsonl`) and `diff.patch` saved for every task
+- `seed` and `env`: the sampling seed and every `MENTAT_` setting of the run, in `summary.json` next to the commit and
+  the model's checksum. Names that look like a key, token, secret or password are left out
 - `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
   clean clone through a saved run, so an idea that acts mid-run can be graded without a model. mentat never sees the recorder
 
@@ -319,7 +321,6 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 | --- | --- | --- |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
-| `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
 
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
@@ -373,8 +374,15 @@ named failure uses the after-score below. Every model run here and in the score 
 - Stop a task, a step or the test once its remaining runs can't change the decision, in the best and the worst case for the idea.
   "Looks lost" stops only at a readout, on a number written in the plan before the first run, and decides delete. "Looks won"
   never stops a test.
+- A single run stops early only when no result it could still give changes the decision, such as the second arm of a time
+  comparison once its total passes the bound. A run that decides solved-or-not goes to its `--limit`: pr257 passed at 18.1 min
+  against 5.7. A stopped run is logged "stopped, verdict fixed": never a fail, a time or a hang.
 - Run first what can decide soonest. Pair runs by task and seed.
 - Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
+
+**Nobody watches a test** (the person, Dec 24). `bench/selfhost/ladder.py PLAN.py --out DIR` picks each run, stops when the rule is
+settled and writes `verdict.md`. On a rented box: `vast.py run ... --ladder PLAN.py`. Claude writes the plan, Fable checks it before the first run, and Claude reads the verdict once. A new
+idea or an earlier answer is a new plan, not a change to a running one. "No verdict" is a result too: it is never argued into a yes.
 
 **A score to quote** is a full round, read out along the way like any test:
 - It stops early only when it is certainly broken (below), or when the decision it was run for is settled. Then it is not a score.

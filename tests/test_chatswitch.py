@@ -74,6 +74,18 @@ def test_a_reloaded_window_keeps_the_opened_chats_worktree(repo, tmp_path):  # n
     assert h.orch.worktree.path == old.path and "new.txt" not in _said(h.orch.messages)
 
 
+def test_a_chat_filed_before_records_gets_its_worktree_back(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    old, _new, sid = _two_chats(h)
+    f = tmp_path / "s.history" / f"{sid}.json"
+    data = json.loads(f.read_text())
+    data["messages"][-1]["worktree"] = data.pop("chat")["worktree"]
+    f.write_text(json.dumps(data))
+    _switch(h, {"type": "load_session", "id": sid}, "restored")
+    h.close()
+    assert h.orch.worktree.path == old.path
+
+
 def test_a_condensed_chat_gets_its_worktree_back(repo, tmp_path):  # noqa: F811
     h = Harness(repo, tmp_path)
     _old, new, sid = _two_chats(h)
@@ -147,8 +159,9 @@ def test_new_chat_during_a_run_stops_it_and_keeps_its_report_out(repo, tmp_path,
     if ghost:
         assert filed == [] and not list(tmp_path.glob("logs/*"))
     else:
-        saved = json.loads((tmp_path / "s.history" / f"{filed[0]['id']}.json").read_text())["messages"]
-        assert "(stopped)" in saved[-1]["content"] and saved[-1]["worktree"]["path"] == str(wt.path)
+        saved = json.loads((tmp_path / "s.history" / f"{filed[0]['id']}.json").read_text())
+        assert "(stopped)" in saved["messages"][-1]["content"] and saved["chat"]["worktree"]["path"] == str(wt.path)
+        assert [j["state"] for j in saved["chat"]["jobs"]] == ["stopped"]
 
 
 def test_a_run_that_will_not_stop_keeps_its_chat(repo, tmp_path, monkeypatch):  # noqa: F811

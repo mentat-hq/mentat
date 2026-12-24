@@ -6,6 +6,9 @@ chat that asked for it. The chat is filed with its worktree, and gets it back wh
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from . import rewind
 from . import worktree as worktree_mod
 
@@ -22,27 +25,50 @@ def forget(agent, orchestrator=None) -> None:
 
 
 def _mark(agent, orchestrator) -> None:
-    """Note the worktree on the chat's last message before it is filed (None: it has none)."""
+    """Note where the worktree stands in the chat's record before it is filed (None: it has none)."""
     if orchestrator is None or not getattr(orchestrator, "worktrees", False) or len(agent.messages) < 2:
         return
     wt = orchestrator.worktree
     if wt is None or worktree_mod.unused(wt):  # an unused one is removed, and a later chat may get its name
-        agent.messages[-1]["worktree"] = None
+        agent.chat_record.worktree(None)
     else:
-        agent.messages[-1]["worktree"] = {**wt.to_dict(), "head": worktree_mod.git(wt.path, "rev-parse", "HEAD")[1]}
+        agent.chat_record.worktree({**wt.to_dict(), "head": worktree_mod.git(wt.path, "rev-parse", "HEAD")[1]})
 
 
-def _marked(messages: list[dict]) -> worktree_mod.Worktree | None:
-    """The worktree the chat was filed with, if it is still there and still holds the chat's work."""
-    info = next((m["worktree"] for m in reversed(messages) if "worktree" in m), None)
+def _marked(info: dict | None) -> worktree_mod.Worktree | None:
+    """The worktree the chat was filed with, if it is still there and still holds the chat's work. A reloaded window's
+    chat wasn't filed, so it has no "head" to compare."""
     wt = worktree_mod.adopt(info) if info else None
-    if wt is None:
-        return None
+    if wt is None or "head" not in info:
+        return wt
     on = worktree_mod.git(wt.path, "symbolic-ref", "--short", "-q", "HEAD")[1]
     if not wt.detached and on != wt.branch:
         return None
     ours = worktree_mod.git(wt.path, "merge-base", "--is-ancestor", str(info.get("head")), "HEAD")[0] == 0
     return wt if ours else None
+
+
+def old_note(agent, orchestrator) -> dict | None:
+    """Until Jan 31 2027: where the open chat's worktree was noted before chats had records. Read once, at the start."""
+    folder = getattr(orchestrator, "transcript_dir", None)
+    try:
+        f = Path(folder or "") / "worktree.json"
+        info = json.loads(f.read_text()) if folder and len(agent.messages) > 1 else None
+        if folder:
+            f.unlink()
+        return info
+    except (OSError, ValueError):
+        return None
+
+
+def attach(agent, orchestrator, info: dict | None) -> None:
+    """The conductor works for the chat that was just opened: it reports to its record and gets its worktree back."""
+    if orchestrator is None:
+        return
+    orchestrator.record = record = agent.chat_record
+    orchestrator.jobs = max([getattr(orchestrator, "jobs", 0), *(j.get("n", 0) for j in record.data["jobs"])])
+    if getattr(orchestrator, "worktrees", False):
+        orchestrator._remember_worktree(_marked(info))
 
 
 def _stop(agent, orchestrator) -> bool:
@@ -106,7 +132,7 @@ def set_ghost(agent, orchestrator, on: bool) -> None:
             forget(agent, orchestrator)
         else:
             agent.set_incognito(True)
-            forget(agent, orchestrator)  # before saving goes off: it also deletes the saved worktree.json
+            forget(agent, orchestrator)  # before the ghost chat: an empty worktree goes with its chat
             _ghost(agent, orchestrator, True)
         agent.ui.emit({"type": "cleared"})
     agent.ui.emit({"type": "incognito", "on": agent.incognito})
@@ -120,12 +146,14 @@ def open_chat(agent, orchestrator, sid: str) -> None:
         agent.ui.emit({"type": "incognito", "on": False})
     visible = agent.load_history_session(sid)
     if visible is None:
+        if orchestrator is not None and getattr(orchestrator, "worktrees", False):
+            orchestrator._save_worktree()  # as it was before _stop noted it for filing
         agent.ui.emit({"type": "error", "text": "Could not load selected session."})
         return
+    info = agent.chat_record.data["worktree"]  # forget() clears it
     forget(agent, orchestrator)
     if orchestrator is not None:
         orchestrator.load_history(visible)
-        if getattr(orchestrator, "worktrees", False) and (wt := _marked(agent.messages)) is not None:
-            orchestrator._remember_worktree(wt)
+    attach(agent, orchestrator, info)
     agent.ui.emit({"type": "cleared"})
     agent.ui.emit({"type": "restored", "messages": visible})
