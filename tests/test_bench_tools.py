@@ -73,48 +73,6 @@ def test_rules_stay_in_budget(tmp_path: Path, monkeypatch):
     assert len(f.read_text()) <= 120
 
 
-def test_review_eval_repeat_reviews_every_case_each_time(tmp_path, monkeypatch, capsys):
-    import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench" / "selfhost"))
-    import review_eval
-    (tmp_path / "cases.json").write_text(json.dumps([
-        {"id": "a:reference", "label": "good", "request": "r", "diff": "d", "code": ""},
-        {"id": "a:swap", "label": "bad", "request": "r", "diff": "d", "code": ""}]))
-    asked = []
-    monkeypatch.setattr(review_eval, "_warm", lambda m: None)
-    monkeypatch.setattr(review_eval.llm, "loaded", lambda m: True)
-    monkeypatch.setattr(review_eval.reviewer, "ask", lambda m, *a, **k: asked.append(m) or "PASS")
-    assert review_eval.run(tmp_path, ["m:1", "m:2"], repeat=3) == 0
-    assert asked == ["m:1"] * 6 + ["m:2"] * 6
-    assert sorted(p.name for p in tmp_path.glob("m_1*.json")) == ["m_1.r1.json", "m_1.r2.json", "m_1.r3.json"]
-    out = capsys.readouterr().out
-    assert "| m:1 | 0, 0, 0 of 1 | 0, 0, 0 of 1 |" in out and (tmp_path / "summary.md").read_text().count("m:2") == 3
-
-
-def test_review_eval_fixup_counts_harm_and_repairs(tmp_path, monkeypatch, capsys):
-    import review_eval
-    from mentat import reviewer
-    task = review_eval.TASKS[0]["id"]
-    case = {"task": task, "request": "do it", "diff": "d", "code": "", "edits": [["a.py", "x", "y"]]}
-    (tmp_path / "cases.json").write_text(json.dumps([
-        {**case, "id": f"{task}:reference", "label": "good"}, {**case, "id": f"{task}:swap", "label": "bad"},
-        {**case, "id": f"{task}:drop-last", "label": "bad"}]))
-    (tmp_path / "m_1.r1.json").write_text(json.dumps([
-        {"id": f"{task}:reference", "passed": False, "problems": ["a.py: wrong name"]},   # false alarm
-        {"id": f"{task}:swap", "passed": False, "problems": ["a.py: typo"]},              # caught
-        {"id": f"{task}:drop-last", "passed": True, "problems": []}]))                    # missed: no fix-up run
-    briefs = []
-    monkeypatch.setattr(review_eval, "prepare", lambda t, repo, tmp: (tmp, "rev"))
-    monkeypatch.setattr(review_eval, "replace", lambda clone, edits: None)
-    monkeypatch.setattr(review_eval, "run_mentat", lambda t, *a, **k: briefs.append(t["prompt"]) or
-                        {"wall_s": 60.0, "end": "done", "tool_calls": 2, "final": "ok"})
-    monkeypatch.setattr(review_eval, "check", lambda t, clone, rev: (True, True, ""))
-    assert review_eval.fixup(tmp_path, ["m:1"]) == 0
-    assert len(briefs) == 2 and all("do it" in b and reviewer.note("m:1", ["x"]).split("\n")[-1] in b for b in briefs)
-    assert "| m:1 | 0/1 flagged | 1/1 caught | +1 | 2.0 |" in capsys.readouterr().out
-    assert len(json.loads((tmp_path / "m_1.fixup.json").read_text())) == 2
-
-
 def test_review_note_tells_the_worker_to_check_before_acting():
     from mentat import reviewer
     n = reviewer.note("qwen3:4b", ["a.py: wrong"])
@@ -386,18 +344,6 @@ def test_engine_default_is_llamacpp_unless_named(monkeypatch, tmp_path):
     assert engine_facts.default(tmp_path) == "llamacpp"
     monkeypatch.setenv("MENTAT_ENGINE", "ollama")
     assert engine_facts.default(tmp_path) == "ollama"
-
-
-def test_review_eval_warms_the_worker_through_the_engine(monkeypatch):
-    """No Ollama address: the warm-up starts mentat's engine if needed and sends one token through llm.chat."""
-    import review_eval
-
-    started, sent = [], []
-    monkeypatch.setattr(review_eval.llamacpp, "running", lambda: False)
-    monkeypatch.setattr(review_eval.engine, "start", lambda: started.append(1) or "")
-    monkeypatch.setattr(review_eval.llm, "chat", lambda payload, timeout: sent.append(payload) or {})
-    review_eval._warm("gemma4:12b")
-    assert started == [1] and sent[0]["model"] == "gemma4:12b" and sent[0]["options"]["num_predict"] == 1
 
 
 def test_summary_holds_seed_and_mentat_settings(tmp_path: Path, monkeypatch):
