@@ -597,6 +597,11 @@ class Orchestrator:
         self.cancel.set()
         return "Stopping the worker" + (f": {why}." if why else ".")
 
+    def stop_pressed(self) -> None:
+        """The person's Stop. It ends the run also when a fresh worker was about to take over."""
+        self._restart_note = None
+        self.cancel.set()
+
     def _stop_line(self) -> str:
         """Who stopped the run, for the chat: the person (via the conductor) or the conductor itself."""
         if self.stop_reason == "asked in chat":
@@ -1119,34 +1124,8 @@ class Orchestrator:
             threading.Thread(target=self._watchdog, daemon=True).start()
             summary = ""
             try:
-                summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
-                while self._restart_note is not None:
-                    note, self._restart_note = self._restart_note, None
-                    self.restarts += 1
-                    self.cancel.clear()
-                    self.was_cancelled = False
-                    if hasattr(self.ui, "last_activity"):
-                        self.ui.last_activity = time.monotonic()
-                    done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
-                                     for a in self.actions[-12:]) or "nothing yet"
-                    base_hint = (f" and `git diff {self.worktree.base}..HEAD`"
-                                 if self.worktree is not None and self.worktree.base else "")
-                    where = self._where_stopped()
-                    if note == FRESH_NOTE:  # the brief is the request, not the failure that used up the restarts
-                        again = (f"Original request:\n{user_text}\n\nEarlier workers on this request got stuck and "
-                                 f"were stopped. Their file edits are kept.\n{where}Start fresh: read the request again, check "
-                                 f"`git status`, `git diff`{base_hint}, decide what is still needed to finish it, then "
-                                 "do that in small steps, running the checks after each.")
-                    else:
-                        again = (f"Original request:\n{user_text}\n\nA previous worker on this request was stopped and "
-                                 f"restarted because: {note}\nWhat it had done: {done}\n{where}\nIts file edits are kept. "
-                                 f"Check `git status`, `git diff`{base_hint}, and the current files, then finish the "
-                                 "request. Don't repeat the step that got it stuck.")
-                    summary, plan = self._run_worker(again, images=images, kind="restart", title=user_text)
-                if self.was_cancelled and self.stop_reason:
-                    # The worker only saw a Stop; the conductor pressed it, so its line names the conductor (#314).
-                    rest = str(summary or "").replace(PERSON_STOP, "").strip()
-                    summary = self._stop_line() + (f"\n\n{rest}" if rest else "")
+                summary, plan = self._run_restartable(f"Original request:\n{user_text}", brief, images=images,
+                                                      take_early=True, title=user_text)
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
                     summary = self._run_steps(user_text, plan, summary)
                 elif self._late_for_retry(summary, self.run_started):
@@ -1158,11 +1137,11 @@ class Orchestrator:
                         f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
                         "Inspect the current diff/files and fix the remaining failure cleanly."
                     )
-                    summary, _ = self._run_worker(retry_brief, images=images, kind="retry", title=user_text)
+                    summary, _ = self._run_restartable(retry_brief, retry_brief, images=images, kind="retry", title=user_text)
                 elif self._last_worker_dirty and not self.was_cancelled:
                     self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
-                    summary, _ = self._run_worker(self._dirty_retry_brief(user_text, str(summary)),
-                                                  images=images, kind="retry", title=user_text)
+                    dirty_brief = self._dirty_retry_brief(user_text, str(summary))
+                    summary, _ = self._run_restartable(dirty_brief, dirty_brief, images=images, kind="retry", title=user_text)
                 summary = self._factual(summary)
             except agent_mod.Cancelled:
                 self.was_cancelled = True
@@ -1260,12 +1239,12 @@ class Orchestrator:
         done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})" for a in self.actions[-12:])
         return f"{summary}\n{self._where_stopped()}Already done before the stop: {done}"
 
-    def _where_stopped(self) -> str:
+    def _where_stopped(self, with_plan: bool = True) -> str:
         """Plan progress and the files changed so far, so a 'continue' worker picks up from there instead of
         reading everything again (Dec 18: every resumed self-fix run re-read for 15-20 minutes)."""
         out = []
         plan, done = getattr(self, "last_plan", None) or (None, 0)
-        if plan is not None:
+        if plan is not None and with_plan:
             out.append("Where it stopped (accepted plan, [x] done):\n" + plan.text(done))
         root = self._work_root()
         base = self.worktree.base if self.worktree is not None and self.worktree.base else ""
@@ -1407,6 +1386,50 @@ class Orchestrator:
             del worker  # disposable context
         return summary, used_plan
 
+    def _run_restartable(self, request: str, brief: str, **run):
+        """_run_worker, and again with a fresh worker each time restart_worker asked for one while it ran (#712: only
+        the first worker of a request was covered). request: what a fresh worker is asked to finish."""
+        while True:
+            try:
+                summary, plan = self._run_worker(brief, **run)
+                stopped = None
+            except agent_mod.Cancelled as e:
+                summary, plan, stopped = "", None, e
+            note, self._restart_note = self._restart_note, None
+            if note is None:
+                if stopped is not None:
+                    raise stopped  # a Stop
+                break
+            self.restarts += 1
+            self.cancel.clear()
+            self.was_cancelled = False
+            if hasattr(self.ui, "last_activity"):
+                self.ui.last_activity = time.monotonic()
+            brief = self._restart_brief(request, note, step=run.get("step") is not None)
+            run = {**run, "kind": "restart", "take_early": False}
+        if self.was_cancelled and self.stop_reason:
+            # The worker only saw a Stop; the conductor pressed it, so its line names the conductor (#314).
+            rest = str(summary or "").replace(PERSON_STOP, "").strip()
+            summary = self._stop_line() + (f"\n\n{rest}" if rest else "")
+        return summary, plan
+
+    def _restart_brief(self, request: str, note: str, step: bool = False) -> str:
+        done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
+                         for a in self.actions[-12:]) or "nothing yet"
+        base_hint = (f" and `git diff {self.worktree.base}..HEAD`"
+                     if self.worktree is not None and self.worktree.base else "")
+        where = self._where_stopped(with_plan=not step)  # a step's request holds the plan, with the finished steps ticked
+        what = "step" if step else "request"
+        if note == FRESH_NOTE:  # the brief is the request, not the failure that used up the restarts
+            return (f"{request}\n\nEarlier workers on this request got stuck and "
+                    f"were stopped. Their file edits are kept.\n{where}Start fresh: read the request again, check "
+                    f"`git status`, `git diff`{base_hint}, decide what is still needed to finish the {what}, then "
+                    "do that in small steps, running the checks after each.")
+        return (f"{request}\n\nA previous worker on this request was stopped and "
+                f"restarted because: {note}\nWhat it had done: {done}\n{where}\nIts file edits are kept. "
+                f"Check `git status`, `git diff`{base_hint}, and the current files, then finish the "
+                f"{what}. Don't repeat the step that got it stuck.")
+
     def _factual(self, summary: str) -> str:
         """The worker report from facts (files changed, checks, git, undone edits); the model's text only gives the
         short why, minus claims nothing backs (review item 3). A stopped run keeps its text."""
@@ -1447,8 +1470,9 @@ class Orchestrator:
                 emit({"type": "plan", "files": plan.files, "symbols": plan.symbols, "steps": plan.steps,
                       "done": k - 1, "big": True})
             self.ui.info(f"(step {k} of {len(plan.steps)}: {plan.steps[k - 1]})")
-            summary, _ = self._run_worker(self.step_brief(original_request, plan, k, notes), plan=plan, step=k,
-                                          kind=f"step {k}/{len(plan.steps)}", title=plan.steps[k - 1])
+            brief = self.step_brief(original_request, plan, k, notes)
+            summary, _ = self._run_restartable(brief, brief, plan=plan, step=k,
+                                               kind=f"step {k}/{len(plan.steps)}", title=plan.steps[k - 1])
             notes.append(summary)
             if self.was_cancelled:
                 break
@@ -1464,7 +1488,8 @@ class Orchestrator:
         if not left and not failed:
             head = f"Finished all {len(plan.steps)} plan steps."
         else:
-            why = _stop_reason(notes[stopped - 1]) if stopped else ("you stopped it" if self.was_cancelled else "")
+            stopper = "you stopped it" if self.stop_reason in ("", "asked in chat") else "mentat stopped it"
+            why = _stop_reason(notes[stopped - 1]) if stopped else (stopper if self.was_cancelled else "")
             head = self.unfinished_head(len(plan.steps), done, left, failed, why)
         if not left and not failed and not self.was_cancelled:
             fix = self._review_all(original_request, plan)
@@ -1510,7 +1535,7 @@ class Orchestrator:
         brief = (f"Original request:\n{original_request}\n\nThe accepted plan (all steps done):\n{plan.text(len(plan.steps))}"
                  f"\n\n{reviewer.note(model, rv.problems)}")
         mark, acts = len(self._undo_all), len(self.actions)
-        summary, _ = self._run_worker(brief, plan=plan, step=None, review="off", kind="review", title=original_request)
+        summary, _ = self._run_restartable(brief, brief, plan=plan, step=None, review="off", kind="review", title=original_request)
         # #296: the fix-up worker's last result for each check; any still red means the fix-up broke something
         last: dict[str, str] = {}
         for x in self.actions[acts:]:
