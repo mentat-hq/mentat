@@ -44,8 +44,7 @@
    "cli": [
     "chat --plan",
     "chat --auto-edit",
-    "/plan",
-    "/act"
+    "/mode"
    ],
    "ui": [
     "setting:mentat.autoEdit",
