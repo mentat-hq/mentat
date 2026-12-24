@@ -296,7 +296,7 @@ Experiments in `src/mentat/switches.py`, each off by default, each one env var (
 workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
 
 **Every experiment ends** (the person, Dec 22): before it is built, write down its deciding test, the result that ends it and
-a date at most two weeks out. Stop as soon as the result can't change. It ends on for good (the switch itself goes), or deleted, with a line in
+a date at most two weeks out. The date goes in `switches.ENDS`; past it, `scripts/ci_guards.py` and the tests fail. Stop as soon as the result can't change. It ends on for good (the switch itself goes), or deleted, with a line in
 [switch-graveyard.md](switch-graveyard.md).
 
 | switch | what it does | aimed at |

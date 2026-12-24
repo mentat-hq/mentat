@@ -14,7 +14,10 @@ from __future__ import annotations
 import os
 import re
 
-NAMES = ["TRIPWIRES", "REPOMAP", "NEW_TEST"]
+# Every experiment ends: name -> the last day for its deciding test, "YYYY-MM-DD" (UTC), at most two weeks after it is added.
+# Past that day scripts/ci_guards.py and the tests fail until the switch is on for good or deleted.
+ENDS: dict[str, str] = {"TRIPWIRES": "2027-01-06", "REPOMAP": "2027-01-06", "NEW_TEST": "2027-01-06"}
+NAMES = list(ENDS)
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 NOTE = "(Automatic note from mentat, not the person.) "
 _TESTISH = re.compile(r"(^|/)(tests?/|test_[^/]*$|[^/]*_test\.\w+$|[^/]*\.test\.\w+$|[^/]*\.spec\.\w+$)")   # test files
