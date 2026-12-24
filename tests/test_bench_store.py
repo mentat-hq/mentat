@@ -1,4 +1,6 @@
 """Rented evals without odin: scripts/bench_store.sh against a small S3 stand-in, and what evals.yml may hold."""
+import importlib.util
+import json
 import os
 import re
 import shutil
@@ -87,9 +89,33 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     assert set(re.findall(r"\$\{\{ (github\S*)", steps)) == {"github.token"}
     for step in steps.split("\n      - ")[1:]:
         assert not ("VAST_API_KEY" in step and re.search(r"[*&]store", step))  # no step holds both keys
-    for name in ("No card of ours is left", "Encrypt and store the results"):
+    for name in ("No card of ours is left", "Encrypt and store the results", "What Claude reads"):
         assert f"- name: {name}\n        if: always()\n" in steps
     others = [p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "environment: evals" in p.read_text()]
     assert others == ["evals.yml"]
     order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of ours", "bench_store.sh put")]
     assert order == sorted(order)
+
+
+def test_what_is_public_is_short_and_plain(tmp_path):
+    spec = importlib.util.spec_from_file_location("public_result", ROOT / "bench/remote/public_result.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    (tmp_path / "vast.json").write_text(json.dumps({"end": "stopped: root@1.2.3.4 said no", "cost": 0.21}))
+    (tmp_path / "verdict.json").write_text(json.dumps({"verdict": "low is out\n::warning::[x](http://e.vil) @you " + "k" * 30 + ""}))
+    rows = [{"n": 1, "arm": "low", "task": "pr230", "seed": 42, "end": "timeout", "pass": False, "wall_s": 1800, "note": "SECRET"},
+            {"n": 2, "arm": "medium", "task": "pr230", "seed": 42, "end": "done", "pass": True, "wall_s": 900}, {"voids": [2]}]
+    (tmp_path / "rows.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n{cut off")
+    text = mod.public(tmp_path).splitlines()
+    assert text[0] == "Run: stopped: root 1.2.3.4 said no, $0.21"
+    assert text[1].startswith("Verdict: low is out") and not re.search(r"[\[\]@/]|::|k{9}", text[1])
+    assert text[2:] == ["- low pr230 42: fail, timeout, 1800 s", "- medium pr230 42: pass, done, 900 s (void)"]
+    (tmp_path / "verdict.json").unlink()
+    (tmp_path / "rows.jsonl").write_text('{"voids": 7}')
+    assert mod.public(tmp_path).splitlines()[1:] == ["Verdict: none, it was stopped before the rule settled", "The rows can't be read."]
+    (tmp_path / "vast.json").unlink()
+    (tmp_path / "status.json").write_text('{"phase": "bench", "cost": 0.1}')
+    assert mod.public(tmp_path).startswith("Run: cut off during bench, see vast.ai for the cost, $0.1")
+    (tmp_path / "empty").mkdir()
+    (tmp_path / "empty/launcher.log").write_text("no plan: no offer\n")
+    assert mod.public(tmp_path / "empty") == "Run: nothing was rented, $0\nlog: no plan: no offer"
