@@ -327,7 +327,8 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   .combo { width: 170px; }
   .text { width: 140px; }
   #sec-build .text { width: 110px; }
-  .row.wide .seg { position: static; margin-top: 4px; }
+  .row.wide .seg { position: static; margin-top: 4px; max-width: 100%; box-sizing: border-box; }
+  .row.wide .seg button { display: flex; align-items: center; justify-content: center; flex-shrink: 1; min-width: 0; white-space: nowrap; }  /* a wide font eats into the padding */
   .row.wide:has(.seg) .label { min-height: 20px; }
   .chips-add { margin-top: 4px; }
   .chips-turn { gap: 0; }
