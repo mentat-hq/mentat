@@ -7,6 +7,9 @@ One folder per project, next to the chat sessions:
 Instructions are not stored here: they stay in .mentat/rules.md and ~/.config/mentat/rules.md, which the
 system prompt already carries. The pane only shows them.
 
+A worker in its own worktree uses the project's store (its pins read the worktree's files), so what it saves
+reaches the person and later chats.
+
 Sized for small windows (gemma4:12b, 32k): pins and notes are sent compactly and the whole block is capped
 (BUDGET tokens). A big pinned file goes in as an outline (names and lines), not its text. Saved items go in
 by name only; the model reads one with read_saved when it needs it.
@@ -18,10 +21,12 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
 from . import outline as outline_mod
+from . import worktree as worktree_mod
 
 BUDGET = 3000            # tokens for the whole block (about 10% of a 32k window)
 INLINE_MAX = 600         # a pinned file up to this many tokens goes in whole; bigger ones as an outline
@@ -61,7 +66,8 @@ def _now() -> int:
 class Store:
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
-        self.dir = store_dir(self.root)
+        self.project = worktree_mod.project_of(self.root)
+        self.dir = store_dir(self.project)
         self.file = self.dir / "context.json"
         self.saved_dir = self.dir / "saved"
 
@@ -76,12 +82,12 @@ class Store:
         data.setdefault("pins", [])
         data.setdefault("notes", [])
         data.setdefault("saved", [])
-        data["root"] = str(self.root)
+        data["root"] = str(self.project)
         return data
 
     def _write(self, data: dict) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = self.file.with_suffix(".tmp")
+        tmp = self.file.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")  # a worker may write at the same time
         tmp.write_text(json.dumps(data, indent=1))
         tmp.replace(self.file)
 
@@ -205,6 +211,8 @@ class Store:
     def _pin_text(self, pin: dict) -> tuple[str, str]:
         """(how it is sent, text) for one pin: 'whole', 'outline', 'lines', 'list' or 'missing'."""
         full = self.root / pin.get("path", "")
+        if not full.exists():
+            full = self.project / pin.get("path", "")  # an untracked file isn't copied into a worktree
         try:
             if pin.get("kind") == "folder":
                 files = []
