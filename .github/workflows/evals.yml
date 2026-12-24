@@ -90,8 +90,14 @@ jobs:
               { echo "the code under test is not on pull request $PR"; exit 1; }
           fi
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/evals.yml/runs?per_page=100&created=%3E%3D$since")
-          used=$(jq --argjson me "$GITHUB_RUN_ID" --arg pr "$PR" 'if .total_count > 100 or all(.workflow_runs[]; .id != $me) then 100 else
-            [.workflow_runs[] | select(.id < $me and .conclusion != "skipped")
+          free=  # runs that ended without reaching the step that rents, in any attempt: they cost nothing
+          for id in $(jq --argjson me "$GITHUB_RUN_ID" '.workflow_runs[] | select(.id < $me and .status == "completed" and .conclusion != "success") | .id' <<<"$runs"); do
+            rented=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" --jq '.total_count == 0 or
+              any(.jobs[]; .conclusion != "skipped" and all(.steps[]?; .name != "Rent, run, destroy" or .conclusion != "skipped"))')
+            [ "$rented" != false ] || free+="$id,"
+          done
+          used=$(jq --argjson me "$GITHUB_RUN_ID" --arg pr "$PR" --argjson free "[${free%,}]" 'if .total_count > 100 or all(.workflow_runs[]; .id != $me) then 100 else
+            [.workflow_runs[] | select(.id < $me and (.id | IN($free[]) | not))
               | (.display_title | capture("\\((PR (?<pr>[1-9][0-9]*), )?up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$")) // {pr: null, cap: "1"}
               | select((.pr // "") == $pr) | [(.cap | tonumber), 1] | min] | add // 0 end' <<<"$runs")
           echo "\$$used of \$5 already allowed for ${PR:+pull request }${PR:-runs without a pull request in 24 hours}, this run asks for up to \$$CAP"
