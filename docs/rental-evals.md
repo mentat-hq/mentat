@@ -60,7 +60,7 @@ changes what rents. `--remove` takes it all out. Uses no local GPU.
 ## Without odin
 `.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
 hand (Actions, "evals", Run workflow), up to 5 hours and $1: an install test, tasks by id, or a decision test whose
-plan file (`bench/selfhost/ladder.py`) is on main in `bench/ladders/`.
+plan file (`bench/selfhost/ladder.py`) is on main in `bench/ladder/`.
 
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
 - **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't

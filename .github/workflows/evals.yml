@@ -8,7 +8,7 @@ on:
       run: {description: "Run name: small letters, digits, dashes", required: true}
       what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
       only: {description: "tasks: ids, comma-separated"}
-      plan: {description: "decision-test: its plan, bench/ladders/NAME.py on main"}
+      plan: {description: "decision-test: its plan, bench/ladder/NAME.py on main"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
       model: {description: "Model (a decision test names its own, they must match)", default: "qwen3.8:27b-q3"}
       hours: {description: "Longest time, up to 5 hours", default: "1"}
@@ -58,7 +58,7 @@ jobs:
           awk "BEGIN {exit !($HOURS > 0 && $HOURS <= 5 && $CAP > 0 && $CAP <= 1)}"
           case $WHAT in
             tasks) [ -n "$ONLY" ] ;;
-            decision-test) [[ $PLAN =~ ^bench/ladders/[a-z0-9][a-z0-9_-]*\.py$ && -f $PLAN ]] ;;
+            decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ && -f $PLAN ]] ;;
           esac
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
