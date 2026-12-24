@@ -17,4 +17,4 @@ body.fl-open #filePage { display: flex; }
 body.fl-open :is(.worker-view, #overview, #cxPage) { visibility: hidden; }  /* under the file, shown again by Back */
 .fs-corner { display: flex; }
 #settingsPage .bar { padding-right: 74px; }
-body.fs-noleft #settingsPage .bar { padding-left: 68px; }
+body.fs-noleft:not(.in-tab) #settingsPage .bar { padding-left: 68px; }
