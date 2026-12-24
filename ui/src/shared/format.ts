@@ -4,6 +4,11 @@ export function fmtElapsed(sec: number): string {
   if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
   return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
 }
+/** How long ago or how long so far, in at most 5 characters: "4s", "12m", "1h05". */
+export function shortDur(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+}
 /** A step's time: tenths of a second below 10 s. */
 export function fmtDur(ms: number): string {
   const s = ms / 1000;

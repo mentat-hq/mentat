@@ -15,8 +15,6 @@ export interface Starter { id: string; label: string; hint?: string; icon?: stri
 export interface Checkpoint { sha: string; label: string; n: number }
 export interface SshRun { id: string; kind: string; what: string; host: string }
 export interface SshHost { alias: string; hostname: string; user?: string; port?: number; connected: boolean; mode: string; active?: Omit<SshRun, "host">[] }
-export interface GpuJob { name: string; where?: string; on?: string; seconds: number }
-export interface GpuSnap { running: GpuJob[]; waiting: GpuJob[]; gpu?: { used_mb: number; total_mb: number } | null }
 export interface WormFolder { path: string; on?: boolean; why?: string; kind?: string }
 export interface AutoPreset { id: string; label: string; detail?: string; hot?: boolean }
 export interface Progress { phase: string; tok_s?: number; gpu?: number | null; silent: number }
@@ -25,7 +23,7 @@ export interface ContextRule { label: string; sub: string; rules?: number; token
 export interface ContextPin { path: string; kind: string; start?: number; end?: number; how: string; tokens: number }
 export interface ContextNote { text: string; by: string; at: number }
 export interface ContextSaved { name: string; title?: string; kind: string; by: string; at: number }
-export interface ContextData { window?: number; tokens: number; budget?: number; rules: ContextRule[]; pins: ContextPin[]; notes: ContextNote[]; saved: ContextSaved[] }
+export interface ContextData { root?: string; window?: number; tokens: number; budget?: number; rules: ContextRule[]; pins: ContextPin[]; notes: ContextNote[]; saved: ContextSaved[] }
 export interface AllTime {
   turns?: number; tool_calls?: number; total_eval_tokens?: number; peak_tok_s?: number;
   models?: Record<string, { turns?: number; peak_tok_s?: number }>;
@@ -60,7 +58,6 @@ export interface Shapes {
   error: { text?: string };
   file: { path: string; file: string; line?: number; text: string; diff?: string };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
-  gpu_queue: { available?: boolean; snap?: GpuSnap };
   heartbeat: { what?: string };
   hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };
   incognito: { on?: boolean };

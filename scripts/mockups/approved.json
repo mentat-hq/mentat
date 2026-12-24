@@ -207,11 +207,6 @@
       "date": "2026-12-24",
       "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
-    "gpu-queue/overview": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
-    },
     "hosts-view/cards": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",

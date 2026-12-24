@@ -1,11 +1,11 @@
 // Overview (inbox icon in the mode strip), the one place for status (issue 293): this chat's work grouped like Claude's
-// Overview (Waiting on you, Working, Queued, Done), then SSH hosts, the context and the GPU queue (odin). It opens
+// Overview (Waiting on you, Working, Queued, Done), then SSH hosts and the context. It opens
 // beside the chat when there is room, else over it, so opening it moves nothing.
 import { createMemo, createRoot, createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { byId, watch } from "../../shared/dom";
-import { shortTitle } from "../../shared/format";
+import { shortDur, shortTitle } from "../../shared/format";
 import { jumpToAsk, lastUserText } from "../chat";
 import { isOpen, openSplit } from "../jobs";
 import { itemEl, jobOf, ovPending, put, s, v } from "../store";
@@ -13,11 +13,9 @@ import { input } from "./Composer";
 import { cxClose, cxCounts, cxOpen, cxSend } from "./Context";
 import { fileOpen } from "./FilePage";
 import { escFor, showRight, sideSync } from "./FullScreen";
-import { askGpu, gpuDur, gpuQueue, gpuRows, gpuVram, hasGpuQueue, VramBar } from "./Gpu";
-import type { Vram } from "./Gpu";
 import { askHosts, busyHosts, hostError, hostRows, Hosts } from "./Hosts";
 import type { HostRow } from "./Hosts";
-import { Icon, named } from "./OvParts";
+import { Icon } from "./OvParts";
 import type { IconName } from "./OvParts";
 import { hidePop } from "./StepPop";
 import { closeUsage } from "./Usage";
@@ -25,12 +23,11 @@ import { closeUsage } from "./Usage";
 interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; tm: string; act: string; tip?: string; open?: () => void }
 interface OvModel {
   wait: OvRow[]; work: OvRow[]; queue: OvRow[]; done: OvRow[];
-  gpu: OvRow[] | null; vram: Vram | null;
   hosts: HostRow[]; hostError: string;
   cx: OvRow;
   nothing: boolean;
 }
-type SecId = "ovWait" | "ovWork" | "ovQueue" | "ovDone" | "ovHosts" | "ovGpu";
+type SecId = "ovWait" | "ovWork" | "ovQueue" | "ovDone" | "ovHosts";
 
 const DONE_SHOWN = 20;
 const HOW: Record<string, string> = { done: "Done", stopped: "Stopped", failed: "Failed", unfinished: "Not finished" };
@@ -39,7 +36,7 @@ const ovBtn = byId("ovBtn");
 const [open, setOpen] = createSignal(false);
 const [shut, setShut] = createSignal<readonly SecId[]>([]);
 
-const ovAgo = (t: number): string => (t ? gpuDur((s.now - t) / 1000) : "");
+const ovAgo = (t: number): string => (t ? shortDur((s.now - t) / 1000) : "");
 
 function openCard(id: number): void {
   ovClose();
@@ -63,8 +60,8 @@ function ovModel(): OvModel {
     open: () => { ovClose(); input.focus(); } }));
   const done = s.jobs.filter((j) => HOW[j.status]).sort((a, b) => b.end - a.end).slice(0, DONE_SHOWN).map((j): OvRow => ({ key: "job:" + j.id, k: j.status === "done" ? "done" : "stop", ico: j.status === "done" ? "done" : "stop",
     t: j.title, s: HOW[j.status] + (j.tools ? " · " + j.tools + (j.tools === 1 ? " step" : " steps") : ""), tm: ovAgo(j.end), act: "job:" + j.id, open: () => openJob(j.id) }));
-  const gpu = gpuRows(), hosts = hostRows();
-  return { wait, work, queue, done, gpu: gpu && named(gpu), vram: gpuVram(), hosts, hostError: hostError(),
+  const hosts = hostRows();
+  return { wait, work, queue, done, hosts, hostError: hostError(),
     cx: { key: "cx", k: "cx", ico: "cx", t: "Context", s: cxCounts(), tm: "", act: "cx:", open: cxOpen },
     nothing: !wait.length && !work.length && !queue.length && !done.length && !busyHosts().length };
 }
@@ -80,11 +77,11 @@ const Rows = (p: { rows: OvRow[] }): JSX.Element =>
   <ul class="ov-rows"><For each={p.rows} keyed={(r) => r.key}>{(r) => <Row row={r()} />}</For></ul>;
 
 const toggle = (id: SecId): void => { setShut((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])); };
-function Section(p: { id: SecId; name: string; count: number; cls?: string; extra?: JSX.Element; children: JSX.Element }): JSX.Element {
+function Section(p: { id: SecId; name: string; count: number; children: JSX.Element }): JSX.Element {
   const isShut = () => shut().includes(p.id);
-  return <section class={["ov-sec", p.cls, { shut: isShut() }]} id={p.id}>
+  return <section class={["ov-sec", { shut: isShut() }]} id={p.id}>
     <button class="ov-sh" data-sec={p.id} aria-expanded={isShut() ? "false" : "true"} onClick={() => toggle(p.id)}>
-      <Icon name="chev" w={1.6} /><span>{p.name}</span><span class="ov-n">{"· " + p.count}</span>{p.extra}</button>
+      <Icon name="chev" w={1.6} /><span>{p.name}</span><span class="ov-n">{"· " + p.count}</span></button>
     {p.children}
   </section>;
 }
@@ -102,10 +99,8 @@ const Mid = (p: { m: OvModel }): JSX.Element =>
   <Show when={p.m.hosts.length} fallback={<Show when={p.m.hostError}><Hosts hosts={[]} error={p.m.hostError} /></Show>}>
     <Section id="ovHosts" name="SSH hosts" count={p.m.hosts.length}><div class="ov-rows"><Hosts hosts={p.m.hosts} error={p.m.hostError} /></div></Section>
   </Show>;
-const FREE: OvRow = { key: "free", k: "gw", ico: "idle", t: "GPU free", s: "", tm: "", act: "" };
 const End = (p: { m: OvModel }): JSX.Element => <>
   <ul class="ov-rows ov-cx"><Row row={p.m.cx} /></ul>
-  <Show when={p.m.gpu}>{(rows) => <Section id="ovGpu" name="GPU" count={rows().length} cls="ov-gpu" extra={<VramBar vram={p.m.vram} />}><Rows rows={rows().length ? rows() : [FREE]} /></Section>}</Show>
 </>;
 
 export const ovIsOpen = (): boolean => document.body.classList.contains("ov-open");
@@ -115,10 +110,9 @@ export function ovBadge(): void { flush(); }
 const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
 export const waiting = (): number => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
 function ovTip(): string {
-  const n = waiting(), on = busyHosts(), gpu = gpuQueue(), run = gpu?.running[0], behind = gpu?.waiting.length;
+  const n = waiting(), on = busyHosts();
   if (n) return n + " waiting on you";
-  if (on.length) return "Running on " + (on.length === 1 ? on[0] : on.length + " hosts");
-  return run ? "GPU: " + run.name + (behind ? ", " + behind + " waiting" : "") : "Overview";
+  return on.length ? "Running on " + (on.length === 1 ? on[0] : on.length + " hosts") : "Overview";
 }
 export function ovOpen(): void {
   hidePop(); closeUsage(); cxClose();
@@ -126,7 +120,6 @@ export function ovOpen(): void {
   put((x) => { x.now = Date.now(); });
   showRight("ov-open"); ovBtn.classList.add("open"); sideSync();
   askHosts(); cxSend({ op: "get" });
-  if (hasGpuQueue()) askGpu();
   byId("ovBack").focus();
 }
 export function ovClose(): void { document.body.classList.remove("ov-open"); ovBtn.classList.remove("open"); sideSync(); setOpen(false); flush(); }

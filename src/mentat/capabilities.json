@@ -219,9 +219,9 @@
     "gpu",
     "gpu --json"
    ],
-   "ui": [
-    "event:gpu_queue"
-   ]
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "for people who develop mentat: the panel shows no GPU queue"
   },
   {
    "id": "engine",

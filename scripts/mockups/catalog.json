@@ -65,7 +65,6 @@
       "recipes": [
         "slim-input",
         "usage-popover",
-        "gpu-queue",
         "themed-tips",
         "attach-menu"
       ]
@@ -133,7 +132,6 @@
     "slim-input/image": "Input, pasted image",
     "slim-input/long-model": "Long model name",
     "usage-popover/popover": "Usage popover",
-    "gpu-queue/popover": "GPU queue popover",
     "shai-hulud/popover": "Shai-Hulud folder popover",
     "shai-hulud/welcome-worm": "Shai-Hulud on, new chat",
     "shai-hulud/on": "Shai-Hulud on, composer",
@@ -153,10 +151,9 @@
     "wide-chat/welcome-wide": "Wide-screen welcome layout",
     "wide-chat/conversation-wide": "Wide-screen conversation and column-docked rail",
     "hosts-view/popover": "Hosts popover",
-    "gpu-queue/overview": "GPU queue in the Overview",
     "overview/empty": "Overview, nothing running",
     "overview/badge": "Inbox icon: 1 waiting on you",
-    "overview/open": "Overview: waiting, working, queued, done, GPU",
+    "overview/open": "Overview: waiting, working, queued, done",
     "settings-unified-menu/settings-chat": "Settings: Project tab",
     "settings-unified-menu/settings-tools": "Settings: Models tab (Ollama, remove armed)",
     "settings-unified-menu/window": "Header icons: new chat, history, undo, settings",

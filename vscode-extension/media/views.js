@@ -55,6 +55,10 @@
     if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
     return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
   }
+  function shortDur(seconds) {
+    const s3 = Math.max(0, Math.floor(seconds));
+    return s3 < 60 ? s3 + "s" : s3 < 3600 ? Math.floor(s3 / 60) + "m" : Math.floor(s3 / 3600) + "h" + String(Math.floor(s3 % 3600 / 60)).padStart(2, "0");
+  }
   function fmtDur(ms) {
     const s3 = ms / 1e3;
     return s3 < 10 ? s3.toFixed(1) + "s" : fmtElapsed(Math.round(s3));
@@ -11981,73 +11985,8 @@
     }, true);
   }
 
-  // src/panel/views/Gpu.tsx
-  var _tmpl$110 = /* @__PURE__ */ template(`<span class=ov-vram><i>`);
-  var ASK_MS = 2e4;
-  var [gpuQueue, setQueue] = createSignal2(null);
-  var gpuOn = false;
-  var gpuTimer = 0;
-  function gpuDur(seconds) {
-    const s3 = Math.max(0, Math.floor(seconds));
-    return s3 < 60 ? s3 + "s" : s3 < 3600 ? Math.floor(s3 / 60) + "m" : Math.floor(s3 / 3600) + "h" + String(Math.floor(s3 % 3600 / 60)).padStart(2, "0");
-  }
-  var askGpu = () => post({ type: "gpu_queue" });
-  function onGpuQueue(ev) {
-    gpuOn = !!ev.available;
-    setQueue((q) => gpuOn ? ev.snap || q : null);
-    flush();
-    if (gpuOn && !gpuTimer) gpuTimer = window.setInterval(() => {
-      if (!document.hidden) askGpu();
-    }, ASK_MS);
-  }
-  var hasGpuQueue = () => gpuOn;
-  function gpuRows() {
-    const snap = gpuQueue();
-    if (!snap) return null;
-    const row2 = (j, run2) => ({
-      key: "gpu:" + j.name,
-      k: run2 ? "hold" : "gw",
-      ico: run2 ? "hold" : j.on === "lock" ? "lock" : j.on === "ram" ? "ram" : "idle",
-      t: j.name,
-      s: "",
-      tm: gpuDur(j.seconds),
-      act: "",
-      tip: (j.where ? j.where + ", " : "") + (run2 ? "holds the GPU" : j.on === "lock" ? "waits for lock" : j.on === "ram" ? "waits for RAM" : "waits for idle GPU")
-    });
-    return [...snap.running.map((j) => row2(j, true)), ...snap.waiting.map((j) => row2(j, false))];
-  }
-  function gpuVram() {
-    const g2 = gpuQueue()?.gpu;
-    return g2 && g2.total_mb ? {
-      used: g2.used_mb,
-      total: g2.total_mb
-    } : null;
-  }
-  var VramBar = (p) => createComponent(Show, {
-    get when() {
-      return p.vram;
-    },
-    children: (v3) => (() => {
-      var _el$ = _tmpl$110();
-      var _el$2 = _el$.firstChild;
-      effect2(() => {
-        return {
-          e: "VRAM " + (v3().used / 1024).toFixed(1) + " / " + Math.round(v3().total / 1024) + " GB",
-          t: Math.min(100, v3().used / v3().total * 100).toFixed(0) + "%"
-        };
-      }, ({ e, t }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$, "data-tip", e);
-        t !== _p$?.t && setStyleProperty(_el$2, "width", t);
-      });
-      return _el$;
-    })()
-  });
-  function mountGpu() {
-    askGpu();
-  }
-
   // src/panel/views/Hosts.tsx
-  var _tmpl$111 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Open terminal"></button><span class=hm role=radiogroup></span><!>`);
+  var _tmpl$110 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Open terminal"></button><span class=hm role=radiogroup></span><!>`);
   var _tmpl$229 = /* @__PURE__ */ template(`<span class=w>`);
   var _tmpl$325 = /* @__PURE__ */ template(`<span class="w run"><!><!>`);
   var _tmpl$423 = /* @__PURE__ */ template(`<button role=radio>`);
@@ -12130,7 +12069,7 @@
   var port = (h) => h.port && h.port !== 22 ? ":" + h.port : "";
   function HostLine(p) {
     const run2 = () => p.host.runs[0];
-    var _el$ = _tmpl$111();
+    var _el$ = _tmpl$110();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.nextSibling;
@@ -12288,10 +12227,10 @@
   }
 
   // src/panel/views/Overview.tsx
-  var _tmpl$120 = /* @__PURE__ */ template(`<li><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div></span><span class=ov-tm>`);
+  var _tmpl$111 = /* @__PURE__ */ template(`<li><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div></span><span class=ov-tm>`);
   var _tmpl$230 = /* @__PURE__ */ template(`<div class=ov-s>`);
   var _tmpl$326 = /* @__PURE__ */ template(`<ul class=ov-rows>`);
-  var _tmpl$424 = /* @__PURE__ */ template(`<section><button class=ov-sh><span></span><span class=ov-n></span><!>`);
+  var _tmpl$424 = /* @__PURE__ */ template(`<section class=ov-sec><button class=ov-sh><span></span><span class=ov-n>`);
   var _tmpl$520 = /* @__PURE__ */ template(`<div class=ov-empty><span>Nothing running`);
   var _tmpl$617 = /* @__PURE__ */ template(`<div class=ov-rows>`);
   var _tmpl$716 = /* @__PURE__ */ template(`<ul class="ov-rows ov-cx">`);
@@ -12305,7 +12244,7 @@
   var ovBtn = byId("ovBtn");
   var [open, setOpen2] = createSignal2(false);
   var [shut, setShut] = createSignal2([]);
-  var ovAgo = (t) => t ? gpuDur((s.now - t) / 1e3) : "";
+  var ovAgo = (t) => t ? shortDur((s.now - t) / 1e3) : "";
   function openCard(id) {
     ovClose();
     jumpToAsk(id);
@@ -12374,14 +12313,12 @@
       act: "job:" + j.id,
       open: () => openJob(j.id)
     }));
-    const gpu = gpuRows(), hosts2 = hostRows();
+    const hosts2 = hostRows();
     return {
       wait,
       work,
       queue,
       done: done2,
-      gpu: gpu && named(gpu),
-      vram: gpuVram(),
       hosts: hosts2,
       hostError: hostError(),
       cx: {
@@ -12398,7 +12335,7 @@
     };
   }
   var Row3 = (p) => (() => {
-    var _el$ = _tmpl$120();
+    var _el$ = _tmpl$111();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.firstChild;
@@ -12474,7 +12411,6 @@
     var _el$9 = _el$8.firstChild;
     var _el$10 = _el$9.firstChild;
     var _el$11 = _el$10.nextSibling;
-    var _el$12 = _el$11.nextSibling;
     _el$9.addEventListener("click", () => toggle(p.id));
     insert(_el$9, createComponent(Icon, {
       name: "chev",
@@ -12486,25 +12422,18 @@
     insert(_el$11, () => {
       return "· " + p.count;
     });
-    insert(_el$9, () => {
-      return p.extra;
-    }, _el$12);
     insert(_el$8, () => {
       return p.children;
     }, null);
     effect2(() => {
       return {
-        e: readShallow([
-          "ov-sec",
-          p.cls,
-          { shut: isShut() }
-        ]),
+        e: !!isShut(),
         t: p.id,
         a: p.id,
         o: isShut() ? "false" : "true"
       };
     }, ({ e, t, a, o }, _p$) => {
-      className(_el$8, e, _p$?.e);
+      e !== _p$?.e && _el$8.classList.toggle("shut", e);
       t !== _p$?.t && setAttribute(_el$8, "id", t);
       a !== _p$?.a && setAttribute(_el$9, "data-sec", a);
       o !== _p$?.o && setAttribute(_el$9, "aria-expanded", o);
@@ -12564,13 +12493,13 @@
       return memo(() => {
         return !!p.m.nothing;
       })() ? (() => {
-        var _el$13 = _tmpl$520();
-        var _el$14 = _el$13.firstChild;
-        insert(_el$13, createComponent(Icon, {
+        var _el$12 = _tmpl$520();
+        var _el$13 = _el$12.firstChild;
+        insert(_el$12, createComponent(Icon, {
           name: "inbox",
           w: 1.3
-        }), _el$14);
-        return _el$13;
+        }), _el$13);
+        return _el$12;
       })() : void 0;
     })
   ];
@@ -12584,8 +12513,8 @@
         return p.m.hosts.length;
       },
       get children() {
-        var _el$15 = _tmpl$617();
-        insert(_el$15, createComponent(Hosts, {
+        var _el$14 = _tmpl$617();
+        insert(_el$14, createComponent(Hosts, {
           get hosts() {
             return p.m.hosts;
           },
@@ -12593,7 +12522,7 @@
             return p.m.hostError;
           }
         }));
-        return _el$15;
+        return _el$14;
       }
     }) : createComponent(Show, {
       get when() {
@@ -12609,46 +12538,13 @@
       }
     });
   });
-  var FREE = {
-    key: "free",
-    k: "gw",
-    ico: "idle",
-    t: "GPU free",
-    s: "",
-    tm: "",
-    act: ""
-  };
-  var End = (p) => [(() => {
-    var _el$16 = _tmpl$716();
-    insert(_el$16, createComponent(Row3, { get row() {
+  var End = (p) => (() => {
+    var _el$15 = _tmpl$716();
+    insert(_el$15, createComponent(Row3, { get row() {
       return p.m.cx;
     } }));
-    return _el$16;
-  })(), createComponent(Show, {
-    get when() {
-      return p.m.gpu;
-    },
-    children: (rows2) => createComponent(Section, {
-      id: "ovGpu",
-      name: "GPU",
-      get count() {
-        return rows2().length;
-      },
-      cls: "ov-gpu",
-      get extra() {
-        return createComponent(VramBar, { get vram() {
-          return p.m.vram;
-        } });
-      },
-      get children() {
-        return createComponent(Rows, { get rows() {
-          return memo(() => {
-            return !!rows2().length;
-          })() ? rows2() : [FREE];
-        } });
-      }
-    })
-  })];
+    return _el$15;
+  })();
   var ovIsOpen = () => document.body.classList.contains("ov-open");
   function ovBadge() {
     flush();
@@ -12656,10 +12552,9 @@
   var badgeCount = (n) => n > 9 ? "9+" : n > 0 ? String(n) : "";
   var waiting = () => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;
   function ovTip() {
-    const n = waiting(), on2 = busyHosts(), gpu = gpuQueue(), run2 = gpu?.running[0], behind = gpu?.waiting.length;
+    const n = waiting(), on2 = busyHosts();
     if (n) return n + " waiting on you";
-    if (on2.length) return "Running on " + (on2.length === 1 ? on2[0] : on2.length + " hosts");
-    return run2 ? "GPU: " + run2.name + (behind ? ", " + behind + " waiting" : "") : "Overview";
+    return on2.length ? "Running on " + (on2.length === 1 ? on2[0] : on2.length + " hosts") : "Overview";
   }
   function ovOpen() {
     hidePop();
@@ -12674,7 +12569,6 @@
     sideSync();
     askHosts();
     cxSend({ op: "get" });
-    if (hasGpuQueue()) askGpu();
     byId("ovBack").focus();
   }
   function ovClose() {
@@ -12745,7 +12639,7 @@
   }
 
   // src/panel/views/Context.tsx
-  var _tmpl$121 = /* @__PURE__ */ template(`<li tabindex=0><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div><div class=ov-s></div></span><span class=ov-tm>`);
+  var _tmpl$120 = /* @__PURE__ */ template(`<li tabindex=0><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div><div class=ov-s></div></span><span class=ov-tm>`);
   var _tmpl$231 = /* @__PURE__ */ template(`<button class=cx-rm>`);
   var _tmpl$327 = /* @__PURE__ */ template(`<section class=ov-sec><div class="ov-sh cx-sh"><button class=cx-shb><span></span><span class=ov-n></span></button></div><ul class=ov-rows><!><!>`);
   var _tmpl$425 = /* @__PURE__ */ template(`<button class=cx-add>`);
@@ -12864,7 +12758,7 @@
     }
   })));
   var Row4 = (p) => (() => {
-    var _el$ = _tmpl$121();
+    var _el$ = _tmpl$120();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.firstChild;
@@ -13179,7 +13073,7 @@
   }
 
   // src/panel/views/FullScreen.tsx
-  var _tmpl$128 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
+  var _tmpl$121 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
   var _tmpl$234 = /* @__PURE__ */ template(`<div class=fs-h>`);
   var _tmpl$328 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var NARROW = 600;
@@ -13348,7 +13242,7 @@
           return _el$3;
         })() : void 0;
       }), (() => {
-        var _el$ = _tmpl$128();
+        var _el$ = _tmpl$121();
         var _el$2 = _el$.firstChild;
         _el$.addEventListener("keydown", (e) => chatKey(e, c().id));
         _el$.addEventListener("click", (e) => openChat(e, c().id));
@@ -13860,7 +13754,7 @@
   }
 
   // src/panel/views/QueueBar.tsx
-  var _tmpl$129 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
+  var _tmpl$128 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
   var _tmpl$235 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var _tmpl$329 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
   var _tmpl$426 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
@@ -13938,7 +13832,7 @@
     setInput(text2);
     input.focus();
   }
-  var EditIcon = () => _tmpl$129();
+  var EditIcon = () => _tmpl$128();
   var RemoveIcon = () => _tmpl$235();
   var ClockIcon = () => _tmpl$329();
   var Head = () => {
@@ -14058,7 +13952,7 @@
   }
 
   // src/panel/views/Composer.tsx
-  var _tmpl$130 = /* @__PURE__ */ template(`<div class=md-quote>`);
+  var _tmpl$129 = /* @__PURE__ */ template(`<div class=md-quote>`);
   var _tmpl$236 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
   var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
   var input = byId("input", HTMLTextAreaElement);
@@ -14178,7 +14072,7 @@
     return memo(() => {
       return !!s.quote;
     })() ? [(() => {
-      var _el$ = _tmpl$130();
+      var _el$ = _tmpl$129();
       insert(_el$, () => {
         return oneLine(s.quote);
       });
@@ -14479,7 +14373,7 @@
   }
 
   // src/panel/views/Allowed.tsx
-  var _tmpl$131 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
+  var _tmpl$130 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
   var _tmpl$237 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var allowPop = byId("allowPop");
   var allowTags = byId("allowTags");
@@ -14541,7 +14435,7 @@
         return items();
       },
       get fallback() {
-        return _tmpl$131();
+        return _tmpl$130();
       },
       children: (cmd, i) => (() => {
         var _el$2 = _tmpl$237();
@@ -14582,7 +14476,7 @@
   }
 
   // src/panel/views/FileList.tsx
-  var _tmpl$138 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path>`);
+  var _tmpl$131 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path>`);
   var _tmpl$238 = /* @__PURE__ */ template(`<button class=fs-row><span></span><!>`);
   var _tmpl$330 = /* @__PURE__ */ template(`<i>`);
   var _tmpl$427 = /* @__PURE__ */ template(`<div class=fs-h>Waiting for you`);
@@ -14654,7 +14548,7 @@
   var FILE = "M9 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.6zM9 1.8v3.8h3.8";
   var FOLDER3 = "M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z";
   var Svg2 = (p) => (() => {
-    var _el$ = _tmpl$138();
+    var _el$ = _tmpl$131();
     var _el$2 = _el$.firstChild;
     effect2(() => {
       return {
@@ -14857,9 +14751,6 @@
   var { renderMarkdown: renderMarkdown7 } = window.mentatMd;
   function on(ev) {
     switch (ev.type) {
-      case "gpu_queue":
-        onGpuQueue(ev);
-        return;
       case "hosts":
         onHosts(ev);
         return;
@@ -15425,7 +15316,6 @@
     mountQueueBar,
     mountLiveLine,
     mountUsage,
-    mountGpu,
     mountHosts,
     mountAllowed,
     mountModelMenu,
@@ -15452,12 +15342,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$139 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$138 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box2 = document.createElement("div"), shown4 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$139();
+      var _el$ = _tmpl$138();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {
