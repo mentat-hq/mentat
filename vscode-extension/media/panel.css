@@ -1209,7 +1209,7 @@
   /* mentat in full screen (issue 762), 1200px and wider: chats on the left, the chat in the middle, a worker or the
      Overview on the right. A 36px strip on top holds the hide/show buttons, which stay where they are in every state. */
   /* A file or a waiting change, read in the right side (full screen only). */
-  .fl-head { display: contents; }
+  .fl-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
   .fl-head .ov-title { flex: 0 1 auto; color: var(--vscode-foreground); direction: rtl; }  /* a long path is cut at its start */
   .fl-head .stats { font-size: 11px; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
   .fl-head .card-actions { display: flex; gap: 6px; margin: 0; }
