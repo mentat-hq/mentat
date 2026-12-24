@@ -231,7 +231,7 @@ def main():
                 continue
             apply(i, pick, miss, types, fields)
             st.setdefault(str(i["number"]), {}).update({f: pick[f] for f in miss})
-            log("runs.jsonl", {"issue": i["number"], "model": a.model, "set": {f: pick[f] for f in miss}, "why": pick["why"]})
+            log("runs.jsonl", {"issue": i["number"], "model": a.model or "default", "set": {f: pick[f] for f in miss}, "why": pick["why"]})
             done += 1
         except Exception as e:  # one bad issue must not stop the rest
             log("runs.jsonl", {"issue": i["number"], "error": str(e)[:300]})

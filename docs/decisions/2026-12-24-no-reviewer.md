@@ -2,8 +2,8 @@
 
 Date: 2026-12-24
 
-**Decision:** The second model that read each finished change is removed, with its setting, its 2.9 GB download and its
-benchmark. mentat's own checks (tests, syntax) stay. nemotron-3-nano:4b, its model, gets no other job.
+**Decision:** The second model that read each finished change is removed, with its 2.9 GB download and its
+benchmark (its setting has no effect and goes next). mentat's own checks (tests, syntax) stay. nemotron-3-nano:4b, its model, gets no other job.
 
 **Why:** In 258 saved runs it let 36 of 37 wrong changes pass, and no run edited anything after its notes. Next to
 qwen3.8:27b-q3 it doesn't fit on a 16 GB card. Fable found no other job for the model: watching a pull request or a schedule is

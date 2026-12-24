@@ -110,7 +110,7 @@ class Trace:
         self.edits = self.edit_failures = self.edits_declined = 0
         self.files: set[str] = set()
         self.guards: Counter = Counter()
-        self.reviews: list[dict] = []   # reviewer.Review.record() for each review in the run
+        self.reviews: list[dict] = []   # always empty: the reviewer is gone, the schema keeps the field
         self.task_id = os.environ.get("MENTAT_TASK_ID", "").strip()[:80]
         self.outcome = ""
         self.error_class = ""

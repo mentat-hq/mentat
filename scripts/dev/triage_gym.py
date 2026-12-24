@@ -296,7 +296,7 @@ def main():
             print(n, len(frozen(n, refresh=True)["items"]), "items frozen in", SETS)
         return 0
     mentat = shlex.split(a.mentat)
-    result = {"at": time.strftime("%F %T"), "prompt": a.prompt, "model": a.model, "temperature": a.temperature, "seed": a.seed,
+    result = {"at": time.strftime("%F %T"), "prompt": a.prompt, "model": a.model or "default", "temperature": a.temperature, "seed": a.seed,
               "runs": a.runs, "mentat": a.mentat, "sets": {}}
     for name in names:
         spec = ADO if name == "ado" else GITHUB

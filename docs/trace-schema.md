@@ -65,7 +65,7 @@ Version 2 adds one field and one `role` value. Every version 1 field is unchange
 |---|---|---|
 | `reviews` | [obj] | always empty since Dec 24 2026, when mentat's reviewer was removed. Before: one entry per reviewer call in the run (#296): `model`, `outcome` (`pass`, `flag` = problems sent back, `unparsed` = empty, cut off at `num_predict` or not the asked JSON, `error` = the call failed or was skipped), `problems` (count), `raw` (the reply, first 2000 characters), `error`, `done_reason`, `prompt_tokens`, `eval_tokens`, `load_ms` (model load time), `total_ms` |
 
-`role` may also be `review`: the orchestrator's one review of a whole step-by-step run is its own record, with
+`role` may also be `review` (until Dec 24 2026): the orchestrator's one review of a whole step-by-step run is its own record, with
 `parent_id` set to the request, `model` = the reviewer, no turns, `wall_s` about 0, and the review in `reviews`. A `raw` reply is model text about the diff,
 so version 2 records can hold file names and code words; they are still never written in incognito chats.
 
