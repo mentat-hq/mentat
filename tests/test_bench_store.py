@@ -145,7 +145,7 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
         return allowed(five, status=status, conclusion=conclusion)
 
     assert ended("failure", ["skipped"]) and ended("cancelled", ["skipped"], ["skipped"])  # refused before it rented: $0
-    for jobs in ([["failure"]], [["cancelled"]], [[None]], [[]], [], [["success"], ["skipped"]]):  # it may have rented, once
+    for jobs in ([["failure"]], [["success"]], [["cancelled"]], [[None]], [[]], [], [["success"], ["skipped"]]):  # it may have rented, once
         assert not ended("failure", *jobs)
     assert not ended(None, ["skipped"], status="in_progress") and not ended("success", ["skipped"])
     assert '- name: Rent, run, destroy\n' in text
@@ -156,6 +156,29 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert not allowed([], pr="7", commit="ccc") and not allowed([], pr="8")  # not its code, no such pull request
     (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
     assert not allowed([])  # can't count: no run
+
+
+def test_a_decision_test_without_a_verdict_ends_red(tmp_path):
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    script = textwrap.dedent(text.split("- name: What Claude reads")[1].split("run: |\n", 1)[1])
+    out = tmp_path / ".cache/mentat-bench/results/gh-x-vast-low"
+    out.mkdir(parents=True)
+
+    def green(result, what="decision-test"):
+        file = out / ("summary.json" if what == "tasks" else "verdict.json")
+        file.unlink(missing_ok=True)
+        if result is not None:
+            file.write_text(result)
+        env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "NAME": "gh-x", "TIER": "low", "WHAT": what, "GITHUB_STEP_SUMMARY": str(tmp_path / "said")}
+        r = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True)
+        assert r.stdout.startswith("Run: ")  # what it says comes first, either way
+        return r.returncode == 0
+
+    assert green('{"verdict": "Stop: low is out", "decided": true}')
+    assert not any(map(green, ('{"verdict": "No verdict: 2 of 2 runs failed", "decided": false}', '{"verdict": "No verdict: a run broke", "decided": true}', '{"verdict": "x"}',
+                                '{"decided": false}{"decided": true}', "{cut", "", None)))
+    assert green('{"results": [{"id": "pr201"}]}', "tasks") and not green('{"results": []}', "tasks") and not green(None, "tasks")
+    assert green(None, "install-test")  # its own step has failed then
 
 
 def test_what_is_public_is_short_and_plain(tmp_path):
