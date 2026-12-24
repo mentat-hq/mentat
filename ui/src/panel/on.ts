@@ -28,6 +28,7 @@ import { onSecret } from "./views/Secret";
 import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
+import { dropFirst, offerFirst, setFirst } from "./first";
 
 // Every message from the extension host, by type.
 
@@ -62,11 +63,13 @@ export function on(ev: Msg): void {
     case "mode": onMode(ev); break;
     case "incognito": setIncognito(!!ev.on); break;
     case "sessions": onSessions(ev); save({ chats: !!ev.sessions?.length }); syncHint(); break;
-    case "restored": if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); setPastJobs(ev.chat); } break;
+    case "restored": if (ev.messages?.length) { setReplyQuote(""); dropFirst(); renderHistory(ev.messages); setPastJobs(ev.chat); } break;
     case "cleared":
       ovNewChat();
-      if (!ev.fresh && v.clearsDrawn) v.clearsDrawn--;  // already emptied: a message sent since then stays
-      else { emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
+      if (!ev.fresh && v.clearsDrawn) {  // already emptied: a message sent since then stays
+        v.clearsDrawn--;
+        if (s.welcome) { setFirst(ev.first ?? ""); offerFirst(); }
+      } else { setFirst(ev.first ?? ""); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
       break;
     case "toggle_side": fsToggle(ev.side); break;
     case "rail_style": onRailStyle(ev.value); break;
@@ -75,7 +78,7 @@ export function on(ev: Msg): void {
     case "starters_menu_request": onStartersMenuRequest(); break;
     case "repo_hints": onRepoHints(ev); break;
     case "attach_image": if (ev.b64) void addPendingImage(ev.b64); break;
-    case "insert_input": closeSettings(); setInput(ev.text, true); input.focus(); break;
+    case "insert_input": closeSettings(); dropFirst(); setInput(ev.text, true); input.focus(); break;
     case "run_init": setInput("/init"); sendTask(); break;
     case "open_allow": closeSettings(); openAllow(); break;
     case "allow_list": onAllowList(ev); break;

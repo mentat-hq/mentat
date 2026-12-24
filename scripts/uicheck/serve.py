@@ -60,13 +60,22 @@ def theme_css(name: str) -> tuple[str, str]:
     return css, data["bodyClass"]
 
 
-def build_html(theme: str, page: str = "panel", wide: bool = False) -> str:
+def first_message(root: str) -> str:
+    """What `mentat demo` left for the workspace, like _firstMessage in extension.js."""
+    try:
+        d = json.loads((Path.home() / ".local" / "share" / "mentat" / "prefill.json").read_text())
+        return d["text"] if Path(d["root"]) == Path(root).resolve() and not d.get("sent") else ""
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def build_html(theme: str, page: str = "panel", wide: bool = False, first: str = "") -> str:
     fn = "buildWorkerHtml" if page == "worker" else "buildPanelHtml"
     out = subprocess.check_output(
         ["node", "-e",
          f"const {{{fn}}}=require(process.argv[1]);"
-         f"process.stdout.write({fn}({{inline:true,nonce:'preview',railCls:'rail-line'}}));",
-         str(WEBVIEW_JS)],
+         f"process.stdout.write({fn}({{inline:true,nonce:'preview',railCls:'rail-line',first:process.argv[2]}}));",
+         str(WEBVIEW_JS), first],
         text=True,
     )
     out = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", out)
@@ -161,6 +170,7 @@ class Bridge:
                 self.context = json.loads(line).get("context")
             elif kind == "cleared":
                 self.last_restored = None
+                line = json.dumps({**json.loads(line), "first": first_message(self.args.dir)})
             elif kind == "rewound":  # like extension.js: a reload shows the chat as rewound
                 msgs = json.loads(line).get("messages") or []
                 self.last_restored = json.dumps({"type": "restored", "messages": msgs}) if msgs else None
@@ -354,7 +364,8 @@ def make_handler(bridge: Bridge):
             theme = urllib.parse.parse_qs(url.query).get("theme", ["dark"])[0]
             theme = "light" if theme == "light" else "dark"
             wide = urllib.parse.parse_qs(url.query).get("wide", ["0"])[0] == "1"
-            body = build_html(theme, "worker" if url.path == "/worker" else "panel", wide).encode()
+            body = build_html(theme, "worker" if url.path == "/worker" else "panel", wide,
+                              first_message(bridge.args.dir)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

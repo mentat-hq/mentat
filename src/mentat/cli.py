@@ -1044,6 +1044,11 @@ def build_parser() -> argparse.ArgumentParser:
     lp.add_argument("--dismiss", metavar="ID", help="give up on a loop")
     lp.set_defaults(func=cmd_loops)
 
+    pw = sub.add_parser("pr", help="wait for a pull request and say how it ended: merged, ready, conflict or red")
+    pw.add_argument("action", choices=["watch"])
+    pw.add_argument("number", help="the pull request's number, in this folder's GitHub project")
+    pw.set_defaults(func=cmd_pr)
+
     us = sub.add_parser("use", help="download a model if needed")
     us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
     us.add_argument("--dry-run", action="store_true")
@@ -1160,6 +1165,17 @@ def cmd_loops(args) -> int:
     loops.poll(root)
     print(loops.block(root) or "No open loops.")
     return 0
+
+
+def cmd_pr(args) -> int:
+    from . import donegate, prwatch
+    n = donegate.parse_pr(args.number)
+    if not n:
+        print("usage: mentat pr watch NUMBER")
+        return 2
+    code, line = prwatch.watch(n)
+    print(line)
+    return code
 
 
 class _Terminated(BaseException):

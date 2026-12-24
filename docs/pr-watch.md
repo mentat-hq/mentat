@@ -25,6 +25,16 @@ Security: the workflow runs on `workflow_run` with main's token, so it never che
 main's scripts and reads runs only through the API. Log text and job/step names are PR-controlled and rendered inert
 (fenced, escaped, plain characters). The comment is advisory, never a merge gate.
 
+## In mentat: `mentat pr watch N`
+Works in any folder whose git remote is on GitHub, through your own signed-in `gh`. It waits for pull request N and ends
+with one line: merged, ready, conflict, closed, not ready, or red with the job, its first error line and the kind from the
+table above (`unknown` for a check whose log it can't read). Exit code 0 means merged or ready, 1 anything else, 2 that
+GitHub couldn't be asked.
+
+It asks once a minute, then more slowly, for 2 hours at most. It only reads: it never re-runs, repairs or merges. It
+doesn't compare with main, so an old approval that fails there too shows as `fidelity`. Next steps:
+[the plan](plans/pr-watch.md).
+
 ## Flake ledger
 A flake is a commit that failed and then passed the same workflow. `.github/workflows/flake-ledger.yml` logs every
 finished CI and real-vscode run on the `flake-ledger` branch; its
