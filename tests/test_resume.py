@@ -173,7 +173,7 @@ def _start(folder, monkeypatch, capsys, *argv, tty=True):
     monkeypatch.setattr(tui, "trust_check", lambda root: True)
     for f in (sys.stdin, sys.stdout):
         monkeypatch.setattr(f, "isatty", lambda: tty, raising=False)
-    args = cli.build_parser().parse_args([cli.CHAT, "--dir", str(folder), "--reviewer", "off", "--model", "m", *argv])
+    args = cli.build_parser().parse_args([cli.CHAT, "--dir", str(folder), "--model", "m", *argv])
     rc = cli.cmd_agent(args)
     monkeypatch.setattr(agent, "Agent", real)
     return rc, got, "".join(capsys.readouterr())

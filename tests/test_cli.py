@@ -23,7 +23,7 @@ from mentat import cli
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE = ROOT / "scripts" / "uicheck" / "fake_ollama.py"
-AGENT = ["--model", "fake:1b", "--incognito", "--reviewer", "off", "--no-checks"]
+AGENT = ["--model", "fake:1b", "--incognito", "--no-checks"]
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="pty and fake Ollama tests run on Linux/macOS")
 
