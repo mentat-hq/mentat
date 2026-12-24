@@ -22,4 +22,4 @@ The person agreed on Dec 24 2026: the watch is useful, no second small model, no
 - **Reproduce first:** a repair that doesn't turn the failure green locally isn't pushed.
 - **Never touched:** tests, CI files, check settings, approved pictures. Those go to the person.
 - **Stop:** after 3 tries, at the same error twice, or at the time limit.
-- **Never merged by mentat:** its own self-fix pull requests (`needs-review`).
+- **Never merged by mentat:** its own pull requests (`needs-review`).

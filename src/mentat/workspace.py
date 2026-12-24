@@ -1230,7 +1230,7 @@ class Workspace:
                     out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
                             f"Commit here and push with `git push origin HEAD:{br}`.")
                 return f"FAILED (exit code {rc})\n{out}"
-            if is_create and os.environ.get("MENTAT_SELFFIX") != "1":
+            if is_create:
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
                 if br_code == 0 and br.startswith("mentat/"):
                     m_pr = re.search(r"/pull/(\d+)\b", out)
