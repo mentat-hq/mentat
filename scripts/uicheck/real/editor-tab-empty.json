@@ -1,0 +1,32 @@
+{
+ "name": "editor-tab-empty",
+ "about": "A new chat has nothing to its right. An edit in Auto waits with a dot on the eye, and only the person's click opens the right side, in one step. After that edits show there by themselves.",
+ "size": "1920x1010",
+ "uiLimits": false,
+ "start": "tab",
+ "git": true,
+ "files": {"calc.py": "def add(a, b):\n    return a - b\n", "notes.txt": "one\ntwo\n"},
+ "model": {"model": "fake:1b", "default": "Done.", "turns": [{"when": "^First", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "calc.py", "old": "a - b", "new": "a + b"}}}]}, {"when": "^Second", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "notes.txt", "old": "two", "new": "two\nthree"}}}]}]},
+ "steps": [
+  {"frame": "tab", "timeout": 20000},
+  {"wait": "document.activeElement.id === 'input'", "timeout": 15000},
+  {"click": "#autoModeBtn"},
+  {"wait": "s.mode === 'auto'", "timeout": 8000},
+  {"js": "window.__at = []; (function f() { const r = document.getElementById('input').getBoundingClientRect(), k = [innerWidth, r.left, r.width].map(Math.round).join(); if (__at.at(-1) !== k) __at.push(k); requestAnimationFrame(f); })(); 1"},
+  {"send": "First edit."},
+  {"wait": "document.querySelector('#followEye .eye')?.classList.contains('late')", "timeout": 30000},
+  {"wait": "!s.busy", "timeout": 20000},
+  {"js": "window.__run = innerWidth; const i = document.getElementById('input'); i.focus(); i.value = 'Half a thought'; i.dispatchEvent(new Event('input')); 1"},
+  {"workbenchAssert": "[...document.querySelectorAll('.editor-group-container')].map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join('+')).join(' | ') === 'mentat'", "msg": "an edit of mentat opens nothing by itself"},
+  {"click": "#followEye .eye"},
+  {"workbenchAssert": "[...document.querySelectorAll('.editor-group-container')].map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join('+')).join(' | ') === 'mentat | calc.py +1 −1'", "timeout": 8000, "msg": "the eye opens the change to the right"},
+  {"sleep": 1000},
+  {"assert": "new Set(window.__at.map((k) => k.split(',')[0])).size === 2", "msg": "mentat got narrower in one step"},
+  {"send": "Second edit."},
+  {"wait": "!s.busy && /Done/.test(document.getElementById('log').textContent)", "timeout": 20000},
+  {"workbenchAssert": "[...document.querySelectorAll('.editor-group-container')].map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join('+')).join(' | ').startsWith('mentat | notes.txt +1')", "timeout": 8000, "msg": "with the right side open edits show there"},
+  {"workbench": ".editor-group-container:last-child .tab .action-label[aria-label^=\"Close\"]"},
+  {"wait": "innerWidth === window.__run", "timeout": 5000},
+  {"workbenchAssert": "[...document.querySelectorAll('.editor-group-container')].map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join('+')).join(' | ') === 'mentat'", "msg": "with the last file closed mentat has the space back"}
+ ]
+}

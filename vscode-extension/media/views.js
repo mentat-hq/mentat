@@ -14731,7 +14731,17 @@
     }
     log.scrollTop = atEnd ? log.scrollHeight : logTop;
   }
+  var told = "";
+  var telling = 0;
+  function tellDraft() {
+    telling = 0;
+    if (input.value !== told) post({
+      type: "draft",
+      text: told = input.value
+    });
+  }
   function syncSendState() {
+    telling ||= window.setTimeout(tellDraft, 150);
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
     fitInput();
   }

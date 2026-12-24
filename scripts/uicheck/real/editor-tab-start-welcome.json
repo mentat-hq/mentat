@@ -11,6 +11,7 @@
  "steps": [
   {"sleep": 6000},
   {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(document.querySelector('.part.auxiliarybar').getBoundingClientRect().width === 0); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "no side bar"},
+  {"workbenchAssert": "[...document.querySelectorAll('.editor-group-container .tab')].map((t) => t.textContent.trim()).join() === 'mentat'", "timeout": 5000, "msg": "the Welcome page is gone, nothing to mentat's right"},
   {"wait": "document.activeElement.id === 'input'", "timeout": 15000}
  ]
 }
