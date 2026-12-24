@@ -252,8 +252,8 @@ def test_clipboard_text(desktop, monkeypatch):
 
 def test_a_long_note_takes_the_place_of_the_model_name(monkeypatch):
     from mentat import tui
-    box = tui.InputBox(EDIT, "gemma4:12b \u00b7 review auto", None)
-    monkeypatch.setattr(box, "_width", lambda: 80)
+    box = tui.InputBox(EDIT, "gemma4:12b", None)
+    monkeypatch.setattr(box, "_width", lambda: 64)
     box.note = "wl-paste is missing: install wl-clipboard"
     line = "".join(t for _, t in box._toolbar()[1:])
-    assert box.note in line and "gemma4" not in line and len(line) <= 81
+    assert box.note in line and "gemma4" not in line and len(line) <= 65
