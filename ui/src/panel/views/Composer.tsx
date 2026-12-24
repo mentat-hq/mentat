@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { byId, watch } from "../../shared/dom";
 import type { Mode } from "../events";
 import { post, save, saved } from "../host";
+import { isFirst } from "../first";
 import { closeSplit } from "../jobs";
 import { emptyChat, submitTask } from "../run";
 import { put, s, v } from "../store";
@@ -52,7 +53,15 @@ export function fitInput(): void {
   // covers the last reply.
   log.scrollTop = atEnd ? log.scrollHeight : logTop;
 }
+// Typed words move along when mentat's tab closes or opens: the extension gives them to the next page.
+let told = "", telling = 0;
+function tellDraft(): void {
+  telling = 0;
+  const text = isFirst() ? "" : input.value;
+  if (text !== told) post({ type: "draft", text: told = text });
+}
 export function syncSendState(): void {
+  telling ||= window.setTimeout(tellDraft, 150);
   sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
   fitInput();
 }

@@ -341,13 +341,13 @@ def test_extension_js_badge_behavior():
             selection: {{ isEmpty: false, start: {{ line: 1 }}, end: {{ line: 1 }} }},
           }},
           tabGroups: {{ onDidChangeTabs: () => ({{ dispose() {{}} }}), all: [{{ tabs: [diffTab] }}], close: async (t) => {{ closedTabs.push(t); }} }},
-          registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }},
+          registerWebviewPanelSerializer: () => ({{ dispose() {{}} }}), registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }},
         }},
         commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
       }};
       return origLoad.apply(this, arguments);
     }};
-    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d, update() {{}} }}, workspaceState: {{ get: (_, d) => d }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
+    process.env.MENTAT_START = "side"; require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d, update() {{}} }}, workspaceState: {{ get: (_, d) => d }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
     let visCb = null, dispose = null;
     const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u, onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: (cb) => {{ dispose = cb; }} }};
     provider._ensureProcess = () => {{}};
@@ -465,12 +465,12 @@ def test_extension_allow_commands_list_and_migration():
         Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
                joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
         workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
-        window: {{ registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }}, tabGroups: {{ all: [], onDidChangeTabs: () => ({{ dispose() {{}} }}) }} }},
+        window: {{ registerWebviewPanelSerializer: () => ({{ dispose() {{}} }}), registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }}, tabGroups: {{ all: [], onDidChangeTabs: () => ({{ dispose() {{}} }}) }} }},
         commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
       }};
       return origLoad.apply(this, arguments);
     }};
-    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [] }});
+    process.env.MENTAT_START = "side"; require({json.dumps(str(ext_path))}).activate({{ subscriptions: [] }});
     (async () => {{
       await new Promise((r) => setTimeout(r, 10));
       assert.deepStrictEqual(updates[0], ["allowCommands", ["docker compose ps", "make test"], 1]);

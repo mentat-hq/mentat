@@ -8,7 +8,7 @@ panel as it was before Solid, so they no longer run).
 one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width.
 
 **Out and back.** Out: VS Code's own restore button in mentat's title bar, always there, or "Open in editor" on a file.
-Back: that same button, or the mentat icon in the editor bar. The files button no longer leaves.
+Back: that same button; the mentat icon in the editor bar opens mentat as a tab (docs/plans/editor-beside.md). The files button no longer leaves.
 
 ## What leaves full screen today
 VS Code un-maximizes mentat whenever an editor opens.
@@ -56,7 +56,7 @@ Later: syntax colours, side-by-side diff, images.
 - Esc in Settings never stops a run (`escFor`); Esc in an open dropdown only closes the dropdown.
 - While a run is on, other chats stay dimmed and a click on them does nothing, also from Settings.
 - An approval that arrives during Settings puts a dot on Back.
-- Leaving with "Open in editor" and coming back with the mentat icon in the editor bar keeps the chat, the list and the open file.
+- Leaving with "Open in editor" and coming back with the full-screen button keeps the chat, the list and the open file.
 - No Settings tab scrolls from 300 px up at 720 px height, also with 40 allowed commands.
 - Real VS Code on odin, then `--my-profile`.
 

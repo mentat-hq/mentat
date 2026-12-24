@@ -96,7 +96,7 @@
    "timeout": 30000
   },
   {
-   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!([...document.querySelectorAll('.editor-group-container .tab')].some((t) => /Mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
+   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!([...document.querySelectorAll('.editor-group-container .tab')].some((t) => /mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
    "msg": "beside a narrow mentat the diff opens"
   },
   {
@@ -107,7 +107,7 @@
    "timeout": 30000
   },
   {
-   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(![...document.querySelectorAll('.editor-group-container .tab')].some((t) => /Mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
+   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(![...document.querySelectorAll('.editor-group-container .tab')].some((t) => /mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
    "msg": "the diff closes with the answer"
   },
   {
@@ -131,7 +131,7 @@
    "sleep": 1500
   },
   {
-   "workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width >= 1000 && ![...document.querySelectorAll('.editor-group-container .tab')].some((t) => /Mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))",
+   "workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width >= 1000 && ![...document.querySelectorAll('.editor-group-container .tab')].some((t) => /mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))",
    "msg": "in full screen no diff opens and mentat stays full"
   },
   {

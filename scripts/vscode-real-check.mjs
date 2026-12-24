@@ -202,8 +202,9 @@ async function connect(port) {
   };
   let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
   // Recipe step {"frame": "settings"} waits for the Settings page over the chat, {"frame": "worker"} into the editor tab
-  // with a worker's transcript (window.__worker); {"frame": "panel"} moves them back.
-  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "document.body.classList.contains('set-open') && !!document.querySelector('#sections .row')", worker: "typeof window.__worker === 'object'" };
+  // with a worker's transcript (window.__worker), {"frame": "tab"} into mentat's own editor tab, {"frame": "details"} into
+  // the Details tab beside it; {"frame": "panel"} moves them back.
+  const FRAMES = { panel: "typeof window.__mentat === 'object' && !document.body.classList.contains('details')", tab: "typeof window.__mentat === 'object' && document.body.classList.contains('in-tab')", details: "typeof window.__mentat === 'object' && document.body.classList.contains('details')", settings: "document.body.classList.contains('set-open') && !!document.querySelector('#sections .row')", worker: "typeof window.__worker === 'object'" };
   let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
@@ -313,6 +314,7 @@ async function startSandbox(theme, recipe = {}) {
   if (recipe.prefill) writePrefill(home, work, recipe.prefill);
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
+  if (recipe.start !== "tab") env.MENTAT_START = "side";  // recipe "start": "tab" opens as a person's own window does, "open": ["a.py"] with that file
   if (installed) {  // the extension looks for the installed `mentat` in ~/.local/bin
     fs.symlinkSync(path.join(os.homedir(), ".local", "bin"), path.join(home, ".local", "bin"));
   }
@@ -331,9 +333,9 @@ async function startSandbox(theme, recipe = {}) {
   if (recipe.modelEnsureStub && ext.devRoot) {  // the stub is only used with a dev agent (not --installed)
     env.MENTAT_DEV_PYTHON = path.resolve(ROOT, recipe.modelEnsureStub); delete env.MENTAT_MODEL_ENSURE; }
   else env.MENTAT_MODEL_ENSURE = "off";
-  const args = [work, `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
+  const args = [work, ...(recipe.open || []).map((f) => path.join(work, f)), `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
-    .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust"])
+    .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", ...(recipe.start === "tab" ? [] : ["--skip-welcome"]), "--skip-release-notes", "--disable-workspace-trust"])
     .concat(visible ? [] : ["--ozone-platform=headless"])
     .concat(process.getuid && process.getuid() === 0 ? ["--no-sandbox"] : []);  // Electron refuses root without it (cloud containers)
   const codeProc = spawn(findCode(), args, { env, stdio: ["ignore", fs.openSync(path.join(tmp, "vscode.log"), "a"), fs.openSync(path.join(tmp, "vscode.log"), "a")], detached: true });
@@ -352,10 +354,10 @@ async function startSandbox(theme, recipe = {}) {
     }
     if (!there) throw new Error("mentat did not open (extension did not load? see " + path.join(tmp, "vscode.log") + ")");
     await c.findPanel(40000);
-    const onRight = await markPart(c);
+    const inTab = recipe.start === "tab", onRight = !inTab && await markPart(c);
     // Approved pictures were drawn at the left side bar's own 298 px panel; the right one starts narrower.
     if (onRight && (!myProfile || sidebar > 500)) await hideExplorer(c);
-    if (sidebar || (onRight && !myProfile)) await setSidebar(c, sidebar || 301);
+    if (!inTab && sidebar || (onRight && !myProfile)) await setSidebar(c, sidebar || 301);
     // Park the mouse off the panel: left on the icon, VS Code's "mentat" hover label sat over the chat in every shot,
     // and over the panel itself it lights up whatever is under it.
     await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: onRight ? 1 : W - 40, y: onRight ? 1 : Math.round(H / 2) });
