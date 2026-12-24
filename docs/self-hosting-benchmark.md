@@ -521,6 +521,8 @@ review off. Results are in `~/.cache/mentat-bench/results/<run>-vast-low`.
 - Spent $0.19 on the three boxes. Next run (needs approval): plan a39b703bd5, CPU tier with `--hang 1800`, one box
   each for nemotron-3-nano:4b and qwen3.5:4b, ~$0.22 likely, $1.50 ceiling.
 
+The same tasks run through OpenCode, Dec 2026: [studies/opencode-comparison](studies/opencode-comparison/README.md).
+
 ## Held-out tasks (Dec 19)
 
 The 15 repo tasks are at ceiling: Sonnet and Haiku both pass 15/15 (#366). `pr_tasks.json` entries with `"heldout": true`
