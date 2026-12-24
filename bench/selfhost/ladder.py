@@ -9,7 +9,8 @@ PLAN.py holds the rule, written and reviewed before the first run:
                                                                     # A harness switch also needs --switch NAME in that arm's ARGS
     HOURS = 4                                                       # past this no run starts: "no verdict"
     DOWNLOAD_GB = 37.3                                              # optional: what the test downloads itself, for vast.py
-    MODEL = "qwen3.8:27b-q3"
+    MODEL = "qwen3.8:27b-q3"   # "none": the box downloads no model; only for a plan with its own `run` that fetches one or needs none.
+                             # bench_run needs a real one
     ARGS = ["--prs", "--limit", "1800", "--hang", "600"]    # for run.py; or {arm: [...]}
     def step(rows): ...    # rows: the valid runs so far. Returns the next run as (arm, task, seed), or the verdict as text.
                            # Let the arms take turns at going first: the second one can gain from a warm cache

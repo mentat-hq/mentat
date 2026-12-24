@@ -28,6 +28,16 @@ def _load(name):
 
 guards = _load("guards")
 vast = _load("vast")
+
+
+@pytest.fixture(autouse=True)
+def _no_manifests(monkeypatch):
+    """Model sizes come from Docker Hub manifests: here every model is 8 GB, unless a test says otherwise."""
+    from mentat import engine
+    monkeypatch.setattr(engine, "_wanted", lambda model: {"m.gguf": ("repo", {"size": 8 * 10**9})})
+    vast.model_gb.cache_clear()
+    yield
+    vast.model_gb.cache_clear()
 plans = vast.plans
 
 
@@ -150,6 +160,70 @@ def test_a_big_download_counts_the_fee_per_gb_and_the_real_speed():
     assert guards.expected_cost(dear, 1.0, gb=52) < guards.expected_cost(cheap, 1.0, gb=52)
     at = {mb: guards.expected_cost({"_price": 0.4, "inet_down": mb}, 1.0, gb=52) for mb in (200, 700, 2000, 5000)}
     assert at[200] > at[2000] and at[700] == at[2000] == at[5000]
+
+
+@pytest.mark.parametrize("model, extra, disk, need", [("q", 0, 40, 29), ("none", 37.3, 59, 52), ("q", 37.3, 73, 66)])
+def test_the_disk_follows_the_download(monkeypatch, tmp_path, model, extra, disk, need):
+    _sizes(monkeypatch, {"q": 14.07, "gemma4:12b": 14.07})
+    plan = tmp_path / "plan.py"
+    plan.write_text(f"MODEL = 'gemma4:12b'\nHOURS = 1\nDOWNLOAD_GB = {extra}\n")
+    a = argparse.Namespace(model=model, ladder=str(plan))
+    assert vast.disk_gb(a) == disk
+    for install in (False, True):
+        a.install_test = install
+        assert f'-ge {need} ] || bad' in vast.setup_script(a, "c" * 40)
+    if model == "q":  # the real run() asks the search and the rent for the same disk
+        asked = []
+        _boot(monkeypatch, tmp_path, lambda iid: None, ladder=str(plan),
+              create=lambda *args, **k: asked.append(args) or {"success": False})
+        assert asked[0][asked[0].index("--disk") + 1] == str(disk)
+
+
+def test_offers_ask_for_the_disk(monkeypatch):
+    asked = []
+    monkeypatch.setattr(vast, "vast", lambda *a, **k: asked.append(a) or [])
+    vast.offers("high", False, 1.0)
+    vast.offers("high", False, 1.0, disk=73)
+    assert [a[2].split("disk_space>=")[1] for a in asked] == [str(vast.MIN_DISK_GB), "73"]
+
+
+@pytest.mark.parametrize("df, free", [("echo H; echo /dev/x 9 9 90000000 9% /", None),
+                                      ("echo H; echo /dev/x 9 9 26400000 9% /", 27),
+                                      (":", None), ("echo 'df: 12 garbage'", None), ("echo H; echo a b c d e f", None),
+                                      ("return 1", None)])
+def test_a_box_with_too_little_disk_goes_back_before_any_download(monkeypatch, df, free):
+    _sizes(monkeypatch, {"gemma4:12b": 37.3})
+    for install in (False, True):
+        s = vast.setup_script(argparse.Namespace(model="gemma4:12b", install_test=install), "c" * 40)
+        check = s[s.index("echo PHASE check"):s.index("touch ~/.no_auto_tmux")]
+        fakes = "set -eu; nvidia-smi() { :; }; getent() { :; }; sleep() { :; }; timeout() { shift; \"$@\"; }\n"
+        r = subprocess.run(["bash", "-c", fakes + f"df() {{ {df}; }}\n" + check], capture_output=True, text=True, check=False)
+        assert r.returncode == (76 if free else 0), r.stderr
+        assert (f"CHECK FAILED: only {free} GB of disk are free, this run needs 52" in r.stdout) == bool(free)
+
+
+@pytest.mark.parametrize("pull, starts", [("", False), ("qwen3.5:4b", True)])
+def test_a_box_for_no_model_downloads_and_probes_none(pull, starts):
+    s = vast.setup_script(argparse.Namespace(model="none", pull=pull), "c" * 40)
+    assert f"for m in '' {pull or chr(39) * 2}; do" in s and "engine get none" not in s
+    assert "engine_probe" not in s and "model is not on the GPU" not in s
+    assert "mentat engine install" in s and ("mentat engine start" in s) == starts
+    assert subprocess.run(["bash", "-n"], input=s, text=True, check=False).returncode == 0
+    assert vast.model_gb("none") == 0
+
+
+@pytest.mark.parametrize("body", [None, "MODEL = 'none'\nHOURS = 1\n"])
+def test_no_model_needs_a_plan_with_its_own_run(monkeypatch, tmp_path, body):
+    monkeypatch.setattr(vast, "gate", lambda a: ({"id": "x"}, ""))
+    monkeypatch.setattr(vast, "credit", lambda: pytest.fail("must refuse before touching Vast"))
+    if body:
+        (tmp_path / "plan.py").write_text(body)
+    a = argparse.Namespace(model="none", ladder=str(tmp_path / "plan.py") if body else None, hours=2.0)
+    assert vast.run(a) == 2
+    if body:  # with a run() of its own it gets as far as the account
+        (tmp_path / "plan.py").write_text(body + "def run(arm, task, seed, env, folder):\n    pass\n")
+        with pytest.raises(pytest.fail.Exception):
+            vast.run(a)
 
 
 def _probe(phase, gb, rc=None):
@@ -897,7 +971,7 @@ def test_the_first_check_names_what_is_broken_before_any_download(monkeypatch, t
         for fake, code, says in (("", 0, ""), ("nvidia-smi() { return 1; }", 76, "the graphics card does not answer"),
                                  # the fourth round's lookup fails: it comes and goes
                                  ('n=0; getent() { n=$((n+1)); [ $n != 24 ]; }', 76, "huggingface.co can not be looked up")):
-            fakes = "nvidia-smi() { :; }; getent() { :; }; " + fake + "\n"
+            fakes = "nvidia-smi() { :; }; getent() { :; }; df() { :; }; " + fake + "\n"
             r = subprocess.run(["bash", "-c", fakes + check], capture_output=True, text=True, check=False)
             assert r.returncode == code and (f"CHECK FAILED: {says}" in r.stdout.splitlines() if says else "FAILED" not in r.stdout)
     monkeypatch.setattr(vast, "watchdog_start", lambda d: "")
