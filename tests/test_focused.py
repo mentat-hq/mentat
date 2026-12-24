@@ -276,3 +276,17 @@ def test_a_test_that_fails_only_in_the_sandbox_is_not_the_changes_fault(tmp_path
     (tmp_path / "tests" / "test_other.py").write_text(f"def test_old():\n    open({str(outside / 'x')!r}, 'w')\n")
     boxed[:] = [False, True]
     assert checks.passed(checks.run(a.ws, "pytest", cmd)) and a.ws.check_zones is None and not boxed
+
+
+def test_the_rerun_has_the_projects_python_and_a_writable_cache(tmp_path: Path, monkeypatch):
+    """#311: 19 tests failed only in this re-run, on the system's python3 and on a cache folder in read-only /tmp."""
+    seen = []
+    monkeypatch.setattr(focused.edittx, "python_cmd", lambda root: ["/proj/.venv/bin/python"])
+    monkeypatch.setattr("mentat.approvals.sandbox_argv", lambda cmd, zones, cwd: ["box", cmd])
+    monkeypatch.setattr(focused.subprocess, "run", lambda cmd, **k: seen.append((cmd, k["env"])) or SimpleNamespace(
+        returncode=1, stdout="PASSED tests/test_a.py::test_b[one two]\n", stderr=""))
+    run = focused.pytest(tmp_path, ["tests/test_a.py"], zones=[tmp_path])
+    (cmd, env), = seen
+    assert env["PATH"].split(os.pathsep)[0] == "/proj/.venv/bin" and cmd[1].startswith('PYTHONPYCACHEPREFIX="$TMPDIR/')
+    assert run.ok is False and run.passed == {"tests/test_a.py::test_b[one two]"}   # exit code 1: something failed
+    assert focused.parse("FAILED tests/test_a.py::test_b[x - y] - assert 1 == 2").failed == {"tests/test_a.py::test_b[x - y]": "assert 1 == 2"}

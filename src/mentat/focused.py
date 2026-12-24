@@ -30,7 +30,7 @@ from . import edittx
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
-LINE = re.compile(r"^(PASSED|FAILED|ERROR) (\S+::\S+)(?: - (.*))?$", re.M)
+LINE = re.compile(r"^(PASSED|FAILED|ERROR) (\S+::[^\[\n]*?(?:\[.*?\])?)(?: - (.*))?$", re.M)
 
 
 @dataclass
@@ -109,6 +109,8 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
         extra = [str(code_root / "src"), str(code_root)] if (code_root / "src").is_dir() else [str(code_root)]
         env["PYTHONPATH"] = os.pathsep.join(extra + [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x])
     py = edittx.python_cmd(root)
+    if os.path.isabs(py[0]):   # as `uv run` does: a test that starts `python3` gets the project's, not the system's (#311)
+        env["PATH"] = os.pathsep.join(x for x in (os.path.dirname(py[0]), env.get("PATH", "")) if x)
     targets = _positional_targets(args)
     extra_args: list[str] = []
     has_project_py = (
@@ -130,13 +132,18 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
     if zones:
         from . import approvals
         own = [code_root, code_root.parent] if code_root is not None else []
-        cmd = approvals.sandbox_argv(shlex.join(cmd), type(zones)([*zones, *own]), code_root or root) or cmd
+        # edittx's cache folder is in /tmp, read-only in there: 11 of mentat's own tests failed on that alone (#311).
+        line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
+        cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root) or cmd
     try:
         r = subprocess.run(cmd, cwd=code_root or root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
         return Run(ok=None)
-    return parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
+    run = parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
+    if run.ok and r.returncode != 0:
+        run.ok = False   # something failed that the summary lines don't show
+    return run
 
 
 def on_base(root: Path, args: list[str], base: str = "", zones: list | None = None) -> Run:
@@ -225,7 +232,7 @@ class Focused:
                 self.skipped = sorted(skip)
                 trip("pre_existing_skipped")
                 agent.actions.append({"kind": "command", "what": "check: pytest", "status": "ok",
-                                      "detail": f"passes apart from pre-existing: {', '.join(self.skipped)}"[:80]})
+                                      "detail": f"all but {len(self.skipped)} that failed before the change"})
                 return True
             new_fails = {t: m for t, m in rest.failed.items() if t not in skip}
             if rest.ok is None or not new_fails:

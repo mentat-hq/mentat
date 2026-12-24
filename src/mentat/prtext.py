@@ -269,8 +269,10 @@ _ANCHORED_CHECK = re.compile(
     r"go\s+test|cargo\s+(?:test|check)|compileall|py_compile|"
     r"make\s+(?:test|check)|(?:bash\s+|sh\s+|\./)?scripts/prepush\.sh)\b"
 )
-_RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|PASS[^\n]*|FAIL[^\n]*|\d+/\d+ passed[^\n]*|"
+_RESULT_LINE = re.compile(r"(\d+ (?:passed|failed|error)[^\n]*|(?-i:\b(?:PASS|FAIL)(?:ED)?\b)[^\n]*|\d+/\d+ passed[^\n]*|"
                           r"All checks passed[^\n]*|(?:^|(?<=\s))ok(?:\s|$)(?![\"'|])[^\n]*)", re.I)
+
+_COMMIT_LINE = re.compile(r"\[(?:detached HEAD|\S+) (?:\(root-commit\) )?[0-9a-f]{7,40}\] ")   # git's own: "[fix/failure 1a2b3c4] Title"
 
 
 def _split_check_segments(command: str) -> list[str]:
@@ -334,7 +336,7 @@ def check_label(command: str) -> str:
 def check_result(output: str) -> tuple[bool, str]:
     """(passed, one result line) from run_command's output ("exit code 0\\n..." or "FAILED (exit code N)")."""
     ok = output.startswith("exit code 0")
-    lines = [ln.strip(" =") for ln in output.splitlines()[1:] if ln.strip()]
+    lines = [ln.strip(" =") for ln in output.splitlines()[1:] if ln.strip() and not _COMMIT_LINE.match(ln)]
     hits = [m.group(1).strip(" =") for ln in lines for m in [_RESULT_LINE.search(ln)] if m]
     line = hits[-1] if hits else ("OK" if ok else output.split("\n", 1)[0])
     return ok, line[:100]
@@ -501,6 +503,11 @@ def _gh_create_span(command: str) -> tuple[int, int] | None:
         if words[idx:idx + 3] == ["gh", "pr", "create"]:
             return s + lead, e
     return None
+
+
+def gh_create_at(command: str) -> int:
+    """Where the `gh pr create` segment starts."""
+    return (_gh_create_span(command) or (0, 0))[0]
 
 
 def is_pr_create(command: str) -> bool:

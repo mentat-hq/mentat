@@ -24,6 +24,7 @@ from . import hardware
 from . import version as version_mod
 from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
+from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
 from . import ctxguard, llm, sources
@@ -214,8 +215,8 @@ def _needs_dispatch(user_text: str, content: str) -> bool:
     return False
 _CLAIM_CHECKS = [
     # (claimed verb, command that must have succeeded, what to say when it didn't)
-    (re.compile(r"\bpushed\b", re.I), re.compile(r"\bgit\s+push\b"), "no `git push` succeeded in this task"),
-    (re.compile(r"\bcommitted\b", re.I), re.compile(r"\bgit\s+commit\b"), "no `git commit` succeeded in this task"),
+    (re.compile(r"\bpushed\b|^\W*(?:fixed and )?shipped\b", re.I | re.M), re.compile(GIT + r"\s+push\b"), "no `git push` succeeded in this task"),
+    (re.compile(r"\bcommitted\b", re.I), re.compile(GIT + r"\s+commit\b"), "no `git commit` succeeded in this task"),
     (re.compile(r"\b(?:created|opened)\b[^.\n]{0,40}\b(?:pull request|PR)\b", re.I),
      re.compile(r"\bgh\s+pr\s+create\b"), "no `gh pr create` succeeded in this task"),
     (re.compile(r"\bmerged\b", re.I), re.compile(r"\b(?:gh\s+pr\s+merge|git\s+merge)\b"),
@@ -223,7 +224,7 @@ _CLAIM_CHECKS = [
 ]
 # A sentence only counts as a claim when it is in the first person ("I pushed and merged ...") or a bare
 # summary bullet ("- Pushed the branch"); "PR 127 was merged earlier" is a report, not a claim.
-_FIRST_PERSON = re.compile(r"\bI(?:'ve| have)?\b|^\s*(?:[-*]|\d+\.)?\s*(?:pushed|committed|created|opened|merged)\b", re.I)
+_FIRST_PERSON = re.compile(r"\bI(?:'ve| have)?\b|^\s*(?:[-*]|\d+\.)?\s*(?:fixed and )?(?:pushed|shipped|committed|created|opened|merged)\b", re.I)
 
 
 # The only reactions the conductor may use, each with one fixed meaning (shown when the person hovers it).

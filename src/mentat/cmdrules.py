@@ -10,6 +10,10 @@ import re
 import shlex
 
 _WORD = re.compile(r"[A-Za-z][\w:-]*")
+# `git` with the options that may stand before its subcommand: `git -C DIR -c a.b=c push` is a push too.
+_VALUE = r"""(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|\$\([^()]*\)|`[^`]*`|\$(?!\()|[^\s'"\\;&|$`])+"""
+_TAKES_VALUE = r"(?:[Cc]|-(?:git-dir|work-tree|namespace|super-prefix|config-env|attr-source))"
+GIT = rf"\bgit(?:\s+-(?:{_TAKES_VALUE}\s+{_VALUE}|(?!{_TAKES_VALUE}\s)[\w-]+(?:={_VALUE})?))*"
 
 # The first word says it all: what follows are files, names and options.
 _PLAIN = frozenset("""

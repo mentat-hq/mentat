@@ -178,3 +178,26 @@ def test_multiline_check_command_is_recorded_in_facts(tmp_path):
 
     gathered = facts.gather(tmp_path, [entry])
     assert gathered["checks"] == {"uv run pytest -q": (True, "5 passed in 0.12s")}
+
+
+def test_git_with_options_before_its_subcommand_counts(tmp_path):
+    """#311: `git -C DIR commit` was reported as "0 commits"."""
+    from mentat import approvals, facts, workspace
+    root = _repo(tmp_path)
+    acts = [{"kind": "command", "what": w, "status": "ok"} for w in (f"git -C {root} commit -m x", 'git -C "/a b" push')]
+    git = facts.gather(root, acts)["git"]
+    assert (git["commits"], git["pushes"]) == (1, 1)
+    for c in ("git -C . reset --hard", "git -C $(git rev-parse --show-toplevel) rebase main", "git -c a.b=c push --force", "git --git-dir=/x --work-tree '/a b' commit --amend"):
+        assert approvals.always_ask_reason(c), c
+    assert not approvals.always_ask_reason("git -C . status && echo push --force")
+    assert workspace.add_commit_trailer("git -C a commit -m x", "me") == "git -C a commit --trailer 'Co-Authored-By: me' -m x"
+
+
+def test_shipped_needs_a_push():
+    from mentat import facts, orchestrator
+    git = {"pushes": 0, "unpushed": 0, "commits": 1, "prs": ["u"], "auto_merge": False, "merged": False}
+    assert facts.unbacked("Fixed and shipped.", {"git": git, "checks": {}})
+    assert not facts.unbacked("Fixed and shipped.", {"git": git | {"pushes": 1}, "checks": {}})
+    assert "shipped" in orchestrator.check_claims("Fixed and shipped.", [])
+    kept = "I checked the changelog: the parser shipped in v0.2.7."
+    assert not facts.unbacked(kept, {"git": git, "checks": {}}) and not orchestrator.check_claims(kept, [])

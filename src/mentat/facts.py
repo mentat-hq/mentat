@@ -22,6 +22,7 @@ import subprocess
 from pathlib import Path
 
 from . import prtext
+from .cmdrules import GIT
 
 WHY_SENTENCES = 3       # sentences of the model's text kept when the run did work
 WHY_CHARS = 400
@@ -29,7 +30,7 @@ FILES_SHOWN = 8
 
 _GIT_CLAIMS = [
     # (claim in the model's text, the record that must back it, why it's removed)
-    (re.compile(r"\bpushed\b", re.I), "pushed", "no `git push` succeeded"),
+    (re.compile(r"\bpushed\b|^\W*(?:fixed and )?shipped\b", re.I), "pushed", "no `git push` succeeded"),
     (re.compile(r"\bcommitted\b|\bmade (?:a )?commits?\b", re.I), "committed", "no `git commit` succeeded"),
     (re.compile(r"\b(?:created|opened|raised)\b[^.\n]{0,40}\b(?:pull request|PR)\b|\bPR\b[^.\n]{0,20}\b(?:created|opened)\b",
                 re.I), "pr", "no `gh pr create` succeeded"),
@@ -41,7 +42,7 @@ _TEST_CLAIM = re.compile(r"\b(?:all\s+)?(?:the\s+)?(?:tests?|checks?|test suite|
 # A sentence is a claim only when it reports this task's own work as done: first person ("I pushed"), a bare
 # report ("Pushed the branch", "All tests pass") or the work as subject ("The changes have been pushed"). Advice,
 # plans, questions and negations ("You can push it", "I haven't pushed", "Should I merge?") are not claims.
-_CLAIMANT = re.compile(r"\b(?:I|I've|I'd|we|we've)\b|^\W*(?:(?:all|the)\s+)?(?:pushed|committed|merged|created|opened|"
+_CLAIMANT = re.compile(r"\b(?:I|I've|I'd|we|we've)\b|^\W*(?:(?:all|the|fixed and)\s+)?(?:pushed|shipped|committed|merged|created|opened|"
                        r"tests?|checks?|test suite|pytest|build|verified|confirmed)\b|\b(?:changes?|branch|commits?|fix|"
                        r"work|PR|pull request|code|tests?|checks?)\s+(?:has|have|was|were|is|are|all)\b", re.I)
 _HEDGE = re.compile(r"\b(?:not|never|no|if|once|should|will|would|could|can|may|might|need|needs|please|"
@@ -103,7 +104,7 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
             checks[label] = (a.get("status") == "ok", str(a.get("result") or a.get("detail", "")))
         elif what.startswith("check: ") and a.get("status") in ("declined", "unfinished"):
             not_run[label] = str(a.get("detail", ""))
-    git = {"commits": len(_ok(actions, r"\bgit\s+commit\b")), "pushes": len(_ok(actions, r"\bgit\s+push\b")),
+    git = {"commits": len(_ok(actions, GIT + r"\s+commit\b")), "pushes": len(_ok(actions, GIT + r"\s+push\b")),
            "prs": [a.get("url") or "" for a in _ok(actions, r"\bgh\s+pr\s+create\b")],
            "auto_merge": bool(_ok(actions, r"\bgh\s+pr\s+merge\b.*--auto")),
            "merged": bool([a for a in _ok(actions, r"\b(?:gh\s+pr\s+merge|git\s+merge)\b") if "--auto" not in a["what"]]),
