@@ -1259,6 +1259,15 @@
   .fs-h { height: 26px; margin-top: 12px; padding: 0 8px; line-height: 26px; font-size: 11px;
     color: color-mix(in srgb, var(--mode-soft) 85%, var(--vscode-foreground)); }  /* 4.5:1 in every mode, dark and light */
   .fs-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  body:not(.fs-files) #fsTree, body.fs-files #fsList { display: none; }
+  #fsTree .fs-row { height: 26px; }
+  .fs-in > .fs-row { padding-left: calc(8px + var(--deep) * 14px); }
+  .fs-row .fs-chev { width: 10px; height: 10px; margin-right: -4px; }
+  .fs-dot { flex-shrink: 0; margin-left: auto; width: 7px; height: 7px; border: 1.5px solid var(--mode-accent); border-radius: 50%; }
+  .fs-dot.done { background: var(--mode-accent); }
+  body.fs-files #fsFiles { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 14%, transparent); }
+  #fsFiles { position: relative; }
+  #fsFiles.needs::after { content: ""; position: absolute; top: 3px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--mode-accent); }
   .fs-foot { margin: 0 -8px; padding: 8px 8px 0; border-top: 1px solid color-mix(in srgb, var(--mode-soft) 18%, var(--vscode-panel-border)); }
   .fs-chat .r-del { position: absolute; right: 6px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer;
     display: inline-flex; align-items: center; justify-content: center; visibility: hidden; }

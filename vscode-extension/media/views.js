@@ -24,8 +24,8 @@
 (() => {
   var __defProp = Object.defineProperty;
   var __export = (target, all2) => {
-    for (var name2 in all2)
-      __defProp(target, name2, { get: all2[name2], enumerable: true });
+    for (var name3 in all2)
+      __defProp(target, name3, { get: all2[name3], enumerable: true });
   };
 
   // src/panel/main.tsx
@@ -4231,11 +4231,11 @@
   var createRoot2 = createRoot;
   var createRenderEffect2 = createRenderEffect;
   var createEffect2 = (...args) => (_createEffect || createEffect)(...args);
-  function createComponent(Comp, props, name2, loc) {
+  function createComponent(Comp, props, name3, loc) {
     return untrack(() => Comp(props || {}));
   }
-  var narrowedError = (name2) => {
-    throw `Stale read from <${name2}>.`;
+  var narrowedError = (name3) => {
+    throw `Stale read from <${name3}>.`;
   };
   function For(props) {
     const options = "fallback" in props ? {
@@ -4587,7 +4587,7 @@
       handlers: /* @__PURE__ */ new Map()
     });
     state2.owners.set(owner, (state2.owners.get(owner) || 0) + 1);
-    delegatedEvents.forEach((name2) => attachDelegatedEvent(name2, container, state2));
+    delegatedEvents.forEach((name3) => attachDelegatedEvent(name3, container, state2));
   }
   function unregisterDelegatedContainer(container, owner = container) {
     const state2 = delegatedContainers.get(container);
@@ -4596,21 +4596,21 @@
     if (count > 1) state2.owners.set(owner, count - 1);
     else state2.owners.delete(owner);
     if (state2.owners.size) return;
-    state2.handlers.forEach((handler, name2) => {
-      container.removeEventListener(name2, resetDelegatedEvent, true);
-      container.removeEventListener(name2, handler);
+    state2.handlers.forEach((handler, name3) => {
+      container.removeEventListener(name3, resetDelegatedEvent, true);
+      container.removeEventListener(name3, handler);
     });
     delegatedContainers.delete(container);
   }
   function resetDelegatedEvent(e) {
     delete e[$$EVENT_OWNER];
   }
-  function attachDelegatedEvent(name2, container, state2) {
-    if (state2.handlers.has(name2)) return;
+  function attachDelegatedEvent(name3, container, state2) {
+    if (state2.handlers.has(name3)) return;
     const handler = (e) => eventHandler(e, container, state2);
-    state2.handlers.set(name2, handler);
-    container.addEventListener(name2, resetDelegatedEvent, true);
-    container.addEventListener(name2, handler);
+    state2.handlers.set(name3, handler);
+    container.addEventListener(name3, resetDelegatedEvent, true);
+    container.addEventListener(name3, handler);
   }
   var shadowHost = (node) => node.nodeType === 11 ? node.host : void 0;
   var parentOf = (node) => node._$host || node.parentNode || shadowHost(node);
@@ -4630,15 +4630,15 @@
   function runClaimHandlers(handlers, node) {
     for (let i = 0; i < handlers.length; i++) handlers[i](node);
   }
-  function reclaimAttribute(node, name2) {
-    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set5) => set5.includes(name2.slice(name2.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
+  function reclaimAttribute(node, name3) {
+    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set5) => set5.includes(name3.slice(name3.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
   }
-  function setAttribute(node, name2, value) {
+  function setAttribute(node, name3, value) {
     if (isHydrating(node)) return;
-    const selectMultiple = name2 === "multiple" && node.localName === "select";
-    if (value == null || value === false) node.removeAttribute(name2);
+    const selectMultiple = name3 === "multiple" && node.localName === "select";
+    if (value == null || value === false) node.removeAttribute(name3);
     else {
-      node.setAttribute(name2, value === true ? "" : value);
+      node.setAttribute(name3, value === true ? "" : value);
       if (selectMultiple && !node._$multiple) {
         const options = node.options;
         for (let i = 0; i < options.length; i++) {
@@ -4647,7 +4647,7 @@
       }
     }
     if (selectMultiple) node._$multiple = true;
-    reclaimAttribute(node, name2);
+    reclaimAttribute(node, name3);
   }
   function className(node, value, prev) {
     if (typeof value === "number") value = "" + value;
@@ -4701,9 +4701,9 @@
     }
     return out;
   }
-  function setStyleProperty(node, name2, value) {
+  function setStyleProperty(node, name3, value) {
     if (isHydrating(node)) return;
-    value != null ? node.style.setProperty(name2, value) : node.style.removeProperty(name2);
+    value != null ? node.style.setProperty(name3, value) : node.style.removeProperty(name3);
   }
   function applyRef(r, element) {
     Array.isArray(r) ? r.flat(Infinity).forEach((f) => f && f(element)) : r(element);
@@ -4812,7 +4812,7 @@
     e[$$EVENT_OWNER] = owner;
     let node = resumeNode || e.target;
     const key = EVENT_KEY + e.type;
-    const define = (name2, value) => Object.defineProperty(e, name2, {
+    const define = (name3, value) => Object.defineProperty(e, name3, {
       configurable: true,
       value
     });
@@ -5073,8 +5073,8 @@
   var Qwen = () => _tmpl$5();
   var Gpt = () => _tmpl$6();
   var Other = () => _tmpl$7();
-  function family(name2) {
-    const low = name2.toLowerCase();
+  function family(name3) {
+    const low = name3.toLowerCase();
     if (low.includes("gemma") || low.includes("gemini")) return "gemma";
     if (low.includes("qwen")) return "qwen";
     return low.includes("gpt") ? "gpt" : "";
@@ -5426,7 +5426,7 @@
   var TAIL_LINES = 3;
   var THINK_MAX = 2e4;
   var str = (v2) => String(v2 || "");
-  var verbOf = (name2) => STEP_VERB[name2] || (name2.startsWith("mcp__") ? "MCP" : name2.replace(/_/g, " "));
+  var verbOf = (name3) => STEP_VERB[name3] || (name3.startsWith("mcp__") ? "MCP" : name3.replace(/_/g, " "));
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
@@ -5440,8 +5440,8 @@
     return cur ? groupById(log2, cur.group)?.rows.find((r) => r.kind === "call" && r.id === cur.row) : void 0;
   }
   function openGroup(log2) {
-    const open3 = groupById(log2, log2.last);
-    if (open3) return open3;
+    const open4 = groupById(log2, log2.last);
+    if (open4) return open4;
     const id = ++log2.seq;
     log2.items.push({ kind: "group", id, open: false, rows: [] });
     log2.last = log2.lastGroup = id;
@@ -5486,9 +5486,9 @@
         return;
       }
       case "say": {
-        const open3 = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
-        if (open3) {
-          open3.raw += str(ev.text);
+        const open4 = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
+        if (open4) {
+          open4.raw += str(ev.text);
           return;
         }
         log2.last = ++log2.seq;
@@ -5502,8 +5502,8 @@
         return;
       }
       case "tool_start": {
-        const name2 = str(ev.name);
-        if (name2 === "checklist") return;
+        const name3 = str(ev.name);
+        if (name3 === "checklist") return;
         closeStep(log2, "ok", "", at2);
         const group2 = openGroup(log2);
         if (!group2) return;
@@ -5512,14 +5512,14 @@
         group2.rows.push({
           kind: "call",
           id,
-          verb: verbOf(name2),
+          verb: verbOf(name3),
           target: tip.split("\n")[0] ?? "",
           tip,
           mark: "●",
           look: "live",
           cur: true,
           time: "",
-          ...name2 === "run_command" || name2 === "remote_exec" ? { tail: [] } : {}
+          ...name3 === "run_command" || name3 === "remote_exec" ? { tail: [] } : {}
         });
         log2.cur = { group: group2.id, row: id, start: at2, think: at2 && log2.lastEnd ? Math.max(0, at2 - log2.lastEnd) : 0 };
         return;
@@ -5572,9 +5572,9 @@
       }
     }
   }
-  function groupLine(rows) {
+  function groupLine(rows2) {
     const kinds = /* @__PURE__ */ new Map();
-    for (const r of rows) {
+    for (const r of rows2) {
       if (r.kind !== "call") continue;
       const [now, did, noun] = DID[r.verb] || OTHER;
       const k = kinds.get(did) || { now, did, noun, n: 0, bad: 0, live: false, files: /* @__PURE__ */ new Set() };
@@ -6447,7 +6447,7 @@
     terminal: () => [_tmpl$45(), _tmpl$46()],
     halt: () => _tmpl$47()
   };
-  var isIcon = (name2) => Object.hasOwn(ICON, name2);
+  var isIcon = (name3) => Object.hasOwn(ICON, name3);
   var Icon = (p) => (() => {
     var _el$54 = _tmpl$48();
     insert(_el$54, () => {
@@ -6458,9 +6458,9 @@
     });
     return _el$54;
   })();
-  function named(rows) {
+  function named(rows2) {
     const seen = /* @__PURE__ */ new Map();
-    return rows.map((r) => {
+    return rows2.map((r) => {
       const n = seen.get(r.key) || 0;
       seen.set(r.key, n + 1);
       return n ? {
@@ -6728,7 +6728,7 @@
   var calls = (n) => n + (n === 1 ? " call" : " calls");
   var spent = (j, _now) => j.steps.length ? calls(j.stepTools) + " · " + since2(j.stepAt) : calls(j.tools) + " · " + since2(j.start);
   var Checkpoints = (p) => {
-    const rows = () => [...p.job.base ? [{
+    const rows2 = () => [...p.job.base ? [{
       sha: p.job.base,
       label: "Before the worker started",
       n: 0
@@ -6752,7 +6752,7 @@
       return _el$;
     })(), createComponent(For, {
       get each() {
-        return rows();
+        return rows2();
       },
       keyed: false,
       children: (c, i) => (() => {
@@ -6767,7 +6767,7 @@
         });
         insert(_el$4, (() => {
           var _c$ = memo(() => {
-            return i < rows().length - 1;
+            return i < rows2().length - 1;
           });
           return () => {
             return _c$() ? (() => {
@@ -9539,9 +9539,9 @@
       setLayout(m2.sections.map((sec) => {
         const cards = [];
         for (const r of sec.rows) {
-          const name2 = r.card || sec.title;
-          let c = cards.find((x) => x.name === name2);
-          if (!c) cards.push(c = { name: name2, keys: [], graph: false });
+          const name3 = r.card || sec.title;
+          let c = cards.find((x) => x.name === name3);
+          if (!c) cards.push(c = { name: name3, keys: [], graph: false });
           c.keys.push(r.key);
           if (r.control === "prs") c.graph = true;
         }
@@ -10260,13 +10260,13 @@
   }
   var Combo = (p) => {
     let wrap3, input2, box2;
-    const [open3, setOpen4] = createSignal2(false);
+    const [open4, setOpen5] = createSignal2(false);
     const opts = () => {
       const fixed = p.spec.fixed || [];
       return [...fixed, ...s2.models.filter((m2) => !fixed.includes(m2))];
     };
     const show3 = (on2) => {
-      setOpen4(on2);
+      setOpen5(on2);
       flush();
     };
     const items2 = () => Array.from(box2.querySelectorAll(".combo-opt"));
@@ -10295,7 +10295,7 @@
       }
     };
     const esc = (e) => {
-      if (e.key === "Escape" && open3()) {
+      if (e.key === "Escape" && open4()) {
         e.preventDefault();
         show3(false);
         input2.focus();
@@ -10327,7 +10327,7 @@
     }), _el$4);
     _el$4.addEventListener("click", (e) => {
       e.stopPropagation();
-      show3(!open3());
+      show3(!open4());
     });
     insert(_el$4, createComponent(ComboArrow, {}));
     _el$5.addEventListener("keydown", onListKey);
@@ -10338,7 +10338,7 @@
     }, _el$5);
     insert(_el$5, (() => {
       var _c$ = memo(() => {
-        return !!open3();
+        return !!open4();
       });
       return () => {
         return _c$() ? createComponent(For, {
@@ -10362,7 +10362,7 @@
     })());
     effect2(() => {
       return {
-        e: !!open3(),
+        e: !!open4(),
         t: "Choose " + p.spec.label
       };
     }, ({ e, t }, _p$) => {
@@ -11671,7 +11671,7 @@
             get each() {
               return models();
             },
-            keyed: ([name2]) => name2,
+            keyed: ([name3]) => name3,
             children: (x) => (() => {
               var _el$60 = _tmpl$184();
               var _el$61 = _el$60.firstChild;
@@ -11799,7 +11799,7 @@
   }
   var firstChange = (lines) => lines.findIndex((l) => l.cls) + 1;
   function show(v2) {
-    const body3 = byId("flBody"), had = document.activeElement, again = view()?.at === v2.at && shownFile() === (v2.card || v2.file);
+    const body4 = byId("flBody"), had = document.activeElement, again = view()?.at === v2.at && shownFile() === (v2.card || v2.file);
     closeSettings();
     hidePop();
     closeUsage();
@@ -11812,12 +11812,12 @@
     showRight("fl-open");
     sideSync();
     flush();
-    body3.scrollTop = body3.scrollLeft = 0;
-    if (v2.at) body3.children[v2.at - 1]?.scrollIntoView({ block: "center" });
-    if (had !== input) byId("flBack").focus();
+    body4.scrollTop = body4.scrollLeft = 0;
+    if (v2.at) body4.children[v2.at - 1]?.scrollIntoView({ block: "center" });
+    if (!had || !(byId("fsTree").contains(had) || had === input)) byId("flBack").focus();
   }
   function onFile(ev) {
-    const line2 = ev.line || 0, lines = ev.text.split("\n").map((text2, i) => ({
+    const line2 = ev.line || 0, lines = ev.diff ? wholeDiff(ev.diff, ev.text) : ev.text.split("\n").map((text2, i) => ({
       n: i + 1,
       text: text2,
       cls: i + 1 === line2 ? "at" : ""
@@ -11826,7 +11826,7 @@
       title: ev.path,
       file: ev.file,
       lines,
-      at: line2,
+      at: ev.diff ? firstChange(lines) : line2,
       card: 0,
       edit: () => post({
         type: "open_file",
@@ -11963,13 +11963,10 @@
     });
     watch(() => view()?.title, (t) => byId("filePage").setAttribute("aria-label", t ? "File " + t : "File"));
     byId("flBack").onclick = fileClose;
-    byId("fsFiles").onclick = () => post({ type: "show_files" });
     const again = () => {
-      const v2 = untrack(view);
-      if (v2?.file && fileOpen()) post({
-        type: "open_file",
-        path: v2.file,
-        line: v2.at
+      if (fileOpen() && !untrack(view)?.card) post({
+        type: "files",
+        op: "again"
       });
     };
     watch(() => s.busy, (busy) => {
@@ -11977,7 +11974,7 @@
     });
     window.addEventListener("focus", again);
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !fileOpen() || !document.body.classList.contains("side-open") || !(escFor("filePage", e) || e.target === input)) return;
+      if (e.key !== "Escape" || !fileOpen() || !document.body.classList.contains("side-open") || !(escFor("filePage", e) || e.target === input || e.target instanceof Node && byId("fsTree").contains(e.target))) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       fileClose();
@@ -12631,11 +12628,11 @@
     get when() {
       return p.m.gpu;
     },
-    children: (rows) => createComponent(Section, {
+    children: (rows2) => createComponent(Section, {
       id: "ovGpu",
       name: "GPU",
       get count() {
-        return rows().length;
+        return rows2().length;
       },
       cls: "ov-gpu",
       get extra() {
@@ -12646,8 +12643,8 @@
       get children() {
         return createComponent(Rows, { get rows() {
           return memo(() => {
-            return !!rows().length;
-          })() ? rows() : [FREE];
+            return !!rows2().length;
+          })() ? rows2() : [FREE];
         } });
       }
     })
@@ -13265,7 +13262,7 @@
     day.setDate(day.getDate() - 1);
     const yesterday = day.getTime() / 1e3;
     const group2 = (t) => t >= today ? "Today" : t >= yesterday ? "Yesterday" : "Earlier";
-    const rows = [...now ? [{
+    const rows2 = [...now ? [{
       id: "",
       title: now.title,
       ts: now.ts,
@@ -13277,7 +13274,7 @@
       on: false
     }))].sort((a, b) => b.ts - a.ts);
     let last2 = "";
-    setChats(rows.map((x) => {
+    setChats(rows2.map((x) => {
       const g2 = group2(x.ts), head = g2 === last2 ? "" : g2;
       last2 = g2;
       return {
@@ -13596,7 +13593,7 @@
       jobEvent(id2, { type: "end", how: "Done" });
     }
     ensureWork();
-    const home2 = ensureReply(), id = ++jobSeq, now = Date.now(), ask = all("user").pop();
+    const home2 = ensureReply(), id = ++jobSeq, now = Date.now(), ask2 = all("user").pop();
     putItem(home2, "reply", (i) => {
       if (ack) i.ack = ack;
       i.chips = true;
@@ -13612,8 +13609,8 @@
         kind,
         model: x.hasOrchestrator ? "" : x.modelName,
         now: "",
-        ask: ask?.id ?? 0,
-        askMid: ask?.mid ?? "",
+        ask: ask2?.id ?? 0,
+        askMid: ask2?.mid ?? "",
         home: home2,
         live: true,
         steps: [],
@@ -13820,28 +13817,28 @@
 
   // src/panel/views/ModelMenu.tsx
   var badge = byId("modelBadge");
-  function setModel(name2) {
+  function setModel(name3) {
     put2((x) => {
-      x.modelName = name2;
+      x.modelName = name3;
     });
     fitModel();
   }
   function fitModel() {
-    const name2 = s.modelName, at2 = name2.lastIndexOf(":"), cut = at2 > name2.lastIndexOf("/") ? at2 : name2.length;
+    const name3 = s.modelName, at2 = name3.lastIndexOf(":"), cut = at2 > name3.lastIndexOf("/") ? at2 : name3.length;
     const part4 = (cls, text3) => {
       const e = document.createElement("span");
       e.className = cls;
       e.textContent = text3;
       return e;
     };
-    const stem = part4("mn-stem", name2.slice(0, cut));
-    badge.replaceChildren(stem, part4("mn-tag", name2.slice(cut)));
+    const stem = part4("mn-stem", name3.slice(0, cut));
+    badge.replaceChildren(stem, part4("mn-tag", name3.slice(cut)));
     const text2 = document.createRange();
     const over = () => {
       text2.selectNodeContents(stem);
       return text2.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05;
     };
-    if (over()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut) + 1, cut);
+    if (over()) stem.textContent = name3.slice(name3.lastIndexOf("/", cut) + 1, cut);
     for (let t = stem.textContent; t.length > 1 && over(); ) {
       t = t.slice(0, -1);
       stem.textContent = t + "…";
@@ -13856,8 +13853,8 @@
         return s.modelName;
       } }) : void 0;
     }), byId("modelIconEl"));
-    watch(() => s.modelName, (name2) => {
-      pill.dataset.tip = name2;
+    watch(() => s.modelName, (name3) => {
+      pill.dataset.tip = name3;
     });
     setModel(saved().model || "");
   }
@@ -14372,7 +14369,7 @@
   }
   function actionsSummary(acts) {
     if (!acts?.length) return null;
-    const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits = acts.filter((a) => a.kind === "edit");
+    const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits2 = acts.filter((a) => a.kind === "edit");
     const bad = (xs, st2) => xs.filter((a) => a.status === st2).length;
     const parts2 = [];
     if (cmds.length) {
@@ -14382,9 +14379,9 @@
       if (d) t += ", " + d + " not run";
       parts2.push({ t, bad: f + d > 0 });
     }
-    if (edits.length) {
-      const ok = edits.filter((a) => a.status === "ok").length;
-      parts2.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
+    if (edits2.length) {
+      const ok = edits2.filter((a) => a.status === "ok").length;
+      parts2.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits2.length ? ", " + (edits2.length - ok) + " rejected" : ""), bad: ok < edits2.length });
     }
     if (acts.some((a) => a.review && a.status !== "ok")) parts2.push({ t: "not reviewed", bad: true });
     const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
@@ -14406,15 +14403,15 @@
   }
   var flashing = /* @__PURE__ */ new WeakMap();
   function jumpToAsk(id) {
-    const ask = itemEl.get(id);
-    if (!ask?.isConnected) return;
+    const ask2 = itemEl.get(id);
+    if (!ask2?.isConnected) return;
     chat.unpin();
-    ask.scrollIntoView({ behavior: "smooth", block: "center" });
-    ask.classList.remove("re-flash");
-    void ask.offsetWidth;
-    ask.classList.add("re-flash");
-    clearTimeout(flashing.get(ask));
-    flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
+    ask2.scrollIntoView({ behavior: "smooth", block: "center" });
+    ask2.classList.remove("re-flash");
+    void ask2.offsetWidth;
+    ask2.classList.add("re-flash");
+    clearTimeout(flashing.get(ask2));
+    flashing.set(ask2, window.setTimeout(() => ask2.classList.remove("re-flash"), 1800));
   }
   function clearLog() {
     setLog([]);
@@ -14425,22 +14422,22 @@
     forgetPrompts();
     const log2 = [], homes = /* @__PURE__ */ new Map();
     const users = () => log2.filter((i) => is(i, "user"));
-    const homeJobs = (ask2, reply2) => {
-      if (!ask2?.mid || !s.jobs.some((j) => j.askMid === ask2.mid)) return;
+    const homeJobs = (ask3, reply2) => {
+      if (!ask3?.mid || !s.jobs.some((j) => j.askMid === ask3.mid)) return;
       const home2 = reply2 ?? replyItem("", "", 0);
       if (!reply2) log2.push(home2);
       home2.chips = true;
-      homes.set(ask2.mid, { ask: ask2.id, home: home2.id });
+      homes.set(ask3.mid, { ask: ask3.id, home: home2.id });
     };
-    let ask;
+    let ask2;
     for (const m2 of messages) {
       const content = String(m2.content || "");
       if (m2.role === "user" && /^Summary of earlier work\b/i.test(content)) {
         log2.push({ k: "summary", id: newId(), html: renderMarkdown5(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
       } else if (m2.role === "user") {
-        homeJobs(ask);
-        ask = userItem(content, m2.images ?? [], m2.mid ?? "", 0, m2.reaction);
-        log2.push(ask);
+        homeJobs(ask2);
+        ask2 = userItem(content, m2.images ?? [], m2.mid ?? "", 0, m2.reaction);
+        log2.push(ask2);
         const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
         if (!(m2.images && typed === "Inspect this image.")) remember(typed);
       } else if (m2.role === "assistant" && content.trim() !== "Understood. Ready to continue.") {
@@ -14450,11 +14447,11 @@
         }
         const reply2 = replyItem(renderMarkdown5(content, false), content, 0);
         log2.push(reply2);
-        homeJobs(ask, reply2);
-        ask = void 0;
+        homeJobs(ask2, reply2);
+        ask2 = void 0;
       }
     }
-    homeJobs(ask);
+    homeJobs(ask2);
     const estimate = Math.round(messages.reduce((n, m2) => n + String(m2.content || "").length, 0) / 4);
     setLog(log2);
     put2((x) => {
@@ -14589,6 +14586,263 @@
     });
   }
 
+  // src/panel/views/FileList.tsx
+  var _tmpl$138 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path>`);
+  var _tmpl$238 = /* @__PURE__ */ template(`<button class=fs-row><span></span><!>`);
+  var _tmpl$330 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$427 = /* @__PURE__ */ template(`<div class=fs-h>Waiting for you`);
+  var _tmpl$523 = /* @__PURE__ */ template(`<div class=fs-h>Changed`);
+  var _tmpl$620 = /* @__PURE__ */ template(`<div class=fs-h>Project`);
+  var _tmpl$718 = /* @__PURE__ */ template(`<div class=fs-in>`);
+  var _tmpl$816 = /* @__PURE__ */ template(`<button class=fs-row><!><span>`);
+  var body3 = document.body.classList;
+  var [got, setGot] = createSignal2(null);
+  var [open3, setOpen4] = createSignal2([]);
+  var name = (path) => path.slice(path.lastIndexOf("/") + 1);
+  var edits = () => ovPending().flatMap((c) => c.ev.type === "approve_edit" ? [{
+    id: c.id,
+    ev: c.ev
+  }] : []);
+  var isOn = () => body3.contains("fs-files");
+  var branch = () => jobOf(s.splitJob)?.branch || "";
+  function ask(of = branch(), dirs = open3()) {
+    if (isOn() && fullScreen()) post({
+      type: "files",
+      op: "list",
+      dirs,
+      branch: of
+    });
+  }
+  function press() {
+    closeSettings();
+    const hidden = body3.contains("fs-noleft");
+    if (hidden) fsToggle("left");
+    turn(hidden || !isOn());
+  }
+  function turn(on2) {
+    body3.toggle("fs-files", on2);
+    byId("fsFiles").setAttribute("aria-pressed", String(on2));
+    ask();
+  }
+  function onFiles(ev) {
+    if (ev.reveal !== void 0) {
+      const parts2 = ev.reveal.split("/");
+      setOpen4((x) => [.../* @__PURE__ */ new Set([...x, ...parts2.map((_, i) => parts2.slice(0, i + 1).join("/"))])]);
+      flush();
+      if (body3.contains("fs-noleft")) fsToggle("left");
+      turn(true);
+      return;
+    }
+    setGot(ev);
+    flush();
+  }
+  function rows() {
+    const out = [];
+    const add3 = (dir, deep2) => {
+      for (const r of got()?.dirs[dir] ?? []) {
+        const isOpen3 = r.dir && open3().includes(r.path);
+        out.push({
+          ...r,
+          deep: deep2,
+          open: isOpen3
+        });
+        if (isOpen3) add3(r.path, deep2 + 1);
+      }
+    };
+    add3("", 0);
+    return out;
+  }
+  function flip3(dir) {
+    setOpen4((x) => x.includes(dir) ? x.filter((d) => d !== dir) : [...x, dir]);
+    flush();
+  }
+  var FILE = "M9 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.6zM9 1.8v3.8h3.8";
+  var FOLDER3 = "M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z";
+  var Svg2 = (p) => (() => {
+    var _el$ = _tmpl$138();
+    var _el$2 = _el$.firstChild;
+    effect2(() => {
+      return {
+        e: readShallow(p.cls),
+        t: p.d
+      };
+    }, ({ e, t }, _p$) => {
+      className(_el$, e, _p$?.e);
+      t !== _p$?.t && setAttribute(_el$2, "d", t);
+    });
+    return _el$;
+  })();
+  var FileRow = (p) => (() => {
+    var _el$3 = _tmpl$238();
+    var _el$4 = _el$3.firstChild;
+    var _el$5 = _el$4.nextSibling;
+    _el$3.addEventListener("click", () => p.go());
+    insert(_el$3, createComponent(Svg2, { d: FILE }), _el$4);
+    insert(_el$4, () => {
+      return p.text;
+    });
+    insert(_el$3, (() => {
+      var _c$ = memo(() => {
+        return !!p.dot;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$6 = _tmpl$330();
+          effect2(() => readShallow(["fs-dot", p.dot]), (_v$, _$p) => {
+            className(_el$6, _v$, _$p);
+          });
+          return _el$6;
+        })() : void 0;
+      };
+    })(), _el$5);
+    effect2(() => {
+      return {
+        e: !!p.on,
+        t: p.path,
+        a: p.text === p.path ? void 0 : p.path,
+        o: p.on ? "true" : void 0,
+        i: p.text + (p.dot === "wait" ? ", waiting for you" : p.dot ? ", changed" : "")
+      };
+    }, ({ e, t, a, o, i }, _p$) => {
+      e !== _p$?.e && _el$3.classList.toggle("on", e);
+      t !== _p$?.t && setAttribute(_el$3, "data-file", t);
+      a !== _p$?.a && setAttribute(_el$3, "data-tip", a);
+      o !== _p$?.o && setAttribute(_el$3, "aria-current", o);
+      i !== _p$?.i && setAttribute(_el$3, "aria-label", i);
+    });
+    return _el$3;
+  })();
+  function List2() {
+    const read2 = (path, op) => post({
+      type: "files",
+      op,
+      path
+    });
+    const at2 = (path) => shownFile() === got()?.root + "/" + path;
+    return [
+      memo(() => {
+        return memo(() => {
+          return !!edits().length;
+        })() ? _tmpl$427() : void 0;
+      }),
+      createComponent(For, {
+        get each() {
+          return edits();
+        },
+        keyed: (e) => e.id,
+        children: (e) => createComponent(FileRow, {
+          get path() {
+            return e().ev.path;
+          },
+          get text() {
+            return name(e().ev.path);
+          },
+          dot: "wait",
+          get on() {
+            return shownFile() === e().id;
+          },
+          go: () => showDiff(e().id, e().ev)
+        })
+      }),
+      memo(() => {
+        return memo(() => {
+          return !!got()?.changed.length;
+        })() ? _tmpl$523() : void 0;
+      }),
+      createComponent(For, {
+        get each() {
+          return got()?.changed ?? [];
+        },
+        children: (f) => createComponent(FileRow, {
+          path: f,
+          get text() {
+            return name(f);
+          },
+          dot: "done",
+          get on() {
+            return at2(f);
+          },
+          go: () => read2(f, "diff")
+        })
+      }),
+      memo(() => {
+        return memo(() => {
+          return !!got();
+        })() ? _tmpl$620() : void 0;
+      }),
+      createComponent(For, {
+        get each() {
+          return rows();
+        },
+        keyed: (r) => r.path,
+        children: (r) => (() => {
+          var _el$10 = _tmpl$718();
+          insert(_el$10, (() => {
+            var _c$2 = memo(() => {
+              return !!r().dir;
+            });
+            return () => {
+              return _c$2() ? (() => {
+                var _el$11 = _tmpl$816();
+                var _el$12 = _el$11.firstChild;
+                var _el$13 = _el$12.nextSibling;
+                _el$11.addEventListener("click", () => flip3(r().path));
+                insert(_el$11, createComponent(Svg2, {
+                  cls: "fs-chev",
+                  get d() {
+                    return r().open ? "M3.5 6 8 10.5 12.5 6" : "M6 3.5 10.5 8 6 12.5";
+                  }
+                }), _el$12);
+                insert(_el$11, createComponent(Svg2, { d: FOLDER3 }), _el$13);
+                insert(_el$13, () => {
+                  return name(r().path);
+                });
+                effect2(() => {
+                  return {
+                    e: r().path,
+                    t: r().open ? "true" : "false"
+                  };
+                }, ({ e, t }, _p$) => {
+                  e !== _p$?.e && setAttribute(_el$11, "data-dir", e);
+                  t !== _p$?.t && setAttribute(_el$11, "aria-expanded", t);
+                });
+                return _el$11;
+              })() : createComponent(FileRow, {
+                get path() {
+                  return r().path;
+                },
+                get text() {
+                  return name(r().path);
+                },
+                get on() {
+                  return at2(r().path);
+                },
+                go: () => read2(r().path, "read")
+              });
+            };
+          })());
+          effect2(() => String(r().deep), (_v$) => {
+            setStyleProperty(_el$10, "--deep", _v$);
+          });
+          return _el$10;
+        })()
+      })
+    ];
+  }
+  function mountFileList() {
+    render(() => createComponent(List2, {}), byId("fsTree"));
+    const btn = byId("fsFiles");
+    btn.onclick = press;
+    watch(() => edits().length > 0, (on2) => btn.classList.toggle("needs", on2));
+    watch(() => [
+      branch(),
+      open3(),
+      s.busy,
+      edits().length
+    ], ([of, dirs]) => ask(of, dirs));
+    window.addEventListener("focus", () => ask());
+  }
+
   // src/panel/views/Report.ts
   var { renderMarkdown: renderMarkdown6 } = window.mentatMd;
   var REPORT_SHOW = 450;
@@ -14629,6 +14883,9 @@
         return;
       case "file":
         onFile(ev);
+        return;
+      case "files":
+        onFiles(ev);
         return;
       case "open_settings":
         openSettings(ev.key);
@@ -15032,7 +15289,7 @@
   var each = (root2, sel) => Array.from(root2.querySelectorAll(sel));
   var flat = (e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
   var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
-  var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
+  var name2 = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
   var place2 = (e) => {
     const r = e.getBoundingClientRect();
@@ -15052,7 +15309,7 @@
       paused: s.queuePaused,
       live: shown3(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
       stall: shown3(byId("stallBar")),
-      cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button").filter(enabled).map(name) })),
+      cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button").filter(enabled).map(name2) })),
       jobs: s.jobs.map((j) => {
         const chip = chipOf(j.id);
         return {
@@ -15158,7 +15415,7 @@
         post({ type: "load_session", id: s.pastChats[i]?.id });
       },
       clickCard(label) {
-        const b = each(log, ".card button").reverse().find((x) => enabled(x) && name(x).startsWith(label));
+        const b = each(log, ".card button").reverse().find((x) => enabled(x) && name2(x).startsWith(label));
         b?.click();
         return !!b;
       }
@@ -15183,6 +15440,7 @@
     mountOverview,
     mountFullScreen,
     mountFilePage,
+    mountFileList,
     mountContext,
     mountSettings,
     mountWelcome,
@@ -15199,12 +15457,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$138 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$139 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box2 = document.createElement("div"), shown4 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$138();
+      var _el$ = _tmpl$139();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

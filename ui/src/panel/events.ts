@@ -58,7 +58,8 @@ export interface Shapes {
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
   error: { text?: string };
-  file: { path: string; file: string; line?: number; text: string };
+  file: { path: string; file: string; line?: number; text: string; diff?: string };
+  files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
   gpu_queue: { available?: boolean; snap?: GpuSnap };
   heartbeat: { what?: string };
   hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };
