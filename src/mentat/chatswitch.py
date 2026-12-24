@@ -80,7 +80,7 @@ def _stop(agent, orchestrator) -> bool:
             _mark(agent, orchestrator)
         return True
     agent.ui.emit({"type": "cleared"})
-    agent.ui.emit({"type": "restored", "messages": agent._visible_messages()})
+    agent.ui.emit({"type": "restored", "messages": agent._visible_messages(), "chat": agent.chat_record.view()})
     agent.ui.emit({"type": "error", "text": "Couldn't stop the running work, so this chat stays open. Try again."})
     return False
 
@@ -156,4 +156,4 @@ def open_chat(agent, orchestrator, sid: str) -> None:
         orchestrator.load_history(visible)
     attach(agent, orchestrator, info)
     agent.ui.emit({"type": "cleared"})
-    agent.ui.emit({"type": "restored", "messages": visible})
+    agent.ui.emit({"type": "restored", "messages": visible, "chat": agent.chat_record.view()})

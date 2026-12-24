@@ -1,5 +1,5 @@
-import { createStore, flush } from "solid-js";
-import type { Checkpoint, Ev, JobEvent, Mode, PastChat, Preset } from "./events";
+import { createStore, flush, untrack } from "solid-js";
+import type { Checkpoint, Ev, JobEvent, Mode, PastChat, PastJob, Preset } from "./events";
 import { saved } from "./host";
 
 // The panel's shared state. What is drawn lives in the store "s"; what is only remembered lives in "v". State that one
@@ -14,7 +14,8 @@ export interface ActsSummary { parts: { t: string; bad: boolean }[]; title: stri
 
 /** One worker's run: a line in the chat, its steps and its transcript (jobEvents). */
 export interface Job {
-  id: number; title: string; status: JobStatus; kind: "read" | "change"; model: string; now: string;
+  id: number; n: number;  // n: its number in the chat's record, 0 for none
+  title: string; status: JobStatus; kind: "read" | "change"; model: string; now: string;
   ask: number;      // the item it answers, 0 for none
   askMid: string;   // that message's id, which outlives a redrawn chat
   home: number;     // the reply its line belongs to once it ended
@@ -22,6 +23,8 @@ export interface Job {
   steps: string[]; done: number; flags: { edit: boolean; check: boolean; checking: boolean; read: boolean; report: boolean };
   start: number; end: number; stepAt: number; stepTools: number; tools: number; toolAt: number;
   ctx: { used: number; total: number } | null; acts: ActsSummary | null; branch: string; base: string; cps: Checkpoint[];
+  files: string[];  // the ones it changed
+  pr: string;       // the address of the pull request it opened
 }
 
 /** A line that looks like a secret: where it is, never what it says. commit is empty before the commit. */
@@ -69,6 +72,7 @@ export interface State {
   curMode: Mode; autoPreset: Preset | null; wormFolders: string[] | null;
   log: Item[]; welcome: boolean;
   editing: { id: number; wait: boolean } | null;
+  pastJobs: PastJob[];   // workers of this chat from before this panel: only what the chat's record says
   jobs: Job[]; curJob: number; splitJob: number; editorJob: number;
   pop: { job: number; pinned: boolean } | null;
   live: { action: string; label: string; detail: boolean; time: string; needs: boolean; play: string };
@@ -85,7 +89,7 @@ export const [s, set] = createStore<State>({
   curMode: "edit", autoPreset: null, wormFolders: null,
   log: [], welcome: false,
   editing: null,
-  jobs: [], curJob: 0, splitJob: 0, editorJob: 0,
+  pastJobs: [], jobs: [], curJob: 0, splitJob: 0, editorJob: 0,
   pop: null,
   live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
   curAction: "Thinking", stall: "",
@@ -152,6 +156,12 @@ export function all<K extends Item["k"]>(k: K): Extract<Item, { k: K }>[] {
   for (const i of s.log) if (is(i, k)) out.push(i);
   return out;
 }
+/** Reads the chat but follows only which items it has: following every field of a long chat is slow. */
+export function ofLog<T>(read: (log: Item[]) => T): T {
+  const log = s.log;
+  void log.length;
+  return untrack(() => read(log));
+}
 export function drop(id: number): void {
   put((x) => { const at = x.log.findIndex((i) => i.id === id); if (at >= 0) x.log.splice(at, 1); });
   itemEl.delete(id);
@@ -162,5 +172,5 @@ export function setLog(items: Item[]): void {
   put((x) => { x.log = items; });
 }
 /** The cards that wait on the person, oldest first. */
-export const ovPending = () => all("card").filter((c) => c.state === "open");
+export const ovPending = () => ofLog(() => all("card")).filter((c) => c.state === "open");
 

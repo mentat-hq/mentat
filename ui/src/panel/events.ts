@@ -7,9 +7,12 @@ import type { HostMsg } from "../settings/messages";
 export type Name = keyof (typeof names)["events"];
 
 export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
-export interface Action { kind: string; what: string; status: string }
+export interface Action { kind: string; what: string; status: string; url?: string }
 export interface Preset { name: string; label: string; about?: string }
 export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
+/** What the agent keeps with a chat (src/mentat/chatrecord.py), as far as the panel shows it. Times are in seconds. */
+export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
+export interface ChatRecord { jobs: PastJob[] }
 export interface PastChat { id: string; title: string; ts: number }
 export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string; ctx?: string }
 export interface Checkpoint { sha: string; label: string; n: number }
@@ -66,7 +69,7 @@ export interface Shapes {
   incognito: { on?: boolean };
   info: { text?: string; gone?: boolean };
   insert_input: { text: string };
-  job_start: { title?: string; ack?: string };
+  job_start: { job?: number; title?: string; ack?: string };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
   open_allow: object;
@@ -80,8 +83,8 @@ export interface Shapes {
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
   reply: { text: string };
   repo_hints: { dirtyCount?: number };
-  restored: { messages?: OldMessage[] };
-  rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string };
+  restored: { messages?: OldMessage[]; chat?: ChatRecord };
+  rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string; chat?: ChatRecord };
   run_init: object;
   run_start: { kind?: string; title?: string; model?: string };
   say: { text: string };

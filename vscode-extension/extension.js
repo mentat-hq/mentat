@@ -1137,7 +1137,7 @@ class MentatViewProvider {
     }
     if (ev.type === "rewound") {
       // A reloaded panel shows the chat as rewound, not the turns that were dropped.
-      this._lastRestored = Array.isArray(ev.messages) && ev.messages.length ? { type: "restored", messages: ev.messages } : null;
+      this._lastRestored = Array.isArray(ev.messages) && ev.messages.length ? { type: "restored", messages: ev.messages, chat: ev.chat } : null;
     }
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
