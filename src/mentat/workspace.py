@@ -1261,7 +1261,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
 
     The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
-    mentat or ran with the parent's switches (e.g. MENTAT_TRIPWIRES=1 changing what a tested agent is told)."""
+    mentat or ran with the parent's switches (e.g. MENTAT_SLIM_TOOLS=0 changing what a tested agent is told)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
            if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k != "OLDPWD"}  # a folder mentat was in once
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]

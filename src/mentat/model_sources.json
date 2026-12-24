@@ -27,7 +27,7 @@
       "modelfile": "qwen3.5"
     },
     "nemotron-3-nano:4b": {
-      "uses": "reviewer, tripwires, triage",
+      "uses": "reviewer, triage",
       "docker": "ai/nemotron-3-nano:4b-q4_K_M@sha256:99412854b7e02b1a985f3ebf5c8f81ebd87e0af13c391559069bb62103b44184",
       "hf": "hf.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF:Q4_K_M",
       "modelfile": "nemotron-3-nano"

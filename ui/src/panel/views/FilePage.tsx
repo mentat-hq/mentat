@@ -21,8 +21,8 @@ const [view, setView] = createSignal<FileView | null>(null);
 let from: HTMLElement | null = null;  // had the keyboard when the page opened
 export const fileOpen = (): boolean => document.body.classList.contains("fl-open") && fullScreen();
 
-/** The card of a waiting change, or the file's own path. */
-const shownFile = (): string | number => view()?.card || view()?.file || "";
+/** What the files list marks: the card of a waiting change, or the file's own path. */
+export const shownFile = (): string | number => view()?.card || view()?.file || "";
 
 /** The whole new file with the change marked in it: the hunks, and between them the lines the diff leaves out. */
 export function wholeDiff(diff: string, text: string): Line[] {
@@ -57,12 +57,13 @@ function show(v: FileView): void {
   flush();
   body.scrollTop = body.scrollLeft = 0;
   if (v.at) body.children[v.at - 1]?.scrollIntoView({ block: "center" });
-  if (had !== input) byId("flBack").focus();
+  // The keyboard stays in the files list, for the next one, and in the message box: an answer can come while they type.
+  if (!had || !(byId("fsTree").contains(had) || had === input)) byId("flBack").focus();
 }
 /** The extension's answer to a file link, a pinned file or a log. */
 export function onFile(ev: Ev<"file">): void {
-  const line = ev.line || 0, lines = ev.text.split("\n").map((text, i): Line => ({ n: i + 1, text, cls: i + 1 === line ? "at" : "" }));
-  show({ title: ev.path, file: ev.file, lines, at: line, card: 0, edit: () => post({ type: "open_file", path: ev.file, line, editor: true }) });
+  const line = ev.line || 0, lines = ev.diff ? wholeDiff(ev.diff, ev.text) : ev.text.split("\n").map((text, i): Line => ({ n: i + 1, text, cls: i + 1 === line ? "at" : "" }));
+  show({ title: ev.path, file: ev.file, lines, at: ev.diff ? firstChange(lines) : line, card: 0, edit: () => post({ type: "open_file", path: ev.file, line, editor: true }) });
 }
 /** "Open diff" on a card. */
 export function showDiff(card: number, ev: Ev<"approve_edit">): void {
@@ -99,14 +100,13 @@ export function mountFilePage(): void {
   watch(() => !!view()?.card && !card(), (gone) => { if (gone) fileClose(); });
   watch(() => view()?.title, (t) => byId("filePage").setAttribute("aria-label", t ? "File " + t : "File"));
   byId("flBack").onclick = fileClose;
-  byId("fsFiles").onclick = () => post({ type: "show_files" });
   // It may have changed: by the run, or by hand in the editor.
-  const again = () => { const v = untrack(view); if (v?.file && fileOpen()) post({ type: "open_file", path: v.file, line: v.at }); };
+  const again = () => { if (fileOpen() && !untrack(view)?.card) post({ type: "files", op: "again" }); };
   watch(() => s.busy, (busy) => { if (!busy) again(); });
   window.addEventListener("focus", again);
-  // From the message box too: Esc puts the file away first; the next one stops a run.
+  // From the message box and the files list too: Esc puts the file away first; the next one stops a run.
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !fileOpen() || !document.body.classList.contains("side-open") || !(escFor("filePage", e) || e.target === input)) return;
+    if (e.key !== "Escape" || !fileOpen() || !document.body.classList.contains("side-open") || !(escFor("filePage", e) || e.target === input || (e.target instanceof Node && byId("fsTree").contains(e.target)))) return;
     e.preventDefault(); e.stopImmediatePropagation();
     fileClose();
   }, true);

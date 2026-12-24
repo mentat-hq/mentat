@@ -11,6 +11,7 @@ import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from 
 import { addCard } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { onContext } from "./views/Context";
+import { onFiles } from "./views/FileList";
 import { onFile } from "./views/FilePage";
 import { fsToggle, onSessions } from "./views/FullScreen";
 import { onGpuQueue } from "./views/Gpu";
@@ -41,6 +42,7 @@ export function on(ev: Msg): void {
     case "context": case "context_changed": onContext(ev); return;
     case "settings": onSettings(ev.msg); return;
     case "file": onFile(ev); return;
+    case "files": onFiles(ev); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
   }

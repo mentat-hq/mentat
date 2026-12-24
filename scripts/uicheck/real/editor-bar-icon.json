@@ -1,6 +1,6 @@
 {
  "name": "editor-bar-icon",
- "about": "The mentat icon in VS Code's editor bar (#762) with mentat in the right side bar (#791): it brings a closed mentat back, a second press fills the window, and the files button gives the editor back.",
+ "about": "The mentat icon in VS Code's editor bar (#762) with mentat in the right side bar (#791): it brings a closed mentat back, a second press fills the window, and VS Code's restore button gives the editor back.",
  "size": "1700x900",
  "steps": [
   {
@@ -44,7 +44,7 @@
    "timeout": 8000
   },
   {
-   "click": "#fsFiles"
+   "workbench": ".part.auxiliarybar .action-label:is([aria-label^=\"Restore\"], [aria-label^=\"Maximize\"])"
   },
   {
    "wait": "innerWidth < 600",
