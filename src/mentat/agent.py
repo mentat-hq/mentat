@@ -949,7 +949,6 @@ class Agent:
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
-        self.reviewer = reviewer                      # no effect: mentat has no reviewer anymore
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
         self._task_idx = 0
         self.chat_record = chatrecord.ChatRecord(self)
@@ -2306,7 +2305,7 @@ class Agent:
 # The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
 COMMANDS = [
     ("/help", "", "show commands and keys"),
-    ("/status", "", "model, reviewer, mode, folder, context used"),
+    ("/status", "", "model, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
     ("/mode", "[name]", "pick ask, edit or auto"),
     ("/compact", "", "summarise the chat to free context"),
@@ -2330,7 +2329,7 @@ def _status(agent: "Agent") -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {modes_mod.current(agent)} mode\n"
+    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2347,8 +2346,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
         except ImportError:  # prompt_toolkit missing: plain prompt
             tui = None
         if tui:
-            rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
-            box = tui.InputBox(switch, f"{agent.model} · review {rev}",
+            box = tui.InputBox(switch, agent.model,
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
                                history=None if agent.incognito else tui.history_file(), root=agent.ws.root, chats=chats)
             rows = shutil.get_terminal_size((80, 24)).lines
@@ -2420,8 +2418,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
             else:
                 agent.model = name
                 if box:
-                    rev = getattr(agent, "reviewer_label", None) or agent.reviewer
-                    box.right = f"{name} · review {rev}"
+                    box.right = name
                 ui.info(f"model: {name}")
         elif cmd == "/resume" or cmd.startswith("/resume "):
             ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))

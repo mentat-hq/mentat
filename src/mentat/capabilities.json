@@ -31,7 +31,6 @@
     "models --json",
     "models --dry-run",
     "models --model",
-    "models --reviewer",
     "use",
     "use --dry-run"
    ],
@@ -155,12 +154,12 @@
   },
   {
    "id": "reviewer",
-   "cli": [
-    "chat --reviewer"
-   ],
+   "cli": [],
    "ui": [
     "setting:mentat.reviewer"
-   ]
+   ],
+   "exempt": "ui-only",
+   "reason": "no effect since Dec 24: mentat has no reviewer, the setting goes with the next Settings change"
   },
   {
    "id": "orchestrator",

@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, reviewer, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -73,7 +73,7 @@ def cmd_models(args: argparse.Namespace) -> int:
     if getattr(args, "action", None) == "ensure":
         emit = (lambda obj: print(json.dumps(obj), flush=True)) if args.json else None
         return ensure_defaults(Runner(dry_run=args.dry_run), check_only=args.check, emit=emit,
-                               model=args.model, reviewer_setting=args.reviewer)
+                               model=args.model)
     m = detect()
     fit = pick_tier(m.vram_gb)
     print(f"This machine: {describe(m)}\n")
@@ -141,54 +141,37 @@ def download_model(r: Runner, model: str) -> str | None:
     return model
 
 
-def _panel_settings(os_name: str) -> tuple[str, str]:
-    """mentat.model and mentat.reviewer from VS Code's user settings ("" / "auto" when unset or unreadable)."""
+def _panel_model(os_name: str) -> str:
+    """mentat.model from VS Code's user settings ("" when unset or unreadable)."""
     path = vscode.user_settings_path(os_name)
     try:
         data = json.loads(vscode.strip_jsonc(path.read_text(encoding="utf-8")) or "{}") if path and path.is_file() else {}
     except (OSError, ValueError):
         data = {}
-    data = data if isinstance(data, dict) else {}
-    return str(data.get("mentat.model") or "").strip(), str(data.get("mentat.reviewer") or "auto").strip()
+    return str((data if isinstance(data, dict) else {}).get("mentat.model") or "").strip()
 
 
 def mentat_defaults(m: Machine | None = None) -> set[str]:
-    """mentat's own defaults for this machine: its tier's model, that tier's vision model and the reviewer
-    pick. Only these install without asking (#437). Anything else (another tier's 30B model, a name typed
+    """mentat's own defaults for this machine: its tier's model and that tier's vision model.
+    Only these install without asking (#437). Anything else (another tier's 30B model, a name typed
     into Settings, a typo) asks first: a Download button in VS Code, `mentat use NAME` in a terminal."""
     m = m or detect()
     tier = pick_tier(m.vram_gb)
-    return {tier.model, VISION[tier.name][0], reviewer.PREFERRED[0]}
+    return {tier.model, VISION[tier.name][0]}
 
 
-def models_in_use(m: Machine | None = None, model: str | None = None, reviewer_setting: str | None = None) -> list[str]:
-    """The models this machine runs: the panel's model (else the tier's) and the reviewer (auto = the one setup
-    installs: 12 GB+, not with Qwen; off = none). `model` / `reviewer_setting` come from the extension
-    (profiles, workspace, Remote-WSL); None reads VS Code's user settings, so `mentat update` in a terminal
-    follows the panel too."""
+def models_in_use(m: Machine | None = None, model: str | None = None) -> list[str]:
+    """The model this machine runs: the panel's (else the tier's). `model` comes from the extension (profiles, workspace,
+    Remote-WSL); None reads VS Code's user settings, so `mentat update` in a terminal follows the panel too."""
     m = m or detect()
-    if model is None or reviewer_setting is None:
-        set_model, set_rev = _panel_settings(m.os)
-        model = set_model if model is None else model
-        reviewer_setting = set_rev if reviewer_setting is None else reviewer_setting
-    worker = model.strip() or pick_tier(m.vram_gb).model
-    out = [worker]
-    rs = (reviewer_setting or "auto").strip()
-    if not reviewer.wanted(worker, rs):
-        return out
-    rev = rs if rs.lower() != "auto" else reviewer.PREFERRED[0]
-    if rs.lower() == "auto" and ((m.vram_gb or 0) < 12 or reviewer.family(rev) == reviewer.family(worker)):
-        return out
-    if rev not in out:
-        out.append(rev)
-    return out
+    return [(_panel_model(m.os) if model is None else model).strip() or pick_tier(m.vram_gb).model]
 
 
-def default_models(m: Machine | None = None, model: str | None = None, reviewer_setting: str | None = None) -> list[str]:
+def default_models(m: Machine | None = None, model: str | None = None) -> list[str]:
     """The models in use that install without asking: the ones that are mentat's own defaults here."""
     m = m or detect()
     own = mentat_defaults(m)
-    return [x for x in models_in_use(m, model, reviewer_setting) if x in own]
+    return [x for x in models_in_use(m, model) if x in own]
 
 
 def _missing(defaults: list[str]) -> list[str]:
@@ -218,8 +201,7 @@ def cmd_engine(args) -> int:
     return 0
 
 
-def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None,
-                    reviewer_setting: str | None = None) -> int:
+def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None) -> int:
     """Install any missing default model, without asking. A local check comes first, so nothing touches the
     network when every default is there. One install at a time across windows (lock, then check again)."""
     def say(obj: dict) -> None:
@@ -229,7 +211,7 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
         say({"missing": [], "skipped": True})  # sandboxes, tests, or no internet
         return 0
     m = detect()
-    in_use = models_in_use(m, model, reviewer_setting)
+    in_use = models_in_use(m, model)
     defaults = [x for x in in_use if x in mentat_defaults(m)]
     missing = _missing(defaults)
     ask = _missing([x for x in in_use if x not in defaults])  # not a default: never downloaded without a yes
@@ -277,13 +259,6 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
-    # The reviewer model (the person's pick, see reviewer.PREFERRED): small enough to stay loaded beside the
-    # worker on 12 GB or more. Another reviewer (--reviewer NAME) is downloaded when someone switches to it.
-    rev = reviewer.PREFERRED[0]
-    if (m.vram_gb or 0) >= 12 and reviewer.wanted(tier.model) and reviewer.family(rev) != reviewer.family(tier.model):
-        print(f"  Reviewer model {rev}")
-        if download_model(r, rev) is None:
-            warn(f"could not download {rev}; mentat works without it (no reviewer)")
     if (not r.dry_run and (m.vram_gb or 0) >= 12 and tier.model != "qwen3.5:9b"
             and "qwen3.5:9b" not in llm.local_models() and sys.stdin.isatty()):
         ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
@@ -721,7 +696,7 @@ def cmd_try(args: argparse.Namespace) -> int:
 # ---------- agent ----------
 
 def cmd_agent(args: argparse.Namespace) -> int:
-    if getattr(args, "temperature", None) is not None:  # env, so workers and the reviewer get it too
+    if getattr(args, "temperature", None) is not None:  # env, so workers get it too
         os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
     if getattr(args, "seed", None) is not None:
         os.environ["MENTAT_SEED"] = str(args.seed)
@@ -729,8 +704,6 @@ def cmd_agent(args: argparse.Namespace) -> int:
         os.environ["MENTAT_HW"] = args.hardware
     hw = hardware.detect()
     hardware.apply_env(hw, simulated=bool(os.environ.get("MENTAT_HW") or os.environ.get("MENTAT_VRAM_GB")))
-    if hw.reviewer == "off" and getattr(args, "reviewer", "auto") == "auto":
-        args.reviewer = "off"
     root = Path(args.dir).expanduser().resolve()
     if not root.is_dir():
         bad(f"not a folder: {root}")
@@ -752,7 +725,6 @@ def cmd_agent(args: argparse.Namespace) -> int:
         print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
     # piped stdout carries only the answer (#375): the banner goes to stderr
     intro = banner.Intro(__version__, stream=None if sys.stdout.isatty() else sys.stderr) if chat else None
-    rev = None
     try:
         if chat:
             intro.step("connecting to llama.cpp")
@@ -761,11 +733,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
             up = True
         except (OSError, RuntimeError) as e:
             up, why = False, str(e)
-        installed = llm.local_models() if up and chat else []
         if up and chat:
-            from . import reviewer as reviewer_mod
-            rev = reviewer_mod.pick(model, installed, getattr(args, "reviewer", "auto"))
-            intro.show(model, llamacpp.api(), root, plan=plan, reviewer=rev)
+            intro.show(model, llamacpp.api(), root, plan=plan)
     except BaseException:
         if intro:
             intro.done()
@@ -786,8 +755,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
-                        auto_checks=getattr(args, "checks", True),
-                        reviewer=getattr(args, "reviewer", "auto"))
+                        auto_checks=getattr(args, "checks", True))
         a.hardware = {**hw.to_dict(), "model": model}
         a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
         a.prune_history()
@@ -799,7 +767,6 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 attribution=getattr(args, "attribution", True),
                                 transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
                                 auto_checks=getattr(args, "checks", True),
-                                reviewer=getattr(args, "reviewer", "auto"),
                                 worktrees=getattr(args, "worktrees", False))
             orch.ghost = a.incognito
         return agent.json_repl(a, orchestrator=orch)
@@ -811,7 +778,6 @@ def cmd_agent(args: argparse.Namespace) -> int:
                             attribution=getattr(args, "attribution", True),
                             transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
                             auto_checks=getattr(args, "checks", True),
-                            reviewer=getattr(args, "reviewer", "auto"),
                             worktrees=getattr(args, "worktrees", False))
         orch.ghost = getattr(args, "incognito", False)
         if args.task:
@@ -833,11 +799,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
-                        auto_checks=getattr(args, "checks", True),
-                        reviewer=getattr(args, "reviewer", "auto"))
+                        auto_checks=getattr(args, "checks", True))
     finally:
         intro.done()
-    a.reviewer_label = rev or "off"
     _start_mode(a, args)
     if why := _cannot_resume(a, name, last, bool(args.task)):
         bad(why)
@@ -1063,7 +1027,7 @@ def build_parser() -> argparse.ArgumentParser:
     mo.add_argument("--check", action="store_true", help="with ensure: only list missing defaults, download nothing")
     mo.add_argument("--json", action="store_true", help="with ensure: print {\"missing\": [...]} as JSON")
     mo.add_argument("--model", help="with ensure: the model in use (default: the tier's)")
-    mo.add_argument("--reviewer", help="with ensure: auto (default), off, or a reviewer model")
+    mo.add_argument("--reviewer", help=argparse.SUPPRESS)  # no effect; the extension still sends it
     mo.add_argument("--dry-run", action="store_true")
     mo.set_defaults(func=cmd_models)
     gq = sub.add_parser("gpu", help="show the GPU queue: running job, waiting jobs, loaded model, VRAM")
@@ -1146,11 +1110,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
-    # On by default since Dec 18 (the person's choice, to try it while stage two of the eval runs): auto picks
-    # nemotron-3-nano:4b, which caught 13 of 22 planted bugs and flagged 2 of 15 good diffs. It only advises:
-    # its points go to the worker for one fix-up run. Small-GPU and CPU tiers and Qwen (Dec 24) run without a reviewer.
-    ag.add_argument("--reviewer", default="auto", metavar="MODEL",
-                    help="model from another family that reviews the diff once per task: auto (default, not with Qwen), off, or a name")
+    ag.add_argument("--reviewer", help=argparse.SUPPRESS)  # no effect since Dec 24; the extension and the bench still send it
     ag.add_argument("--worktrees", action="store_true",
                     help="workers change files in their own git worktree and branch, with a checkpoint per step")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
@@ -1167,7 +1127,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--orchestrator", action="store_true",
                     help="run in orchestrator + disposable worker mode (same model, two contexts)")
     ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],
-                    help="hardware tier: model, reviewer and limits for this machine (default: auto, from VRAM; "
+                    help="hardware tier: model and limits for this machine (default: auto, from VRAM; "
                          "MENTAT_VRAM_GB=N simulates a smaller GPU)")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
     ag.set_defaults(func=cmd_agent)
