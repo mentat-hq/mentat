@@ -34,7 +34,7 @@ flowchart LR
 
   rules[("Rules<br/>DEFAULT_RULES or<br/>~/.config/mentat/rules.md")]
   projnotes[(".mentat/rules.md, AGENTS.md,<br/>git status, repo map")]
-  engine[["llama.cpp server on 127.0.0.1:11435<br/>qwen3.8:27b-q3 on 16 GB or more,<br/>a smaller model below that,<br/>nemotron-3-nano:4b (reviewer)"]]
+  engine[["llama.cpp server on 127.0.0.1:11435<br/>qwen3.8:27b-q3 on 16 GB or more,<br/>a smaller model below that"]]
   fs[("Project files and shell<br/>on this machine")]
 
   person <--> webview
