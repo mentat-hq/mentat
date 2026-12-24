@@ -62,11 +62,11 @@
       "click": "#ovBtn"
     },
     {
-      "wait": "/1 note/.test(document.querySelector('[data-act=\"cx:\"]').textContent)",
-      "timeout": 8000
+      "wait": "document.body.classList.contains('ov-open')",
+      "timeout": 4000
     },
     {
-      "click": "[data-act=\"cx:\"]"
+      "click": "#ovTabs [data-tab=cx]"
     },
     {
       "wait": "document.body.classList.contains('cx-open') && !!document.getElementById('cxSaved')",
@@ -180,7 +180,7 @@
       "key": "Escape"
     },
     {
-      "click": "#cxBack"
+      "click": "#cxTabs [data-tab=ov]"
     },
     {
       "wait": "document.body.classList.contains('ov-open')",
