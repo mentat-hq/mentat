@@ -273,19 +273,19 @@
       "note": "person approved the Auto popover without the worm's list under it (#848, Dec 23)"
     },
     "overview/badge": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "f076d1b80e9e941c06611a3171e06bfc1a3bd06a",
+      "date": "2026-12-24",
+      "note": "The GPU queue left the panel: the person approved the Overview design on Dec 23 (\"Approve it\")"
     },
     "overview/empty": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "f076d1b80e9e941c06611a3171e06bfc1a3bd06a",
+      "date": "2026-12-24",
+      "note": "The GPU queue left the panel: the person approved the Overview design on Dec 23 (\"Approve it\")"
     },
     "overview/open": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "f076d1b80e9e941c06611a3171e06bfc1a3bd06a",
+      "date": "2026-12-24",
+      "note": "The GPU queue left the panel: the person approved the Overview design on Dec 23 (\"Approve it\")"
     },
     "own-preset/ask-card": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -773,24 +773,24 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "status-chips/idle": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "f076d1b80e9e941c06611a3171e06bfc1a3bd06a",
+      "date": "2026-12-24",
+      "note": "The GPU queue left the panel: the person approved the Overview design on Dec 23 (\"Approve it\")"
     },
     "status-chips/live": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "f076d1b80e9e941c06611a3171e06bfc1a3bd06a",
+      "date": "2026-12-24",
+      "note": "The GPU queue left the panel: the person approved the Overview design on Dec 23 (\"Approve it\")"
     },
     "status-cluster/overview": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "f076d1b80e9e941c06611a3171e06bfc1a3bd06a",
+      "date": "2026-12-24",
+      "note": "The GPU queue left the panel: the person approved the Overview design on Dec 23 (\"Approve it\")"
     },
     "status-cluster/window": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
-      "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "sha": "f076d1b80e9e941c06611a3171e06bfc1a3bd06a",
+      "date": "2026-12-24",
+      "note": "The GPU queue left the panel: the person approved the Overview design on Dec 23 (\"Approve it\")"
     },
     "steady-spinner/popover": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
