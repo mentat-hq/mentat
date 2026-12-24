@@ -78,7 +78,8 @@ def detect() -> HwTier:
 
 def apply_env(tier: HwTier, simulated: bool = False) -> None:
     """Export the tier's limits so every Agent (front model and workers) follows them."""
-    os.environ["MENTAT_MAX_CTX"] = str(tier.context)
+    second = os.environ.get("MENTAT_SECOND_SLOT") == "1"  # test: 6k of the same memory go to the conductor
+    os.environ["MENTAT_MAX_CTX"] = str(tier.context - 6144 if second else tier.context)
     os.environ["MENTAT_MAX_TURNS"] = str(tier.max_turns)
     # On the CPU the first prompt alone can take minutes to read (a rented CPU run timed every task out at the
     # orchestrator's 180 s), so every Ollama wait is stretched.

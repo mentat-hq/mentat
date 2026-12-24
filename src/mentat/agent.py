@@ -3050,6 +3050,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             agent.clear_inflight()
                             agent.save_session()
                         raise
+                    ui.emit({"type": "answered", "mid": user_entry.get("mid"), "text": reply or ""})
                     emoji = getattr(orchestrator, "reaction", None)
                     if reply is not None and isinstance(emoji, str) and emoji:  # None: a worker has it, on_start said so
                         said.react(emoji)

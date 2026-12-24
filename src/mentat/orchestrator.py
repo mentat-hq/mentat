@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llm, sources
+from . import ctxguard, llamacpp, llm, sources
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
@@ -48,6 +48,8 @@ def _dirty_stop(summary: str, worker) -> bool:
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = llm.DEFAULT_NUM_CTX) -> dict:
     opts = llm.chat_options(num_ctx)
+    if llamacpp.SECOND_SLOT:
+        opts |= {"num_ctx": llamacpp.CONDUCTOR_CTX, "num_predict": llamacpp.CONDUCTOR_REPLY}
     num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
     # server refuses a prompt that is still too long, it never drops old messages.
@@ -56,7 +58,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
     fitted, sent_chars, sent_est = ctxguard.prepare(
         messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
-    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts)
+    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, slot=1)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
                                                        silence.gpu_idle(agent_mod._gpu_util)))
@@ -1057,7 +1059,8 @@ class Orchestrator:
             return reply, True
         if status:
             # The front model can only answer "what's going on?" from what it is told.
-            snapshot.insert(len(snapshot) - 1, {"role": "system", "content": f"Live worker status: {status}"})
+            # In the message itself: Qwen's template refuses a system message that isn't first (HTTP 500 on every question).
+            snapshot[-1] = {**msg, "content": f"{user_text}\n\n(Live worker status, added by mentat: {status})"}
 
         if not worker_active:
             self.trace_id = uuid.uuid4().hex[:16]

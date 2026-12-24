@@ -41,9 +41,9 @@ def _wait_for(pred, secs=5.0):
 
 def _front(model, messages, tools):
     """Dispatch on the first request; afterwards answer in words (a status question)."""
-    if any(m.get("role") == "system" and str(m.get("content", "")).startswith("Live worker status")
+    if any(m.get("role") == "user" and "(Live worker status" in str(m.get("content", ""))
            for m in messages):
-        status = [m["content"] for m in messages if str(m.get("content", "")).startswith("Live worker status")][0]
+        status = [m["content"] for m in messages if "(Live worker status" in str(m.get("content", ""))][0]
         return {"message": {"role": "assistant", "content": "Status: " + status}}
     return {"message": {"role": "assistant", "content": "",
                         "tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
