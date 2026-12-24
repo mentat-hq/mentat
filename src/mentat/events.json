@@ -81,18 +81,6 @@
    "extension",
    "panel"
   ],
-  "chats": [
-   "extension",
-   "panel"
-  ],
-  "chats_act": [
-   "extension",
-   "panel"
-  ],
-  "chats_shown": [
-   "extension",
-   "panel"
-  ],
   "check_diagnostics": [
    "agent",
    "extension"
@@ -501,10 +489,6 @@
    "extension"
   ],
   "settings": [
-   "extension",
-   "panel"
-  ],
-  "show_chats": [
    "extension",
    "panel"
   ],

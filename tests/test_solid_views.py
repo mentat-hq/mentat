@@ -71,7 +71,7 @@ def test_ids_drawn_by_a_view_count_for_the_picture_gate(repo):
 
 def test_every_page_loads_its_views_last():
     ext = ROOT / "vscode-extension"
-    for page, key in [("media/panel.html", "viewsJsUri"), ("media/worker.html", "workerViewsJsUri"), ("media/chats.html", "chatsViewsJsUri")]:
+    for page, key in [("media/panel.html", "viewsJsUri"), ("media/worker.html", "workerViewsJsUri")]:
         assert re.findall(r'<script nonce="{{nonce}}" src="{{(\w+)}}">', (ext / page).read_text())[-1] == key, page
     host = (ext / "extension.js").read_text()
     assert ' viewsJsUri: media("views.js")' in host and 'workerViewsJsUri: media("worker/views.js")' in host

@@ -40,15 +40,6 @@
           "id": "mentat.chatView",
           "name": "mentat"
         }
-      ],
-      "explorer": [
-        {
-          "type": "webview",
-          "id": "mentat.chats",
-          "name": "Chats",
-          "contextualTitle": "mentat",
-          "icon": "media/icon.svg"
-        }
       ]
     },
     "commands": [
