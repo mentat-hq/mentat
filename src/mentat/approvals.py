@@ -1,4 +1,4 @@
-"""Command approvals: prefix rules, Shai-Hulud (worm) folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
+"""Command approvals: prefix rules, Hands-off folder checks, auto presets and the sandbox. Moved out of agent.py unchanged (issue 350)."""
 from __future__ import annotations
 
 import ast
@@ -94,7 +94,7 @@ def _code_flag_follows(prog: str, args: list[str]) -> bool:
     for w in args:
         if value:
             value = False
-        elif _is_inline_code_flag(prog, w):
+        elif _is_worm_inline_code_flag(prog, w):
             return True
         elif not w.startswith(("-", "+")) or (prog.startswith("python") and w.startswith("-m")):
             return False  # a script or a module: the rest are its own arguments
@@ -106,7 +106,7 @@ def _code_flag_follows(prog: str, args: list[str]) -> bool:
 def _code_words_ok(ui, command: str, zones: list[Path]) -> bool:
     """Arguments that are code (bash -c '...', python3 -c, awk, git -c alias): the paths they name count too.
     With the sandbox, code that can't be read runs: a write outside is stopped there and asks. Without it, code
-    must pass Shai-Hulud's own check of the folders."""
+    must pass Hands-off's own check of the folders."""
     try:
         words = shlex.split(command)
     except ValueError:
@@ -120,7 +120,7 @@ def _code_words_ok(ui, command: str, zones: list[Path]) -> bool:
     if sandbox_ready():
         return all(ui.access.code_paths_ok(_fill_text(ui, w), shell, zones, False)
                    and (w == "cd" or not _CD_HOME.search(w)) for w in words[1:])
-    if (_inline_code(words) or git_c) and worm_why(ui, command, zones):
+    if (_inline_code(words) or git_c) and hands_off_why(ui, command, zones):
         return False
     return all(ui.access.code_paths_ok(w, shell, zones) and (w == "cd" or not _CD_AWAY.search(w)) for w in words[1:])
 
@@ -437,10 +437,10 @@ _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
 
 _SYSTEM_BIN = ("/usr/", "/bin/", "/sbin/")
 
-def in_worm(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
-    """True when Shai-Hulud mode is on and the path (relative paths from the project) is inside one of
+def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
+    """True when Hands-off mode is on and the path (relative paths from the project) is inside one of
     the folders the person picked for it (or inside `zones` when given)."""
-    zones = (getattr(ui, "worm", None) or []) if zones is None else zones
+    zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
     if not zones:
         return False
     acc = getattr(ui, "access", None)
@@ -464,11 +464,11 @@ def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
         return False
     for w in re.findall(r"[^\s'\"(){};|&<>,]+", text):  # check path-like words before command parse (catches ' ..')
         if w.startswith("~") or "/" in w or w.startswith(".."):
-            if not in_worm(ui, w, zones):
+            if not in_hands_off(ui, w, zones):
                 return False
     return True
 
-# The few expansions Shai-Hulud can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
+# The few expansions Hands-off can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
 # command runs in. `NAME=$NAME:...` (also with export) only extends a search path the agent already has, so
 # that self-reference is dropped before the check; every other `$` still goes to the card.
 _WORM_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
@@ -481,8 +481,8 @@ _UV_RUN_VALUE_OPTS = {"--with", "--with-editable", "--with-requirements", "--pyt
                       "--extra", "--group", "--only-group", "--env-file", "--index", "--default-index",
                       "--directory", "--project", "--script", "-w"}
 
-def worm_expand(ui, command: str) -> str:
-    """The command with the expansions Shai-Hulud understands written out (see _WORM_PWD, _WORM_SELF_REF)."""
+def hands_off_expand(ui, command: str) -> str:
+    """The command with the expansions Hands-off understands written out (see _WORM_PWD, _WORM_SELF_REF)."""
     acc = getattr(ui, "access", None)
     root = str(acc.root if acc is not None else Path.cwd())
     out = _WORM_PWD.sub(lambda m: shlex.quote(root), command)
@@ -497,24 +497,24 @@ def worm_expand(ui, command: str) -> str:
         return f"{m.group('pre')}{name}={m.group('q')}{rest}{m.group('q')}"
     return _WORM_SELF_REF.sub(drop_self, out)
 
-def worm_command_ok(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> bool:
-    """Shai-Hulud runs a command without asking only when every argument that could be a path stays in the
+def hands_off_ok(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> bool:
+    """Hands-off runs a command without asking only when every argument that could be a path stays in the
     picked folders (or `zones`). Anything it can't see through ($VARS, `...`, cd, heredocs, {a,b} braces,
     a shell reading code from a pipe) goes back to the normal card."""
-    return not worm_why(ui, command, zones, _depth)
+    return not hands_off_why(ui, command, zones, _depth)
 
 def _assign_why(ui, val: str, zones: list[Path]) -> str:
     """Why an assignment's value (X=val, export X=val) reaches outside: each part of a a:b:c path list counts."""
     if "://" in val:
         return ""
     for part in val.split(":"):
-        if part and ("/" in part or part.startswith(("~", "."))) and not in_worm(ui, part, zones):
+        if part and ("/" in part or part.startswith(("~", "."))) and not in_hands_off(ui, part, zones):
             return f"{part} is outside the Hands-off folders"
     return ""
 
-def worm_card_why(ui, command: str) -> str:
+def hands_off_card_why(ui, command: str) -> str:
     """The line on a Hands-off approval card that says why this command still asks (#302)."""
-    return "Hands-off asks: " + worm_why(ui, command)
+    return "Hands-off asks: " + hands_off_why(ui, command)
 
 # Per-interpreter options taking a separate non-script value (so the next token must NOT satisfy inline_file).
 _INLINE_VALUE_OPTS: dict[str, set[str]] = {
@@ -554,7 +554,7 @@ def _is_worm_inline(prog: str) -> bool:
     return prog in _WORM_INLINE or bool(re.match(r"^python\d+(?:\.\d+)*$", prog))
 
 
-def _is_inline_code_flag(prog: str, w: str) -> bool:
+def _is_worm_inline_code_flag(prog: str, w: str) -> bool:
     if not _is_worm_inline(prog):
         return False
     if prog in ("deno", "bun") and w == "eval":
@@ -690,12 +690,12 @@ def _worm_tokenize(command: str) -> list[tuple[str, bool]]:
     return tokens
 
 
-def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
-    """Why Shai-Hulud can't run this command without a card, in a few plain words ('' when it can)."""
-    zones = (getattr(ui, "worm", None) or []) if zones is None else zones
+def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
+    """Why Hands-off can't run this command without a card, in a few plain words ('' when it can)."""
+    zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
     if not zones:
         return "Hands-off is off"
-    command = worm_expand(ui, command)
+    command = hands_off_expand(ui, command)
     if "$" in command or "`" in command:
         return "it uses $VARS or $(...), which can't be checked"
     try:
@@ -738,7 +738,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 if not first and _is_worm_inline(prog):
                     return stdin_code
                 continue
-            if w != "/dev/null" and not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
+            if w != "/dev/null" and not in_hands_off(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
                 return f"it writes or reads {w}, outside the Hands-off folders"
             continue
         if both_ways:
@@ -750,13 +750,13 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
         if uv_run:  # `uv run [options] prog ...`: the program after the options is what runs
             if uv_run == "opt":
                 uv_run = "run"
-                if ("/" in w or w.startswith(("~", "."))) and not in_worm(ui, w, zones):
+                if ("/" in w or w.startswith(("~", "."))) and not in_hands_off(ui, w, zones):
                     return f"{w} is outside the Hands-off folders"
                 continue
             if w.startswith("-"):
                 if w.split("=", 1)[0] in ("--directory", "--project") and "=" in w:
                     v = w.split("=", 1)[1]
-                    if not in_worm(ui, v, zones):
+                    if not in_hands_off(ui, v, zones):
                         return f"{v} is outside the Hands-off folders"
                 elif w in _UV_RUN_VALUE_OPTS:
                     uv_run = "opt"
@@ -779,7 +779,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 return stdin_code
             if prog.lower() in _WORM_BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
-            if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
+            if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_hands_off(ui, w, zones):
                 return f"it runs {w}, a program outside the Hands-off folders"
             continue
         if prog == "uv" and w == "run" and not uv_run:
@@ -800,7 +800,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             return "it installs or removes a VS Code extension"
         if prog == "find" and w in ("-exec", "-execdir", "-ok", "-okdir"):
             return "find runs a command, which can't be checked"
-        if _is_inline_code_flag(prog, w):
+        if _is_worm_inline_code_flag(prog, w):
             return stdin_code
         if _is_worm_inline(prog) and not inline_file and _takes_inline_value(prog, w):
             inline_opt_val = True
@@ -811,7 +811,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                 return stdin_code  # python3 - : code from stdin
             # an option with its value attached: -C/tmp, -t/tmp, -C..
             val = w[2:] if not w.startswith(("--", "++")) else ("" if not ("/" in w or "~" in w) else w)
-            if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
+            if val and ("/" in val or val.startswith(("~", "."))) and not in_hands_off(ui, val, zones):
                 return f"{val} is outside the Hands-off folders"
             continue
         val = w.split("=", 1)[1] if is_opt and "=" in w else w
@@ -827,7 +827,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             inline_file = True
         path_part = val.split("::", 1)[0] if "::" in val else val
         base = re.split(r"[*?\[]", path_part, maxsplit=1)[0] or "."
-        if not in_worm(ui, base, zones):
+        if not in_hands_off(ui, base, zones):
             return f"{val} is outside the Hands-off folders"
     if redir:
         return "its redirect syntax can't be checked"
@@ -1113,22 +1113,22 @@ def preset_runs(ui, command: str) -> bool:
     if p.get("allow") and all(_auto_allowed(ui, x) or _auto_allowed(ui, x, p["allow"]) for x in parts):
         return True
     if p.get("aggressive") and acc is not None:
-        return worm_command_ok(ui, cmd, [acc.root])
+        return hands_off_ok(ui, cmd, [acc.root])
     return False
 
 def auto_zones(ui) -> list[Path]:
-    """Where a command that ran without a card may write: the Shai-Hulud folders, else the project."""
-    zones = list(getattr(ui, "worm", None) or [])
+    """Where a command that ran without a card may write: the Hands-off folders, else the project."""
+    zones = list(getattr(ui, "hands_off", None) or [])
     acc = getattr(ui, "access", None)
     return zones or ([acc.root] if acc is not None else [])
 
 def list_zones(ui) -> list[Path]:
-    """Where an allowed or remembered command may write: the project, and any Shai-Hulud folders."""
+    """Where an allowed or remembered command may write: the project, and any Hands-off folders."""
     acc = getattr(ui, "access", None)
-    return list(dict.fromkeys(([acc.root] if acc is not None else []) + list(getattr(ui, "worm", None) or [])))
+    return list(dict.fromkeys(([acc.root] if acc is not None else []) + list(getattr(ui, "hands_off", None) or [])))
 
 def runs_unasked(ui, command: str) -> str:
-    """Why this command runs without a card: "list", "worm", "preset", "calc", or "" when it asks. Sets
+    """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
     ui.sandbox = None
     # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
@@ -1141,7 +1141,7 @@ def runs_unasked(ui, command: str) -> str:
             if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
                 ui.sandbox = list_zones(ui) or None
             return "list"
-    why = "worm" if worm_command_ok(ui, command) else "preset" if preset_runs(ui, command) else ""
+    why = "hands-off" if hands_off_ok(ui, command) else "preset" if preset_runs(ui, command) else ""
     if why:
         ui.sandbox = auto_zones(ui)
     elif not preset_asks(ui, command) and is_calculation(ui, command):
