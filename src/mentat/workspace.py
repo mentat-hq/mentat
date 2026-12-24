@@ -21,7 +21,7 @@ from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import edittx
+from . import difftext, edittx
 from . import themecheck
 from .toolfmt import CALL_TAGS
 
@@ -435,8 +435,7 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
             rel = p.relative_to(root).as_posix()
         except ValueError:
             rel = str(p)
-        d = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
-                                         f"a/{rel}", f"b/{rel}", n=2))
+        d = difftext.unified(old or "", new, rel, context=2)
         if d:
             parts.append(d)
     out = "\n".join(parts)
@@ -750,8 +749,7 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         old = p.read_text() if p.exists() else None
-        diff = "".join(difflib.unified_diff((old or "").splitlines(True), new.splitlines(True),
-                                            f"a/{self.rel(p)}", f"b/{self.rel(p)}"))
+        diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         saved_auto = getattr(self.ui, "auto_edit", False)
         if outside:
