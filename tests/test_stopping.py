@@ -1,12 +1,13 @@
 """Stop reaches mentat in every phase of a request, not only while a worker runs (stopping.py)."""
 import io
+import subprocess
 import threading
 import time
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, orchestrator
+from mentat import agent, edittx, focused, orchestrator, ssh, stopping
 from mentat.orchestrator import PERSON_STOP, Orchestrator
 from test_hang_regressions import _events, _pipe, _send, _wait_for
 from test_stop_orchestrator import _dispatch
@@ -198,3 +199,110 @@ def test_a_typed_stop_and_waiting_messages_without_an_orchestrator(tmp_path: Pat
     assert [m["content"] for m in a.messages if m["role"] == "user"] == ["long job", "then this", "STOP STOP", "hi"]
     _send(feed, {"type": "quit"})
     loop.join(5)
+
+
+def _stop_after(call, seconds=0.5):
+    """Run `call(event)` with a Stop after `seconds`: what it gave or raised, and how long after the Stop."""
+    stop = threading.Event()
+    threading.Timer(seconds, stop.set).start()
+    start = time.monotonic()
+    try:
+        out = call(stop)
+    except Exception as e:  # noqa: BLE001 - the test looks at it
+        out = e
+    return out, time.monotonic() - start - seconds
+
+
+def test_stop_ends_a_command_and_what_it_started(tmp_path: Path):
+    out, late = _stop_after(lambda stop: stopping.run(
+        ["bash", "-c", f"trap '' TERM INT; (sleep 4; touch {tmp_path}/late) & sleep 30"], timeout=60, cancel=stop))
+    assert isinstance(out, stopping.Stopped) and late < 3
+    time.sleep(4)
+    assert not (tmp_path / "late").exists()
+
+
+def test_a_stoppable_command_is_like_subprocess_run():
+    big = "x" * 300_000  # more than a pipe holds
+    r = stopping.run(["bash", "-c", "sleep 0.5; cat; echo oops >&2; exit 3"], timeout=20, input=big, cancel=threading.Event())
+    assert (r.returncode, r.stdout, r.stderr) == (3, big, "oops\n")
+    with pytest.raises(subprocess.TimeoutExpired):
+        stopping.run(["sleep", "20"], timeout=0.4)
+
+
+def test_stop_ends_the_done_checks_tests(tmp_path: Path):
+    (tmp_path / "test_slow.py").write_text("import time\n\ndef test_slow():\n    time.sleep(60)\n")
+    out, late = _stop_after(lambda stop: focused.pytest(tmp_path, ["test_slow.py"], cancel=stop), 1.5)
+    assert out.ok is None and late < 3
+    out, late = _stop_after(lambda stop: edittx.run_tests(tmp_path, tmp_path / "test_slow.py", stop), 1.5)
+    assert out.ok is None and late < 3
+
+
+def test_stop_ends_a_remote_command_here_and_on_the_host(tmp_path: Path, monkeypatch):
+    m = ssh.SSHManager(config_path=tmp_path / "none")
+    sent = []
+    monkeypatch.setattr(m, "build_ssh_cmd", lambda host, cmd: sent.append(cmd) or ["bash", "-c", "true" if "kill" in cmd else "sleep 30"])
+
+    def call(stop):
+        m.cancel = stop
+        return m.remote_exec("box", "make all")
+
+    out, late = _stop_after(call)
+    assert out.startswith("STOPPED by the person on box") and late < 3
+    assert _wait_for(lambda: len(sent) == 2) and "kill -TERM" in sent[1]
+    assert sent[1].split("run-")[1].split(".pid")[0] == sent[0].split("run-")[1].split(".pid")[0]
+
+
+@pytest.mark.parametrize("typed, how", [("", "sudo -n kill"), ("secret\n", "sudo kill")])
+def test_stop_ends_the_root_part_of_a_remote_command(tmp_path: Path, monkeypatch, typed, how):
+    m = ssh.SSHManager(config_path=tmp_path / "none")
+    ran = []
+
+    def run(host, cmd, timeout, stdin=None, cancel=None):
+        ran.append((cmd, stdin))
+        if "kill" in cmd:
+            return subprocess.CompletedProcess([], 0, "", "")
+        if typed and stdin is None:
+            return subprocess.CompletedProcess([], 1, "", "sudo: a password is required")
+        raise stopping.Stopped("stopped by the person")
+
+    monkeypatch.setattr(m, "_run", run)
+    m.prompt = lambda *_a: "secret"
+    out = m.remote_exec("box", "sudo apt upgrade")
+    assert "has not checked" in out and "secret" not in out
+    assert _wait_for(lambda: "kill" in ran[-1][0])
+    assert how in ran[-1][0] and (ran[-1][1] or "") == typed and "secret" not in ran[-1][0]
+
+
+def test_a_remote_write_is_not_cut_in_the_middle(tmp_path: Path, monkeypatch):
+    m = ssh.SSHManager(config_path=tmp_path / "none")
+    m.cancel = threading.Event()
+    given = []
+    monkeypatch.setattr(m, "_run", lambda h, c, t, stdin=None, cancel=None: given.append(cancel) or subprocess.CompletedProcess([], 0, "", ""))
+    m.remote_write("box", "a.txt", "hi")
+    m.remote_read("box", "a.txt")
+    assert given == [None, m.cancel]
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_stop_during_an_edits_check(tmp_path: Path, monkeypatch, when):
+    f = tmp_path / "a.py"
+    f.write_text("x = 1\n")
+    a = agent.Agent(tmp_path, "m", agent.JsonUI(out=io.StringIO(), auto_edit=True), enable_mcp=False)
+    a.ws.cancel = threading.Event()
+
+    class Check:
+        last_warning, reverted = "", []
+
+        def before(self, *_a):
+            return when == "before" and a.ws.cancel.set()
+
+        def after(self, *_a):
+            a.ws.cancel.set()
+            return ""
+
+    monkeypatch.setattr(a.ws, "_edit_check", lambda _p: Check())
+    out = a.ws._write(f, "x = 2\n")
+    if when == "before":
+        assert out.startswith("STOPPED") and f.read_text() == "x = 1\n" and not a.ws.undo
+    else:
+        assert "its check did not finish" in out and f.read_text() == "x = 2\n"

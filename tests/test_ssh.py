@@ -71,7 +71,7 @@ def test_agent_exposes_and_calls_ssh_tools(tmp_path):
     names = {t["function"]["name"] for t in a.tools()}
     assert {"remote_read", "remote_write", "remote_exec"}.issubset(names)
     fake_ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
-    with patch("mentat.ssh.subprocess.run", return_value=fake_ok):
+    with patch("mentat.ssh.stopping.run", return_value=fake_ok):
         assert a.call("remote_read", {"host": "loki", "path": "/etc/hostname"}) == "ok"
         assert not approved  # remote_read is read-only
         assert a.call("remote_exec", {"host": "loki", "command": "uptime"}) == "ok"
