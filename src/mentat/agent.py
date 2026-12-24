@@ -967,6 +967,7 @@ class Agent:
         self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
         self.wm: memory_mod.WorkingMemory | None = None
         self._task_idx = 0
+        self.chat_record = chatrecord.ChatRecord(self)
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
 
@@ -981,18 +982,8 @@ class Agent:
         hdir = self._history_dir()
         if not hdir:
             return None
-        users = [m.get("content", "") for m in self.messages[1:] if m.get("role") == "user" and m.get("content")]
-        if not users:
-            return None
-        hdir.mkdir(parents=True, exist_ok=True)
-        ms = chatdates.filing_ms(self.session_file, self.history_days)
-        while (hdir / f"{ms}.json").exists():  # two chats filed in the same millisecond
-            ms += 1
-        sid = str(ms)
-        title = " ".join(str(users[0]).split())[:80] or "Untitled chat"
-        payload = {"id": sid, "ts": ms // 1000, "title": title, "messages": self.messages[1:]}
-        chatrecord.put(hdir / f"{sid}.json", payload)
-        return sid
+        return chatrecord.file_chat(hdir, self.chat_record.view(), self.messages[1:],
+                                    chatdates.filing_ms(self.session_file, self.history_days))
 
     def set_incognito(self, on: bool) -> bool:
         """Start or leave an incognito chat. Going in files the current chat in history (like New chat)
@@ -1047,7 +1038,7 @@ class Agent:
         """Every past chat, newest first."""
         self.prune_history()
         return [{k: c[k] for k in ("id", "ts", "title", "turns")}
-                for c in chatrecord.filed(self._history_dir(), self._chat_tokens)]
+                for c in chatrecord.filed(self._history_dir(), self._chat_tokens) if c["id"] != self.chat_record.data["id"]]
 
     def clear_history(self) -> None:
         """Delete every past chat of this workspace and its worker transcripts (the live chat stays)."""
@@ -1083,6 +1074,7 @@ class Agent:
         raw_msgs = [m for m in msgs if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.checkpoints = []
+        self.chat_record.take(data.get("chat"), session_id, raw_msgs)
         self.save_session()
         chatdates.keep(self.session_file, int(data.get("ms") or session_id))
         path.unlink(missing_ok=True)
@@ -1096,8 +1088,11 @@ class Agent:
         if clear_saved and hasattr(self.ui, "chat_rules"):
             self.ui.chat_rules.clear()
         self._system()
-        if clear_saved and not self.incognito and self.session_file and self.session_file.exists():
-            self.session_file.unlink(missing_ok=True)
+        if clear_saved:
+            if self.chat_record.on_disk():
+                self.session_file.unlink(missing_ok=True)
+                self.chat_record.forget_file()
+            self.chat_record.start()
 
     _IMAGE_CACHE_MAX_BYTES = 50 * 1024 * 1024
 
@@ -1285,7 +1280,9 @@ class Agent:
         if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
-        self.session_file.write_text(json.dumps(self._dehydrate_messages(self.messages[1:])))
+        msgs = self._dehydrate_messages(self.messages[1:])
+        self.chat_record.save()
+        self.session_file.write_text(json.dumps(msgs))
 
 
     def load_session(self) -> int:
@@ -1299,6 +1296,7 @@ class Agent:
             return 0
         raw_msgs = [m for m in saved if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
+        self.chat_record.load()
         return len(self.messages) - 1
 
     def _system(self) -> None:
@@ -1903,7 +1901,7 @@ class Agent:
             self.quiet = self.condensing = False
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
-        self.reset()
+        self.chat_record.across(self.reset)
         self.last_prompt_tokens = 0
         if task is not None:
             # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
@@ -1956,7 +1954,8 @@ class Agent:
         if users:
             chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
         chats += [{"title": c["title"], "tokens": c["tokens"], "current": False}
-                  for c in chatrecord.filed(self._history_dir(), self._chat_tokens) if c["tokens"]]
+                  for c in chatrecord.filed(self._history_dir(), self._chat_tokens)
+                  if c["tokens"] and c["id"] != self.chat_record.data["id"]]
         total = sum(c["tokens"] for c in chats)
         chats.sort(key=lambda c: c["tokens"], reverse=True)
         return {"chats": chats[:limit], "total": total, "count": len(chats)}
@@ -2929,6 +2928,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
         ui.emit({"type": "restored", "messages": visible})
         if orchestrator is not None:
             orchestrator.load_history(visible)
+    chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or chatswitch.old_note(agent, orchestrator))
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)

@@ -30,8 +30,8 @@ def keep(session_file: Path | None, ms: int) -> None:
 
 
 def current(agent) -> dict | None:
-    """The open chat as a row for the list of chats, or None when it is empty or a ghost chat."""
+    """The open chat as a row for the list of chats, with its record, or None when it is empty or a ghost chat."""
     users = [m["content"] for m in agent.messages[1:] if m.get("role") == "user" and m.get("content")]
     if agent.incognito or not users:
         return None
-    return {"ts": last_active_ms(agent.session_file) // 1000, "title": " ".join(str(users[0]).split())[:80] or "Untitled chat"}
+    return {**agent.chat_record.view(), "ts": last_active_ms(agent.session_file) // 1000, "title": " ".join(str(users[0]).split())[:80] or "Untitled chat"}
