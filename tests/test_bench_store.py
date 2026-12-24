@@ -93,6 +93,7 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
         assert f"- name: {name}\n        if: always()\n" in steps
     others = [p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "environment: evals" in p.read_text()]
     assert others == ["evals.yml"]
+    assert set(re.findall(r"\bgit ([a-z-]+)", steps)) == {"fetch", "rev-parse", "show"} and "ref:" not in steps  # the code under test never runs beside the keys
     order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of ours", "bench_store.sh put")]
     assert order == sorted(order)
 
