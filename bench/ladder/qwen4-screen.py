@@ -1,5 +1,5 @@
 """Does Qwen4 35B-A3B solve coding tasks in mentat that qwen3.8:27b-q3 never solved, without losing the easy ones? (rule by Fable, Dec 24 2026,
-before any run; $2.50 at most for the model, and it ends on Dec 26)
+before any run; at most $3.50 for the model, see below, and it ends on Dec 26)
 
     python3 bench/remote/vast.py run --tier 4060ti --run NAME-PART ... --ladder bench/ladder/qwen4-screen.py
 
@@ -16,9 +16,9 @@ names both, the second as "status".
 
 Restarted once, on Dec 24, after parts lost their boxes (docs/testing.md#a-broken-machine-says-nothing-about-the-idea). By then pr204 and
 pr250 had passed (evals runs 51642276016 and 51642282889), and the old text here called a part without a score "dropped". Tasks, bar, seed,
-the $2.50 and Dec 26 are unchanged. Every task runs again on the latest main, and those two passes count for nothing. First solid and new-b,
-then new-a if the result is still open and its $1 still fits. When money or time run out, the model is dropped as not affordable. No second
-restart.
+and Dec 26 are unchanged. Every task runs again on the latest main, and those two passes count for nothing. When money or time run out, the
+model is dropped as not affordable. No second restart. solid and new-b went first, and new-a was to wait for them. While they ran, with
+pr204 and pr201 passed and pr206 failed once, reshdesu raised the limit from $2.50 to $3.50 (Dec 24, 21:16 UTC), so that new-a starts at once.
 
 mentat gets no entry for the model. The run uses a copy of this commit with one added beside it, so nothing has to be taken out again. Qwen4
 gets its maker's sampling, no drafter and no vision file. The worker thinks at high, one step below its top, and the conductor sends nothing.
