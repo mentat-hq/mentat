@@ -86,7 +86,7 @@ _CD_HOME, _CD_AWAY = (re.compile(r"(?:^|[\s;&|({!='\"]|^-\w*c)cd(?:['\"]|\s*(?:$
 
 def _inline_code(words: list[str]) -> bool:
     """True when an interpreter in the command is given code on the command line (bash -c, python3 -c, node -e)."""
-    return any(_code_flag_follows(Path(w).name, words[i + 1:]) for i, w in enumerate(words) if _is_worm_inline(Path(w).name))
+    return any(_code_flag_follows(Path(w).name, words[i + 1:]) for i, w in enumerate(words) if _is_inline(Path(w).name))
 
 
 def _code_flag_follows(prog: str, args: list[str]) -> bool:
@@ -94,7 +94,7 @@ def _code_flag_follows(prog: str, args: list[str]) -> bool:
     for w in args:
         if value:
             value = False
-        elif _is_worm_inline_code_flag(prog, w):
+        elif _is_inline_code_flag(prog, w):
             return True
         elif not w.startswith(("-", "+")) or (prog.startswith("python") and w.startswith("-m")):
             return False  # a script or a module: the rest are its own arguments
@@ -112,11 +112,11 @@ def _code_words_ok(ui, command: str, zones: list[Path]) -> bool:
     except ValueError:
         return False
     progs = {Path(w).name for w in words}
-    inline = any(_is_worm_inline(x) for x in progs)
+    inline = any(_is_inline(x) for x in progs)
     git_c = "git" in progs and any(w.startswith("-c") for w in words[1:])
     if not (inline or git_c or progs & {"awk", "gawk", "mawk", "nawk"}):
         return True
-    shell = git_c or bool(progs & set(_WORM_SHELLS))
+    shell = git_c or bool(progs & set(_SHELL_PROGS))
     if sandbox_ready():
         return all(ui.access.code_paths_ok(_fill_text(ui, w), shell, zones, False)
                    and (w == "cd" or not _CD_HOME.search(w)) for w in words[1:])
@@ -240,11 +240,11 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
     with -b, -t or --orphan, where they are a new branch and its start."""
     for text, _ in each_command(command):
         try:
-            tokens = _worm_tokenize(re.sub(r"\$\([^()]*\)|`[^`]*`", "X", text))
+            tokens = _tokenize(re.sub(r"\$\([^()]*\)|`[^`]*`", "X", text))
         except ValueError:
             continue
         words = [w for i, (w, op) in enumerate(tokens) if not op and not (i and tokens[i - 1][1])]  # no redirects
-        if depth < 2 and any(Path(w).name in _WORM_INLINE | {"eval", "foreach"} for w in words) and any(
+        if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w in words) and any(
                 _checkout_puts_files_back(w, depth + 1) for w in words if "checkout" in w and " " in w):
             return True
         for at in (i + 1 for i, w in enumerate(words) if Path(w).name == "git"):
@@ -262,7 +262,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     """Why this push loses something on the remote, or "". Reads the words as the shell does, so quotes, `X=1 git` and
     `if ...; then git` hide nothing. Not seen: a git alias or a script that does the push."""
     try:
-        tokens = _worm_tokenize(command.replace("\\\n", ""))
+        tokens = _tokenize(command.replace("\\\n", ""))
     except ValueError:
         return ""
     # Spaces, quotes and ; & | inside a word (a folder's name, a message) don't end it.
@@ -271,14 +271,14 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     text = " ".join(words)
     if why := next((why for rx, why in _PUSH_OVERWRITES if rx.search(text)), ""):
         return why
-    if depth < 2 and any(Path(w).name in _WORM_INLINE | {"eval", "foreach"} for w, op in tokens if not op):
+    if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
     return ""
 
 def always_ask_reason(command: str, access=None) -> str:
     """Why a command must be approved every time ("" when it can be remembered)."""
     try:
-        tokens = _worm_tokenize(command)
+        tokens = _tokenize(command)
     except ValueError:
         tokens = []
     saw_wsl = False
@@ -416,18 +416,18 @@ def remember_options(ui, command: str) -> dict:
         return {"chat": True, "project": {"kind": "prefix", "rule": ", ".join(need), "parts": need}}
     return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
 
-_WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
-               "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
-               "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
-               "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
-               "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec",
-               "wsl", "wsl.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
-               "sshpass", "autossh", "slogin", "mosh", "sshfs", "ssh-copy-id", "pssh", "pdsh", "parallel-ssh",
-               "torsocks", "proxychains", "proxychains4", "caffeinate", "faketime", "entr", "dbus-run-session",
-               "tmux", "screen", "function", "coproc", "time", "ssh-agent", "rsh", "dbclient", "podman", "docker-compose"}
+_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
+          "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
+          "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
+          "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
+          "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec",
+          "wsl", "wsl.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
+          "sshpass", "autossh", "slogin", "mosh", "sshfs", "ssh-copy-id", "pssh", "pdsh", "parallel-ssh",
+          "torsocks", "proxychains", "proxychains4", "caffeinate", "faketime", "entr", "dbus-run-session",
+          "tmux", "screen", "function", "coproc", "time", "ssh-agent", "rsh", "dbclient", "podman", "docker-compose"}
 
-_WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
-                "deno", "bun", "pwsh", "powershell"}
+_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
+           "deno", "bun", "pwsh", "powershell"}
 
 # Shell words after which a new command starts (`if cd; then ...`, `! cd`, `{ cd; }`).
 _SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "{", "}", "fi",
@@ -451,7 +451,7 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
         return False
     return any(p == z or z in p.parents for z in zones)
 
-def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
+def _text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
     """A quoted string with spaces may be code something else runs (`trap '...'`, `find -exec sh -c '...'`,
     `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command."""
     if depth > 2:
@@ -471,9 +471,9 @@ def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
 # The few expansions Hands-off can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
 # command runs in. `NAME=$NAME:...` (also with export) only extends a search path the agent already has, so
 # that self-reference is dropped before the check; every other `$` still goes to the card.
-_WORM_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
+_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
 
-_WORM_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(\n])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
+_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(\n])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
                             r"(?P<q>\"?)(?P<val>[^\s;&|()<>'\"`]*)(?P=q)(?=[\s;&|)]|$)")
 
 # `uv run` options that take a value. --directory and --project move where it runs: checked as paths.
@@ -482,10 +482,10 @@ _UV_RUN_VALUE_OPTS = {"--with", "--with-editable", "--with-requirements", "--pyt
                       "--directory", "--project", "--script", "-w"}
 
 def hands_off_expand(ui, command: str) -> str:
-    """The command with the expansions Hands-off understands written out (see _WORM_PWD, _WORM_SELF_REF)."""
+    """The command with the expansions Hands-off understands written out (see _PWD, _SELF_REF)."""
     acc = getattr(ui, "access", None)
     root = str(acc.root if acc is not None else Path.cwd())
-    out = _WORM_PWD.sub(lambda m: shlex.quote(root), command)
+    out = _PWD.sub(lambda m: shlex.quote(root), command)
 
     def drop_self(m: re.Match) -> str:
         name, val = m.group("name"), m.group("val")
@@ -495,7 +495,7 @@ def hands_off_expand(ui, command: str) -> str:
             return m.group(0)
         rest = ":".join(x for x in keep if x)
         return f"{m.group('pre')}{name}={m.group('q')}{rest}{m.group('q')}"
-    return _WORM_SELF_REF.sub(drop_self, out)
+    return _SELF_REF.sub(drop_self, out)
 
 def hands_off_ok(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> bool:
     """Hands-off runs a command without asking only when every argument that could be a path stays in the
@@ -527,13 +527,13 @@ _INLINE_VALUE_OPTS: dict[str, set[str]] = {
 }
 
 
-_WORM_SHELLS = ("bash", "sh", "zsh", "dash", "fish", "ksh")
+_SHELL_PROGS = ("bash", "sh", "zsh", "dash", "fish", "ksh")
 
 
 def _inline_value_opts(prog: str) -> set[str]:
     if prog.startswith("python"):
         return _INLINE_VALUE_OPTS["python"]
-    if prog in _WORM_SHELLS:
+    if prog in _SHELL_PROGS:
         return _INLINE_VALUE_OPTS["shell"]
     return _INLINE_VALUE_OPTS.get(prog, set())
 
@@ -550,23 +550,23 @@ def _takes_inline_value(prog: str, w: str) -> bool:
     return False
 
 
-def _is_worm_inline(prog: str) -> bool:
-    return prog in _WORM_INLINE or bool(re.match(r"^python\d+(?:\.\d+)*$", prog))
+def _is_inline(prog: str) -> bool:
+    return prog in _INLINE or bool(re.match(r"^python\d+(?:\.\d+)*$", prog))
 
 
-def _is_worm_inline_code_flag(prog: str, w: str) -> bool:
-    if not _is_worm_inline(prog):
+def _is_inline_code_flag(prog: str, w: str) -> bool:
+    if not _is_inline(prog):
         return False
     if prog in ("deno", "bun") and w == "eval":
         return True
-    if prog in _WORM_SHELLS and len(w) > 1 and w[0] in "-+" and w[1] != w[0] and ("c" in w[1:] or "s" in w[1:]):
+    if prog in _SHELL_PROGS and len(w) > 1 and w[0] in "-+" and w[1] != w[0] and ("c" in w[1:] or "s" in w[1:]):
         return True
     if not w.startswith("-") or w == "-":
         return False
     opt = w.split("=", 1)[0]
     if prog in ("pwsh", "powershell"):
         return opt.lower() in ("-c", "-command", "-e", "-ec", "-enc", "-encodedcommand")
-    if prog in _WORM_SHELLS and opt == "--stdin":
+    if prog in _SHELL_PROGS and opt == "--stdin":
         return True
     if opt in ("-c", "-e", "--eval", "--command"):
         return True
@@ -593,7 +593,7 @@ def _is_worm_inline_code_flag(prog: str, w: str) -> bool:
     return False
 
 
-def _worm_tokenize(command: str) -> list[tuple[str, bool]]:
+def _tokenize(command: str) -> list[tuple[str, bool]]:
     """POSIX-style shell tokenizer returning (token, is_op) pairs, where is_op=True ONLY for unquoted
     shell operators/separators (;&|<>()\\n). Raises ValueError on unclosed quotes or dangling backslash."""
     tokens: list[tuple[str, bool]] = []
@@ -699,7 +699,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
     if "$" in command or "`" in command:
         return "it uses $VARS or $(...), which can't be checked"
     try:
-        tokens = _worm_tokenize(command)
+        tokens = _tokenize(command)
     except ValueError:
         return "its quoting can't be read"
     if why := push_overwrites(command):
@@ -713,7 +713,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
     stdin_code = "it runs code from stdin or inline, which can't be checked"
 
     def end_of_command() -> bool:
-        return not (_is_worm_inline(prog) and (not inline_file or saw_herestring))
+        return not (_is_inline(prog) and (not inline_file or saw_herestring))
 
     redir = ""
     both_ways = False  # after `&>file`: one sh reads the next word as an argument, another as a new command
@@ -735,7 +735,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             here, redir = "<<<" in redir, ""
             if here:
                 saw_herestring = True
-                if not first and _is_worm_inline(prog):
+                if not first and _is_inline(prog):
                     return stdin_code
                 continue
             if w != "/dev/null" and not in_hands_off(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
@@ -745,7 +745,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             return "its redirect syntax can't be checked"
         if "{" in w and ("," in w or ".." in w):
             return "it uses {a,b} braces, which can't be checked"  # {..,x} or {/tmp,.} expand to unseen paths
-        if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _worm_text_ok(ui, w, zones, _depth):
+        if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _text_ok(ui, w, zones, _depth):
             return "it has quoted text that may run as code"
         if uv_run:  # `uv run [options] prog ...`: the program after the options is what runs
             if uv_run == "opt":
@@ -774,10 +774,10 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
                 continue
             first = False
             prog = Path(w).name
-            inline_file = not _is_worm_inline(prog)
-            if _is_worm_inline(prog) and saw_herestring:
+            inline_file = not _is_inline(prog)
+            if _is_inline(prog) and saw_herestring:
                 return stdin_code
-            if prog.lower() in _WORM_BLIND or prog.lower().endswith(".exe"):
+            if prog.lower() in _BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
             if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_hands_off(ui, w, zones):
                 return f"it runs {w}, a program outside the Hands-off folders"
@@ -800,14 +800,14 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             return "it installs or removes a VS Code extension"
         if prog == "find" and w in ("-exec", "-execdir", "-ok", "-okdir"):
             return "find runs a command, which can't be checked"
-        if _is_worm_inline_code_flag(prog, w):
+        if _is_inline_code_flag(prog, w):
             return stdin_code
-        if _is_worm_inline(prog) and not inline_file and _takes_inline_value(prog, w):
+        if _is_inline(prog) and not inline_file and _takes_inline_value(prog, w):
             inline_opt_val = True
             continue
-        is_opt = w.startswith("-") or (prog in _WORM_SHELLS and w.startswith("+"))
+        is_opt = w.startswith("-") or (prog in _SHELL_PROGS and w.startswith("+"))
         if is_opt and "=" not in w:
-            if w == "-" and _is_worm_inline(prog):
+            if w == "-" and _is_inline(prog):
                 return stdin_code  # python3 - : code from stdin
             # an option with its value attached: -C/tmp, -t/tmp, -C..
             val = w[2:] if not w.startswith(("--", "++")) else ("" if not ("/" in w or "~" in w) else w)
@@ -823,7 +823,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
                 continue
         if inline_opt_val:
             inline_opt_val = False
-        elif not is_opt and _is_worm_inline(prog):
+        elif not is_opt and _is_inline(prog):
             inline_file = True
         path_part = val.split("::", 1)[0] if "::" in val else val
         base = re.split(r"[*?\[]", path_part, maxsplit=1)[0] or "."
