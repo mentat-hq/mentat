@@ -59,7 +59,10 @@ import guards  # noqa: E402 - sits next to this file
 import plan as plans  # noqa: E402
 
 REPO_URL = "https://github.com/mentat-hq/mentat.git"
-LABEL = "mentat-bench"
+# The GitHub job (.github/workflows/evals.yml) sets MENTAT_LAUNCHER=github: its boxes get their own label, so its `kill`
+# and another machine's `sweep` never touch each other's boxes. No label may be the start of another one.
+LAUNCHER = os.environ.get("MENTAT_LAUNCHER", "")
+LABEL = f"mentat-{LAUNCHER}" if LAUNCHER else "mentat-bench"
 BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.cpp build brings its own CUDA runtime
 DISK_GB = 40
 
@@ -170,6 +173,8 @@ def vast(*args: str, check: bool = True, patient: bool = True) -> object:
 
 
 def credit(patient: bool = True) -> float:
+    if budget := os.environ.get("MENTAT_VAST_CREDIT"):  # this launcher's key may not read the account
+        return float(budget)
     u = vast("show", "user", patient=patient)
     return float(u.get("credit", 0))
 
@@ -359,12 +364,26 @@ def show_offers(rows: list[dict], hours: float) -> None:
 
 def ensure_key() -> None:
     if not KEY.exists():
+        KEY.parent.mkdir(mode=0o700, exist_ok=True)
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "mentat-bench", "-f", str(KEY)], check=True)
+    if LAUNCHER:  # its Vast key may not change the account: attach_key gives this key to its own box only
+        return
     pub = KEY.with_suffix(".pub").read_text().strip()
     have = vast("show", "ssh-keys")
     if not any(pub.split()[1] in str(k.get("public_key", k)) for k in (have if isinstance(have, list) else [])):
         vast("create", "ssh-key", pub, "-y")
         log("added ~/.ssh/vast_bench.pub to the Vast account (new instances get it)")
+
+
+def attach_key(iid: int) -> bool:
+    """vastai can exit 0 on an error, so only its own "success" counts."""
+    try:
+        said = str(vast("attach", "ssh", str(iid), KEY.with_suffix(".pub").read_text().strip(), check=False))
+    except (NoAnswer, subprocess.TimeoutExpired) as e:
+        said = str(e)
+    ok = bool(re.search(r"success\W+true", said, re.IGNORECASE))
+    log(f"ssh key {'attached' if ok else 'NOT attached'}: {said.strip()[:200]}")
+    return ok
 
 
 def ssh_target(iid: int) -> tuple[str, int] | None:
@@ -424,7 +443,7 @@ while sleep 30; do
   now=$(date +%s); hb=$(stat -c %Y /root/.hb 2>/dev/null || echo 0); pg=$(prog); pg=${pg:-$now}
   if [ "$(up)" -gt "$DEADLINE" ] || [ "$now" -gt "$UNTIL" ] || [ $((now - hb)) -gt "$STALE" ] || [ $((now - pg)) -gt "$IDLE" ]; then
     echo "$(date +%T) destroying: uptime=$(up) deadline=$DEADLINE heartbeat_age=$((now - hb)) progress_age=$((now - pg))"
-    command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
+    command -v curl >/dev/null || apt-get update -qq >/dev/null 2>&1; command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
     curl -s -m 60 -X DELETE -H "Authorization: Bearer $KEY" "https://console.vast.ai/api/v0/instances/$ID/"; echo
     sleep 90
   fi
@@ -764,6 +783,7 @@ def run(a: argparse.Namespace) -> int:
             if time.time() - started > wait:
                 raise Stop(f"not running after {wait}s (status {status}, {inst.get('status_msg')})")
             time.sleep(15)
+        attached = not LAUNCHER or attach_key(iid)
         while True:  # running, but the ssh address can lag behind
             try:
                 target, limited = ssh_target(iid), False
@@ -776,10 +796,12 @@ def run(a: argparse.Namespace) -> int:
             if time.time() - started > wait:
                 raise Stop(f"no ssh address after {wait}s")
             time.sleep(60 if limited else 10)
-        for _ in range(40):
+        for n in range(40):
             if ssh(target, "true", timeout=40, quiet=True)[0] == 0:
                 break
             guard("ssh")
+            if not attached and not (attached := attach_key(iid)) and n >= 5:
+                raise Stop("Vast doesn't accept our ssh key for this box")
             time.sleep(10)
         ssh_up = time.time()
         meta["ssh_s"] = round(ssh_up - started)
@@ -950,7 +972,7 @@ def run(a: argparse.Namespace) -> int:
             print(plan_report(plan))
             cost = meta.get("cost")
             post_spend(f"Run `{a.run}` (plan {plan['id']}{', pre-approved' if plan.get('auto') else ''}): "
-                       f"{meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
+                       f"{str(meta.get('end')).split(':')[0] if LAUNCHER else meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
                        f"on {meta['offer']['gpu_name']}.")
         signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
 
@@ -1057,7 +1079,8 @@ def post_spend(line: str) -> None:
     """Comment the line and this week's spend on the "Rental spend ledger" issue (SPEND_ISSUE), so the person sees
     every pre-approved dollar after the fact. It never creates an issue: a search-based lookup missed after the repo
     moved and filed 20 duplicates (#345). Best effort: a GitHub hiccup never fails a run."""
-    text = line + "\n\n" + plans.week_text(plans.week_spend(time.time()))
+    text = line + "\n\n" + (f"(Started by {LAUNCHER}, which doesn't know the week's total.)" if LAUNCHER else
+                           plans.week_text(plans.week_spend(time.time())))
     print(text)
     try:
         r = subprocess.run(["gh", "issue", "comment", SPEND_ISSUE, "--repo", "mentat-hq/mentat", "--body-file", "-"],
@@ -1079,7 +1102,7 @@ def watch_cmd(_a: argparse.Namespace) -> int:
         f.write(json.dumps({"t": round(now), "credit": round(credit(), 4)}) + "\n")
     samples = [json.loads(x) for x in CREDIT_LOG.read_text().splitlines() if x.strip()]
     week = plans.week_spend(now)
-    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(LABEL)]
+    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(("mentat-bench", "mentat-github"))]
     seen_path = CREDIT_LOG.with_name("watch-flags.json")
     seen = json.loads(seen_path.read_text()) if seen_path.exists() else {}
     wk = str(int(week["week_start"]))
@@ -1233,8 +1256,11 @@ def main() -> int:
     for i in rows:
         print(i["id"], i.get("label"), i.get("actual_status"), i.get("gpu_name"), f"${i.get('dph_total', 0):.3f}/h")
     if a.cmd == "kill":
-        for i in rows:
-            print(i["id"], "destroyed" if destroy(int(i["id"])) else "NOT destroyed")
+        gone = [destroy(int(i["id"])) for i in rows]
+        for i, ok in zip(rows, gone):
+            print(i["id"], "destroyed" if ok else "NOT destroyed")
+        if not all(gone):
+            return 1
     print(f"{len(rows)} instance(s); credit ${credit():.2f}")
     if a.cmd == "list" and LEDGER.exists():
         runs = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]

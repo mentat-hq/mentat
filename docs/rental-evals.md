@@ -56,3 +56,27 @@ blocked: why        # optional: skipped until removed
 `bench/remote/install-eval-timers.sh` (needs `vastai` with its key and `gh` logged in). It runs the jobs from their
 own detached worktree of origin/main at `~/.cache/mentat-bench/evals-src`, so the main checkout's branch never
 changes what rents. `--remove` takes it all out. Uses no local GPU.
+
+## Without odin
+`.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
+hand (Actions, "evals", Run workflow): an install test, or tasks by id, up to 5 hours and $1.
+
+- **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
+- **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't
+  touch each other's. One run at a time, and each starts by destroying what an earlier one left.
+- **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact.
+- **Logs are public**, so they show only the outcome and the cost. The launcher's log is in the encrypted results.
+- **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.
+
+Setup, once, in the repo settings: an environment `evals`, deployment branch `main` only, with the owner as
+required reviewer and no bypass for admins: each run then waits for one click by the person. Agents never approve it.
+
+| Name | Kind | What |
+|---|---|---|
+| `VAST_API_KEY` | secret | a Vast key with only `misc`, `instance_read` and `instance_write` (no account, no billing) |
+| `BENCH_STORE_URL` | secret | `https://HOST/BUCKET` of any S3-style service, a bucket of its own |
+| `BENCH_STORE_KEY_ID`, `BENCH_STORE_SECRET` | secret | read and write for that bucket only |
+| `BENCH_STORE_PUBLIC` | variable | the age public key. The private one never goes to GitHub |
+
+**What a leaked key could do:** Vast has no spending limit per key, so the Vast key could spend the prepaid credit and
+destroy the account's boxes. The caps above bind only our own code. Auto top-up stays off.
