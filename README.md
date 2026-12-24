@@ -85,7 +85,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 - `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry. Setup also turns off VS Code's telemetry, its
   update checks and extension auto-updates, and offers to disable Copilot.
-- Need a machine that never touches the internet? See [Offline install](docs/offline.md).
+- Setting up a machine that has no internet at all doesn't work out of the box yet: see [Offline install](docs/offline.md).
 
 ## You stay in control
 
@@ -106,6 +106,8 @@ In VS Code a proposed edit opens as a side-by-side comparison, and you can undo 
 
 ## For developers
 
+All pages: [documentation](docs/README.md). Found a security problem? [Report it privately](SECURITY.md).
+
 **How it works.** A local model server runs an open-weight model on your GPU. mentat's agent, a VS
 Code extension and a CLI all talk to it on localhost only. In VS Code an orchestrator hands each task to a
 worker. On GPUs with 12 GB or more, a second, small model from a different family reviews the
@@ -122,15 +124,16 @@ mentat models          what fits your machine, what's downloaded
 mentat use MODEL       download a model and make it VS Code's model
 mentat update          install the newest code from GitHub (needs git)
 mentat offline on|off  download no models and no engine
-mentat uninstall       remove mentat's model server settings
+mentat uninstall       remove llama.cpp and its settings
 ```
 
 More commands and options: [Commands](docs/commands.md), or run `mentat --help`.
 
 **Models.** Setup picks a model that fits your graphics card (`qwen3.8:27b-q3` on 16 GB or more). You can
-use any other local model: see [Models and download sources](docs/models.md).
+pick another one from mentat's list: see [Models and download sources](docs/models.md).
 
-**Project rules.** mentat loads the first 3000 characters of `.mentat/rules.md` and of `AGENTS.md` from your project.
+**Project rules.** mentat loads the first 3000 characters of `.mentat/rules.md` and of `AGENTS.md` from your project
+(without an `AGENTS.md`: `CLAUDE.md`, else `README.md`).
 See [Rules and attribution](docs/rules.md).
 
 **Tested on.** Linux with an RTX 4060 Ti 16 GB, and Windows with WSL2 on an RTX A4000 16 GB.

@@ -45,7 +45,7 @@ Any recipe in `scripts/uicheck/recipes/` also runs here. Options:
 |---|---|
 | (none) | load this checkout's `vscode-extension/`, agent from this checkout's `src/` |
 | `--installed` | load the installed mentat extension (`~/.vscode/extensions`), agent = installed `mentat` CLI |
-| `--vsix FILE` | load a built .vsix, e.g. `src/mentat/ext/mentat-agent.vsix` |
+| `--vsix FILE` | load a built .vsix, e.g. `dist/mentat-agent.vsix` |
 | `--ext DIR` | load any extension folder (e.g. an old copy, to show a bug before a fix) |
 | `--theme dark,light` | Default Dark Modern / Default Light Modern (default: dark) |
 | `--sidebar 500` or `--sidebar 0,420` | drag the sidebar to 500 px (instead of recipe `"width"`); a list runs each width (0 = 298 px of panel, the width approved pictures are drawn at; with `--my-profile`, VS Code's own) |
