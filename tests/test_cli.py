@@ -367,6 +367,30 @@ def test_input_box_mode_cycles_with_shift_tab(fake, proj, term):
     assert t.close() == 0
 
 
+def test_mode_menu_picks_an_auto_preset(fake, proj, term):
+    env = _xterm(fake({}))
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
+    t.type("/mode")
+    t.wait("Asks before every change")
+    t.key(b"\x1b[C\r")                    # right to Auto, Enter opens its presets
+    t.wait("Edits and safe commands run")
+    t.key(b"agg")
+    t.wait("1 of 1")
+    t.key(b"\r")
+    t.wait("Auto · Aggressive")
+    t.type("/mode")
+    t.wait("commands run without asking")
+    t.key(b"\x1b")
+    before = t.text.count("Auto · Aggressive")
+    t.type("/status")
+    t.wait("auto mode")
+    assert t.text.count("Auto · Aggressive") > before
+    t.type("/quit")
+    assert t.close() == 0
+
+
 def test_shift_tab_leaves_shai_hulud(fake, proj, term, tmp_path):
     env = _xterm(fake({}))
     _trust(env, proj)
