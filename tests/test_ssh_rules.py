@@ -326,3 +326,10 @@ def test_host_terminal_message(tmp_path, mgr):
         sent.clear()
         agent_mod.hosts_message(UI(), a, {"type": "host_terminal", "alias": "nope"})
         assert sent[0]["type"] == "hosts" and "nope" in sent[0]["error"]
+
+
+@pytest.mark.parametrize("command, rule", [("az group list", ""), ("make", ""), ("az group list --query [].name", ""), ("docker restart web", "docker restart"),
+                                           ("docker compose restart web", "docker compose restart"), ("df -h", "df"),
+                                           ("systemctl --user restart x", ""), ("timeout 5 docker ps", "timeout 5 docker ps"), ("sudo ls", "")])
+def test_always_keeps_the_words_that_say_what_a_remote_command_does(command, rule):
+    assert ssh.remote_prefix(command) == rule

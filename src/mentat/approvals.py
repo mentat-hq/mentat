@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 from . import access as access_mod
+from .cmdrules import command_prefix, covers
 
 
 def _has_shell_chain(command: str) -> bool:
@@ -213,9 +214,6 @@ _ALWAYS_ASK = [
      "installs or removes a VS Code extension"),
 ]
 
-_MULTIWORD = {"git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "make", "pip", "uv", "poetry",
-              "systemctl", "brew", "apt", "dotnet", "mvn", "gradle", "terraform", "helm", "ollama", "gh"}
-
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
 def always_ask_reason(command: str, access=None) -> str:
@@ -258,20 +256,6 @@ def always_ask_reason(command: str, access=None) -> str:
     if access is not None and access.command_touches_secrets(command):
         return "reads credentials or secrets"
     return ""
-
-def command_prefix(command: str) -> str:
-    """The rule an "Always allow" saves for a simple command: npm test, git status, pytest, ssh."""
-    try:
-        w = shlex.split(command)
-    except ValueError:
-        return ""
-    if not w or "=" in w[0]:
-        return ""
-    if len(w) > 2 and w[0] in ("uv", "npx", "pnpm", "poetry") and w[1] in ("run", "exec") and not w[2].startswith("-"):
-        return " ".join(w[:3])
-    if len(w) > 1 and w[0] in _MULTIWORD and not w[1].startswith("-"):
-        return " ".join(w[:2])
-    return w[0]
 
 _HARMLESS_REDIRECT = re.compile(r"[12]?>\s*/dev/null\b|[12]?>&[12]\b")
 
@@ -1108,12 +1092,12 @@ def remembered(ui, command: str) -> bool:
     for r in rules:
         if r["kind"] == "exact" and r["rule"].strip() == cmd:
             return True
-        if r["kind"] == "prefix" and _auto_allowed(ui, cmd, [r["rule"]]):
+        if r["kind"] == "prefix" and covers(r["rule"], cmd) and _auto_allowed(ui, cmd, [r["rule"]]):
             return True
     parts = split_chain(cmd)
     if parts and len(parts) > 1:  # a chain: every part is allowlisted or covered by a remembered prefix
         prefixes = [r["rule"] for r in rules if r["kind"] == "prefix"]
-        return all(_auto_allowed(ui, p) or (prefixes and _auto_allowed(ui, p, prefixes)) for p in parts)
+        return all(_auto_allowed(ui, p) or _auto_allowed(ui, p, [x for x in prefixes if covers(x, p)]) for p in parts)
     return False
 
 def remember(ui, choice: str, rule: dict | None) -> str:
