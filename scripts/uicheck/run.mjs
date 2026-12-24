@@ -92,8 +92,12 @@ function cleanupTemps() {
   for (const p of [...activeTemps]) rmTemp(p);
 }
 process.on("exit", cleanupTemps);
-for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
-  process.on(sig, () => {
+let stopping = false;
+for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+  process.on(sig, async () => {
+    if (stopping) return;  // closing takes 4 s at most; a second Ctrl+C must not cut it short
+    stopping = true;
+    await Promise.all([...openBrowsers].map(closeBrowser));
     for (const c of children) { try { c.kill("SIGKILL"); } catch {} }
     cleanupTemps();
     process.exit(code);
@@ -131,7 +135,35 @@ function profileBaseDir(chromePath) {
   }
   return os.tmpdir();
 }
+// Every browser that was started and not closed yet, as { port, chromeProc, prof }.
+const openBrowsers = new Set();
+const hasExited = (p) => p.exitCode !== null || p.signalCode !== null || p.pid === undefined;
+// Asks the browser to close over its own debug port and kills it only if that fails: odin's Chromium is a snap, and
+// a kill from a Claude session was refused there, which left 18 browsers open (#797).
+async function closeBrowser(b) {
+  const { port, chromeProc, prof } = b;
+  const exited = hasExited(chromeProc) ? Promise.resolve() : new Promise((r) => chromeProc.once("exit", r));
+  let ws;
+  const ask = async () => {
+    await waitHttp(`http://127.0.0.1:${port}/json/version`, 2500);  // it may still be starting
+    const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    ws = new WebSocket(v.webSocketDebuggerUrl);
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    ws.send(JSON.stringify({ id: 1, method: "Browser.close" }));
+    await exited;
+  };
+  if (!hasExited(chromeProc)) await Promise.race([ask().catch(() => {}), sleep(3000)]);
+  try { ws?.close(); } catch {}
+  if (!hasExited(chromeProc)) {
+    try { chromeProc.kill("SIGKILL"); } catch {}
+    await Promise.race([exited, sleep(1000)]);
+    if (!hasExited(chromeProc)) console.error(`WARNING: a headless browser is still running (pid ${chromeProc.pid}, debug port ${port})`);
+  }
+  openBrowsers.delete(b);
+  rmTemp(prof);
+}
 async function launchChrome() {
+  if (stopping) await new Promise(() => {});  // Ctrl+C is closing the others: start no new one
   const port = await freePort();
   const chromePath = findChrome();
   const prof = fs.mkdtempSync(path.join(profileBaseDir(chromePath), "mentat-uicheck-prof-"));
@@ -139,16 +171,17 @@ async function launchChrome() {
   const chromeProc = start(chromePath, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
     `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
     "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "about:blank"]);
+  const browser = { port, chromeProc, prof };
+  openBrowsers.add(browser);
   let chromeErr = "";
   chromeProc.stderr.on("data", (d) => { chromeErr = (chromeErr + d.toString()).slice(-800); });
   try {
     // A cold Chrome on a GitHub runner has taken 30+ s to open its debug port (CI failed twice on Dec 17 with
     // "no answer from .../json/version" while Chrome was still starting), so wait 60 s.
     await waitHttp(`http://127.0.0.1:${port}/json/version`, 60000);
-    return { port, chromeProc, prof };
+    return browser;
   } catch (e) {
-    try { chromeProc.kill("SIGKILL"); } catch {}
-    rmTemp(prof);
+    await closeBrowser(browser);
     throw new Error(`${e.message}${chromeErr ? "\nchrome stderr: " + chromeErr.trim() : ""}`);
   }
 }
@@ -160,7 +193,7 @@ async function openBrowser() {
     console.error(`Chrome did not start (${e.message.split("\n")[0]}); trying once more on a new port`);
     launched = await launchChrome();
   }
-  const { port, chromeProc, prof } = launched;
+  const { port } = launched;
   try {
     const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
     const page = targets.find((t) => t.type === "page");
@@ -181,21 +214,12 @@ async function openBrowser() {
     await cdp("Runtime.enable"); await cdp("Page.enable"); await cdp("Log.enable");
     await cdp("Emulation.setDeviceMetricsOverride", { width: 300, height: 720, deviceScaleFactor: 1, mobile: false });
     const close = async () => {
-      const exited = chromeProc.exitCode !== null || chromeProc.signalCode !== null
-        ? Promise.resolve()
-        : new Promise((r) => chromeProc.once("exit", r));
-      try { await Promise.race([cdp("Browser.close").then(() => exited), sleep(1500)]); } catch {}
       try { ws.close(); } catch {}
-      if (chromeProc.exitCode === null && chromeProc.signalCode === null) {
-        try { chromeProc.kill("SIGKILL"); } catch {}
-        await Promise.race([exited, sleep(500)]);
-      }
-      rmTemp(prof);
+      await closeBrowser(launched);
     };
     return { cdp, evaluate, events, close };
   } catch (e) {
-    try { chromeProc.kill("SIGKILL"); } catch {}
-    rmTemp(prof);
+    await closeBrowser(launched);
     throw e;
   }
 }
