@@ -647,6 +647,8 @@ class TerminalUI:
             return True
         if getattr(self, "hands_off", None) and not forced:
             print(self._c("2", hands_off_card_why(self, command)), file=self._side())
+        elif isinstance(forced, str) and forced:
+            print(self._c("2", forced), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
                 self.answered(self.ask_kind, "deny")
@@ -2768,6 +2770,8 @@ class JsonUI(TerminalUI):
         opts = remember_options(self, command)
         if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
             opts["why"] = hands_off_card_why(self, command)
+        elif isinstance(forced, str) and forced:
+            opts.setdefault("why", forced)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
         msg = self._wait(req_id, "approval", f"approve the command: {command}")
         approved = self._answer(self.ask_kind, msg)
