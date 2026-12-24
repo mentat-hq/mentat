@@ -113,3 +113,40 @@ class Switch:
             refused = [f"{f} ({why})" for f in rest if (why := access_mod.worm_folder_refusal(f))]
             return f"mode not changed. Shai-Hulud won't take: {'; '.join(refused)}" if refused else self(name, folders=rest)
         return f"{self.label()} · {USAGE}"
+
+
+def set_mode_message(ui, agent, msg: dict) -> None:
+    """The panel's set_mode: change the mode, tell the panel, and remember Shai-Hulud's folders as the terminal does."""
+    was_worm = bool(agent.ws.ui.worm)
+    m, zones, refused, preset = apply_mode(agent, msg.get("mode"), msg.get("folders"), msg.get("preset"))
+    folders = [str(z) for z in zones]
+    ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": folders,
+             "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
+    if refused:
+        ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
+    # quiet: the panel re-applying its mode to a restarted agent, which isn't news or a new pick.
+    if msg.get("quiet"):
+        return
+    # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
+    if zones:
+        if not agent.incognito:
+            agent.access.worm_picked(folders)
+        ui.emit({"type": "mode_note", "mode": m, "folders": folders,
+                 "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
+    elif was_worm:
+        ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
+
+
+def worm_message(ui, agent, msg: dict) -> None:
+    """The panel's Shai-Hulud popover: the same folders and ticks as the terminal's menu, and folders to add to it."""
+    if msg.get("type") == "worm_add":
+        items, refused = [], []
+        for f in msg.get("folders") or []:
+            why = access_mod.worm_folder_refusal(str(f))
+            if why:
+                refused.append(f"{f}: {why}")
+            else:
+                items.append({"path": str(Path(str(f)).expanduser().resolve()), "kind": "folder", "why": "Added", "on": True})
+        ui.emit({"type": "worm_added", "items": items, "refused": refused})
+        return
+    ui.emit({"type": "worm_menu", "items": Switch(agent).folders(), "home": str(Path.home().resolve())})

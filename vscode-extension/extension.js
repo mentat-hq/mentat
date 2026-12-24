@@ -14,9 +14,6 @@ const engine = require("./engine");
 const files = require("./files");
 // Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
-// Same list as access.py _SYSTEM_DIRS: Shai-Hulud may never be given one of these as a whole.
-const WORM_SYSTEM_DIRS = new Set(["/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt", "/proc", "/root", "/run",
-  "/sbin", "/srv", "/sys", "/usr", "/var", "/mnt", "/media", "/snap", "/Users", "/System", "/Library", "/Applications", "/private"]);
 
 /** A tooltip of six words at most (UI rule: details go in short tooltips). '' for empty text. */
 function shortTip(t) {
@@ -422,50 +419,15 @@ class MentatViewProvider {
     return m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m };
   }
 
-  /** Why Shai-Hulud can't have this folder ('' when it can). Mirrors access.py worm_folder_refusal. */
-  _wormRefusal(r) {
-    const home = fs.realpathSync(os.homedir());
-    if (r === home || home.startsWith(r + path.sep)) return "your home folder or contains it";
-    if (r === path.parse(r).root || WORM_SYSTEM_DIRS.has(r)) return "a whole system folder";
-    return "";
-  }
-
-  /** Folder suggestions for the Shai-Hulud popover: the project (ticked when it is a git repo, so changes can be
-   * undone), Downloads and temp folders, ~/.cache unticked, and what was picked before. Never home or system folders. */
+  /** The Shai-Hulud popover asks the agent, so VS Code and the terminal offer the same folders and ticks (modes.py). */
   _wormMenu() {
-    const home = fs.realpathSync(os.homedir());
-    const root = this._workspaceRoot();
-    const saved = this._context.workspaceState.get("mentat.wormFolders", null);
-    const cands = [];
-    // kind picks the row's icon in the panel; why is its tooltip.
-    const add = (p, kind, why, on) => {
-      let r;
-      try { r = fs.realpathSync(p); if (!fs.statSync(r).isDirectory()) return; } catch { return; }
-      if (this._wormRefusal(r) || cands.some((c) => c.path === r)) return;
-      cands.push({ path: r, kind, why, on: saved ? saved.includes(r) : on });
-    };
-    const isGit = fs.existsSync(path.join(root, ".git"));
-    add(root, isGit ? "git" : "folder", isGit ? "This project (git, undoable)" : "This project (no git, no undo)", isGit);
-    add(path.join(home, "Downloads"), "download", "Downloads", true);
-    add(os.tmpdir(), "temp", "Temp", true);
-    add("/tmp", "temp", "Temp", true);
-    add("/var/tmp", "temp", "Temp", true);
-    add(path.join(home, ".cache"), "cache", "App caches, shared with other apps", false);
-    (saved || []).forEach((p) => add(p, "folder", "Added before", true));
-    this._post({ type: "worm_menu", items: cands, home });
+    this._send({ type: "worm_menu" });
   }
 
   async _wormAddFolder() {
     const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
       openLabel: "Let Shai-Hulud act here" });
-    const items = [], refused = [];
-    for (const u of uris || []) {
-      let r;
-      try { r = fs.realpathSync(u.fsPath); } catch { continue; }
-      const why = this._wormRefusal(r);
-      if (why) refused.push(`${r}: ${why}`); else items.push({ path: r, kind: "folder", why: "Added", on: true });
-    }
-    this._post({ type: "worm_added", items, refused });
+    if (uris && uris.length) this._send({ type: "worm_add", folders: uris.map((u) => u.fsPath) });
   }
 
   _workspaceRoot() {
@@ -1185,6 +1147,8 @@ class MentatViewProvider {
       }
       this._lastReady = ev;
     }
+    // What the agent took, not what was asked: a refused folder must not come back with the next restart.
+    if (ev.type === "mode" && ev.mode && this._liveMode) this._liveMode = { mode: ev.mode, folders: ev.folders };
     if (ev.type === "mode" && ev.mode && this._lastReady) {
       this._lastReady = { ...this._lastReady, mode: ev.mode, plan: Boolean(ev.plan) };  // a reloaded panel shows it
     }
@@ -1339,11 +1303,8 @@ class MentatViewProvider {
       const m = String(msg.mode || "edit");
       if (m === "shai-hulud") {
         // Never saved as the workspace mode: a reload or restart comes back in the last safe mode.
-        const folders = (Array.isArray(msg.folders) ? msg.folders : []).map(String).filter((f) => {
-          try { return !this._wormRefusal(fs.realpathSync(f)); } catch { return false; }
-        });
+        const folders = (Array.isArray(msg.folders) ? msg.folders : []).map(String);
         if (!folders.length) { this._wormMenu(); return; }
-        this._context.workspaceState.update("mentat.wormFolders", folders);
         this._liveMode = { mode: m, folders };
         this._send({ type: "set_mode", mode: m, folders });
         return;

@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from mentat import access as access_mod
-from mentat import agent, approvals, prtext
+from mentat import agent, approvals, modes, prtext
 
 
 def _ui(tmp_path: Path, zones=("proj", "dl")) -> agent.TerminalUI:
@@ -67,6 +67,7 @@ def test_home_and_system_folders_refused(tmp_path: Path):
 
 
 def test_set_mode_message(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # the pick is saved there
     proj = tmp_path / "proj"
     proj.mkdir()
     out = io.StringIO()
@@ -82,8 +83,9 @@ def test_set_mode_message(tmp_path: Path, monkeypatch):
     assert any(e.get("type") == "error" and "home folder" in e["text"] for e in evs)
 
 
-def test_mode_note_and_system_prompt(tmp_path: Path):
+def test_mode_note_and_system_prompt(tmp_path: Path, monkeypatch):
     """The notice is a mode line for the person; the model learns the folders from its system prompt."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # the pick is saved there
     proj = tmp_path / "proj"
     proj.mkdir()
     out = io.StringIO()
@@ -729,3 +731,58 @@ def test_a_word_or_redirect_in_front_does_not_hide_the_command(tmp_path: Path):
     for cmd in ["make 2>&1 | tail", "python3 a.py &>log", "python3 2>err a.py", "make >x 2>&1 &", "time -p make", "(make) >x 2>&1", "ls >|x",
                 "node a.js |& tee x", "make &>log && ls", "make &>/dev/null &", "make &>log; ls", "make 2>/dev/null || true", "head -2 >x", "npm install ssh2", "echo ssh"]:
         assert approvals.runs_unasked(ui, cmd) == "worm", cmd
+
+
+@pytest.fixture
+def panel(tmp_path: Path, monkeypatch):
+    """home and a git project; panel(*messages) answers them as the agent behind VS Code does."""
+    home, proj = tmp_path / "home", tmp_path / "home" / "proj"
+    for d in (home / "Downloads", home / "mine", proj / ".git"):
+        d.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+
+    def run(*messages: dict, incognito: bool = False) -> list[dict]:
+        out = io.StringIO()
+        a = agent.Agent(proj, "m", agent.JsonUI(allow=[], out=out), enable_mcp=False, incognito=incognito)
+        for m in messages:
+            (modes.set_mode_message if m["type"] == "set_mode" else modes.worm_message)(a.ui, a, m)
+        return [json.loads(x) for x in out.getvalue().splitlines()]
+    run.home, run.proj = home, proj
+    return run
+
+
+def ticked(events: list[dict]) -> list[str]:
+    return [f["path"] for f in events[-1]["items"] if f["on"]]
+
+
+def test_popover_ticks_only_the_git_project_then_the_last_pick(panel):
+    ask = {"type": "worm_menu"}
+    first = panel(ask)
+    assert ticked(first) == [str(panel.proj)] and first[-1]["home"] == str(panel.home)
+    assert str(panel.home / "Downloads") in [f["path"] for f in first[-1]["items"]]
+    pick = {"type": "set_mode", "mode": "shai-hulud", "folders": [str(panel.home / "mine"), "/usr"]}
+    panel({**pick, "quiet": True})
+    panel(pick, incognito=True)
+    assert ticked(panel(ask)) == [str(panel.proj)], "a restart or a ghost chat saved a pick"
+    panel(pick)
+    assert ticked(panel(ask)) == [str(panel.home / "mine")], "the terminal and VS Code share the pick"
+    on = {"type": "set_mode", "mode": "shai-hulud", "quiet": True, "folders": [str(panel.home / "Downloads")]}
+    assert ticked(panel(on, ask)) == [str(panel.home / "Downloads")], "what is on now wins"
+
+
+def test_added_folders_are_checked_by_the_agent(panel):
+    got = panel({"type": "worm_add", "folders": [str(panel.home / "mine"), str(panel.home)]})[-1]
+    assert [f["path"] for f in got["items"]] == [str(panel.home / "mine")] and got["items"][0]["on"]
+    assert len(got["refused"]) == 1 and "home folder" in got["refused"][0]
+
+
+def test_the_folder_list_never_waits_in_the_queue(panel):
+    """The reader answers it, so the popover opens during a run (the shai-hulud-sticks recipe does that for real)."""
+    import time
+    out = io.StringIO()
+    a = agent.Agent(panel.proj, "m", agent.JsonUI(allow=[], out=out), enable_mcp=False)
+    a.ui.start_reader(a, io.StringIO('{"type":"worm_menu"}\n'))
+    end = time.monotonic() + 5
+    while '"worm_menu"' not in out.getvalue() and time.monotonic() < end:
+        time.sleep(0.01)
+    assert '"worm_menu"' in out.getvalue()

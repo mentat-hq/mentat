@@ -2608,6 +2608,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
+                elif kind in ("worm_menu", "worm_add"):  # at once: a run must not hold up the popover
+                    threading.Thread(target=modes_mod.worm_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)
@@ -2897,21 +2899,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
         if kind == "quit":
             break
         if kind == "set_mode":
-            was_worm = bool(getattr(agent.ws.ui, "worm", None))
-            m, zones, refused, preset = modes_mod.apply_mode(agent, msg.get("mode"), msg.get("folders"), msg.get("preset"))
-            ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
-                     "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
-            if refused:
-                ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
-            # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
-            # quiet: the panel re-applying its mode to a restarted agent, which isn't news.
-            if msg.get("quiet"):
-                pass
-            elif zones:
-                ui.emit({"type": "mode_note", "mode": "shai-hulud", "folders": [str(z) for z in zones],
-                         "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
-            elif was_worm:
-                ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
+            modes_mod.set_mode_message(ui, agent, msg)
         elif kind == "add_allow":
             prefix = str(msg.get("prefix") or "").strip()
             if prefix:
