@@ -6,18 +6,18 @@ import { type PrList, type Running, send, type Spec } from "./messages";
 import { Check, Icon } from "./icons";
 import { tf } from "./store";
 
-const PR_MAX = 6;  // rows past this would make the tab scroll (rule: Settings never scrolls)
+const PR_MAX = 6;  // more pull requests would make the tab scroll (rule: Settings never scrolls)
 interface Item {
   ref: string; label: string; branch: string; on: boolean;
   num?: string; age?: string; draft?: boolean; update?: boolean; main?: boolean; hint?: boolean; stale?: string;
 }
 const [g, set] = createStore<{
-  view: "" | "loading" | "error" | "list"; items: Item[]; total: number; error: string; offline: boolean; spin: boolean;
+  view: "" | "loading" | "error" | "list"; items: Item[]; total: number; shown: number; error: string; offline: boolean; spin: boolean;
   waiting?: boolean;               // aria-busy; not there before the first load
   busy: string; clock: string;     // the PR being installed, and for how long
   hot: string;                     // its lane, which stays lit after a failure until the list loads again
   failed: Record<string, string>;  // why an install failed, by PR
-}>({ view: "", items: [], total: 0, error: "", offline: false, spin: false, busy: "", clock: "0:00", hot: "", failed: {} });
+}>({ view: "", items: [], total: 0, shown: 0, error: "", offline: false, spin: false, busy: "", clock: "0:00", hot: "", failed: {} });
 
 let last: PrList | null = null, loadedAt = 0, timer: number | undefined;
 
@@ -49,17 +49,18 @@ export function fill(m: PrList): void {
   }
   last = m;
   const cur = m.current || {}, all = m.prs || [];
-  const items: Item[] = all.slice(0, PR_MAX).map((p) => ({
+  // The PR the dev profile runs may be merged, closed or no longer green: keep it in view, marked, not installable.
+  const gone = Boolean(cur.pr) && !all.some((p) => p.number === cur.pr);
+  const shown = all.slice(0, gone ? PR_MAX - 1 : PR_MAX);
+  const items: Item[] = shown.map((p) => ({
     ref: String(p.number), num: "#" + p.number, label: p.title, branch: p.branch || "", age: p.updated ? ago(p.updated) : "",
     draft: Boolean(p.draft), on: cur.pr === p.number, update: Boolean(cur.pr === p.number && cur.head && cur.sha && cur.head !== cur.sha),
   }));
-  // The PR the dev profile runs may be merged, closed or no longer green: keep it in view, marked, not installable.
-  const gone = Boolean(cur.pr) && !all.some((p) => p.number === cur.pr);
   if (gone) items.push({ ref: String(cur.pr), num: "#" + cur.pr, label: cur.title || cur.label || "", branch: "", age: "", on: true, stale: cur.status || "open" });
   // main only counts as running inside the dev window: a prod window may sit on any branch.
   items.push({ ref: "main", main: true, label: "main", branch: cur.pr ? "back to main" : m.dev ? "" : "in mentat dev",
     on: Boolean(m.dev) && !cur.pr, hint: Boolean(gone && cur.status && cur.status !== "open") });
-  set((d) => { d.waiting = false; d.spin = false; d.view = "list"; d.items = items; d.total = all.length; d.failed = {}; d.hot = d.busy; });
+  set((d) => { d.waiting = false; d.spin = false; d.view = "list"; d.items = items; d.total = all.length; d.shown = shown.length; d.failed = {}; d.hot = d.busy; });
   flush();
 }
 
@@ -169,7 +170,7 @@ export const Prs = (p: { spec: Spec }) => <div class="pr-graph">
     </Show>
     <Show when={g.view === "list"}>
       <For each={g.items} keyed={(it) => it.ref}>{(it) => <Opt it={it()} />}</For>
-      <Show when={g.total > PR_MAX}><Note text={"+" + (g.total - PR_MAX) + " more"} tip={"Newest " + PR_MAX + " shown"} /></Show>
+      <Show when={g.total > g.shown}><Note text={"+" + (g.total - g.shown) + " more"} tip={"Newest " + g.shown + " shown"} /></Show>
       <Show when={!g.total}><Note text="No open PRs with green CI" /></Show>
     </Show>
   </div>
