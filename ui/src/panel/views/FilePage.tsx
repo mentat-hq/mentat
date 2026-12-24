@@ -6,7 +6,7 @@ import { byId, watch } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { all, s } from "../store";
-import { answerEdit, CODICON, IconButton, isAdd, isDel } from "./Cards";
+import { answerEdit, CODICON, IconButton } from "./Cards";
 import { input } from "./Composer";
 import { escFor, fullScreen, showRight, sideSync } from "./FullScreen";
 import { closeSettings } from "./Settings";
