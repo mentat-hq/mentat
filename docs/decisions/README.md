@@ -4,6 +4,7 @@ One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-D
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
 - 2026-12-23 [Testing fails fast: screen an idea once, then delete or confirm](2026-12-23-fail-fast-testing.md)
+- 2026-12-23 [Build for any hardware](2026-12-23-any-hardware.md)
 - 2026-12-22 [Rentals of $5 or less run without asking, no weekly cap](2026-12-22-rental-five-dollars-each.md)
 - 2026-12-22 [Move from Ollama to llama.cpp (developer's choice)](2026-12-22-llama-cpp-engine.md)
 - 2026-12-21 [Windows installer: always prompt to choose WSL distro, defaulting to existing](2026-12-21-always-prompt-wsl-distro.md)
