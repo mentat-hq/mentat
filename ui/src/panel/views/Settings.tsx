@@ -1,11 +1,9 @@
-// Settings (docs/full-screen-dedicated.md): a box over the faded panel, or, where there is no room for one, a page over
-// the chat and the right side. The page itself is ui/src/settings; the extension answers it.
-import { flush } from "solid-js";
+// Settings (docs/full-screen-dedicated.md): a box over the faded panel, at every size. What is in it is ui/src/settings; the
+// extension answers it.
 import { byId, watch } from "../../shared/dom";
 import { corner, Place } from "../../shared/place";
 import type { HostMsg } from "../../settings/messages";
 import { mount, visit } from "../../settings/page";
-import { pop, room, setPop } from "../../settings/store";
 import { post, save, saved } from "../host";
 import { input } from "./Composer";
 import { sideSync } from "./FullScreen";
@@ -19,27 +17,19 @@ let fresh = false;                             // opened, and its values not in 
 let row = "";                                  // the row to show once the values are in
 
 export const settingsOpen = (): boolean => body.contains("set-open");
-/** As a page it hides the chat; as a box the chat stays in view behind it. */
-export const settingsCover = (): boolean => settingsOpen() && !pop();
 
 // Behind the box nothing takes a click or the keyboard.
 function behind(): void {
-  for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen() && pop();
+  for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen();
 }
 /** The keyboard goes to the open section, or Back; its ring shows only for who came by keyboard. */
 function land(): void {
   if (document.activeElement !== back) page.classList.toggle("quiet", !document.activeElement?.matches("#fsSet:focus-visible"));
-  ((pop() && page.querySelector<HTMLElement>('.tab[aria-selected="true"]')) || back).focus();
+  (page.querySelector<HTMLElement>('.tab[aria-selected="true"]') || back).focus();
 }
-function fit(): void {
-  setPop(room.matches);
-  flush();
-  body.toggle("set-pop", pop());
-  page.setAttribute("role", pop() ? "dialog" : "region");
-  page.setAttribute("aria-modal", String(pop()));
-  byId("secNav").setAttribute("aria-orientation", pop() ? "vertical" : "horizontal");
-  behind();
-  sideSync();
+const names = matchMedia("(max-width: 559px)");  // the sections in one row on top (settings.css)
+function turn(): void {
+  byId("secNav").setAttribute("aria-orientation", names.matches ? "horizontal" : "vertical");
   if (settingsOpen() && !page.contains(document.activeElement)) land();
 }
 
@@ -95,19 +85,14 @@ export function onSettings(m: HostMsg): void {
 }
 
 export function mountSettings(): void {
-  fit();
-  room.addEventListener("change", fit);
+  turn();
+  names.addEventListener("change", turn);
   for (const type of ["pointermove", "pointerdown"] as const) window.addEventListener(type, mouse, { capture: true, passive: true });
   let ratio = devicePixelRatio;
   window.addEventListener("resize", () => { if (ratio === devicePixelRatio) place.resized(); else place.rescaled(); ratio = devicePixelRatio; });
-  watch(() => [waiting() > 0, pop()] as const, ([on, box]) => {
-    back.classList.toggle("needs", on);
-    needs.hidden = !on;
-    back.dataset.tip = box ? "Close (Esc)" : on ? "Back: mentat needs you" : "Back to chat";
-    back.setAttribute("aria-label", box ? "Close" : back.dataset.tip);
-  });
+  watch(() => waiting() > 0, (on) => { needs.hidden = !on; });
   back.onclick = needs.onclick = closeSettings;
-  page.addEventListener("mousedown", (e) => { if (e.target === page && pop()) { e.preventDefault(); closeSettings(); } });  // beside the box
+  page.addEventListener("mousedown", (e) => { if (e.target === page) { e.preventDefault(); closeSettings(); } });  // beside the box
   // Esc goes back, wherever the keyboard is, and never reaches the run or a covered page. A control that used it comes first.
   page.addEventListener("keydown", (e) => {
     page.classList.remove("quiet");

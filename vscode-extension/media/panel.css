@@ -1278,8 +1278,6 @@
   .fs-row.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
   body.vscode-high-contrast .fs-row.on { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
   .fs-row.on svg { color: var(--vscode-foreground); }
-  body.set-open:not(.set-pop) .fs-row.on:not(#fsSet) { background: none; outline: none; color: var(--vscode-foreground); }  /* Settings covers them */
-  body.set-open:not(.set-pop) .fs-row.on:not(#fsSet) svg { color: var(--mode-soft); }
   .fs-row:focus-visible, .fs-corner button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
   #fsGhost.on svg { color: var(--vscode-foreground); }
   .fs-row .n { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--mode-ink); }
@@ -1332,8 +1330,6 @@
   body.vscode-reduce-motion #swapSides g { transform: none !important; transition: none; }
   @media (prefers-reduced-motion: reduce) { #swapSides g { transform: none !important; transition: none !important; } }
   @media (hover: none) and (pointer: coarse) { #swapSides { opacity: 1; } }
-  body.in-tab.chats-away #settingsPage .bar { padding-left: 40px; }  /* clear of the icon */
-  body.in-tab.chats-away.swapped.split #settingsPage .bar { padding-left: 60px; }
   body.details > :not(.ov, script, .tip) { display: none !important; }
   body.details .ov { left: 0; border: 0; }
   body.details :is(#ovBack, #cxBack) { display: none; }

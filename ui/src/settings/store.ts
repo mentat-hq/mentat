@@ -2,10 +2,6 @@
 import { createSignal, createStore, flush } from "solid-js";
 import { send, type Spec, type State } from "./messages";
 
-/** Room for Settings as a box over the dimmed panel; in less it is a page over the chat. The only place with this limit. */
-export const room = matchMedia("(min-width: 760px) and (min-height: 600px)");
-export const [pop, setPop] = createSignal(room.matches);
-
 export interface Card { name: string; keys: string[]; graph: boolean }
 export interface Section { id: string; title: string; cards: Card[] }
 

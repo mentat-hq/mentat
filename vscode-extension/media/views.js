@@ -5165,10 +5165,10 @@
   var Gpt = () => _tmpl$6();
   var Other = () => _tmpl$7();
   function family(name3) {
-    const low2 = name3.toLowerCase();
-    if (low2.includes("gemma") || low2.includes("gemini")) return "gemma";
-    if (low2.includes("qwen")) return "qwen";
-    return low2.includes("gpt") ? "gpt" : "";
+    const low3 = name3.toLowerCase();
+    if (low3.includes("gemma") || low3.includes("gemini")) return "gemma";
+    if (low3.includes("qwen")) return "qwen";
+    return low3.includes("gpt") ? "gpt" : "";
   }
   var ModelIcon = (p) => memo(() => {
     return memo(() => {
@@ -5190,7 +5190,7 @@
   function Composer(p) {
     const [text2, setText] = createSignal2("");
     let input2;
-    function fit2() {
+    function fit() {
       if (!input2) return;
       input2.style.height = "";
       if (input2.value) input2.style.height = Math.min(MAX_HEIGHT, input2.scrollHeight) + "px";
@@ -5204,7 +5204,7 @@
       if (!value || p.disabled) return;
       p.onSend(value);
       put4("");
-      fit2();
+      fit();
     }
     var _el$ = _tmpl$8();
     var _el$2 = _el$.firstChild;
@@ -5219,7 +5219,7 @@
     });
     _el$3.addEventListener("input", (e) => {
       setText(e.currentTarget.value);
-      fit2();
+      fit();
     });
     ref(() => {
       return (el) => {
@@ -7566,14 +7566,14 @@
   }
   function fitPop(p) {
     p.classList.remove("down");
-    let room2 = p.getBoundingClientRect().bottom - 8;
+    let room = p.getBoundingClientRect().bottom - 8;
     if (p === ctxMenu && s.welcome) {
       p.classList.add("down");
       const below = window.innerHeight - 8 - p.getBoundingClientRect().top;
-      if (below >= p.scrollHeight || below >= room2) room2 = below;
+      if (below >= p.scrollHeight || below >= room) room = below;
       else p.classList.remove("down");
     }
-    p.style.setProperty("--room", Math.max(90, room2) + "px");
+    p.style.setProperty("--room", Math.max(90, room) + "px");
   }
   function onWormMenu(ev) {
     if (ev.home) home = ev.home;
@@ -8127,7 +8127,7 @@
   var _tmpl$217 = /* @__PURE__ */ template(`<div class=msg-edit-bar><button class=msg-edit-btn data-tip=Cancel aria-label=Cancel><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8"></path></svg></button><button class="msg-edit-btn go"data-tip="Rerun from here"aria-label="Rerun from here"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round stroke-linejoin=round><path d="M3 8.5 6.2 11.5 13 4.5">`);
   var EditBox = (p) => {
     let ta, go;
-    const fit2 = () => {
+    const fit = () => {
       if (!ta || !go) return;
       ta.style.height = "auto";
       ta.style.height = Math.min(ta.scrollHeight, 220) + "px";
@@ -8136,7 +8136,7 @@
     onSettled(() => {
       if (!ta) return;
       ta.value = p.item.text;
-      fit2();
+      fit();
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);
     });
@@ -8152,7 +8152,7 @@
     return [(() => {
       var _el$ = _tmpl$70();
       _el$.addEventListener("keydown", onKey3);
-      _el$.addEventListener("input", fit2);
+      _el$.addEventListener("input", fit);
       ref(() => {
         return (e) => {
           ta = e;
@@ -8501,8 +8501,8 @@
   var _tmpl$316 = /* @__PURE__ */ template(`<div class="card secret-card"><div class=secret-title><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><circle cx=5 cy=11 r=2.8></circle><path d="M7 9 13.2 2.8M9.4 6.6l1.8 1.8M11.6 4.4l1.6 1.6"></path></svg></div><!><!>`);
   var _tmpl$415 = /* @__PURE__ */ template(`<div class=secret-rule>`);
   function onSecret(ev) {
-    const turn2 = s.log.slice(s.log.findLastIndex((i) => i.k === "user") + 1);
-    const last2 = turn2.findLast((i) => i.k === "secret");
+    const turn3 = s.log.slice(s.log.findLastIndex((i) => i.k === "user") + 1);
+    const last2 = turn3.findLast((i) => i.k === "secret");
     if (last2 && JSON.stringify(last2.found) === JSON.stringify(ev.found)) return;
     add({
       k: "secret",
@@ -9971,8 +9971,6 @@
   var Check = () => _tmpl$612();
 
   // src/settings/store.ts
-  var room = matchMedia("(min-width: 760px) and (min-height: 600px)");
-  var [pop3, setPop] = createSignal2(room.matches);
   var [s2, set3] = createStore2(
     { rows: {}, models: [], tab: "", changed: {}, needsReload: {} }
   );
@@ -10983,7 +10981,8 @@
       }
     });
   }
-  var LINES = 4;
+  var low2 = matchMedia("(max-height: 519px)");
+  var LINES = () => low2.matches ? 2 : 4;
   var LINE = 28;
   var Chips = (p) => {
     let input2, box2;
@@ -10996,7 +10995,7 @@
     const last2 = () => Math.max(0, ...pages()), page2 = () => Math.min(turned(), last2());
     const measure = () => {
       const tops = Array.from(box2.querySelectorAll(".chip"), (c) => c.offsetTop), lines = [...new Set(tops)];
-      setPages(tops.map((y) => Math.floor(lines.indexOf(y) / LINES)));
+      setPages(tops.map((y) => Math.floor(lines.indexOf(y) / LINES())));
     };
     const turnTo = (at2) => {
       measure();
@@ -11125,7 +11124,7 @@
       return {
         e: p.spec.placeholder || "",
         t: "Add to " + p.spec.label,
-        a: page2() * -LINES * LINE + "px"
+        a: page2() * -LINES() * LINE + "px"
       };
     }, ({ e, t, a }, _p$) => {
       e !== _p$?.e && setAttribute(_el$24, "placeholder", e);
@@ -11303,7 +11302,7 @@
   var _tmpl$615 = /* @__PURE__ */ template(`<div class="row graph-row">`);
   var _tmpl$713 = /* @__PURE__ */ template(`<p class=desc>`);
   var _tmpl$813 = /* @__PURE__ */ template(`<div class=card><h2><!><!>`);
-  var _tmpl$911 = /* @__PURE__ */ template(`<section class=section role=tabpanel><h1 class=as-page>`);
+  var _tmpl$911 = /* @__PURE__ */ template(`<section class=section role=tabpanel>`);
   var _tmpl$109 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
   var _tmpl$119 = /* @__PURE__ */ template(`<button class=bar-btn><span></span><!>`);
   var _tmpl$128 = /* @__PURE__ */ template(`<i>`);
@@ -11500,16 +11499,12 @@
     },
     children: (sec) => (() => {
       var _el$21 = _tmpl$911();
-      var _el$22 = _el$21.firstChild;
-      insert(_el$22, () => {
-        return sec.title;
-      });
       insert(_el$21, createComponent(For, {
         get each() {
           return cardsOf(sec);
         },
         children: (card2) => createComponent(CardBox, { card: card2 })
-      }), null);
+      }));
       effect2(() => {
         return {
           e: sec.id,
@@ -11529,13 +11524,13 @@
       return layout();
     },
     children: (sec) => (() => {
-      var _el$23 = _tmpl$109();
-      var _el$24 = _el$23.firstChild;
-      _el$23.addEventListener("click", () => showTab(sec.id));
-      insert(_el$23, createComponent(Icon2, { get name() {
+      var _el$22 = _tmpl$109();
+      var _el$23 = _el$22.firstChild;
+      _el$22.addEventListener("click", () => showTab(sec.id));
+      insert(_el$22, createComponent(Icon2, { get name() {
         return sec.id.slice(4);
-      } }), _el$24);
-      insert(_el$24, () => {
+      } }), _el$23);
+      insert(_el$23, () => {
         return sec.title;
       });
       effect2(() => {
@@ -11546,51 +11541,49 @@
           o: s2.tab === sec.id ? "0" : "-1"
         };
       }, ({ e, t, a, o }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$23, "data-sec", e);
-        t !== _p$?.t && setAttribute(_el$23, "aria-label", t);
-        a !== _p$?.a && setAttribute(_el$23, "aria-selected", a);
-        o !== _p$?.o && setAttribute(_el$23, "tabindex", o);
+        e !== _p$?.e && setAttribute(_el$22, "data-sec", e);
+        t !== _p$?.t && setAttribute(_el$22, "aria-label", t);
+        a !== _p$?.a && setAttribute(_el$22, "aria-selected", a);
+        o !== _p$?.o && setAttribute(_el$22, "tabindex", o);
       });
-      return _el$23;
+      return _el$22;
     })()
   });
   var BarBtn = (p) => (() => {
-    var _el$25 = _tmpl$119();
-    var _el$26 = _el$25.firstChild;
-    var _el$27 = _el$26.nextSibling;
-    _el$25.addEventListener("click", () => p.onGo());
-    insert(_el$25, createComponent(Icon2, { get name() {
+    var _el$24 = _tmpl$119();
+    var _el$25 = _el$24.firstChild;
+    var _el$26 = _el$25.nextSibling;
+    _el$24.addEventListener("click", () => p.onGo());
+    insert(_el$24, createComponent(Icon2, { get name() {
       return p.icon;
-    } }), _el$26);
-    insert(_el$26, () => {
+    } }), _el$25);
+    insert(_el$25, () => {
       return p.name;
     });
-    insert(_el$25, (() => {
+    insert(_el$24, (() => {
       var _c$7 = memo(() => {
-        return !p.strong;
+        return !p.here;
       });
       return () => {
         return _c$7() ? (() => {
-          var _el$28 = _tmpl$128();
-          insert(_el$28, createComponent(Icon2, { name: "away" }));
-          return _el$28;
+          var _el$27 = _tmpl$128();
+          insert(_el$27, createComponent(Icon2, { name: "away" }));
+          return _el$27;
         })() : void 0;
       };
-    })(), _el$27);
+    })(), _el$26);
     effect2(() => {
       return {
-        e: !!Boolean(p.strong),
-        t: p.id,
-        a: p.tip,
-        o: p.tip
+        e: p.id,
+        t: p.tip,
+        a: p.tip
       };
-    }, ({ e, t, a, o }, _p$) => {
-      e !== _p$?.e && _el$25.classList.toggle("strong", e);
-      t !== _p$?.t && setAttribute(_el$25, "id", t);
-      a !== _p$?.a && setAttribute(_el$25, "data-tip", a);
-      o !== _p$?.o && setAttribute(_el$25, "aria-label", o);
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$24, "id", e);
+      t !== _p$?.t && setAttribute(_el$24, "data-tip", t);
+      a !== _p$?.a && setAttribute(_el$24, "aria-label", a);
     });
-    return _el$25;
+    return _el$24;
   })();
   var BarEnd = () => memo(() => {
     return memo(() => {
@@ -11606,7 +11599,7 @@
       icon: "download",
       name: "Update",
       tip: "Update mentat",
-      strong: true,
+      here: true,
       onGo: () => send({
         type: "action",
         action: "update"
@@ -11645,7 +11638,6 @@
     const tab2 = sectionOf(key), el = document.getElementById("set-" + key);
     if (!tab2 || !el) return;
     showTab(tab2);
-    el.scrollIntoView({ block: "nearest" });
     el.classList.add("flash");
     setTimeout(() => el.classList.remove("flash"), 900);
     if (key === PR_ROW) return;
@@ -11700,23 +11692,16 @@
   var fresh2 = false;
   var row = "";
   var settingsOpen = () => body.contains("set-open");
-  var settingsCover = () => settingsOpen() && !pop3();
   function behind() {
-    for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen() && pop3();
+    for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen();
   }
   function land2() {
     if (document.activeElement !== back) page.classList.toggle("quiet", !document.activeElement?.matches("#fsSet:focus-visible"));
-    (pop3() && page.querySelector('.tab[aria-selected="true"]') || back).focus();
+    (page.querySelector('.tab[aria-selected="true"]') || back).focus();
   }
-  function fit() {
-    setPop(room.matches);
-    flush();
-    body.toggle("set-pop", pop3());
-    page.setAttribute("role", pop3() ? "dialog" : "region");
-    page.setAttribute("aria-modal", String(pop3()));
-    byId("secNav").setAttribute("aria-orientation", pop3() ? "vertical" : "horizontal");
-    behind();
-    sideSync();
+  var names = matchMedia("(max-width: 559px)");
+  function turn() {
+    byId("secNav").setAttribute("aria-orientation", names.matches ? "horizontal" : "vertical");
     if (settingsOpen() && !page.contains(document.activeElement)) land2();
   }
   var place2 = new Place();
@@ -11790,8 +11775,8 @@
     row = "";
   }
   function mountSettings() {
-    fit();
-    room.addEventListener("change", fit);
+    turn();
+    names.addEventListener("change", turn);
     for (const type of ["pointermove", "pointerdown"]) window.addEventListener(type, mouse, {
       capture: true,
       passive: true
@@ -11802,15 +11787,12 @@
       else place2.rescaled();
       ratio = devicePixelRatio;
     });
-    watch(() => [waiting() > 0, pop3()], ([on2, box2]) => {
-      back.classList.toggle("needs", on2);
+    watch(() => waiting() > 0, (on2) => {
       needs.hidden = !on2;
-      back.dataset.tip = box2 ? "Close (Esc)" : on2 ? "Back: mentat needs you" : "Back to chat";
-      back.setAttribute("aria-label", box2 ? "Close" : back.dataset.tip);
     });
     back.onclick = needs.onclick = closeSettings;
     page.addEventListener("mousedown", (e) => {
-      if (e.target === page && pop3()) {
+      if (e.target === page) {
         e.preventDefault();
         closeSettings();
       }
@@ -11849,7 +11831,7 @@
   var _tmpl$175 = /* @__PURE__ */ template(`<div class=stats-sec>Models Used`);
   var _tmpl$185 = /* @__PURE__ */ template(`<div class=mb-row><div class=mb-head><span></span><span></span></div><div class=stat-bar-track><div class=stat-bar-fill>`);
   var ring = byId("ctxUsage");
-  var pop4 = byId("usagePop");
+  var pop3 = byId("usagePop");
   var COMPACT_AT = 85;
   function setRing(used, _estimated) {
     put2((x) => {
@@ -11882,7 +11864,7 @@
   };
   var wanted = false;
   function setOpen(on2) {
-    pop4.classList.toggle("open", on2);
+    pop3.classList.toggle("open", on2);
     ring.classList.toggle("open", on2);
   }
   function closeUsage() {
@@ -11905,7 +11887,7 @@
     flush();
     wanted = false;
     setOpen(true);
-    fitPop(pop4);
+    fitPop(pop3);
   }
   function tok(n) {
     return n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k" : String(n);
@@ -12149,8 +12131,8 @@
   function spark(history) {
     const pts = (history ?? []).filter((x) => x > 0);
     if (pts.length < 2) return "";
-    const low2 = Math.min(...pts), span = Math.max(1, Math.max(...pts) - low2);
-    return pts.map((y, i) => (i / (pts.length - 1) * 100).toFixed(1) + "," + (22 - (y - low2) / span * 18).toFixed(1)).join(" ");
+    const low3 = Math.min(...pts), span = Math.max(1, Math.max(...pts) - low3);
+    return pts.map((y, i) => (i / (pts.length - 1) * 100).toFixed(1) + "," + (22 - (y - low3) / span * 18).toFixed(1)).join(" ");
   }
   function Nerds(p) {
     const all2 = () => p.d.historic ?? {}, pct = () => Math.min(100, Math.max(0, Number(p.d.context_pct) || 0));
@@ -12339,10 +12321,10 @@
           return d();
         } })
       })];
-    } }), pop4);
+    } }), pop3);
     ring.onclick = (e) => {
       e.stopPropagation();
-      if (pop4.classList.contains("open")) {
+      if (pop3.classList.contains("open")) {
         closeUsage();
         return;
       }
@@ -12350,7 +12332,7 @@
       post({ type: "stats" });
     };
     document.addEventListener("click", (e) => {
-      if (!(e.target instanceof Node && pop4.contains(e.target))) closeUsage();
+      if (!(e.target instanceof Node && pop3.contains(e.target))) closeUsage();
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeUsage();
@@ -14000,7 +13982,7 @@
   var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
   function sideSync() {
     fsSync();
-    setFaded(settingsOpen() && !settingsCover());
+    setFaded(settingsOpen());
     body2.toggle("side-open", rightHas() && !(v.rightHidden && fsMq.matches));
     chat.syncSoon();
   }
@@ -14024,19 +14006,17 @@
       b.setAttribute("aria-disabled", String(!on2));
     };
     btn("fsLeft", inTab ? "Show chats" : (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
-    const covered = settingsCover();
-    btn("fsRight", (v.rightHidden || !has2 ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has2 && !covered);
-    btn("fsWide", body2.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has2 && !v.rightHidden && !covered);
+    btn("fsRight", (v.rightHidden || !has2 ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has2);
+    btn("fsWide", body2.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has2 && !v.rightHidden);
     byId("ovBtn").classList.toggle("open", tabsOpen());
     byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
-    byId("fsSet").classList.toggle("on", covered);
   }
   function fsToggle(what) {
     if (inTab && what === "left") {
       post({ type: "show_chats" });
       return;
     }
-    if (settingsOpen() && (what !== "left" || !settingsCover())) return;
+    if (settingsOpen()) return;
     if (!fsMq.matches) return;
     const has2 = rightHas(), on2 = document.activeElement;
     if (what === "left") post({
@@ -14953,8 +14933,8 @@
       input.style.height = "0px";
       const cs = getComputedStyle(input), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
       const box2 = card.getBoundingClientRect(), at2 = input.getBoundingClientRect();
-      const room2 = s.welcome ? window.innerHeight - at2.top - (box2.bottom - at2.bottom) - (wrap2.getBoundingClientRect().bottom - box2.bottom) : Infinity;
-      const cap = Math.floor(Math.max(line2 + pad, Math.min(8 * line2 + pad, window.innerHeight * 0.4, room2)));
+      const room = s.welcome ? window.innerHeight - at2.top - (box2.bottom - at2.bottom) - (wrap2.getBoundingClientRect().bottom - box2.bottom) : Infinity;
+      const cap = Math.floor(Math.max(line2 + pad, Math.min(8 * line2 + pad, window.innerHeight * 0.4, room)));
       const full2 = input.scrollHeight;
       input.classList.toggle("capped", full2 > cap + 1);
       input.style.height = Math.min(full2, cap) + "px";
@@ -15510,9 +15490,9 @@
     closeSettings();
     const hidden = leftHidden();
     if (hidden) fsToggle("left");
-    turn(hidden || !isOn());
+    turn2(hidden || !isOn());
   }
-  function turn(on2) {
+  function turn2(on2) {
     body3.toggle("fs-files", on2);
     byId("fsFiles").setAttribute("aria-pressed", String(on2));
     ask();
@@ -15523,7 +15503,7 @@
       setOpen4((x) => [.../* @__PURE__ */ new Set([...x, ...parts2.map((_, i) => parts2.slice(0, i + 1).join("/"))])]);
       flush();
       if (leftHidden()) fsToggle("left");
-      turn(true);
+      turn2(true);
       return;
     }
     setGot(ev);

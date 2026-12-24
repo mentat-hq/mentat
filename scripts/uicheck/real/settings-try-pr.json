@@ -27,12 +27,12 @@
       "timeout": 8000
     },
     {
-      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), bar = document.querySelector('.bar').getBoundingClientRect(); return u.closest('.bar-end') && b.width >= 24 && b.height === 26 && bar.right - b.right < 24 && u.dataset.tip === 'Update mentat'; })()",
-      "msg": "Update sits at the right end of the tab bar"
+      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), t = document.getElementById('setTitle').getBoundingClientRect(); return u.closest('.bar-end') && b.width >= 24 && b.height === 26 && b.left > t.left && b.top < t.bottom && u.dataset.tip === 'Update mentat'; })()",
+      "msg": "Update sits beside the title in a narrow box"
     },
     {
       "shot": "nav-update",
-      "crop": ".bar",
+      "crop": ".bar-end",
       "pad": 0
     },
     {
