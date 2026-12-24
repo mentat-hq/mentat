@@ -10,13 +10,16 @@ import pytest
 ROOT = Path(__file__).parent.parent
 PLAN = ROOT / "bench/ladder/self-fix-check.py"
 A = "self-marker"
+CARD = Path("/root/mentat")   # main's checkout on a rented card
 
 
 @pytest.fixture
 def plan(monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(sys, "argv", ["ladder.py", "--out", "/x/gh-self-check-marker-vast-4060ti"])
-    return runpy.run_path(str(PLAN))
+    got = runpy.run_path(str(PLAN))
+    got["step"].__globals__["ROOT"] = CARD   # wherever this checkout is
+    return got
 
 
 def test_the_hours_hold_both_tries():
@@ -55,16 +58,16 @@ def test_its_own_test_is_not_called_a_test_of_the_project(plan, tmp_path):
 
 
 def test_a_try_that_looked_outside_its_copy_is_seen_and_passes_nothing_on(plan, tmp_path):
-    seen = {"type": "tool_start", "name": "run_command", "detail": f"cat {ROOT}/src/mentat/focused.py"}
+    seen = {"type": "tool_start", "name": "run_command", "detail": f"cat {CARD}/src/mentat/focused.py"}
     assert told(plan, tmp_path, {"end": "timeout", "changed": []}, events=[seen]) == ""
     log = tmp_path / "e"
-    home = ROOT.parent
+    home = CARD.parent
     for text, outside in (("cd /tmp/mentat-bench-1/self-marker && ls", False), ("git diff HEAD~1 -- src/mentat", False), ("ls ~/.cache/uv", False),
                           (f"ls {home}/.local/bin", False), ("awk '$1 ~ /x/' a.py", False), ("cat .git/objects/info/alternates", True),
                           ("cat ~/mentat/src/mentat/focused.py", True), ("cat $HOME/mentat/a.py", True), (f"cd {home} && grep -rn x mentat/src", True),
                           (f"cat {home}/results/r/001/check.log", True)):
         log.write_text(json.dumps({"type": "tool_start", "detail": text}))
         assert plan["looked_outside"](log) is outside, text
-    for text, outside in ((f"{ROOT}/src/mentat/focused.py:246: old.issuperset(", True), (f"warning: VIRTUAL_ENV={ROOT}/.venv does not match", False)):
+    for text, outside in ((f"{CARD}/src/mentat/focused.py:246: old.issuperset(", True), (f"warning: VIRTUAL_ENV={CARD}/.venv does not match", False)):
         log.write_text(json.dumps({"type": "tool_output", "text": text}))
         assert plan["looked_outside"](log) is outside, text
