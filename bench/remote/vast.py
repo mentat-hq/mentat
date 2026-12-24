@@ -500,9 +500,12 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 echo PHASE ready
 """
 
+NO_SUDO = "this machine blocks sudo (no new privileges)"  # a few Vast hosts do, seen on Dec 24 2026
+
 # --install-test: only what builds the wheel. install_test.sh installs the rest the way a new user does.
 INSTALL_SETUP = r"""
 set -eux
+! grep -q "NoNewPrivs:.*1" /proc/self/status || exit 75  # sudo can't work here, and a new user needs it
 touch ~/.no_auto_tmux
 export DEBIAN_FRONTEND=noninteractive
 echo PHASE install
@@ -617,6 +620,8 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
     meta["pull_mbs"] = guards.pull_rate(samples)
     _, text = ssh(target, "cat /root/setup.log", timeout=60, quiet=True)
     (dest / "setup.log").write_text(text)
+    if st["rc"] == 75:
+        raise Stop(NO_SUDO)
     if st["rc"] != 0:
         raise Stop(f"setup failed (exit {st['rc']}); see setup.log")
     return text
@@ -664,7 +669,25 @@ def ladder_says(path: str, name: str) -> object:
     return got[-1].value if got and isinstance(got[-1], ast.Constant) else None
 
 
+def own_hours(a: argparse.Namespace) -> float | None:
+    """The time limit that follows from what runs: the card's start plus the test's own worst case. It only ends a stuck
+    job, since the box goes as soon as the test ends. None = nothing to go by."""
+    if getattr(a, "install_test", False):
+        return 0.75  # 11 minutes on Dec 24, twice that, and 22 to get a ready card
+    if getattr(a, "ladder", None):
+        says = ladder_says(a.ladder, "HOURS")
+        return (says if isinstance(says, (int, float)) and 0 < says < 24 else 1e9) + 1.25  # its last run may start at HOURS and take 30 minutes
+    if not a.only or getattr(a, "cells", None) or getattr(a, "review_eval", None):
+        return None
+    return round(0.5 + 0.6 * len(a.only.split(",")), 2)  # 30 minutes a task, plus cloning and grading
+
+
 def run(a: argparse.Namespace) -> int:
+    if a.hours is None:
+        a.hours = own_hours(a)
+    if not a.hours:
+        log("refusing to rent: pass --hours, only an install test, --only and --ladder have a limit of their own")
+        return 2
     plan, why = gate(a)
     if plan is None:
         log(f"refusing to rent: {why}")
@@ -929,7 +952,7 @@ def run(a: argparse.Namespace) -> int:
     except Stop as e:
         meta["end"] = f"stopped: {e}"
         log(f"stopping: {e}")
-        if "ssh_s" not in meta and meta.get("offer"):  # never got a working box: worth one try on another host
+        if ("ssh_s" not in meta or str(e) == NO_SUDO) and meta.get("offer"):  # never got a usable box: worth one try on another host
             a._start_failed = meta["offer"].get("machine_id")
         if iid is not None and "target" in locals():
             try:
@@ -962,6 +985,9 @@ def run(a: argparse.Namespace) -> int:
             meta["cost"] = round(max(meta["cost_estimate"], meta.get("cost_so_far", 0.0)), 4)
             log(f"cost: ~${meta['cost_estimate']:.3f} by price x time + download; credit ${credit0:.3f} -> "
                 f"${meta.get('credit_after', float('nan')):.3f} so far (Vast may bill the last minutes later)")
+        if first := getattr(a, "_first", None):
+            meta["first_try_cost"] = first[0]
+        a._first = (meta.get("cost", 0.0), meta.get("destroyed") is not False)
         write_status(dest, meta, "ended")
         row = guards.row(meta, dest)
         meta["tasks_done"], meta["wasted"] = row["tasks_done"], guards.wasted(row)
@@ -1010,13 +1036,15 @@ def write_status(dest: Path, meta: dict, phase: str) -> None:
 
 
 def run_with_retry(a: argparse.Namespace) -> int:
-    """run(), and once more on another host if the first box never came up (Dec 19: a container networking
+    """run(), and once more on another host if the first box never came up or can't be used (Dec 19: a container networking
     error on the host), never after a signal. The plan's ceiling still bounds both."""
     rc = run(a)
     bad = getattr(a, "_start_failed", None)
-    if rc == 1 and bad is not None and not getattr(a, "_stopped", None):
-        log(f"the box never came up on host {bad}; one more try on another host")
+    spent, gone = getattr(a, "_first", (0.0, True))
+    if rc == 1 and bad is not None and gone and spent < a.cap and not getattr(a, "_stopped", None):
+        log(f"no usable box on host {bad}; one more try on another host")
         a._avoid, a._start_failed = {bad}, None
+        a.cap = round(a.cap - spent, 4)  # both boxes together stay within the cap, and so within the plan's ceiling
         rc = run(a)
     return rc
 
@@ -1207,7 +1235,7 @@ def main() -> int:
     r.add_argument("--run", required=True, help="run name; results go to ~/.cache/mentat-bench/results/<run>-vast-<tier>")
     r.add_argument("--only", help="comma-separated task ids (default: run.py's full set)")
     r.add_argument("--cap", type=float, required=True, help="dollar cap for this run; the box is destroyed at it")
-    r.add_argument("--hours", type=float, required=True, help="hard wall-clock limit, boot to destroy")
+    r.add_argument("--hours", type=float, help="hard wall-clock limit, boot to destroy (default: from what runs, own_hours)")
     r.add_argument("--commit", help="mentat commit to bench (default: origin/main)")
     r.add_argument("--model", default="gemma4:12b")
     r.add_argument("--interruptible", action="store_true", help="bid pricing: cheaper, can be stopped by the host")
