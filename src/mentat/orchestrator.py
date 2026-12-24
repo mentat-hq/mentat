@@ -426,6 +426,7 @@ class Orchestrator:
         self.worker_runs: int = 0
         self._undo_all: list = []
         self._edit_reverts: list = []  # edits the edit check undid in this request (edittx), for the report
+        self.asked = ""   # how far this request asks to take the work: "commit", "push" or "pr" (facts.asked)
         self.jobs: int = 0  # dispatched requests; each is one worker line in the panel, however many runs it takes
         self.was_cancelled: bool = False
         self.actions: list[dict] = []
@@ -542,6 +543,7 @@ class Orchestrator:
         with self.lock:
             if not self.busy:
                 return False
+            self.asked = facts_mod.asked(str(item.get("text") or ""), self.asked)  # "also open a PR", "don't push"
             if item.get("via") == "worker":
                 # Typed in the worker's own chat: the conductor gets a copy, so it stays in the loop (it would
                 # otherwise report or redo the old plan).
@@ -1128,6 +1130,7 @@ class Orchestrator:
         if worker_active:
             # Never start a second worker beside the running one: hand the message to it as a steer.
             with self.lock:
+                self.asked = facts_mod.asked(user_text, self.asked)
                 worker = self.active_worker
                 if worker is None:
                     self.pending_steer.append({"id": None, "text": user_text, "images": images})
@@ -1226,7 +1229,13 @@ class Orchestrator:
         self.jobs += 1
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
+        go_on = user_text.strip().lower().rstrip(".!") in self._BARE_CONTINUATIONS   # "continue" keeps the last one's
+        self.asked = facts_mod.asked(user_text, self.asked if go_on else "")
+        for it in list(self.pending_steer):  # typed while the conductor was still reading the request
+            self.asked = facts_mod.asked(str(it.get("text") or ""), self.asked)
         self.target_branch = str(args.get("branch") or "").strip().removeprefix("refs/heads/")
+        if self.target_branch and self.asked == "pr":
+            self.asked = "push"  # that branch usually has its pull request already
         ack = ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
@@ -1490,11 +1499,14 @@ class Orchestrator:
         if self.was_cancelled or str(summary).startswith("error:"):
             return summary
         try:
-            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts)
+            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts, self.asked)
         except Exception:  # noqa: BLE001 - a report is never lost to a fact-gathering bug
             unbacked = check_claims(str(summary), self.actions, self._unpushed())
             return f"{summary}\n\n(mentat check: {unbacked}.)" if unbacked else summary
-        return facts_mod.report(str(summary), f)
+        out = facts_mod.report(str(summary), f)
+        if f["git"]["prs"]:
+            self.asked = ""  # opened: a later "continue" doesn't ask for a second one
+        return out
 
     def _unpushed(self) -> int:
         return worktree_mod.unpushed(self.worktree) if self.worktree is not None else 0
