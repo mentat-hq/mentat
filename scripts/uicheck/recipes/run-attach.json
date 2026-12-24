@@ -1,0 +1,19 @@
+{
+ "name": "run-attach",
+ "about": "A panel that opens while mentat works draws the chat and the run as they stand: the messages, the worker's line with its steps and real start time, and a card that still waits. What came in just before is not drawn twice, and the run goes on from there.",
+ "model": {"model": "fake:1b", "turns": [], "default": "Done."},
+ "steps": [
+  {"wait": "document.getElementById('ovBtn')", "timeout": 8000},
+  {"host": {"type": "ready", "model": "fake:1b", "orchestrator": true, "mode": "edit"}},
+  {"host": {"type": "say", "text": "A piece that came before the answer."}},
+  {"js": "const at = Date.now() - 65000; window.postMessage({type: 'restored', messages: [{role: 'user', content: 'Earlier question'}, {role: 'assistant', content: 'Earlier answer'}], chat: {jobs: [{n: 1, title: 'Earlier work', state: 'done', mid: '', ended: at / 1000, branch: '', pr: ''}, {n: 2, title: 'Fix the parser', state: 'running', mid: 'm1', ended: 0, branch: '', pr: ''}]}, run: [{type: 'asked', text: 'Fix the parser', images: [], mid: 'm1', at}, {type: 'job_start', job: 2, title: 'Fix the parser', ack: 'On it.', at}, {type: 'checklist', steps: ['Read it', 'Fix it'], done: 1, at: at + 9000}, {type: 'tool_start', name: 'read_file', detail: 'parser.py', at: at + 9000}, {type: 'tool_end', name: 'read_file', status: 'ok', at: at + 9100}, {type: 'approve_command', id: 7, command: 'make test', at: at + 9200}]}, '*'); 1"},
+  {"wait": "s.busy && s.jobs.length === 1 && s.cards.length === 1", "timeout": 5000},
+  {"assert": "!/came before/.test(document.getElementById('log').textContent)", "msg": "nothing from before the answer stays"},
+  {"assert": "/Earlier answer[^]*Fix the parser[^]*On it\\./.test(document.getElementById('log').textContent)", "msg": "the chat, then the run"},
+  {"wait": "/1m/.test(document.querySelector('.wc-line, .wc')?.textContent || document.getElementById('log').textContent)", "timeout": 5000},
+  {"host": {"type": "done", "text": "The parser is fixed.", "actions": []}},
+  {"wait": "!s.busy && s.jobs[0].status === 'done' && /The parser is fixed/.test(document.getElementById('log').textContent)", "timeout": 5000},
+  {"js": "document.getElementById('ovBtn').click(); 1"},
+  {"wait": "[...document.querySelectorAll('#ovDone .ov-t')].map((e) => e.textContent).sort().join() === 'Earlier work,Fix the parser'", "timeout": 3000}
+ ]
+}

@@ -14076,14 +14076,14 @@
     };
   }
   var jobSeq = 0;
-  function startJob(title, ack, n = 0) {
+  function startJob(title, ack, n = 0, now = Date.now()) {
     if (s.curJob) {
       const id2 = s.curJob;
       finishJob(id2, "done");
       jobEvent(id2, { type: "end", how: "Done" });
     }
     ensureWork();
-    const home2 = ensureReply(), id = ++jobSeq, now = Date.now(), ask2 = all("user").pop();
+    const home2 = ensureReply(), id = ++jobSeq, ask2 = all("user").pop();
     putItem(home2, "reply", (i) => {
       if (ack) i.ack = ack;
       i.chips = true;
@@ -15452,12 +15452,19 @@
         syncHint();
         break;
       case "restored":
-        if (ev.messages?.length) {
-          setReplyQuote("");
-          dropFirst();
-          renderHistory(ev.messages);
-          setPastJobs(ev.chat);
+        onRestored(ev);
+        break;
+      case "asked":
+        if (ev.steered) {
+          keepSaid();
+          resetAssistant();
         }
+        addUserMsg(ev.text, ev.images, ev.mid, ev.at);
+        if (!s.busy) {
+          setBusy(true);
+          ensureWork();
+          v.runStart = v.workStart = ev.at;
+        } else if (ev.steered) ensureWork();
         break;
       case "cleared":
         ovNewChat();
@@ -15566,7 +15573,7 @@
         renderStable();
         break;
       case "job_start":
-        if (s.busy) startJob(ev.title || shortTitle(lastUserText()), ev.ack || "", ev.job);
+        if (s.busy) startJob(ev.title || shortTitle(lastUserText()), ev.ack || "", ev.job, ev.at);
         break;
       case "checklist":
       case "plan":
@@ -15700,7 +15707,7 @@
       x.pastJobs = chat2?.jobs ?? [];
     });
   }
-  function onRewound(ev) {
+  function dropRuns() {
     setReplyQuote("");
     closeSplit();
     hidePop();
@@ -15717,6 +15724,23 @@
       x.queuedTasks = [];
       x.queuePaused = false;
     });
+  }
+  function onRestored(ev) {
+    if (ev.run?.length) {
+      dropRuns();
+      clearLog();
+    }
+    if (ev.run?.length || ev.messages?.length) dropFirst();
+    if (ev.messages?.length) {
+      setReplyQuote("");
+      renderHistory(ev.messages);
+    }
+    setPastJobs(ev.chat);
+    const off = ev.now ? Date.now() - ev.now : 0;
+    for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off }));
+  }
+  function onRewound(ev) {
+    dropRuns();
     if (ev.messages?.length) renderHistory(ev.messages);
     else {
       clearWelcome();
