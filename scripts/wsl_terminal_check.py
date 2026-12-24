@@ -94,7 +94,8 @@ def until(test, what: str):
         if found := test():
             return found
         time.sleep(0.2)
-    sys.exit(f"never came: {what}. The screen's end: {shown()[-600:]!r}")
+    print(f"never came: {what}. The screen's end: {shown()[-600:]!r}")
+    sys.exit(1)
 
 
 def message(mark: str) -> str:

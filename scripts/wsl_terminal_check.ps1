@@ -8,6 +8,7 @@ Add-Type @"
 using System; using System.Runtime.InteropServices;
 public class Win {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
 }
@@ -27,17 +28,17 @@ function Check($name, $got, $want) {
   if ($got -match $want) { Write-Host "ok   $name  $got" }
   else { $script:failed++; Write-Host "::error title=$name::wanted $want, got $($got -replace '\r?\n', ' ')" }
 }
-function Open($what) {
-  Start-Process wt.exe "-w new wsl.exe -d $Distro -- $Python $side $what"
+function Open($what) { # found by title: GitHub's own runner lives in another window of the same Windows Terminal
+  Start-Process wt.exe "-w new --title mentat-$what --suppressApplicationTitle wsl.exe -d $Distro -- $Python $side $what"
   $end = (Get-Date).AddSeconds(30)
   do {
     Start-Sleep -Milliseconds 300
-    $script:term = Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
-  } until ($script:term -or (Get-Date) -gt $end)
-  if (-not $script:term) { throw "Windows Terminal never opened a window" }
+    $script:term = [Win]::FindWindow([NullString]::Value, "mentat-$what")
+  } until ($script:term -ne [IntPtr]::Zero -or (Get-Date) -gt $end)
+  if ($script:term -eq [IntPtr]::Zero) { throw "Windows Terminal never opened a window" }
 }
 function Press($keys) {
-  $h = $script:term.MainWindowHandle
+  $h = $script:term
   if ([Win]::GetForegroundWindow() -ne $h) { # Windows lets a restored window take the focus
     [void][Win]::ShowWindow($h, 6); [void][Win]::ShowWindow($h, 9); [void][Win]::SetForegroundWindow($h)
     Start-Sleep -Milliseconds 500
@@ -74,15 +75,15 @@ Start-Sleep 1
 Picture
 Press "alt-v "; Press "%v"; Press "~"
 Check "Alt+V with a picture" (Side sent alt-v) "\[Image #1\].*37x53"
-Check "the tag on screen" (Side screen "'[Image #1]'") "^$"
+Check "the tag on screen" (Side screen "[Image #1]") "^$"
 Start-Sleep 2
 Press "/paste~"
-Check "/paste shows the tag" (Side screen "'[Image #2]'") "^$"
+Check "/paste shows the tag" (Side screen "[Image #2]") "^$"
 Press " slash-paste~"
 Check "/paste" (Side sent slash-paste) "\[Image #2\].*37x53"
 Start-Sleep 2
 Press "ctrl-v "; Press "^v"; Press "~"
-Check "Ctrl+V with a picture" (Side sent ctrl-v) "ctrl-v"
+Check "Ctrl+V with a picture" (Side sent ctrl-v) "ctrl-v"  # Windows Terminal 1.23 sends nothing here, so no picture; Alt+V is the key
 Start-Sleep 2
 [Windows.Forms.Clipboard]::SetText($file)
 Press "path-text "; Press "^v"; Press "~"
@@ -94,11 +95,12 @@ Check "Ctrl+V and Alt+V with text" (Side sent plain-text) "hello725hello725' pic
 Start-Sleep 2
 [Windows.Forms.Clipboard]::Clear()
 Press "empty "; Press "%v"
-Check "an empty clipboard says so" (Side screen "'no image found'") "^$"
+Check "an empty clipboard says so" (Side screen "no image found") "^$"
 Press "~"
 Check "an empty clipboard adds nothing" (Side sent empty) "text='empty ?' pictures=\[\]"
 
-$script:term | Stop-Process -ErrorAction SilentlyContinue
+Start-Sleep 2
+Press "/quit~"
 if ($failed) { Write-Host "$failed checks failed"; exit 1 }
 Write-Host "All checks passed"
 exit 0
