@@ -9865,6 +9865,49 @@
     return _el$60;
   };
 
+  // src/shared/place.ts
+  var Place = class {
+    first;
+    // since the page last changed its size
+    last;
+    zoom = 0;
+    // window pixels to one of the page; 0 = not known yet
+    span = 0;
+    // how far apart the two events were that gave it
+    moved(h) {
+      this.first ||= h;
+      this.last = h;
+      const wide = Math.abs(h.atX - this.first.atX) >= Math.abs(h.atY - this.first.atY);
+      const at2 = wide ? h.atX - this.first.atX : h.atY - this.first.atY, c = wide ? h.cX - this.first.cX : h.cY - this.first.cY;
+      if (Math.abs(at2) < 40 || Math.abs(at2) <= this.span || at2 / c <= 0 || !c) return;
+      this.zoom = at2 / c;
+      this.span = Math.abs(at2);
+    }
+    /** The page got another size, so its place may be another one too. */
+    resized() {
+      this.first = this.last = void 0;
+    }
+    rescaled() {
+      this.resized();
+      this.zoom = this.span = 0;
+    }
+    /** The window's middle, in the page's own pixels. Undefined when no mouse has said it, when it can't be true, or when
+     *  something stands to the right of the page (a file): the page then keeps to its own middle. */
+    middle(outer, page2) {
+      const h = this.last, z = this.zoom;
+      if (!h || !z) return void 0;
+      const fits = (at2, c, o, p) => at2 / z - c > -2 && at2 / z - c + p < o / z + 2;
+      if (!fits(h.atX, h.cX, outer.width, page2.width) || !fits(h.atY, h.cY, outer.height, page2.height)) return void 0;
+      if (outer.width / z - (h.atX / z - h.cX + page2.width) > 24) return void 0;
+      return { x: h.cX + (outer.width / 2 - h.atX) / z, y: h.cY + (outer.height / 2 - h.atY) / z };
+    }
+  };
+  function corner(mid, box2, page2) {
+    if (!mid) return void 0;
+    const x = Math.round(mid.x - box2.width / 2), y = Math.round(mid.y - box2.height / 2);
+    return x >= 48 && x + box2.width <= page2.width - 48 && y >= 12 && y + box2.height <= page2.height - 12 ? { x, y } : void 0;
+  }
+
   // src/settings/messages.ts
   var host = { post() {
   }, savedTab: () => void 0, saveTab() {
@@ -11676,6 +11719,30 @@
     sideSync();
     if (settingsOpen() && !page.contains(document.activeElement)) land2();
   }
+  var place2 = new Place();
+  var mouse = (e) => {
+    if (e.isTrusted) place2.moved({
+      atX: e.screenX - window.screenX,
+      atY: e.screenY - window.screenY,
+      cX: e.clientX,
+      cY: e.clientY
+    });
+  };
+  function centre() {
+    const size = {
+      width: innerWidth,
+      height: innerHeight
+    };
+    const at2 = corner(place2.middle({
+      width: outerWidth,
+      height: outerHeight
+    }, size), {
+      width: 700,
+      height: 560
+    }, size);
+    for (const [name3, v3] of [["--box-x", at2?.x], ["--box-y", at2?.y]]) if (v3 === void 0) page.style.removeProperty(name3);
+    else page.style.setProperty(name3, v3 + "px");
+  }
   function openSettings(key = "") {
     row = key;
     tell ||= mount(page, {
@@ -11691,6 +11758,7 @@
     });
     hidePop();
     byId("lightbox").classList.remove("open");
+    if (!settingsOpen()) centre();
     body.add("set-open");
     fresh2 = true;
     behind();
@@ -11724,6 +11792,16 @@
   function mountSettings() {
     fit();
     room.addEventListener("change", fit);
+    for (const type of ["pointermove", "pointerdown"]) window.addEventListener(type, mouse, {
+      capture: true,
+      passive: true
+    });
+    let ratio = devicePixelRatio;
+    window.addEventListener("resize", () => {
+      if (ratio === devicePixelRatio) place2.resized();
+      else place2.rescaled();
+      ratio = devicePixelRatio;
+    });
     watch(() => [waiting() > 0, pop3()], ([on2, box2]) => {
       back.classList.toggle("needs", on2);
       needs.hidden = !on2;
@@ -16211,7 +16289,7 @@
   var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name2 = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
-  var place2 = (e) => {
+  var place3 = (e) => {
     const r = e.getBoundingClientRect();
     return [Math.round(r.left), Math.round(r.width)];
   };
@@ -16253,8 +16331,8 @@
       ovBadge: byId("ovBtnN").textContent,
       worker: s.splitJob ? workerView.state() : null,
       workerShown: workerViewEl.getClientRects().length > 0,
-      workerRect: s.splitJob ? place2(workerViewEl) : null,
-      logRect: place2(log),
+      workerRect: s.splitJob ? place3(workerViewEl) : null,
+      logRect: place3(log),
       messages: each(log, ".msg").map((m2) => ({
         role: m2.classList.contains("user") ? "user" : "assistant",
         text: said(m2).slice(0, 300),
