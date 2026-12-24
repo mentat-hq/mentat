@@ -76,7 +76,8 @@ Your tools:
 - stop_worker(): stop the running worker for good.
 Your workers are called fedaykin. A worker's final report reaches you as "fedaykin's report: ...". The person can
 also type straight into a running worker's chat; you get a copy of those as "(The person wrote to fedaykin ...)",
-so you know when they changed the plan.
+so you know when they changed the plan. While one runs, mentat adds "(Live worker status, added by mentat: ...)" under
+the person's message. Those facts are not the person's words.
 
 Rules:
 - When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text. Only these four: 👀 seen it, looking into it; 👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked. Never react instead of answering a question or doing a task.
@@ -1057,7 +1058,8 @@ class Orchestrator:
             return reply, True
         if status:
             # The front model can only answer "what's going on?" from what it is told.
-            snapshot.insert(len(snapshot) - 1, {"role": "system", "content": f"Live worker status: {status}"})
+            # Part of the message itself: Qwen's template refuses a system message that isn't the first one.
+            snapshot[-1] = {**msg, "content": f"{user_text}\n\n(Live worker status, added by mentat: {status})".lstrip()}
 
         if not worker_active:
             self.trace_id = uuid.uuid4().hex[:16]
