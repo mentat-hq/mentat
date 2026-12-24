@@ -2,9 +2,9 @@
 
 A worker that changes files works in its own worktree under `<repo>/.mentat/worktrees/<slug>`, on its own
 branch `mentat/<slug>`, so it never switches branches or leaves half-done edits in the person's checkout.
-The harness (not the model) commits a checkpoint after each finished step, so any step can be undone with one
-click: `restore` puts the files back as they were at a checkpoint and records that as a new commit, so the
-undo itself can be undone too. Nothing here pushes or touches any branch but the worktree's own.
+The harness commits a checkpoint after each finished step, besides any commit the worker makes itself, so any
+step can be undone with one click: `restore` puts the files back as they were at a checkpoint and records that as
+a new commit, so the undo itself can be undone too. Nothing here pushes or touches any branch but the worktree's own.
 """
 from __future__ import annotations
 
@@ -200,13 +200,16 @@ def checkpoint(wt: Worktree, label: str, trailer: str = "") -> dict | None:
     return cp
 
 
-def list_checkpoints(wt: Worktree) -> list[dict]:
+def list_checkpoints(wt: Worktree, mentat_only: bool = False) -> list[dict]:
+    """The commits on the task's branch, oldest first. mentat_only: without the worker's own commits."""
     code, out = git(wt.path, "log", "--reverse", "--format=%H%x09%s", f"{wt.base}..HEAD")
     if code != 0:
         return []
     cps = []
     for ln in out.splitlines():
         sha, _, subject = ln.partition("\t")
+        if mentat_only and not subject.startswith(CHECKPOINT_PREFIX):
+            continue
         label = subject[len(CHECKPOINT_PREFIX):] if subject.startswith(CHECKPOINT_PREFIX) else subject
         cps.append({"sha": sha, "label": label, "n": len(cps) + 1})
     return cps

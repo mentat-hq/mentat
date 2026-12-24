@@ -917,6 +917,9 @@ def test_commit_trailer_added_once():
     assert out == "git add app.py && git commit --trailer 'Co-Authored-By: mentat (gemma4:12b) <mentat@local>' -m \"Add x\""
     assert agent.add_commit_trailer(out, who) == out
     assert agent.add_commit_trailer("git status", who) == "git status"
+    made_up = 'git commit -m "x" -m "Co-Authored-By: mentat (worker) <noreply@mentat.local>"'
+    out = agent.add_commit_trailer(made_up, who)
+    assert f"--trailer 'Co-Authored-By: {who}'" in out and out.count("--trailer") == 1
 
 
 def test_commit_trailer_in_real_commit(tmp_path):

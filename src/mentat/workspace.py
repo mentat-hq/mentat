@@ -143,7 +143,7 @@ def warning_note(output: str) -> str:
 
 def add_commit_trailer(command: str, who: str) -> str:
     """Add a Co-Authored-By trailer to the first `git commit` in a command (shown to the person before it runs)."""
-    if "Co-Authored-By: mentat" in command:
+    if f"Co-Authored-By: {who}" in command:   # a line the model made up doesn't stand in for the real one
         return command
     return re.sub(GIT + r"\s+commit\b", lambda m: m.group(0) + " --trailer " + shlex.quote(f"Co-Authored-By: {who}"),
                   command, count=1)
