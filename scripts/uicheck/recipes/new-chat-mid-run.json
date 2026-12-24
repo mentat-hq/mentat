@@ -22,7 +22,6 @@
     {"js": "cancelAnimationFrame(window.__raf); true"},
     {"assert": "s.messages.length === 2 && s.messages[0].text === 'say hi'", "msg": "only the new message and its answer are in the new chat"},
     {"assert": "!window.__seen.some((f) => f.old)", "msg": "the old run never shows in the new chat"},
-    {"assert": "(() => { const at = window.__seen.map((f) => f.at), i = at.findIndex(Boolean); return i >= 0 && new Set(at.slice(i)).size === 1; })()", "msg": "the new bubble never moves or goes away"},
-    {"shot": "new-chat"}
+    {"assert": "(() => { const at = window.__seen.map((f) => f.at), i = at.findIndex(Boolean); return i >= 0 && new Set(at.slice(i)).size === 1; })()", "msg": "the new bubble never moves or goes away"}
   ]
 }
