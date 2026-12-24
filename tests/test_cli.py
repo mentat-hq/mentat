@@ -367,6 +367,21 @@ def test_input_box_mode_cycles_with_shift_tab(fake, proj, term):
     assert t.close() == 0
 
 
+def test_shift_tab_leaves_shai_hulud(fake, proj, term, tmp_path):
+    env = _xterm(fake({}))
+    _trust(env, proj)
+    zone = tmp_path / "zone"
+    zone.mkdir()
+    t = term([*AGENT, "--shai-hulud", str(zone)], env, proj)
+    t.wait("Shai-Hulud on")
+    t.type("/status")
+    t.wait("shai-hulud mode")
+    t.key(b"\x1b[Z")
+    t.wait("ask mode: read-only")
+    t.type("/quit")
+    assert t.close() == 0
+
+
 def test_standard_commands_and_keys(fake, proj, term):
     env = _xterm(fake({"turns": [{"when": "two", "steps": [{"say": "Got two lines."}]},
                                  {"when": "again", "steps": [{"say": "Again."}]}]}))

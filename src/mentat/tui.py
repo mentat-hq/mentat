@@ -12,11 +12,13 @@ import json
 import shutil
 from pathlib import Path
 
-# The panel's mode accents (media/panel.css): Ask Bene Gesserit violet, Edit oasis teal, Auto spice.
+# The panel's mode accents (media/panel.css): Ask Bene Gesserit violet, Edit oasis teal, Auto spice,
+# Shai-Hulud Ibad blue. Shift+Tab never reaches Shai-Hulud, it only leaves it.
 MODES = ("ask", "edit", "auto")
-COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a"}
+COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a", "shai-hulud": "#4a8cff"}
 READING = "reading the clipboard"
-LABELS = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes", "auto": "auto mode on"}
+LABELS = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes", "auto": "auto mode on",
+          "shai-hulud": "Shai-Hulud on"}
 
 
 def _store() -> Path:
@@ -144,7 +146,7 @@ class InputBox:
 
         @kb.add("s-tab")
         def _(event):
-            self.mode = MODES[(MODES.index(self.mode) + 1) % len(MODES)]
+            self.mode = MODES[(MODES.index(self.mode) + 1) % len(MODES)] if self.mode in MODES else "ask"
             self.on_mode(self.mode)
             event.app.invalidate()
 
@@ -280,7 +282,3 @@ class InputBox:
         if self.root and text.strip() and not text.lstrip().startswith("/"):
             demo.use_prefill(self.root)
         return text
-
-
-def mode_of(plan: bool, auto_edit: bool) -> str:
-    return "ask" if plan else ("auto" if auto_edit else "edit")
