@@ -218,6 +218,9 @@ def issue_refs(*texts: str) -> list[int]:
     return sorted(found)
 
 
+_NAMED = re.compile(r"(?:(?<![\w/.-])|(?<=issues/)|(?<=issue-))#?(\d+)\b", re.I)   # "#12", "issue 12", "issues/12"; not "issue12/"
+
+
 def extract_issue_meta(*texts: str) -> tuple[list[int], list[int], dict[int, str]]:
     """Extract (closes, refs_only, left_on_by_issue) across title, body, task_hint, branch and commits."""
     closes: set[int] = set()
@@ -542,7 +545,7 @@ def _cleanup_body_files() -> None:
 
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
                       lenient: bool = False, *, reviewer_verdict: str = "",
-                      require_issue: bool = False) -> tuple[str, str, str]:
+                      require_issue: bool = False, looked_up: str = "") -> tuple[str, str, str]:
     """(new command, body, error). error is a fix-it message for the model when the text is a wall or too thin
     (unless lenient: then it is cleaned up as well as possible). The body goes in a temp file (--body-file),
     so no shell quoting can break it."""
@@ -606,6 +609,13 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
                                                facts["branch"].replace("-", " "), *facts["commits"])
     issues = sorted(set(parts["closes"]) | set(closes) | set(flag_closes))
     labels = _extract_labels(keep)
+    if require_issue and task_hint:   # #311: a worker took the number out of the name of its folder
+        known = {int(n) for n in _NAMED.findall(f"{task_hint}\n{looked_up}") + re.findall(r"\d+", facts["branch"])}
+        own_closes, own_refs, _ = extract_issue_meta(raw_title, body or "")
+        made_up = [n for n in [*parts["closes"], *own_closes, *flag_closes, *own_refs] if n not in known]
+        if made_up:
+            return command, "", (f"PR NOT OPENED: nobody named issue #{made_up[0]} in this task. Take it out of the "
+                                 "title and body. If the task has no issue, pass --label no-issue.")
     if require_issue and "no-issue" not in labels:
         if not issues and not refs:
             return command, "", ("PR NOT OPENED: missing issue link. Add 'Closes #N' or 'Refs #N' (with "

@@ -7,6 +7,7 @@ import shutil
 import socket
 import socketserver
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -42,10 +43,11 @@ def _free_port():
 
 
 @pytest.fixture
-def gate(tmp_path):
+def gate():
     if not shutil.which("node"):
         pytest.skip("node not installed")
-    sock = str(tmp_path / "vscode.sock")
+    short = tempfile.TemporaryDirectory()   # a socket's path has a limit that tmp_path can pass
+    sock = os.path.join(short.name, "s")
     backend = _UnixHTTPServer(sock, _Backend)
     threading.Thread(target=backend.serve_forever, daemon=True).start()
     port = _free_port()
@@ -61,6 +63,7 @@ def gate(tmp_path):
     proc.terminate()
     proc.wait(timeout=5)
     backend.shutdown()
+    short.cleanup()
 
 
 def _get(port, headers):

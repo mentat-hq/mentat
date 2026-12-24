@@ -299,6 +299,26 @@ def test_pre_create_gate_blocks_stale_tests_dirty_tree_debug_and_missing_issue(t
     a.ws.run_command(_gh_cmd(extra="--label no-issue"))
     assert seen and "--label no-issue" in seen[0]
 
+    # 5. A number nobody named (#311: "the worktree is issue311, so linking #311")
+    a.ws.task_hint = "The tests of css fail in /tmp/issue311/project. Fix them and open a pull request. See line 12."
+    closes = _gh_cmd(body=PR127 + "\n\nCloses #311")
+    assert "nobody named issue #311" in a.ws.run_command(closes) and "--label no-issue" in a.ws.run_command(closes)
+    for named in ("Fix #311", "fix issue 311.", "see https://github.com/o/r/issues/311"):
+        a.ws.task_hint = named
+        assert "nobody named" not in a.ws.run_command(closes), named
+    a.ws.task_hint, a.ws.issues_read = "Fix the oldest bug", ["311\tOPEN\tCSS is broken"]
+    assert "nobody named" not in a.ws.run_command(closes)
+    a.ws.issues_read = []
+    a.steer = [{"text": "this closes #311"}]   # the person says it while the worker runs
+    assert a._take_steer() and "nobody named" not in a.ws.run_command(closes)
+    a.ws.issues_read = []
+    run("git", "commit", "-q", "--allow-empty", "-m", "Round dots (fixes #134)")   # maybe the person's own commit
+    seen.clear()
+    a.ws.run_command(_gh_cmd())
+    assert seen
+    run("git", "switch", "-qc", "agy/311-dots")
+    assert "nobody named" not in a.ws.run_command(closes)
+
 
 def test_needs_review_label_and_main_git_guard(tmp_path, monkeypatch):
     root = _repo(tmp_path)

@@ -57,7 +57,7 @@ def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket)
     conf = tmp_path / ".config/mentat"
     conf.mkdir(parents=True)
     key = subprocess.run(["age-keygen", "-o", str(conf / "bench-store.key")], check=True, capture_output=True, text=True)
-    env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url, "AWS_ACCESS_KEY_ID": "ID",
+    env = {"HOME": str(tmp_path), "TMPDIR": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url, "AWS_ACCESS_KEY_ID": "ID",
            "AWS_SECRET_ACCESS_KEY": "s3cret", "BENCH_STORE_PUBLIC": key.stderr.split()[-1]}
 
     def store(*args):
