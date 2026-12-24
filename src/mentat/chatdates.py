@@ -14,21 +14,19 @@ def last_active_ms(session_file: Path | None) -> int:
         return int(time.time() * 1000)
 
 
-def filing_ms(session_file: Path | None, hdir: Path, history_days: int) -> int:
+def filing_ms(session_file: Path | None, history_days: int) -> int:
     """The date to file the open chat under. An old chat just looked at gets today's: with its own date it would be
     deleted right away."""
     ms = last_active_ms(session_file)
-    kept = sorted((int(f.stem) for f in hdir.glob("*.json") if f.stem.isdigit()), reverse=True)[:20]
-    if (len(kept) == 20 and ms < kept[-1]) or (history_days and ms < (time.time() - history_days * 86400) * 1000):
+    if history_days and ms < (time.time() - history_days * 86400) * 1000:
         return int(time.time() * 1000)
     return ms
 
 
-def keep(session_file: Path | None, session_id: str) -> None:
+def keep(session_file: Path | None, ms: int) -> None:
     """Opening a filed chat is not a change to it: its file keeps the chat's date."""
-    if session_file and session_id.isdigit():
-        ns = int(session_id) * 1_000_000
-        os.utime(session_file, ns=(ns, ns))
+    if session_file and ms:
+        os.utime(session_file, ns=(ms * 1_000_000, ms * 1_000_000))
 
 
 def current(agent) -> dict | None:

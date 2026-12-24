@@ -1018,9 +1018,9 @@ def test_delete_clear_and_prune_history(tmp_path):
     ids = {s["title"]: s["id"] for s in a.list_sessions()}
     assert a.delete_sessions([ids["two"], "../sess", "x"]) == 1
     assert [s["title"] for s in a.list_sessions()] == ["three", "one"]
-    # the oldest of a full list, only opened and left again, is still there
+    # every chat is kept, and one that is only opened and left again keeps its place
     b = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "full.json", enable_mcp=False)
-    for n in range(20):
+    for n in range(25):
         _chat(b, f"chat {n}")
         b.reset()
         time.sleep(0.002)
@@ -1028,12 +1028,12 @@ def test_delete_clear_and_prune_history(tmp_path):
     _open = chatdates.current(b)["title"]
     _chat_ids = len(b.list_sessions())
     b.reset()
-    assert _open == "chat 0" and _chat_ids == 19 and "chat 0" in [s["title"] for s in b.list_sessions()]
+    assert _open == "chat 0" and _chat_ids == 24 and b.list_sessions()[-1]["title"] == "chat 0"
     b.history_days = 7
     b.load_history_session(b.list_sessions()[0]["id"])
     os.utime(b.session_file, (time.time() - 10 * 86400,) * 2)
     b.reset()
-    assert len(b.list_sessions()) == 20
+    assert len(b.list_sessions()) == 25
     # age out: make "one" 10 days old
     hdir = sfile.parent / "sess.history"
     old_id = str(int((time.time() - 10 * 86400) * 1000))
