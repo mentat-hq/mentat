@@ -64,7 +64,7 @@ REPO_URL = "https://github.com/mentat-hq/mentat.git"
 LAUNCHER = os.environ.get("MENTAT_LAUNCHER", "")
 LABEL = f"mentat-{LAUNCHER}" if LAUNCHER else "mentat-bench"
 BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.cpp build brings its own CUDA runtime
-DISK_GB = 40
+DISK_GB = 60  # a decision test may fetch a second model: with 40, one box had 27 GB left for a 37 GB one (Dec 24 2026)
 
 
 DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
@@ -86,7 +86,7 @@ def limits(cap: float, started: float, deadline: float) -> dict:
     span = deadline - started
     return {"soft_cost": cap * WIND_DOWN, "hard_cost": cap * HARD,
             "soft_time": started + span * WIND_DOWN, "hard_time": deadline - min(HARD_SECS, span * (1 - HARD))}
-COMMON = "num_gpus=1 reliability>0.99 disk_space>=40 inet_down>=200 rentable=true"
+COMMON = "num_gpus=1 reliability>0.99 disk_space>=60 inet_down>=200 rentable=true"
 TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name in [RTX_4090,RTX_5090] gpu_ram>=23.5",  # a 5090 wins when its cost per run is lower
     "5090": "gpu_name=RTX_5090 gpu_ram>=31",  # 32 GB: room for a ~20 GB model at 32k
@@ -865,13 +865,15 @@ def run(a: argparse.Namespace) -> int:
             if time.time() - started > wait:
                 raise Stop(f"no ssh address after {wait}s")
             time.sleep(60 if limited else 10)
-        for n in range(40):
+        for n in range(20):
             if ssh(target, "true", timeout=40, quiet=True)[0] == 0:
                 break
             guard("ssh")
             if not attached and not (attached := attach_key(iid)) and n >= 5:
                 raise Stop("Vast doesn't accept our ssh key for this box")
             time.sleep(10)
+        else:  # Dec 24 2026: a box refused our key for 15 minutes
+            raise Stop("no ssh login")
         ssh_up = time.time()
         meta["ssh_s"] = round(ssh_up - started)
         log(f"ssh up after {meta['ssh_s']}s; setting up ("
@@ -977,15 +979,17 @@ def run(a: argparse.Namespace) -> int:
     except Stop as e:
         meta["end"] = f"stopped: {e}"
         log(f"stopping: {e}")
-        spent_up = str(e).startswith(("dollar cap", "wall-clock limit"))
-        if ("setup_s" not in meta or str(e).startswith(NEVER_BEGAN)) and meta.get("offer") and not spent_up:  # nothing measured: run_with_retry tries another host
-            a._start_failed = meta["offer"].get("machine_id"), meta["offer"].get("geolocation")
         if iid is not None and "target" in locals():
             try:
                 pull(target, f"/root/results/{a.run}/", dest)
                 pull(target, f"/root/results-{a.run}.log", dest)
             except (Exception, Stop):  # noqa: BLE001 - a second signal
                 pass
+        spent_up = str(e).startswith(("dollar cap", "wall-clock limit"))
+        # A decision test's box that went offline before any run was finished has measured nothing either.
+        lost = getattr(a, "ladder", None) and str(e).startswith("instance is") and not guards.finished_a_run(dest)
+        if ("setup_s" not in meta or lost or str(e).startswith(NEVER_BEGAN)) and meta.get("offer") and not spent_up:  # nothing measured: run_with_retry tries another host
+            a._start_failed = meta["offer"].get("machine_id"), meta["offer"].get("geolocation")
         return 1
     finally:
         signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)  # nothing interrupts the destroy, nor the commands it runs
@@ -1039,7 +1043,7 @@ def run(a: argparse.Namespace) -> int:
             print(plan_report(plan))
             cost = meta.get("cost")
             post_spend(f"Run `{a.run}` (plan {plan['id']}{', pre-approved' if plan.get('auto') else ''}): "
-                       f"{str(meta.get('end')).split(':')[0] if LAUNCHER else meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
+                       f"{str(meta.get('end')).split(':')[0]}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
                        f"on {meta['offer']['gpu_name']}.")
         signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
 

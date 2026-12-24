@@ -193,12 +193,14 @@ def test_what_is_public_is_short_and_plain(tmp_path):
             {"n": 2, "arm": "medium", "task": "pr230", "seed": 42, "end": "done", "pass": True, "wall_s": 900}, {"voids": [2]}]
     (tmp_path / "rows.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n{cut off")
     text = mod.public(tmp_path).splitlines()
-    assert text[0] == "Run: stopped: root 1.2.3.4 said no, $0.21"
+    assert text[0] == "Run: stopped: root ... said no, $0.21"
     assert text[1].startswith("Verdict: low is out") and not re.search(r"[\[\]@/]|::|k{9}", text[1])
     assert text[2:] == ["- low pr230 42: fail, timeout, 1800 s", "- medium pr230 42: pass, done, 900 s (void)"]
     (tmp_path / "verdict.json").unlink()
     (tmp_path / "rows.jsonl").write_text('{"voids": 7}')
     assert mod.public(tmp_path).splitlines()[1:] == ["Verdict: none, it was stopped before the rule settled", "The rows can't be read."]
+    assert [mod.clean(x) for x in ("a@c-73-12-5-9.net", "[2001:db8::1:2]:22", "0.5 GB at 12:30:05, b1", "x::warning::y")] == [
+        "a c-....net", "... :22", "0.5 GB at 12:30:05, b1", "x:warning:y"]
     (tmp_path / "vast.json").unlink()
     (tmp_path / "status.json").write_text('{"phase": "bench", "cost": 0.1}')
     assert mod.public(tmp_path).splitlines()[0] == "Run: cut off during bench, see vast.ai for the cost, $0.1"
