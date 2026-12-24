@@ -52,18 +52,23 @@ def clone(tmp_path: Path) -> Path:
     return root
 
 
-def test_a_run_is_recorded_and_replays_to_its_final_state(tmp_path: Path, clone: Path):
+def _harness(tmp_path: Path, code: str) -> Path:
     pkg = tmp_path / "harness" / "src" / "mentat"
     pkg.mkdir(parents=True)
     (pkg / "__init__.py").write_text("")
-    (pkg / "__main__.py").write_text(_FAKE)
+    (pkg / "__main__.py").write_text(code)
+    return tmp_path / "harness"
+
+
+def test_a_run_is_recorded_and_replays_to_its_final_state(tmp_path: Path, clone: Path):
+    harness = _harness(tmp_path, _FAKE)
     start = tmp_path / "start"
     _git(tmp_path, "clone", "-q", str(clone), str(start))
     out = tmp_path / "out"
     out.mkdir()
     before = (_git(clone, "status", "--porcelain"), (clone / ".git" / "index").read_bytes())
     m = bench_run.run_mentat({"id": "t", "prompt": "p"}, clone, "m", 60, out / "events.jsonl", False,
-                             harness=tmp_path / "harness", steer=False)
+                             harness=harness, steer=False)
     assert m["end"] == "done"
     assert (before[0], (clone / ".git" / "index").read_bytes()) == ("", before[1])   # the clone's own index is untouched
 
@@ -87,3 +92,31 @@ def test_a_broken_recorder_never_stops_the_run(tmp_path: Path):
     assert rows and all("error" in r for r in rows)
     with pytest.raises(ValueError):
         list(steps.replay(tmp_path, tmp_path / "steps.jsonl"))
+
+
+def test_an_error_ends_the_run_at_once(tmp_path: Path, clone: Path):
+    """Two evals on Dec 24 waited 10 minutes for a model that had died after 14 seconds, and called it a hang."""
+    harness = _harness(tmp_path, '''
+import json, sys
+print(json.dumps({"type": "ready"}), flush=True)
+sys.stdin.readline()
+print(json.dumps({"type": "error", "text": "the engine closed the stream"}), flush=True)
+sys.stdin.read()   # like mentat: waits for the next message
+''')
+    m = bench_run.run_mentat({"id": "t", "prompt": "p"}, clone, "m", 60, tmp_path / "events.jsonl", False, hang=8,
+                             harness=harness, steer=False)
+    assert (m["end"], m["final"]) == ("error", "the engine closed the stream")
+    assert m["wall_s"] < 8
+
+
+def test_a_failed_run_keeps_the_end_of_the_engine_log(tmp_path: Path):
+    engine, passed, failed = (tmp_path / n for n in ("engine", "passed", "failed"))
+    for d in (engine, passed, failed):
+        d.mkdir()
+    bench_run.save_engine_log({"pass": False}, engine, failed)   # no log: nothing to save
+    assert not list(failed.iterdir())
+    (engine / "server.log").write_text("x" * 300_000 + "GGML_ASSERT")
+    bench_run.save_engine_log({"pass": True}, engine, passed)
+    bench_run.save_engine_log({"pass": False}, engine, failed)
+    log = (failed / "server.log").read_text()
+    assert not list(passed.iterdir()) and len(log) == 200_000 and log.endswith("GGML_ASSERT")

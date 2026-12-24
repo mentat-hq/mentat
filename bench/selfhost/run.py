@@ -192,6 +192,13 @@ def slim(ev: dict) -> dict:
     return {k: v for k, v in ev.items() if k != "old"} if ev.get("type") == "edit" else ev
 
 
+def save_engine_log(run: dict, engine_dir: Path, folder: Path) -> None:
+    """Why a run failed is often only in the engine's own log, and a rented box is gone afterwards."""
+    log = engine_dir / "server.log"
+    if not run["pass"] and log.is_file():
+        (folder / "server.log").write_text(log.read_text(errors="replace")[-200_000:])
+
+
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
                steer: bool = True, switches: dict | None = None) -> dict:
@@ -321,8 +328,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                 m["done_at_s"] = round(now - t0, 1)
                 m["end"] = "done" if k == "done" else k
                 m["final"] = str(e.get("text", ""))[:2000]
-                if k != "error":
-                    break
+                break  # an error too: mentat reports it once and waits for the next message
             if steer and first_tool and not m["steer_sent"] and now - first_tool > 20:
                 send({"type": "steer", "id": "bench-probe", "text": STEER})
                 m["steer_sent"], steer_at = True, now
@@ -696,6 +702,8 @@ def main() -> int:
              "pass_on_disk": ok and reg and bool(changed),   # #430: the diff left on disk, finished or not
              "changed": changed, "overreach": [f for f in changed if f not in t.get("scope", [])]}
         r["category"] = category(r)
+        if a.agent == "mentat":
+            save_engine_log(r, Path.home() / ".local/share/mentat/engine", tdir)
         meta["results"].append(r)
         if m.get("traces"):
             try:
