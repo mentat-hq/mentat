@@ -562,8 +562,25 @@ ACCESS_QUESTIONS = {
 }
 
 
+def drop_typed_ahead() -> None:
+    """Throw away keys that wait unread in the terminal."""
+    try:
+        import termios
+    except ImportError:  # Windows
+        return
+    try:
+        termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except (termios.error, OSError, ValueError):  # not a terminal
+        pass
+
+
 class TerminalUI:
     """Approvals and output in a terminal. A VS Code panel can provide the same methods."""
+
+    # Told what the person answered on each approval prompt. Agent.run points it at the run's trace (#509),
+    # and the next run points it on. Both lines count on one run asking at a time, as the orchestrator does.
+    answered = staticmethod(lambda kind, decision: None)
+    ask_kind = "command"  # "mcp" while approve_command asks for an MCP server or tool
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
@@ -579,7 +596,9 @@ class TerminalUI:
     def _side(self):  # thinking, notes, prompts: stderr when stdout is piped, so stdout is only the answer (#375)
         return sys.stdout if sys.stdout.isatty() else sys.stderr
 
-    def _input(self, prompt: str) -> str:
+    def _input(self, prompt: str, fresh: bool = True) -> str:
+        if fresh:  # a question: what was typed before it was shown is no answer to it
+            drop_typed_ahead()
         print(prompt, end="", flush=True, file=self._side())
         return input()
 
@@ -598,18 +617,21 @@ class TerminalUI:
     def steered(self, ids: list) -> None:
         pass
 
-    def _yes(self, question: str) -> bool:
+    def _yes(self, question: str, kind: str = "") -> bool:
         if not sys.stdin.isatty():
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
-        return self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        yes = self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        if kind:
+            self.answered(kind, "once" if yes else "deny")
+        return yes
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         for line in diff.splitlines():
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
             print(self._c(code, line), file=self._side())
-        return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?")
+        return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?", "edit")
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"), file=self._side())
@@ -620,11 +642,16 @@ class TerminalUI:
         if getattr(self, "worm", None) and not forced:
             print(self._c("2", worm_card_why(self, command)), file=self._side())
         if not self._yes("Allow this command?"):
+            if sys.stdin.isatty():  # else nobody was asked
+                self.answered(self.ask_kind, "deny")
             return False
         opts = remember_options(self, command)
         rule = opts.get("project")
-        if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?"):
+        always = bool(rule) and self._yes(
+            f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?")
+        if always:
             self.info(remember(self, "project", rule))
+        self.answered(self.ask_kind, "always" if always else "once")
         return True
 
     def ssh_prompt(self, kind: str, host: str, info: dict):
@@ -633,7 +660,7 @@ class TerminalUI:
             print(self._c("33", f"{host} ({info.get('address', '')}) is not known yet. Its keys:"), file=self._side())
             for f in info.get("fingerprints") or []:
                 print("  " + f, file=self._side())
-            return self._yes(f"Trust {host}?")
+            return self._yes(f"Trust {host}?", "ssh")
         if not sys.stdin.isatty():
             self.info("  (not a terminal: no password)")
             return None
@@ -646,11 +673,14 @@ class TerminalUI:
         if remember.get("why"):
             self.info(f"  {remember['why']}")
         if not self._yes(f"Allow on {host}?"):
+            if sys.stdin.isatty():  # else nobody was asked
+                self.answered("ssh", "deny")
             return False, None
         rule = remember.get("project")
-        if rule and self._yes(f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} on {host}?"):
-            return True, "project"
-        return True, None
+        always = bool(rule) and self._yes(
+            f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} on {host}?")
+        self.answered("ssh", "always" if always else "once")
+        return True, "project" if always else None
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
@@ -662,9 +692,10 @@ class TerminalUI:
             return "no"
         opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
         ans = self._input(f"{opts} ").strip().lower()
-        if ans in ("a", "always") and "always" in choices:
-            return "always"
-        return "once" if ans in ("o", "once", "y", "yes") else "no"
+        choice = "always" if ans in ("a", "always") and "always" in choices else \
+                 "once" if ans in ("o", "once", "y", "yes") else "no"
+        self.answered("outside_folder", "deny" if choice == "no" else choice)
+        return choice
 
     def ask(self, question: str) -> str:
         print(self._c("35", f"? {question}"), file=self._side())
@@ -1328,7 +1359,14 @@ class Agent:
         self._system()
 
     def _approve_mcp(self, name: str, description: str) -> bool:
-        return self.ui.approve_command(f"start MCP server '{name}' (asked once): {description}")
+        return self._ask_mcp(f"start MCP server '{name}' (asked once): {description}")
+
+    def _ask_mcp(self, text: str) -> bool:
+        self.ui.ask_kind = "mcp"
+        try:
+            return self.ui.approve_command(text)
+        finally:
+            self.ui.ask_kind = "command"
 
     def _remote(self, name: str, args: dict) -> str:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
@@ -1648,7 +1686,7 @@ class Agent:
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
-            if not self.ui.approve_command(f"mcp:{name} {json.dumps(args)[:120]}"):
+            if not self._ask_mcp(f"mcp:{name} {json.dumps(args)[:120]}"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)
@@ -2021,6 +2059,7 @@ class Agent:
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
                                      {**sw, "SLIM_TOOLS": switches.slim_for(self)}, self.context,
                                      getattr(self, "trace_parent", ""))
+        self.ui.answered = self.trace.approval
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
@@ -2372,7 +2411,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{switch.mode}> ").strip()
+                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2669,7 +2708,15 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_edit", "id": req_id, "path": path, "diff": diff,
                    "old": old or "", "new": new or ""})
-        return bool(self._wait(req_id, "approval", f"approve the edit to {path}").get("approved"))
+        return self._answer("edit", self._wait(req_id, "approval", f"approve the edit to {path}"))
+
+    def _answer(self, kind: str, msg: dict) -> bool:
+        """The card's answer. An empty reply means the run stopped while the card waited: nobody answered."""
+        approved = bool(msg.get("approved"))
+        if msg:
+            always = approved and msg.get("remember") in ("chat", "project")
+            self.answered(kind, "always" if always else "once" if approved else "deny")
+        return approved
 
     def approve_command(self, command: str) -> bool:
         self.sandbox = None
@@ -2684,7 +2731,7 @@ class JsonUI(TerminalUI):
             opts["why"] = worm_card_why(self, command)
         self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
         msg = self._wait(req_id, "approval", f"approve the command: {command}")
-        approved = bool(msg.get("approved"))
+        approved = self._answer(self.ask_kind, msg)
         if approved and msg.get("remember") in ("chat", "project"):
             note = remember(self, str(msg["remember"]), opts.get("project"))
             if note:
@@ -2703,7 +2750,7 @@ class JsonUI(TerminalUI):
         what = f"trust the host key of {host}" if kind == "hostkey" else f"type the {kind} password for {host}"
         msg = self._wait(req_id, "approval", what)
         if kind == "hostkey":
-            return bool(msg.get("approved"))
+            return self._answer("ssh", msg)
         secret = msg.get("secret") if msg.get("approved") else None
         return secret if isinstance(secret, str) and secret else None
 
@@ -2712,7 +2759,7 @@ class JsonUI(TerminalUI):
         self.emit({"type": "approve_command", "id": req_id, "command": text, "host": host, "remember": remember})
         msg = self._wait(req_id, "approval", f"approve on {host}: {text}")
         scope = msg.get("remember") if msg.get("remember") in ("chat", "project") else None
-        return bool(msg.get("approved")), scope
+        return self._answer("ssh", msg), scope
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         if kind != "credentials" and in_worm(self, path):
@@ -2720,8 +2767,12 @@ class JsonUI(TerminalUI):
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
                    "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
-        choice = str(self._wait(req_id, "approval", f"allow access to {path}").get("choice") or "no")
-        return choice if choice in choices else "no"
+        msg = self._wait(req_id, "approval", f"allow access to {path}")
+        choice = str(msg.get("choice") or "no")
+        choice = choice if choice in choices else "no"
+        if msg:
+            self.answered("outside_folder", "deny" if choice == "no" else choice)
+        return choice
 
     def ask(self, question: str) -> str:
         req_id = self._next_id()
