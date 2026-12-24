@@ -84,6 +84,7 @@ jobs:
       - name: Python tests
         run: |
           xdist=""
+          sudo apt-get install -y -qq age >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq age; }  # test_bench_store
           if grep -q 'name = "pytest-xdist"' uv.lock 2>/dev/null; then
             xdist="-n auto --dist worksteal"
           fi
