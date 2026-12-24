@@ -20,5 +20,7 @@
 - **Pull requests and issues:** [merge queue](merge-queue.md), [why a PR went red](pr-watch.md), [filing issues](issue-triage.md#filing)
 - **Measuring mentat:** [benchmark](self-hosting-benchmark.md), [rented GPUs](rental-evals.md), [run traces](trace-schema.md),
   [ideas tried and deleted](switch-graveyard.md), [mentat and OpenCode compared](studies/opencode-comparison/README.md)
-- **Plans:** [beat Haiku](plans/beat-haiku.md), [long chats](plans/long-chats.md), [move to llama.cpp](plans/llama-server.md) (done)
+- **Plans:** [beat Haiku](plans/beat-haiku.md), [long chats](plans/long-chats.md), [a chat that talks](plans/conversation.md),
+  [reactions](plans/reactions.md), [the demo in the panel](plans/demo-tour.md), [pull request watch](plans/pr-watch.md),
+  [move to llama.cpp](plans/llama-server.md) (done)
 - **The first maintainer's machines:** [machines](machines.md), [GPU queue](gpu-queue.md), [LoRA test](lora.md)
