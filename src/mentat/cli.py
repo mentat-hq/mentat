@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, vscode, windows
-from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
+from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
 
@@ -84,9 +84,7 @@ def cmd_models(args: argparse.Namespace) -> int:
         print(f"  {t.name:<7} {t.model:<17} {t.download_gb:>4g} GB download, {needs}, "
               f"{t.context // 1024}k context{mark}")
         print(f"          {t.summary}")
-        vm, vgb = VISION[name]
-        print(f"          with --vision: {vm} ({vgb:g} GB), also reads images")
-    print("\nPick one with: mentat setup --tier cpu|small|medium|large [--vision]  (default: auto)")
+    print(f"\nPick one with: mentat setup --tier {'|'.join(ORDER)}  (default: auto)")
     have = llm.local_models()
     if have:
         print("\nDownloaded:")
@@ -152,12 +150,11 @@ def _panel_model(os_name: str) -> str:
 
 
 def mentat_defaults(m: Machine | None = None) -> set[str]:
-    """mentat's own defaults for this machine: its tier's model and that tier's vision model.
-    Only these install without asking (#437). Anything else (another tier's 30B model, a name typed
+    """mentat's own default for this machine: its tier's model.
+    Only it installs without asking (#437). Anything else (another tier's 30B model, a name typed
     into Settings, a typo) asks first: a Download button in VS Code, `mentat use NAME` in a terminal."""
     m = m or detect()
-    tier = pick_tier(m.vram_gb)
-    return {tier.model, VISION[tier.name][0]}
+    return {pick_tier(m.vram_gb).model}
 
 
 def models_in_use(m: Machine | None = None, model: str | None = None) -> list[str]:
@@ -259,11 +256,6 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
-    if (not r.dry_run and (m.vram_gb or 0) >= 12 and tier.model != "qwen3.5:9b"
-            and "qwen3.5:9b" not in llm.local_models() and sys.stdin.isatty()):
-        ans = input("  Also download lightweight Vision companion qwen3.5:9b (~6.6 GB, 29/30)? [y/N] ").strip().lower()
-        if ans in ("y", "yes"):
-            download_model(r, "qwen3.5:9b")
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Mentat extension")
@@ -409,7 +401,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     r = Runner(dry_run=args.dry_run)
     m = detect()
     try:
-        tier = get_tier(args.tier, m.vram_gb, vision=args.vision)
+        tier = get_tier(args.tier, m.vram_gb)
     except ValueError as e:
         bad(str(e))
         return 2
@@ -443,7 +435,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     try:
         if m.os == "windows":
             forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
-            forward += (["--skip-vscode"] if args.skip_vscode else []) + (["--vision"] if args.vision else [])
+            forward += (["--skip-vscode"] if args.skip_vscode else [])
             forward += (["--fresh"] if args.fresh else [])
             return windows.setup(r, args.source, forward, make_ask(args), assume_yes=args.yes)
         was_offline = fresh_reset(r, tier.model) if fresh_here else False
@@ -1016,7 +1008,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--model", help="use this model instead of the tier's (e.g. qwen3.8:27b-q3)")
     s.add_argument("--yes", "-y", action="store_true", help="don't ask before starting")
     s.add_argument("--dry-run", action="store_true", help="show what would run, change nothing")
-    s.add_argument("--vision", action="store_true", help="use a model that can also read images")
     s.add_argument("--skip-vscode", action="store_true", help="only the engine and the model")
     s.add_argument("--keep-copilot", action="store_true", help="leave VS Code Copilot / built-in AI features enabled")
     s.add_argument("--update-vscode", action="store_true",
