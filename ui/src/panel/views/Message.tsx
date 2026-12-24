@@ -32,7 +32,7 @@ export const User = (p: { item: UserItem }) => {
   const editing = () => s.editing?.id === p.item.id;
   return (
     <div ref={(e) => { itemEl.set(p.item.id, e); }} data-mid={p.item.mid || undefined} data-turn={p.item.quotes ? p.item.said : undefined}
-      class={["msg user", { "img-only": !p.item.text && p.item.images.length > 0, reacted: !!p.item.reaction, editing: editing(), "edit-wait": editing() && !!s.editing?.wait }]}
+      class={["msg user", { "img-only": !p.item.text && p.item.images.length > 0, editing: editing(), "edit-wait": editing() && !!s.editing?.wait }]}
       onPointerOver={(e) => stamp(e.currentTarget, p.item)} onFocusIn={(e) => stamp(e.currentTarget, p.item)}>
       <Images images={p.item.images} />
       <Show when={!editing()} fallback={<EditBox item={p.item} />}>
