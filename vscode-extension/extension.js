@@ -573,7 +573,6 @@ class MentatViewProvider {
   }
 
   _post(obj) {
-    if (obj.type === "cleared") obj = { ...obj, first: this._firstMessage() };
     if (this._view) this._view.webview.postMessage(obj);
   }
 
@@ -1426,17 +1425,7 @@ class MentatViewProvider {
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),
       viewsJsUri: media("views.js"),
-      first: this._firstMessage(),
     });
-  }
-
-  /* The message `mentat demo` left for this folder (src/mentat/demo.py), or "". It waits outside the project, so a
-     cloned repo can't put words in the box. The agent marks it used when the first message is sent. */
-  _firstMessage() {
-    try {
-      const d = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".local", "share", "mentat", "prefill.json"), "utf8"));
-      return path.relative(d.root, fs.realpathSync(this._workspaceRoot())) === "" && !d.sent ? String(d.text || "") : "";
-    } catch (_) { return ""; }
   }
 
   // ---- Worker transcript beside the chat (split view). The chat panel owns the worker's events; this host

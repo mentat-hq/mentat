@@ -26,7 +26,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, focused, tour
+from . import chatdates, chatrecord, chatswitch, churn, focused, tour
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -2986,7 +2986,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
-            demo.received(agent.ws.root, msg)
+            if msg.get("deadline"):
+                os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])  # `mentat demo --test`: each message has its own
             if msg.get("steer_id") is not None:
                 ui.steered([msg.get("steer_id")])
             try:

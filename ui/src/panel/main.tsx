@@ -20,11 +20,10 @@ import { mountSettings } from "./views/Settings";
 import { mountStepPop } from "./views/StepPop";
 import { mountUsage } from "./views/Usage";
 import { mountWelcome } from "./views/Welcome";
-import { mountFirst } from "./first";
 
 // The chat panel: every view draws into its own place in panel.html, from one store (store.ts). Messages come in at on.ts.
 for (const mount of [mountLog, mountStepPop, mountModeStrip, mountQueueBar, mountLiveLine, mountUsage, mountHosts, mountAllowed, mountModelMenu,
-  mountAttach, mountComposer, mountModePop, mountOverview, mountFullScreen, mountFilePage, mountFileList, mountContext, mountSettings, mountWelcome, mountFirst, mountTestHook]) mount();
+  mountAttach, mountComposer, mountModePop, mountOverview, mountFullScreen, mountFilePage, mountFileList, mountContext, mountSettings, mountWelcome, mountTestHook]) mount();
 listen(on);
 document.body.classList.remove("boot");
 post({ type: "webview_ready" });

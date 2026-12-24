@@ -4969,8 +4969,8 @@
     }
     if (current === "") return parent.firstChild === null;
     if (current.nodeType) return parent.firstChild === current && parent.lastChild === current;
-    const first2 = parent.firstChild;
-    return first2 !== null && first2.nodeType === 3 && parent.lastChild === first2;
+    const first = parent.firstChild;
+    return first !== null && first.nodeType === 3 && parent.lastChild === first;
   }
   function removeOwnedChildren(parent, current) {
     if (Array.isArray(current)) {
@@ -4981,8 +4981,8 @@
     } else if (current.nodeType) {
       if (current.parentNode === parent) current.remove();
     } else {
-      const first2 = parent.firstChild;
-      if (first2 && first2.nodeType === 3) first2.remove();
+      const first = parent.firstChild;
+      if (first && first.nodeType === 3) first.remove();
     }
   }
   function cleanChildren(parent, current, marker, replacement) {
@@ -5925,8 +5925,8 @@
   function followSteps(list3, steps) {
     list3.scrollTop = 0;
     const at2 = steps.findIndex((s3) => s3.state === "cur" || s3.state === "stopped" || s3.state === "todo");
-    const row2 = list3.children[at2 < 0 ? steps.length - 1 : at2], first2 = list3.children[0];
-    if (steps.length > STEPS_SHOWN && row2 instanceof HTMLElement && first2 instanceof HTMLElement) list3.scrollTop = row2.offsetTop - first2.offsetTop - row2.offsetHeight * (STEPS_SHOWN - 2);
+    const row2 = list3.children[at2 < 0 ? steps.length - 1 : at2], first = list3.children[0];
+    if (steps.length > STEPS_SHOWN && row2 instanceof HTMLElement && first instanceof HTMLElement) list3.scrollTop = row2.offsetTop - first.offsetTop - row2.offsetHeight * (STEPS_SHOWN - 2);
     for (const a of list3.getAnimations({ subtree: true })) if (a instanceof CSSAnimation && a.animationName === "wp-spin") a.startTime = 0;
   }
   function Steps(p) {
@@ -9538,8 +9538,8 @@
   var [rev, setRev] = createSignal2(0);
   var [visits, setVisits] = createSignal2(0);
   function applyState(m2) {
-    const first2 = !layout().length;
-    if (first2) {
+    const first = !layout().length;
+    if (first) {
       setLayout(m2.sections.map((sec) => {
         const cards = [];
         for (const r of sec.rows) {
@@ -9557,13 +9557,13 @@
       for (const sec of m2.sections) for (const r of sec.rows) {
         const old = d.rows[r.key];
         if (old) Object.assign(old, r);
-        else if (first2) d.rows[r.key] = r;
+        else if (first) d.rows[r.key] = r;
         d.changed[r.key] = Boolean(r.userSet) && !same(r.value, r.defaultValue);
       }
     });
     setRev((n) => n + 1);
     flush();
-    return first2;
+    return first;
   }
   function setValue(spec, value) {
     const { key, reload } = spec;
@@ -13145,10 +13145,10 @@
     }
   }
   function fsChats() {
-    const first2 = all("user")[0];
-    const now = s.incognito || !first2 ? null : s.chatNow || {
+    const first = all("user")[0];
+    const now = s.incognito || !first ? null : s.chatNow || {
       ts: Date.now() / 1e3,
-      title: first2.said.replace(/\s+/g, " ").trim().slice(0, 80)
+      title: first.said.replace(/\s+/g, " ").trim().slice(0, 80)
     };
     const day = /* @__PURE__ */ new Date();
     day.setHours(0, 0, 0, 0);
@@ -13327,29 +13327,6 @@
     fsSync();
   }
 
-  // src/panel/first.ts
-  var first = "";
-  function setFirst(text2) {
-    first = text2;
-  }
-  function offerFirst() {
-    if (first && !input.value) setInput(first);
-  }
-  function dropFirst() {
-    if (first && input.value === first) setInput("");
-  }
-  function focusFirst() {
-    if (!first || input.value !== first || document.activeElement !== document.body) return;
-    input.setSelectionRange(first.length, first.length);
-    input.focus({ preventScroll: true });
-  }
-  function mountFirst() {
-    first = input.value;
-    syncSendState();
-    requestAnimationFrame(focusFirst);
-    window.addEventListener("focus", focusFirst);
-  }
-
   // src/panel/run.ts
   var { renderMarkdown: renderMarkdown3 } = window.mentatMd;
   function setBusy(on2) {
@@ -13423,7 +13400,6 @@
     if (v.curReply && out) settleReply(renderMarkdown3(out, false), out);
   }
   function submitTask(text2, imgs, ctx) {
-    setFirst("");
     const mid = newMid(), more = s.busy && s.hasOrchestrator;
     if (!more) resetAssistant();
     chat.auto = true;
@@ -13453,9 +13429,7 @@
       x.chatNow = null;
     });
     clearLog();
-    offerFirst();
     showWelcome(fresh2);
-    if (fresh2) focusFirst();
     fsChats();
   }
 
@@ -14825,19 +14799,12 @@
       case "restored":
         if (ev.messages?.length) {
           setReplyQuote("");
-          dropFirst();
           renderHistory(ev.messages);
         }
         break;
       case "cleared":
-        if (!ev.fresh && v.clearsDrawn) {
-          v.clearsDrawn--;
-          if (s.welcome) {
-            setFirst(ev.first ?? "");
-            offerFirst();
-          }
-        } else {
-          setFirst(ev.first ?? "");
+        if (!ev.fresh && v.clearsDrawn) v.clearsDrawn--;
+        else {
           emptyChat(!!ev.fresh);
           if (ev.fresh) closeSettings();
         }
@@ -15362,7 +15329,6 @@
     mountContext,
     mountSettings,
     mountWelcome,
-    mountFirst,
     mountTestHook
   ]) mount2();
   listen(on);

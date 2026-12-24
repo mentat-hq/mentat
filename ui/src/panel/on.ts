@@ -26,7 +26,6 @@ import { closeSettings, onSettings, openSettings } from "./views/Settings";
 import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
-import { dropFirst, offerFirst, setFirst } from "./first";
 
 // Every message from the extension host, by type.
 
@@ -51,12 +50,10 @@ export function on(ev: Msg): void {
     case "mode": onMode(ev); break;
     case "incognito": setIncognito(!!ev.on); break;
     case "sessions": onSessions(ev); save({ chats: !!ev.sessions?.length }); syncHint(); break;
-    case "restored": if (ev.messages?.length) { setReplyQuote(""); dropFirst(); renderHistory(ev.messages); } break;
+    case "restored": if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); } break;
     case "cleared":
-      if (!ev.fresh && v.clearsDrawn) {  // already emptied: a message sent since then stays
-        v.clearsDrawn--;
-        if (s.welcome) { setFirst(ev.first ?? ""); offerFirst(); }
-      } else { setFirst(ev.first ?? ""); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
+      if (!ev.fresh && v.clearsDrawn) v.clearsDrawn--;  // already emptied: a message sent since then stays
+      else { emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
       break;
     case "toggle_side": fsToggle(ev.side); break;
     case "rail_style": onRailStyle(ev.value); break;

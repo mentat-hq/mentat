@@ -49,7 +49,7 @@ export interface Shapes {
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
   close_settings: object;
-  cleared: { fresh?: boolean; first?: string };
+  cleared: { fresh?: boolean };
   context: { op?: string; error?: string; context?: ContextData };
   context_changed: object;
   done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[] };
