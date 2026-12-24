@@ -163,4 +163,7 @@ def worker_extra() -> tuple[dict, dict]:
         except json.JSONDecodeError:
             pass
     think = os.environ.get("MENTAT_WORKER_THINK", "").lower()
-    return opts, ({"think": think == "true"} if think in ("true", "false") else {})
+    extra: dict = {"think": think == "true"} if think in ("true", "false") else {}
+    if effort := os.environ.get("MENTAT_WORKER_EFFORT"):  # test only: the worker's level, the conductor keeps its own
+        extra["effort"] = effort
+    return opts, extra

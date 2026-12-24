@@ -8,6 +8,7 @@ step per worker by the orchestrator, with a Done/Next note carried from step to 
 from __future__ import annotations
 
 import difflib
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -144,7 +145,8 @@ def check(plan: Plan, resolve) -> tuple[bool, str]:
     # its test: counting the test file made a worker that plans one slower than a worker that leaves it out.)
     huge = any(n > HUGE_FILE for n in plan.sizes.values())
     # An absolute path is judged by its name alone: the project itself may sit in a folder called "test".
-    code = [f for f in plan.files if not _TEST_FILE.search(Path(f).name if Path(f).is_absolute() else f)]
+    old = os.environ.get("MENTAT_COUNT_TEST_FILES")  # test only: the arm without the fix
+    code = [f for f in plan.files if old or not _TEST_FILE.search(Path(f).name if Path(f).is_absolute() else f)]
     plan.big = len(plan.files) > MAX_FILES or len(plan.steps) >= BIG_STEPS or (huge and len(code) >= 2)
     return True, "plan accepted"
 

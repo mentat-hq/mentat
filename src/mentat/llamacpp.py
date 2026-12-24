@@ -149,6 +149,16 @@ def request(payload: dict) -> dict:
         out["response_format"] = {"type": "json_object"}
     if payload.get("think") is not None:
         out["chat_template_kwargs"] = {"enable_thinking": bool(payload["think"])}
+    if (budget := os.environ.get("MENTAT_THINK_BUDGET", "")).isdigit() and int(budget):  # test only: then it must answer
+        out["thinking_budget_tokens"] = int(budget)
+        out["reasoning_budget_message"] = "\n\nI stop thinking and reply now.\n"
+    effort = payload.get("effort") or os.environ.get("MENTAT_EFFORT")
+    if log := os.environ.get("MENTAT_EFFORT_LOG"):  # test only: proof of the level each call was sent with
+        names = [t["function"]["name"] for t in payload.get("tools") or []]
+        with open(log, "a") as f:
+            f.write(json.dumps({"model": payload["model"], "effort": effort, "tools": len(names), "first": names[:2]}) + "\n")
+    if effort:  # test only: Qwen's chat template says "xhigh" when nothing is sent
+        out["chat_template_kwargs"] = {**out.get("chat_template_kwargs", {}), "reasoning_effort": effort}
     return out
 
 
