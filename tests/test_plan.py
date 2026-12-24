@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mentat import agent, llm, plan
+from mentat import agent, plan
 from mentat.orchestrator import Orchestrator
 from test_agent import FakeUI
 
@@ -164,47 +164,6 @@ def test_orchestrator_runs_big_plan_one_step_per_worker(tmp_path: Path):
     assert out.startswith("Finished all 3 plan steps.")
 
 
-class _EditingStepWorker(_StepWorker):
-    def __init__(self, root, model, **kw):
-        super().__init__(root, model, **kw)
-        self.root = root
-        self.reviewer = "auto"
-        self.ws = type("WS", (), {})()
-        self.ws.undo = []
-
-    def run(self, brief, images=None):
-        out = super().run(brief, images)
-        f = self.root / "huge.js"
-        old = f.read_text() if f.exists() else None
-        self.ws.undo.append((f, old))
-        f.write_text((old or "") + f"// step {self.step or 1}\n")
-        return out
-
-
-def test_step_run_gets_one_review_of_the_whole_diff(tmp_path: Path, monkeypatch):
-    from mentat import reviewer
-    _StepWorker.briefs = []
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    seen = []
-
-    def fake_ask(model, request, plan_text, diff, timeout=300, code="", full=False, num_ctx=None):
-        seen.append(diff)
-        return "PROBLEMS:\n- huge.js: step 2 comment is wrong"
-
-    monkeypatch.setattr(reviewer, "ask", fake_ask)
-
-    def chat(model, messages, tools):
-        return {"message": {"role": "assistant", "content": "", "tool_calls": [
-            {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
-
-    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_EditingStepWorker, chat_fn=chat)
-    out = orch.run("Add an Allowed commands UI")
-    assert len(seen) == 1 and "+// step 1" in seen[0] and "+// step 3" in seen[0]
-    assert orch.worker_runs == 4  # 3 steps + 1 repair worker
-    assert "step 2 comment is wrong" in _StepWorker.briefs[-1]
-    assert "(review fixes)" in out
-
-
 def test_commas_inside_a_step_do_not_split_it():
     # Seen when mentat fixed #10: "remove docstrings, constants, comments, and functions" became 4 steps
     raw = ("1. Modify src/mentat/vscode.py: remove Cline-related docstrings, constants, comments, and functions. "
@@ -280,58 +239,6 @@ def test_plan_file_in_a_misspelt_folder_is_sent_back(tmp_path: Path):
     ok = a.call("submit_plan", {"files": "src/mentat/cli.py, docs/new/guide.md", "symbols": "",
                                 "steps": "1. change main\n2. write the guide"})
     assert ok.startswith("plan accepted")  # a new folder with no near match is fine
-
-
-class _BreakingFixWorker(_EditingStepWorker):
-    """The review fix-up worker edits huge.js and leaves a red check behind."""
-
-    def run(self, brief, images=None):
-        out = super().run(brief, images)
-        if "reviewer model" in brief:
-            self.actions.append({"kind": "command", "what": "check: pytest", "status": "failed", "detail": "1 failed"})
-        return out
-
-
-def test_step_run_review_fixup_that_breaks_checks_is_undone(tmp_path: Path, monkeypatch):
-    """#296: snapshot before the reviewer-driven fix-up; checks red after it -> its edits are undone."""
-    from mentat import reviewer
-    _StepWorker.briefs = []
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": "PROBLEMS:\n- huge.js: wrong", "eval_count": 9})
-    events: list[dict] = []
-
-    def chat(model, messages, tools):
-        return {"message": {"role": "assistant", "content": "", "tool_calls": [
-            {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
-
-    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_BreakingFixWorker, chat_fn=chat)
-    orch.ui.emit = events.append
-    orch.ui.next_message = lambda: None
-    out = orch.run("Add an Allowed commands UI")
-    text = (tmp_path / "huge.js").read_text()
-    assert "(review fixes undone)" in out and "pytest" in out
-    assert text.count("// step") == 3, text            # the fix-up's line is gone, the 3 steps stay
-    assert any(a.get("detail") == "REVERTED: review fix-up broke checks" for a in orch.actions)
-    rec = next(e["trace"] for e in events if e.get("type") == "trace" and e["trace"]["role"] == "review")
-    assert rec["version"] == 4 and rec["reviews"][0]["outcome"] == "flag" and rec["reviews"][0]["eval_tokens"] == 9
-    assert rec["parent_id"] == orch.trace_id
-
-
-def test_step_run_unreadable_review_is_not_a_pass(tmp_path: Path, monkeypatch):
-    from mentat import reviewer
-    _StepWorker.briefs = []
-    monkeypatch.setattr(llm, "local_models", lambda: ["gemma4:12b", "qwen3.5:9b"])
-    monkeypatch.setattr(reviewer, "ask", lambda *a, **k: {"text": '{"verdict": "pro', "done_reason": "length"})
-
-    def chat(model, messages, tools):
-        return {"message": {"role": "assistant", "content": "", "tool_calls": [
-            {"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
-
-    orch = Orchestrator(tmp_path, "gemma4:12b", worker_factory=_EditingStepWorker, chat_fn=chat)
-    orch.run("Add an Allowed commands UI")
-    rv = [a for a in orch.actions if str(a.get("what", "")).startswith("review: ")]
-    assert rv and rv[0]["status"] == "failed" and rv[0]["detail"].startswith("UNPARSED")
-    assert orch.worker_runs == 3   # no fix-up worker for a reply nobody could read
 
 
 def test_request_of_finds_the_request_in_a_real_brief():

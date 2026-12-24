@@ -31,7 +31,6 @@ from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import gpuqueue, hardware, pictures, resume, switches
-from . import reviewer as reviewer_mod
 from . import version as version_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
@@ -950,7 +949,7 @@ class Agent:
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
-        self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
+        self.reviewer = reviewer                      # no effect: mentat has no reviewer anymore
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
         self._task_idx = 0
         self.chat_record = chatrecord.ChatRecord(self)
@@ -1709,48 +1708,6 @@ class Agent:
                 fails.append((label, result))
         return fails
 
-    def _review_due(self) -> bool:
-        if self.plan or not reviewer_mod.wanted(self.model, self.reviewer):
-            return False
-        if self.step is not None and self.work_plan is not None and self.step < len(self.work_plan.steps):
-            return False  # step-by-step: review once, after the last step
-        return bool(self._changed_files())
-
-    def _review(self, task: str) -> tuple[str, list[str]] | None:
-        """Ask a model from another family to review this run's diff. Returns (model, problems) or None."""
-        model = reviewer_mod.pick(self.model, llm.local_models(), self.reviewer)
-        if not model:
-            self.actions.append({"kind": "command", "review": True, "what": "review", "status": "declined",
-                                 "detail": "skipped: no model from another family installed"})
-            return None
-        diff = reviewer_mod.diff_from_undo(self.ws.root, self.ws.undo)
-        if not diff.strip():
-            return None
-        code = reviewer_mod.touched_code(self.ws.root, self.ws.undo)
-        self.ui.info(f"→ review: {model}")
-        fn = getattr(self.ui, "tool_start", None)
-        if fn:
-            fn("review", model)
-        plan_text = self.work_plan.text() if self.work_plan else ""
-
-        def wait(th) -> None:
-            while th.is_alive():
-                if self.cancel.is_set():
-                    raise Cancelled()
-                if self.retry.is_set():  # a stuck review is skipped, not retried
-                    self.retry.clear()
-                    return
-                th.join(0.2)
-
-        rv = reviewer_mod.run_review(model, task, plan_text, diff, code, wait, num_ctx=reviewer_mod.review_ctx(model, getattr(self, "peer_ctx", None)))
-        if self.trace is not None:
-            self.trace.reviews.append(rv.record())
-        self.actions.append(rv.action())
-        self._tool_end("review", rv.shown(), rv.action()["detail"])
-        self.ui.info(f"(review by {model}: " + {"pass": "PASS)", "flag": f"{len(rv.problems)} point(s); fixing)"}.get(
-            rv.outcome, f"{rv.action()['detail']}; the change stands without a review)"))
-        return (model, rv.problems) if rv.outcome == "flag" else None
-
     def _resolve_inside(self, rel: str) -> Path:
         p = self.ws.raw_path(rel)
         if not (p == self.ws.root or self.ws.root in p.parents):
@@ -2014,7 +1971,7 @@ class Agent:
                 self.claims_pending = False
         end = "error"
         try:
-            out = reviewer_mod.settle_fixup(self, self._run(task, images))   # #296: a fix-up the run left unchecked
+            out = self._run(task, images)
             end = trace_mod.end_of(out)
             return out
         except Cancelled:
@@ -2080,7 +2037,6 @@ class Agent:
         self.work_plan = self.preset_plan
         plan_nudged = False
         check_tries = 0
-        reviewed, self.review_mark = False, None   # review_mark: undo point before the review fix-up (#296)
         ws_nudged = False
         checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
@@ -2219,13 +2175,6 @@ class Agent:
                             fails = self._run_checks(changed, scoped=False)   # catches cross-file breaks
                             full_ok = not fails
                     fails = focus.gate(self, fails, trip) if (fails and focus is not None) else fails
-                    if self.review_mark is not None and any(not o.startswith("TIMED OUT") for _, o in fails):
-                        reply["content"] = reviewer_mod.undo_fixup(self, self.review_mark, fails, self.review_points) + \
-                            str(reply.get("content") or "")   # #296: the review fix-up broke a check: undo it
-                        fails, self.review_mark, checked_at = [], None, len(self.ws.undo)
-                        exports_checked_at = checked_at
-                    elif not fails:
-                        self.review_mark = None   # the fix-up passed its checks
                     if fails and check_tries < checks_mod.MAX_TRIES:
                         check_tries += 1
                         trip("checks_failed")
@@ -2238,14 +2187,6 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and not reviewed and self._review_due():
-                    reviewed = True  # once per task: after a repair round there is no second review
-                    problems = self._review(task)
-                    if problems:
-                        trip("review")
-                        self.review_mark, self.review_points = len(self.ws.undo), problems[1]
-                        self.messages.append({"role": "user", "content": reviewer_mod.note(*problems)})
-                        continue
                 if focus is not None and focus.skipped:   # #430: name the tests the done-gate left alone
                     reply["content"] = focus.disclosure() + str(reply.get("content") or "")
                 self.save_session()
