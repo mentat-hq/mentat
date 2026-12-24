@@ -46,10 +46,9 @@ def test_slim_tools_is_counted_only_for_workers_with_it_on(tmp_path, monkeypatch
     assert rec["guards"].get("slim_tools", 0) == int(slim)
 
 
-@pytest.mark.parametrize("name", switches.NAMES)
-def test_every_switch_is_documented(name):
+def test_every_switch_is_documented():
     doc = (Path(__file__).resolve().parent.parent / "docs" / "self-hosting-benchmark.md").read_text()
-    assert f"`{name}`" in doc
+    assert [n for n in switches.NAMES if f"`{n}`" not in doc] == []
 
 
 def test_slim_tools_keeps_core_coding_tools_and_loads_ssh_or_gpu_only_when_named(tmp_path, monkeypatch):
