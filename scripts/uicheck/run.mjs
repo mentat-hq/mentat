@@ -95,7 +95,7 @@ process.on("exit", cleanupTemps);
 let stopping = false;
 for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
   process.on(sig, async () => {
-    if (stopping) return;  // closing takes 4 s at most; a second Ctrl+C must not cut it short
+    if (stopping) return;  // closing takes a second, 14 s at most; a second Ctrl+C must not cut it short
     stopping = true;
     await Promise.all([...openBrowsers].map(closeBrowser));
     for (const c of children) { try { c.kill("SIGKILL"); } catch {} }
@@ -152,7 +152,7 @@ async function closeBrowser(b) {
     ws.send(JSON.stringify({ id: 1, method: "Browser.close" }));
     await exited;
   };
-  if (!hasExited(chromeProc)) await Promise.race([ask().catch(() => {}), sleep(3000)]);
+  if (!hasExited(chromeProc)) await Promise.race([ask().catch(() => {}), sleep(12000)]);  // a busy CI machine needed over 3 s
   try { ws?.close(); } catch {}
   if (!hasExited(chromeProc)) {
     try { chromeProc.kill("SIGKILL"); } catch {}
