@@ -12,6 +12,7 @@
   {"click": "#editModeBtn", "allowShift": true},
   {"workbench": ".part.auxiliarybar .action-label[aria-label^=\"Maximize\"]"},
   {"wait": "innerWidth >= 1200", "timeout": 8000},
+  {"hover": null},
   {"sleep": 1000},
   {"send": "First edit."},
   {"wait": "s.cards.some((c) => c.buttons.includes('Accept'))", "timeout": 30000},

@@ -105,14 +105,14 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     text = (ROOT / ".github/workflows/evals.yml").read_text()
     assert "run-name: \"${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})\"" in text
     script = textwrap.dedent(text.split("- name: At most $5 for a pull request, or in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
-    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
+    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *actions/runs/*/jobs?filter=all*) id=${2#*actions/runs/}; jq "$4" "$RUNS-${id%%/*}" ;;\n*evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
     (tmp_path / "sleep").write_text("#!/bin/sh\n")
     assert "sleep 60" in script.split("runs=")[0]
     (tmp_path / "sleep").chmod(0o755)
 
-    def allowed(titles, cap="1", attempt="1", total=None, listed=True, pr="", commit="aaa"):
-        runs = [{"id": n, "display_title": t, "conclusion": "skipped" if t == "not the owner" else None} for n, t in enumerate(titles, 1)]
+    def allowed(titles, cap="1", attempt="1", total=None, listed=True, pr="", commit="aaa", status="completed", conclusion="success"):
+        runs = [{"id": n, "display_title": t, "status": status, "conclusion": "skipped" if t == "not the owner" else conclusion} for n, t in enumerate(titles, 1)]
         if listed and len(runs) < 50:
             runs.append({"id": 50, "display_title": "me (up to $1)", "conclusion": None})
         (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
@@ -124,7 +124,11 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert allowed(["a (up to $0.30)"] * 13) and not allowed(["a (up to $0.30)"] * 14)  # 3.90 and 4.20, plus 1
     assert not allowed(["evals", "x (up to $0) more", "y (up to $-9)", "z (up to $)", "w"])  # no readable cap: $1 each
     assert allowed(["a (up to $0)"] * 45 + ["a (up to $1)"] * 4 + ["me", "later"])  # this run is number 50
+    for n in range(1, 10):
+        (tmp_path / f"runs-{n}").write_text('{"total_count": 1, "jobs": [{"conclusion": "skipped", "steps": []}]}')
     assert allowed(["not the owner"] * 9)
+    (tmp_path / "runs-1").write_text('{"total_count": 2, "jobs": [{"conclusion": "success", "steps": []}, {"conclusion": "skipped", "steps": []}]}')
+    assert not allowed(["not the owner"] + ["a (up to $1)"] * 4)  # someone else re-ran one that had rented
     assert not allowed([], attempt="2") and not allowed([], total=101)
     assert not allowed(["a (up to $1)"], listed=False)  # not in the list yet itself: others may be missing too
     full = ["a (PR 7, up to $1)"] * 5
@@ -132,6 +136,22 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert allowed(["a (up to $1)", "a (PR 77, up to $1)", "a (PR 7, up to $1) (up to $1)"] * 5, pr="7")
     assert allowed(["a (PR 7, up to $9)"] * 4, pr="7") and not allowed([], pr="9")  # a refused typo counts $1; closed: refused
     assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: read " in text  # 07 would land in the shared $5
+    five = ["a (up to $1)"] * 5
+
+    def ended(conclusion, *jobs, status="completed"):  # the first of five runs, and how its step that rents ended in each try
+        for n in range(1, 6):
+            steps = [[{"name": "Check", "conclusion": "skipped"}] + [{"name": "Rent, run, destroy", "conclusion": c} for c in j] for j in jobs]
+            (tmp_path / f"runs-{n}").write_text(json.dumps({"total_count": len(jobs), "jobs": [{"conclusion": "failure", "steps": s} for s in steps]}))
+        return allowed(five, status=status, conclusion=conclusion)
+
+    assert ended("failure", ["skipped"]) and ended("cancelled", ["skipped"], ["skipped"])  # refused before it rented: $0
+    for jobs in ([["failure"]], [["cancelled"]], [[None]], [[]], [], [["success"], ["skipped"]]):  # it may have rented, once
+        assert not ended("failure", *jobs)
+    assert not ended(None, ["skipped"], status="in_progress") and not ended("success", ["skipped"])
+    assert '- name: Rent, run, destroy\n' in text
+    for n in range(1, 6):
+        (tmp_path / f"runs-{n}").unlink()
+    assert not allowed(five[:1], status="completed", conclusion="failure")  # GitHub doesn't answer: no run
     assert not allowed(["a (PR x, up to $1)"] * 5)  # no readable pull request: the shared $5
     assert not allowed([], pr="7", commit="ccc") and not allowed([], pr="8")  # not its code, no such pull request
     (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
