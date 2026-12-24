@@ -36,12 +36,7 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME is not on main"; exit 1
           fi
       - name: Run tests
-        run: |
-          xdist=""
-          if grep -q 'name = "pytest-xdist"' uv.lock 2>/dev/null; then
-            xdist="-n auto --dist worksteal"
-          fi
-          uv run --group dev pytest -q $xdist
+        run: scripts/ci_pytest.sh
       - name: Build offline bundle
         run: |
           python3 scripts/build_offline_bundle.py
