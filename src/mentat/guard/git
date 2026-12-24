@@ -1,6 +1,5 @@
 #!/bin/sh
-# `git` for commands that nobody approved (approvals.py puts this folder first on PATH in the write sandbox). It
-# stops a push that overwrites or deletes something on the remote; everything else goes to the real git.
+# `git` in the write sandbox (approvals.py): stops a push that overwrites or deletes something on the remote.
 stop() {
   [ -n "$MENTAT_GUARD_LOG" ] && echo "this git push $1" >>"$MENTAT_GUARD_LOG"
   echo "mentat: not run without asking: this git push $1" >&2

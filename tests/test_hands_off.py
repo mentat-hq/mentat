@@ -922,17 +922,6 @@ def test_two_guards_on_the_path_do_not_call_each_other(tmp_path: Path):
     assert "git version" in subprocess.run(["git", "--version"], env=env, capture_output=True, text=True, timeout=10).stdout
 
 
-def test_reads_outside_ask_only_for_credentials(tmp_path: Path, monkeypatch):
-    ui, asked = _ui(tmp_path), []
-    monkeypatch.setattr(ui, "_input", lambda q: asked.append(q) or "n")
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
-    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
-    assert ui.approve_access("/etc/hosts", "outside", ["once", "always"]) == "once" and not asked
-    assert ui.approve_access("/x/id_rsa", "credentials", ["once"]) == "no" and len(asked) == 1
-    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
-    assert ui.approve_access("/etc/hosts", "outside", ["once", "always"]) == "no" and len(asked) == 2
-
-
 def test_an_install_without_the_guard_asks(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
     monkeypatch.setattr(approvals, "_GUARD", tmp_path)

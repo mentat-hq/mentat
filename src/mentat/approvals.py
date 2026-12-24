@@ -537,8 +537,7 @@ def hands_off_card_why(ui, command: str) -> str:
 _LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
                    "mosh", "sshfs", "ssh-copy-id", "pssh", "pdsh", "parallel-ssh", "rsh", "dbclient", "sudo", "su", "doas",
                    "pkexec", "runuser", "systemd-run", "nsenter", "at", "batch", "crontab", "tmux", "screen", "wsl"}
-# These run another command that stands in their arguments.
-_RUNS_ARGUMENTS = _BLIND - {"cd", "pushd", "popd", "source", "."} | {"find", "uv"}
+_RUNS_ARGUMENTS = _BLIND - {"cd", "pushd", "popd", "source", "."} | {"find", "uv"}  # another command stands in them
 _ONLY_READS = _FILTERS - {"sort"} | {"ls", "stat", "file", "du", "echo", "diff"}
 _PLAIN_PROGRAMS = _ONLY_READS | {"sort", "sed", "git", "gh", "pytest", "rm", "cp", "mv", "make", "npm"}  # what follows is no command
 
@@ -578,12 +577,6 @@ def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
             if why := next((y for w in words[1:] if " " in w and (y := hands_off_asks(ui, w, _depth + 1))), ""):
                 return why
     return ""
-
-def free_read(ui, path: str, kind: str) -> bool:
-    """Hands-off shows no card to read this: it is in the folders, or it is a plain file elsewhere and commands could
-    read it too (they run in the write sandbox). Credentials always ask, and a .env outside the folders."""
-    return kind != "credentials" and (in_hands_off(ui, path) or (
-        kind == "outside" and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
 
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, or (unless it only `reads`)
@@ -988,9 +981,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
-    if not _guard_ready():
-        return argv + [command]
-    return argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
+    return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
 
 # A private /dev hides the graphics card, which training and model scripts need.
 _GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")

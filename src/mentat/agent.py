@@ -47,7 +47,6 @@ from .approvals import (
     always_ask_reason,
     auto_preset,  # noqa: F401 (re-exported: agent.auto_preset)
     command_prefix,
-    free_read,
     in_hands_off,
     preset_asks,  # noqa: F401 (re-exported)
     preset_runs,  # noqa: F401 (re-exported)
@@ -693,7 +692,7 @@ class TerminalUI:
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
-        if free_read(self, path, kind):
+        if kind != "credentials" and in_hands_off(self, path):
             return "once"
         print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
@@ -2806,7 +2805,7 @@ class JsonUI(TerminalUI):
         return self._answer("ssh", msg), scope
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
-        if free_read(self, path, kind):
+        if kind != "credentials" and in_hands_off(self, path):
             return "once"
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,

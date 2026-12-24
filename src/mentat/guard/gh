@@ -1,6 +1,5 @@
 #!/bin/sh
-# `gh` for commands that nobody approved (see git in this folder). It stops deleting a repository, a release or a
-# branch on GitHub; everything else goes to the real gh. `gh pr merge --delete-branch` is clean-up, so it runs.
+# `gh` in the write sandbox: stops deleting a repository, release or branch, but not `gh pr merge --delete-branch`.
 stop() {
   [ -n "$MENTAT_GUARD_LOG" ] && echo "this deletes a $1 on GitHub" >>"$MENTAT_GUARD_LOG"
   echo "mentat: not run without asking: this deletes a $1 on GitHub" >&2
