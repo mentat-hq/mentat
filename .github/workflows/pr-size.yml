@@ -28,7 +28,9 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            src/mentat
       - name: Measure the PR
         env:
           GITHUB_TOKEN: ${{ github.token }}

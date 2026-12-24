@@ -33,7 +33,9 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            src/mentat
       - name: Scan open PRs for merge conflicts
         env:
           GITHUB_TOKEN: ${{ github.token }}

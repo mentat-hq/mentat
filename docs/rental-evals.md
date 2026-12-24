@@ -78,8 +78,9 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   so each run first destroys the boxes of GitHub runs that have ended (`vast.py sweep --github`).
   Until a next run starts, nothing else does: odin leaves them alone.
 - **Red** means a refusal, a failed install test, tasks without a result, or a decision test without a verdict. A verdict is green, also when it says no.
-- **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). That is
-  what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
+- **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). Each
+  finished run's line shows in the step that rents within a minute or two, for a person who looks: GitHub hands a log to Claude only once the job ends.
+  That is what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
 - **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.
 
 Setup, once, in the repo settings: an environment `evals`, deployment branch `main` only, and no
