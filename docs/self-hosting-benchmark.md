@@ -235,7 +235,8 @@ the one before ended. Before the first try each card proves its hidden test: it 
 
 If a card or its model server fails, only that bug starts again, within the same $3. Not settled by Jan 3 2027 counts as Stop.
 
-**Result:** not run yet.
+**Result:** none yet. The first start (Dec 24, $0.14) ended before any try: two cards lost their network during setup, and the third
+had no `jq`, which one of mentat's own tests needs.
 
 ## Tasks from merged PRs (Dec 18)
 
