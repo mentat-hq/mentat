@@ -14742,8 +14742,7 @@
     });
   }
   function syncSendState() {
-    if (!input.value) tellDraft();
-    else telling ||= window.setTimeout(tellDraft, 150);
+    telling ||= window.setTimeout(tellDraft, 150);
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
     fitInput();
   }

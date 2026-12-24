@@ -1308,6 +1308,7 @@ class MentatViewProvider {
       return;
     }
     if (msg.type === "task") {
+      this._draft = "";  // sent: a page that opens this moment doesn't offer it again
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
       if (this._restartPending && !this._incognito) this._stopProcess();
