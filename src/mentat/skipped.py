@@ -6,6 +6,10 @@ skipped steps as a list under the final answer. A question works the same: menta
 from __future__ import annotations
 
 import re
+import select
+import sys
+
+from .approvals import hands_off_card_why
 
 FIRST_S = 60   # a card waits this long: the person may be there
 LATER_S = 10   # after one that nobody answered, until they say something
@@ -16,7 +20,7 @@ STEP = ("NOT RUN: skipped, not rejected. This needs the person's yes and nobody 
 QUESTION = ("Nobody is there to answer, so this question is on the list the person gets at the end. Don't ask again. "
             "Go on with your best guess, and start your next message with one line `Guess: ` that says what you chose.")
 _REFUSED = re.compile(r"NOT RUN: the person declined [^\n]*?Nothing happened\.|The person rejected this change\.[^\n]*"
-                      r"|the person did not allow [^\n]*")
+                      r"|the person did not allow [^\n]*|\(no answer: not a terminal\)")
 _GUESS = re.compile(r"^\W*Guess:\W*(.+)", re.M)
 _PUSH = re.compile(r"force-push|git push|on the remote")
 
@@ -29,6 +33,7 @@ class Skips:
         self.alone = False
         self.fresh: dict | None = None  # skipped during the tool call that runs now
         self.guess: dict | None = None  # a question whose guess the model still has to name
+        self.running = self.silent = False  # a tool runs; its question in the terminal got no answer
 
 
 def of(ui) -> Skips:
@@ -116,8 +121,15 @@ def call(ui, tool, name: str, args: dict, said: str = "") -> str:
     """Run a tool. The model hears about a card in it that nobody answered. `said`: what the model wrote with the call."""
     s = of(ui)
     _guessed(s, said)
-    s.fresh = None
-    result = tool(name, args)
+    s.fresh, s.running, s.silent = None, True, False
+    try:
+        result = tool(name, args)
+    finally:
+        s.running = False
+    if limit(ui) is not None and s.silent:  # the terminal has no cards: what it asked follows from the tool
+        card = _terminal_card(ui, name, args)
+        if not known(ui, card):
+            missed(ui, card)
     if s.fresh is None:
         return result
     if s.fresh["ask"]:
@@ -125,6 +137,15 @@ def call(ui, tool, name: str, args: dict, said: str = "") -> str:
         return QUESTION
     told, n = _REFUSED.subn(lambda _: STEP, result, count=1)
     return told if n else f"{STEP}\n{result}"
+
+
+def _terminal_card(ui, name: str, args: dict) -> dict:
+    kind = {"ask_user": "ask", "run_command": "approve_command", "read_file": "approve_access"}.get(name)
+    if kind is None and args.get("path"):
+        kind = "approve_edit"
+    if name != "run_command":
+        return {**args, "type": kind or name, "command": "" if args.get("question") or args.get("path") else f"{name} {args.get('command') or ''}"}
+    return {"type": kind, "command": args.get("command"), "remember": {"why": hands_off_card_why(ui, str(args.get("command") or ""))}}
 
 
 def _guessed(s: Skips, said: str) -> None:
@@ -176,3 +197,32 @@ def ends(agent, answer: str) -> str:
         if not hasattr(agent.ui, "emit") or not answer.startswith("Stopped"):  # the panel gets that one only at the end
             agent.ui.say("\n\n" + told.removeprefix(answer).strip())
     return told
+
+
+# ---------- the terminal ----------
+
+def typed(ui) -> bool:
+    """False when Hands-off is on and nobody typed a line in time. The question is on the screen already."""
+    s, wait = of(ui), limit(ui)
+    if wait is None or not s.running:
+        return True
+    try:
+        answered = bool(select.select([sys.stdin], [], [], wait)[0])
+    except (OSError, ValueError, TypeError):  # Windows can't wait on a console: the question stays
+        return True
+    if answered:
+        here(ui)
+    else:
+        s.silent = True
+        print(file=sys.stderr)
+    return answered
+
+
+def password(ui, prompt: str, ask) -> str | None:
+    """ask(prompt), the hidden prompt, or None when nobody presses Enter in time to say that they are there."""
+    if limit(ui) is not None:
+        print("Press Enter to type it. ", end="", flush=True, file=sys.stderr)
+        if not typed(ui):
+            return None
+        sys.stdin.readline()
+    return ask(prompt) or None

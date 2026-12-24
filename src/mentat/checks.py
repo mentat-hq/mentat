@@ -19,6 +19,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import skipped
+
 MAX_TRIES = 3          # repair rounds before giving up
 OUTPUT_TAIL = 3000     # characters of failing output sent back to the model
 
@@ -154,7 +156,7 @@ def run(ws, label: str, cmd: str) -> str:
     """One check's result. A pytest that isn't installed is "NOT RUN", never a failure for the model to fix."""
     ws.check_env = _venv_env(ws) if label == "pytest" and cmd.startswith("python3 ") else {}
     try:
-        result = ws.run_command(cmd, timeout=300)
+        result = skipped.call(ws.ui, lambda *_: ws.run_command(cmd, timeout=300), "run_command", {"command": cmd})
         again = result.rsplit("\n\nAfter asking: ", 1)[-1]   # the sandbox stopped a write, so it ran once more outside
         if again.startswith(("exit code 0", "FAILED (exit code")):
             result = again
