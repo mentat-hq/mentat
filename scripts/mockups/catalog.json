@@ -104,7 +104,9 @@
         "settings-mode-accent",
         "settings-version",
         "settings-try-pr",
-        "settings-tabs"
+        "settings-tabs",
+        "settings-inside",
+        "settings-narrow"
       ]
     },
     {

@@ -9,9 +9,9 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { SettingsPanel } = require("./settings/panel");
+const { Settings } = require("./settings/panel");
 const engine = require("./engine");
-// Turn rail look and worm shaping, shared with the Settings tab's preview (media/rail.*).
+// Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
 // Same list as access.py _SYSTEM_DIRS: Shai-Hulud may never be given one of these as a whole.
 const WORM_SYSTEM_DIRS = new Set(["/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt", "/proc", "/root", "/run",
@@ -150,6 +150,7 @@ class MentatViewProvider {
     this._proc = null;
     this._buf = "";
     this._pendingDiffs = new Map();
+    this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
     // The mode picked in this window, Shai-Hulud's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
     this._liveMode = null;
@@ -158,6 +159,7 @@ class MentatViewProvider {
 
   resolveWebviewView(webviewView) {
     this._view = webviewView;
+    this._webviewReady = false;
     webviewView.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this._context.extensionUri, "media")] };
     webviewView.webview.html = this._getHtml(webviewView.webview);
 
@@ -165,7 +167,7 @@ class MentatViewProvider {
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) webviewView.badge = undefined;
     });
-    webviewView.onDidDispose(() => this._stopProcess());
+    webviewView.onDidDispose(() => { if (this._view === webviewView) this._webviewReady = false; this._stopProcess(); });
 
     this._ensureProcess();
     if (!this._modelsChecked) { this._modelsChecked = true; ensureDefaultModels(this); }
@@ -236,6 +238,17 @@ class MentatViewProvider {
     if (!full) return;
     await runQuiet("workbench.action.maximizeAuxiliaryBar");
     if (this._view && !this._view.visible) await runQuiet("workbench.action.restoreAuxiliaryBar");  // it is on the other side after all
+  }
+
+  /** Settings is a page of the panel. key: the row to show, e.g. "model" or "action:try_pr". */
+  async openSettings(key) {
+    this._settingsKey = key;
+    await runQuiet("mentat.chatView.focus");
+    if (this._webviewReady) this._showSettings();  // else as soon as the panel is up
+  }
+  _showSettings() {
+    if (this._settingsKey !== undefined) this._post({ type: "open_settings", key: this._settingsKey });
+    this._settingsKey = undefined;
   }
 
   newGhostChat() {
@@ -821,7 +834,7 @@ class MentatViewProvider {
     );
   }
 
-  /** Runs one mentat menu action; also used by the Settings tab's Project and Ollama rows. */
+  /** Runs one mentat menu action; also used by the Settings page's Project and Ollama rows. */
   async _menuAction(action) {
     const pick = { action };
     if (pick.action === "ollama") {
@@ -1085,7 +1098,7 @@ class MentatViewProvider {
       }
       const chosen = qp.selectedItems[0] || qp.activeItems[0];
       qp.hide();
-      if (chosen) this._send({ type: "load_session", id: chosen.id });
+      if (chosen) { this._post({ type: "close_settings" }); this._send({ type: "load_session", id: chosen.id }); }
     });
     qp.onDidHide(() => qp.dispose());
     qp.show();
@@ -1129,7 +1142,7 @@ class MentatViewProvider {
     }
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
-      SettingsPanel.setAgentVersion(ev.version);
+      this._settings.setAgentVersion(ev.version);
       // A new agent starts in its default mode: give it this window's mode. quiet: no second "loose in" chat line.
       const mm = this._modeMsg();
       if (mm) {
@@ -1206,6 +1219,8 @@ class MentatViewProvider {
       if (this._lastRestored) this._post(this._lastRestored);
       this._sendRepoHints();
       this._postStarters();
+      this._webviewReady = true;
+      this._showSettings();
       return;
     }
     if (msg.type === "open_worker") {
@@ -1232,8 +1247,8 @@ class MentatViewProvider {
       this._saveAllowList(msg.items);
       return;
     }
-    if (msg.type === "open_settings") {
-      vscode.commands.executeCommand("mentat.openSettings", "allowCommands");
+    if (msg.type === "settings") {
+      this._settings.onMessage(msg.msg || {});
       return;
     }
     if (msg.type === "task") {
@@ -1304,8 +1319,6 @@ class MentatViewProvider {
       this._context.workspaceState.update("mentat.mode", m);
       this._liveMode = { mode: m };
       this._send(this._modeMsg());
-    } else if (msg.type === "mode_shown") {
-      SettingsPanel.setMode(msg.mode);
     } else if (msg.type === "auto_menu") {
       this._autoMenu();
     } else if (msg.type === "set_auto_preset") {
@@ -1443,6 +1456,7 @@ class MentatViewProvider {
       paletteCssUri: media("palette.css"),
       railCssUri: media("rail.css"),
       cssUri: media("panel.css"),
+      settingsCssUri: media("settings.css"),
       railJsUri: media("rail.js"),
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),
@@ -1629,7 +1643,6 @@ function activate(context) {
   reloadOnNewBuild(context);
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
-  SettingsPanel.setMode((context.workspaceState && context.workspaceState.get("mentat.mode", "edit")) || "edit");  // until the chat reports its mode
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
@@ -1659,9 +1672,10 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.openSettings", async (focusKey) => {
       // Opened from VS Code's Settings page (it floats as a modal there): close it so ours is visible.
       try { await vscode.commands.executeCommand("workbench.action.closeModalEditor"); } catch {}
-      SettingsPanel.show(context, typeof focusKey === "string" ? focusKey : undefined);
+      await viewProvider.openSettings(typeof focusKey === "string" ? focusKey : "");
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("mentat")) viewProvider._settings.postState();
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
       if (e.affectsConfiguration("mentat.model")) viewProvider._modelChanged();

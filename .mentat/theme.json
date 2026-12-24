@@ -3,9 +3,7 @@
     "vscode-extension/media/*.css",
     "vscode-extension/media/[!v]*.js",
     "vscode-extension/media/*.html",
-    "vscode-extension/settings/*.css",
     "vscode-extension/settings/[!v]*.js",
-    "vscode-extension/settings/*.html",
     "ui/src/*.ts*",
     "ui/src/*/*.ts*",
     "ui/src/*/*/*.ts*"

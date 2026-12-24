@@ -130,13 +130,13 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   tooltip (`.m-tip.on`) show;
   `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
-- `{"workbench": ".mentat-part .action-label.codicon-gear"}`: a real click on a workbench element outside the
+- `{"workbench": ".mentat-part .action-label.codicon-settings"}`: a real click on a workbench element outside the
   webviews (a view title action, a tab). `.mentat-part` is the side bar mentat is in, left or right.
   `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM, again and again until it holds or the step's
   `timeout` (15 s) ends.
 - `{"onDisk": "words"}`: the words are in a file VS Code keeps (logs, state); with `"is": false` they must be in none.
-- `{"frame": "settings"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the mentat
-  Settings tab; `{"frame": "worker"}` is the editor tab with a worker's transcript (read it with
+- `{"frame": "settings"}`: waits until the Settings page is open in the panel; `{"click": "#setBack"}` goes back to the chat.
+  `{"frame": "worker"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the editor tab with a worker's transcript (read it with
   `window.__worker.state()`); `{"frame": "panel"}` goes back to the chat. Outside the chat `s` is `{}`.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
 - Recipe `"sshHosts": "/tmp/mentat-ssh-hosts"`: mentat talks to the throwaway SSH hosts from

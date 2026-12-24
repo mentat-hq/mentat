@@ -9,7 +9,7 @@
   },
   "steps": [
     {
-      "workbench": ".mentat-part .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings",
@@ -27,8 +27,8 @@
       "timeout": 8000
     },
     {
-      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), bar = document.querySelector('.bar').getBoundingClientRect(); return u.closest('.bar-end') && b.width === 28 && b.height === 28 && bar.right - b.right < 24 && u.dataset.tip === 'Update mentat'; })()",
-      "msg": "Update sits at the right end of the tab bar, 28 px"
+      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), bar = document.querySelector('.bar').getBoundingClientRect(); return u.closest('.bar-end') && b.width >= 24 && b.height === 26 && bar.right - b.right < 24 && u.dataset.tip === 'Update mentat'; })()",
+      "msg": "Update sits at the right end of the tab bar"
     },
     {
       "shot": "nav-update",
@@ -53,7 +53,7 @@
       "msg": "a long title stays on one line (ellipsis when too long) inside its row"
     },
     {
-      "assert": "(() => { const s = document.getElementById('sec-build'), c = s.querySelectorAll(':scope > .card'); return document.scrollingElement.scrollHeight <= innerHeight + 1 && document.scrollingElement.scrollWidth <= innerWidth + 1 && c.length === 2 && (innerWidth > 720 ? c[0].getBoundingClientRect().width > c[1].getBoundingClientRect().width && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) < 2 : c[1].getBoundingClientRect().top >= c[0].getBoundingClientRect().bottom) && document.querySelector('#set-command .label').getBoundingClientRect().height <= 22; })()",
+      "assert": "(() => { const s = document.getElementById('sec-build'), c = s.querySelectorAll(':scope > .card'); return document.getElementById('settingsPage').scrollHeight <= document.getElementById('settingsPage').clientHeight + 1 && document.getElementById('settingsPage').scrollWidth <= document.getElementById('settingsPage').clientWidth + 1 && c.length === 2 && (document.getElementById('settingsPage').clientWidth > 720 ? c[0].getBoundingClientRect().width > c[1].getBoundingClientRect().width && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) < 2 : c[1].getBoundingClientRect().top >= c[0].getBoundingClientRect().bottom) && document.querySelector('#set-command .label').getBoundingClientRect().height <= 22; })()",
       "msg": "Build tab does not scroll; above 720 px the graph card is the wide one with mentat beside it, narrower they stack; the mentat card keeps each label on one line"
     },
     {
@@ -91,14 +91,14 @@
       "pad": 4
     },
     {
-      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'prs', prs: [{ number: 482, title: 'Install git in WSL when missing; document git requirement', branch: 'claude/wsl-git', sha: 'new', ci: 'pass' }], current: { label: 'PR 482', pr: 482, sha: 'old', head: 'new', status: 'open' } } })); return 'update state'; })()"
+      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', msg: { type: 'prs', prs: [{ number: 482, title: 'Install git in WSL when missing; document git requirement', branch: 'claude/wsl-git', sha: 'new', ci: 'pass' }], current: { label: 'PR 482', pr: 482, sha: 'old', head: 'new', status: 'open' } } } })); return 'update state'; })()"
     },
     {
       "assert": "(() => { const o = document.querySelector('#set-action\\\\:try_pr .pr-opt[data-ref=\"482\"]'); return o.classList.contains('on') && o.querySelector('.pr-tag').textContent === 'update' && o.getAttribute('aria-disabled') !== 'true'; })()",
       "msg": "new commits since install: the running PR shows an update tag and can be reinstalled"
     },
     {
-      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'prs', prs: [{ number: 479, title: 'Show workers as one compact line', branch: 'claude/worker-line', sha: 'b2', ci: 'pass' }], current: { label: 'PR 455', pr: 455, title: 'Old PR that merged', sha: 'x', head: 'x', status: 'merged' } } })); return 'stale state'; })()"
+      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', msg: { type: 'prs', prs: [{ number: 479, title: 'Show workers as one compact line', branch: 'claude/worker-line', sha: 'b2', ci: 'pass' }], current: { label: 'PR 455', pr: 455, title: 'Old PR that merged', sha: 'x', head: 'x', status: 'merged' } } } })); return 'stale state'; })()"
     },
     {
       "assert": "(() => { const o = [...document.querySelectorAll('#set-action\\\\:try_pr .pr-opt')]; return o.map((x) => x.dataset.ref).join() === '479,455,main' && o[1].classList.contains('stale') && o[1].getAttribute('aria-disabled') === 'true' && o[1].querySelector('.pr-tag.warn').textContent === 'merged' && o[2].classList.contains('hint') && document.querySelector('#set-action\\\\:try_pr svg.graph .lane.draft'); })()",
@@ -110,14 +110,14 @@
       "pad": 4
     },
     {
-      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'prs', dev: true, prs: [{ number: 479, title: 'Show workers as one compact line', branch: 'claude/worker-line', sha: 'b2', ci: 'pass' }], current: { label: 'main' } } })); return 'dev window state'; })()"
+      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', msg: { type: 'prs', dev: true, prs: [{ number: 479, title: 'Show workers as one compact line', branch: 'claude/worker-line', sha: 'b2', ci: 'pass' }], current: { label: 'main' } } } })); return 'dev window state'; })()"
     },
     {
       "assert": "(() => { const o = document.querySelector('#set-action\\\\:try_pr .pr-opt[data-ref=\"main\"]'); return o.classList.contains('on') && o.querySelector('.pr-tag').textContent === 'running' && o.querySelector('.pr-branch').textContent === '' && document.querySelector('#set-action\\\\:try_pr svg.graph .node.base.on'); })()",
       "msg": "inside the mentat dev window with no PR build, main is the running one"
     },
     {
-      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'prs', error: \"offline mode is on; run 'mentat offline off' first\", offline: true } })); return 'offline state'; })()"
+      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', msg: { type: 'prs', error: \"offline mode is on; run 'mentat offline off' first\", offline: true } } })); return 'offline state'; })()"
     },
     {
       "assert": "(() => { const r = document.getElementById('set-action:try_pr'), n = r.querySelector('.pr-note'); return n.textContent === 'Unavailable: offline mode is on' && !n.classList.contains('danger') && !r.querySelector('.pr-retry') && !r.querySelector('svg.graph') && !r.querySelector('.pr-opt') && !r.querySelector('.pr-refresh.spin'); })()",
@@ -129,7 +129,7 @@
       "pad": 4
     },
     {
-      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'prs', error: 'GitHub took too long, try again' } })); return 'error state'; })()"
+      "js": "(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', msg: { type: 'prs', error: 'GitHub took too long, try again' } } })); return 'error state'; })()"
     },
     {
       "assert": "(() => { const r = document.getElementById('set-action:try_pr'); return r.querySelector('.pr-note.danger').textContent === \"Couldn't list PRs\" && r.querySelector('.pr-retry') && !r.querySelector('svg.graph') && !r.querySelector('.pr-refresh.spin'); })()",

@@ -12,6 +12,7 @@ const P: Record<string, string> = {
   folder: FOLDER + '<path d="M8 7.5v4M6 9.5h4"/>',
   key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
   edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
+  out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
   person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
   spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
   eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',

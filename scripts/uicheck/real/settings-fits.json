@@ -1,6 +1,6 @@
 {
   "name": "settings-fits",
-  "about": "Real VS Code check: at every editor width from 322 to 1800 px no settings tab scrolls sideways, nothing pokes out of its card, and there is no empty gap above the turn rail picker (person, Dec 23: the Look card's preview was cut off at 1050 px). Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-fits.json --theme dark,light",
+  "about": "Real VS Code check: at every page width from 322 to 1800 px no settings tab scrolls sideways, nothing pokes out of its card, and there is no empty gap above the turn rail picker (person, Dec 23: the Look card's preview was cut off at 1050 px). Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-fits.json --theme dark,light",
   "engine": "real",
   "model": {
     "model": "fake:1b",
@@ -9,7 +9,7 @@
   },
   "steps": [
     {
-      "workbench": ".mentat-part .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings",
@@ -20,28 +20,26 @@
       "timeout": 8000
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '322px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 322px'"
     },
     {
-      "wait": "innerWidth === 322"
+      "wait": "document.getElementById('settingsPage').clientWidth === 322"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
       "msg": "at 322 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '400px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 400px'"
     },
     {
-      "wait": "innerWidth === 400"
+      "wait": "document.getElementById('settingsPage').clientWidth === 400"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
@@ -52,70 +50,65 @@
       "regions": false
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '560px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 560px'"
     },
     {
-      "wait": "innerWidth === 560"
+      "wait": "document.getElementById('settingsPage').clientWidth === 560"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
       "msg": "at 560 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '625px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 625px'"
     },
     {
-      "wait": "innerWidth === 625"
+      "wait": "document.getElementById('settingsPage').clientWidth === 625"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
       "msg": "at 625 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '721px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 721px'"
     },
     {
-      "wait": "innerWidth === 721"
+      "wait": "document.getElementById('settingsPage').clientWidth === 721"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
       "msg": "at 721 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '860px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 860px'"
     },
     {
-      "wait": "innerWidth === 860"
+      "wait": "document.getElementById('settingsPage').clientWidth === 860"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
       "msg": "at 860 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '1050px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 1050px'"
     },
     {
-      "wait": "innerWidth === 1050"
+      "wait": "document.getElementById('settingsPage').clientWidth === 1050"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
@@ -126,28 +119,26 @@
       "regions": false
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '1400px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 1400px'"
     },
     {
-      "wait": "innerWidth === 1400"
+      "wait": "document.getElementById('settingsPage').clientWidth === 1400"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",
       "msg": "at 1400 px a settings tab overflows (see the js line above)"
     },
     {
-      "workbenchAssert": "(() => { const m = document.querySelector('.mentat-part').getBoundingClientRect(); const f = [...document.querySelectorAll('iframe.webview')].find((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < m.left - 1 || r.left >= m.right - 1); }); if (!f) return false; f.style.width = '1800px'; return true; })()",
-      "msg": "no Settings page to resize"
+      "js": "document.getElementById('settingsPage').style.cssText = 'right: auto; width: 1800px'"
     },
     {
-      "wait": "innerWidth === 1800"
+      "wait": "document.getElementById('settingsPage').clientWidth === 1800"
     },
     {
-      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = innerWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.scrollingElement; if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(innerWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
+      "js": "(() => { const out = []; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage').clientWidth + ' px ' + t.getAttribute('aria-label') + ': '; const s = document.getElementById('settingsPage'); if (s.scrollWidth > s.clientWidth) out.push(p + 'page scrolls sideways by ' + (s.scrollWidth - s.clientWidth)); for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5 || b.bottom > cb.bottom + 0.5)) { out.push(p + (e.id || e.className || e.tagName) + ' pokes out of its card'); break; } } } } const seg = document.querySelector('.seg-wrap .seg').closest('.row'); document.querySelectorAll('#secNav .tab')[2].click(); const l = seg.querySelector('.label').getBoundingClientRect(), g = seg.querySelector('.seg').getBoundingClientRect(); if (g.top - l.bottom > 24) out.push(document.getElementById('settingsPage').clientWidth + ' px: gap of ' + Math.round(g.top - l.bottom) + ' px above the turn rail picker'); window.__out = out; return out.join('; ') || 'fits'; })()"
     },
     {
       "assert": "window.__out.length === 0",

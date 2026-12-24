@@ -9,7 +9,7 @@ const vscode = acquireVsCodeApi();
 export interface Out { type: Name; [field: string]: unknown }
 export function post(m: Out): void { vscode.postMessage(JSON.parse(JSON.stringify(m))); }
 
-export interface Saved { quotePin?: number; model?: string; chats?: boolean }
+export interface Saved { quotePin?: number; model?: string; chats?: boolean; settingsTab?: string }
 export function saved(): Saved { return (vscode.getState() || {}) as Saved; }
 export function save(part: Saved): void { vscode.setState({ ...saved(), ...part }); }
 

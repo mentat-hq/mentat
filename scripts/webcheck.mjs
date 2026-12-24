@@ -27,10 +27,8 @@ for (const s of scripts) { try { new Function(s); } catch (e) { ok = false; cons
 // Minimal, themed UI (.mentat/rules.md): no native form controls or stock VS Code buttons in the webviews.
 // Native checkboxes, radios, selects and sliders ignore mentat's theme; draw a themed control instead.
 const media = path.join(extDir, "media");
-const settingsDir = path.join(extDir, "settings");
-for (const [dir, abs] of [["media", media], ["settings", settingsDir]]) {
-  if (!fs.existsSync(abs)) continue;
-  for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html|css)$/.test(n) && n !== "views.js" && !(dir === "settings" && n === "panel.js"))) {
+for (const [dir, abs] of [["media", media]]) {
+  for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html|css)$/.test(n) && n !== "views.js")) {
     const t = fs.readFileSync(path.join(abs, f), "utf8");
     t.split("\n").forEach((line, i) => {
       const at = `${dir}/${f}:${i + 1}`;

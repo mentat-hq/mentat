@@ -1,4 +1,4 @@
-// mentat Settings panel: a Dune-styled editor tab for every mentat.* setting.
+// mentat Settings, the extension's side: every mentat.* setting, for the page the chat panel shows (ui/src/settings).
 // Values still live in VS Code configuration (User, or the Workspace when it overrides), so Settings
 // Sync, per-project overrides and hand-edited settings.json keep working. Local only: the one external
 // process is the engine's own command, for its models and state (../engine.js).
@@ -6,7 +6,6 @@
 const vscode = require("vscode");
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 const engine = require("../engine");
 
 // Layout of the panel. Types, defaults and enum values come from package.json, so this only adds labels,
@@ -29,13 +28,13 @@ const SECTIONS = [
     { card: "Commands", action: "rules", label: "Approved commands", description: "What you allowed from a card", button: "Manage", icon: "list" },
     { card: "Reach", action: "add_folder", label: "Readable folders", description: "Folders outside the project to read", button: "Add", icon: "folder" },
     { card: "Reach", action: "trust_env", label: ".env values", description: "Values mentat may see unmasked", button: "Choose", icon: "key" },
-    { card: "Reach", action: "auto_presets", setting: "autoPresets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "edit" },
+    { card: "Reach", action: "auto_presets", setting: "autoPresets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "out" },
   ] },
   { id: "project", title: "Project", rows: [
     { card: "Rules", action: "profile", label: "Profile", description: "A specialist role for this project", button: "Choose", icon: "person" },
-    { card: "Rules", action: "agent_rules", label: "Agent rules", description: "Rules mentat always follows", button: "Edit", icon: "edit" },
+    { card: "Rules", action: "agent_rules", label: "Agent rules", description: "Rules mentat always follows", button: "Edit", icon: "out" },
     { card: "Rules", action: "init", label: "Project rules", description: "Write .mentat/rules.md from the code", button: "Generate", icon: "spark" },
-    { card: "Chat", action: "starters", label: "Starters", description: "Quick prompts in the + menu", button: "Edit", icon: "edit" },
+    { card: "Chat", action: "starters", label: "Starters", description: "Quick prompts in the + menu", button: "Edit", icon: "out" },
     { card: "Chat", key: "historyKeep", label: "Keep chats", control: "segmented", description: "" },
     { card: "Look", key: "railStyle", label: "Turn rail", control: "segmented", preview: "rail", description: "" },
   ] },
@@ -66,9 +65,6 @@ function pkgVersion() {
   return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version;
 }
 
-// Actions whose result shows in the chat: bring the chat into view first.
-const CHAT_ACTIONS = new Set(["starters"]);
-
 // package.json descriptions are markdown for VS Code's own settings UI: links, code and bold become plain text.
 function plainText(md) {
   return String(md || "").replace(/\s*\[[^\]]*\]\([^)]*\)\.?/g, "").replace(/[`*]/g, "").trim();
@@ -81,71 +77,20 @@ function controlFor(s) {
   return "text";
 }
 
-class SettingsPanel {
-  /** Open (or reveal) the panel; focusKey scrolls to and highlights one setting. */
-  static show(context, focusKey) {
-    if (SettingsPanel.current) {
-      SettingsPanel.current.panel.reveal(vscode.ViewColumn.Active);
-      if (focusKey) SettingsPanel.current.post({ type: "focus", key: focusKey });
-      return SettingsPanel.current;
-    }
-    SettingsPanel.current = new SettingsPanel(context, focusKey);
-    return SettingsPanel.current;
-  }
-
-  constructor(context, focusKey) {
-    this.dir = __dirname;
-    this.focusKey = focusKey;
+class Settings {
+  /** post: sends the page one message. */
+  constructor(post) {
+    this.post = post;
     this.models = [];
-    this.panel = vscode.window.createWebviewPanel("mentat.settings", "mentat Settings", vscode.ViewColumn.Active, {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-      localResourceRoots: [vscode.Uri.file(this.dir), vscode.Uri.file(path.join(this.dir, "..", "media"))],
-    });
-    const icon = vscode.Uri.file(path.join(this.dir, "..", "media", "icon.svg"));
-    this.panel.iconPath = icon;
-    this.panel.webview.html = this.html();
-    this.subs = [
-      this.panel.webview.onDidReceiveMessage((m) => this.onMessage(m)),
-      vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("mentat")) this.postState(); }),
-      this.panel.onDidDispose(() => this.dispose()),
-    ];
+    this.agentVersion = "";
+    this.asked = false;  // the page has asked for its values
     this.ollama = { known: false, running: false, loaded: [] };
-    this.loadModels();
-    this.loadOllama();
   }
 
-  /** The chat's mode (ask/edit/auto/shai-hulud): the page takes its accent from it, live. */
-  static setMode(mode) {
-    SettingsPanel.mode = String(mode || "edit");
-    if (SettingsPanel.current) SettingsPanel.current.post({ type: "mode", mode: SettingsPanel.mode });
-  }
-
-  /** The running agent's version (from its "ready" event), shown next to the extension's in Advanced. */
-  static setAgentVersion(v) {
-    SettingsPanel.agentVersion = String(v || "");
-    if (SettingsPanel.current) SettingsPanel.current.postState();
-  }
-
-  dispose() {
-    for (const s of this.subs) s.dispose();
-    if (SettingsPanel.current === this) SettingsPanel.current = undefined;
-  }
-
-  post(msg) { this.panel.webview.postMessage(msg); }
-
-  html() {
-    const w = this.panel.webview;
-    const nonce = crypto.randomBytes(16).toString("hex");
-    const uri = (f) => w.asWebviewUri(vscode.Uri.file(path.join(this.dir, f))).toString();
-    return fs.readFileSync(path.join(this.dir, "settings.html"), "utf8")
-      .replace(/\{\{csp\}\}/g, `default-src 'none'; img-src ${w.cspSource} data:; style-src ${w.cspSource}; script-src 'nonce-${nonce}';`)
-      .replace(/\{\{nonce\}\}/g, nonce)
-      .replace(/\{\{css\}\}/g, uri("settings.css"))
-      .replace(/\{\{paletteCss\}\}/g, uri("../media/palette.css"))
-      .replace(/\{\{railCss\}\}/g, uri("../media/rail.css"))
-      .replace(/\{\{railJs\}\}/g, uri("../media/rail.js"))
-      .replace(/\{\{viewsJs\}\}/g, uri("views.js"));
+  /** The running agent's version (from its "ready" event), shown next to the extension's. */
+  setAgentVersion(v) {
+    this.agentVersion = String(v || "");
+    this.postState();
   }
 
   state() {
@@ -161,7 +106,7 @@ class SettingsPanel {
       if (spec.info === "version") {
         // One version for the extension and the agent; the running agent can lag until Update.
         const ext = pkgVersion();
-        const agent = SettingsPanel.agentVersion || "";
+        const agent = this.agentVersion;
         return { ...spec, control: "version", key: "info:version", value: ext, agentVersion: agent,
           description: agent && agent !== ext ? "Agent differs" : "Agent and extension" };
       }
@@ -184,10 +129,10 @@ class SettingsPanel {
     // A setting added to package.json but not to SECTIONS still shows (under Agent), never silently missing.
     const rest = Object.keys(sch).filter((k) => !seen.has(k)).map((k) => row({ key: k, label: k, card: "Other" }));
     if (rest.length) sections[0].rows.push(...rest);
-    return { type: "state", sections, hasWorkspace: Boolean(vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length), models: this.models };
+    return { type: "state", sections, models: this.models };
   }
 
-  postState() { this.post(this.state()); }
+  postState() { if (this.asked) this.post(this.state()); }
 
   loadModels() {
     engine.list().then((models) => {
@@ -207,10 +152,12 @@ class SettingsPanel {
 
   async onMessage(m) {
     const cfg = vscode.workspace.getConfiguration("mentat");
+    if ((m.type === "set" || m.type === "reset") && !Object.hasOwn(schema(), String(m.key))) return;
     if (m.type === "ready") {
+      this.asked = true;
       this.postState();
-      this.post({ type: "mode", mode: SettingsPanel.mode });
-      if (this.focusKey) this.post({ type: "focus", key: this.focusKey });
+      this.loadModels();
+      this.loadOllama();
     } else if (m.type === "set" && typeof m.key === "string") {
       // Edit where the value currently comes from: the workspace when it overrides, else the user.
       const info = cfg.inspect(m.key) || {};
@@ -231,7 +178,6 @@ class SettingsPanel {
         vscode.commands.executeCommand("workbench.action.openSettingsJson", { revealSetting: { key: "mentat.autoPresets", edit: true } });
         return;
       }
-      if (CHAT_ACTIONS.has(m.action)) await vscode.commands.executeCommand("mentat.chatView.focus").then(undefined, () => {});
       vscode.commands.executeCommand("mentat.menuAction", m.action);
       if (/^(start|stop|unload)$/.test(m.action)) for (const ms of [1500, 4000, 9000, 20000]) setTimeout(() => this.loadOllama(), ms);
     } else if (m.type === "pr_list") {
@@ -243,7 +189,10 @@ class SettingsPanel {
     } else if (m.type === "reload_window") {
       vscode.commands.executeCommand("workbench.action.reloadWindow");
     } else if (m.type === "open_json") {
-      vscode.commands.executeCommand(m.scope === "workspace" ? "workbench.action.openWorkspaceSettingsFile" : "workbench.action.openSettingsJson");
+      const files = [{ label: "User", command: "workbench.action.openSettingsJson" }, { label: "Workspace", command: "workbench.action.openWorkspaceSettingsFile" }];
+      const inWorkspace = Boolean((vscode.workspace.workspaceFolders || []).length);
+      const pick = inWorkspace ? await vscode.window.showQuickPick(files, { placeHolder: "Which settings.json?" }) : files[0];
+      if (pick) vscode.commands.executeCommand(pick.command);
     }
   }
 
@@ -257,7 +206,4 @@ class SettingsPanel {
   }
 }
 
-SettingsPanel.mode = "edit";
-SettingsPanel.agentVersion = "";
-
-module.exports = { SettingsPanel, SECTIONS };
+module.exports = { Settings, SECTIONS };

@@ -5,11 +5,14 @@ import { send, type Spec, type State } from "./messages";
 export interface Card { name: string; keys: string[]; graph: boolean }
 export interface Section { id: string; title: string; cards: Card[] }
 
-export const [s, set] = createStore<{ rows: Record<string, Spec>; models: string[]; hasWorkspace: boolean; tab: string; changed: Record<string, boolean>; needsReload: Record<string, boolean> }>(
-  { rows: {}, models: [], hasWorkspace: false, tab: "", changed: {}, needsReload: {} });
+export const [s, set] = createStore<{ rows: Record<string, Spec>; models: string[]; tab: string; changed: Record<string, boolean>; needsReload: Record<string, boolean> }>(
+  { rows: {}, models: [], tab: "", changed: {}, needsReload: {} });
 export const [layout, setLayout] = createSignal<Section[]>([]);
 /** Goes up with every state from the host: what a control shows for a moment (typed text, a hovered choice) gives way to it. */
 export const [rev, setRev] = createSignal(0);
+
+/** Goes up each time the page opens. */
+export const [visits, setVisits] = createSignal(0);
 
 /** The first state lays the page out and returns true. */
 export function applyState(m: State): boolean {
@@ -29,7 +32,6 @@ export function applyState(m: State): boolean {
   }
   set((d) => {
     d.models = m.models || d.models;
-    if (first) d.hasWorkspace = m.hasWorkspace;
     for (const sec of m.sections) for (const r of sec.rows) {
       const old = d.rows[r.key];
       if (old) Object.assign(old, r);

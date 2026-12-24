@@ -112,7 +112,7 @@ export const ovIsOpen = (): boolean => document.body.classList.contains("ov-open
 export function ovBadge(): void { flush(); }
 
 const badgeCount = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");  // status icon badges stay one glyph wide
-const waiting = (): number => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
+export const waiting = (): number => ovPending().length || s.jobs.filter((j) => j.status === "needs").length;  // a card and the job it stops are one wait
 function ovTip(): string {
   const n = waiting(), on = busyHosts(), gpu = gpuQueue(), run = gpu?.running[0], behind = gpu?.waiting.length;
   if (n) return n + " waiting on you";

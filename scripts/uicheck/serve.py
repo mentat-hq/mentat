@@ -114,6 +114,7 @@ class Bridge:
         self.allow: list[str] = []
         self.allow_pending = False
         self.hidden: list[str] = []
+        self.settings: dict = {}  # mentat.* values set on the Settings page
         self._start()
 
     def _start(self) -> None:
@@ -227,6 +228,8 @@ class Bridge:
             if items != self.allow:
                 self.allow, self.allow_pending = items, True
             self._post_allow()
+        elif kind == "settings":
+            self._settings_page(msg.get("msg") or {})
         elif kind == "get_starters":
             self.post(json.dumps({"type": "starters", "items": self._starters(), "hidden": self.hidden}))
         elif kind == "hide_starter":
@@ -290,6 +293,25 @@ class Bridge:
                         "icon": meta.get("icon", "spark"), "prompt": text.strip(),
                         "pin": meta.get("pin", "").lower() in ("true", "yes", "1"), "source": "repo"})
         return out
+
+    def _settings_page(self, msg: dict) -> None:
+        """Settings, like vscode-extension/settings/panel.js: its real rows, values kept here, three example pull requests."""
+        def tell(m: dict) -> None:
+            self.post(json.dumps({"type": "settings", "msg": m}))
+        kind = msg.get("type")
+        if kind == "pr_list":
+            tell({"type": "prs", "current": {"label": "main"}, "prs": [
+                {"number": n, "title": title, "branch": branch, "sha": "b", "ci": "pass"} for n, title, branch in (
+                    (482, "Install git in WSL when missing", "claude/wsl-git"),
+                    (479, "Show workers as one compact line", "claude/worker-line"),
+                    (470, "Schema calls for small workers", "claude/schema-calls"))]})
+        elif kind in ("ready", "set"):
+            if kind == "set":
+                self.settings[str(msg.get("key"))] = msg.get("value")
+            out = subprocess.check_output(["node", str(HERE / "settings-state.cjs"), str(ROOT), json.dumps(self.settings)], text=True)
+            tell(json.loads(out))
+            if kind == "set":
+                tell({"type": "saved", "key": msg.get("key")})
 
     def _post_allow(self) -> None:
         self.post(json.dumps({"type": "allow_list", "items": self.allow, "pending": self.allow_pending}))

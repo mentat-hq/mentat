@@ -5,6 +5,7 @@ import { byId } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { input } from "./Composer";
+import { openSettings } from "./Settings";
 import { fitPop } from "./ModePop";
 import { closeUsage } from "./Usage";
 
@@ -64,7 +65,7 @@ export function mountAllowed(): void {
   byId("allowAddBtn").onclick = add;
   allowInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
   byId("allowClose").onclick = close;
-  byId("allowAll").onclick = () => post({ type: "open_settings" });
+  byId("allowAll").onclick = () => { close(); openSettings("allowCommands"); };
   allowPop.addEventListener("click", (e) => e.stopPropagation());
   document.addEventListener("click", close);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && allowPop.classList.contains("open")) { close(); input.focus(); } });

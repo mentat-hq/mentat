@@ -1,40 +1,46 @@
-/* mentat Settings panel. Dune palette (spice / sand / ember / teal), darker variants on light themes,
-   same values as the chat panel. Every control has a fixed size so saving never moves the layout. */
-* { box-sizing: border-box; }
-/* Base palette and warm light surfaces: media/palette.css, loaded before this file. */
-/* The accent follows the chat's mode (palette.css --mode-accent, --mode-soft, --mode-ink). Colour only, so a mode
-   change never moves anything. */
-body {
-  margin: 0; padding: 0;
-  font-family: var(--vscode-font-family); font-size: 13px;
-  color: var(--vscode-foreground); background: var(--vscode-editor-background);
-}
-button { font-family: inherit; font-size: inherit; color: inherit; cursor: pointer; }
-code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92em; }
+/* mentat Settings: a page of the chat panel (panel.html #settingsPage), over the chat and the right side. Every rule sits
+   inside #settingsPage, because names like .card and .row exist in panel.css too. Colours follow the chat's mode
+   (palette.css). Every control has a fixed size, so saving never moves the layout. */
+@keyframes pr-spin { to { transform: rotate(360deg); } }
+@keyframes pr-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+body.set-open :is(#log, .composer-wrap, #turnRail, .worker-view, .ov) { visibility: hidden; }  /* covered: no Tab into it */
+body.set-open .ghost-bar { visibility: hidden; }
+body.set-open #settingsPage { display: block; }
 
-.wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px 16px; }
+#settingsPage {
+display: none; position: fixed; inset: 0 0 0 var(--fs-w, 0px); z-index: 46; overflow-y: auto; scrollbar-width: none; container-type: inline-size;
+font-size: 13px; background: var(--vscode-sideBar-background);
+& button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
 
-/* One slim bar: glyph, tabs, save status, then Update and settings.json (person, Dec 19: tabs, wide, no scrolling). */
-.bar { position: sticky; top: 0; z-index: 20; height: 48px; display: flex; align-items: center; gap: 8px; margin: 0 -16px 14px; padding: 0 16px;
-  background: var(--vscode-editor-background); border-bottom: 1px solid color-mix(in srgb, var(--mode-soft) 16%, transparent); }
-.glyph { width: 20px; height: 20px; color: var(--mode-accent); flex-shrink: 0; margin-right: 6px; }
+.wrap { padding: 0 16px 16px; }
+#sections { max-width: 1240px; }
+
+/* One slim bar, as high as the other pages': Back, tabs, save status, then settings.json and Update (person, Dec 19:
+   tabs, wide, no scrolling). In full screen its ends stay clear of the hide/show buttons. */
+.bar { position: sticky; top: 0; z-index: 20; height: 36px; display: flex; align-items: center; gap: 6px; margin: 0 -16px 14px; padding: 0 10px 0 8px;
+  background: var(--vscode-sideBar-background); border-bottom: 1px solid color-mix(in srgb, var(--mode-soft) 16%, transparent); }
+@media (min-width: 1200px) { .bar { padding-right: 74px; } body.fs-noleft & .bar { padding-left: 68px; } }
+#setBack { position: relative; flex-shrink: 0; width: 22px; height: 22px; border-radius: 4px; }
+#setBack svg { width: 14px; height: 14px; }
+#setBack:focus-visible { outline: none; background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent); }  /* as on the other pages */
+#setBack.needs { color: var(--mode-ink); }
+#setBack.needs::after { content: ""; position: absolute; top: 1px; right: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--mode-accent); }
 .tabs { display: flex; gap: 4px; min-width: 0; }
-.tab { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 6px;
+.tab { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: 6px;
   background: transparent; color: var(--mode-soft); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .tab svg { width: 16px; height: 16px; flex-shrink: 0; }
 .tab:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
 .tab[aria-selected="true"] { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 14%, transparent); }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -9px; height: 2px; border-radius: 2px; background: var(--mode-accent); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -5px; height: 2px; border-radius: 2px; background: var(--mode-accent); }
 .tab:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
 .bar-end { margin-left: auto; display: inline-flex; gap: 6px; }
-.bar-btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; display: inline-flex;
+.bar-btn { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; display: inline-flex;
   align-items: center; justify-content: center; color: var(--vscode-descriptionForeground); }
 .bar-btn svg { width: 15px; height: 15px; }
 .bar-btn:hover { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 10%, transparent); }
 .bar-btn:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
-.bar-btn.strong { color: var(--vscode-foreground); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
-.bar-btn.strong:hover { border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
-@media (max-width: 720px) { .tab span { display: none; } .tab { padding: 0 9px; } }
+.bar-btn.strong { color: var(--vscode-foreground); }
+@container (max-width: 720px) { .tab span { display: none; } .tab { padding: 0 9px; } }
 .status {
   flex-shrink: 0; width: 70px; text-align: right; font-size: 11.5px; color: var(--m-teal);
   opacity: 0; transition: opacity 0.2s; white-space: nowrap;
@@ -49,7 +55,7 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
   color: var(--mode-soft);
 }
 .card {
-  border-radius: 10px; overflow: visible;
+  display: block; padding: 0; border-radius: 10px; overflow: visible;
   border: 1px solid color-mix(in srgb, var(--mode-soft) 26%, var(--vscode-panel-border, transparent));
   background: color-mix(in srgb, var(--mode-soft) 4%, var(--vscode-editor-background));
 }
@@ -151,6 +157,8 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
   border: 1px solid color-mix(in srgb, var(--mode-accent) 42%, transparent);
   transition: box-shadow 0.2s;
 }
+.chip-more { height: 24px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; color: var(--mode-ink); }
+.chip-more:hover { background: color-mix(in srgb, var(--mode-accent) 12%, transparent); }
 .chip.flash { box-shadow: 0 0 0 2px var(--mode-accent); }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip button {
@@ -163,14 +171,6 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
 .reload-note { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mode-soft); visibility: hidden; }
 .reload-note.on { visibility: visible; }
 
-
-@media (max-width: 560px) {
-  .wrap { padding: 0 12px 12px; }
-  .bar { margin-inline: -12px; padding-inline: 12px; }
-  .row { grid-template-columns: minmax(0, 1fr); }
-  .text { width: 100%; }
-}
-@media (max-width: 380px) { .seg button { min-width: 0; padding: 0 7px; } }
 .row.wide .seg { margin-top: 10px; }
 
 /* previews for visual choices: real rail markup + media/rail.css in a fixed box */
@@ -212,7 +212,7 @@ code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92
   border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, transparent); white-space: nowrap; user-select: text;
 }
 .ver.off { color: var(--m-ember); border-color: color-mix(in srgb, var(--m-ember) 50%, transparent); }
-body:not(.vscode-light) .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on dark */
+body:not(.vscode-light) & .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on dark */
 
 /* action rows */
 .acts { display: inline-flex; gap: 6px; }
@@ -233,17 +233,16 @@ body:not(.vscode-light) .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on
 .act[aria-expanded="true"] { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 10%, transparent); }
 
 /* One card: it keeps the width of half the tab */
-@media (min-width: 684px) { #sec-models { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 684px) { #sec-models { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Try a PR (Build tab): a git graph. main is the trunk; each PR a lane with a dashed merge arrow back to it */
 #sec-build { grid-template-columns: minmax(0, 3fr) minmax(380px, 2fr); }
-@media (max-width: 720px) { #sec-build { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 720px) { #sec-build { grid-template-columns: minmax(0, 1fr); } }
 #sec-build .text { width: 130px; }
 .graph-card h2 { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; padding-bottom: 0; }
 .bar-btn.mini { width: 24px; height: 24px; }
 .bar-btn.mini svg { width: 13px; height: 13px; }
 .bar-btn.spin svg { animation: pr-spin 0.9s linear infinite; }
-@keyframes pr-spin { to { transform: rotate(360deg); } }
 .row.graph-row { display: block; padding: 2px 6px 6px; }
 .pr-graph { position: relative; }
 .pr-graph svg.graph { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -289,8 +288,39 @@ body:not(.vscode-light) .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on
 .pr-tag.danger, .pr-note.danger { color: var(--m-danger); border-color: color-mix(in srgb, var(--m-danger) 50%, transparent); }
 .pr-prog { position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: 2px;
   background: linear-gradient(90deg, transparent, var(--mode-accent) 40%, transparent 70%); background-size: 200% 100%; animation: pr-run 1.4s linear infinite; }
-@keyframes pr-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .pr-note { padding: 10px 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 .pr-retry { align-self: flex-start; margin: 0 8px 8px; height: 24px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer;
   background: transparent; color: var(--vscode-foreground); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
 .pr-retry:hover { border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+
+/* Narrow (the side bar): a row keeps its control beside the label, so no tab scrolls. */
+@container (max-width: 560px) {
+  .wrap { padding: 0 10px 10px; }
+  .bar { margin: 0 -10px 10px; padding: 0 8px 0 6px; gap: 4px; }
+  .tabs { gap: 2px; }
+  .tab { padding: 0 6px; }
+  .tab[aria-selected="true"]::after { left: 4px; right: 4px; }
+  .bar-end { gap: 0; }
+  .bar-end .bar-btn { width: 24px; }
+  .status { position: absolute; right: 8px; width: 74px; height: 26px; line-height: 26px; background: var(--vscode-sideBar-background); pointer-events: none; }
+  .section { gap: 8px; }
+  .card h2 { padding: 7px 10px 2px; }
+  .row { min-height: 36px; padding: 4px 10px; column-gap: 8px; }
+  .row.wide { padding-bottom: 8px; }
+  .label { flex-wrap: nowrap; }
+  .combo, .text { width: 140px; }
+  #sec-build .text { width: 110px; }
+  .row.wide .seg, .chips-add { margin-top: 4px; }
+  .chips { padding: 6px; gap: 4px; }
+  .act { min-width: 84px; padding: 0 8px; }
+  .seg button { min-width: 0; padding: 0 7px; }
+  .seg-wrap { flex-wrap: nowrap; gap: 0 8px; }
+  .seg-wrap .seg { flex-direction: column; align-items: stretch; }
+  .preview { width: 110px; margin: 4px 0 0 auto; }
+  .row:has(.ver.off) :is(.desc, .act) { display: none; }  /* both versions fill the row; Update is the row above */
+  .ver.off { padding: 0 8px; }
+  .pr-branch, .pr-age { display: none; }
+  .pr-opt { gap: 6px; }
+  .pr-num { width: 30px; }
+}
+}

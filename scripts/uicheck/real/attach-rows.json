@@ -26,7 +26,7 @@
   {"host": {"type": "open_allow"}},
   {"click": "#allowAll"},
   {"frame": "settings", "timeout": 15000},
-  {"frame": "panel"},
+  {"click": "#setBack"},
   {"send": "where"},
   {"wait": "!s.busy && !!document.querySelector('#log .file-link')", "timeout": 15000},
   {"click": "#log .file-link"},

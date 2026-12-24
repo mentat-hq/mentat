@@ -8,7 +8,7 @@
   },
   "steps": [
     {
-      "workbench": ".mentat-part .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings",
@@ -19,11 +19,11 @@
       "timeout": 8000
     },
     {
-      "assert": "(() => { const t = [...document.querySelectorAll('#secNav .tab')]; return t.map((x) => x.textContent).join() === 'Agent,Access,Project,Models,Build' && t[0].getAttribute('aria-selected') === 'true' && ['navUpdate', 'openUserJson'].every((i) => document.getElementById(i)) && !document.querySelector('h1, .foot'); })()",
+      "assert": "(() => { const t = [...document.querySelectorAll('#secNav .tab')]; return t.map((x) => x.textContent).join() === 'Agent,Access,Project,Models,Build' && t[0].getAttribute('aria-selected') === 'true' && ['navUpdate', 'openJson', 'setBack'].every((i) => document.getElementById(i)) && !document.getElementById('settingsPage').querySelector('h1, .foot'); })()",
       "msg": "five tabs, Agent selected, Update and settings.json in the bar, no old title or footer"
     },
     {
-      "js": "(() => { window.__scroll = {}; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const s = document.scrollingElement; window.__scroll[t.textContent] = s.scrollHeight - innerHeight; for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5)) window.__scroll['overflow ' + t.textContent + ': ' + (e.id || e.className)] = 1; } } } document.querySelector('#secNav .tab').click(); return JSON.stringify(window.__scroll); })()"
+      "js": "(() => { window.__scroll = {}; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const s = document.getElementById('settingsPage'); window.__scroll[t.textContent] = s.scrollHeight - s.clientHeight; for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5)) window.__scroll['overflow ' + t.textContent + ': ' + (e.id || e.className)] = 1; } } } document.querySelector('#secNav .tab').click(); return JSON.stringify(window.__scroll); })()"
     },
     {
       "assert": "Object.values(window.__scroll).every((v) => v <= 0)",

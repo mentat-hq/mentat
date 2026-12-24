@@ -71,17 +71,10 @@ def test_ids_drawn_by_a_view_count_for_the_picture_gate(repo):
 
 def test_every_page_loads_its_views_last():
     ext = ROOT / "vscode-extension"
-    for page, key in [("media/panel.html", "viewsJsUri"), ("media/worker.html", "workerViewsJsUri"), ("settings/settings.html", "viewsJs")]:
+    for page, key in [("media/panel.html", "viewsJsUri"), ("media/worker.html", "workerViewsJsUri")]:
         assert re.findall(r'<script nonce="{{nonce}}" src="{{(\w+)}}">', (ext / page).read_text())[-1] == key, page
     host = (ext / "extension.js").read_text()
     assert ' viewsJsUri: media("views.js")' in host and 'workerViewsJsUri: media("worker/views.js")' in host
-    assert 'replace(/\\{\\{viewsJs\\}\\}/g, uri("views.js"))' in (ext / "settings/panel.js").read_text()
-
-
-def test_settings_views_have_no_inline_style():
-    """Its page allows no inline style, and Solid writes a fixed style={{...}} into the markup: only real VS Code drops it."""
-    code = (ROOT / "vscode-extension/settings/views.js").read_text()
-    assert not re.search(r"template\(`[^`]*\sstyle=", code)
 
 
 def test_the_theme_check_skips_only_the_compiled_views():

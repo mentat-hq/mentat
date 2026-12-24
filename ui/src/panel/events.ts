@@ -1,4 +1,5 @@
 import type names from "../../../src/mentat/events.json";
+import type { HostMsg } from "../settings/messages";
 
 // The messages the panel handles, by type. The names are the ones in src/mentat/events.json, the contract with the
 // agent and extension.js; tests/test_events.py checks that file. The payloads are written here by hand. A field is
@@ -49,6 +50,7 @@ export interface Shapes {
   cancelled: { idle?: boolean; text?: string; actions?: Action[] };
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
+  close_settings: object;
   cleared: { fresh?: boolean };
   context: { op?: string; error?: string; context?: ContextData };
   context_changed: object;
@@ -66,6 +68,7 @@ export interface Shapes {
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
   open_allow: object;
+  open_settings: { key?: string };
   orch_reply: { text?: string };
   plan: { steps?: string[]; done?: number };
   progress: Progress;
@@ -80,6 +83,7 @@ export interface Shapes {
   run_start: { kind?: string; title?: string; model?: string };
   say: { text: string };
   sessions: { sessions?: PastChat[]; current?: PastChat | null };
+  settings: { msg: HostMsg };
   split_closed: object;
   ssh_activity: { seq?: number; active?: SshRun[] };
   ssh_job_end: object;

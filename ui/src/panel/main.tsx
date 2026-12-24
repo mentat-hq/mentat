@@ -15,13 +15,14 @@ import { mountModePop } from "./views/ModePop";
 import { mountModeStrip } from "./views/ModeStrip";
 import { mountOverview } from "./views/Overview";
 import { mountQueueBar } from "./views/QueueBar";
+import { mountSettings } from "./views/Settings";
 import { mountStepPop } from "./views/StepPop";
 import { mountUsage } from "./views/Usage";
 import { mountWelcome } from "./views/Welcome";
 
 // The chat panel: every view draws into its own place in panel.html, from one store (store.ts). Messages come in at on.ts.
 for (const mount of [mountLog, mountStepPop, mountModeStrip, mountQueueBar, mountLiveLine, mountUsage, mountGpu, mountHosts, mountAllowed, mountModelMenu,
-  mountAttach, mountComposer, mountModePop, mountOverview, mountFullScreen, mountContext, mountWelcome, mountTestHook]) mount();
+  mountAttach, mountComposer, mountModePop, mountOverview, mountFullScreen, mountContext, mountSettings, mountWelcome, mountTestHook]) mount();
 listen(on);
 document.body.classList.remove("boot");
 post({ type: "webview_ready" });
