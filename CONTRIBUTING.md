@@ -1,5 +1,8 @@
 # Contributing to mentat
 
+## Set up your machine
+Follow [docs/maintainers.md](docs/maintainers.md): clone, run one check, fix what it lists.
+
 ## Keep PRs small
 Small PRs get reviewed and merged faster, and they conflict less. Aim for under about 400 changed lines and 15 files
 (lockfiles, generated files and snapshots don't count). Big feature? Land it as a series of small PRs, behind a
