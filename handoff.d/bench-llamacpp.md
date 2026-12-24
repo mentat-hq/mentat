@@ -20,4 +20,5 @@
 3. Done Dec 23: PROBE counts the engine's models (#766), the old hard bench is deleted (#768), review_eval and
    tripwire_score use llm.py (#769), the laptop suite runs its own llama-server (#770), and triage `--via direct` goes
    through llm.py. Neither review_eval nor the laptop suite has run on a real llama-server yet.
-4. Left: remove vast.py's Ollama box and the Ollama bench Dockerfile once the last Ollama rental has ended.
+4. Done Dec 24: vast.py rents only llama.cpp boxes. The Ollama box, `--sources`, `--ollama-env`, the bench Dockerfile
+   and its image workflow are gone. The image `reshdesu/mentat-bench` is still on Docker Hub and can be deleted there.
