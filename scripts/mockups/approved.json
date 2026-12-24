@@ -153,9 +153,9 @@
       "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
     },
     "settings-inside/build": {
-      "sha": "1da013127499c68c9f75b6308b244dcf2daf85cd",
+      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
-      "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
+      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "settings-inside/models": {
       "sha": "1da013127499c68c9f75b6308b244dcf2daf85cd",
@@ -168,9 +168,9 @@
       "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
     },
     "settings-inside/project": {
-      "sha": "1da013127499c68c9f75b6308b244dcf2daf85cd",
+      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
-      "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
+      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "settings-mode-accent/settings-ask": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
@@ -208,14 +208,14 @@
       "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
     },
     "settings-narrow/build": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
+      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "settings-narrow/build-many": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
+      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "settings-narrow/models": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
@@ -238,9 +238,9 @@
       "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
     },
     "settings-tabs/build": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
+      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "settings-tabs/models": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
@@ -258,9 +258,9 @@
       "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
     },
     "settings-try-pr/window": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
+      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "settings-unified-menu/settings-chat": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
@@ -278,9 +278,9 @@
       "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
     },
     "settings-version/window": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
+      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "shai-hulud-escapes/case0": {
       "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
