@@ -11550,7 +11550,10 @@
   function behind() {
     for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen() && pop3();
   }
-  var land2 = () => (pop3() && page.querySelector('.tab[aria-selected="true"]') || back).focus({ focusVisible: Boolean(document.activeElement?.matches("button:focus-visible")) });
+  function land2() {
+    if (document.activeElement !== back) page.classList.toggle("quiet", !document.activeElement?.matches("#fsSet:focus-visible"));
+    (pop3() && page.querySelector('.tab[aria-selected="true"]') || back).focus();
+  }
   function fit() {
     setPop(room.matches);
     flush();
@@ -11624,6 +11627,7 @@
       }
     });
     page.addEventListener("keydown", (e) => {
+      page.classList.remove("quiet");
       if (e.key !== "Escape") return;
       e.stopPropagation();
       if (!e.defaultPrevented) closeSettings();

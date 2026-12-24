@@ -26,8 +26,10 @@ function behind(): void {
   for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen() && pop();
 }
 /** The keyboard goes to the open section, or Back; its ring shows only for who came by keyboard. */
-const land = (): void => ((pop() && page.querySelector<HTMLElement>('.tab[aria-selected="true"]')) || back)
-  .focus({ focusVisible: Boolean(document.activeElement?.matches("button:focus-visible")) });
+function land(): void {
+  if (document.activeElement !== back) page.classList.toggle("quiet", !document.activeElement?.matches("#fsSet:focus-visible"));
+  ((pop() && page.querySelector<HTMLElement>('.tab[aria-selected="true"]')) || back).focus();
+}
 function fit(): void {
   setPop(room.matches);
   flush();
@@ -91,6 +93,7 @@ export function mountSettings(): void {
   page.addEventListener("mousedown", (e) => { if (e.target === page && pop()) { e.preventDefault(); closeSettings(); } });  // on the dimmed panel
   // Esc goes back, wherever the keyboard is, and never reaches the run or a covered page. A control that used it comes first.
   page.addEventListener("keydown", (e) => {
+    page.classList.remove("quiet");
     if (e.key !== "Escape") return;
     e.stopPropagation();
     if (!e.defaultPrevented) closeSettings();
