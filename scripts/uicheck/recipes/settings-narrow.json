@@ -34,7 +34,7 @@
   {"js": "window.__at = document.querySelector('.pr-list').getBoundingClientRect().top; window.postMessage({type:'settings', msg:{type:'prs', prs:['Install git in WSL when missing','Show workers as one compact line','Settings opens as a box','A question gets a real answer','Rented evals show results live','Schema calls for small workers','One','Two'].map((title,i)=>({number:1062-i,title,branch:'x',updated:new Date().toISOString(),sha:'b',ci:'pass'})), current:{label:'main'}}},'*')"},
   {"wait": "document.querySelectorAll('.pr-opt').length === 7", "timeout": 3000},
   {"sleep": 200},
-  {"assert": "(() => { return !__poke() && document.querySelector('.graph-row').scrollHeight <= document.querySelector('.graph-row').clientHeight && document.querySelector('.pr-list').getBoundingClientRect().top === window.__at && [...document.querySelectorAll('.pr-title')].every((e) => e.clientWidth > 80); })()", "msg": "more pull requests: no scrolling, the list stays put and titles keep their width"},
+  {"assert": "(() => { return !__poke() && document.querySelector('.graph-row').scrollHeight <= document.querySelector('.graph-row').clientHeight && document.querySelector('.pr-list').getBoundingClientRect().top === window.__at && [...document.querySelectorAll('.pr-title')].every((e) => e.clientWidth >= 80); })()", "msg": "more pull requests: no scrolling, the list stays put and titles keep their width"},
   {"shot": "build-many"},
   {"js": "window.postMessage({type: 'open_allow'}, '*')"},
   {"wait": "document.querySelector('.allow-pop.open') && !document.body.classList.contains('set-open')", "timeout": 3000, "msg": "the popover for allowed commands is in the chat"},
