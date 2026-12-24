@@ -26,6 +26,16 @@ class RequestInChat:
         if keep:
             self.agent.save_session()
 
+    def stopped(self, text: str) -> None:
+        """The person stopped the message before a worker had it. text: empty when it was one to a run, which says its
+        own end."""
+        if text:
+            self.agent.messages.append({"role": "assistant", "content": text})
+            self.agent.clear_inflight()
+        self.agent.save_session()
+        if text:
+            self.agent.ui.emit({"type": "cancelled", "text": text, "actions": []})
+
     def done(self, summary: str, was_cancelled: bool, actions: list[dict]) -> None:
         # re/re_ask: what this report answers, so a reload still shows its "replying to" header
         # when the person wrote again before it landed (ui/src/panel/chat.ts, the "head" item).
