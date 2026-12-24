@@ -176,6 +176,9 @@ def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     return None
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
+# The whole message, so "stop the dev server first" still reaches the model. So does "cancel", which can mean one card.
+STOP_WORDS = re.compile(r"^\s*(?:(?:ok|okay|no|hey|mentat|please|pls)[\s,]+)*stop"
+                        r"(?:\s+(?:it|this|that|now|please|working|(?:the\s+)?(?:worker|run|task|job)))*[\s.!]*$", re.I)
 
 # #136: the front model must not report work as done when no worker did it, and a worker's summary must not
 # claim git/GitHub actions that no successful command in this task backs up.
@@ -441,6 +444,7 @@ class Orchestrator:
         self._last_worker_dirty = False
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
+        self.finished = False  # the last background run did its work: not stopped, given up, half-edited or asking back
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
             {"role": "system", "content": ORCHESTRATOR_SYSTEM.format(root=self.root, repo_map=smap, version_note=version_mod.version_note())},
@@ -600,6 +604,15 @@ class Orchestrator:
         """The person's Stop. It ends the run also when a fresh worker was about to take over."""
         self._restart_note = None
         self.cancel.set()
+
+    def typed_stop(self, msg: dict) -> bool:
+        """A bare "stop" typed during a run is the Stop button: at once, without asking the model."""
+        if not self.busy or msg.get("images") or not STOP_WORDS.match(str(msg.get("text") or "")):
+            return False
+        self.stop_pressed()  # the run's own end says it, in the Stop button's words
+        with self.lock:
+            self.messages.append({"role": "user", "content": str(msg["text"])})
+        return True
 
     def _stop_line(self) -> str:
         """Who stopped the run, for the chat: the person (via the conductor) or the conductor itself."""
@@ -992,8 +1005,10 @@ class Orchestrator:
         return summary
 
     def submit(self, user_text: str, images: list[str] | None = None,
-               on_done: Callable[[str, bool, list[dict]], None] | None = None) -> tuple[str | None, bool]:
+               on_done: Callable[[str, bool, list[dict]], None] | None = None,
+               on_start: Callable[[str], None] | None = None) -> tuple[str | None, bool]:
         """Async entry point (#62): replies directly or steers immediately; dispatches workers on a background thread.
+        on_start gets the message's reaction just before its worker starts, so it can't land after the worker's end.
         Returns (immediate_reply_or_None, worker_is_running)."""
         msg: dict = {"role": "user", "content": user_text}
         if images:
@@ -1097,9 +1112,14 @@ class Orchestrator:
 
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
+        if self.reaction not in ("👀", "👍"):  # work that starts now can't be done or stopped yet
+            self.reaction = "👍"
+        if on_start:
+            on_start(self.reaction)
         self._start_job(args, user_text, content)
 
         def _bg() -> None:
+            self.finished = False
             self.cancel.clear()
             self.was_cancelled = False
             self.actions = []
@@ -1140,7 +1160,12 @@ class Orchestrator:
                     self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
                     dirty_brief = self._dirty_retry_brief(user_text, str(summary))
                     summary, _ = self._run_restartable(dirty_brief, dirty_brief, images=images, kind="retry", title=user_text)
+                clean = (not self.was_cancelled and not self.plan_only and trace_mod.end_of(summary) == "done"
+                         and not str(summary).startswith(("error:", "**Not finished"))
+                         and not str(summary).rstrip().endswith("?")
+                         and not agent_mod.unfinished_edits(self.actions, self._work_root()))
                 summary = self._factual(summary)
+                self.finished = clean
             except agent_mod.Cancelled:
                 self.was_cancelled = True
                 summary = self._stop_line() if self.stop_reason else PERSON_STOP

@@ -85,7 +85,11 @@ export function on(ev: Msg): void {
 
     case "edit_confirm": editConfirm(ev); break;
     case "rewound": onRewound(ev); break;
-    case "reaction": { const last = all("user").pop(); if (last && ev.emoji) addReaction(last.id, ev.emoji); break; }
+    case "reaction": {
+      const users = all("user"), at = ev.mid ? users.find((u) => u.mid === ev.mid) : users.pop();
+      if (at) addReaction(at.id, ev.emoji ?? "");
+      break;
+    }
     case "orch_reply":
       if (!ev.text) break;
       addReply(renderMarkdown(ev.text, false), ev.text);

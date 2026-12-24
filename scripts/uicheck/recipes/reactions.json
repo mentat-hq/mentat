@@ -1,6 +1,6 @@
 {
   "name": "reactions",
-  "about": "The conductor's react tool: only 👀 👍 ✅ ✋. A short ack gets an emoji pinned under the person's bubble and no reply; hovering it shows its meaning in a small themed hint; a note sent mid-run gets a 👍 when it is passed to the worker.",
+  "about": "The conductor's react tool: only 👀 👍 ✅ ✋. A short ack gets an emoji pinned under the person's bubble and no reply; hovering it shows its meaning in a small themed hint; work that starts gets a 👍, which turns into a ✅ on that same message when its worker finishes; a note sent mid-run gets a 👍 when it is passed to the worker; a typed stop ends the run like the Stop button, and the request loses its 👍; no mark moves the text under it.",
   "orchestrator": true,
   "files": {
     "README.md": "line one\n"
@@ -54,6 +54,31 @@
         ]
       },
       {
+        "when": "^fix the title$",
+        "steps": [
+          {
+            "tool": {
+              "name": "dispatch_worker",
+              "arguments": {
+                "notes": "title-notes",
+                "title": "Fix the title"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "title-notes",
+        "steps": [
+          {
+            "hold": "title"
+          },
+          {
+            "say": "The title is fixed."
+          }
+        ]
+      },
+      {
         "when": "^keep the first line$",
         "steps": [
           {
@@ -61,6 +86,19 @@
               "name": "steer_worker",
               "arguments": {
                 "instruction": "keep the first line"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "when": "^and keep it short$",
+        "steps": [
+          {
+            "tool": {
+              "name": "steer_worker",
+              "arguments": {
+                "instruction": "keep it short"
               }
             }
           }
@@ -142,17 +180,65 @@
       "msg": "a steer gets a 👍, not a reply"
     },
     {
-      "assert": "s.messages.filter((m) => m.role === 'user')[1].reaction === ''",
-      "msg": "the work request itself gets no reaction"
+      "assert": "s.messages.filter((m) => m.role === 'user')[1].reaction === '👍'",
+      "msg": "the work request has its own 👍 from the moment its worker started"
     },
     {
       "shot": "steer-reaction"
     },
     {
-      "stop": true
+      "send": "Stop!"
     },
     {
       "wait": "!s.busy",
+      "timeout": 10000
+    },
+    {
+      "assert": "JSON.stringify(s.messages.filter((m) => m.role === 'user').map((m) => m.reaction)) === '[\"✅\",\"\",\"👍\",\"\"]'",
+      "msg": "a typed stop ends the run: no emoji on it, and the 👍 of the stopped request is gone"
+    },
+    {
+      "assert": "s.jobs[0].status === 'stopped' && s.messages.at(-1).role === 'user'",
+      "msg": "the worker's line says Stopped, as after the Stop button, and no reply is added"
+    },
+    {
+      "send": "fix the title"
+    },
+    {
+      "wait": "s.messages.filter((m) => m.role === 'user')[4]?.reaction === '👍'",
+      "timeout": 10000
+    },
+    {
+      "js": "window.__at = [...document.querySelectorAll('.msg')].find((m, i, all) => all[i - 1]?.textContent.startsWith('fix the title')).offsetTop"
+    },
+    {
+      "send": "and keep it short"
+    },
+    {
+      "wait": "s.messages.filter((m) => m.role === 'user')[5]?.reaction === '👍'",
+      "timeout": 10000
+    },
+    {
+      "release": "title"
+    },
+    {
+      "wait": "!s.busy",
+      "timeout": 15000
+    },
+    {
+      "assert": "JSON.stringify(s.messages.filter((m) => m.role === 'user').map((m) => m.reaction)) === '[\"✅\",\"\",\"👍\",\"\",\"✅\",\"👍\"]'",
+      "msg": "the finished request is marked done, not the newer message"
+    },
+    {
+      "assert": "[...document.querySelectorAll('.msg')].find((m, i, all) => all[i - 1]?.textContent.startsWith('fix the title')).offsetTop === window.__at",
+      "msg": "nothing under the request moves when 👍 turns into ✅"
+    },
+    {
+      "reload": true,
+      "timeout": 10000
+    },
+    {
+      "wait": "JSON.stringify(s.messages.filter((m) => m.role === 'user').map((m) => m.reaction)) === '[\"✅\",\"\",\"👍\",\"\",\"✅\",\"👍\"]'",
       "timeout": 10000
     }
   ]

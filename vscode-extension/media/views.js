@@ -5573,13 +5573,13 @@
           const group2 = groupById(log2, log2.lastGroup);
           if (group2) flushHeld(log2, group2);
         }
-        const said = draft2 ? draft2.raw.trim() : "";
-        if (draft2 && said) {
-          draft2.raw = said;
+        const said2 = draft2 ? draft2.raw.trim() : "";
+        if (draft2 && said2) {
+          draft2.raw = said2;
           draft2.streaming = false;
         }
-        if (text2 && !(said && said.endsWith(text2))) {
-          if (draft2 && said && sameAnswer(said, text2)) log2.items.splice(log2.items.findIndex((x) => x.id === draft2.id), 1);
+        if (text2 && !(said2 && said2.endsWith(text2))) {
+          if (draft2 && said2 && sameAnswer(said2, text2)) log2.items.splice(log2.items.findIndex((x) => x.id === draft2.id), 1);
           log2.items.push({ kind: "say", id: ++log2.seq, raw: text2, streaming: false });
         }
         const how = String(ev.how || "Done");
@@ -6710,9 +6710,9 @@
         pinned
       };
     });
-    const mark = markEl.get(id);
-    if (!pop || !mark?.isConnected) return;
-    const r = mark.getBoundingClientRect(), w2 = Math.min(280, window.innerWidth - 16);
+    const mark2 = markEl.get(id);
+    if (!pop || !mark2?.isConnected) return;
+    const r = mark2.getBoundingClientRect(), w2 = Math.min(280, window.innerWidth - 16);
     pop.style.width = w2 + "px";
     pop.style.left = Math.max(8, Math.min(r.left - 12, window.innerWidth - w2 - 8)) + "px";
     const h = pop.offsetHeight;
@@ -6941,7 +6941,7 @@
   };
   var ended = (j) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
   var JobLine = (p) => {
-    const mark = (e) => {
+    const mark2 = (e) => {
       e.stopPropagation();
       if (s.pop?.job === p.job.id && s.pop.pinned) hidePop();
       else showPop(p.job.id, true);
@@ -6957,7 +6957,7 @@
     insert(_el$3, () => {
       return p.job.title;
     });
-    _el$4.addEventListener("click", mark);
+    _el$4.addEventListener("click", mark2);
     _el$4.addEventListener("mouseleave", () => {
       if (!s.pop?.pinned) hidePop();
     });
@@ -8262,17 +8262,15 @@
         e: p.item.mid || void 0,
         t: p.item.quotes ? p.item.said : void 0,
         a: !!(!p.item.text && p.item.images.length > 0),
-        o: !!p.item.reaction,
-        i: !!editing(),
-        n: !!(editing() && !!s.editing?.wait)
+        o: !!editing(),
+        i: !!(editing() && !!s.editing?.wait)
       };
-    }, ({ e, t, a, o, i, n }, _p$) => {
+    }, ({ e, t, a, o, i }, _p$) => {
       e !== _p$?.e && setAttribute(_el$3, "data-mid", e);
       t !== _p$?.t && setAttribute(_el$3, "data-turn", t);
       a !== _p$?.a && _el$3.classList.toggle("img-only", a);
-      o !== _p$?.o && _el$3.classList.toggle("reacted", o);
-      i !== _p$?.i && _el$3.classList.toggle("editing", i);
-      n !== _p$?.n && _el$3.classList.toggle("edit-wait", n);
+      o !== _p$?.o && _el$3.classList.toggle("editing", o);
+      i !== _p$?.i && _el$3.classList.toggle("edit-wait", i);
     });
     return _el$3;
   };
@@ -14540,8 +14538,8 @@
       const ok = edits2.filter((a) => a.status === "ok").length;
       parts2.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits2.length ? ", " + (edits2.length - ok) + " rejected" : ""), bad: ok < edits2.length });
     }
-    const mark = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-    const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
+    const mark2 = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
+    const title = acts.map((a) => (mark2[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
     return { parts: parts2, title };
   }
   function addFoot(how, acts) {
@@ -15170,8 +15168,8 @@
         onRewound(ev);
         break;
       case "reaction": {
-        const last2 = all("user").pop();
-        if (last2 && ev.emoji) addReaction(last2.id, ev.emoji);
+        const users = all("user"), at2 = ev.mid ? users.find((u) => u.mid === ev.mid) : users.pop();
+        if (at2) addReaction(at2.id, ev.emoji ?? "");
         break;
       }
       case "orch_reply":
@@ -15457,8 +15455,8 @@
     }
     const job = curJob();
     if (job && text2 && v.curReply && userAfter(v.curReply)) {
-      const said = v.curRaw.trim();
-      settleReply(said ? renderMarkdown7(said, false) : "", said);
+      const said2 = v.curRaw.trim();
+      settleReply(said2 ? renderMarkdown7(said2, false) : "", said2);
       add({ k: "head", title: job.title, ask: job.ask });
       addReply(reportHtml(text2, job), text2);
     } else if (v.curReply) {
@@ -15482,6 +15480,11 @@
   // src/panel/testhook.ts
   var each = (root2, sel) => Array.from(root2.querySelectorAll(sel));
   var flat = (e) => (e?.textContent ?? "").replace(/\s+/g, " ").trim();
+  var mark = (m2) => m2.querySelector(":scope > .msg-react")?.textContent ?? "";
+  var said = (m2) => {
+    const r = mark(m2), t = flat(m2);
+    return r && t.endsWith(r) ? t.slice(0, -r.length) : t;
+  };
   var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name2 = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
@@ -15531,8 +15534,8 @@
       logRect: place2(log),
       messages: each(log, ".msg").map((m2) => ({
         role: m2.classList.contains("user") ? "user" : "assistant",
-        text: flat(m2).slice(0, 300),
-        reaction: m2.querySelector(":scope > .msg-react")?.textContent ?? ""
+        text: said(m2).slice(0, 300),
+        reaction: mark(m2)
       })),
       editing: editBox()?.value ?? null,
       notes: all("rewound").map((n) => n.text),

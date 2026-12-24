@@ -2,13 +2,14 @@
 import io
 import json
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from mentat import agent
-from mentat.orchestrator import (ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, REACTIONS, Orchestrator, reaction_emoji,
-                                 take_reaction)
+from mentat import agent, orchestrator
+from mentat.orchestrator import (ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, PERSON_STOP, REACTIONS, STOP_WORDS,
+                                 Orchestrator, reaction_emoji, take_reaction)
 from mentat.trace import classify_error
 from test_worker_chips import EmitUI
 
@@ -79,7 +80,7 @@ def test_stop_gets_a_raised_hand(tmp_path: Path):
             pass
 
     orch.busy, orch.active_worker = True, W()
-    orch.submit("stop")
+    orch.submit("I changed my mind, stop that work")
     assert orch.reaction == "✋"
 
 
@@ -245,7 +246,7 @@ def test_a_task_that_quotes_call_tags_goes_to_a_worker_as_written(tmp_path: Path
     broken = RuntimeError("XML syntax error on line 15: element <function> closed by </parameter>")
     orch, seen, briefs = _idle(tmp_path, *[broken] * 3)
     assert _submit(orch, task) == (None, True) and len(seen) == 3 and task.strip() in briefs[0]
-    assert orch.reaction is None
+    assert orch.reaction == "👍"  # the mark of work that started
     orch, _, briefs = _idle(tmp_path, *[broken] * 3)
     assert orch.run(task) and task.strip() in briefs[0]
     orch, _, briefs = _idle(tmp_path, _react("👍"), *[broken] * 3)
@@ -281,3 +282,130 @@ def test_a_front_tool_call_that_stays_broken_or_another_error_ends(tmp_path: Pat
     with pytest.raises(RuntimeError, match="not found"):
         orch.submit("fix the rail colour")
     assert len(seen) == 1
+
+
+def _panel_run(tmp_path, monkeypatch, report, messages, front=None):
+    """json_repl with a worker that ends with `report` once every message is handled. Returns (events, agent, orch)."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    events: list[dict] = []
+    ui, go = agent.JsonUI(), threading.Event()
+    ui.emit = events.append  # type: ignore[method-assign]
+    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+
+    def factory(root, model, **kw):
+        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+
+        def run(brief, images=None):
+            while not go.wait(0.02) and not orch.cancel.is_set():
+                pass
+            if orch.cancel.is_set():
+                raise agent.Cancelled
+            if isinstance(report, Exception):
+                raise report
+            return report
+
+        w.run = run  # type: ignore[method-assign]
+        return w
+
+    asked = []
+
+    def chat(m, msgs, t):
+        asked.append(msgs[-1]["content"])
+        if len(asked) == 1:
+            return front or DISPATCH
+        return {"message": {"content": "", "tool_calls": [
+            {"function": {"name": "steer_worker", "arguments": {"instruction": "x"}}}]}}
+
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=chat)
+
+    def lines():
+        for i, text in enumerate(messages):
+            yield json.dumps({"type": "task", "text": text, "mid": f"m{i}"}) + "\n"
+            limit = time.monotonic() + 5
+            while not (orch.busy and orch.active_worker) and time.monotonic() < limit:
+                time.sleep(0.01)  # the next message is one sent during the run
+        yield json.dumps({"type": "set_mode", "mode": "ask"}) + "\n"
+
+    agent.json_repl(a, lines(), orchestrator=orch)
+    assert len(asked) == sum(not STOP_WORDS.match(m) for m in messages)
+    go.set()
+    orch.bg_thread.join(5)
+    assert not orch.bg_thread.is_alive()
+    return events, a, orch
+
+
+def _marks(events):
+    return [(e["mid"], e["emoji"]) for e in events if e["type"] == "reaction"]
+
+
+def _saved(a):
+    return {m["mid"]: m.get("reaction") for m in a._visible_messages() if m.get("mid")}
+
+
+def test_a_finished_request_goes_from_working_to_done(tmp_path: Path, monkeypatch):
+    events, a, _ = _panel_run(tmp_path, monkeypatch, "Fixed the dots.", ["fix the dots"])
+    assert _marks(events) == [("m0", "👍"), ("m0", "✅")] and _saved(a) == {"m0": "✅"}
+    kinds = [e["type"] for e in events]
+    assert kinds.index("reaction") < kinds.index("job_start")  # one move: the mark makes room before the worker's line
+    assert len(kinds) - 1 - kinds[::-1].index("reaction") < kinds.index("done")
+
+
+def test_the_done_mark_goes_on_the_request_not_on_a_newer_message(tmp_path: Path, monkeypatch):
+    events, a, _ = _panel_run(tmp_path, monkeypatch, "Fixed the dots.", ["fix the dots", "make them amber"])
+    assert _marks(events) == [("m0", "👍"), ("m1", "👍"), ("m0", "✅")]
+    assert _saved(a) == {"m0": "✅", "m1": "👍"}
+
+
+@pytest.mark.parametrize("report", ["NOT finished: checks still fail after 3 repair tries (pytest).", "Stopped after 5 steps.",
+                                    "Plan check: not changed yet: a.py. Done.", RuntimeError("engine gone"),
+                                    "error: model not found", "Which title do you mean, the README's or the panel's?"])
+def test_an_unfinished_request_is_never_marked_done(tmp_path: Path, monkeypatch, report):
+    monkeypatch.setattr(orchestrator, "MAX_RESTARTS", 0)
+    events, a, _ = _panel_run(tmp_path, monkeypatch, report, ["fix the dots"])
+    assert _marks(events) == [("m0", "👍"), ("m0", "")] and _saved(a) == {"m0": None}
+
+
+def test_a_half_done_edit_is_not_done(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(agent, "unfinished_edits", lambda actions, root=None: ["dots.py"])
+    events, _, _ = _panel_run(tmp_path, monkeypatch, "Fixed the dots.", ["fix the dots"])
+    assert _marks(events) == [("m0", "👍"), ("m0", "")]
+
+
+def test_a_plan_is_not_the_finished_work(tmp_path: Path):
+    orch, _, _ = _idle(tmp_path, DISPATCH, DISPATCH, DISPATCH)
+    orch.plan_only = True
+    assert _submit(orch, "fix the dots") == (None, True) and not orch.finished
+    orch.plan_only = False
+    assert _submit(orch, "fix the dots") == (None, True) and orch.finished
+    orch._factual = lambda s: 1 / 0  # type: ignore[method-assign,return-value]
+    assert _submit(orch, "fix the dots") == (None, True) and not orch.finished  # a clean run before says nothing
+
+
+def test_the_models_own_mark_stays_until_the_end_but_work_never_starts_as_done(tmp_path: Path, monkeypatch):
+    def front(emoji):
+        return {"message": {"content": "", "tool_calls": [{"function": {"name": "react", "arguments": {"emoji": emoji}}},
+                                                          {"function": {"name": "dispatch_worker", "arguments": {}}}]}}
+    events, _, _ = _panel_run(tmp_path, monkeypatch, "Fixed.", ["fix the dots"], front("👀"))
+    assert _marks(events) == [("m0", "👀"), ("m0", "✅")]
+    events, _, _ = _panel_run(tmp_path, monkeypatch, "Stopped after 5 steps.", ["fix the dots"], front("✅"))
+    assert _marks(events) == [("m0", "👍"), ("m0", "")]
+
+
+def test_a_typed_stop_is_the_stop_button(tmp_path: Path, monkeypatch):
+    events, a, orch = _panel_run(tmp_path, monkeypatch, "never", ["fix the dots", "Stop!"])  # the model isn't asked
+    assert _marks(events) == [("m0", "👍"), ("m0", "")] and _saved(a) == {"m0": None, "m1": None}
+    end = [e for e in events if e["type"] in ("cancelled", "done", "orch_reply")]
+    assert [(e["type"], e["text"]) for e in end] == [("cancelled", PERSON_STOP)] and orch.was_cancelled
+
+
+@pytest.mark.parametrize("text, stops", [
+    ("stop", True), ("Stop.", True), ("please stop", True), ("ok, stop it now", True), ("stop the worker", True),
+    ("cancel that", False), ("abort!", False), ("stop working on this", False), ("stop the dev server", False),
+    ("stop?", False), ("don't stop", False), ("stop it from flickering", False), ("cancel button is broken", False), ("no", False)])
+def test_only_a_bare_stop_is_caught(text, stops):
+    assert bool(STOP_WORDS.match(text)) is stops
+
+
+def test_stop_with_nothing_running_goes_to_the_model(tmp_path: Path):
+    orch, seen, _ = _idle(tmp_path, {"message": {"content": "Nothing is running."}})
+    assert orch.submit("stop") == ("Nothing is running.", False) and len(seen) == 1

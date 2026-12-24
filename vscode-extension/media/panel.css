@@ -169,7 +169,6 @@
     white-space: pre-wrap;
   }
   .msg.user { position: relative; }
-  .msg.user.reacted { margin-bottom: 9px; }
   /* Message bar (issue 674): time, quote, copy, edit, shown on hover or focus. It floats over the bubble's top edge
      (under a reply, its bottom edge), so nothing moves; the gap before a sent message is what keeps it off the text. */
   .msg.assistant { position: relative; }

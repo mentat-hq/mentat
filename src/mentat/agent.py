@@ -28,6 +28,7 @@ from . import modes as modes_mod
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, focused, tour
 from . import steer as steer_mod
+from .requestchat import RequestInChat
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, pictures, resume, switches
@@ -2551,6 +2552,8 @@ class JsonUI(TerminalUI):
         q = self._q
 
         def queue_task(msg: dict) -> None:
+            if orchestrator is not None and orchestrator.typed_stop(msg):  # here: the queue may wait for the front model
+                msg["_stopped"] = True
             if orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
                 msg["_counted"] = True
                 with agent.steer_lock:
@@ -3030,28 +3033,17 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     if (cp := rewind_mod.code_mark(orchestrator)) is not None:
                         user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
+                    if msg.get("_stopped"):
+                        agent.save_session()
+                        continue
                     agent.save_session()  # the request survives a crash or window reload mid-task
                     if not orchestrator.busy:
                         agent.mark_inflight(req_text, saved=True)
 
-                    def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
-                                        ask: str = req_text) -> None:
-                        # re/re_ask: what this report answers, so a reload still shows its "replying to" header
-                        # when the person wrote again before it landed (ui/src/panel/chat.ts, the "head" item).
-                        entry = {"role": "assistant", "content": summary, "re_ask": ask[:200]}
-                        title = getattr(orchestrator, "job_title", "")
-                        if isinstance(title, str) and title:
-                            entry["re"] = title
-                        agent.messages.append(entry)
-                        agent.save_session()
-                        agent.clear_inflight()
-                        if was_cancelled:
-                            ui.emit({"type": "cancelled", "text": summary, "actions": worker_actions})
-                        else:
-                            ui.emit({"type": "done", "text": summary, "actions": worker_actions})
-
+                    said = RequestInChat(agent, orchestrator, user_entry)
                     try:
-                        reply, worker_running = orchestrator.submit(req_text, images=images, on_done=_on_worker_done)
+                        reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
+                                                                   on_start=said.react)
                     except Exception:
                         agent.messages[:] = [m for m in agent.messages if m is not user_entry]
                         if not orchestrator.busy:
@@ -3059,10 +3051,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             agent.save_session()
                         raise
                     emoji = getattr(orchestrator, "reaction", None)
-                    if isinstance(emoji, str) and emoji:
-                        user_entry["reaction"] = emoji  # kept in the session JSON, shown under the bubble
-                        ui.emit({"type": "reaction", "emoji": emoji})
-                        agent.save_session()
+                    if reply is not None and isinstance(emoji, str) and emoji:  # None: a worker has it, on_start said so
+                        said.react(emoji)
                     if reply is not None and not worker_running:
                         agent.clear_inflight()  # answered directly, no work was started
                     if reply == "":  # the reaction was the whole answer
