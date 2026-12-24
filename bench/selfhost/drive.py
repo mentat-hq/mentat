@@ -45,7 +45,7 @@ DENY = re.compile(r"(\brm\s+-[a-z]*r[a-z]*f?\s+(/|~|\$HOME)(\s|$)|\bsudo\b|\bmkf
 
 
 def settings_args() -> list[str]:
-    """The person's own panel settings (model, reviewer, allowCommands), as the extension passes them."""
+    """The person's own panel settings (model, allowCommands), as the extension passes them."""
     p = Path.home() / ".config/Code/User/settings.json"
     try:
         txt = re.sub(r"(?m)^\s*//.*$", "", p.read_text())
@@ -59,9 +59,6 @@ def settings_args() -> list[str]:
         args.append("--orchestrator")
         if cfg.get("mentat.workerWorktrees", True):
             args.append("--worktrees")
-    rev = str(cfg.get("mentat.reviewer", "auto") or "auto")
-    if rev != "auto":
-        args += ["--reviewer", rev]
     allow = [a for a in cfg.get("mentat.allowCommands", []) if isinstance(a, str) and a.strip()]
     if allow:
         args += ["--allow-add", ",".join(allow)]

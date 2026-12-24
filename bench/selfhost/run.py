@@ -194,10 +194,10 @@ def slim(ev: dict) -> dict:
 
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
-               steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
+               steer: bool = True, switches: dict | None = None) -> dict:
     steps = StepLog(clone, "HEAD", events_path.with_name("steps.jsonl"))   # #709: from outside, mentat never sees it
     cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(clone), "--model", model,
-           "--auto-edit", "--incognito", "--reviewer", reviewer] + (["--orchestrator"] if orchestrator else [])
+           "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
            "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"],
            "MENTAT_DEADLINE": str(int(time.time() + limit)), **(switches or {})}  # #649: no late retry worker
@@ -552,7 +552,6 @@ def main() -> int:
     ap.add_argument("--engine", choices=engine_facts.ENGINES,
                     help="mentat: model engine (default: MENTAT_ENGINE, else llamacpp). Scores on different engines are "
                          "separate series, never compared")
-    ap.add_argument("--reviewer", default="auto", help="mentat: reviewer model, off, or auto (default) (#123 A/B)")
     ap.add_argument("--conductor", help="mentat: conductor model when it differs from --model (role factorial, #366)")
     ap.add_argument("--stop-zero", type=int, default=0, metavar="N",
                     help="score the rest as fails, unrun, once the first N tasks all fail (#366 cap)")
@@ -627,8 +626,6 @@ def main() -> int:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
     if a.conductor:
         switches["MENTAT_CONDUCTOR_MODEL"] = a.conductor
-    if a.reviewer.lower() not in ("auto", "off", "none", ""):
-        switches["MENTAT_REVIEWER_SAME_FAMILY"] = "1"  # a reviewer named outright runs, same family or not
     if a.summary:
         by_id: dict[str, dict] = {}
         metas = [json.loads((Path(d) / "summary.json").read_text()) for d in a.summary]
@@ -661,7 +658,7 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
     meta = {"agent": a.agent, "model": model, "harness": head, "commit": head, "base": BASE, "orchestrator": not a.no_orchestrator,
-            "engine": engine, "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
+            "engine": engine, "conductor": a.conductor or model, "switches": switches,
             "seed": os.environ.get("MENTAT_SEED"), "env": mentat_env(switches) if a.agent == "mentat" else {},
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for n, t in enumerate(tasks):
@@ -681,7 +678,7 @@ def main() -> int:
         clone, rev = prepare(t, Path(a.repo), work)
         if a.agent == "mentat":
             m = run_mentat(t, clone, model, a.limit, tdir / "events.jsonl", not a.no_orchestrator, a.hang,
-                           Path(a.harness), not a.no_steer, a.reviewer, switches)
+                           Path(a.harness), not a.no_steer, switches)
         else:
             m = run_claude(t, clone, model, a.limit, tdir / "events.jsonl")
         if not clone.is_dir() or not (clone / ".git").exists():
