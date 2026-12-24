@@ -64,10 +64,10 @@ export function jobMeta(job: Job) {
 }
 
 let jobSeq = 0;
-export function startJob(title: string, ack: string, n = 0): void {
+export function startJob(title: string, ack: string, n = 0, now = Date.now()): void {
   if (s.curJob) { const id = s.curJob; finishJob(id, "done"); jobEvent(id, { type: "end", how: "Done" }); }
   ensureWork();
-  const home = ensureReply(), id = ++jobSeq, now = Date.now(), ask = all("user").pop();
+  const home = ensureReply(), id = ++jobSeq, ask = all("user").pop();
   putItem(home, "reply", (i) => { if (ack) i.ack = ack; i.chips = true; });
   jobEvents.set(id, []);
   const kind = readOnlyAsk(lastUserText()) ? "read" : "change";

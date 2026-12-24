@@ -63,7 +63,13 @@ export function on(ev: Msg): void {
     case "mode": onMode(ev); break;
     case "incognito": setIncognito(!!ev.on); break;
     case "sessions": onSessions(ev); save({ chats: !!ev.sessions?.length }); syncHint(); break;
-    case "restored": if (ev.messages?.length) { setReplyQuote(""); dropFirst(); renderHistory(ev.messages); setPastJobs(ev.chat); } break;
+    case "restored": onRestored(ev); break;
+    case "asked":  // only inside a run that is drawn again
+      if (ev.steered) { keepSaid(); resetAssistant(); }
+      addUserMsg(ev.text, ev.images, ev.mid, ev.at);
+      if (!s.busy) { setBusy(true); ensureWork(); v.runStart = v.workStart = ev.at; }
+      else if (ev.steered) ensureWork();
+      break;
     case "cleared":
       ovNewChat();
       if (!ev.fresh && v.clearsDrawn) {  // already emptied: a message sent since then stays
@@ -117,7 +123,7 @@ export function on(ev: Msg): void {
       v.curRaw += ev.text;
       renderStable();
       break;
-    case "job_start": if (s.busy) startJob(ev.title || shortTitle(lastUserText()), ev.ack || "", ev.job); break;
+    case "job_start": if (s.busy) startJob(ev.title || shortTitle(lastUserText()), ev.ack || "", ev.job, ev.at); break;
     case "checklist": case "plan": if (s.busy) jobEvent(ensureJob(), ev); break;
     case "worktree": case "checkpoint": {
       // Undo points: each lands on the job that made it; an undo after the run lands on the last one.
@@ -197,10 +203,7 @@ function onUsage(ev: Ev<"usage">): void {
 }
 
 function setPastJobs(chat: ChatRecord | undefined): void { put((x) => { x.pastJobs = chat?.jobs ?? []; }); }
-
-/** The agent dropped the edited message and everything after it, and put the files back: redraw the chat as it now is,
- *  then send the edited text as a new message. */
-function onRewound(ev: Ev<"rewound">): void {
+function dropRuns(): void {
   setReplyQuote("");
   closeSplit(); hidePop();
   v.cpJob = 0;
@@ -209,6 +212,19 @@ function onRewound(ev: Ev<"rewound">): void {
   resetAssistant();
   setBusy(false);
   put((x) => { x.queuedTasks = []; x.queuePaused = false; });
+}
+function onRestored(ev: Ev<"restored">): void {
+  if (ev.run?.length) { dropRuns(); clearLog(); }  // this view just opened: what came before this answer is in the run too
+  if (ev.run?.length || ev.messages?.length) dropFirst();
+  if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); }
+  setPastJobs(ev.chat);
+  const off = ev.now ? Date.now() - ev.now : 0;  // the agent's clock can differ (Remote-SSH)
+  for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off }));
+}
+/** The agent dropped the edited message and everything after it, and put the files back: redraw the chat as it now is,
+ *  then send the edited text as a new message. */
+function onRewound(ev: Ev<"rewound">): void {
+  dropRuns();
   if (ev.messages?.length) renderHistory(ev.messages);
   else { clearWelcome(); clearLog(); forgetPrompts(); }
   setPastJobs(ev.chat);

@@ -69,7 +69,7 @@ export interface Shapes {
   incognito: { on?: boolean };
   info: { text?: string; gone?: boolean };
   insert_input: { text: string };
-  job_start: { job?: number; title?: string; ack?: string };
+  job_start: { job?: number; title?: string; ack?: string; at?: number };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
   open_allow: object;
@@ -83,7 +83,9 @@ export interface Shapes {
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
   reply: { text: string };
   repo_hints: { dirtyCount?: number };
-  restored: { messages?: OldMessage[]; chat?: ChatRecord };
+  /** The chat; with "run" also what its run said so far, each event as it came and when. */
+  restored: { messages?: OldMessage[]; chat?: ChatRecord; run?: (Msg & { at: number })[]; now?: number };
+  asked: { text: string; images: string[]; mid: string; at: number; steered?: boolean };
   rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string; chat?: ChatRecord };
   run_init: object;
   run_start: { kind?: string; title?: string; model?: string };
