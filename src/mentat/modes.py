@@ -1,8 +1,9 @@
-"""Chat modes: ask, edit, auto and shai-hulud, shared by the panel's set_mode and the CLI flags."""
+"""Chat modes: ask, edit, auto and shai-hulud, shared by the panel's set_mode, the CLI flags and the terminal's /mode."""
+import shlex
 from pathlib import Path
 
 from . import access as access_mod
-from .approvals import auto_preset
+from .approvals import AUTO_PRESETS, auto_preset
 
 
 def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path], list[str], dict | None]:
@@ -33,7 +34,67 @@ def current(agent) -> str:
     return "ask" if agent.plan else "shai-hulud" if ui.worm else "auto" if ui.auto_edit else "edit"
 
 
-def switcher(agent):
-    """The terminal's mode switch (Shift+Tab, /plan, /act). Auto comes back with the preset the chat started with."""
-    preset = agent.ws.ui.auto_preset
-    return lambda mode: apply_mode(agent, mode, preset=preset)
+def short(folder: str | Path) -> str:
+    """~/name for a folder at home; as many last parts of a long path as fit."""
+    folder, home = Path(folder), Path.home()
+    text = f"~/{folder.relative_to(home)}" if folder.is_relative_to(home) else str(folder)
+    while len(text) > 24 and text.count("/") > 1:
+        text = "…/" + text.split("/", 2)[2]
+    return text if len(text) <= 24 else f"{text[:23]}…"
+
+
+NAMES = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes"}
+USAGE = "/mode ask · /mode edit · /mode auto [preset] · /mode shai-hulud FOLDER..."
+
+
+class Switch:
+    """The terminal's one way to change mode: Shift+Tab, the /mode menu and `/mode NAME`. Auto comes back with the
+    preset used last in this chat."""
+
+    def __init__(self, agent):
+        self.agent = agent
+        self.preset = agent.ws.ui.auto_preset or auto_preset("default")
+
+    @property
+    def mode(self) -> str:
+        return current(self.agent)
+
+    def presets(self) -> list[dict]:
+        return [dict(p) for p in AUTO_PRESETS.values()]
+
+    def label(self) -> str:
+        """What the status line says."""
+        zones = [short(z) for z in self.agent.ws.ui.worm]
+        where = ", ".join(zones) if len(zones) < 3 else f"{len(zones)} folders"
+        return NAMES.get(self.mode) or (f"Auto · {self.preset['label']}" if self.mode == "auto" else
+                                        f"Shai-Hulud in {where}")
+
+    def __call__(self, mode: str, preset=None, folders=None) -> str:
+        """Change it; returns the new label."""
+        self.preset = apply_mode(self.agent, mode, folders, preset or self.preset)[3] or self.preset
+        return self.label()
+
+    def command(self, text: str, piped: bool = False) -> str:
+        """`/mode NAME [preset or FOLDER...]`. A mistake changes nothing; Shai-Hulud never guesses a folder. Piped text
+        may only ask for more approvals, never fewer: nobody is there to see it."""
+        try:
+            words = shlex.split(text)[1:]
+        except ValueError:
+            return f"a quote is not closed · {USAGE}"
+        name, rest = (words[0].lower(), words[1:]) if words else ("", [])
+        if name in ("ask", "edit") and not rest:
+            return self(name)
+        if piped and name in ("auto", "shai-hulud"):
+            return "mode not changed. Without a terminal, start mentat with --auto-preset or --shai-hulud FOLDER"
+        if name == "auto":
+            want = " ".join(rest).lower()
+            found = [p for p in self.presets() if want in (p["name"].lower(), p["label"].lower())]
+            if want and not found:
+                return f"no preset {want!r}; there is: {', '.join(p['label'] for p in self.presets())}"
+            return self(name, found[0]["name"] if want else None)
+        if name == "shai-hulud" and rest:
+            root = self.agent.access.root  # "." is the project, wherever mentat was started
+            rest = [f if f.startswith("~") else str(root / f) for f in rest]
+            refused = [f"{f} ({why})" for f in rest if (why := access_mod.worm_folder_refusal(f))]
+            return f"mode not changed. Shai-Hulud won't take: {'; '.join(refused)}" if refused else self(name, folders=rest)
+        return f"{self.label()} · {USAGE}"
