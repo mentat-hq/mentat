@@ -391,6 +391,30 @@ def test_mode_menu_picks_an_auto_preset(fake, proj, term):
     assert t.close() == 0
 
 
+def test_mode_menu_starts_shai_hulud_in_a_typed_folder(fake, proj, term, tmp_path):
+    env = _xterm(fake({}))
+    _trust(env, proj)
+    (tmp_path / "raw photos").mkdir()
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
+    t.type("/mode")
+    t.wait("Asks before every change")
+    t.key(b"\x1b[C\x1b[C\r")              # to Shai-Hulud, Enter opens its folders: the git project is ticked
+    t.wait("acts without asking in: ")
+    t.key(b"+\r")
+    t.wait("add folder: ")
+    t.key(f"{tmp_path}/raw\t".encode())   # Tab completes, a space in the name and all
+    t.wait("Nothing will")
+    t.key(b"\r")
+    t.wait("■ …/raw photos")
+    t.key(b"\r")
+    t.wait("shift+tab leaves")
+    t.type("/status")
+    t.wait("shai-hulud mode")
+    t.type("/quit")
+    assert t.close() == 0
+
+
 def test_shift_tab_leaves_shai_hulud(fake, proj, term, tmp_path):
     env = _xterm(fake({}))
     _trust(env, proj)

@@ -56,11 +56,26 @@ class Switch:
         self.preset = agent.ws.ui.auto_preset or auto_preset("default")
 
     @property
+    def root(self) -> Path:
+        return self.agent.access.root
+
+    @property
     def mode(self) -> str:
         return current(self.agent)
 
     def presets(self) -> list[dict]:
         return [dict(p) for p in AUTO_PRESETS.values()]
+
+    def folders(self) -> list[dict]:
+        """What Shai-Hulud's menu lists; while it is on, exactly its folders are ticked."""
+        access = self.agent.access
+        return access_mod.worm_folders(access.root, [str(z) for z in self.agent.ws.ui.worm] or access.worm_picked())
+
+    def pick(self, mode: str, preset=None, folders=None) -> str:
+        """A choice made in the menu. Its folders are remembered for this project, but not from a ghost chat."""
+        if folders and not self.agent.incognito:
+            self.agent.access.worm_picked(folders)
+        return self(mode, preset, folders)
 
     def label(self) -> str:
         """What the status line says."""

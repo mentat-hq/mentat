@@ -123,12 +123,16 @@ class InputBox:
         self._last_cc = 0.0
         self._reading: object | None = None  # the clipboard read under way; Ctrl-C drops it
         self._send = False      # Enter came during that read
+        typing = Condition(lambda: self.menu is not None and self.menu.level == "path")
         cmds = sorted(set(commands or []))
         paths = PathCompleter(expanduser=True)
 
         class _Complete(Completer):
             def get_completions(self, document, event):
                 text = document.text_before_cursor
+                if typing():  # a folder, spaces and all
+                    yield from paths.get_completions(document, event)
+                    return
                 if text.startswith("/") and " " not in text:
                     for c in cmds:
                         if c.startswith(text):
@@ -187,7 +191,7 @@ class InputBox:
 
         def from_clipboard(event):
             """Attach the clipboard's picture, else insert its text. On a thread: PowerShell takes seconds."""
-            if self._reading:
+            if self._reading or self.menu:
                 return
             app, buf, loop = event.app, event.current_buffer, asyncio.get_running_loop()
             here = contextvars.copy_context()  # sending needs the running app, which a thread doesn't know
@@ -220,6 +224,8 @@ class InputBox:
 
         def put(buf, data):
             data = data.replace("\r\n", "\n").replace("\r", "\n")
+            if self.menu:
+                return data.split("\n")[0]
             return data if buf.text.startswith("/") else self.pictures.paste(data)  # /add-folder PATH stays
 
         kb.add("c-v")(from_clipboard)        # terminals that paste with Ctrl+Shift+V pass it on
@@ -240,20 +246,20 @@ class InputBox:
             buf.delete_before_cursor(tag[0])
             buf.insert_text(tag[1])
 
-        open_ = Condition(lambda: self.menu is not None)
+        open_ = Condition(lambda: self.menu is not None and self.menu.level != "path")
 
-        @kb.add("enter", filter=~open_ & Condition(lambda: self.session.default_buffer.text.strip() == "/mode"))
+        @kb.add("enter", filter=~open_ & ~typing & Condition(lambda: self.session.default_buffer.text.strip() == "/mode"))
         def _(event):  # here, not sent: a sent command leaves its line in the chat and moves the box
             event.current_buffer.reset(append_to_history=True)
             self.note, self._reading = "", None
-            self.menu = menu.Menu(switch.mode, switch.presets(), switch.preset["name"])
+            self.menu = menu.Menu(switch)
 
         def menu_key(event, name):
             did = self.menu.key(name)
             if did:
                 self.menu = None
                 if did != "close":
-                    switch(*did)
+                    switch.pick(*did)
 
         for keys, name in {("left", "up"): "left", ("right", "down"): "right", ("enter",): "enter", ("escape",): "esc",
                            ("tab",): "tab", ("backspace",): "backspace", (Keys.Any,): None}.items():
@@ -262,10 +268,31 @@ class InputBox:
         for k in ("c-c", "c-d", Keys.SIGINT):
             kb.add(k, filter=open_, eager=True)(lambda e: setattr(self, "menu", None))
         # Every other key does nothing: a paste could pick something, history or a search would fill the hidden text.
+        def leave(event, menu_too=True):
+            event.current_buffer.reset()
+            self.note = ""
+            if menu_too:
+                self.menu = None
+            else:
+                self.menu.level, self.menu.warn = "worm", ""
+
+        @kb.add("enter", filter=typing, eager=True)
+        def _(event):
+            self.note = ""
+            if self.menu.add(event.current_buffer.text):
+                event.current_buffer.reset()
+
+        kb.add("escape", filter=typing, eager=True)(lambda e: leave(e, False))
+        for k in ("c-c", "c-d", Keys.SIGINT):
+            kb.add(k, filter=typing, eager=True)(leave)
+        edits = {"left", "right", "home", "end", "delete", "c-h", "c-i", "c-a", "c-e", "c-k", "c-u", "c-w", "c-j", "c-m", "escape",
+                 "c-c", "c-d", Keys.SIGINT.value, Keys.BracketedPaste.value}
         mine = {"left", "up", "right", "down", "c-m", "escape", "c-i", "c-h", "c-c", "c-d", "c-j", Keys.SIGINT.value}
         for k in Keys:
             if k.value not in mine and k not in (Keys.Any, Keys.CPRResponse, Keys.Ignore):
                 kb.add(k, filter=open_, eager=True)(lambda e: None)
+            if k.value not in edits and k not in (Keys.Any, Keys.CPRResponse, Keys.Ignore):
+                kb.add(k, filter=typing, eager=True)(lambda e: None)
 
         if history:
             history.parent.mkdir(parents=True, exist_ok=True)
@@ -275,6 +302,7 @@ class InputBox:
             style=Style.from_dict({"rule": "#5c5c5c", "hint": "#7a7a7a", "bottom-toolbar": "noreverse",
                                    "placeholder": "#7a7a7a", "right": "#9a9a9a", "note": "#e8913a"}))
         self.session.layout.current_window.always_hide_cursor = open_
+        self.session.wrap_lines = ~typing  # a long folder path slides, or the box would grow
         self.session.app.ttimeoutlen = 0.1  # a lone Esc closes the menu at once, not after half a second
 
     def _width(self) -> int:
@@ -282,13 +310,15 @@ class InputBox:
 
     def _message(self):
         w = self._width()
-        return [("class:rule", "─" * w + "\n"), *(self.menu.row(w) if self.menu else [("bold", "❯ ")])]
+        if self.menu:
+            return [*self.menu.rule(w), ("", "\n"), *self.menu.row(w)]
+        return [("class:rule", "─" * w + "\n"), ("bold", "❯ ")]
 
     def _toolbar(self):
         from .menu import COLORS
         w, mode = self._width(), self.switch.mode
         if self.menu:
-            return [("class:rule", "─" * w + "\n"), *self.menu.status(w)]
+            return [("class:rule", "─" * w + "\n"), *self.menu.status(w, self.note)]
         left = f" ⏵⏵ {self.switch.label()}"
         hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'shai-hulud' else 'to cycle'})"
         right = self.right + " "
