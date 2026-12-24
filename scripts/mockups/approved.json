@@ -142,6 +142,21 @@
       "date": "2026-12-24",
       "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
+    "follow-eye/off": {
+      "sha": "7e39281f249a4c3a83a40bbbf74656dd0d7ffc4a",
+      "date": "2026-12-24",
+      "note": "eye and live edits, approved Dec 24 2026 (editor-beside)"
+    },
+    "follow-eye/on": {
+      "sha": "7e39281f249a4c3a83a40bbbf74656dd0d7ffc4a",
+      "date": "2026-12-24",
+      "note": "eye and live edits, approved Dec 24 2026 (editor-beside)"
+    },
+    "follow-eye/waiting": {
+      "sha": "7e39281f249a4c3a83a40bbbf74656dd0d7ffc4a",
+      "date": "2026-12-24",
+      "note": "eye and live edits, approved Dec 24 2026 (editor-beside)"
+    },
     "full-screen-file/diff": {
       "sha": "725b437340df918c99b7158110c46129ff2adaa3",
       "date": "2026-12-24",
@@ -241,6 +256,16 @@
       "sha": "9ce2696dd6cb4ef1a43e09be0a3b916b58457cb7",
       "date": "2026-12-23",
       "note": "Existing look (live line, #681), pictured on purpose for the coverage check"
+    },
+    "live-edits/follows": {
+      "sha": "7e39281f249a4c3a83a40bbbf74656dd0d7ffc4a",
+      "date": "2026-12-24",
+      "note": "eye and live edits, approved Dec 24 2026 (editor-beside)"
+    },
+    "live-edits/waits": {
+      "sha": "7e39281f249a4c3a83a40bbbf74656dd0d7ffc4a",
+      "date": "2026-12-24",
+      "note": "eye and live edits, approved Dec 24 2026 (editor-beside)"
     },
     "message-bar/quote-sent": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",

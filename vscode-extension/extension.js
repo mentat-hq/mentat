@@ -12,6 +12,7 @@ const crypto = require("crypto");
 const { Settings } = require("./settings/panel");
 const engine = require("./engine");
 const files = require("./files");
+const { Follow } = require("./follow");
 // Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
 
@@ -144,6 +145,8 @@ class MentatViewProvider {
   constructor(context, diffProvider) {
     this._context = context;
     this._diffProvider = diffProvider;
+    this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), blocked: () => Boolean(this._big) });
+    context.subscriptions.push(this._follow);
     this._view = null;
     this._proc = null;
     this._buf = "";
@@ -1173,6 +1176,13 @@ class MentatViewProvider {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
       if (clean) log.append(clean.endsWith("\n") ? clean : clean + "\n");
     }
+    if (ev.type === "cleared") this._follow.reset();
+    if (ev.type === "edit") {
+      const { old, ...rest } = ev, mode = (this._modeMsg() || {}).mode;
+      this._follow.edit(ev, mode === "auto" || mode === "shai-hulud").catch(() => {});  // in Edit the approval card showed it first
+      this._post(rest);
+      return;
+    }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
@@ -1190,6 +1200,7 @@ class MentatViewProvider {
     if (msg.type === "webview_ready") {
       if (this._lastReady) this._post(this._lastReady);
       if (this._lastRestored) this._post(this._lastRestored);
+      this._follow.tell();
       this._sendRepoHints();
       this._postStarters();
       this._webviewReady = true;
@@ -1231,6 +1242,7 @@ class MentatViewProvider {
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
+      if (!this._taskRunning) this._follow.reset();
       this._taskRunning = true;
       this._send(payload);
     } else if (msg.type === "approval") {
@@ -1344,6 +1356,8 @@ class MentatViewProvider {
     } else if (msg.type === "full_screen") {
       this._fullScreen = Boolean(msg.on);
       this._big = Boolean(msg.big);
+    } else if (msg.type === "follow") {
+      this._follow.press().catch(() => {});
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
     } else if (msg.type === "files") {

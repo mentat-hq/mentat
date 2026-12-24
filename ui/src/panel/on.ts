@@ -19,7 +19,7 @@ import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/Li
 import { chat, scroll } from "./views/Log";
 import { onAutoMenu, onWormAdded, onWormMenu } from "./views/ModePop";
 import { setModel } from "./views/ModelMenu";
-import { setIncognito, updatePlanBtn } from "./views/ModeStrip";
+import { setFollowing, setIncognito, updatePlanBtn } from "./views/ModeStrip";
 import { queueChanged, sendNextQueued } from "./views/QueueBar";
 import { reportHtml } from "./views/Report";
 import { closeSettings, onSettings, openSettings } from "./views/Settings";
@@ -48,6 +48,7 @@ export function on(ev: Msg): void {
     case "settings": onSettings(ev.msg); return;
     case "file": onFile(ev); return;
     case "files": onFiles(ev); return;
+    case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
   }
