@@ -2,20 +2,30 @@
 """The part of a rented result that may be public: outcome, cost, verdict, one line per run, and the steps of an install test.
 
     python3 bench/remote/public_result.py RESULT_DIR
+    python3 bench/remote/public_result.py RESULT_DIR --live   # each finished run's line, as soon as it is there, until the process that started this ends
 
 The files come from a rented machine whose owner could change them, and both people and agents read this output. So
 only known fields are printed, on one line each, short, and without characters that mean something to Markdown or GitHub.
 """
 import json
+import os
 import re
 import sys
+import time
 from pathlib import Path
+
+
+def read(path: Path) -> str:
+    if not path.is_file():  # nor a pipe, which would never end
+        return ""
+    with path.open(errors="replace") as f:
+        return f.read(4_000_000)  # a real one is far smaller, and this runs beside a rented card
 
 
 def load(path: Path) -> dict:
     try:
-        got = json.loads(path.read_text())
-    except (OSError, ValueError):
+        got = json.loads(read(path))
+    except (OSError, ValueError, RecursionError):
         return {}
     return got if isinstance(got, dict) else {}
 
@@ -29,14 +39,36 @@ def rows(folder: Path) -> list[dict]:
     path = folder / "rows.jsonl"
     if path.exists():  # a decision test
         got = []
-        for line in path.read_text(errors="replace").splitlines():
+        for line in read(path).splitlines():
             try:
                 got.append(json.loads(line))
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
         voided = {str(n) for r in got if isinstance(r, dict) for n in r.get("voids") or ()}
         return [{**r, "void": r.get("void") or str(r["n"]) in voided} for r in got if isinstance(r, dict) and "n" in r]
     return [r for r in load(folder / "summary.json").get("results") or [] if isinstance(r, dict)]
+
+
+def told(r: dict) -> str:
+    what = " ".join(clean(r[k]) for k in ("arm", "task", "id", "seed") if k in r)
+    speed = r.get("speed", r.get("tok_s"))
+    return (f"- {what}: {'pass' if r.get('pass') is True else 'fail'}, {clean(r.get('end'))}, {clean(r.get('wall_s'))} s"
+            + (f", {clean(speed, 6)} tokens/s" if type(speed) in (int, float) else "") + (" (void)" if r.get("void") else ""))
+
+
+def follow(folder: Path) -> None:
+    said, starter, alive = set(), os.getppid(), True
+    while alive:
+        alive = os.getppid() == starter  # once it has ended: one last look
+        try:
+            new = [x for x in map(told, rows(folder)[:200]) if x not in said]
+        except (OSError, TypeError, ValueError):
+            new = []  # the last step says so
+        for line in new[:400 - len(said)]:  # a run that turns void gets a second line, a machine that makes lines up gets no more
+            print(line, flush=True)
+            said.add(line)
+        if alive:
+            time.sleep(5)
 
 
 def public(folder: Path) -> str:
@@ -58,12 +90,12 @@ def public(folder: Path) -> str:
         got = rows(folder)
     except (TypeError, ValueError):
         return "\n".join([*lines, "The rows can't be read."])
-    for r in got[:200]:
-        what = " ".join(clean(r[k]) for k in ("arm", "task", "id", "seed") if k in r)
-        lines.append(f"- {what}: {'pass' if r.get('pass') is True else 'fail'}, {clean(r.get('end'))}, {clean(r.get('wall_s'))} s"
-                     + (" (void)" if r.get("void") else ""))
+    lines += map(told, got[:200])
     return "\n".join(lines)
 
 
 if __name__ == "__main__":
-    print(public(Path(sys.argv[1])))
+    if sys.argv[2:3] == ["--live"]:
+        follow(Path(sys.argv[1]))
+    else:
+        print(public(Path(sys.argv[1])))
