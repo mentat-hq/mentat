@@ -12,13 +12,11 @@ localisers of the harness under test (this repo's src/, like run.py) on the task
 they list against the task's `scope` (the files the real PR changed):
 
     named    files the prompt names that exist (what the model gets for free)
-    locate   localise.locate() without RepoMap (named files, module.symbol refs, symbol definitions)
-    repomap  localise.locate() with RepoMap (what MENTAT_REPOMAP=1 prepends to Turn 1)
-    bm25     repomap.rank() top 6 alone
+    locate   localise.locate() (named files, module.symbol refs, symbol definitions)
 
 Targets are the non-test scope files (all scope files when a PR only touched tests). recall = share of targets
 listed, hit@1 = first listed file is a target, full = every target listed, prec = share of listed files that are
-targets. Use it to screen localise/RepoMap/prompt ideas before renting a GPU (docs/self-hosting-benchmark.md).
+targets. Use it to screen localise and prompt ideas before renting a GPU (docs/self-hosting-benchmark.md).
 """
 
 from __future__ import annotations
@@ -38,12 +36,12 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "src"))
 from tasks import PR_TASKS  # noqa: E402
 
-from mentat import localise, repomap  # noqa: E402
+from mentat import localise  # noqa: E402
 
 # Same suffix run.py appends to every bench prompt, so the localisers see what the agent sees.
 SUFFIX = ("\n\n(Benchmark run: I'm away, so decide for yourself and finish. Don't bump versions, rebuild the "
           ".vsix, commit or push. Just make the change and check it.)")
-MODES = ("named", "locate", "repomap", "bm25")
+MODES = ("named", "locate")
 _LISTED_RX = re.compile(r"^- (\S+) \(\d+ lines\)")
 _SYMBOL_HIT_RX = re.compile(r"^\s{4}(\S+?):L\d+:")
 
@@ -81,11 +79,7 @@ def run_mode(mode: str, root: Path, request: str) -> list[str]:
     if mode == "named":
         return named_files(root, request)
     if mode == "locate":
-        return parse_listed(localise.locate(root, request, use_repomap=False))
-    if mode == "repomap":
-        return parse_listed(localise.locate(root, request, use_repomap=True))
-    if mode == "bm25":
-        return [rel for rel, _ in repomap.rank(root, request, top_k=6)]
+        return parse_listed(localise.locate(root, request))
     raise ValueError(mode)
 
 

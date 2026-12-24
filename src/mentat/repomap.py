@@ -8,7 +8,6 @@ files for a natural-language or symbol query using BM25 plus 1-hop import-neighb
 from __future__ import annotations
 
 import ast
-import math
 import os
 import re
 from collections import Counter
@@ -386,111 +385,6 @@ def build(root: Path, *, limit: int = 400) -> RepoGraph:
         _CACHE.pop(next(iter(_CACHE)))
     _CACHE[key] = graph
     return graph
-
-
-def rank(root: Path, query: str, *, top_k: int = 8) -> list[tuple[str, float]]:
-    """Rank repository files for `query` using BM25 + 1-hop import-neighbor propagation."""
-    q_tokens = _tokenize(query)
-    if not q_tokens:
-        return []
-    graph = build(root)
-    if not graph.nodes:
-        return []
-
-    n_docs = len(graph.nodes)
-    k1 = 1.2
-    b = 0.75
-    avgdl = graph._avgdl or 1.0
-    q_counts = Counter(q_tokens)
-
-    base_scores: dict[str, float] = {}
-    for tok, qtf in q_counts.items():
-        df = graph._df.get(tok, 0)
-        if df == 0:
-            continue
-        idf = math.log((n_docs - df + 0.5) / (df + 0.5) + 1.0)
-        q_weight = 1.0 + math.log(qtf)  # damp repeated query words
-        for rel, tf_map in graph._tf.items():
-            tf = tf_map.get(tok, 0)
-            if tf == 0:
-                continue
-            dl = graph._dl[rel]
-            num = tf * (k1 + 1.0)
-            den = tf + k1 * (1.0 - b + b * dl / avgdl)
-            base_scores[rel] = base_scores.get(rel, 0.0) + q_weight * idf * (num / den)
-
-    if not base_scores:
-        return []
-
-    # Down-weight test files so source targets aren't crowded out (localise attaches nearest_tests separately).
-    for rel in list(base_scores):
-        if _is_test_rel(rel):
-            base_scores[rel] *= 0.2
-
-    scores = dict(base_scores)
-
-    # 1-hop import-neighbor boost across non-test source files so a helper module surfaces its main callers.
-    top_seeds = sorted(
-        ((rel, sc) for rel, sc in base_scores.items() if sc > 0 and not _is_test_rel(rel)),
-        key=lambda kv: (-round(kv[1], 9), kv[0]),
-    )[:6]
-    for rel, sc in top_seeds:
-        node = graph.nodes[rel]
-        callers = [u for u in node.imported_by if not _is_test_rel(u)]
-        callees = [v for v in node.imports if not _is_test_rel(v)]
-        if callers:
-            boost = 0.28 * sc / math.sqrt(len(callers))
-            for u in callers:
-                scores[u] = scores.get(u, 0.0) + boost
-        if callees:
-            boost = 0.14 * sc / math.sqrt(len(callees))
-            for v in callees:
-                scores[v] = scores.get(v, 0.0) + boost
-
-    ranked = sorted(
-        ((rel, sc) for rel, sc in scores.items() if sc > 0.0),
-        key=lambda kv: (-round(kv[1], 9), kv[0]),
-    )
-    return ranked[:top_k]
-
-
-def render(root: Path, query: str, *, max_chars: int = 4800, top_k: int = 8) -> str:
-    """Render a compact, byte-stable repo map of the top-ranked files for `query`."""
-    ranked = rank(root, query, top_k=top_k)
-    if not ranked:
-        return ""
-    graph = build(root)
-    lines: list[str] = []
-    used = 0
-    for rel, _ in ranked:
-        node = graph.nodes.get(rel)
-        if node is None:
-            continue
-        src_imports = [Path(p).name for p in node.imports if not _is_test_rel(p)][:4]
-        src_imported_by = [Path(p).name for p in node.imported_by if not _is_test_rel(p)][:4]
-        parts = [f"{rel} ({node.nlines}L)"]
-        if src_imports:
-            parts.append(f"imports: {', '.join(src_imports)}")
-        if src_imported_by:
-            parts.append(f"imported by: {', '.join(src_imported_by)}")
-        header = " | ".join(parts)
-
-        top_syms = [s for s in node.symbols if s.depth == 0][:10]
-        if not top_syms:
-            top_syms = node.symbols[:8]
-        sym_line = ""
-        if top_syms:
-            sym_line = "  " + ", ".join(f"{s.name} L{s.start}" for s in top_syms)
-
-        block = header + ("\n" + sym_line if sym_line else "")
-        sep = 1 if lines else 0
-        if used + sep + len(block) > max_chars:
-            if not lines:
-                lines.append(block[:max_chars])
-            break
-        lines.append(block)
-        used += sep + len(block)
-    return "\n".join(lines)
 
 
 def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000, max_scan: int = 5000) -> str:
