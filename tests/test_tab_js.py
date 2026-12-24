@@ -172,14 +172,15 @@ def test_vs_codes_welcome_page_makes_room():
     ("side", False, False, "side"), ("", True, False, "side"), ("", False, True, ""), ("", False, False, "tab")])
 def test_start_picks_the_tab_the_side_bar_or_nothing(env, loose, returns, did):
     src = TAB.with_name("extension.js").read_text()
-    body = src[src.index("  start() {"):src.index("  /** If the tab can't be made")]
+    body = src[src.index("  start() {"):src.index("  /** A click in mentat's section")]
     code = f"""let did = ""; const showOnce = () => {{ did = "side"; }}, Tab = {{ loose: () => {json.dumps(loose)}, returns: () => {json.dumps(returns)} }};
       let closed = 0; const seen = {{}}, runQuiet = (c) => {{ closed += c === "workbench.action.closeAuxiliaryBar"; }};
-      class P {{ {body} _openTab() {{ did = "tab"; }} }} process.env.MENTAT_START = {json.dumps(env)};
+      class P {{ {body} async _openTab() {{ did = "tab"; this._tab.on = true; }} }} process.env.MENTAT_START = {json.dumps(env)};
       const p = new P(); p._context = {{ workspaceState: {{ get: (k) => seen[k], update: (k, v) => {{ seen[k] = v; }} }} }};
-      p.start(); p.start(); process.stdout.write(did + closed);"""
+      let placed = 0, back = 0; p._chats = {{ place: async () => !placed++ }}; p._tab = {{ on: {json.dumps(returns)}, open: () => {{ back++; }} }};
+      p.start(); p.start(); setTimeout(() => process.stdout.write(did + closed + " " + placed + back));"""
     got = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30, check=True).stdout
-    assert got == did + ("1" if did == "tab" else "0")  # the side bar VS Code opened is closed once, not at every start
+    assert got == did + ("1" if did == "tab" else "0") + (" 00" if did == "side" else " 21")  # the side bar VS Code opened is closed once, not at every start
 
 
 def test_mentat_closed_while_it_opens_breaks_nothing():

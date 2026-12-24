@@ -13944,9 +13944,10 @@
   var fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");
   var body2 = document.body.classList;
   var leaving = false;
-  var [chats, setChats] = createSignal2([]);
+  var [faded, setFaded] = createSignal2(false);
+  var [chats, setChats] = createSignal2(null);
   var fullScreen = () => fsMq.matches;
-  var leftHidden = () => fsMq.matches ? body2.contains("fs-noleft") : !body2.contains("fs-over");
+  var leftHidden = () => !fsMq.matches || body2.contains("fs-noleft");
   var rightHas = () => RIGHT.some((c) => body2.contains(c)) || fileOpen();
   function showRight(page2) {
     v.rightHidden = false;
@@ -13956,6 +13957,7 @@
   var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
   function sideSync() {
     fsSync();
+    setFaded(settingsOpen() && !settingsCover());
     body2.toggle("side-open", rightHas() && !(v.rightHidden && fsMq.matches));
     chat.syncSoon();
   }
@@ -13978,7 +13980,7 @@
       b.setAttribute("aria-label", tip);
       b.setAttribute("aria-disabled", String(!on2));
     };
-    btn("fsLeft", (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
+    btn("fsLeft", inTab ? "Show chats" : (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
     const covered = settingsCover();
     btn("fsRight", (v.rightHidden || !has2 ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has2 && !covered);
     btn("fsWide", body2.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has2 && !v.rightHidden && !covered);
@@ -13986,16 +13988,12 @@
     byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
     byId("fsSet").classList.toggle("on", covered);
   }
-  function overList(on2) {
-    body2.toggle("fs-over", on2);
-    fsSync();
-  }
   function fsToggle(what) {
-    if (settingsOpen() && (what !== "left" || !settingsCover())) return;
-    if (inTab && !fsMq.matches && what === "left") {
-      overList(!body2.contains("fs-over"));
+    if (inTab && what === "left") {
+      post({ type: "show_chats" });
       return;
     }
+    if (settingsOpen() && (what !== "left" || !settingsCover())) return;
     if (!fsMq.matches) return;
     const has2 = rightHas(), on2 = document.activeElement;
     if (what === "left") post({
@@ -14062,16 +14060,38 @@
       if (x.chatNow) x.chatNow.ts = Date.now() / 1e3;
     });
     if (on2) fsChats();
-    else if (fsMq.matches || inTab) fsAsk();
+    else if (!isDetails) fsAsk();
   }
   var fsAsk = () => post({ type: "list_sessions" });
-  function openChat(e, id) {
+  var newChat = () => {
+    closeSettings();
+    post({ type: "clear" });
+    emptyChat(true);
+    input.focus();
+  };
+  var findChat = () => post({ type: "show_history" });
+  var ghostChat = () => {
+    if (s.busy) return;
+    closeSettings();
+    post({
+      type: "set_incognito",
+      on: true
+    });
+    input.focus();
+  };
+  function overview() {
+    const back2 = settingsOpen();
+    closeSettings();
+    if (tabsOpen() && v.rightHidden && !fileOpen()) fsToggle("right");
+    else if (!back2 || !tabsOpen()) ovPress();
+  }
+  function openChat(id, del) {
     if (!id) {
       closeSettings();
       return;
     }
     if (s.busy) return;
-    if (closest(e, ".r-del")) post({
+    if (del) post({
       type: "delete_sessions",
       ids: [id]
     });
@@ -14083,6 +14103,13 @@
       });
       input.focus();
     }
+  }
+  function chatsAct(act2, id) {
+    if (act2 === "new") newChat();
+    else if (act2 === "find") findChat();
+    else if (act2 === "ghost") ghostChat();
+    else if (act2 === "overview") overview();
+    else if (act2 === "open") openChat(id, false);
   }
   function chatKey(e, id) {
     if (e.target !== e.currentTarget) return;
@@ -14096,9 +14123,21 @@
   }
   function mountFullScreen() {
     watch(() => s.incognito, (on2) => byId("fsGhost").classList.toggle("on", on2));
+    if (!isDetails) watch(() => ({
+      rows: chats(),
+      waiting: waiting() > 0,
+      busy: s.busy,
+      ghost: s.incognito,
+      faded: faded()
+    }), (all2) => {
+      if (all2.rows) post({
+        type: "chats",
+        ...all2
+      });
+    });
     render(() => createComponent(For, {
       get each() {
-        return chats();
+        return chats() ?? [];
       },
       keyed: (c) => c.id,
       children: (c) => [memo(() => {
@@ -14115,7 +14154,7 @@
         var _el$ = _tmpl$138();
         var _el$2 = _el$.firstChild;
         _el$.addEventListener("keydown", (e) => chatKey(e, c().id));
-        _el$.addEventListener("click", (e) => openChat(e, c().id));
+        _el$.addEventListener("click", (e) => openChat(c().id, !!closest(e, ".r-del")));
         insert(_el$2, () => {
           return c().title;
         });
@@ -14141,37 +14180,10 @@
         return _el$;
       })()]
     }), byId("fsList"));
-    document.addEventListener("click", (e) => {
-      if (body2.contains("fs-over") && (closest(e, "#fsPane") ? closest(e, ".fs-row") && !closest(e, ".r-del, [data-dir]") : !closest(e, ".fs-corner"))) overList(false);
-    }, true);
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && body2.contains("fs-over")) {
-        overList(false);
-        input.focus();
-      }
-    });
-    byId("fsNew").onclick = () => {
-      closeSettings();
-      post({ type: "clear" });
-      emptyChat(true);
-      input.focus();
-    };
-    byId("fsFind").onclick = () => post({ type: "show_history" });
-    byId("fsGhost").onclick = () => {
-      if (s.busy) return;
-      closeSettings();
-      post({
-        type: "set_incognito",
-        on: true
-      });
-      input.focus();
-    };
-    byId("fsOv").onclick = () => {
-      const back2 = settingsOpen();
-      closeSettings();
-      if (tabsOpen() && v.rightHidden && !fileOpen()) fsToggle("right");
-      else if (!back2 || !tabsOpen()) ovPress();
-    };
+    byId("fsNew").onclick = newChat;
+    byId("fsFind").onclick = findChat;
+    byId("fsGhost").onclick = ghostChat;
+    byId("fsOv").onclick = overview;
     byId("fsSet").onclick = () => {
       if (settingsOpen()) closeSettings();
       else openSettings();
@@ -14209,7 +14221,6 @@
     bigMq.addEventListener("change", tellHost);
     fsMq.addEventListener("change", () => {
       tellHost();
-      body2.remove("fs-over");
       if (!fsMq.matches && v.rightHidden) {
         closeSplit(true);
         ovClose();
@@ -15444,7 +15455,7 @@
   var isOn = () => body3.contains("fs-files");
   var branch = () => jobOf(s.splitJob)?.branch || "";
   function ask(of = branch(), dirs = open3()) {
-    if (isOn() && (inTab || fullScreen())) post({
+    if (isOn() && fullScreen()) post({
       type: "files",
       op: "list",
       dirs,
@@ -15826,6 +15837,12 @@
       case "toggle_side":
         fsToggle(ev.side);
         break;
+      case "chats_act":
+        chatsAct(ev.act, ev.id);
+        return;
+      case "chats_shown":
+        document.body.classList.toggle("chats-away", !ev.on);
+        return;
       case "rail_style":
         onRailStyle(ev.value);
         break;
