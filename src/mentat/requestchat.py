@@ -1,4 +1,4 @@
-"""What the chat shows about one request while the conductor's worker has it: the mark on the person's message
+"""What the chat shows about one request while the conductor's worker has it: the mark on the person's message, trouble notes
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
@@ -7,12 +7,24 @@ class RequestInChat:
     def __init__(self, agent, orchestrator, entry: dict) -> None:
         self.agent, self.orchestrator = agent, orchestrator
         self.entry = entry  # the person's message, as saved
+        self.notes: dict[str, dict] = {}
 
     def react(self, emoji: str) -> None:
         self.entry["reaction"] = emoji  # kept in the session JSON, shown under the bubble
         mid = {"mid": self.entry["mid"]} if "mid" in self.entry else {}
         self.agent.ui.emit({"type": "reaction", "emoji": emoji, **mid})
         self.agent.save_session()
+
+    def note(self, nid: str, text: str, keep: bool) -> None:
+        """A trouble note. Kept on the message it follows, not as a message, so no model ever reads it."""
+        if keep and nid in self.notes:
+            self.notes[nid]["text"] = text
+        elif keep:
+            self.notes[nid] = {"id": nid, "text": text}
+            self.agent.messages[-1].setdefault("notes", []).append(self.notes[nid])
+        self.agent.ui.emit({"type": "note", "id": nid, "text": text})
+        if keep:
+            self.agent.save_session()
 
     def done(self, summary: str, was_cancelled: bool, actions: list[dict]) -> None:
         # re/re_ask: what this report answers, so a reload still shows its "replying to" header

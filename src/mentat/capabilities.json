@@ -361,7 +361,6 @@
     "setup --source",
     "setup --tier",
     "setup --update-vscode",
-    "setup --vision",
     "setup --yes",
     "uninstall",
     "uninstall --dry-run",

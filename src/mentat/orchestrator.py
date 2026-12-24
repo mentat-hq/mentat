@@ -138,6 +138,7 @@ def ack_line(content: str) -> str:
 
 
 STALL_SECONDS = 180  # no sign of progress this long = the worker is stuck; the conductor steps in
+NOTE_SECONDS = 300   # at most one new trouble note in the chat this often; more trouble updates the last one
 MAX_RESTARTS = 2     # restarts for one kind of trouble (edit tripwire, stall, asked) before the conductor gives up
 # After a cap: one fresh worker from the original request, with budgets of its own (#314), then a clean stop.
 FRESH_NOTE = "\x00fresh"
@@ -425,6 +426,7 @@ class Orchestrator:
         self.worker_runs: int = 0
         self._undo_all: list = []
         self._edit_reverts: list = []  # edits the edit check undid in this request (edittx), for the report
+        self.asked = ""   # how far this request asks to take the work: "commit", "push" or "pr" (facts.asked)
         self.jobs: int = 0  # dispatched requests; each is one worker line in the panel, however many runs it takes
         self.was_cancelled: bool = False
         self.actions: list[dict] = []
@@ -444,6 +446,7 @@ class Orchestrator:
         self._last_worker_dirty = False
         self.bg_thread: threading.Thread | None = None
         self.reaction: str | None = None  # emoji the conductor put on the latest message (react tool)
+        self.on_note: Callable[[str, str, bool], None] | None = None  # shows a trouble note: its id, text, "keep it"
         self.finished = False  # the last background run did its work: not stopped, given up, half-edited or asking back
         smap = agent_mod.repo_map(self.root)
         self.messages: list[dict] = [
@@ -472,7 +475,7 @@ class Orchestrator:
     def load_history(self, visible: list[dict]) -> None:
         """Seed orchestrator memory from restored session messages so reloads keep context."""
         self.messages = self.messages[:1]
-        for m in visible[-20:]:
+        for m in [m for m in visible if not m.get("note")][-20:]:  # trouble notes are for the person only
             role = m.get("role")
             content = str(m.get("content") or "").strip()
             if role in ("user", "assistant") and content:
@@ -540,6 +543,7 @@ class Orchestrator:
         with self.lock:
             if not self.busy:
                 return False
+            self.asked = facts_mod.asked(str(item.get("text") or ""), self.asked)  # "also open a PR", "don't push"
             if item.get("via") == "worker":
                 # Typed in the worker's own chat: the conductor gets a copy, so it stays in the loop (it would
                 # otherwise report or redo the old plan).
@@ -641,8 +645,8 @@ class Orchestrator:
     def _watchdog(self) -> None:
         """While a worker runs, step in on its own when it stops moving: first retry the stuck step, on the
         next stall start a fresh worker with a note (at most MAX_RESTARTS), then stop and say why.
-        The person sees one quiet line per action, not a "might be hung" warning."""
-        stalls, seen_restarts = 0, 0
+        The worker's transcript gets a line per action, the chat a short note (_tell)."""
+        stalls, seen_restarts, told = 0, 0, {}
         while self.busy:
             time.sleep(STALL_SECONDS / 60 if STALL_SECONDS < 60 else 1.0)
             act = getattr(self.ui, "last_activity", None)
@@ -659,6 +663,7 @@ class Orchestrator:
                     (f" (last failure: {failure[:300]})" if failure else "") +
                     f". Start from `git diff {path}`: keep what is right, undo what isn't, and make one "
                     "targeted change at a time, running the tests after each", kind="stuck")
+                self._tell(told, "stuck", f"I edited `{os.path.basename(path)}` {n} times and no check passed in between", msg)
                 self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
                 continue
             idle = time.monotonic() - act
@@ -669,12 +674,35 @@ class Orchestrator:
             what = self.status_line() or "no detail"
             if stalls == 1:
                 self.ui.info(f"(conductor: no progress for {int(idle)}s, retrying the stuck step)")
-                self.retry_step()
+                self._tell(told, "stall", f"No progress for {int(idle) // 60} minutes", self.retry_step())
             else:
                 msg = self.restart_worker(f"no progress for {int(idle)}s even after a retry. {what}", kind="stall")
+                self._tell(told, "stall", f"No progress for {int(idle) // 60} minutes", msg)
                 self.ui.info(f"(conductor: {msg[0].lower() + msg[1:]})")
             if hasattr(self.ui, "last_activity"):
                 self.ui.last_activity = time.monotonic()  # give the action a full window to work
+
+    def _tell(self, told: dict, kind: str, trouble: str, did: str) -> None:
+        """One plain sentence in the chat on what went wrong and what mentat does about it. told: this run's notes so
+        far. The same trouble rewrites its own note; another one within NOTE_SECONDS rewrites the last note."""
+        then = next((t for start, t in {
+            "Retrying": "I'm trying that step again",
+            "Restarting": "I'm starting over with a fresh worker",
+            "Starting one fresh": "I'm starting once more from your original request",
+            "Stopping": "I stopped",
+        }.items() if did.startswith(start)), "")
+        if self.on_note is None or not then:
+            return
+        n = told[kind, "n"] = told.get((kind, "n"), 0) + 1
+        text = f"{trouble}, so {then}." + (f" It has happened {n} times now." if n > 1 else "")
+        if then == "I stopped":  # the end of the run, always a message of its own; the saved report says it too
+            self.on_note(uuid.uuid4().hex[:8], text + ' Say "start fresh" to try again.', False)
+            return
+        if kind not in told:
+            if "last" not in told or time.monotonic() - told["at"] >= NOTE_SECONDS:
+                told["last"], told["at"] = uuid.uuid4().hex[:8], time.monotonic()
+            told[kind] = told["last"]
+        self.on_note(told[kind], text, True)
 
     def status_line(self) -> str:
         """One plain sentence on what the running worker is doing right now, from the UI's live state."""
@@ -1006,9 +1034,11 @@ class Orchestrator:
 
     def submit(self, user_text: str, images: list[str] | None = None,
                on_done: Callable[[str, bool, list[dict]], None] | None = None,
-               on_start: Callable[[str], None] | None = None) -> tuple[str | None, bool]:
+               on_start: Callable[[str], None] | None = None,
+               on_note: Callable[[str, str, bool], None] | None = None) -> tuple[str | None, bool]:
         """Async entry point (#62): replies directly or steers immediately; dispatches workers on a background thread.
         on_start gets the message's reaction just before its worker starts, so it can't land after the worker's end.
+        on_note(id, text, keep) shows a trouble note in the chat, or rewrites the one with that id.
         Returns (immediate_reply_or_None, worker_is_running)."""
         msg: dict = {"role": "user", "content": user_text}
         if images:
@@ -1100,6 +1130,7 @@ class Orchestrator:
         if worker_active:
             # Never start a second worker beside the running one: hand the message to it as a steer.
             with self.lock:
+                self.asked = facts_mod.asked(user_text, self.asked)
                 worker = self.active_worker
                 if worker is None:
                     self.pending_steer.append({"id": None, "text": user_text, "images": images})
@@ -1114,6 +1145,7 @@ class Orchestrator:
         brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
         if self.reaction not in ("👀", "👍"):  # work that starts now can't be done or stopped yet
             self.reaction = "👍"
+        self.on_note = on_note
         if on_start:
             on_start(self.reaction)
         self._start_job(args, user_text, content)
@@ -1197,7 +1229,13 @@ class Orchestrator:
         self.jobs += 1
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
+        go_on = user_text.strip().lower().rstrip(".!") in self._BARE_CONTINUATIONS   # "continue" keeps the last one's
+        self.asked = facts_mod.asked(user_text, self.asked if go_on else "")
+        for it in list(self.pending_steer):  # typed while the conductor was still reading the request
+            self.asked = facts_mod.asked(str(it.get("text") or ""), self.asked)
         self.target_branch = str(args.get("branch") or "").strip().removeprefix("refs/heads/")
+        if self.target_branch and self.asked == "pr":
+            self.asked = "push"  # that branch usually has its pull request already
         ack = ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
@@ -1461,11 +1499,14 @@ class Orchestrator:
         if self.was_cancelled or str(summary).startswith("error:"):
             return summary
         try:
-            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts)
+            f = facts_mod.gather(self._work_root(), self.actions, self._undo_all, self._edit_reverts, self.asked)
         except Exception:  # noqa: BLE001 - a report is never lost to a fact-gathering bug
             unbacked = check_claims(str(summary), self.actions, self._unpushed())
             return f"{summary}\n\n(mentat check: {unbacked}.)" if unbacked else summary
-        return facts_mod.report(str(summary), f)
+        out = facts_mod.report(str(summary), f)
+        if f["git"]["prs"]:
+            self.asked = ""  # opened: a later "continue" doesn't ask for a second one
+        return out
 
     def _unpushed(self) -> int:
         return worktree_mod.unpushed(self.worktree) if self.worktree is not None else 0

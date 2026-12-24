@@ -18,6 +18,8 @@ def test_tiers_by_vram():
     assert hardware.pick(4).name == "cpu"
     assert cpu.context == 16384  # #517: 8k cannot hold the worker prompt (~7.3k tokens)
     assert hardware.pick(16, "cpu").name == "cpu"
+    assert hardware.pick(24, "small").model == "qwen3.5:9b"  # forced: still one of the small tier's two models
+    assert hardware.pick(None, "small").model == hardware.pick(4, "small").model == "qwen3.5:4b"
 
 
 def test_env_overrides(monkeypatch):
