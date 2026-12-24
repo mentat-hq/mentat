@@ -6,9 +6,9 @@ import { CONTROLS } from "./controls";
 import { connect, type Host, host, type HostMsg, send, type Spec } from "./messages";
 import { Icon } from "./icons";
 import * as prs from "./prs";
-import { applyState, type Card, layout, pop, s, type Section, set, setVisits, tf } from "./store";
+import { applyState, type Card, layout, s, type Section, set, setVisits, tf } from "./store";
 
-const PR_ROW = "action:try_pr", UPDATE = "action:update";
+const PR_ROW = "action:try_pr";
 let root: HTMLElement;  // what the page lives in: it holds the bar and #sections
 const part = (id: string): HTMLElement => { const el = root.querySelector<HTMLElement>("#" + id); if (!el) throw new Error("no #" + id); return el; };
 
@@ -39,7 +39,7 @@ function Row(p: { spec: Spec }) {
     <div class={["row", { wide: wide() }]} id={"set-" + p.spec.key}>
       <div>
         <div class="label"><span data-tip={live() ? undefined : p.spec.description || undefined}>{p.spec.label}</span><Meta spec={p.spec} /></div>
-        <Show when={live()}><p class="desc" data-tip={pop() ? status(p.spec) || undefined : undefined}>{status(p.spec)}</p></Show>
+        <Show when={live()}><p class="desc" data-tip={status(p.spec) || undefined}>{status(p.spec)}</p></Show>
         <Show when={wide()}><Control /></Show>
       </div>
       <Show when={!wide()}><Control /></Show>
@@ -47,10 +47,10 @@ function Row(p: { spec: Spec }) {
   </Show>;
 }
 
-// In the popup what grows (commands, pull requests) comes last, so nothing is under it to move. The row for Update goes: it is in the foot.
+// What grows (commands, pull requests) comes last, so nothing is under it to move.
 const grows = (key: string) => ["chips", "prs"].includes(s.rows[key]?.control || "");
-const keysOf = (c: Card) => (pop() ? [...c.keys.filter((k) => !grows(k) && k !== UPDATE), ...c.keys.filter(grows)] : c.keys);
-const cardsOf = (sec: Section) => (pop() ? [...sec.cards.filter((c) => !c.keys.some(grows)), ...sec.cards.filter((c) => c.keys.some(grows))] : sec.cards);
+const keysOf = (c: Card) => [...c.keys.filter((k) => !grows(k)), ...c.keys.filter(grows)];
+const cardsOf = (sec: Section) => [...sec.cards.filter((c) => !c.keys.some(grows)), ...sec.cards.filter((c) => c.keys.some(grows))];
 
 const CardBox = (p: { card: Card }) => <div class={["card", { "graph-card": p.card.graph }]}>
   <h2>{p.card.name}<Show when={p.card.graph}><prs.Refresh /></Show></h2>
@@ -59,6 +59,7 @@ const CardBox = (p: { card: Card }) => <div class={["card", { "graph-card": p.ca
 
 const Sections = () => <For each={layout()}>{(sec) =>
   <section class="section" id={sec.id} role="tabpanel" data-cards={String(sec.cards.length)} hidden={s.tab !== sec.id}>
+    <h1 class="as-page">{sec.title}</h1>
     <For each={cardsOf(sec)}>{(card) => <CardBox card={card} />}</For>
   </section>}</For>;
 

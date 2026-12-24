@@ -5165,10 +5165,10 @@
   var Gpt = () => _tmpl$6();
   var Other = () => _tmpl$7();
   function family(name3) {
-    const low = name3.toLowerCase();
-    if (low.includes("gemma") || low.includes("gemini")) return "gemma";
-    if (low.includes("qwen")) return "qwen";
-    return low.includes("gpt") ? "gpt" : "";
+    const low2 = name3.toLowerCase();
+    if (low2.includes("gemma") || low2.includes("gemini")) return "gemma";
+    if (low2.includes("qwen")) return "qwen";
+    return low2.includes("gpt") ? "gpt" : "";
   }
   var ModelIcon = (p) => memo(() => {
     return memo(() => {
@@ -9984,7 +9984,7 @@
   var _tmpl$226 = /* @__PURE__ */ template(`<span class=pr-note role=status>`);
   var _tmpl$320 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$418 = /* @__PURE__ */ template(`<span class=pr-prog>`);
-  var _tmpl$515 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><span class=pr-branch></span><!><!><!>`);
+  var _tmpl$515 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><!><!><!>`);
   var _tmpl$613 = /* @__PURE__ */ template(`<span class="pr-num pr-ico">`);
   var _tmpl$711 = /* @__PURE__ */ template(`<span class=pr-num>`);
   var _tmpl$811 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
@@ -9995,9 +9995,11 @@
   var _tmpl$135 = /* @__PURE__ */ template(`<svg><circle class=halo r=7.5></svg>`, 2);
   var _tmpl$144 = /* @__PURE__ */ template(`<svg><circle class="node installing"r=5.5></svg>`, 2);
   var _tmpl$154 = /* @__PURE__ */ template(`<svg class=graph aria-hidden=true><path class=trunk></path><path class=trunk d="M10 10 L14 3 L18 10"></path><circle class="node base"cx=14 r=5>`);
-  var _tmpl$164 = /* @__PURE__ */ template(`<div class=pr-graph><div class=pr-list id=prList role=listbox aria-label="Pull requests"><!><!><!></div><p class=pr-about>`);
-  var _tmpl$173 = /* @__PURE__ */ template(`<button class=pr-retry>Retry`);
-  var PR_MAX = 6;
+  var _tmpl$164 = /* @__PURE__ */ template(`<p class=pr-about>`);
+  var _tmpl$173 = /* @__PURE__ */ template(`<div class=pr-graph><div class=pr-list id=prList role=listbox aria-label="Pull requests"><!><!><!>`);
+  var _tmpl$183 = /* @__PURE__ */ template(`<button class=pr-retry>Retry`);
+  var low = matchMedia("(max-height: 599px)");
+  var max = () => low.matches ? 3 : 6;
   var [g, set4] = createStore2({
     view: "",
     items: [],
@@ -10051,12 +10053,11 @@
     last = m2;
     const cur = m2.current || {}, all2 = m2.prs || [];
     const gone = Boolean(cur.pr) && !all2.some((p) => p.number === cur.pr);
-    const shown4 = all2.slice(0, gone ? PR_MAX - 1 : PR_MAX);
+    const shown4 = all2.slice(0, gone ? max() - 1 : max());
     const items2 = shown4.map((p) => ({
       ref: String(p.number),
       num: "#" + p.number,
       label: p.title,
-      branch: p.branch || "",
       age: p.updated ? ago2(p.updated) : "",
       draft: Boolean(p.draft),
       on: cur.pr === p.number,
@@ -10066,7 +10067,6 @@
       ref: String(cur.pr),
       num: "#" + cur.pr,
       label: cur.title || cur.label || "",
-      branch: "",
       age: "",
       on: true,
       stale: cur.status || "open"
@@ -10075,7 +10075,6 @@
       ref: "main",
       main: true,
       label: "main",
-      branch: cur.pr ? "back to main" : m2.dev ? "" : "in mentat dev",
       on: Boolean(m2.dev) && !cur.pr,
       hint: Boolean(gone && cur.status && cur.status !== "open")
     });
@@ -10233,7 +10232,6 @@
     var _el$7 = _el$6.nextSibling;
     var _el$8 = _el$7.nextSibling;
     var _el$9 = _el$8.nextSibling;
-    var _el$10 = _el$9.nextSibling;
     _el$5.addEventListener("click", () => install(p.it));
     insert(_el$5, (() => {
       var _c$ = memo(() => {
@@ -10241,23 +10239,20 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$11 = _tmpl$613();
-          insert(_el$11, createComponent(Icon2, { name: "home" }));
-          return _el$11;
+          var _el$10 = _tmpl$613();
+          insert(_el$10, createComponent(Icon2, { name: "home" }));
+          return _el$10;
         })() : (() => {
-          var _el$12 = _tmpl$711();
-          insert(_el$12, () => {
+          var _el$11 = _tmpl$711();
+          insert(_el$11, () => {
             return p.it.num;
           });
-          return _el$12;
+          return _el$11;
         })();
       };
     })(), _el$6);
     insert(_el$6, () => {
       return p.it.label;
-    });
-    insert(_el$7, () => {
-      return p.it.branch;
     });
     insert(_el$5, (() => {
       var _c$2 = memo(() => {
@@ -10265,29 +10260,29 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$13 = _tmpl$811();
-          insert(_el$13, createComponent(Check, {}));
-          return _el$13;
+          var _el$12 = _tmpl$811();
+          insert(_el$12, createComponent(Check, {}));
+          return _el$12;
         })() : void 0;
       };
-    })(), _el$8);
+    })(), _el$7);
     insert(_el$5, (() => {
       var _c$3 = memo(() => {
         return !!p.it.age;
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$14 = _tmpl$99();
-          insert(_el$14, () => {
+          var _el$13 = _tmpl$99();
+          insert(_el$13, () => {
             return p.it.age;
           });
-          return _el$14;
+          return _el$13;
         })() : void 0;
       };
-    })(), _el$9);
+    })(), _el$8);
     insert(_el$5, createComponent(Tags, { get it() {
       return p.it;
-    } }), _el$10);
+    } }), _el$9);
     effect2(() => {
       return {
         e: !!p.it.on,
@@ -10297,9 +10292,10 @@
         i: !!(g.busy === p.it.ref),
         n: tf(p.it.on),
         s: p.it.stale || g.busy && g.busy !== p.it.ref ? "true" : void 0,
-        h: p.it.ref
+        h: p.it.ref,
+        r: p.it.main ? void 0 : p.it.label
       };
-    }, ({ e, t, a, o, i, n, s: s3, h }, _p$) => {
+    }, ({ e, t, a, o, i, n, s: s3, h, r }, _p$) => {
       e !== _p$?.e && _el$5.classList.toggle("on", e);
       t !== _p$?.t && _el$5.classList.toggle("main", t);
       a !== _p$?.a && _el$5.classList.toggle("hint", a);
@@ -10308,15 +10304,16 @@
       n !== _p$?.n && setAttribute(_el$5, "aria-selected", n);
       s3 !== _p$?.s && setAttribute(_el$5, "aria-disabled", s3);
       h !== _p$?.h && setAttribute(_el$5, "data-ref", h);
+      r !== _p$?.r && setAttribute(_el$6, "data-tip", r);
     });
     return _el$5;
   })();
   var H = 40;
   var X0 = 14;
-  var LANE = 24;
+  var lane = (n) => Math.min(24, 72 / Math.max(1, n - 1));
   function Lane(p) {
     const at2 = createMemo2(() => {
-      const x = X0 + LANE * (p.n - 1 - p.i), y = p.i * H + H / 2, my = y - 12, mainY = (p.n - 1) * H + H / 2, busy = g.hot === p.it.ref;
+      const x = X0 + lane(p.n) * (p.n - 1 - p.i), y = p.i * H + H / 2, my = y - 12, mainY = (p.n - 1) * H + H / 2, busy = g.hot === p.it.ref;
       const hot = p.it.on || busy;
       return {
         x,
@@ -10330,28 +10327,41 @@
     });
     return [
       (() => {
-        var _el$15 = _tmpl$107();
+        var _el$14 = _tmpl$107();
         effect2(() => {
           return {
             e: readShallow(at2().cls),
             t: `M${X0} ${at2().mainY}H${at2().x - 8}Q${at2().x} ${at2().mainY} ${at2().x} ${at2().mainY - 8}V${at2().y}`
           };
         }, ({ e, t }, _p$) => {
-          className(_el$15, e, _p$?.e);
-          t !== _p$?.t && setAttribute(_el$15, "d", t);
+          className(_el$14, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$14, "d", t);
         });
-        return _el$15;
+        return _el$14;
       })(),
       memo(() => {
         return memo(() => {
           return !p.it.stale;
         })() ? [
           (() => {
-            var _el$16 = _tmpl$107();
+            var _el$15 = _tmpl$107();
             effect2(() => {
               return {
                 e: at2().cls + " merge",
-                t: `M${at2().x} ${at2().y - 5}V${at2().my + 6}Q${at2().x} ${at2().my} ${at2().x - 6} ${at2().my}H${X0 + 9}`
+                t: `M${at2().x} ${at2().y - 5}V${at2().my + 6}Q${at2().x} ${at2().my} ${at2().x - Math.min(6, at2().x - X0 - 9)} ${at2().my}H${X0 + 9}`
+              };
+            }, ({ e, t }, _p$) => {
+              className(_el$15, e, _p$?.e);
+              t !== _p$?.t && setAttribute(_el$15, "d", t);
+            });
+            return _el$15;
+          })(),
+          (() => {
+            var _el$16 = _tmpl$107();
+            effect2(() => {
+              return {
+                e: at2().cls + " head-arrow",
+                t: `M${X0 + 13} ${at2().my - 3.5}L${X0 + 8} ${at2().my}L${X0 + 13} ${at2().my + 3.5}`
               };
             }, ({ e, t }, _p$) => {
               className(_el$16, e, _p$?.e);
@@ -10360,24 +10370,11 @@
             return _el$16;
           })(),
           (() => {
-            var _el$17 = _tmpl$107();
-            effect2(() => {
-              return {
-                e: at2().cls + " head-arrow",
-                t: `M${X0 + 13} ${at2().my - 3.5}L${X0 + 8} ${at2().my}L${X0 + 13} ${at2().my + 3.5}`
-              };
-            }, ({ e, t }, _p$) => {
-              className(_el$17, e, _p$?.e);
-              t !== _p$?.t && setAttribute(_el$17, "d", t);
+            var _el$17 = _tmpl$117();
+            effect2(() => at2().my, (_v$, _$p) => {
+              _v$ !== _$p && setAttribute(_el$17, "cy", _v$);
             });
             return _el$17;
-          })(),
-          (() => {
-            var _el$18 = _tmpl$117();
-            effect2(() => at2().my, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$18, "cy", _v$);
-            });
-            return _el$18;
           })()
         ] : void 0;
       }),
@@ -10385,7 +10382,7 @@
         return memo(() => {
           return !at2().busy;
         })() ? [(() => {
-          var _el$19 = _tmpl$126();
+          var _el$18 = _tmpl$126();
           effect2(() => {
             return {
               e: !!p.it.on,
@@ -10394,52 +10391,52 @@
               o: at2().y
             };
           }, ({ e, t, a, o }, _p$) => {
-            e !== _p$?.e && _el$19.classList.toggle("on", e);
-            t !== _p$?.t && _el$19.classList.toggle("hot", t);
-            a !== _p$?.a && setAttribute(_el$19, "cx", a);
-            o !== _p$?.o && setAttribute(_el$19, "cy", o);
+            e !== _p$?.e && _el$18.classList.toggle("on", e);
+            t !== _p$?.t && _el$18.classList.toggle("hot", t);
+            a !== _p$?.a && setAttribute(_el$18, "cx", a);
+            o !== _p$?.o && setAttribute(_el$18, "cy", o);
           });
-          return _el$19;
+          return _el$18;
         })(), createComponent(Show, {
           get when() {
             return p.it.on;
           },
           get children() {
-            var _el$20 = _tmpl$135();
+            var _el$19 = _tmpl$135();
             effect2(() => {
               return {
                 e: at2().x,
                 t: at2().y
               };
             }, ({ e, t }, _p$) => {
-              e !== _p$?.e && setAttribute(_el$20, "cx", e);
-              t !== _p$?.t && setAttribute(_el$20, "cy", t);
+              e !== _p$?.e && setAttribute(_el$19, "cx", e);
+              t !== _p$?.t && setAttribute(_el$19, "cy", t);
             });
-            return _el$20;
+            return _el$19;
           }
         })] : (() => {
-          var _el$21 = _tmpl$144();
+          var _el$20 = _tmpl$144();
           effect2(() => {
             return {
               e: at2().x,
               t: at2().y
             };
           }, ({ e, t }, _p$) => {
-            e !== _p$?.e && setAttribute(_el$21, "cx", e);
-            t !== _p$?.t && setAttribute(_el$21, "cy", t);
+            e !== _p$?.e && setAttribute(_el$20, "cx", e);
+            t !== _p$?.t && setAttribute(_el$20, "cy", t);
           });
-          return _el$21;
+          return _el$20;
         })();
       })
     ];
   }
   function Graph() {
     const n = () => g.items.length, mainY = () => (n() - 1) * H + H / 2;
-    var _el$22 = _tmpl$154();
-    var _el$23 = _el$22.firstChild;
+    var _el$21 = _tmpl$154();
+    var _el$22 = _el$21.firstChild;
+    var _el$23 = _el$22.nextSibling;
     var _el$24 = _el$23.nextSibling;
-    var _el$25 = _el$24.nextSibling;
-    insert(_el$22, createComponent(For, {
+    insert(_el$21, createComponent(For, {
       get each() {
         return g.items;
       },
@@ -10459,23 +10456,23 @@
           }
         }) : void 0;
       })
-    }), _el$25);
+    }), _el$24);
     effect2(() => {
       return {
-        e: X0 + LANE * (n() - 1) + 12,
+        e: X0 + lane(n()) * (n() - 1) + 12,
         t: n() * H,
         a: `M${X0} ${mainY() + 12}V5`,
         o: !!Boolean(g.items[n() - 1]?.on),
         i: mainY()
       };
     }, ({ e, t, a, o, i }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$22, "width", e);
-      t !== _p$?.t && setAttribute(_el$22, "height", t);
-      a !== _p$?.a && setAttribute(_el$23, "d", a);
-      o !== _p$?.o && _el$25.classList.toggle("on", o);
-      i !== _p$?.i && setAttribute(_el$25, "cy", i);
+      e !== _p$?.e && setAttribute(_el$21, "width", e);
+      t !== _p$?.t && setAttribute(_el$21, "height", t);
+      a !== _p$?.a && setAttribute(_el$22, "d", a);
+      o !== _p$?.o && _el$24.classList.toggle("on", o);
+      i !== _p$?.i && setAttribute(_el$24, "cy", i);
     });
-    return _el$22;
+    return _el$21;
   }
   function onKey(e) {
     const items2 = Array.from(e.currentTarget.querySelectorAll(".pr-opt"));
@@ -10486,13 +10483,21 @@
       to.focus();
     }
   }
-  var Prs = (p) => (() => {
-    var _el$26 = _tmpl$164();
+  low.addEventListener("change", () => {
+    if (last && !g.busy) fill(last);
+  });
+  var Prs = (p) => [(() => {
+    var _el$25 = _tmpl$164();
+    insert(_el$25, () => {
+      return p.spec.description;
+    });
+    return _el$25;
+  })(), (() => {
+    var _el$26 = _tmpl$173();
     var _el$27 = _el$26.firstChild;
     var _el$28 = _el$27.firstChild;
     var _el$29 = _el$28.nextSibling;
     var _el$30 = _el$29.nextSibling;
-    var _el$31 = _el$27.nextSibling;
     insert(_el$26, (() => {
       var _c$4 = memo(() => {
         return g.view === "list";
@@ -10525,9 +10530,9 @@
             },
             danger: true
           }), (() => {
-            var _el$32 = _tmpl$173();
-            _el$32.addEventListener("click", () => load());
-            return _el$32;
+            var _el$31 = _tmpl$183();
+            _el$31.addEventListener("click", () => load());
+            return _el$31;
           })()] : createComponent(Note2, {
             text: "Unavailable: offline mode is on",
             tip: "Run mentat offline off first"
@@ -10576,14 +10581,11 @@
         ] : void 0;
       };
     })(), _el$30);
-    insert(_el$31, () => {
-      return p.spec.description;
-    });
     effect2(() => {
       return {
         e: !!Boolean(g.busy),
         t: g.waiting === void 0 ? void 0 : tf(g.waiting),
-        a: g.view === "list" ? X0 + LANE * (g.items.length - 1) + 18 + "px" : void 0
+        a: g.view === "list" ? X0 + lane(g.items.length) * (g.items.length - 1) + 18 + "px" : void 0
       };
     }, ({ e, t, a }, _p$) => {
       e !== _p$?.e && _el$27.classList.toggle("busy", e);
@@ -10591,7 +10593,7 @@
       a !== _p$?.a && setStyleProperty(_el$27, "padding-left", a);
     });
     return _el$26;
-  })();
+  })()];
 
   // src/settings/controls.tsx
   var _tmpl$100 = /* @__PURE__ */ template(`<button class=toggle role=switch>`);
@@ -10600,20 +10602,18 @@
   var _tmpl$419 = /* @__PURE__ */ template(`<span class=combo-empty>No models found`);
   var _tmpl$516 = /* @__PURE__ */ template(`<button class=combo-opt role=option>`);
   var _tmpl$614 = /* @__PURE__ */ template(`<div class=seg role=group>`);
-  var _tmpl$712 = /* @__PURE__ */ template(`<div class=seg-about>`);
-  var _tmpl$812 = /* @__PURE__ */ template(`<button>`);
-  var _tmpl$910 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
-  var _tmpl$108 = /* @__PURE__ */ template(`<div>`);
-  var _tmpl$118 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
-  var _tmpl$127 = /* @__PURE__ */ template(`<button class=turn-dot>`);
-  var _tmpl$136 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$145 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite><!><!>`);
-  var _tmpl$155 = /* @__PURE__ */ template(`<span class=chips-turn><span></span><!>`);
-  var _tmpl$165 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
-  var _tmpl$174 = /* @__PURE__ */ template(`<button class=chip-more>+<!> more`);
-  var _tmpl$183 = /* @__PURE__ */ template(`<button class=act><span>`);
-  var _tmpl$193 = /* @__PURE__ */ template(`<div class=acts>`);
-  var _tmpl$203 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
+  var _tmpl$712 = /* @__PURE__ */ template(`<button>`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
+  var _tmpl$910 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$108 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
+  var _tmpl$118 = /* @__PURE__ */ template(`<button class=turn-dot>`);
+  var _tmpl$127 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$136 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite>`);
+  var _tmpl$145 = /* @__PURE__ */ template(`<span class=chips-turn><span></span><!>`);
+  var _tmpl$155 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
+  var _tmpl$165 = /* @__PURE__ */ template(`<button class=act><span>`);
+  var _tmpl$174 = /* @__PURE__ */ template(`<div class=acts>`);
+  var _tmpl$184 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
   var Toggle = (p) => (() => {
     var _el$ = _tmpl$100();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
@@ -10804,8 +10804,7 @@
       flush();
     };
     const now = () => hover() ?? text(p.spec.value);
-    const about2 = () => p.spec.options?.find((o) => o.value === now())?.about || "";
-    const Choices = () => [(() => {
+    const Choices = () => (() => {
       var _el$8 = _tmpl$614();
       insert(_el$8, createComponent(For, {
         get each() {
@@ -10813,56 +10812,52 @@
         },
         keyed: (o) => o.value,
         children: (o) => (() => {
-          var _el$10 = _tmpl$812();
-          _el$10.addEventListener("click", () => {
+          var _el$9 = _tmpl$712();
+          _el$9.addEventListener("click", () => {
             if (p.spec.value !== o().value) {
               setValue(p.spec, o().value);
               look(null);
             }
           });
-          _el$10.addEventListener("mouseleave", () => look(null));
-          _el$10.addEventListener("focus", () => look(o().value));
-          _el$10.addEventListener("mouseenter", () => look(o().value));
-          insert(_el$10, () => {
+          _el$9.addEventListener("mouseleave", () => look(null));
+          _el$9.addEventListener("focus", () => look(o().value));
+          _el$9.addEventListener("mouseenter", () => look(o().value));
+          insert(_el$9, () => {
             return o().value;
           });
           effect2(() => {
             return {
               e: tf(o().value === p.spec.value),
-              t: pop3() ? o().about || void 0 : void 0
+              t: o().about || void 0
             };
           }, ({ e, t }, _p$) => {
-            e !== _p$?.e && setAttribute(_el$10, "aria-pressed", e);
-            t !== _p$?.t && setAttribute(_el$10, "data-tip", t);
+            e !== _p$?.e && setAttribute(_el$9, "aria-pressed", e);
+            t !== _p$?.t && setAttribute(_el$9, "data-tip", t);
           });
-          return _el$10;
+          return _el$9;
         })()
       }));
       effect2(() => p.spec.label, (_v$, _$p) => {
         _v$ !== _$p && setAttribute(_el$8, "aria-label", _v$);
       });
       return _el$8;
-    })(), (() => {
-      var _el$9 = _tmpl$712();
-      insert(_el$9, about2);
-      return _el$9;
-    })()];
+    })();
     return memo(() => {
       return memo(() => {
         return p.spec.preview === "rail";
       })() ? (() => {
-        var _el$11 = _tmpl$910();
-        var _el$12 = _el$11.firstChild;
-        var _el$13 = _el$12.nextSibling;
-        insert(_el$12, createComponent(Choices, {}));
-        insert(_el$13, createComponent(RailPreview, { get value() {
+        var _el$10 = _tmpl$812();
+        var _el$11 = _el$10.firstChild;
+        var _el$12 = _el$11.nextSibling;
+        insert(_el$11, createComponent(Choices, {}));
+        insert(_el$12, createComponent(RailPreview, { get value() {
           return now();
         } }));
-        return _el$11;
+        return _el$10;
       })() : (() => {
-        var _el$14 = _tmpl$108();
-        insert(_el$14, createComponent(Choices, {}));
-        return _el$14;
+        var _el$13 = _tmpl$910();
+        insert(_el$13, createComponent(Choices, {}));
+        return _el$13;
       })();
     });
   };
@@ -10880,28 +10875,28 @@
           if (worm) shapeWorm(dots.children);
           else if (isDots) shapeDots(dots.children);
         });
-        var _el$15 = _tmpl$118();
+        var _el$14 = _tmpl$108();
+        var _el$15 = _el$14.firstChild;
         var _el$16 = _el$15.firstChild;
-        var _el$17 = _el$16.firstChild;
-        var _el$18 = _el$17.nextSibling;
-        var _el$19 = _el$16.nextSibling;
+        var _el$17 = _el$16.nextSibling;
+        var _el$18 = _el$15.nextSibling;
         ref(() => {
           return (el) => {
             dots = el;
           };
-        }, _el$17);
-        insert(_el$17, createComponent(For, {
+        }, _el$16);
+        insert(_el$16, createComponent(For, {
           get each() {
             return [...Array(n).keys()];
           },
           children: (i) => (() => {
-            var _el$20 = _tmpl$127();
-            _el$20.classList.toggle("active", !!(i === n - 3));
-            return _el$20;
+            var _el$19 = _tmpl$118();
+            _el$19.classList.toggle("active", !!(i === n - 3));
+            return _el$19;
           })()
         }));
-        insert(_el$18, createComponent(Chevron, {}));
-        insert(_el$19, createComponent(For, {
+        insert(_el$17, createComponent(Chevron, {}));
+        insert(_el$18, createComponent(For, {
           each: [
             {
               w: 70,
@@ -10925,37 +10920,31 @@
             }
           ],
           children: (b) => (() => {
-            var _el$21 = _tmpl$136();
+            var _el$20 = _tmpl$127();
             effect2(() => {
               return {
                 e: b.w + "%",
                 t: b.right ? "auto" : void 0
               };
             }, ({ e, t }, _p$) => {
-              e !== _p$?.e && setStyleProperty(_el$21, "width", e);
-              t !== _p$?.t && setStyleProperty(_el$21, "margin-left", t);
+              e !== _p$?.e && setStyleProperty(_el$20, "width", e);
+              t !== _p$?.t && setStyleProperty(_el$20, "margin-left", t);
             });
-            return _el$21;
+            return _el$20;
           })()
         }));
         effect2(() => "pv " + (worm ? "rail-worm rail-head" : isDots ? "rail-dots" : "rail-line"), (_v$, _$p) => {
-          className(_el$15, _v$, _$p);
+          className(_el$14, _v$, _$p);
         });
-        return _el$15;
+        return _el$14;
       }
     });
   }
-  var CHIPS = 12;
   var LINES = 4;
   var LINE = 28;
   var Chips = (p) => {
     let input2, box2;
     const items2 = () => list2(p.spec.value);
-    const [all2, setAll] = createSignal2(() => {
-      visits();
-      return false;
-    });
-    const shown4 = () => pop3() || all2() ? items2() : items2().slice(0, CHIPS);
     const [pages, setPages] = createSignal2([]);
     const [turned, setTurned] = createSignal2(() => {
       visits();
@@ -10963,7 +10952,7 @@
     });
     const last2 = () => Math.max(0, ...pages()), page2 = () => Math.min(turned(), last2());
     const measure = () => {
-      const tops = untrack(pop3) ? Array.from(box2.querySelectorAll(".chip"), (c) => c.offsetTop) : [], lines = [...new Set(tops)];
+      const tops = Array.from(box2.querySelectorAll(".chip"), (c) => c.offsetTop), lines = [...new Set(tops)];
       setPages(tops.map((y) => Math.floor(lines.indexOf(y) / LINES)));
     };
     const turnTo = (at2) => {
@@ -10972,7 +10961,7 @@
       setTurned(pages()[at2] ?? 0);
       flush();
     };
-    createEffect2(() => [items2().join("\n"), pop3()], measure);
+    createEffect2(() => items2().join("\n"), measure);
     onSettled(() => {
       const size = new ResizeObserver(measure);
       size.observe(box2);
@@ -10980,12 +10969,12 @@
     });
     const range = () => `${pages().indexOf(page2()) + 1}–${pages().lastIndexOf(page2()) + 1} of ${pages().length}`;
     const Arrow = (q) => (() => {
-      var _el$22 = _tmpl$812();
-      _el$22.addEventListener("click", () => {
+      var _el$21 = _tmpl$712();
+      _el$21.addEventListener("click", () => {
         setTurned(Math.min(last2(), Math.max(0, page2() + q.by)));
         flush();
       });
-      insert(_el$22, createComponent(Turn, { get back() {
+      insert(_el$21, createComponent(Turn, { get back() {
         return q.by < 0;
       } }));
       effect2(() => {
@@ -10994,20 +10983,18 @@
           t: tf(page2() + q.by < 0 || page2() + q.by > last2())
         };
       }, ({ e, t }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$22, "aria-label", e);
-        t !== _p$?.t && setAttribute(_el$22, "aria-disabled", t);
+        e !== _p$?.e && setAttribute(_el$21, "aria-label", e);
+        t !== _p$?.t && setAttribute(_el$21, "aria-disabled", t);
       });
-      return _el$22;
+      return _el$21;
     })();
     const add3 = () => {
       const have = items2(), fresh3 = [];
-      setAll(true);
-      flush();
       for (const raw of input2.value.split(/[\n,]/)) {
         const c = raw.trim().replace(/\s+/g, " ");
         if (!c) continue;
         const el = box2.children[have.indexOf(c)];
-        if (el && pop3()) turnTo(have.indexOf(c));
+        if (el) turnTo(have.indexOf(c));
         if (el) {
           el.classList.add("flash");
           el.scrollIntoView({ block: "nearest" });
@@ -11018,43 +11005,40 @@
       input2.focus();
       if (!fresh3.length) return;
       setValue(p.spec, [...have, ...fresh3]);
-      if (pop3()) turnTo(have.length + fresh3.length - 1);
-      else box2.scrollTop = box2.scrollHeight;
+      turnTo(have.length + fresh3.length - 1);
     };
     const remove = (at2) => {
       setValue(p.spec, items2().filter((_, i) => i !== at2));
       (box2.querySelectorAll(".chip:not(.away) button")[Math.max(0, at2 - pages().indexOf(page2()) - 1)] || input2).focus();
     };
-    var _el$23 = _tmpl$145();
+    var _el$22 = _tmpl$136();
+    var _el$23 = _el$22.firstChild;
     var _el$24 = _el$23.firstChild;
-    var _el$25 = _el$24.firstChild;
-    var _el$26 = _el$25.nextSibling;
-    var _el$27 = _el$24.nextSibling;
-    var _el$28 = _el$27.firstChild;
-    var _el$29 = _el$28.nextSibling;
-    insert(_el$23, (() => {
+    var _el$25 = _el$24.nextSibling;
+    var _el$26 = _el$23.nextSibling;
+    insert(_el$22, (() => {
       var _c$2 = memo(() => {
-        return !!(pop3() && last2() > 0);
+        return last2() > 0;
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$30 = _tmpl$155();
-          var _el$31 = _el$30.firstChild;
-          var _el$32 = _el$31.nextSibling;
-          insert(_el$30, createComponent(Arrow, {
+          var _el$27 = _tmpl$145();
+          var _el$28 = _el$27.firstChild;
+          var _el$29 = _el$28.nextSibling;
+          insert(_el$27, createComponent(Arrow, {
             by: -1,
             label: "Commands before"
-          }), _el$31);
-          insert(_el$31, range);
-          insert(_el$30, createComponent(Arrow, {
+          }), _el$28);
+          insert(_el$28, range);
+          insert(_el$27, createComponent(Arrow, {
             by: 1,
             label: "More commands"
-          }), _el$32);
-          return _el$30;
+          }), _el$29);
+          return _el$27;
         })() : void 0;
       };
-    })(), _el$24);
-    _el$25.addEventListener("keydown", (e) => {
+    })(), _el$23);
+    _el$24.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         add3();
@@ -11067,67 +11051,45 @@
       return (el) => {
         input2 = el;
       };
-    }, _el$25);
-    _el$26.addEventListener("click", add3);
+    }, _el$24);
+    _el$25.addEventListener("click", add3);
     ref(() => {
       return (el) => {
         box2 = el;
       };
-    }, _el$27);
-    insert(_el$27, createComponent(For, {
+    }, _el$26);
+    insert(_el$26, createComponent(For, {
       get each() {
-        return shown4();
+        return items2();
       },
       children: (cmd, i) => (() => {
-        var _el$33 = _tmpl$165();
-        var _el$34 = _el$33.firstChild;
-        var _el$35 = _el$34.nextSibling;
-        setAttribute(_el$33, "data-tip", cmd);
-        insert(_el$34, cmd);
-        _el$35.addEventListener("click", () => remove(i()));
-        setAttribute(_el$35, "data-tip", "Remove " + cmd);
-        setAttribute(_el$35, "aria-label", "Remove " + cmd);
-        insert(_el$35, createComponent(XIcon, {}));
-        effect2(() => !!(pop3() && pages()[i()] !== page2()), (_v$, _$p) => {
-          _v$ !== _$p && _el$33.classList.toggle("away", _v$);
+        var _el$30 = _tmpl$155();
+        var _el$31 = _el$30.firstChild;
+        var _el$32 = _el$31.nextSibling;
+        setAttribute(_el$30, "data-tip", cmd);
+        insert(_el$31, cmd);
+        _el$32.addEventListener("click", () => remove(i()));
+        setAttribute(_el$32, "data-tip", "Remove " + cmd);
+        setAttribute(_el$32, "aria-label", "Remove " + cmd);
+        insert(_el$32, createComponent(XIcon, {}));
+        effect2(() => !!(pages()[i()] !== page2()), (_v$, _$p) => {
+          _v$ !== _$p && _el$30.classList.toggle("away", _v$);
         });
-        return _el$33;
+        return _el$30;
       })()
-    }), _el$28);
-    insert(_el$27, (() => {
-      var _c$3 = memo(() => {
-        return items2().length > shown4().length;
-      });
-      return () => {
-        return _c$3() ? (() => {
-          var _el$36 = _tmpl$174();
-          var _el$37 = _el$36.firstChild;
-          var _el$38 = _el$37.nextSibling;
-          _el$36.addEventListener("click", () => {
-            setAll(true);
-            flush();
-          });
-          insert(_el$36, () => {
-            return items2().length - shown4().length;
-          }, _el$38);
-          return _el$36;
-        })() : void 0;
-      };
-    })(), _el$29);
+    }));
     effect2(() => {
       return {
         e: p.spec.placeholder || "",
         t: "Add to " + p.spec.label,
-        a: !pop3() && !items2().length,
-        o: pop3() ? page2() * -LINES * LINE + "px" : void 0
+        a: page2() * -LINES * LINE + "px"
       };
-    }, ({ e, t, a, o }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$25, "placeholder", e);
-      t !== _p$?.t && setAttribute(_el$25, "aria-label", t);
-      a !== _p$?.a && setAttribute(_el$27, "hidden", a);
-      o !== _p$?.o && setStyleProperty(_el$27, "--up", o);
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$24, "placeholder", e);
+      t !== _p$?.t && setAttribute(_el$24, "aria-label", t);
+      a !== _p$?.a && setStyleProperty(_el$26, "--up", a);
     });
-    return _el$23;
+    return _el$22;
   };
   function ActBtn(p) {
     const [width, setWidth] = createSignal2("");
@@ -11137,9 +11099,9 @@
       setWidth(w2);
       flush();
     };
-    var _el$40 = _tmpl$183();
-    var _el$41 = _el$40.firstChild;
-    _el$40.addEventListener("click", (e) => {
+    var _el$33 = _tmpl$165();
+    var _el$34 = _el$33.firstChild;
+    _el$33.addEventListener("click", (e) => {
       if (p.danger && !width()) {
         arm(e.currentTarget.getBoundingClientRect().width + "px");
         timer2 = window.setTimeout(() => arm(""), 3e3);
@@ -11148,15 +11110,15 @@
       if (width()) arm("");
       p.onGo();
     });
-    insert(_el$40, createComponent(Icon2, { get name() {
+    insert(_el$33, createComponent(Icon2, { get name() {
       return p.icon;
-    } }), _el$41);
-    insert(_el$41, (() => {
-      var _c$4 = memo(() => {
+    } }), _el$34);
+    insert(_el$34, (() => {
+      var _c$3 = memo(() => {
         return !!width();
       });
       return () => {
-        return _c$4() ? "Sure?" : p.label;
+        return _c$3() ? "Sure?" : p.label;
       };
     })());
     effect2(() => {
@@ -11169,22 +11131,22 @@
         n: p.tip
       };
     }, ({ e, t, a, o, i, n }, _p$) => {
-      e !== _p$?.e && _el$40.classList.toggle("danger", e);
-      t !== _p$?.t && _el$40.classList.toggle("armed", t);
-      a !== _p$?.a && setStyleProperty(_el$40, "min-width", a);
-      o !== _p$?.o && setAttribute(_el$40, "disabled", o);
-      i !== _p$?.i && setAttribute(_el$40, "hidden", i);
-      n !== _p$?.n && setAttribute(_el$40, "data-tip", n);
+      e !== _p$?.e && _el$33.classList.toggle("danger", e);
+      t !== _p$?.t && _el$33.classList.toggle("armed", t);
+      a !== _p$?.a && setStyleProperty(_el$33, "min-width", a);
+      o !== _p$?.o && setAttribute(_el$33, "disabled", o);
+      i !== _p$?.i && setAttribute(_el$33, "hidden", i);
+      n !== _p$?.n && setAttribute(_el$33, "data-tip", n);
     });
-    return _el$40;
+    return _el$33;
   }
   var act = (action2) => () => send({
     type: "action",
     action: action2
   });
   var Action = (p) => (() => {
-    var _el$42 = _tmpl$193();
-    insert(_el$42, createComponent(ActBtn, {
+    var _el$35 = _tmpl$174();
+    insert(_el$35, createComponent(ActBtn, {
       get label() {
         return p.spec.button || "Open";
       },
@@ -11202,16 +11164,16 @@
         action: p.spec.action || ""
       })
     }));
-    return _el$42;
+    return _el$35;
   })();
   var Service = (p) => (() => {
-    var _el$43 = _tmpl$193();
-    insert(_el$43, (() => {
-      var _c$5 = memo(() => {
+    var _el$36 = _tmpl$174();
+    insert(_el$36, (() => {
+      var _c$4 = memo(() => {
         return !!p.spec.ollama?.running;
       });
       return () => {
-        return _c$5() ? createComponent(ActBtn, {
+        return _c$4() ? createComponent(ActBtn, {
           label: "Stop",
           icon: "stop",
           danger: true,
@@ -11227,13 +11189,13 @@
         });
       };
     })());
-    return _el$43;
+    return _el$36;
   })();
   var Unload = (p) => {
     const loaded = () => p.spec.ollama?.loaded || [];
     const off = () => Boolean(p.spec.ollama?.known) && !loaded().length;
-    var _el$44 = _tmpl$193();
-    insert(_el$44, createComponent(ActBtn, {
+    var _el$37 = _tmpl$174();
+    insert(_el$37, createComponent(ActBtn, {
       label: "Free",
       icon: "eject",
       get onGo() {
@@ -11248,21 +11210,21 @@
         })() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model");
       }
     }));
-    return _el$44;
+    return _el$37;
   };
   var Version = (p) => {
     const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
-    var _el$45 = _tmpl$203();
-    var _el$46 = _el$45.firstChild;
-    insert(_el$46, (() => {
-      var _c$6 = memo(() => {
+    var _el$38 = _tmpl$184();
+    var _el$39 = _el$38.firstChild;
+    insert(_el$39, (() => {
+      var _c$5 = memo(() => {
         return !!differs();
       });
       return () => {
-        return _c$6() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
+        return _c$5() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
       };
     })());
-    insert(_el$45, createComponent(ActBtn, {
+    insert(_el$38, createComponent(ActBtn, {
       label: "Update",
       icon: "download",
       get hidden() {
@@ -11273,9 +11235,9 @@
       }
     }), null);
     effect2(() => !!differs(), (_v$, _$p) => {
-      _v$ !== _$p && _el$46.classList.toggle("off", _v$);
+      _v$ !== _$p && _el$39.classList.toggle("off", _v$);
     });
-    return _el$45;
+    return _el$38;
   };
   var CONTROLS = {
     toggle: Toggle,
@@ -11298,12 +11260,11 @@
   var _tmpl$615 = /* @__PURE__ */ template(`<div class="row graph-row">`);
   var _tmpl$713 = /* @__PURE__ */ template(`<p class=desc>`);
   var _tmpl$813 = /* @__PURE__ */ template(`<div class=card><h2><!><!>`);
-  var _tmpl$911 = /* @__PURE__ */ template(`<section class=section role=tabpanel>`);
+  var _tmpl$911 = /* @__PURE__ */ template(`<section class=section role=tabpanel><h1 class=as-page>`);
   var _tmpl$109 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
   var _tmpl$119 = /* @__PURE__ */ template(`<button class=bar-btn><span></span><!>`);
   var _tmpl$128 = /* @__PURE__ */ template(`<i>`);
   var PR_ROW = "action:try_pr";
-  var UPDATE = "action:update";
   var root;
   var part2 = (id) => {
     const el = root.querySelector("#" + id);
@@ -11408,7 +11369,7 @@
               insert(_el$16, () => {
                 return status(p.spec);
               });
-              effect2(() => pop3() ? status(p.spec) || void 0 : void 0, (_v$, _$p) => {
+              effect2(() => status(p.spec) || void 0, (_v$, _$p) => {
                 _v$ !== _$p && setAttribute(_el$16, "data-tip", _v$);
               });
               return _el$16;
@@ -11454,8 +11415,8 @@
     });
   }
   var grows = (key) => ["chips", "prs"].includes(s2.rows[key]?.control || "");
-  var keysOf2 = (c) => pop3() ? [...c.keys.filter((k) => !grows(k) && k !== UPDATE), ...c.keys.filter(grows)] : c.keys;
-  var cardsOf = (sec) => pop3() ? [...sec.cards.filter((c) => !c.keys.some(grows)), ...sec.cards.filter((c) => c.keys.some(grows))] : sec.cards;
+  var keysOf2 = (c) => [...c.keys.filter((k) => !grows(k)), ...c.keys.filter(grows)];
+  var cardsOf = (sec) => [...sec.cards.filter((c) => !c.keys.some(grows)), ...sec.cards.filter((c) => c.keys.some(grows))];
   var CardBox = (p) => (() => {
     var _el$17 = _tmpl$813();
     var _el$18 = _el$17.firstChild;
@@ -11496,12 +11457,16 @@
     },
     children: (sec) => (() => {
       var _el$21 = _tmpl$911();
+      var _el$22 = _el$21.firstChild;
+      insert(_el$22, () => {
+        return sec.title;
+      });
       insert(_el$21, createComponent(For, {
         get each() {
           return cardsOf(sec);
         },
         children: (card2) => createComponent(CardBox, { card: card2 })
-      }));
+      }), null);
       effect2(() => {
         return {
           e: sec.id,
@@ -11521,13 +11486,13 @@
       return layout();
     },
     children: (sec) => (() => {
-      var _el$22 = _tmpl$109();
-      var _el$23 = _el$22.firstChild;
-      _el$22.addEventListener("click", () => showTab(sec.id));
-      insert(_el$22, createComponent(Icon2, { get name() {
+      var _el$23 = _tmpl$109();
+      var _el$24 = _el$23.firstChild;
+      _el$23.addEventListener("click", () => showTab(sec.id));
+      insert(_el$23, createComponent(Icon2, { get name() {
         return sec.id.slice(4);
-      } }), _el$23);
-      insert(_el$23, () => {
+      } }), _el$24);
+      insert(_el$24, () => {
         return sec.title;
       });
       effect2(() => {
@@ -11538,37 +11503,37 @@
           o: s2.tab === sec.id ? "0" : "-1"
         };
       }, ({ e, t, a, o }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$22, "data-sec", e);
-        t !== _p$?.t && setAttribute(_el$22, "aria-label", t);
-        a !== _p$?.a && setAttribute(_el$22, "aria-selected", a);
-        o !== _p$?.o && setAttribute(_el$22, "tabindex", o);
+        e !== _p$?.e && setAttribute(_el$23, "data-sec", e);
+        t !== _p$?.t && setAttribute(_el$23, "aria-label", t);
+        a !== _p$?.a && setAttribute(_el$23, "aria-selected", a);
+        o !== _p$?.o && setAttribute(_el$23, "tabindex", o);
       });
-      return _el$22;
+      return _el$23;
     })()
   });
   var BarBtn = (p) => (() => {
-    var _el$24 = _tmpl$119();
-    var _el$25 = _el$24.firstChild;
-    var _el$26 = _el$25.nextSibling;
-    _el$24.addEventListener("click", () => p.onGo());
-    insert(_el$24, createComponent(Icon2, { get name() {
+    var _el$25 = _tmpl$119();
+    var _el$26 = _el$25.firstChild;
+    var _el$27 = _el$26.nextSibling;
+    _el$25.addEventListener("click", () => p.onGo());
+    insert(_el$25, createComponent(Icon2, { get name() {
       return p.icon;
-    } }), _el$25);
-    insert(_el$25, () => {
+    } }), _el$26);
+    insert(_el$26, () => {
       return p.name;
     });
-    insert(_el$24, (() => {
+    insert(_el$25, (() => {
       var _c$7 = memo(() => {
         return !p.strong;
       });
       return () => {
         return _c$7() ? (() => {
-          var _el$27 = _tmpl$128();
-          insert(_el$27, createComponent(Icon2, { name: "away" }));
-          return _el$27;
+          var _el$28 = _tmpl$128();
+          insert(_el$28, createComponent(Icon2, { name: "away" }));
+          return _el$28;
         })() : void 0;
       };
-    })(), _el$26);
+    })(), _el$27);
     effect2(() => {
       return {
         e: !!Boolean(p.strong),
@@ -11577,12 +11542,12 @@
         o: p.tip
       };
     }, ({ e, t, a, o }, _p$) => {
-      e !== _p$?.e && _el$24.classList.toggle("strong", e);
-      t !== _p$?.t && setAttribute(_el$24, "id", t);
-      a !== _p$?.a && setAttribute(_el$24, "data-tip", a);
-      o !== _p$?.o && setAttribute(_el$24, "aria-label", o);
+      e !== _p$?.e && _el$25.classList.toggle("strong", e);
+      t !== _p$?.t && setAttribute(_el$25, "id", t);
+      a !== _p$?.a && setAttribute(_el$25, "data-tip", a);
+      o !== _p$?.o && setAttribute(_el$25, "aria-label", o);
     });
-    return _el$24;
+    return _el$25;
   })();
   var BarEnd = () => memo(() => {
     return memo(() => {
@@ -11804,7 +11769,7 @@
   var _tmpl$156 = /* @__PURE__ */ template(`<div class=stats-grid><div class=stats-sec>Session</div><!><!><!><!><div class=stat-bar-wrap><div class=stat-bar-track><div></div></div></div><!><!><!><div class=stats-sec>All-Time (local)</div><!><!><!><!><!>`);
   var _tmpl$166 = /* @__PURE__ */ template(`<div class=stat-bar-wrap><svg class=spark-svg viewBox="0 0 100 26"preserveAspectRatio=none><polyline fill=none stroke=var(--m-teal) stroke-width=1.8 stroke-linecap=round stroke-linejoin=round>`);
   var _tmpl$175 = /* @__PURE__ */ template(`<div class=stats-sec>Models Used`);
-  var _tmpl$184 = /* @__PURE__ */ template(`<div class=mb-row><div class=mb-head><span></span><span></span></div><div class=stat-bar-track><div class=stat-bar-fill>`);
+  var _tmpl$185 = /* @__PURE__ */ template(`<div class=mb-row><div class=mb-head><span></span><span></span></div><div class=stat-bar-track><div class=stat-bar-fill>`);
   var ring = byId("ctxUsage");
   var pop4 = byId("usagePop");
   var COMPACT_AT = 85;
@@ -12106,8 +12071,8 @@
   function spark(history) {
     const pts = (history ?? []).filter((x) => x > 0);
     if (pts.length < 2) return "";
-    const low = Math.min(...pts), span = Math.max(1, Math.max(...pts) - low);
-    return pts.map((y, i) => (i / (pts.length - 1) * 100).toFixed(1) + "," + (22 - (y - low) / span * 18).toFixed(1)).join(" ");
+    const low2 = Math.min(...pts), span = Math.max(1, Math.max(...pts) - low2);
+    return pts.map((y, i) => (i / (pts.length - 1) * 100).toFixed(1) + "," + (22 - (y - low2) / span * 18).toFixed(1)).join(" ");
   }
   function Nerds(p) {
     const all2 = () => p.d.historic ?? {}, pct = () => Math.min(100, Math.max(0, Number(p.d.context_pct) || 0));
@@ -12239,7 +12204,7 @@
             },
             keyed: ([name3]) => name3,
             children: (x) => (() => {
-              var _el$60 = _tmpl$184();
+              var _el$60 = _tmpl$185();
               var _el$61 = _el$60.firstChild;
               var _el$62 = _el$61.firstChild;
               var _el$63 = _el$62.nextSibling;

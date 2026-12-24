@@ -8,13 +8,13 @@
   {"workbench": ".mentat-part .action-label.codicon-settings"},
   {"wait": "document.querySelectorAll('#secNav .tab').length === 5", "timeout": 8000},
   {"click": "#secNav [data-sec=sec-access]"},
-  {"assert": "__is(false) && __order().startsWith('set-allowCommands')", "msg": "a page in the side bar"},
+  {"assert": "__is(false) && __order().endsWith('set-allowCommands')", "msg": "a page in the side bar"},
   {"workbench": ".part.auxiliarybar .action-label[aria-label^=\"Maximize\"]"},
   {"wait": "innerWidth >= 1200", "timeout": 8000},
   {"wait": "__is(true) && __order().endsWith('set-allowCommands') && document.getElementById('settingsPage').contains(document.activeElement)", "timeout": 3000, "msg": "a box in full screen, with the keyboard in it"},
   {"workbench": ".part.auxiliarybar .action-label:is([aria-label^=\"Restore\"], [aria-label^=\"Maximize\"])"},
   {"wait": "innerWidth < 760", "timeout": 8000},
-  {"wait": "__is(false) && __order().startsWith('set-allowCommands')", "timeout": 3000, "msg": "the page again"},
+  {"wait": "__is(false) && __order().endsWith('set-allowCommands')", "timeout": 3000, "msg": "the page again"},
   {"click": "#setBack"},
   {"assert": "!document.getElementById('log').inert && getComputedStyle(document.getElementById('log')).visibility === 'visible' && document.activeElement.id === 'input'", "msg": "back in the chat"}
  ]

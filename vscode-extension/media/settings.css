@@ -13,6 +13,7 @@ display: none; position: fixed; inset: 0 0 0 var(--fs-w, 0px); z-index: 46; over
 font-size: 13px; background: var(--vscode-sideBar-background);
 & button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
 
+--line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 .wrap { padding: 0 16px 16px; }
 #sections { max-width: 1240px; }
 
@@ -27,7 +28,7 @@ font-size: 13px; background: var(--vscode-sideBar-background);
 #setBack.needs::after { content: ""; position: absolute; top: 1px; right: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--mode-accent); }
 .tabs { display: flex; gap: 4px; min-width: 0; }
 .tab { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--mode-soft); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+  background: transparent; color: var(--mode-soft); font-size: 13px; white-space: nowrap; }
 .tab svg { width: 16px; height: 16px; flex-shrink: 0; }
 .tab:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
 .tab[aria-selected="true"] { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
@@ -49,29 +50,24 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 }
 .status.on { opacity: 1; }
 
-/* A tab's cards sit side by side, wide over tall */
-.section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; align-items: start; }
+/* One plain list: a heading, then its rows. Two groups stand side by side where both fit. */
+.section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr)); gap: 14px 24px; align-items: start; }
 .section[hidden] { display: none; }
-.card h2 {
-  margin: 0; padding: 10px 14px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
-  color: var(--mode-soft);
-}
-.card {
-  display: block; padding: 0; border-radius: 10px; overflow: visible;
-  border: 1px solid color-mix(in srgb, var(--mode-soft) 26%, var(--vscode-panel-border, transparent));
-  background: color-mix(in srgb, var(--mode-soft) 4%, var(--vscode-editor-background));
-}
+.section h1 { display: none; grid-column: 1 / -1; margin: 0 0 -6px; font-size: 14px; font-weight: 600; }  /* where the tabs are icons */
+@container (max-width: 720px) { .section h1 { display: block; } }
+.card { display: block; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; }  /* over panel.css's */
+.card h2 { margin: 0; padding: 4px 0 2px; font-size: 12px; font-weight: 600; color: var(--mode-soft); }
 .row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; row-gap: 10px;
-  align-items: center; min-height: 44px; padding: 7px 14px;
-  border-top: 1px solid color-mix(in srgb, var(--mode-soft) 14%, transparent);
-  transition: background 0.4s;
+  align-items: center; min-height: 36px; padding: 4px 0;
+  border-top: 1px solid var(--line); transition: background 0.4s;
 }
 .card h2 + .row { border-top: 0; }
-.row.wide { grid-template-columns: minmax(0, 1fr); }
+.row.wide { grid-template-columns: minmax(0, 1fr); padding-bottom: 8px; }
+.row.wide > div { position: relative; }
 .row.flash { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
-.label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; min-height: 20px; }
-.desc { margin: 3px 0 0; font-size: 12px; opacity: 0.72; line-height: 1.45; }
+.label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 20px; }
+.desc { margin: 3px 0 0; height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; opacity: 0.72; line-height: 1.45; }
 .meta { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 400; }
 .badge {
   display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px;
@@ -120,14 +116,13 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .seg { display: inline-flex; padding: 2px; border-radius: 8px; gap: 2px;
   border: 1px solid color-mix(in srgb, var(--mode-soft) 35%, transparent); }
 .seg button {
-  height: 26px; min-width: 72px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; opacity: 0.8;
+  height: 26px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; opacity: 0.8;
 }
 .seg button:hover { opacity: 1; background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
 .seg button[aria-pressed="true"] {
   opacity: 1; color: var(--vscode-foreground);  /* never bold: that would move its neighbours */
   background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
 }
-.seg-about { font-size: 12px; opacity: 0.72; min-height: 18px; line-height: 1.45; margin-top: 2px; }
 
 /* chips */
 .chips-add { display: flex; gap: 8px; margin-top: 10px; }
@@ -142,13 +137,13 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); background: transparent;
 }
 .chips-add button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+/* Four lines of commands (controls.tsx LINES), for none as for forty. */
 .chips {
-  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px;
-  min-height: 44px; overflow: visible; padding: 8px; margin-top: 8px; border-radius: 8px;
+  box-sizing: border-box; height: 122px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px;
+  overflow: hidden; padding: 6px; margin-top: 8px; border-radius: 8px;
   background: color-mix(in srgb, var(--mode-soft) 6%, transparent);
   border: 1px dashed color-mix(in srgb, var(--mode-soft) 30%, transparent);
 }
-.chips[hidden] { display: none; }
 .chip {
   display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 24px;
   padding: 0 3px 0 10px; border-radius: 999px;
@@ -157,8 +152,6 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
   transition: box-shadow 0.2s;
 }
-.chip-more { height: 24px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; color: var(--vscode-foreground); }
-.chip-more:hover { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
 .chip.flash { box-shadow: 0 0 0 2px var(--vscode-foreground); }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip button {
@@ -168,10 +161,23 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .chip button svg { width: 10px; height: 10px; }
 .chip button:hover { opacity: 1; color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 18%, transparent); }
 
+.chip { transform: translateY(var(--up)); }
+.chip.away { visibility: hidden; }
+.chips-turn { position: absolute; right: 0; top: 0; display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+.chips-turn > span { min-width: 78px; text-align: center; font-variant-numeric: tabular-nums; }
+.chips-turn button { width: 22px; height: 22px; border-radius: 5px; color: var(--mode-soft); }
+.chips-turn button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+.chips-turn button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
+.chips-turn button[aria-disabled="true"] { opacity: 0.35; background: none; cursor: default; }
+.chips-turn svg { display: block; width: 12px; height: 12px; margin: auto; }
+
 .reload-note { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mode-soft); visibility: hidden; }
 .reload-note.on { visibility: visible; }
 
-.row.wide .seg { margin-top: 10px; }
+/* A choice sits at the right end of its row; what it means is its hover text. */
+.row.wide:has(.seg) .label { min-height: 30px; }
+.row.wide .seg { position: absolute; right: 0; top: 0; margin: 0; }
+.seg-wrap .preview { margin: 10px 0 0 auto; }
 
 /* previews for visual choices: real rail markup + media/rail.css in a fixed box */
 /* The preview goes under the picker when the card is too narrow for both. */
@@ -232,17 +238,17 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .act[aria-expanded="true"] { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 
 /* One card: it keeps the width of half the tab */
-@container (min-width: 684px) { #sec-models { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 756px) { #sec-models { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Try a PR (Build tab): a git graph. main is the trunk; each PR a lane with a dashed merge arrow back to it */
-#sec-build { grid-template-columns: minmax(0, 3fr) minmax(380px, 2fr); }
+#sec-build { grid-template-columns: minmax(0, 2fr) minmax(380px, 3fr); }
 @container (max-width: 720px) { #sec-build { grid-template-columns: minmax(0, 1fr); } }
 #sec-build .text { width: 130px; }
-.graph-card h2 { display: flex; align-items: center; justify-content: space-between; padding-top: 6px; padding-bottom: 0; }
-.bar-btn.mini { width: 24px; height: 24px; }
+.graph-card h2 { display: flex; align-items: center; justify-content: space-between; }
+.bar-btn.mini { width: 24px; height: 24px; margin: -5px 0; }
 .bar-btn.mini svg { width: 13px; height: 13px; }
 .bar-btn.spin svg { animation: pr-spin 0.9s linear infinite; }
-.row.graph-row { display: block; padding: 2px 6px 6px; }
+.row.graph-row { display: block; padding: 2px 0 6px; }
 .pr-graph { position: relative; }
 .pr-graph svg.graph { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .graph .trunk { fill: none; stroke: var(--mode-soft); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -259,7 +265,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .graph .halo { fill: none; stroke: var(--mode-soft); stroke-opacity: 0.3; stroke-width: 3; }
 .graph .node.installing { fill: none; stroke: var(--vscode-foreground); stroke-width: 2; stroke-dasharray: 7 4; }
 .pr-list { display: flex; flex-direction: column; }
-.pr-about { margin: 3px 0 0; padding: 0 8px; font-size: 12px; opacity: 0.72; line-height: 1.45; }
+.pr-about { margin: 0 0 3px; font-size: 12px; opacity: 0.72; line-height: 1.45; }
 .pr-opt { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px 0 0; border: 0; border-radius: 6px;
   background: transparent; text-align: left; font-size: 12.5px; color: var(--vscode-foreground); min-width: 0; }
 .pr-opt:hover, .pr-opt:focus-visible { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); outline: none; }
@@ -275,8 +281,6 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .pr-ico svg { width: 14px; height: 14px; color: var(--mode-soft); }
 .pr-num { width: 36px; flex-shrink: 0; display: inline-flex; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--mode-soft); }
 .pr-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-branch { flex-shrink: 1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; color: var(--mode-soft); }
 .pr-ci { display: inline-flex; flex-shrink: 0; color: var(--mode-soft); }
 .pr-ci svg { width: 14px; height: 14px; }
 .pr-age { width: 24px; flex-shrink: 0; text-align: right; font-size: 11px; color: var(--vscode-descriptionForeground); }
@@ -287,6 +291,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .pr-tag.danger, .pr-note.danger { color: var(--m-danger); border-color: color-mix(in srgb, var(--m-danger) 50%, transparent); }
 .pr-prog { position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: 2px;
   background: linear-gradient(90deg, transparent, var(--vscode-foreground) 40%, transparent 70%); background-size: 200% 100%; animation: pr-run 1.4s linear infinite; }
+.pr-opt ~ .pr-note[data-tip] { position: absolute; right: 8px; top: -20px; padding: 0; }  /* "+2 more", at the end of the line above */
 .pr-note { padding: 10px 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 .pr-retry { align-self: flex-start; margin: 0 8px 8px; height: 24px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer;
   background: transparent; color: var(--vscode-foreground); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
@@ -294,41 +299,45 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 
 /* Narrow (the side bar): a row keeps its control beside the label, so no tab scrolls. */
 @container (max-width: 560px) {
-  .wrap { padding: 0 10px 10px; }
-  .bar { margin: 0 -10px 10px; padding: 0 8px 0 6px; gap: 4px; }
+  .wrap { padding: 0 14px 10px; }
+  .bar { margin: 0 -14px 10px; padding: 0 8px 0 6px; gap: 4px; }
   .tabs { gap: 2px; }
   .tab { padding: 0 6px; }
   .tab[aria-selected="true"]::after { left: 4px; right: 4px; }
   .bar-end { gap: 0; }
   .bar-end .bar-btn { width: 24px; }
   .status { position: absolute; right: 8px; width: 74px; height: 26px; line-height: 26px; background: var(--vscode-sideBar-background); pointer-events: none; }
-  .section { gap: 8px; }
-  .card h2 { padding: 7px 10px 2px; }
-  .row { min-height: 36px; padding: 4px 10px; column-gap: 8px; }
-  .row.wide { padding-bottom: 8px; }
+  .section { gap: 12px; }
+  .row { column-gap: 8px; }
   .label { flex-wrap: nowrap; }
   .combo, .text { width: 140px; }
   #sec-build .text { width: 110px; }
-  .row.wide .seg, .chips-add { margin-top: 4px; }
-  .chips { padding: 6px; gap: 4px; }
+  .row.wide .seg { position: static; margin-top: 4px; }
+  .row.wide:has(.seg) .label { min-height: 20px; }
+  .chips-add { margin-top: 4px; }
+  .chips-turn > span { min-width: 68px; }
   .act { min-width: 84px; padding: 0 8px; }
-  .seg button { min-width: 0; padding: 0 7px; }
   .seg-wrap { flex-wrap: nowrap; gap: 0 8px; }
   .seg-wrap .seg { flex-direction: column; align-items: stretch; }
-  .preview { width: 110px; margin: 4px 0 0 auto; }
-  .row:has(.ver.off) :is(.desc, .act) { display: none; }  /* both versions fill the row; Update is the row above */
+  .seg-wrap .preview { width: 110px; margin: 4px 0 0 auto; }
+  .row:has(.ver.off) :is(.desc, .act) { display: none; }  /* both versions fill the row; Update is in the bar */
   .ver.off { padding: 0 8px; }
-  .pr-branch, .pr-age { display: none; }
+  .pr-age { display: none; }
   .pr-opt { gap: 6px; }
-  .pr-num { width: 30px; }
+  .pr-num { width: 38px; }
 }
+}
+
+/* A low window: what is only nice to have goes, so nothing scrolls from 460 px on. */
+@media (max-height: 599px) {
+  #settingsPage :is(.preview, .section h1) { display: none; }
+  #settingsPage .seg-wrap .seg { flex-direction: row; }
 }
 
 /* The box: one size for every section, sections on the left, one plain list on the right. Nothing in it scrolls or moves. */
 body.set-pop #settingsPage {
 inset: 0; z-index: 70; overflow: hidden; /* faded into the panel's own colour, so no dark block stands out beside VS Code's own parts */
 background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px);
---line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 
 .as-page { display: none; }
 .wrap { position: absolute; left: calc(50% - 350px); top: calc(50% - 280px); box-sizing: border-box; width: 700px; height: 560px; padding: 0;
@@ -340,7 +349,7 @@ background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent
 .tabs { grid-area: 1 / 1 / 3 / 2; flex-direction: column; gap: 2px; padding: 10px 9px 0 8px; }
 .bar-end { grid-area: 3 / 1 / 4 / 2; display: flex; flex-direction: column; gap: 2px; margin: 0 1px 0 0; padding: 8px; border-top: 1px solid var(--line); }
 :is(.tab, .bar-end .bar-btn) { display: flex; justify-content: flex-start; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px;
-  font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--vscode-foreground); }
+  color: var(--vscode-foreground); }
 :is(.tab, .bar-end .bar-btn) svg { width: 15px; height: 15px; color: var(--mode-soft); }
 :is(.tab, .bar-end .bar-btn):hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
 .tab[aria-selected="true"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
@@ -369,35 +378,9 @@ background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent
 
 #sections { grid-area: 2 / 2 / -1 / -1; padding: 0 20px 16px; }
 :is(.section, #sec-build) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.card { border: 0; border-radius: 0; background: none; }
-.card h2 { padding: 4px 0 2px; font-size: 12px; letter-spacing: 0; text-transform: none; }
-.row { min-height: 36px; padding: 4px 0; }
-.row.wide { padding-bottom: 8px; }
-.row.wide > div { position: relative; }
-.label { font-weight: 400; }
-.desc { height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* also before the engine answers */
 .combo { width: 220px; }
+.seg-wrap .preview { height: 96px; }
 .act { min-width: 84px; padding: 0 8px; }
-/* A choice sits at the right end of its row; what it means is its hover text. */
-.row.wide:has(.seg) .label { min-height: 30px; }
-.row.wide .seg { position: absolute; right: 0; top: 0; margin: 0; }
-.seg button { min-width: 0; padding: 0 7px; }
-.seg-about { display: none; }
-.seg-wrap .preview { height: 96px; margin: 10px 0 0 auto; }
-/* Four lines of commands (controls.tsx LINES), for none as for forty. */
-.chips { box-sizing: border-box; height: 122px; padding: 6px; gap: 4px; overflow: hidden; }
-.chip { transform: translateY(var(--up)); }
-.chip.away { visibility: hidden; }
-.chips-turn { position: absolute; right: 0; top: 0; display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
-.chips-turn > span { min-width: 78px; text-align: center; font-variant-numeric: tabular-nums; }
-.chips-turn button { width: 22px; height: 22px; border-radius: 5px; color: var(--mode-soft); }
-.chips-turn button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
-.chips-turn button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
-.chips-turn button[aria-disabled="true"] { opacity: 0.35; background: none; cursor: default; }
-.chips-turn svg { display: block; width: 12px; height: 12px; margin: auto; }
 /* Loading, a failure or seven rows of pull requests: the same space. */
 .row.graph-row { box-sizing: border-box; height: 310px; padding: 2px 0 6px; overflow: hidden; }
-.pr-about { padding-left: 0; }
-.pr-branch { display: none; }
-.pr-opt ~ .pr-note[data-tip] { position: absolute; right: 8px; bottom: 0; padding: 0; }  /* "+2 more", at the end of the line below */
 }

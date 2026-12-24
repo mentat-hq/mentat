@@ -44,7 +44,6 @@ const SECTIONS = [
   ] },
   { id: "build", title: "Build", rows: [
     { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Installs into a separate mentat dev window. Contacts GitHub." },
-    { card: "mentat", action: "update", label: "Update mentat", description: "", button: "Update", icon: "download" },
     { card: "mentat", key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true, description: "" },
     { card: "mentat", info: "version", label: "Version" },
   ] },
