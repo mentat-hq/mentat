@@ -5,6 +5,7 @@ import { mountAllowed } from "./views/Allowed";
 import { mountAttach } from "./views/Attach";
 import { mountComposer } from "./views/Composer";
 import { mountContext } from "./views/Context";
+import { mountFilePage } from "./views/FilePage";
 import { mountFullScreen } from "./views/FullScreen";
 import { mountGpu } from "./views/Gpu";
 import { mountHosts } from "./views/Hosts";
@@ -22,7 +23,7 @@ import { mountWelcome } from "./views/Welcome";
 
 // The chat panel: every view draws into its own place in panel.html, from one store (store.ts). Messages come in at on.ts.
 for (const mount of [mountLog, mountStepPop, mountModeStrip, mountQueueBar, mountLiveLine, mountUsage, mountGpu, mountHosts, mountAllowed, mountModelMenu,
-  mountAttach, mountComposer, mountModePop, mountOverview, mountFullScreen, mountContext, mountSettings, mountWelcome, mountTestHook]) mount();
+  mountAttach, mountComposer, mountModePop, mountOverview, mountFullScreen, mountFilePage, mountContext, mountSettings, mountWelcome, mountTestHook]) mount();
 listen(on);
 document.body.classList.remove("boot");
 post({ type: "webview_ready" });

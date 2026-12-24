@@ -10,23 +10,25 @@ import { emptyChat } from "../run";
 import { all, put, s, v } from "../store";
 import { input } from "./Composer";
 import { cxClose } from "./Context";
+import { fileHide, fileOpen } from "./FilePage";
 import { chat } from "./Log";
 import { ovClose, ovIsOpen, ovPress } from "./Overview";
 import { closeSettings, openSettings, settingsOpen } from "./Settings";
 
 interface ChatRow { id: string; title: string; on: boolean; head: string }
-type RightPage = "wv-open" | "ov-open" | "cx-open";
+type RightPage = "wv-open" | "ov-open" | "cx-open" | "fl-open";
 
 const NARROW = 600;
-const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];
+const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];  // and a file over them, in full screen only
 const fsMq = matchMedia("(min-width: 1200px)");
 const body = document.body.classList;
 let leaving = false;
 const [chats, setChats] = createSignal<ChatRow[]>([]);
 
-const rightHas = (): boolean => RIGHT.some((c) => body.contains(c));
+export const fullScreen = (): boolean => fsMq.matches;
+const rightHas = (): boolean => RIGHT.some((c) => body.contains(c)) || fileOpen();
 /** Opens the right column on a page. Call sideSync() when the page is ready. */
-export function showRight(page: RightPage): void { v.rightHidden = false; body.add(page); }
+export function showRight(page: RightPage): void { v.rightHidden = false; if (page !== "fl-open") fileHide(); body.add(page); }
 // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
 export const escFor = (id: string, e: KeyboardEvent): boolean =>
   window.innerWidth < NARROW || (e.target instanceof Node && byId(id).contains(e.target)) || e.target === document.body || e.target === document;
@@ -59,8 +61,7 @@ function fsSync(): void {
   const covered = settingsOpen();  // the right side is under it
   btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
   btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
-  btn("fsFiles", "Your files", "", true);
-  byId("fsOv").classList.toggle("on", body.contains("ov-open"));
+  byId("fsOv").classList.toggle("on", body.contains("ov-open") && !fileOpen());
   byId("fsSet").classList.toggle("on", covered);
 }
 export function fsToggle(what: string): void {
@@ -74,7 +75,7 @@ export function fsToggle(what: string): void {
   if (what === "left" || !has) return;
   if (v.rightHidden) { if (!on || on.closest(".ov, .worker-view")) input.focus(); }
   else if (body.contains("fs-full")) {
-    const right = byId(body.contains("cx-open") ? "cxPage" : body.contains("ov-open") ? "overview" : "workerView");
+    const right = byId(fileOpen() ? "filePage" : body.contains("cx-open") ? "cxPage" : body.contains("ov-open") ? "overview" : "workerView");
     if (right.id === "workerView") workerView.focus();
     if (!right.contains(document.activeElement)) right.querySelector("button")?.focus();
   }
@@ -136,13 +137,12 @@ export function mountFullScreen(): void {
   byId("fsOv").onclick = () => {
     const back = settingsOpen();
     closeSettings();
-    if (ovIsOpen() && v.rightHidden) fsToggle("right"); else if (!back || !ovIsOpen()) ovPress();
+    if (ovIsOpen() && v.rightHidden && !fileOpen()) fsToggle("right"); else if (!back || !ovIsOpen()) ovPress();
   };
   byId("fsSet").onclick = () => { if (settingsOpen()) closeSettings(); else openSettings(); };
   byId("fsLeft").onclick = () => fsToggle("left");
   byId("fsRight").onclick = () => fsToggle("right");
   byId("fsWide").onclick = () => fsToggle("wide");
-  byId("fsFiles").onclick = () => post({ type: "show_files" });
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
   if (document.hasFocus()) post({ type: "panel_focus", on: true });
@@ -150,7 +150,7 @@ export function mountFullScreen(): void {
   tellHost();
   fsMq.addEventListener("change", () => {
     tellHost();
-    if (!fsMq.matches && v.rightHidden) { closeSplit(true); ovClose(); cxClose(); }  // narrow has one column: the chat, not what was put away
+    if (!fsMq.matches && v.rightHidden) { closeSplit(true); ovClose(); cxClose(); fileHide(); }  // narrow has one column: the chat, not what was put away
     sideSync(); if (fsMq.matches) fsAsk();
   });
   fsSync();

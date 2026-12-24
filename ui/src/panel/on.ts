@@ -11,6 +11,7 @@ import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from 
 import { addCard } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { onContext } from "./views/Context";
+import { onFile } from "./views/FilePage";
 import { fsToggle, onSessions } from "./views/FullScreen";
 import { onGpuQueue } from "./views/Gpu";
 import { onHosts, onSshActivity } from "./views/Hosts";
@@ -39,6 +40,7 @@ export function on(ev: Msg): void {
     case "ssh_job_end": return;  // the extension shows a notice when the panel is hidden
     case "context": case "context_changed": onContext(ev); return;
     case "settings": onSettings(ev.msg); return;
+    case "file": onFile(ev); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
   }
