@@ -1,0 +1,95 @@
+"""Rented evals without odin: scripts/bench_store.sh against a small S3 stand-in, and what evals.yml may hold."""
+import os
+import re
+import shutil
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+needs_tools = pytest.mark.skipif(not os.environ.get("CI") and not all(map(shutil.which, ("age", "zstd", "curl"))), reason="needs age, zstd, curl")
+
+
+@pytest.fixture
+def bucket():
+    files: dict[str, bytes] = {}
+
+    class S3(BaseHTTPRequestHandler):
+        def answer(self, code, body=b""):
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_PUT(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if "AWS4-HMAC-SHA256 Credential=ID/" not in self.headers["Authorization"]:
+                return self.answer(403)
+            if self.path in files and self.headers["If-None-Match"] == "*":
+                return self.answer(412)
+            files[self.path] = body
+            return self.answer(200)
+
+        def do_GET(self):
+            if "?" in self.path:
+                keys = "".join(f"<Contents><Key>{k.rsplit('/', 1)[1]}</Key></Contents>" for k in files)
+                return self.answer(200, f"<List><IsTruncated>false</IsTruncated>{keys}</List>".encode())
+            return self.answer(200, files[self.path]) if self.path in files else self.answer(404)
+
+        def log_message(self, *_):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), S3)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}/evals", files
+    srv.shutdown()
+
+
+@needs_tools
+def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket):
+    url, files = bucket
+    conf = tmp_path / ".config/mentat"
+    conf.mkdir(parents=True)
+    key = subprocess.run(["age-keygen", "-o", str(conf / "bench-store.key")], check=True, capture_output=True, text=True)
+    env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url, "AWS_ACCESS_KEY_ID": "ID",
+           "AWS_SECRET_ACCESS_KEY": "s3cret", "BENCH_STORE_PUBLIC": key.stderr.split()[-1]}
+
+    def store(*args):
+        return subprocess.run(["bash", str(ROOT / "scripts/bench_store.sh"), *args], check=False, env=env,
+                              capture_output=True, text=True, timeout=60)
+
+    run = tmp_path / "gh-a-vast-low"
+    run.mkdir()
+    (run / "summary.json").write_text('{"results": "PLAINTEXT"}')
+    r = store("put", str(run), "a.age")
+    assert r.returncode == 0, r.stderr
+    assert b"PLAINTEXT" not in files["/evals/a.age"] and b"age-encryption" in files["/evals/a.age"]
+    assert store("list").stdout.split() == ["a.age"]
+    assert store("get", "a.age", str(tmp_path / "back")).returncode == 0
+    assert (tmp_path / "back/gh-a-vast-low/summary.json").read_text() == '{"results": "PLAINTEXT"}'
+    assert "already there" in store("get", "a.age", str(tmp_path / "back")).stderr
+    before = files["/evals/a.age"]
+    assert store("put", str(run), "a.age").returncode == 1 and files["/evals/a.age"] == before  # never replaced
+    env["AWS_ACCESS_KEY_ID"] = "OTHER"
+    assert store("put", str(run), "b.age").returncode == 1
+
+
+def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    assert "environment: evals" in text and "github.ref == 'refs/heads/main'" in text
+    assert "pull_request" not in text and "upload-artifact" not in text
+    assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
+    steps = text.split("    steps:\n")[1]
+    assert set(re.findall(r"\$\{\{ (\w+)", steps)) == {"secrets", "vars", "github"}
+    assert set(re.findall(r"\$\{\{ (github\S*)", steps)) == {"github.token"}
+    for step in steps.split("\n      - ")[1:]:
+        assert not ("VAST_API_KEY" in step and re.search(r"[*&]store", step))  # no step holds both keys
+    for name in ("No card of ours is left", "Encrypt and store the results"):
+        assert f"- name: {name}\n        if: always()\n" in steps
+    others = [p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "environment: evals" in p.read_text()]
+    assert others == ["evals.yml"]
+    order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of ours", "bench_store.sh put")]
+    assert order == sorted(order)
