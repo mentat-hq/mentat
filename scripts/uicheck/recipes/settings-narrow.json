@@ -10,6 +10,7 @@
   {"js": "document.querySelector('#secNav [data-sec=sec-agent]').click()"},
   {"sleep": 200},
   {"shot": "agent"},
+  {"js": "for (let b; (b = document.querySelector('.chip button'));) b.click()"},
   {"js": "__edit('allowCommands', 'git,ls,cat,grep,find,sed,python3,pytest,node,npm test,make,docker compose ps,tool0 run,tool1 run,tool2 run,tool3 run,tool4 run,tool5 run,tool6 run,tool7 run,tool8 run,tool9 run,tool10 run,tool11 run,tool12 run,tool13 run,tool14 run,tool15 run,tool16 run,tool17 run,tool18 run,tool19 run,tool20 run,tool21 run,tool22 run,tool23 run,tool24 run,tool25 run,tool26 run,tool27 run')"},
   {"wait": "document.querySelectorAll('.chip').length === 40", "timeout": 5000, "msg": "what was just added is in view"},
   {"reload": true},
