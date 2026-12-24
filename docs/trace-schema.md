@@ -126,9 +126,6 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `search_stop` | the search budget ran out; the run stopped |
 | `loop_nudge` | the same call kept giving the same result; asked to try something else |
 | `loop_stop` | the loop guard stopped the run |
-| `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
-| `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
-| `tripwire_diff` | TRIPWIRES: code checks of the final diff flagged something; a one-time note before done |
 | `pre_existing_skipped` | the done-gate's pytest passed once pre-existing failures were deselected |
 | `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
 | `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |

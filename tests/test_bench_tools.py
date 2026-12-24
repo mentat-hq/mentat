@@ -266,9 +266,10 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
         assert bench_run.main() == 0
         return json.loads((tmp_path / name / "summary.json").read_text())["switches"]["MENTAT_SLIM_TOOLS"]
 
+    monkeypatch.setattr("mentat.switches.NAMES", ["SOME_SWITCH"])
     monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
     assert slim("default") == "1"
-    assert slim("off", "--switch", "NO_SLIM_TOOLS,TRIPWIRES") == "0"
+    assert slim("off", "--switch", "NO_SLIM_TOOLS,SOME_SWITCH") == "0"
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
     assert slim("env") == "0" and slim("named", "--switch", "SLIM_TOOLS") == "1"
     with pytest.raises(SystemExit):
@@ -338,14 +339,14 @@ def test_checks_run_without_the_benchs_mentat_env(tmp_path: Path, monkeypatch):
     import run as bench_run
 
     monkeypatch.setenv("MENTAT_SEED", "42")
-    monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
+    monkeypatch.setenv("MENTAT_SOME_SWITCH", "1")
     monkeypatch.setenv("KEEP_ME", "yes")
     monkeypatch.setenv("MENTAT_UICHECK_CHROME", "/usr/bin/chromium")
     code, out = bench_run.sh("env", tmp_path, env={"MENTAT_X": "1"})
     assert code == 0
     names = {ln.split("=", 1)[0] for ln in out.splitlines()}
     assert {"KEEP_ME", "UV_OFFLINE", "MENTAT_UICHECK_CHROME", "MENTAT_X"} <= names
-    assert "MENTAT_SEED" not in names and "MENTAT_TRIPWIRES" not in names
+    assert "MENTAT_SEED" not in names and "MENTAT_SOME_SWITCH" not in names
 
 
 def test_engine_series_never_mix(tmp_path: Path):

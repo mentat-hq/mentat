@@ -67,4 +67,4 @@ safetensors is assumed, not checked.
 - Base and adapter pinned by digest; the adapter's config names its base, and the merge refuses any other.
 - LICENSE and NOTICE in every adapter artifact.
 - Training data stays on odin or a rental box and is scanned for secrets. A trained adapter is pushed, to a
-  private repo, only if it beats the baseline (few-shot prompt and tripwires) on held-out data.
+  private repo, only if it beats the baseline (few-shot prompt) on held-out data.
