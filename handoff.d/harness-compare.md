@@ -8,7 +8,7 @@ seeds, 12 v 8 on either. That is the smallest margin the rule accepts, so it doe
 - Nothing is running and no rented box is left.
 
 ## Next
-- No PR yet. The adapters talk to Ollama, and this branch conflicts with main since the move to llama.cpp. Port `Tap` to
-  llama-server's /v1 first. Leave out `bench/selfhost/regrade.py`; at most 400 lines a slice.
+- No PR and no port: this branch stays as the record behind the write-up until that is accepted. The adapters talk to
+  Ollama and conflict with main. The write-up and its evidence are in project files, harness-compare/paper/.
 - Next comparison: use `compare_harnesses.outcomes` for early looks, tell both sides the deadline or neither, and keep newer
   mentat copies off the box (OpenCode read one once).
