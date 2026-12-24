@@ -72,7 +72,7 @@
   .wk.needs .wk-live .live-status { cursor: pointer; }
   .wk.needs .wk-live .live-act, .wk.needs .wk-live .live-quote { color: var(--mode-accent); opacity: 1; }
   .wk.needs .wk-dots i { animation: none; opacity: 0.4; }
-  .wk-end { height: 20px; line-height: 20px; padding: 0 2px; font-size: 12px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wk-end { height: 20px; line-height: 20px; padding: 0 2px; font-size: 12px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wk-end::before { content: "✓"; color: var(--mode-soft); font-weight: 700; margin-right: 6px; }
   .wk-end.stopped::before { content: "■"; color: var(--mode-soft); font-size: 9px; }
   .wk-end.bad::before { content: "!"; color: var(--m-danger); }
