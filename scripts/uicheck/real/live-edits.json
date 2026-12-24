@@ -26,7 +26,7 @@
   {"sleep": 1500},
   {"workbenchAssert": "[...document.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join() === 'notes.txt +1 −0'", "msg": "the eye brings the diff back"},
   {"workbench": ".tab .action-label[aria-label^=\"Close\"]"},
-  {"workbench": ".activitybar .action-label[aria-label^=\"Explorer\"]"},
+  {"workbenchAssert": "document.querySelector('.explorer-folders-view')?.getClientRects().length > 0 || (document.querySelector('.activitybar .action-label[aria-label^=\"Explorer\"]').click(), true)", "msg": "Explorer opens, or is open already"},
   {"sleep": 1000},
   {"workbench": ".explorer-folders-view .monaco-list-row[aria-label^=\"README.md\"]"},
   {"sleep": 1500},
