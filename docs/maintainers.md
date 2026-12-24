@@ -36,7 +36,7 @@ install. If it names nothing you can fix, the fault is ours: please open an issu
 For this you also need the check's **Pull requests** group.
 
 1. Start a branch: `git switch -c yourname/topic origin/main`.
-2. Commit. The first commit downloads gitleaks, which looks for secrets. Then `git push -u origin HEAD` runs step 3's check
+2. Commit. The first commit downloads gitleaks, which looks for secrets; GitHub also refuses a push with a known kind of key. Then `git push -u origin HEAD` runs step 3's check
    by itself. Never skip the hooks with `--no-verify`.
 3. Open a pull request that is ready, not a draft, and says `Closes #N`, or `Refs #N` with a `Left on #N: ...` line.
 4. With write access, arm auto-merge at once: `gh pr merge N --auto --squash`. A robot closes a pull request after 15
@@ -62,7 +62,8 @@ Aim for under 400 changed lines and 15 files. [CONTRIBUTING.md](../CONTRIBUTING.
 
 Steps 1 to 3 work as they are. To run the whole project under your name you also need:
 
-- **GitHub settings:** the required checks and merge queue in [merge-queue.md](merge-queue.md), and the `evals` environment in
+- **GitHub settings:** secret scanning with push protection, the required checks and merge queue in
+  [merge-queue.md](merge-queue.md), and the `evals` environment in
   [rental-evals.md](rental-evals.md#without-odin).
 - **Your own accounts** for rented GPUs and result storage. No key is shared between forks.
 - **Names written in the code:** `OWNER` in `scripts/pr_size.py`, `OWNER` and `REPO` in `bench/remote/evals.py`, `REPO_URL` and
