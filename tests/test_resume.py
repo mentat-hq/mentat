@@ -3,6 +3,7 @@ import asyncio
 import io
 import json
 import os
+import sys
 import time
 
 import pytest
@@ -11,7 +12,7 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth
 
-from mentat import agent, context, menu, resume, tui
+from mentat import agent, cli, context, menu, resume, tui
 
 
 def _agent(tmp_path, ghost=False):
@@ -74,7 +75,7 @@ def test_the_chat_the_folder_was_left_in_comes_first_also_when_it_is_old(folder,
     a = _agent(folder)
     chats = resume.Chats(a)
     assert chats.open(chats.rows()[-1]["id"])
-    b = _agent(folder)  # as `mentat --resume`, which opens the same one
+    b = _agent(folder)  # as `mentat -c`, which opens the same one
     assert resume.Chats(b).rows()[0]["title"] == "job 0 for the shop"
     _type(b, monkeypatch, "/resume")
     assert _said(b) == ["job 0 for\n the shop"]
@@ -158,3 +159,84 @@ def test_the_chat_list_fits_on_the_line(folder, width):
         assert get_cwidth("".join(t for _, t in m.row(width))) < width
         assert get_cwidth("".join(t for _, t in m.status(width))) <= width
     assert m.key("esc") == "close"
+
+
+def _start(folder, monkeypatch, capsys, *argv, tty=True):
+    """`mentat ARGS` in the folder: (exit code, what the chat was started with, what was printed)."""
+    got = []
+    real = agent.Agent
+    a = _agent(folder)
+    monkeypatch.setattr(agent, "Agent", lambda **kw: a)
+    monkeypatch.setattr(cli.agent, "repl", lambda _a, **kw: got.append((kw["last"], kw["name"], kw["first_task"])) or 0)
+    monkeypatch.setattr(cli.engine, "start", lambda *a, **k: None)
+    monkeypatch.setattr(cli.llm, "local_models", lambda: [])
+    monkeypatch.setattr(tui, "trust_check", lambda root: True)
+    for f in (sys.stdin, sys.stdout):
+        monkeypatch.setattr(f, "isatty", lambda: tty, raising=False)
+    args = cli.build_parser().parse_args([cli.CHAT, "--dir", str(folder), "--reviewer", "off", "--model", "m", *argv])
+    rc = cli.cmd_agent(args)
+    monkeypatch.setattr(agent, "Agent", real)
+    return rc, got, "".join(capsys.readouterr())
+
+
+@pytest.mark.parametrize("argv, last, name, task", [
+    (["-c"], True, None, None), (["-c", "go on"], True, None, "go on"), (["--continue", "go on"], True, None, "go on"),
+    (["-r"], False, "", None), (["-r", " "], False, "", None), (["-r", "job"], False, "job", None),
+    (["--resume", "job 3 f", "go on"], False, "job 3 f", "go on"), ([], False, None, None)])
+def test_c_takes_a_message_and_r_a_name_first(folder, monkeypatch, capsys, argv, last, name, task):
+    assert _start(folder, monkeypatch, capsys, *argv)[:2] == (0, [(last, name, task)])
+
+
+@pytest.mark.parametrize("argv, why", [
+    (["-r", "check the tests too"], 'mentat -c "MESSAGE"'), (["-r", "job", "go on"], "26 chats have 'job'"),
+    (["go on", "-r"], "shows a list"), (["-r", "--once"], "shows a list"),
+    (["-c", "--incognito"], "ghost chat"), (["-c", "go on", "--orchestrator"], "--orchestrator")])
+def test_a_message_never_goes_to_another_chat(folder, monkeypatch, capsys, argv, why):
+    rc, started, out = _start(folder, monkeypatch, capsys, *argv)
+    assert (rc, started) == (1, []) and why in out
+
+
+def test_nothing_to_open(folder, tmp_path_factory, monkeypatch, capsys):
+    assert "needs a terminal" in _start(folder, monkeypatch, capsys, "-r", tty=False)[2]
+    rc, started, out = _start(tmp_path_factory.mktemp("new"), monkeypatch, capsys, "-c", "go on")
+    assert (rc, started) == (1, []) and "no saved chat" in out
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args([cli.CHAT, "-c", "-r"])
+    args = cli.build_parser().parse_args([cli.CHAT, "--json", "--resume"])  # as bench/selfhost/drive.py starts it
+    assert cli._cannot_start_with(args, args.last, args.resume) == ""
+
+
+@pytest.mark.parametrize("start, chat", [({"last": True}, 25), ({"name": "job 3 f"}, 3)])
+def test_a_message_goes_to_the_chat_that_was_opened(folder, monkeypatch, start, chat):
+    a, sent = _agent(folder), []
+    monkeypatch.setattr(a, "run", lambda task, images=None: sent.append((task, _said(a))))
+    monkeypatch.setattr(a.ui, "info", lambda text: None)
+    agent.repl(a, first_task="go on", once=True, **start)
+    assert sent == [("go on", [f"job {chat} for\n the shop"])]
+    monkeypatch.setattr(resume.Chats, "open", lambda self, sid: False)
+    b = _agent(folder)
+    monkeypatch.setattr(b, "run", lambda task, images=None: sent.append("wrong chat"))
+    assert agent.repl(b, first_task="go on", once=True, **start) == 1 and len(sent) == 1
+
+
+def test_an_exact_title_wins(folder):
+    assert [c["title"] for c in resume.Chats(_agent(folder)).find("Job 2 for the  shop")] == ["job 2 for the shop"]
+    rows = [{"id": "1", "title": "Add cart tests"}, {"id": "2", "title": "Cart"}]
+    assert resume.Chats(None).find("cart", rows)[0]["id"] == "2"
+
+
+@pytest.mark.parametrize("saved, keys, line", [(True, ["\r"], "/resume job 25 for the shop"), (True, ["\x1b", "hello\r"], "hello"),
+                                               (False, ["hello\r"], "hello")])
+def test_the_list_is_open_when_the_box_first_shows(folder, tmp_path_factory, saved, keys, line):
+    a = _agent(folder if saved else tmp_path_factory.mktemp("new"))
+
+    async def first():
+        with create_pipe_input() as inp, create_app_session(input=inp, output=DummyOutput()):
+            box = tui.InputBox(agent.modes_mod.Switch(a), "m", commands=["/resume"], chats=resume.Chats(a))
+            box.list_first = True
+            task = asyncio.get_running_loop().run_in_executor(None, box.read)
+            for k in keys:
+                await asyncio.sleep(0.7)
+                inp.send_text(k)
+            return await asyncio.wait_for(task, 5), bool(box.take_pick()), box.list_first
+    assert asyncio.run(first()) == (line, line.startswith("/"), False)

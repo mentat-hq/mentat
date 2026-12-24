@@ -2411,7 +2411,7 @@ def _status(agent: "Agent") -> str:
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
 
-def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
+def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: bool = False, name: str | None = None) -> int:
     ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
     from .working import during  # here: working.py imports this module
     task = first_task
@@ -2430,6 +2430,12 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             rows = shutil.get_terminal_size((80, 24)).lines
             from .banner import SIGIL
             print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
+    if box and name == "":  # mentat -r
+        box.list_first = True
+    elif last or name is not None:
+        ui.info(chats.command(name or ""))
+        if task and len(agent.messages) < 2:  # it could not be opened: the message is not for a new chat
+            return 1
     while True:
         if task is None:
             if once:
