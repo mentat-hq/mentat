@@ -614,6 +614,10 @@ class TerminalUI:
     def info(self, text: str) -> None:
         print(self._c("36", text), flush=True, file=self._side())
 
+    def secret_found(self, found: list[dict], more: int, text: str) -> None:
+        """A commit or push did not run because of these (#373). Never the value itself."""
+        self.info(f"Secret found, git did not run: {text}")
+
     def progress(self, state: dict) -> None:
         pass
 
@@ -2726,6 +2730,9 @@ class JsonUI(TerminalUI):
 
     def think(self, text: str) -> None:
         self.emit({"type": "think", "text": text})
+
+    def secret_found(self, found: list[dict], more: int, text: str) -> None:
+        self.emit({"type": "secret_found", "found": found, "more": more})
 
     def info(self, text: str) -> None:
         self.emit({"type": "info", "text": text})

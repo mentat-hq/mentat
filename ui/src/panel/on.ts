@@ -23,6 +23,7 @@ import { setFollowing, setIncognito, updatePlanBtn } from "./views/ModeStrip";
 import { queueChanged, sendNextQueued } from "./views/QueueBar";
 import { reportHtml } from "./views/Report";
 import { closeSettings, onSettings, openSettings } from "./views/Settings";
+import { onSecret } from "./views/Secret";
 import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
@@ -35,7 +36,7 @@ const { renderMarkdown } = window.mentatMd;
 // agent reads the next message only after "cleared".
 const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "orch_reply", "steered", "think", "say",
   "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
-  "tool_output", "run_start", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt",
+  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt",
   "cancelled", "error", "done"]);
 
 export function on(ev: Msg): void {
@@ -116,6 +117,7 @@ export function on(ev: Msg): void {
     }
     case "worker_reply": jobEvent(Number(ev.job), { type: "reply", text: ev.text || "" }); break;
     case "split_closed": put((x) => { x.editorJob = 0; }); break;
+    case "secret_found": onSecret(ev); break;
     case "info": onInfo(ev.text || ""); break;
     case "progress": onProgress(ev); break;
     case "tool_start":

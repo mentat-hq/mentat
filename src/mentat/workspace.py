@@ -14,7 +14,7 @@ import socket
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 from . import access as access_mod
@@ -1263,8 +1263,9 @@ class Workspace:
             return ""
         if not found:
             return ""
-        where = ", ".join(map(str, found[:5])) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
-        self.ui.info(f"Stopped: a secret would be saved in git: {where}")
+        more = max(0, len(found) - 5)
+        where = ", ".join(map(str, found[:5])) + (f" and {more} more" if more else "")
+        self.ui.secret_found([asdict(f) for f in found[:5]], more, where)
         if any(f.commit for f in found):
             return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit no "
                     "remote has yet, so changing the file now does not take it out. Stop and tell the person: they decide "

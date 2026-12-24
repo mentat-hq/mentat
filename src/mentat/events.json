@@ -425,6 +425,10 @@
    "agent",
    "panel"
   ],
+  "secret_found": [
+   "agent",
+   "panel"
+  ],
   "server_menu": [
    "extension"
   ],

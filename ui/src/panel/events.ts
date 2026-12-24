@@ -39,6 +39,7 @@ export interface Stats {
 
 export interface Shapes {
   allow_list: { items?: string[]; pending?: boolean };
+  secret_found: { found: { file: string; line: number; rule: string; commit: string }[]; more: number };
   approve_access: { id: string; kind?: string; question?: string; choices?: string[] };
   approve_command: { id: string; command?: string; host?: string; remember?: Remember };
   approve_edit: { id: string; path: string; diff?: string; new?: string };

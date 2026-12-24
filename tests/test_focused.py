@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -221,7 +222,7 @@ def test_done_gate_skips_the_full_run_near_the_deadline(tmp_path: Path, monkeypa
 
 
 def test_the_same_failure_with_another_temporary_folder():
-    a = "OSError: [Errno 22] lchown /tmp/tmp.a1B2/tmp: invalid argument"
+    a = f"OSError: [Errno 22] lchown {tempfile.gettempdir()}/tmp.a1B2/tmp: invalid argument"   # mentat's sandbox has its own
     assert focused.same_failure(a, a.replace("a1B2", "Zz9")) and not focused.same_failure(None, a)
     assert focused.same_failure("AssertionError: the restore of the newest ru...", "AssertionError: the restore of the newest run fa...")
     for x, y in (("assert 3 == 5", "assert 4 == 5"), ("", a), ("assert 'api/v1' == 1", "assert 'api/v3' == 1"),
