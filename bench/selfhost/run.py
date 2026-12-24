@@ -177,6 +177,15 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 
 # ---------------------------------------------------------------- agents
 
+SECRET = re.compile(r"KEY|TOKEN|SECRET|PASS")
+
+
+def mentat_env(switches: dict) -> dict:
+    """Every MENTAT_ setting the agent runs with (seed, thinking level, switches), for summary.json. Never a secret."""
+    env = {**os.environ, **switches}
+    return {k: env[k] for k in sorted(env) if k.startswith("MENTAT_") and not SECRET.search(k)}
+
+
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
                steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
@@ -647,8 +656,9 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
-    meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
+    meta = {"agent": a.agent, "model": model, "harness": head, "commit": head, "base": BASE, "orchestrator": not a.no_orchestrator,
             "engine": engine, "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
+            "seed": os.environ.get("MENTAT_SEED"), "env": mentat_env(switches) if a.agent == "mentat" else {},
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for n, t in enumerate(tasks):
         if a.stop_zero and n >= a.stop_zero and not any(r["pass"] for r in meta["results"]):

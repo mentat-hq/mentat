@@ -141,6 +141,8 @@ Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
 - transcript (`events.jsonl`) and `diff.patch` saved for every task
+- `seed` and `env`: the sampling seed and every `MENTAT_` setting of the run, in `summary.json` next to the commit and
+  the model's checksum. Names that look like a key, token, secret or password are left out
 - `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
   clean clone through a saved run, so an idea that acts mid-run can be graded without a model. mentat never sees the recorder
 
