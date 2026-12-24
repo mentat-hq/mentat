@@ -1,5 +1,5 @@
 {
-  "about": "Order and names of the UI mockup gallery (scripts/mockups/build.mjs, docs/mockups.md). Each group lists recipes; every shot of a recipe is one state. A recipe not listed here lands in 'More'. titles: optional names for single shots, key <recipe>/<shot>. exempt: panel element ids allowed to show in no real state (fidelity.mjs coverage check), each with the reason.",
+  "about": "groups and titles: names of the old picture gallery, no code reads them any more. exempt: panel element ids allowed to show in no real state (fidelity.mjs coverage check), each with the reason.",
   "groups": [
     {
       "name": "Welcome",
