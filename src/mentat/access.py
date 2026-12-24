@@ -24,6 +24,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .cmdrules import covers
+
 MASK = "••••"
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 _SECRET_DIRS = (".ssh", ".aws", ".gnupg", ".azure", ".kube", ".config/gcloud", ".docker", ".password-store")
@@ -153,14 +155,11 @@ class Access:
         cur = [r for r in allp.get(str(self.root), []) if isinstance(r, dict)]
         rule = rule.strip()
         if kind == "prefix":
-            # Skip if already covered by an existing broader prefix rule
-            if any(r.get("kind") == "prefix" and (rule == r.get("rule") or rule.startswith(str(r.get("rule")) + " ")) for r in cur):
-                return
-            # Prune narrower prefix rules and unchained exact rules covered by this prefix
+            # Prune unchained exact rules that this prefix covers. Prefix rules never cover each other: `make` is not `make deploy`.
             cur = [r for r in cur if not (
-                (r.get("kind") == "prefix" and str(r.get("rule", "")).startswith(rule + " ")) or
-                (r.get("kind") == "exact" and (r.get("rule") == rule or str(r.get("rule", "")).startswith(rule + " "))
-                 and not any(op in str(r.get("rule", "")) for op in ("|", "&&", "||", ";", "\n")))
+                r.get("kind") == "exact" and (r.get("rule") == rule or str(r.get("rule", "")).startswith(rule + " "))
+                and covers(rule, str(r.get("rule", "")))
+                and not any(op in str(r.get("rule", "")) for op in ("|", "&&", "||", ";", "\n"))
             )]
         if {"kind": kind, "rule": rule} not in cur:
             cur.append({"kind": kind, "rule": rule})

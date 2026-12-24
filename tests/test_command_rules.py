@@ -2,8 +2,10 @@
 import time
 from pathlib import Path
 
+import pytest
+
 from mentat import access as access_mod
-from mentat import agent, workspace
+from mentat import agent, approvals, workspace
 
 SSH_HEREDOC = ("ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 reshdesu@192.168.50.243 "
                "\"cat <<'EOF' > /home/reshdesu/homelab/stack/authelia/users_database.yml\nusers:\n  x: 1\nEOF\"")
@@ -42,7 +44,7 @@ def test_chat_rules_clear_with_new_chat(tmp_path: Path):
     ui = _ui(tmp_path)
     a = agent.Agent(tmp_path / "proj", "m", ui, enable_mcp=False)
     ui.access = access_mod.Access(tmp_path / "proj", home=tmp_path / "home")
-    agent.remember(ui, "chat", {"kind": "prefix", "rule": "make"})
+    agent.remember(ui, "chat", {"kind": "prefix", "rule": "make build"})
     assert agent.remembered(ui, "make build")
     a.reset()
     assert not agent.remembered(ui, "make build")
@@ -65,9 +67,9 @@ def test_destructive_and_secret_commands_never_remembered(tmp_path: Path):
 
 def test_revoke_project_rule(tmp_path: Path):
     ui = _ui(tmp_path)
-    agent.remember(ui, "project", {"kind": "prefix", "rule": "docker compose"})
+    agent.remember(ui, "project", {"kind": "prefix", "rule": "docker compose ps"})
     assert agent.remembered(ui, "docker compose ps")
-    assert ui.access.remove_command_rule("prefix", "docker compose")
+    assert ui.access.remove_command_rule("prefix", "docker compose ps")
     assert not agent.remembered(ui, "docker compose ps")
 
 
@@ -316,3 +318,73 @@ def test_each_command_copes_with_odd_text():
         t = time.monotonic()
         workspace.each_command(text)
         assert time.monotonic() - t < 3, text[:20]
+
+
+@pytest.mark.parametrize("command, rule, also, asks", [
+    ("gh pr view 5", "gh pr view", ["gh pr view 6 --json title"], ["gh pr merge 5", "gh pr close 5", "gh repo delete x/y"]),
+    ("az group list --output table", "az group list --output table", [], ["az group delete --name x", "az vm list"]),
+    ("snow object list table", "snow object list table", [], ["snow object drop table x", "snow sql -q 'drop table x'"]),
+    ("aws --profile dev s3 ls s3://b", "aws --profile dev s3 ls", ["aws --profile dev s3 ls s3://c"],
+     ["aws --profile dev s3 rm s3://b", "aws --profile prod s3 rb s3://b", "aws --profile dev --debug s3 rm s3://b"]),
+    ("aws s3 ls", "aws s3 ls", ["aws s3 ls s3://b"], ["aws s3 rm s3://b/x", "aws s3 --debug rm s3://b/x"]),
+    ("npm run build", "npm run build", ["npm run build -- --watch"], ["npm run deploy"]),
+    ("npx wrangler whoami", "npx wrangler whoami", [], ["npx wrangler r2 bucket delete b", "npx rimraf src"]),
+    ("uv run gh pr view 5", "uv run gh pr view", [], ["uv run gh pr merge 5", "uv run gh api -X DELETE x"]),
+    ("uv run --group dev python x.py", "uv run --group dev python", ["uv run --group dev python y.py"], ["uv run --group dev gh pr merge 5"]),
+    ("timeout 60 gh pr view 5", "timeout 60 gh pr view", [], ["timeout 60 gh pr merge 5"]),
+    ("git -C sub status", "git -C sub status", [], ["git -C sub push", "git -C sub"]),
+    ("gh -R x/y pr view 5", "gh -R x/y pr view 5", [], ["gh -R x/y pr merge 5"]),
+    ("gh repo deploy-key list", "gh repo deploy-key list", [], ["gh repo deploy-key add k.pub --allow-write"]),
+    ("make build", "make build", ["make build V=1"], ["make build deploy", "make deploy"]),
+    ("npm run lint.fix", "npm run lint.fix", [], ["npm run deploy.prod"]),
+    ("./gradlew build", "./gradlew build", ["./gradlew build --info"], ["./gradlew build :app:publish"]),
+    ("make build -j4", "make build", [], ["make build docker.push"]),
+    ("docker exec web ./check.sh", "docker exec web ./check.sh", [], ["docker exec web ./drop.sh"]),
+    ("docker compose exec web ls", "docker compose exec web ls", [], ["docker compose exec db dropdb app"]),
+    ("cargo +nightly build", "cargo +nightly build", [], ["cargo +nightly publish"]),
+    ("mvn clean install", "mvn clean install", [], ["mvn clean deploy"]),
+    ("docker exec web ls -la", "docker exec web ls", [], ["docker exec web rm x", "docker exec web sh -c 'rm x'"]),
+    ("bash run.sh", "bash", ["bash run.sh --fast"], ["bash -c 'gh pr merge 5'", "bash -lc 'gh pr merge 5'"]),
+    ("git stash list", "git stash list", [], ["git stash pop", "git stash"]),
+    ("git checkout topic", "git checkout", ["git checkout main"], ["git push"]),
+    ("make", "make", [], ["make deploy", "make -C other deploy"]),
+    ("docker compose ps", "docker compose ps", [], ["docker compose down", "docker ps"]),
+    ("terraform state list", "terraform state list", [], ["terraform state rm x"]),
+    ("newtool show", "newtool show", ["newtool show --all"], ["newtool -a prod destroy", "newtool destroy prod"]),
+    ("pytest tests/test_x.py", "pytest", ["pytest -q"], []),
+])
+def test_a_rule_keeps_the_words_that_say_what_the_command_does(tmp_path: Path, command, rule, also, asks):
+    ui = _ui(tmp_path)
+    ui.allow = []
+    opts = agent.remember_options(ui, command)
+    assert opts["project"] == {"kind": "prefix", "rule": rule}
+    agent.remember(ui, "project", opts["project"])
+    assert all(agent.remembered(ui, c) for c in [command, *also])
+    assert not any(agent.remembered(ui, c) for c in asks)
+    assert not any(agent.remembered(ui, f"{command} && {c}") for c in asks)
+
+
+@pytest.mark.parametrize("command", ["gh api repos/x/y", "env gh pr view 5", "snow sql -q 'select 1'", "psql -c 'select 1'", "xargs ls",
+                                     "bash -c 'ls'", "timeout 9 bash -c 'ls'", "newtool --version", "newtool ask 'two words'",
+                                     "git submodule foreach 'git status'", "make -j4"])
+def test_only_the_exact_text_where_the_words_cannot_tell(tmp_path: Path, command):
+    ui = _ui(tmp_path)
+    ui.allow = []
+    opts = agent.remember_options(ui, command)
+    assert opts["project"] == {"kind": "exact", "rule": command}
+    agent.remember(ui, "project", opts["project"])
+    assert agent.remembered(ui, command) and not agent.remembered(ui, command + " x")
+
+
+def test_rules_saved_too_wide_before_ask_again_and_a_narrow_one_can_be_added(tmp_path: Path):
+    ui = _ui(tmp_path)
+    ui.allow = []
+    for rule in ("gh pr", "az", "timeout", "npm run", "git", "make"):
+        ui.access.add_command_rule("prefix", rule)
+    for cmd in ("gh pr merge 5", "gh pr view 5", "az group delete --name x", "timeout 9 gh pr merge 5", "npm run deploy",
+                "git -C sub push", "git push", "make deploy", "gh pr merge 5 | cat"):
+        assert not agent.remembered(ui, cmd), cmd
+    agent.remember(ui, "project", agent.remember_options(ui, "gh pr view 5")["project"])
+    assert agent.remembered(_ui(tmp_path), "gh pr view 6")
+    ui.allow = ["gh"]                # a wide rule the person typed themselves still counts
+    assert approvals.runs_unasked(ui, "gh pr merge 5") == "list"
