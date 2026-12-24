@@ -25,3 +25,26 @@ cut off at 9,600 tokens. That may have caused the fails, but hard tasks may caus
 [after-score](../self-hosting-benchmark.md) on qwen3.8:27b-q3. Then with a new plan and rule.
 
 **Links:** the plans are in pull requests 1045, 1054, 1064, 1077, 1081 and 1085.
+
+## What the test taught us
+
+From the saved logs of Qwen4's 20 finished runs, and from the code. Fable reviewed it.
+
+**mentat**
+- A reply may have 9,600 tokens. 48 replies in 16 runs hit that, always inside a tool call: 110 of 231 minutes.
+- mentat drops a cut call and says "Continue exactly where you stopped", but the model gets nothing back to continue from.
+- After three such answers the run ends like a finished one. Seven runs ended as "done" with nothing changed.
+- The 4 runs without a cut all passed, 7 of the 16 others did. What the cut calls held isn't logged, so looping, long calls and long thinking
+  before a call can't be told apart.
+- Smaller things: a plan was accepted with "1" as its only step (2 runs), and the merge guard stopped harmless scripts that only contained
+  the text "gh pr merge" (3 times in pr146).
+
+**Our testing**
+- One pass makes a poor win: pr250 passed at seed 42 and then failed twice.
+- 13 to 23 minutes went by from a card's start to its first task. At least 4 of the 9 cards after the restart ran nothing, two of them because
+  the disk was too small, which showed only after setup.
+- Setup also downloads qwen3.8:27b-q3 where a test doesn't use it.
+
+**Worth changing, in this order**
+1. Later: log what was cut, and end such a run as "not finished". A better note to the model waits, since our model shows no such failure.
+2. Rentals: check the disk before setup, and skip downloads a test doesn't use. Goal: the first task within 10 minutes.
