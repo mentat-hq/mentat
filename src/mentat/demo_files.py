@@ -196,8 +196,8 @@ TRY_MD = '''# Try mentat on a small shop
 
 Customers reported three problems. The tests here pass, so mentat has to find the causes itself.
 
-1. **Fix the reports.** In a terminal, `cd` here and run `mentat`: the message is already typed, press Enter.
-   In VS Code, click the mentat icon and paste it:
+1. **Fix the reports.** In mentat the message is already typed: press Enter. No panel? Run `mentat` in a terminal here.
+   If the box is empty, paste this:
 
    > {prompt}
 

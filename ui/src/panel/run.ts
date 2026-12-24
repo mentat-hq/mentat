@@ -9,6 +9,7 @@ import { chat, scroll } from "./views/Log";
 import { hidePop } from "./views/StepPop";
 import { setRing } from "./views/Usage";
 import { leaveWelcome, showWelcome } from "./views/Welcome";
+import { focusFirst, offerFirst, setFirst } from "./first";
 
 // One run, from the message that starts it to its end.
 
@@ -73,6 +74,7 @@ export function keepSaid(): void {
 }
 
 export function submitTask(text: string, imgs: string[], ctx: string): void {
+  setFirst("");  // used up
   const mid = newMid(), more = s.busy && s.hasOrchestrator;  // the conductor takes a message at any time
   if (!more) resetAssistant();
   chat.auto = true;
@@ -101,6 +103,8 @@ export function emptyChat(fresh: boolean): void {
     x.queuePaused = x.queuedTasks.length > 0;  // as after Stop: the old run's "cancelled" is left out
   });
   clearLog();
+  offerFirst();
   showWelcome(fresh);
+  if (fresh) focusFirst();
   fsChats();
 }
