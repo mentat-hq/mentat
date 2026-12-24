@@ -841,16 +841,16 @@ def _cannot_resume(a, name: str | None, last: bool, task: bool) -> str:
 
 
 def _start_mode(a, args: argparse.Namespace) -> str | None:
-    """--shai-hulud / --auto-preset: the panel's mode switch from the command line. None when neither is given."""
+    """--hands-off / --auto-preset: the panel's mode switch from the command line. None when neither is given."""
     from . import modes as modes_mod
     folders, preset = getattr(args, "shai_hulud", None) or [], getattr(args, "auto_preset", None)
     if not folders and not preset:
         return None
     m, zones, refused, _p = modes_mod.apply_mode(a, "shai-hulud" if folders else "auto", folders, preset)
     for r in refused:
-        print(f"Shai-Hulud won't take {r}", file=sys.stderr)
+        print(f"Hands-off won't take {r}", file=sys.stderr)
     if folders and not zones:
-        print("No Shai-Hulud folder left: starting in edit mode", file=sys.stderr)
+        print("No Hands-off folder left: starting in edit mode", file=sys.stderr)
     return m
 
 
@@ -1106,8 +1106,9 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
-    ag.add_argument("--shai-hulud", action="append", default=[], metavar="PATH",
-                    help="start in Shai-Hulud mode, free to edit and delete inside PATH (repeatable)")
+    ag.add_argument("--hands-off", dest="shai_hulud", action="append", default=[], metavar="PATH",
+                    help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
+    ag.add_argument("--shai-hulud", action="append", default=[], metavar="PATH", help=argparse.SUPPRESS)  # its old name
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",

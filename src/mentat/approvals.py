@@ -485,12 +485,12 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
         return ""
     for part in val.split(":"):
         if part and ("/" in part or part.startswith(("~", "."))) and not in_worm(ui, part, zones):
-            return f"{part} is outside Shai-Hulud's folders"
+            return f"{part} is outside the Hands-off folders"
     return ""
 
 def worm_card_why(ui, command: str) -> str:
-    """The line on a Shai-Hulud approval card that says why this command still asks (#302)."""
-    return "Shai-Hulud asks: " + worm_why(ui, command)
+    """The line on a Hands-off approval card that says why this command still asks (#302)."""
+    return "Hands-off asks: " + worm_why(ui, command)
 
 # Per-interpreter options taking a separate non-script value (so the next token must NOT satisfy inline_file).
 _INLINE_VALUE_OPTS: dict[str, set[str]] = {
@@ -670,7 +670,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
     """Why Shai-Hulud can't run this command without a card, in a few plain words ('' when it can)."""
     zones = (getattr(ui, "worm", None) or []) if zones is None else zones
     if not zones:
-        return "Shai-Hulud is off"
+        return "Hands-off is off"
     command = worm_expand(ui, command)
     if "$" in command or "`" in command:
         return "it uses $VARS or $(...), which can't be checked"
@@ -713,7 +713,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
                     return stdin_code
                 continue
             if w != "/dev/null" and not in_worm(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
-                return f"it writes or reads {w}, outside Shai-Hulud's folders"
+                return f"it writes or reads {w}, outside the Hands-off folders"
             continue
         if both_ways:
             return "its redirect syntax can't be checked"
@@ -725,13 +725,13 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             if uv_run == "opt":
                 uv_run = "run"
                 if ("/" in w or w.startswith(("~", "."))) and not in_worm(ui, w, zones):
-                    return f"{w} is outside Shai-Hulud's folders"
+                    return f"{w} is outside the Hands-off folders"
                 continue
             if w.startswith("-"):
                 if w.split("=", 1)[0] in ("--directory", "--project") and "=" in w:
                     v = w.split("=", 1)[1]
                     if not in_worm(ui, v, zones):
-                        return f"{v} is outside Shai-Hulud's folders"
+                        return f"{v} is outside the Hands-off folders"
                 elif w in _UV_RUN_VALUE_OPTS:
                     uv_run = "opt"
                 continue
@@ -754,7 +754,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             if prog.lower() in _WORM_BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
             if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_worm(ui, w, zones):
-                return f"it runs {w}, a program outside Shai-Hulud's folders"
+                return f"it runs {w}, a program outside the Hands-off folders"
             continue
         if prog == "uv" and w == "run" and not uv_run:
             uv_run = "run"
@@ -786,7 +786,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
             # an option with its value attached: -C/tmp, -t/tmp, -C..
             val = w[2:] if not w.startswith(("--", "++")) else ("" if not ("/" in w or "~" in w) else w)
             if val and ("/" in val or val.startswith(("~", "."))) and not in_worm(ui, val, zones):
-                return f"{val} is outside Shai-Hulud's folders"
+                return f"{val} is outside the Hands-off folders"
             continue
         val = w.split("=", 1)[1] if is_opt and "=" in w else w
         if val.startswith("-") or not val:
@@ -802,7 +802,7 @@ def worm_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0)
         path_part = val.split("::", 1)[0] if "::" in val else val
         base = re.split(r"[*?\[]", path_part, maxsplit=1)[0] or "."
         if not in_worm(ui, base, zones):
-            return f"{val} is outside Shai-Hulud's folders"
+            return f"{val} is outside the Hands-off folders"
     if redir:
         return "its redirect syntax can't be checked"
     return "" if end_of_command() else stdin_code

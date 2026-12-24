@@ -151,7 +151,7 @@ class MentatViewProvider {
       onChat: (tab) => { if (tab) { this._listen(tab); this._use(tab); this._emptySide(); } else { this._drop(this._view); if (this._side) this._show(this._side); } },
       onDetails: (msg) => this._onDetailsMessage(msg) });
     this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), home: () => this._tab.group(),
-      blocked: () => !this._view || Boolean(this._big && !this._tab.on) });
+      blocked: () => !this._view || (this._tab.on ? !this._tab.split : Boolean(this._big)) });
     context.subscriptions.push(this._follow, this._tab);
     this._view = null;
     this._proc = null;
@@ -169,7 +169,13 @@ class MentatViewProvider {
    *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
   start() {
     if (process.env.MENTAT_START === "side" || Tab.loose()) showOnce(this._context);
-    else if (!Tab.returns()) this._openTab();
+    else if (!Tab.returns()) {
+      // VS Code opens its right side bar by itself in a folder it doesn't know, often with nothing in it. Closed once per
+      // folder: after that it stays as the person leaves it.
+      const seen = this._context.workspaceState;
+      if (!seen.get("mentat.bigSeen")) { seen.update("mentat.bigSeen", true); runQuiet("workbench.action.closeAuxiliaryBar"); }
+      this._openTab();
+    }
   }
 
   /** If the tab can't be made, mentat shows in the side bar. */
@@ -648,8 +654,8 @@ class MentatViewProvider {
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
     // Any editor that opens shrinks a mentat that fills the window, and the card in the chat shows the change already.
-    const where = this._tab.on ? this._beside({ preserveFocus: true }) : undefined;
-    if (this._view && (where || !this._big)) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`, where);
+    const where = this._tab.split ? this._beside({ preserveFocus: true }) : undefined;
+    if (this._view && (where || !(this._big || this._tab.on))) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `mentat proposed: ${relPath}`, where);
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -1269,6 +1275,7 @@ class MentatViewProvider {
       this._sendRepoHints();
       this._postStarters();
       this._webviewReady = true;
+      if (this._draft) this._post({ type: "insert_input", text: this._draft });  // typed in the page that closed
       this._showSettings();
       return;
     }
@@ -1301,6 +1308,7 @@ class MentatViewProvider {
       return;
     }
     if (msg.type === "task") {
+      this._draft = "";  // sent: a page that opens this moment doesn't offer it again
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
       if (this._restartPending && !this._incognito) this._stopProcess();
@@ -1421,6 +1429,8 @@ class MentatViewProvider {
     } else if (msg.type === "full_screen") {
       this._fullScreen = Boolean(msg.on);
       this._big = Boolean(msg.big);
+    } else if (msg.type === "draft") {
+      this._draft = String(msg.text || "");
     } else if (msg.type === "details") {
       this._tab.tell(msg);
     } else if (msg.type === "details_show") {
@@ -1458,7 +1468,7 @@ class MentatViewProvider {
     } else if (msg.type === "show_diff") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
-        vscode.commands.executeCommand("vscode.diff", diff.oldUri, diff.newUri, `Mentat proposed: ${diff.relPath}`, this._beside());
+        vscode.commands.executeCommand("vscode.diff", diff.oldUri, diff.newUri, `mentat proposed: ${diff.relPath}`, this._beside());
       }
     }
   }

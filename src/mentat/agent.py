@@ -225,7 +225,7 @@ PLAN MODE: you can only read and search. Investigate, then reply with a numbered
 you would make (files, what changes, how to test). Don't try to edit anything."""
 
 WORM_MODE = """
-SHAI-HULUD MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
+HANDS-OFF MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
 stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked
 before it runs again). Anything that touches another path asks first. Commits on main are still refused. Stay inside these folders unless the user asks otherwise."""
 
@@ -379,10 +379,8 @@ _ANNOUNCE_RX = re.compile(
     r"(by\s+)?(\w+ing\b|write|create|read|run|check|update|edit|fix|add|implement|look|open|start|begin|proceed|apply|make|rewrite|search|inspect|test)",
     re.IGNORECASE)
 MAX_NUDGES = 2
-# gemma4 sometimes leaks its thinking-channel marker ("<channel|>") into the reply text.
-_CHANNEL_RX = re.compile(r"<\|?channel\|?>")
 
-from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_tool_call,  # noqa: E402,F401
+from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, NoMarker, _bad_tool_call,  # noqa: E402,F401
                       after_stream, retry_empty, text_tool_calls, think_cap as _think_cap, worker_extra)
 
 ReadBudget = churn.ReadBudget
@@ -1540,7 +1538,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
-        capped, think_cap = False, _think_cap()
+        capped, think_cap, clean = False, _think_cap(), NoMarker()
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
@@ -1600,7 +1598,7 @@ class Agent:
             if "drafting" in chunk:  # llama-server streams tool-call arguments; Ollama goes silent
                 prog.drafted = chunk["drafting"] // 4  # characters to tokens, roughly
                 prog.chunk("drafting")
-            msg = chunk.get("message") or {}
+            msg = clean.chunk(chunk.get("message") or {}, last=finished)
             if msg.get("thinking") and think_cap and len(thinking) > think_cap and not calls:
                 capped = llm.abort(conn, socks) or True  # a reply that only thinks, at length, is stopped; the run asks for an action
                 break
@@ -1623,7 +1621,7 @@ class Agent:
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
         calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, len(thinking))
-        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
+        reply = {"role": "assistant", "content": content, **more}
         if thinking:
             reply["thinking"] = thinking
         if calls:
@@ -2363,7 +2361,7 @@ COMMANDS = [
     ("/help", "", "show commands and keys"),
     ("/status", "", "model, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
-    ("/mode", "[name]", "pick ask, edit or auto"),
+    ("/mode", "[name]", "pick ask, edit, auto or hands-off"),
     ("/thoughts", "", "print the model's thinking of the last run"),
     ("/copy", "", "copy the last answer"),
     ("/quote", "[message]", "quote the last answer in your next message"),
@@ -2389,7 +2387,7 @@ def _status(agent: "Agent") -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
+    return (f"model {agent.model} · {modes_mod.shown(modes_mod.current(agent))} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2432,7 +2430,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
+                    task = agent.ui._input(f"\n{modes_mod.shown(switch.mode)}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2746,7 +2744,7 @@ class JsonUI(TerminalUI):
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         if in_worm(self, path):
-            self.emit({"type": "info", "text": f"Shai-Hulud: edited {path} without asking"})
+            self.emit({"type": "info", "text": f"Hands-off: edited {path} without asking"})
             return True
         if self.auto_edit:
             self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
@@ -2768,7 +2766,7 @@ class JsonUI(TerminalUI):
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (why := runs_unasked(self, command)):
-            who = {"worm": "Shai-Hulud: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
+            who = {"worm": "Hands-off: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         req_id = self._next_id()

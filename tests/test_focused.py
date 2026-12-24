@@ -290,3 +290,47 @@ def test_the_rerun_has_the_projects_python_and_a_writable_cache(tmp_path: Path, 
     assert env["PATH"].split(os.pathsep)[0] == "/proj/.venv/bin" and cmd[1].startswith('PYTHONPYCACHEPREFIX="$TMPDIR/')
     assert run.ok is False and run.passed == {"tests/test_a.py::test_b[one two]"}   # exit code 1: something failed
     assert focused.parse("FAILED tests/test_a.py::test_b[x - y] - assert 1 == 2").failed == {"tests/test_a.py::test_b[x - y]": "assert 1 == 2"}
+
+
+def _fix_add(root: Path, older: str, addopts: str = "", more: str = "def test_fine():\n    pass\n") -> tuple[str, bool]:
+    """The final message after mentat fixed add(), and whether a failed check sent it back. test_old failed before the task."""
+    _repo(root)
+    (root / "tests/test_mod.py").unlink()
+    (root / "tests/test_other.py").write_text(f"from mod import add\n\n\n{TEST_OTHER}\n\n{older}")
+    (root / "tests/test_zlast.py").write_text(more)
+    (root / "pytest.ini").write_text(f"[pytest]\naddopts = {addopts}\n")
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "tests"], cwd=root, check=True)
+    a = _agent(root)
+    replies = iter([_edit("mod.py", "return a - b", "return a + b")] + [{"role": "assistant", "content": "Fixed add."}] * 6)
+    a.chat = lambda: next(replies)
+    out = a.run("add() subtracts; make it add")
+    return out, any("ran the project's checks" in str(m["content"]) for m in a.messages if m.get("role") == "user")
+
+
+@pytest.mark.parametrize("name", ["test_older", "test_old_too"])
+def test_a_new_failure_next_to_the_old_one_is_seen(tmp_path, name):
+    out, sent_back = _fix_add(tmp_path, f"def {name}():\n    assert add(3, 3) == 0\n")
+    assert sent_back and not out.startswith("Note:")
+
+
+def test_only_the_old_failure_is_still_left_out(tmp_path):
+    out, sent_back = _fix_add(tmp_path, "def test_older():\n    assert add(3, 0) == 3\n")
+    assert not sent_back and out.startswith("Note: the full test suite passes apart from 1 test(s)") and "::test_old." in out
+
+
+def test_a_failure_the_summary_does_not_name_is_not_ignored(tmp_path: Path):
+    (tmp_path / "test_x.py").write_text("def test_old():\n    assert False, 'old'\n")
+    assert focused.pytest(tmp_path, []).unseen is False
+    (tmp_path / "test_y.py").write_text("import nothing_there\n")   # its line has no "::"
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --continue-on-collection-errors\n")
+    assert focused.pytest(tmp_path, []).unseen is True
+
+
+@pytest.mark.parametrize("addopts, more", [
+    ("-x", "from mod import add\n\n\ndef test_new():\n    assert add(3, 3) == 0\n"),   # the project stops at the first failure
+    ("--continue-on-collection-errors", "from mod import add\n\nassert add(3, 3) == 0\n"),   # an error with no test name
+])
+def test_what_fails_beside_the_old_failure_is_seen_with_the_projects_own_options(tmp_path: Path, addopts, more):
+    out, sent_back = _fix_add(tmp_path, "", addopts, more)
+    assert sent_back and not out.startswith("Note:")

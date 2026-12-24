@@ -9,7 +9,7 @@
  "name": "editor-tab-start-file",
  "open": ["cart.py", "checkout.py"],
  "steps": [
-  {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(/^mentat\\*? \\| Details\\+cart\\.py\\*\\+checkout\\.py$/.test([...document.querySelectorAll('.editor-group-container')].map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim() + (t.classList.contains('active') ? '*' : '')).join('+')).join(' | '))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "mentat on the left, the files beside it"},
+  {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(/^mentat\\*? \\| cart\\.py\\*\\+checkout\\.py$/.test([...document.querySelectorAll('.editor-group-container')].map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim() + (t.classList.contains('active') ? '*' : '')).join('+')).join(' | '))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "mentat on the left, the files beside it"},
   {"workbenchAssert": "(() => { const [m, f] = [...document.querySelectorAll('.editor-group-container')].map((g) => g.getBoundingClientRect().width); return m > f; })()", "msg": "mentat has the bigger part"},
   {"workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width === 0", "msg": "no side bar"},
   {"wait": "document.activeElement.id === 'input'", "timeout": 15000}

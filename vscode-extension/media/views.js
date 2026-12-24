@@ -5081,6 +5081,33 @@
     }));
   }
 
+  // src/panel/first.ts
+  var first = "";
+  var isFirst = () => !!first && input.value === first;
+  function setFirst(text2) {
+    if (text2 !== first && isFirst()) setInput(text2);
+    first = text2;
+  }
+  function offerFirst() {
+    if (first && !input.value) setInput(first);
+  }
+  function dropFirst() {
+    if (isFirst()) setInput("");
+  }
+  function focusFirst() {
+    if (!isFirst() || document.activeElement !== document.body) return;
+    input.setSelectionRange(first.length, first.length);
+    input.focus({ preventScroll: true });
+  }
+  function mountFirst() {
+    first = input.value;
+    syncSendState();
+    requestAnimationFrame(() => {
+      if (document.hasFocus()) focusFirst();
+    });
+    window.addEventListener("focus", focusFirst);
+  }
+
   // src/panel/place.ts
   var has = (cls) => document.body.classList.contains(cls);
   var inTab = has("in-tab");
@@ -7106,33 +7133,6 @@
     });
     return _el$;
   };
-
-  // src/panel/first.ts
-  var first = "";
-  var isFirst = () => !!first && input.value === first;
-  function setFirst(text2) {
-    if (text2 !== first && isFirst()) setInput(text2);
-    first = text2;
-  }
-  function offerFirst() {
-    if (first && !input.value) setInput(first);
-  }
-  function dropFirst() {
-    if (isFirst()) setInput("");
-  }
-  function focusFirst() {
-    if (!isFirst() || document.activeElement !== document.body) return;
-    input.setSelectionRange(first.length, first.length);
-    input.focus({ preventScroll: true });
-  }
-  function mountFirst() {
-    first = input.value;
-    syncSendState();
-    requestAnimationFrame(() => {
-      if (document.hasFocus()) focusFirst();
-    });
-    window.addEventListener("focus", focusFirst);
-  }
 
   // src/panel/views/Welcome.tsx
   var _tmpl$60 = /* @__PURE__ */ template(`<svg class=w-sigil viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
@@ -14907,7 +14907,18 @@
     }
     log.scrollTop = atEnd ? log.scrollHeight : logTop;
   }
+  var told = "";
+  var telling = 0;
+  function tellDraft() {
+    telling = 0;
+    const text2 = isFirst() ? "" : input.value;
+    if (text2 !== told) post({
+      type: "draft",
+      text: told = text2
+    });
+  }
   function syncSendState() {
+    telling ||= window.setTimeout(tellDraft, 150);
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
     fitInput();
   }

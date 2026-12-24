@@ -1,8 +1,9 @@
 "use strict";
 
-// mentat as a pinned editor tab, with its Details (Overview, Context, Hosts) as a pinned tab to the right
-// (docs/plans/editor-beside.md). mentat's group is locked, so files, diffs and terminals open beside Details and the
-// chat never changes its size. The chat page keeps all state: Details only draws what it is sent.
+// mentat as a pinned editor tab (docs/plans/editor-beside.md). Its group is locked, so files, diffs, terminals and Details
+// (Overview, Context, Hosts) open to its right. With nothing there it has the whole width, and only a click of the person
+// opens the right side: VS Code halves the space in one step (a share of our own came 90 ms later, as a second jump). Once
+// it is open the chat keeps its size. The chat page keeps all state: Details only draws what it is sent.
 
 const vscode = require("vscode");
 
@@ -65,6 +66,9 @@ class Tab {
   /** The editor group in that column; an empty one when it isn't there yet. */
   group() { return this.on ? column(this.beside) || { viewColumn: this.beside, tabs: [] } : undefined; }
 
+  /** Is something open to the right of the chat? */
+  get split() { const g = this.on && column(this.beside); return Boolean(g && g.tabs.length); }
+
   async open() {
     if (this.on) { this.chat.reveal(); return; }
     if (this.opening) return;
@@ -80,10 +84,10 @@ class Tab {
 
   async _build() {
     await this._clear(CHAT);
-    const groups = vscode.window.tabGroups.all, was = await layout();
-    const first = column(1), spare = !first || (!first.tabs.length && (groups.length === 1 || lone(was)));  // an empty first group is mentat's place already
-    const next = spare ? column(2) : first, shown = next ? next.tabs.findIndex((t) => t.isActive && !isWelcome(t)) : -1;
-    const pinned = shown >= 0 && next.tabs[shown].isPinned;  // Details goes after the pinned ones
+    const welcome = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter(isWelcome);
+    if (welcome.length) await vscode.window.tabGroups.close(welcome, true);  // it would stand to the right as if someone had opened it
+    const groups = vscode.window.tabGroups.all, was = await layout(), first = column(1);
+    const spare = !first || (!first.tabs.length && (groups.length === 1 || lone(was)));  // an empty first group is mentat's place already
     if (!spare) for (const c of ["focusFirstEditorGroup", "newGroupLeft"]) await quiet("workbench.action." + c);
     if (column(1) && column(1).tabs.length) throw new Error("a click came in between: this group isn't ours to lock");
     const chat = this._panel(CHAT, "mentat", { viewColumn: vscode.ViewColumn.One });
@@ -91,24 +95,15 @@ class Tab {
     // These act on the editor in use. The chat's page takes the keyboard once it has loaded, so ours is brought back to
     // the front first, for up to 3 s in a slow window; another editor than ours is never pinned or locked. A closed
     // panel throws when asked whether it is active.
-    const open = (panel) => this.chat === chat && (panel === chat || this.details === panel);
-    const run = async (panel, ...command) => {
-      for (let i = 0; i < 10 && open(panel) && !panel.active; i++) { panel.reveal(); await until(() => !open(panel) || panel.active); }
-      if (open(panel) && panel.active) await quiet(...command);
+    const open = () => this.chat === chat;
+    const run = async (...command) => {
+      for (let i = 0; i < 10 && open() && !chat.active; i++) { chat.reveal(); await until(() => !open() || chat.active); }
+      if (open() && chat.active) await quiet(...command);
     };
-    await run(chat, "workbench.action.pinEditor");
-    await run(chat, "workbench.action.lockEditorGroup");
-    // Before Details is made: a new layout hands the keyboard back to the first group.
-    await run(chat, "vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
-    if (this.chat !== chat) return;
-    await this._clear(DETAILS);
-    if (this.chat !== chat) return;
-    const details = this._panel(DETAILS, "Details", { viewColumn: this.beside });
-    this._adoptDetails(details);
-    await run(details, "workbench.action.pinEditor");
-    // The file they had open stays in view. Again when the chat's page took the keyboard just then.
-    for (let i = 0; i < 3 && shown >= 0 && (!i || !(await until(() => !open(details) || !details.visible))); i++) await run(details, "workbench.action.openEditorAtIndex", shown + (pinned ? 0 : 1));
-    if (this.chat === chat) chat.reveal();
+    await run("workbench.action.pinEditor");
+    await run("workbench.action.lockEditorGroup");
+    if (this.split) await run("vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
+    if (open()) chat.reveal();
   }
 
   /** After a reload VS Code brings a tab back only once it is looked at. Until then it is in nobody's hands: a new one takes its place. */

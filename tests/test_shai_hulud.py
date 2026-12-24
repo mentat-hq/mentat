@@ -98,12 +98,12 @@ def test_mode_note_and_system_prompt(tmp_path: Path, monkeypatch):
     assert notes and notes[-1]["mode"] == "shai-hulud" and notes[-1]["text"] == "Shai-Hulud loose in 1 folder"
     assert notes[-1]["folders"] == [str(proj.resolve())]  # shown on hover
     assert not any(e.get("type") == "info" and "Shai-Hulud" in e.get("text", "") for e in evs)
-    assert "SHAI-HULUD MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
+    assert "HANDS-OFF MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
     out.truncate(0), out.seek(0)
     agent.json_repl(a, inp=io.StringIO(json.dumps({"type": "set_mode", "mode": "edit"}) + "\n" + json.dumps({"type": "quit"}) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     assert any(e.get("type") == "mode_note" and "back under the sand" in e["text"] for e in evs)
-    assert "SHAI-HULUD MODE" not in a.messages[0]["content"]
+    assert "HANDS-OFF MODE" not in a.messages[0]["content"]
 
 
 
@@ -230,8 +230,8 @@ def test_card_says_why_it_asks(tmp_path: Path):
     ui._wait = lambda req_id, kind, what: {"approved": False}
     assert not ui.approve_command("ls $HOME")
     card = [json.loads(x) for x in out.getvalue().splitlines() if '"approve_command"' in x][-1]
-    assert card["remember"]["why"] == "Shai-Hulud asks: it uses $VARS or $(...), which can't be checked"
-    assert agent.worm_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside Shai-Hulud's folders")
+    assert card["remember"]["why"] == "Hands-off asks: it uses $VARS or $(...), which can't be checked"
+    assert agent.worm_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside the Hands-off folders")
 
 
 def test_bare_python_becomes_uv_run_in_uv_projects(tmp_path: Path):
@@ -261,7 +261,7 @@ def test_pr_create_colon_and_pytest_nodeid_approvals(tmp_path: Path, monkeypatch
     assert agent.worm_why(
         ui, f"gh pr create --title 'Fix: skip install for REMOTE_WSL' --body-file {owned} --label needs-review"
     ) == ""
-    assert "outside Shai-Hulud's folders" in agent.worm_why(
+    assert "outside the Hands-off folders" in agent.worm_why(
         ui, "gh pr create --title 'Fix: ok' --body-file /tmp/untrusted.md"
     )
 

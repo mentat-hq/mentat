@@ -1,4 +1,6 @@
-"""Chat modes: ask, edit, auto and shai-hulud, shared by the panel's set_mode, the CLI flags and the terminal's /mode."""
+"""Chat modes: ask, edit, auto and hands-off, shared by the panel's set_mode, the CLI flags and the terminal's /mode.
+
+Hands-off was called Shai-Hulud: "shai-hulud" and "worm" stay its names in messages, saved data and code."""
 import shlex
 from pathlib import Path
 
@@ -8,7 +10,7 @@ from .approvals import auto_preset
 
 
 def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path], list[str], dict | None]:
-    """Switch to ask, edit, auto or shai-hulud (the panel's set_mode and the --shai-hulud/--auto-preset flags).
+    """Switch to ask, edit, auto or shai-hulud (the panel's set_mode and the --hands-off/--auto-preset flags).
     Refused Shai-Hulud folders come back with their reason; with none left, or no such preset, the mode falls back to edit."""
     m = str(mode or "edit").strip().lower()
     zones, refused = [], []
@@ -47,7 +49,12 @@ def short(folder: str | Path) -> str:
 
 
 NAMES = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes"}
-USAGE = "/mode ask · /mode edit · /mode auto [preset] · /mode shai-hulud FOLDER..."
+USAGE = "/mode ask · /mode edit · /mode auto [preset] · /mode hands-off FOLDER..."
+
+
+def shown(mode: str) -> str:
+    """A mode's name as people read and type it."""
+    return "hands-off" if mode == "shai-hulud" else mode
 
 
 class Switch:
@@ -85,7 +92,7 @@ class Switch:
         zones = [short(z) for z in self.agent.ws.ui.worm]
         where = ", ".join(zones) if len(zones) < 3 else f"{len(zones)} folders"
         return NAMES.get(self.mode) or (f"Auto · {self.preset['label']}" if self.mode == "auto" else
-                                        f"Shai-Hulud in {where}")
+                                        f"Hands-off in {where}")
 
     def __call__(self, mode: str, preset=None, folders=None) -> str:
         """Change it; returns the new label."""
@@ -94,17 +101,18 @@ class Switch:
         return self.label()
 
     def command(self, text: str, piped: bool = False) -> str:
-        """`/mode NAME [preset or FOLDER...]`. A mistake changes nothing; Shai-Hulud never guesses a folder. Piped text
+        """`/mode NAME [preset or FOLDER...]`. A mistake changes nothing; Hands-off never guesses a folder. Piped text
         may only ask for more approvals, never fewer: nobody is there to see it."""
         try:
             words = shlex.split(text)[1:]
         except ValueError:
             return f"a quote is not closed · {USAGE}"
         name, rest = (words[0].lower(), words[1:]) if words else ("", [])
+        name = "shai-hulud" if name == "hands-off" else name  # both spellings work
         if name in ("ask", "edit") and not rest:
             return self(name)
         if piped and name in ("auto", "shai-hulud"):
-            return "mode not changed. Without a terminal, start mentat with --auto-preset or --shai-hulud FOLDER"
+            return "mode not changed. Without a terminal, start mentat with --auto-preset or --hands-off FOLDER"
         if name == "auto":
             want = " ".join(rest).lower()
             found = [p for p in self.presets() if want in (p["name"].lower(), p["label"].lower())]
@@ -116,7 +124,7 @@ class Switch:
             root = self.agent.access.root  # "." is the project, wherever mentat was started
             rest = [f if f.startswith("~") else str(root / f) for f in rest]
             refused = [f"{f} ({why})" for f in rest if (why := access_mod.worm_folder_refusal(f))]
-            return f"mode not changed. Shai-Hulud won't take: {'; '.join(refused)}" if refused else self(name, folders=rest)
+            return f"mode not changed. Hands-off won't take: {'; '.join(refused)}" if refused else self(name, folders=rest)
         return f"{self.label()} · {USAGE}"
 
 
@@ -128,7 +136,7 @@ def set_mode_message(ui, agent, msg: dict) -> None:
     ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": folders,
              "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
     if refused:
-        why = "" if msg.get("mode") == "auto" else "Shai-Hulud won't take: "
+        why = "" if msg.get("mode") == "auto" else "Hands-off won't take: "
         ui.emit({"type": "error", "text": why + "; ".join(refused)})
     # quiet: the panel re-applying its mode to a restarted agent, which isn't news or a new pick.
     if msg.get("quiet"):

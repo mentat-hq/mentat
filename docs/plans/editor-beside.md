@@ -8,7 +8,7 @@
 - mentat uses the editor only while the person isn't using it. No setting.
 - One reused diff tab, against the file as it was when the task started. The new side is the real file, so it can be
   typed in. VS Code draws the + and − signs and picks side by side or one column.
-- In Auto and Shai-Hulud it follows each finished edit and never takes the keyboard. In Edit the approval card stays.
+- In Auto and Hands-off it follows each finished edit and never takes the keyboard. In Edit the approval card stays.
 - It holds once the person opens a file, clicks a row, types in an editor or closes the diff tab. The eye icon gets a dot
   on the next edit. A click on it catches up and follows again.
 - With several workers it follows the one whose view is open. None open and two or more running: it holds.
@@ -25,13 +25,15 @@
    so totals come from the start text against the file on disk.
 3. M: a run outlives its view, and a view can attach to a running chat. The agent keeps the run (`runlog.py`): a new view
    sends `attach` and gets the chat and the run's events so far. Closing the window still ends it, `continue` picks it up.
-4. M: mentat as a pinned editor tab in a locked group, with a pinned Details tab on the right.
+4. M: mentat as a pinned editor tab in a locked group, with files and Details to its right.
    4a the tab, its return after a reload, the tests below. 4b one helper that opens everything beside mentat, also the ssh
    and run terminals and the log. 4c the start: every window opens with mentat big on the left over the full height (62% of
    the editor area, half with several columns of files), and files that are open stand to its right in the columns and rows
    they had. Only a window without a folder that shows a loose file, such as a commit message, is left alone. A tab the
    person closes stays closed until the next start; a window reload brings both tabs back. No VS Code setting is written.
-   The right tab is called "Details" and keeps mentat's row (Overview, Context, Hosts).
+   With nothing open mentat has the whole width. Only a click of the person opens the right side, in one step at VS Code's
+   half; an edit of mentat then waits with a dot on the eye. Once the right side is open, edits show there by themselves.
+   Overview opens a tab called "Details" there, with mentat's row (Overview, Context, Hosts).
 5. S: remove the read-only file pane, "Open in editor", the two corner buttons, Alt+Shift+B and Alt+M.
 6. S/M: the list of chats is a section of VS Code's Explorer, above the files, with new chat, search, ghost chat, Overview
    and Settings in its title row. Deciding test: on top and open without a hand, also after a reload, and the message box

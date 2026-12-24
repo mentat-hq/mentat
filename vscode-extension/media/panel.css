@@ -1310,8 +1310,8 @@
   .fs-corner button:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
   .fs-corner button[aria-disabled="true"] { opacity: 0.35; background: none; cursor: default; }
   .fs-corner svg { width: 15px; height: 15px; }
-  /* mentat as an editor tab: the right side is a tab of its own (Details), and the list of chats stays in reach when narrow. */
-  body:is(.in-tab, .details) :is(#fsOv, #ovBtn, .fs-corner.r) { display: none !important; }
+  /* mentat as an editor tab: the right side is a tab of its own (Details), opened with the Overview button, and the list of chats stays in reach when narrow. */
+  body:is(.in-tab, .details) .fs-corner.r { display: none !important; }
   body.in-tab { padding-top: 36px; }
   body.in-tab .fs-corner.l, body.in-tab.fs-over .fs-pane { display: flex; }
   body.in-tab #settingsPage .bar { padding-left: 68px; }  /* clear of the two icons */
