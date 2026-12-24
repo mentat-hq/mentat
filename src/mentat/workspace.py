@@ -968,8 +968,8 @@ class Workspace:
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
-    def run_command(self, command: str, timeout: int | None = None, _ask: bool = False) -> str:
-        """Run a shell command after approval. `_ask` forces the approval card (used after a command that ran
+    def run_command(self, command: str, timeout: int | None = None, _ask: str = "") -> str:
+        """Run a shell command after approval. `_ask`, the reason, forces the approval card (after a command that ran
         without one, in the write-sandbox, tried to write outside the allowed folders)."""
         orig, command = command, command.strip()
         # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
@@ -1204,13 +1204,13 @@ class Workspace:
             out = "".join(chunks).strip()
             if held := read_guard_log(stopped):  # guard/git or guard/gh: a push or delete the words didn't show
                 self.ui.info(f"mentat stopped part of this command: {held}. Asking before running it again.")
-                again = self.run_command(orig, timeout, _ask=True)
+                again = self.run_command(orig, timeout, _ask=held[:1].upper() + held[1:])
                 return (f"mentat stopped part of it, since {held}, which needs the person's yes, and asked them "
                         f"before running the whole command again.\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
             if argv and rc != 0 and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
-                again = self.run_command(orig, timeout, _ask=True)
+                again = self.run_command(orig, timeout, _ask="It tried to write outside your folders")
                 return (f"The command tried to write where it may not without asking, so the sandbox stopped that write "
                         f"(exit code {rc}) and mentat asked the person before running it again.\n"
                         f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")

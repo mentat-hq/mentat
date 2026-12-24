@@ -525,12 +525,13 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
         return ""
     for part in val.split(":"):
         if part and ("/" in part or part.startswith(("~", "."))) and not in_hands_off(ui, part, zones):
-            return f"{part} is outside the Hands-off folders"
+            return f"{part} is outside your folders"
     return ""
 
 def hands_off_card_why(ui, command: str) -> str:
-    """The line on a Hands-off approval card that says why this command still asks (#302)."""
-    return "Hands-off asks: " + hands_off_asks(ui, command)
+    """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
+    why = hands_off_asks(ui, command)
+    return "I" + why[1:] if why.startswith("it") else why
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
 _LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
@@ -614,7 +615,7 @@ def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> st
             if acc.is_secret(p):
                 return f"{piece} holds credentials"
             if not reads and not (at == 0 and "/.cache/" in str(p)) and any(p == c or p in c.parents or c in p.parents for c in open_to_all):
-                return f"{piece} is outside the Hands-off folders"
+                return f"{piece} is outside your folders"
     return ""
 
 # Per-interpreter options taking a separate non-script value (so the next token must NOT satisfy inline_file).
@@ -840,7 +841,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
                     return stdin_code
                 continue
             if w != "/dev/null" and not in_hands_off(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
-                return f"it writes or reads {w}, outside the Hands-off folders"
+                return f"it writes or reads {w}, outside your folders"
             continue
         if both_ways:
             return "its redirect syntax can't be checked"
@@ -852,13 +853,13 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             if uv_run == "opt":
                 uv_run = "run"
                 if ("/" in w or w.startswith(("~", "."))) and not in_hands_off(ui, w, zones):
-                    return f"{w} is outside the Hands-off folders"
+                    return f"{w} is outside your folders"
                 continue
             if w.startswith("-"):
                 if w.split("=", 1)[0] in ("--directory", "--project") and "=" in w:
                     v = w.split("=", 1)[1]
                     if not in_hands_off(ui, v, zones):
-                        return f"{v} is outside the Hands-off folders"
+                        return f"{v} is outside your folders"
                 elif w in _UV_RUN_VALUE_OPTS:
                     uv_run = "opt"
                 continue
@@ -881,7 +882,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             if prog.lower() in _BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
             if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_hands_off(ui, w, zones):
-                return f"it runs {w}, a program outside the Hands-off folders"
+                return f"it runs {w}, a program outside your folders"
             continue
         if prog == "uv" and w == "run" and not uv_run:
             uv_run = "run"
@@ -913,7 +914,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             # an option with its value attached: -C/tmp, -t/tmp, -C..
             val = w[2:] if not w.startswith(("--", "++")) else ("" if not ("/" in w or "~" in w) else w)
             if val and ("/" in val or val.startswith(("~", "."))) and not in_hands_off(ui, val, zones):
-                return f"{val} is outside the Hands-off folders"
+                return f"{val} is outside your folders"
             continue
         val = w.split("=", 1)[1] if is_opt and "=" in w else w
         if val.startswith("-") or not val:
@@ -929,7 +930,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
         path_part = val.split("::", 1)[0] if "::" in val else val
         base = re.split(r"[*?\[]", path_part, maxsplit=1)[0] or "."
         if not in_hands_off(ui, base, zones):
-            return f"{val} is outside the Hands-off folders"
+            return f"{val} is outside your folders"
     if redir:
         return "its redirect syntax can't be checked"
     return "" if end_of_command() else stdin_code

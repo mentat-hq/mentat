@@ -232,8 +232,8 @@ def test_card_says_why_it_asks(tmp_path: Path, monkeypatch):
     ui._wait = lambda req_id, kind, what: {"approved": False}
     assert not ui.approve_command("ls $HOME")
     card = [json.loads(x) for x in out.getvalue().splitlines() if '"approve_command"' in x][-1]
-    assert card["remember"]["why"] == "Hands-off asks: it uses $VARS or $(...), which can't be checked"
-    assert agent.hands_off_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside the Hands-off folders")
+    assert card["remember"]["why"] == "It uses $VARS or $(...), which can't be checked"
+    assert agent.hands_off_card_why(ui, f"touch {tmp_path}/other/x").endswith("is outside your folders")
 
 
 def test_bare_python_becomes_uv_run_in_uv_projects(tmp_path: Path):
@@ -263,7 +263,7 @@ def test_pr_create_colon_and_pytest_nodeid_approvals(tmp_path: Path, monkeypatch
     assert agent.hands_off_why(
         ui, f"gh pr create --title 'Fix: skip install for REMOTE_WSL' --body-file {owned} --label needs-review"
     ) == ""
-    assert "outside the Hands-off folders" in agent.hands_off_why(
+    assert "outside your folders" in agent.hands_off_why(
         ui, "gh pr create --title 'Fix: ok' --body-file /tmp/untrusted.md"
     )
 
