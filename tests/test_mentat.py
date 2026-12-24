@@ -31,13 +31,14 @@ def test_get_tier_override_and_auto():
 def test_setup_downloads_the_model_the_agent_runs_on_this_hardware():
     """#493: setup picked qwen3:8b on a 16 GB laptop with no GPU while the agent's cpu tier runs qwen3.5:4b."""
     from mentat import hardware
+    for vram in (None, *(n / 2 for n in range(49))):  # 0 to 24 GB in half steps
+        hw, tier = hardware.pick(vram), models.get_tier("auto", vram)
+        assert (hw.model, hw.context) == (tier.model, tier.context), vram  # #949
+    assert [hardware.pick(n).model for n in (6, 9.9, 10, 11.9, 12)] == ["qwen3.5:4b"] * 2 + ["qwen3.5:9b"] * 2 + ["gemma4:12b"]
     for vram in (None, 0, 4, 5.9):
         hw, tier = hardware.pick(vram), models.get_tier("auto", vram)
         assert hw.name == tier.name == "cpu" and (tier.model, tier.context) == (hw.model, hw.context)
-    assert models.get_tier("cpu", None, vision=True).model == hardware.pick(None).model  # the cpu model reads images
-    for vram in (12, 15, 16, 24):  # setup's model is the one that runs, in the terminal and the panel
-        assert models.get_tier("auto", vram).model == hardware.pick(vram).model
-    for vram in (6, 12, 24):  # where cpu ends agrees too (the models for 6-12 GB GPUs still differ: follow-up)
+    for vram in (6, 12, 24):  # where cpu ends agrees too
         assert (hardware.pick(vram).name == "cpu") == (models.pick_tier(vram).name == "cpu")
 
 
@@ -368,12 +369,6 @@ def test_ask_needs_flag_without_terminal(monkeypatch):
 
 def test_privacy_hides_copilot():
     assert vscode.COPILOT_DISABLE_SETTINGS["chat.disableAIFeatures"] is True
-
-
-def test_vision_tiers():
-    assert models.get_tier("medium", 16, vision=True).model == "gemma4:12b"
-    assert models.get_tier("auto", 8, vision=True).model == "qwen3.5:9b"
-    assert models.get_tier("large", 8, vision=True).context == models.TIERS["large"].context
 
 
 from mentat import demo  # its own tests: tests/test_demo.py
@@ -825,7 +820,7 @@ def _no_real_wsl(monkeypatch):
 
 def _fresh_args(**kw):
     import argparse
-    base = dict(tier="auto", model=None, yes=True, dry_run=False, vision=False, 
+    base = dict(tier="auto", model=None, yes=True, dry_run=False, 
                 skip_vscode=True, keep_copilot=False, update_vscode=False, source=None, from_windows=False, fresh=True)
     return argparse.Namespace(**{**base, **kw})
 

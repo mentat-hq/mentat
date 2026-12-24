@@ -32,7 +32,7 @@ def test_default_models_follow_the_tier_and_the_panel_settings(monkeypatch, tmp_
     assert cli.default_models(model="qwen3.8:27b-q3")[0] == "qwen3.8:27b-q3"
     assert cli.models_in_use(model="qwen3.5:9b")[0] == "qwen3.5:9b"
     _machine(monkeypatch, tmp_path, 8)
-    assert cli.default_models() == ["qwen3:8b"]
+    assert cli.default_models() == ["qwen3.5:4b"]
 
 
 def test_only_mentats_own_defaults_install_without_asking(monkeypatch, tmp_path):
@@ -44,7 +44,7 @@ def test_only_mentats_own_defaults_install_without_asking(monkeypatch, tmp_path)
     _machine(monkeypatch, tmp_path, 8)
     big = cli.TIERS["large"].model
     assert cli.default_models(model=big) == []
-    assert cli.default_models(model=cli.VISION["small"][0]) == [cli.VISION["small"][0]]
+    assert cli.default_models(model="qwen3.5:4b") == ["qwen3.5:4b"]
 
 
 def test_a_missing_model_that_is_not_a_default_is_asked_about_not_downloaded(monkeypatch, tmp_path, capsys):
@@ -63,9 +63,9 @@ def test_terminal_update_follows_the_panel_settings(monkeypatch, tmp_path):
     path.write_text('{\n  // comment\n  "mentat.model": "qwen3.5:9b",\n}\n')
     monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
     assert cli.models_in_use() == ["qwen3.5:9b"]
-    _machine(monkeypatch, tmp_path, 8)
+    _machine(monkeypatch, tmp_path, 10)
     monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
-    assert cli.default_models() == ["qwen3.5:9b"]  # the small tier's vision model is a default there
+    assert cli.default_models() == ["qwen3.5:9b"]  # the default there
 
 
 def test_ensure_is_local_when_everything_is_present(monkeypatch, tmp_path):
@@ -126,7 +126,7 @@ def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
 
 def test_every_model_mentat_installs_is_in_the_catalog():
     cat = sources.catalog()
-    used = {t.model for t in models.TIERS.values()} | {m for m, _ in models.VISION.values()}
+    used = {t.model for t in models.TIERS.values()}
     for m in used:
         assert m in cat, f"{m} has no entry in model_sources.json"
         assert cat[m].get("docker"), f"{m} has no Docker Hub copy"
