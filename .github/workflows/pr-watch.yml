@@ -11,7 +11,7 @@ name: PR watch
 
 on:
   workflow_run:
-    workflows: ["CI", "real-vscode"]
+    workflows: ["CI", "real-vscode", "WSL terminal"]
     types: [completed]
 
 permissions:

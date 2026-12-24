@@ -1,10 +1,15 @@
 name: WSL terminal
 
 # Issue 725: pasting a picture into mentat in WSL, with real key presses in a real Windows Terminal. Not a required check.
+# Only when the paste code or the installer changes, or by hand (the person, Dec 24 2026): about 2 minutes.
 on:
   pull_request:
-    paths: ["src/mentat/pictures.py", "src/mentat/tui.py", "scripts/wsl_terminal_check.*", ".github/workflows/wsl-terminal.yml"]
+    paths: ["src/mentat/pictures.py", "src/mentat/tui.py", "src/mentat/windows.py", "install.ps1", "install.sh", "scripts/wsl_terminal_check.*", ".github/workflows/wsl-terminal.yml"]
   workflow_dispatch:
+
+concurrency:
+  group: wsl-terminal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -59,7 +59,7 @@ Check "clipboard and path, no keys" (Side clipboard "'$file'") "clipboard=37x53 
 
 # 2. What Windows Terminal sends for each key. "A" arriving proves that our key presses arrive.
 Open "keys"
-Start-Sleep 3
+Check "the key listener starts" (Side listening) "^$"
 Press "A"; Press "%v"; Press "B"; Press "^v"; Press "C"
 [Windows.Forms.Clipboard]::SetText("hello")
 Press "^v"; Press "Z"
@@ -83,7 +83,7 @@ Press " slash-paste~"
 Check "/paste" (Side sent slash-paste) "\[Image #2\].*37x53"
 Start-Sleep 2
 Press "ctrl-v "; Press "^v"; Press "~"
-Check "Ctrl+V with a picture" (Side sent ctrl-v) "ctrl-v"  # Windows Terminal 1.23 sends nothing here, so no picture; Alt+V is the key
+Check "Ctrl+V with a picture: the message still arrives" (Side sent ctrl-v) "ctrl-v"  # Windows Terminal 1.23 sends nothing here, so no picture; Alt+V is the key
 Start-Sleep 2
 [Windows.Forms.Clipboard]::SetText($file)
 Press "path-text "; Press "^v"; Press "~"

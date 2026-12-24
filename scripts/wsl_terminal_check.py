@@ -2,6 +2,7 @@
 
   clipboard PATH   read the real Windows clipboard's picture, and the picture at a C:\\ path
   keys             show nothing; write down the bytes Windows Terminal sends for each key, until "Z"
+  listening        wait until `keys` listens
   chat             mentat's terminal chat against the fake model, its screen recorded
   ready            wait until the chat takes input
   screen TEXT      wait until the chat has shown TEXT
@@ -35,6 +36,7 @@ def size(b64: str) -> str:
 
 def clipboard(path: str) -> None:
     from mentat import pictures
+    shutil.rmtree(DIR, ignore_errors=True)  # the first step: an earlier run's messages must not count
     b64, why = pictures.from_clipboard()
     found = pictures.path_of(path)
     print(f"clipboard={size(b64) if b64 else why} path={size(pictures.from_file(found) or '') if found else 'not found'}")
@@ -46,6 +48,7 @@ def keys() -> None:
     was = termios.tcgetattr(0)
     tty.setraw(0)
     os.write(1, b"\x1b[?2004h")
+    KEYS.write_text("listening")
     got = b""
     try:
         while not got.endswith(b"Z"):
@@ -118,6 +121,8 @@ def main() -> None:
         keys()
     elif what == "chat":
         chat()
+    elif what == "listening":
+        until(KEYS.exists, "the key listener")
     elif what == "ready":
         until(lambda: "❯ Try" in shown(), "the chat's input box")
     elif what == "screen":
