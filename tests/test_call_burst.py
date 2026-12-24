@@ -13,7 +13,7 @@ def _call(name, **args):
 
 def _run(tmp_path: Path, *replies):
     """A run whose model sends these lists of calls in turn, through the same code as a streamed reply."""
-    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False, auto_checks=False, reviewer="off")
+    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False, auto_checks=False)
     left = iter(replies)
 
     def chat():

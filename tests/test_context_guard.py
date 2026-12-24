@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, ctxguard, llm, orchestrator, reviewer
+from mentat import agent, ctxguard, llm, orchestrator
 import fake_llama
 from test_agent import FakeUI
 
@@ -55,8 +55,7 @@ def fake(monkeypatch):
 
 
 def _agent(tmp_path: Path, ctx: int = 8192) -> agent.Agent:
-    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), context=ctx, enable_mcp=False, auto_checks=False,
-                    reviewer="off")
+    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), context=ctx, enable_mcp=False, auto_checks=False)
     a.ws.branch_guard = False
     return a
 
@@ -356,30 +355,11 @@ def test_conductor_default_chat_uses_precall_estimate_and_refuses_overflow(monke
     assert len(logged) == 1 and logged[0].startswith("orchestrator: CONTEXT OVERFLOW")
 
 
-def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
-    """#485: reviewer.ask refuses pre-flight via ctxguard.fit without cutting and raises on post-call overflow."""
-    monkeypatch.setattr(reviewer, "_CAL", ctxguard.Calibration())
-    called = []
-    monkeypatch.setattr(llm, "chat", lambda *a, **k: called.append(True) or {"message": {"content": "{}"}})
-    with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("qwen3:4b", "fix", "", "+" + "x" * 10000, num_ctx=2048)
-    assert called == []
-
-    # Post-call prompt overflow (prompt_eval_count >= num_ctx - 8).
-    monkeypatch.setattr(llm, "chat", lambda *a, **k: {
-        "message": {"content": '{"verdict": "pass", "problems": []}'},
-        "prompt_eval_count": 16376, "eval_count": 8, "done_reason": "length",
-    })
-    with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
-
-
 def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     """#485: MENTAT_MAX_CTX clamps options['num_ctx']; prepare and verify_reply must enforce the clamped window."""
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setattr(agent, "_log_overflow", lambda _line: None)
     monkeypatch.setattr(orchestrator, "_CAL", ctxguard.Calibration())
-    monkeypatch.setattr(reviewer, "_CAL", ctxguard.Calibration())
 
     called = []
     monkeypatch.setattr(llm, "chat_streamed", lambda *a, **k: called.append("stream") or {"message": {"content": "ok"}})
@@ -389,9 +369,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     with pytest.raises(ctxguard.ContextOverflow):
         orchestrator._default_chat("m", [{"role": "system", "content": "s"},
                                          {"role": "user", "content": "u" * 24000}], None, num_ctx=32768)
-    with pytest.raises(ctxguard.ContextOverflow):
-        reviewer.ask("qwen3:4b", "fix", "", "+" + "d" * 12000, code="c" * 16000,
-                     num_ctx=16384)
     assert called == []
 
     # Post-call: 8186+6 tokens would pass against unclamped 32k/16k, but overflows clamped 8192.
@@ -402,8 +379,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
 
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=32768)
-    with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
 
 
 def test_orchestrator_turn1_overflow_rolls_back_and_turn2_succeeds(tmp_path):

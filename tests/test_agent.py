@@ -1296,7 +1296,7 @@ def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
 
 
 def test_compact_quiet_replaces_prior_summary_instead_of_snowballing(tmp_path, monkeypatch):
-    a = agent.Agent(tmp_path, "fake:x", ui=FakeUI(), enable_mcp=False, auto_checks=False, reviewer="off")
+    a = agent.Agent(tmp_path, "fake:x", ui=FakeUI(), enable_mcp=False, auto_checks=False)
     a.messages.append({"role": "user", "content": "Original task text."})
     a._task_idx = len(a.messages) - 1
     summaries = iter(["- first summary", "- second summary"])
@@ -1446,8 +1446,7 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
     compaction just erased, and LoopGuard state starts fresh."""
     (tmp_path / "f.py").write_text("x = 1\n")
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
-                    reviewer="off")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
     a.ws.branch_guard = False
     # Seed >6 messages so needs_compact triggers on turn 2 once last_prompt_tokens >= 85% of context.
     for i in range(6):
@@ -1490,8 +1489,7 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
 def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):
     (tmp_path / "f.py").write_text("x = 1\n")
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
-                    reviewer="off")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
     a.ws.branch_guard = False
     read_call = _call("read_file", path="f.py")
     replies = iter([read_call, read_call, {"role": "assistant", "content": "done"}])
@@ -1554,8 +1552,7 @@ def test_agent_blocks_fat_target_and_records_trip(tmp_path: Path, monkeypatch):
     fat_dir.mkdir()
     monkeypatch.setattr(churn, "_fs_type", lambda d: "vfat" if d == fat_dir else "ext4")
 
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
-                    reviewer="off")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
     a.ws.branch_guard = False
     called = []
     monkeypatch.setattr(a, "call", lambda name, args: called.append((name, args)) or "exit code 0")
@@ -1591,8 +1588,7 @@ def test_build_repeat_guard_and_agent_append_once(tmp_path: Path, monkeypatch):
     assert g.check("make build", fail_a) == ""  # once per task
 
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False,
-                    reviewer="off")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
     a.ws.branch_guard = False
     long_fail = "exit code 2\n" + ("x" * (agent.MAX_TOOL_OUTPUT + 200)) + "\nerror: missing elf32 toolchain"
     monkeypatch.setattr(a, "call", lambda name, args: long_fail)
@@ -1633,10 +1629,20 @@ def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(
         monkeypatch.setenv("MENTAT_THINK_CAP", "50")
         monkeypatch.delenv("MENTAT_WORKER_OPTIONS", raising=False)
 
-        a = agent.Agent(tmp_path, "m", FakeUI(), context=32768, enable_mcp=False, auto_checks=False, reviewer="off")
+        a = agent.Agent(tmp_path, "m", FakeUI(), context=32768, enable_mcp=False, auto_checks=False)
         a.messages.append({"role": "user", "content": "hi"})
         reply = a._chat_once()
         assert reply.get("think_capped") is True
         assert seen_bodies and seen_bodies[0]["max_tokens"] == 9600
     finally:
         srv.shutdown()
+
+
+def test_diff_from_undo_compares_the_first_saved_version_with_now(tmp_path):
+    from mentat.workspace import diff_from_undo
+    f, new = tmp_path / "a.py", tmp_path / "b.py"
+    f.write_text("x = 3\n")
+    new.write_text("y = 1\n")
+    out = diff_from_undo(tmp_path, [(f, "x = 1\n"), (f, "x = 2\n"), (new, None)])
+    assert "-x = 1" in out and "+x = 3" in out and "x = 2" not in out and "+++ b/b.py" in out
+    assert diff_from_undo(tmp_path, [(f, "x = 1\n")], max_chars=10).endswith("...(diff cut)")
