@@ -445,13 +445,31 @@
    "reason": "no CLI way to delete chats (issue 415)"
   },
   {
+   "id": "edit-message",
+   "cli": [
+    "/edit"
+   ],
+   "ui": [
+    "event:edit_message"
+   ]
+  },
+  {
+   "id": "copy-quote",
+   "cli": [
+    "/copy",
+    "/quote"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "the panel has both as buttons on each message"
+  },
+  {
    "id": "steer-retry-edit",
    "cli": [],
    "ui": [
     "event:steer",
     "event:unsteer",
     "event:retry",
-    "event:edit_message",
     "event:restore_checkpoint"
    ],
    "exempt": "backlog",

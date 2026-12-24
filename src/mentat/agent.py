@@ -30,7 +30,7 @@ from . import chatdates, chatrecord, chatswitch, churn, focused, tour
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, pictures, resume, switches
+from . import gpuqueue, hardware, msgcmds, pictures, resume, switches
 from . import version as version_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
@@ -1865,7 +1865,7 @@ class Agent:
             self.messages.append({"role": "user", "content": (
                 f"Summary of earlier work (may be stale — verify git/files for current state):\n{summary}"
             )})
-            self.messages.append({"role": "assistant", "content": "Understood. Ready to continue."})
+            self.messages.append({"role": "assistant", "content": msgcmds.CONDENSED})
         self.save_session()
         return summary or "compacted"
 
@@ -2351,6 +2351,9 @@ COMMANDS = [
     ("/model", "[name]", "show or switch the model"),
     ("/mode", "[name]", "pick ask, edit or auto"),
     ("/thoughts", "", "print the model's thinking of the last run"),
+    ("/copy", "", "copy the last answer"),
+    ("/quote", "[message]", "quote the last answer in your next message"),
+    ("/edit", "", "undo the last turn and its edits, retype it"),
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
     ("/resume", "[words]", "pick an older chat of this folder"),
@@ -2467,6 +2470,22 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
             ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))
         elif cmd == "/thoughts":
             ui.show_thoughts()
+        elif cmd == "/copy":
+            ui.info(during(ui, msgcmds.copy, agent))
+        elif cmd == "/edit":
+            typed, note = msgcmds.edit(agent) if box else ("", "/edit needs a terminal; /rollback undoes the last turn")
+            ui.info(note)
+            if typed:
+                box.typed = typed
+        elif cmd == "/quote" or cmd.startswith("/quote "):
+            quoted, words = msgcmds.quote(agent), task[6:].strip()
+            if quoted and words:
+                task = quoted + words
+                continue
+            if quoted and box:
+                box.typed = quoted
+            else:
+                ui.info("no answer to quote yet" if not quoted else "write your message after /quote")
         elif cmd == "/compact":
             during(ui, agent.compact)
             ui.info("conversation compacted")
