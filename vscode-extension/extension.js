@@ -528,9 +528,13 @@ class MentatViewProvider {
       }
     });
 
+    let said = "";  // the end of what it printed: why it stopped, if it stops
+    const why = () => { const line = said.trim().split("\n").pop(); return line ? `: ${line}` : ""; };
     proc.stderr.on("data", (chunk) => {
-      const text = chunk.toString("utf8").trim();
-      if (text) this._post({ type: "error", text });
+      // Not an error event: that ends the job in the chat, and a warning printed here comes from an agent that works on.
+      const text = chunk.toString("utf8");
+      said = (said + text).slice(-2000);
+      if (!this._incognito) this._outChannel?.append(text);
     });
 
     proc.on("error", (err) => {
@@ -550,13 +554,13 @@ class MentatViewProvider {
         // agent, which restores the chat and notes where the task stopped (edits stay on disk).
         this._taskRunning = false;
         if (!this._view) this._notice("mentat stopped unexpectedly.");
-        this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
+        this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code + why()}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
         setTimeout(() => this._ensureProcess(), 800);
         return;
       }
       if (code && code !== 0) {
-        this._post({ type: "info", gone: true, text: `agent exited (code ${code})` });
+        this._post({ type: "info", gone: true, text: `agent exited (code ${code})${why()}` });
       }
     });
   }

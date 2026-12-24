@@ -48,6 +48,7 @@
       "name": "Cards and errors",
       "recipes": [
         "cards-and-errors",
+        "edit-card",
         "approval-remembered",
         "allowed-commands",
         "stall-bar"
@@ -128,6 +129,8 @@
     "starters/hidden-one": "Starters in the + menu",
     "starters/slash-ran": "A /starter ran",
     "cards-and-errors/edit-card": "File edit card",
+    "edit-card/change": "A change, whole lines",
+    "edit-card/long": "A long change",
     "cards-and-errors/command-card": "Command card",
     "cards-and-errors/access-card": "Outside-the-project card",
     "cards-and-errors/ask-card": "Question card",
