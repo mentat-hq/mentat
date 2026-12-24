@@ -31,7 +31,8 @@ def load(path: Path) -> dict:
 
 
 def clean(value: object, most: int = 40) -> str:
-    text = re.sub(r"[^A-Za-z0-9 .,:;%$()+=_-]", " ", str(value))
+    text = re.sub(r"\d{1,3}([.-]\d{1,3}){3}|(?i:[0-9a-f]{0,4}:){3,}[0-9a-f:]*", "...", str(value))  # someone's machine: no address
+    text = re.sub(r"[^A-Za-z0-9 .,:;%$()+=_-]", " ", text)
     return re.sub(r"[A-Za-z0-9]{24,}", "...", re.sub(r":{2,}", ":", text))[:most].strip()  # no "::command", no key
 
 

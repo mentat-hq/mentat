@@ -42,6 +42,12 @@ def _summary_files(folder: Path) -> list[Path]:
     return sorted(folder.glob("*/summary.json"))
 
 
+def finished_a_run(folder: Path) -> bool:
+    """A decision test's rows, as far as they were copied from the box."""
+    rows = folder / "rows.jsonl"  # there, but empty, from the start
+    return rows.exists() and bool(rows.read_text(errors="replace").strip())
+
+
 def _infer_suite(meta: dict, task_ids: list[str]) -> str:
     if meta.get("suite") in ("heldout", "repo"):
         return str(meta["suite"])

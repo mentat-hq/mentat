@@ -798,6 +798,36 @@ def test_no_second_machine_when_the_test_no_longer_fits(monkeypatch, tmp_path):
     assert rc == 2 and len(rented) == 1 and "setup failed" in meta["end"] and clock
 
 
+@pytest.mark.parametrize("rows, boxes", [(None, 3), ("", 3), ('{"n": 1}\n', 1)])  # the last copy may bring the first row
+def test_a_box_that_goes_offline_is_replaced_until_a_run_is_finished(monkeypatch, tmp_path, rows, boxes):
+    rented, polls = [], []
+    (test := tmp_path / "plan.py").write_text('MODEL = "gemma4:12b"\nHOURS = 1\n')
+
+    def instance(iid):
+        polls.append(iid)
+        return {**BOX, "actual_status": "running" if len(polls) % 5 else "offline"}
+
+    def pull(*a):
+        if rows is not None and len(polls) % 5 == 0:
+            (tmp_path / "results/x-vast-high/rows.jsonl").write_text(rows)
+    _clock(monkeypatch)
+    monkeypatch.setattr(vast, "setup", lambda *a: "")
+    monkeypatch.setattr(vast, "ssh", lambda _t, cmd, **k: (0, "7"))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", pull)
+    rc, meta = _boot(monkeypatch, tmp_path, instance, lambda iid: ("h", 1), ladder=str(test),
+                     create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
+    assert rc == 1 and len(rented) == boxes and "instance is offline" in meta["end"]
+
+
+def test_a_box_that_refuses_our_login_goes_back(monkeypatch, tmp_path):
+    _clock(monkeypatch)
+    monkeypatch.setattr(vast, "ssh", lambda *a, **k: (255, "Permission denied (publickey)."))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), cap=2.0)
+    assert rc == 1 and "no ssh login" in meta["end"]
+
+
 def test_a_box_whose_card_cannot_start_goes_back_after_a_minute(monkeypatch, tmp_path):
     clock, seen = _clock(monkeypatch), []
 
