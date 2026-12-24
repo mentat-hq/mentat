@@ -206,3 +206,90 @@ def test_removed_messages_of_a_long_main_chat_are_counted(tmp_path, monkeypatch,
     assert rows["m"][3:7] == ["3", "2", "-", "-"] and rows["m"][8] == str(gone)
     assert rows["w"][2:] == ["8192", "1", "1", "1", "2", "-", "-", "7000", "24000"]
     assert "old" not in rows and "Left out: 1 main chat record(s)" in out
+
+
+def _answers(ui):
+    rows: list[tuple[str, str]] = []
+    ui.answered = lambda kind, decision: rows.append((kind, decision))
+    return rows
+
+
+def test_panel_cards_say_what_the_person_answered():
+    from mentat import agent as agent_mod
+    ui = agent_mod.JsonUI()
+    ui.emit = lambda ev: None
+    replies: list[dict] = []
+    ui._wait = lambda *a, **k: replies.pop(0)
+    rows = _answers(ui)
+    yes, no = {"type": "approval", "approved": True}, {"type": "approval", "approved": False}
+    replies += [yes, no, {**yes, "remember": "chat"}, {**no, "remember": "chat"}, {**yes, "remember": "project"}, no]
+    ui.approve_edit("a.txt", "+x")
+    ui.approve_command("make x")
+    ui.approve_command("make y")
+    ui.approve_command("make z")
+    ui.approve_remote("h", "ls", {})
+    ui.ssh_prompt("hostkey", "h", {})
+    assert rows == [("edit", "once"), ("command", "deny"), ("command", "always"), ("command", "deny"),
+                    ("ssh", "always"), ("ssh", "deny")]
+    rows.clear()
+    replies += [{"type": "approval", "choice": c} for c in ("once", "always", "no")]
+    for _ in range(3):
+        ui.approve_access("/x", "outside", ["once", "always"])
+    assert rows == [("outside_folder", d) for d in ("once", "always", "deny")]
+    rows.clear()
+    replies += [{}, {}, {}]   # Stop while the card waits: nobody answered
+    assert not ui.approve_edit("a.txt", "+x") and not ui.approve_command("make q")
+    assert ui.approve_access("/x", "outside", ["once"]) == "no"
+    ui.auto_edit = True       # Auto mode: no card, no row
+    assert ui.approve_edit("a.txt", "+x") and rows == []
+
+
+def test_terminal_prompts_say_what_the_person_answered(monkeypatch):
+    from mentat import agent as agent_mod
+    ui = agent_mod.TerminalUI(color=False)
+    typed: list[str] = []
+    ui._input = lambda prompt: typed.pop(0)
+    rows = _answers(ui)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr(agent_mod, "remember", lambda *a: "saved")
+    typed += ["y", "n", "n", "y", "y", "y", "n", "y", "a", ""]
+    ui.approve_edit("a.txt", "+x")
+    ui.approve_edit("a.txt", "+x")
+    ui.approve_command("make x")
+    ui.approve_command("make x")
+    ui.approve_command("make x")
+    ui.approve_remote("h", "ls", {})
+    ui.approve_access("/x", "outside", ["once", "always"])
+    ui.approve_access("/x", "outside", ["once", "always"])
+    assert typed == []
+    assert rows == [("edit", "once"), ("edit", "deny"), ("command", "deny"), ("command", "always"),
+                    ("command", "once"), ("ssh", "once"), ("outside_folder", "always"), ("outside_folder", "deny")]
+    rows.clear()
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
+    assert not ui.approve_edit("a.txt", "+x") and not ui.approve_command("make x")
+    assert not ui.approve_remote("h", "ls", {})[0] and rows == []
+
+
+def test_a_run_saves_its_approvals_without_any_text(tmp_path, monkeypatch):
+    from mentat import agent as agent_mod
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    events: list[dict] = []
+    ui = agent_mod.JsonUI()
+    ui.emit = events.append
+    ui._wait = lambda *a, **k: {"type": "approval", "approved": False}
+    a = agent_mod.Agent(tmp_path, "m", ui, incognito=True)
+    a.auto_checks = False
+    assert not a._ask_mcp("start MCP server 's'") and ui.ask_kind == "command"
+    replies = iter([{"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "write_file", "arguments": {"path": "secret-name.txt", "content": "x"}}}]},
+        {"role": "assistant", "content": "You said no."}])
+
+    def fake_chat():
+        a._ask_mcp("start MCP server 's'")
+        a.trace.model_call({"prompt_eval_count": 1, "eval_count": 1})
+        return next(replies)
+
+    monkeypatch.setattr(a, "chat", fake_chat)
+    a.run("write secret-name.txt")
+    rec = [e["trace"] for e in events if e.get("type") == "trace"][-1]
+    assert rec["approvals"] == [{"kind": k, "decision": "deny"} for k in ("mcp", "edit", "mcp")]
