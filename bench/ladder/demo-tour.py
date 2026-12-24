@@ -9,8 +9,7 @@ Up to 20 runs, seeds 1 to 20, one arm, on odin's kind of card. A run passes with
 - Build it: 16 or more pass and that median is under 3 minutes. Only this verdict needs all 20 runs.
 - Anything between: fix the commonest failure first.
 A first message that failed, was stopped or ran into its 10 minute limit counts as 10 minutes. "Stop" comes as soon as the runs
-left can't change it. The FREESHIP step isn't measured. With the reviewer that `mentat setup` installs. No second try for a
-better score.
+left can't change it. The FREESHIP step isn't measured. No second try for a better score.
 """
 import json
 import os
@@ -23,7 +22,6 @@ from collections import Counter
 from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
-REVIEWER = "nemotron-3-nano:4b"  # reviewer.py's first choice, on every card this model fits
 ARMS = {"demo": {}}
 RUNS = 20
 LIMIT = 600  # seconds a message, demo.py's own
@@ -106,5 +104,3 @@ def check():
     from_repo = Path("src/mentat/demo.py")
     if not from_repo.is_file() or "One retry." not in from_repo.read_text():
         raise ValueError("start it in a checkout whose demo --test sends one retry")
-    for args in (["get", REVIEWER], ["stop"], ["start"]):  # the server reads its model list only when it starts
-        subprocess.run(["uv", "run", "-q", "mentat", "engine", *args], check=True, timeout=1200)
