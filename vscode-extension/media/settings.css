@@ -11,7 +11,7 @@ body.set-open #settingsPage { display: block; }
 #settingsPage {
 display: none; position: fixed; inset: 0 0 0 var(--fs-w, 0px); z-index: 46; overflow-y: auto; scrollbar-width: none; container-type: inline-size;
 font-size: 13px; background: var(--vscode-sideBar-background);
-& button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
+& button:not(:where(.turn-rail *)) { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }  /* the rail's preview looks as in the chat */
 
 --line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 .wrap { padding: 0 16px 16px; }

@@ -13,7 +13,7 @@ const { Settings } = require("./settings/panel");
 const engine = require("./engine");
 const files = require("./files");
 const { Follow } = require("./follow");
-// Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
+// Turn rail look and shaping, shared with the Settings page's preview (media/rail.*).
 const { Tab } = require("./tab");
 const { Chats } = require("./chats");
 const { buildPanelHtml, buildWorkerHtml, buildChatsHtml } = require("./webview");
@@ -1544,8 +1544,7 @@ class MentatViewProvider {
 
   _getHtml(webview, page) {
     const nonce = crypto.randomBytes(16).toString("hex");
-    const rawRail = normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"));
-    const railCls = (rawRail === "sandworm" ? "rail-worm rail-head" : rawRail === "dots" ? "rail-dots" : "rail-line")
+    const railCls = "rail-" + normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"))
       + (page === "in-tab" || this._context.globalState.get("mentat.leftHidden", false) ? " fs-noleft" : "") + (page ? " " + page : "");
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
     const csp = `default-src 'none'; img-src data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`;
@@ -1592,7 +1591,7 @@ class MentatViewProvider {
       panel.webview.html = buildWorkerHtml({
         nonce,
         csp: `default-src 'none'; img-src data:; style-src ${panel.webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`,
-        railCls: normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle")) === "dots" ? "rail-dots" : "rail-line",
+        railCls: "rail-" + normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle")),
         paletteCssUri: media("palette.css"),
         railCssUri: media("rail.css"),
         railJsUri: media("rail.js"),
@@ -1641,12 +1640,11 @@ class MentatViewProvider {
   }
 }
 
-// mentat.railStyle used to offer "worm" and "head". They looked the same as "sandworm" and "line"
-// except for the jump-to-latest button, so they were folded into those two (0.1.172).
-const RAIL_STYLE_MIGRATION = { worm: "sandworm", head: "line" };
+// What mentat.railStyle offered before: they are gone, so they become the default.
+const RAIL_STYLE_MIGRATION = { sandworm: "line", worm: "line", head: "line" };
 function normalizeRailStyle(v) {
   const s = RAIL_STYLE_MIGRATION[v] || v;
-  return s === "sandworm" || s === "dots" ? s : "line";
+  return ["dots", "stars", "resonance", "stitch"].includes(s) ? s : "line";
 }
 function migrateRailStyle() {
   const cfg = vscode.workspace.getConfiguration("mentat");

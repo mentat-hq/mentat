@@ -3,8 +3,7 @@ declare function acquireVsCodeApi(): VsCodeApi;
 interface VsCodeApi { postMessage(m: unknown): void; getState(): unknown; setState(s: unknown): void }
 
 // rail.js
-declare function shapeWorm(dots: HTMLCollection): void;
-declare function shapeDots(dots: HTMLCollection): void;
+declare function shapeMarks(marks: HTMLCollection): void;
 
 // markdown.js
 interface MentatMd {
