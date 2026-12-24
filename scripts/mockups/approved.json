@@ -1,5 +1,5 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 24 2026, 07:02 UTC: the person approved moving every state to the calmer colors (mode color only on the mode switch and the input boxes).",
-  "default": "7d077e068300d6dc66956e9174dd57bdf00be94c",
+  "default": "2178f2bdc8f63758a5f9d6a6a8633614843cc4bb",
   "states": {}
 }
