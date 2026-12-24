@@ -379,6 +379,10 @@ named failure uses the after-score below. Every model run here and in the score 
 - Run first what can decide soonest. Pair runs by task and seed.
 - Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
 
+**Nobody watches a test** (the person, Dec 24). `bench/selfhost/ladder.py PLAN.py --out DIR` picks each run, stops when the rule is
+settled and writes `verdict.md`. Claude writes the plan, Fable checks it before the first run, and Claude reads the verdict once. A new
+idea or an earlier answer is a new plan, not a change to a running one. "No verdict" is a result too: it is never argued into a yes.
+
 **A score to quote** is a full round, read out along the way like any test:
 - It stops early only when it is certainly broken (below), or when the decision it was run for is settled. Then it is not a score.
 - All 21 `--prs` tasks on seed 42, quoted alone. Seeds 43 and 44 run only on tasks that passed, to find the solid ones, and never
