@@ -17,7 +17,7 @@ SCRIPT.json:
 Each chat request uses the first unused turn whose "when" matches the last user message (turns
 without "when" match anything, in order). "think"/"say" text is streamed word by word, "ms" apart.
 "hold" waits until POST /release/name (a recipe's {"release": "name"} step), so a slow machine can't race the reply;
-after HOLD_MAX_S it goes on by itself. When no turn is left, the reply is "default". With --log, every request is appended there so a test
+after HOLD_MAX_S it goes on by itself. "cold": true reports the model as not loaded until it writes its first word. When no turn is left, the reply is "default". With --log, every request is appended there so a test
 can check what the agent sent.
 """
 
@@ -91,7 +91,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         model = self.script.get("model", "fake:1b")
         if self.path.startswith("/models"):
-            self._json({"data": [{"id": model, "status": {"value": "loaded"}}]})
+            self._json({"data": [{"id": model, "status": {"value": "unloaded" if self.script.get("cold") else "loaded"}}]})
         elif self.path.startswith("/api/tags"):
             self._json({"models": [{"name": model, "model": model, "size": 1}]})
         elif self.path.startswith("/api/ps"):
@@ -124,6 +124,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             for s in self._steps(req):
                 wait(s)
+                if any(k in s for k in ("think", "say", "tool")):
+                    self.script["cold"] = False
                 for key, field in (("think", "reasoning_content"), ("say", "content")):
                     for w in words(s[key]) if key in s else ():
                         delta(**{field: w})

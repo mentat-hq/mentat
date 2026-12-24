@@ -14,6 +14,8 @@
       "name": "Chat and replies",
       "recipes": [
         "reply-streams",
+        "loading-logo",
+        "loading-logo-fade",
         "short-reply",
         "reply-to",
         "reactions",

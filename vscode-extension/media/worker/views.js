@@ -4938,12 +4938,24 @@
     return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s));
   }
 
+  // src/shared/chat/Logo.tsx
+  var _tmpl$9 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
+  var _tmpl$22 = /* @__PURE__ */ template(`<svg><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5"></svg>`, 2);
+  var LogoShapes = () => [_tmpl$9(), _tmpl$22()];
+
   // src/shared/chat/Live.tsx
-  var _tmpl$9 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt><g transform="rotate(-45 12 12)"><path d="M22 7 H10 Q7 7 7 10 V17"></path><path d="M2 17 H14 Q17 17 17 14 V7">`);
-  var _tmpl$22 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
-  var Sigil = () => _tmpl$9();
+  var _tmpl$10 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt>`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
+  var Sigil = (p) => (() => {
+    var _el$ = _tmpl$10();
+    insert(_el$, createComponent(LogoShapes, {}));
+    effect2(() => p.play || void 0, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$, "data-play", _v$);
+    });
+    return _el$;
+  })();
   var Live2 = (p) => (() => {
-    var _el$2 = _tmpl$22();
+    var _el$2 = _tmpl$23();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
@@ -4953,7 +4965,9 @@
     });
     _el$2.addEventListener("click", () => p.onClick?.());
     insert(_el$2, () => {
-      return p.icon ?? createComponent(Sigil, {});
+      return p.icon ?? createComponent(Sigil, { get play() {
+        return p.play;
+      } });
     }, _el$3);
     insert(_el$4, () => {
       return p.act;
@@ -4991,9 +5005,9 @@
   })();
 
   // src/shared/chat/Rail.tsx
-  var _tmpl$10 = /* @__PURE__ */ template(`<div class=turn-rail><div class=turn-dots></div><button class=jump-latest data-tip="Jump to latest"aria-label="Jump to latest">`);
+  var _tmpl$11 = /* @__PURE__ */ template(`<div class=turn-rail><div class=turn-dots></div><button class=jump-latest data-tip="Jump to latest"aria-label="Jump to latest">`);
   var Rail = (p) => (() => {
-    var _el$ = _tmpl$10();
+    var _el$ = _tmpl$11();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -5359,8 +5373,8 @@
   }
 
   // src/worker/Transcript.tsx
-  var _tmpl$11 = /* @__PURE__ */ template(`<div class=tail>`);
-  var _tmpl$23 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<div class=tail>`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
   var _tmpl$32 = /* @__PURE__ */ template(`<div class=tl>`);
   var _tmpl$42 = /* @__PURE__ */ template(`<div class=st><span></span><span class=v></span><span class=tg></span><span class=d>`);
   var _tmpl$52 = /* @__PURE__ */ template(`<div class="st note"><span class="ic dim">·</span><span class=tg>`);
@@ -5370,16 +5384,16 @@
   var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
   var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you → worker`);
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
-  var _tmpl$12 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$122 = /* @__PURE__ */ template(`<div>`);
   var Tail = (p) => (() => {
-    var _el$ = _tmpl$11();
+    var _el$ = _tmpl$12();
     insert(_el$, createComponent(For, {
       get each() {
         return p.lines;
       },
       keyed: false,
       get fallback() {
-        return _tmpl$23();
+        return _tmpl$24();
       },
       children: (x) => (() => {
         var _el$3 = _tmpl$32();
@@ -5603,7 +5617,7 @@
             return end(item());
           },
           children: (x) => (() => {
-            var _el$22 = _tmpl$12();
+            var _el$22 = _tmpl$122();
             insert(_el$22, () => {
               return x().text;
             });
@@ -5619,7 +5633,7 @@
 
   // src/worker/Worker.tsx
   var _tmpl$13 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="m5.4 8.2 1.8 1.8 3.4-3.7">`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="M5.5 8h5">`);
+  var _tmpl$25 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2></circle><path d="M5.5 8h5">`);
   var _tmpl$33 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor>`);
   var _tmpl$43 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><circle cx=8 cy=8 r=6.2 stroke-dasharray="1.6 2.3">`);
   var _tmpl$53 = /* @__PURE__ */ template(`<section class=wk-check aria-label=Steps>`);
@@ -5629,7 +5643,7 @@
   var _tmpl$93 = /* @__PURE__ */ template(`<i>`);
   var _tmpl$103 = /* @__PURE__ */ template(`<header class=wk-head><span class=wk-title></span><!>`);
   var _tmpl$113 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
-  var _tmpl$122 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
   var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
   var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
   var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
@@ -5668,7 +5682,7 @@
             return p.state === "skip";
           },
           get children() {
-            return _tmpl$24();
+            return _tmpl$25();
           }
         }),
         createComponent(Match, {
@@ -5818,7 +5832,7 @@
             });
             return () => {
               return _c$2() ? (() => {
-                var _el$20 = _tmpl$122();
+                var _el$20 = _tmpl$123();
                 _el$20.addEventListener("click", () => opts.onBack?.());
                 insert(_el$20, createComponent(LineIcon, {
                   d: "M10 3.5 5.5 8l4.5 4.5",

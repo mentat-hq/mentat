@@ -1,7 +1,7 @@
 import { render } from "@solidjs/web";
 import { Live } from "../../shared/chat";
 import { firstLine, fmtElapsed } from "../../shared/format";
-import { byId, watch } from "../../shared/dom";
+import { byId, lessMotion, watch } from "../../shared/dom";
 import type { Progress } from "../events";
 import { post } from "../host";
 import { stepWaiting, workerView } from "../jobs";
@@ -23,15 +23,45 @@ let lastProgress: Progress | null = null, lastProgressAt = 0;
 
 const IDS = { box: "liveStatus", act: "liveAction", detail: "liveLabel", time: "liveTime" };
 export const LiveLine = () => (
-  <Live on={true} ids={IDS} act={s.live.action} detail={s.live.detail ? s.live.label : undefined} quote={s.live.label} time={s.live.time} />
+  <Live on={true} ids={IDS} act={s.live.action} detail={s.live.detail ? s.live.label : undefined} quote={s.live.label} time={s.live.time} play={s.live.play} />
 );
+
+// The model is not in memory yet: the logo turns into a </> that breathes softly, and once the model answers, a half turn
+// brings the logo back (issue 679). With reduced motion </> stands still and fades into the logo. A load under LOAD_SHOWN
+// shows nothing. Stop, an error or a question to the person go straight to the logo.
+const LOAD_SHOWN = 500, READY = 650;  // ms; READY: the turn (0.6 s) has ended
+let loading = false, play = "", playTimer = 0;
+function setPlay(next: string): void {
+  clearTimeout(playTimer);
+  const icon = document.querySelector<SVGElement>("#liveStatus .work-icon");
+  if (icon && next) {  // start from how the running animation looks right now
+    const now = getComputedStyle(icon);
+    icon.style.setProperty("--from-o", now.opacity);
+    icon.style.setProperty("--from-t", now.transform);
+  }
+  play = next;
+  put((x) => { x.live.play = next; });
+}
+/** A run starts or ends: a pending or half played </> goes with it. */
+export function resetLoading(): void { loading = false; clearTimeout(playTimer); if (play) setPlay(""); }
+function modelLoading(on: boolean, ready: boolean): void {
+  if (on === loading) return;
+  loading = on;
+  if (on) {
+    clearTimeout(playTimer);
+    playTimer = window.setTimeout(() => setPlay(lessMotion() ? "still" : "code"), LOAD_SHOWN);
+  } else if (ready && (play === "code" || play === "still")) {
+    setPlay(play === "code" ? "turn" : "fade");
+    playTimer = window.setTimeout(() => setPlay(""), READY);
+  } else setPlay("");
+}
 
 /** A run starts: the line begins with a quote. */
 export function startLive(): void {
   v.runStart = v.lastEventAt = Date.now();
   lastProgress = null; lastProgressAt = 0;
   v.curPhase = ""; v.toolCmd = "";
-  put((x) => { x.curAction = "Thinking"; x.live = { action: "Thinking", label: pickQuote(), detail: false, time: "", needs: false }; });
+  put((x) => { x.curAction = "Thinking"; x.live = { action: "Thinking", label: pickQuote(), detail: false, time: "", needs: false, play }; });
 }
 /** Puts the live area in the chat, or takes it out. */
 export function putLive(on: boolean): void {
@@ -88,8 +118,10 @@ export function renderLive(): void {
   }
   const stale = s.stopping ? "" : staleNote();
   if (stale) say([detail ? label : "", stale].filter(Boolean).join(" · "));
+  // "reading" after "loading" is a new request, not a model that is ready.
+  modelLoading(v.curPhase === "loading" && !needs && !s.stopping, v.curPhase !== "reading" && !needs && !s.stopping);
   const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1000)));
-  put((x) => { x.now = Date.now(); x.live = { action, label, detail, time, needs: needs && !x.stopping }; x.stall = whyStalled(); });
+  put((x) => { x.now = Date.now(); x.live = { action, label, detail, time, needs: needs && !x.stopping, play }; x.stall = whyStalled(); });
   if (s.pop) steady();
   // The worker view shows the same live line for its worker, so it never sits still between steps.
   if (s.splitJob) workerView.live(job?.id !== s.splitJob ? null
