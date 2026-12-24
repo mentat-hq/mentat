@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import prtext
 from .cmdrules import GIT
+from .replytext import sentences
 
 WHY_SENTENCES = 3       # sentences of the model's text kept when the run did work
 WHY_CHARS = 400
@@ -79,7 +80,6 @@ _UNDONE = re.compile(r"\b(?:commit|push|PR|pull request|run)\b", re.I)
 _DONE_LEAD = re.compile(r"^(?:(?:all )?done|finished|completed)[.!](?:\s+|$)", re.I)
 _HARNESS_LEAD = re.compile(r"^(?:NOT finished:[^\n]*?\)\.\s*|Plan check:[^\n]*?\.\s+|\(Stopped[^\n]*?\)\s*)")
 _STEPS_LEAD = re.compile(r"^(?:Finished all \d+ plan steps\.|\*\*Not finished:\*\*)")
-_SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z`*(\"'])")
 _URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 _ALL_TESTS = re.compile(r"\b(?:all|full|whole|entire|every|suite)\b", re.I)
 _BULLET = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+")
@@ -223,7 +223,7 @@ def _sentences(text: str) -> list[str]:
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        out.extend(s.strip() for s in _SENT.split(_BULLET.sub("", line)) if s.strip())
+        out.extend(s.strip() for s in sentences(_BULLET.sub("", line)) if s.strip())
     return out
 
 
@@ -239,7 +239,7 @@ def why(prose: str, facts: dict, whole: bool | None = None) -> tuple[str, list[t
     if whole if whole is not None else not did_work(facts):
         kept_lines = []
         for line in str(prose or "").splitlines():
-            parts = _SENT.split(line) if line.strip() else [line]
+            parts = sentences(line) if line.strip() else [line]
             keep = []
             for s in parts:
                 r = unbacked(s, facts) if s.strip() else ""
