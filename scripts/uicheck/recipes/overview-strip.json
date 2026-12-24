@@ -59,7 +59,7 @@
         "messages": [
           {
             "role": "user",
-            "content": "The chart is wrong, see the picture.",
+            "content": "The chart is wrong, see here.",
             "images": [
               "iVBORw0KGgoAAAANSUhEUgAAAPAAAACMAQMAAAB4e7ZrAAAABlBMVEX06tLIZCxpqEkUAAAAUklEQVR4nGNgGAXDH/D///8AwmLCr3BUelSaAun///8NmN2j0iNCGjWJ0dfu4ST9//+/weq0UemhKo1oZ9Df7mEgjSX4BovTRqVHpUelR8FwAAC3vBKYA3jv3QAAAABJRU5ErkJggg=="
             ],
