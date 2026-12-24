@@ -578,15 +578,19 @@
    "agent",
    "panel"
   ],
+  "worm_add": [
+   "extension"
+  ],
   "worm_add_folder": [
    "extension",
    "panel"
   ],
   "worm_added": [
-   "extension",
+   "agent",
    "panel"
   ],
   "worm_menu": [
+   "agent",
    "extension",
    "panel"
   ]

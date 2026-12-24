@@ -9467,7 +9467,7 @@
     asked = "";
   }
   function toggleModePop(kind) {
-    if (asked === kind) {
+    if (asked === kind && pop2.classList.contains("open")) {
       close();
       return;
     }
