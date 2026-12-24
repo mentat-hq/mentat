@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from . import edittx, repomap, switches
+from . import edittx
 
 _PATH_RX = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
 _BARE_FILE_RX = re.compile(
@@ -258,14 +258,13 @@ def resolve_module_file(
     return pool[0] if len(pool) == 1 else None
 
 
-def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool | None = None) -> str:
+def locate(root: Path, request: str, max_lines: int = 60) -> str:
     """Resolve named files, symbols, and nearest test files into a compact pre-Turn-1 reference block."""
     if not root or not (request or "").strip():
         return ""
     root = Path(root).resolve()
     if not root.is_dir():
         return ""
-    want_repomap = switches.on("REPOMAP") if use_repomap is None else bool(use_repomap)
     paths = _extract_paths(request)
     bare_names = _extract_bare_files(request, paths)
     mod_refs = extract_module_refs(request)
@@ -297,7 +296,6 @@ def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool |
     symbols = _extract_symbols(request, paths)
     out: list[str] = []
     found_syms: set[str] = set()
-    listed_rels: list[str] = []
     test_hints: list[str] = []
 
     def _add_test_hint(fp: Path) -> str:
@@ -318,7 +316,6 @@ def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool |
         except OSError:
             continue
         tf_rel = _add_test_hint(p)
-        listed_rels.append(rel)
         out.append(f"- {rel} ({nlines} lines)" + (f" [nearest test: {tf_rel}]" if tf_rel else ""))
         mod_syms = mod_syms_by_rel.get(rel, ())
         mod_syms_set = set(mod_syms)
@@ -362,8 +359,6 @@ def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool |
                     if def_rx.search(ln):
                         rel = fp.relative_to(root).as_posix()
                         matches.append(f"{rel}:L{idx}: {ln.strip()[:100]}")
-                        if rel not in listed_rels:
-                            listed_rels.append(rel)
                         _add_test_hint(fp)
                         break
                 if len(matches) >= 3:
@@ -372,27 +367,6 @@ def locate(root: Path, request: str, max_lines: int = 60, *, use_repomap: bool |
                 out.append(f"- symbol `{sym}`:")
                 for m in matches:
                     out.append(f"    {m}")
-
-    if want_repomap:
-        ranked = repomap.rank(root, request, top_k=6)
-        graph = repomap.build(root) if ranked else None
-        extra_lines: list[str] = []
-        for rel, _score in ranked:
-            if rel in listed_rels:
-                continue
-            p = (root / rel).resolve()
-            if not p.is_file() or (root not in p.parents):
-                continue
-            listed_rels.append(rel)
-            tf_rel = _add_test_hint(p)
-            node = graph.nodes.get(rel) if graph else None
-            nlines = node.nlines if node else 0
-            top_syms = [f"{s.name} L{s.start}" for s in (node.symbols if node else []) if s.depth == 0][:6]
-            sym_note = f" — {', '.join(top_syms)}" if top_syms else ""
-            test_note = f" [nearest test: {tf_rel}]" if tf_rel else ""
-            extra_lines.append(f"- {rel} ({nlines} lines){test_note}{sym_note}")
-        if extra_lines:
-            out.extend(extra_lines)
 
     if test_hints:
         out.append(f"- related test files: {', '.join(test_hints[:6])}")

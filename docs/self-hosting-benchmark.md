@@ -303,23 +303,10 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 | --- | --- | --- |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
-| `REPOMAP` | merges a deterministic, offline BM25 + import-graph repository map (`src/mentat/repomap.py`) into pre-Turn-1 localisation (`src/mentat/localise.py`) in the Turn-1 user message, never mutating `messages[0]` | exploratory SLR tool-call bloat and multi-file localisation misses (#432) |
 | `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
 
-**Did it fire?** Every switch above except `REPOMAP` counts itself in the trace's `guards`
+**Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
-
-### Guards (#382, Dec 19)
-
-Code guards in `src/mentat/guards.py`, each `MENTAT_<NAME>=off|shadow|on`. Shadow leaves the run unchanged and only
-records a trip in its trace (`<name>_shadow`, docs/trace-schema.md). In the bench, `--switch EMPTY_DONE` (or a
-`--sweep` arm) turns one on; unnamed guards run in shadow, so every run records where they would
-have spoken. Test one guard per arm, and compare pass rates on the tasks where the shadow arm tripped (paired):
-trips are rare, so whole-set pass rates hide the effect.
-
-- `EMPTY_DONE` (default shadow): the reply claims a change, but nothing changed in the task (no saved edit, no
-  tool or command that may write, whatever its exit code). It is asked once to make it or say nothing was needed.
-  Not for questions.
 
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
@@ -544,7 +531,7 @@ test always checked that, so every model failed it. Scores on that task before t
 `bench/selfhost/loc_eval.py` costs $0 and needs no model. It checks out each PR task's base commit and runs the harness's
 pre-Turn-1 localisers on the bench prompt. Then it scores the files they list against the task's `scope`: recall, hit@1,
 full recall and precision, split dev vs heldout. The default set (21 reviewed tasks) takes about 17 s; `--all` (51) about
-36 s. Screen localise, RepoMap and prompt ideas here before renting a GPU. Held-out tasks print aggregate scores only.
+36 s. Screen localise and prompt ideas here before renting a GPU. Held-out tasks print aggregate scores only.
 
-Dec 21 on main 9fca99a (`--all`): RepoMap recall 90% on heldout but 49% on the 36 dev tasks. On the M1 heldout runs the
+Dec 21 on main 9fca99a (`--all`): RepoMap (deleted Dec 23) recall 90% on heldout but 49% on the 36 dev tasks. On the M1 heldout runs the
 agent touched every scope file in nearly all failing runs, so heldout misses are wrong logic and timeouts, not file finding.

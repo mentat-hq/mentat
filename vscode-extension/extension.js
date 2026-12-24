@@ -1180,11 +1180,12 @@ class MentatViewProvider {
       });
       return;
     }
-    if (ev.type === "tool_start" && this._outChannel) {
-      this._outChannel.appendLine(`\n$ ${ev.detail || ev.name || ""}`);
-    } else if (ev.type === "tool_output" && this._outChannel) {
+    const log = this._incognito ? null : this._outChannel;  // VS Code keeps the channel as a file: nothing of a ghost chat
+    if (ev.type === "tool_start" && log) {
+      log.appendLine(`\n$ ${ev.detail || ev.name || ""}`);
+    } else if (ev.type === "tool_output" && log) {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
-      if (clean) this._outChannel.append(clean.endsWith("\n") ? clean : clean + "\n");
+      if (clean) log.append(clean.endsWith("\n") ? clean : clean + "\n");
     }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});

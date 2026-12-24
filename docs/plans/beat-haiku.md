@@ -29,7 +29,7 @@
 ## Ranked harness changes (Fable, Dec 19, from #366)
 1. Abort a silent model call and retry once (#429, closed).
 2. Finish when focused tests pass (#430, closed; deleted Dec 23, see ../switch-graveyard.md).
-3. Find the code before the first turn (#431, closed). Next step: [repomap-agentless.md](repomap-agentless.md).
+3. Find the code before the first turn (#431, closed; its follow-up `REPOMAP` was deleted Dec 23, see ../switch-graveyard.md).
 4. Recover from a failed edit in code: return the closest text, map unknown tool names to real ones.
 5. Check the diff for changes outside the request.
 6. Keep the regression test the model writes.
