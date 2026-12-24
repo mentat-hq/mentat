@@ -1,9 +1,9 @@
 // One control per kind of setting. Each gets its row's spec and writes back with setValue or send.
-import { type Component, createEffect, createSignal, flush, For, onSettled, Show, untrack } from "solid-js";
+import { type Component, createEffect, createSignal, flush, For, onSettled, Show } from "solid-js";
 import { type Option, send, type Spec } from "./messages";
 import { Chevron, ComboArrow, Turn, Icon, XIcon } from "./icons";
 import { Prs } from "./prs";
-import { list, pop, rev, s, setValue, text, tf, visits } from "./store";
+import { list, rev, s, setValue, text, tf, visits } from "./store";
 
 type Control = Component<{ spec: Spec }>;
 type Key = KeyboardEvent & { currentTarget: HTMLElement };
@@ -67,14 +67,12 @@ const Segmented: Control = (p) => {
   const [hover, setHover] = createSignal<string | null>(() => { rev(); return null; });  // looked at, not chosen
   const look = (v: string | null) => { setHover(v); flush(); };
   const now = () => hover() ?? text(p.spec.value);
-  const about = () => p.spec.options?.find((o) => o.value === now())?.about || "";
   const Choices = () => <>
     <div class="seg" role="group" aria-label={p.spec.label}>
       <For each={p.spec.options} keyed={(o: Option) => o.value}>{(o) =>
-        <button aria-pressed={tf(o().value === p.spec.value)} data-tip={pop() ? o().about || undefined : undefined} onMouseEnter={() => look(o().value)} onFocus={() => look(o().value)} onMouseLeave={() => look(null)}
+        <button aria-pressed={tf(o().value === p.spec.value)} data-tip={o().about || undefined} onMouseEnter={() => look(o().value)} onFocus={() => look(o().value)} onMouseLeave={() => look(null)}
           onClick={() => { if (p.spec.value !== o().value) { setValue(p.spec, o().value); look(null); } }}>{o().value}</button>}</For>
     </div>
-    <div class="seg-about">{about()}</div>
   </>;
   return <Show when={p.spec.preview === "rail"} fallback={<div><Choices /></div>}>
     <div class="seg-wrap"><div><Choices /></div><div class="preview"><RailPreview value={now()} /></div></div>
@@ -105,23 +103,20 @@ function RailPreview(p: { value: string }) {
   }}</Show>;
 }
 
-const CHIPS = 12;
-const LINES = 4, LINE = 28;  // of commands in the popup's box, and the height of one (settings.css .chips)
+const LINES = 4, LINE = 28;  // of commands in the box, and the height of one (settings.css .chips)
 const Chips: Control = (p) => {
   let input!: HTMLInputElement, box!: HTMLElement;
   const items = () => list(p.spec.value);
-  const [all, setAll] = createSignal<boolean>(() => { visits(); return false; });  // a long list shows its start on every visit, so the tab doesn't scroll
-  const shown = () => (pop() || all() ? items() : items().slice(0, CHIPS));
-  // In the popup the box never grows: it shows LINES lines of the commands, and two arrows turn to the next ones.
+  // The box never grows: it shows LINES lines of the commands, and two arrows turn to the next ones.
   const [pages, setPages] = createSignal<number[]>([]);  // which page each command is on
   const [turned, setTurned] = createSignal<number>(() => { visits(); return 0; });
   const last = () => Math.max(0, ...pages()), page = () => Math.min(turned(), last());
   const measure = () => {
-    const tops = untrack(pop) ? Array.from(box.querySelectorAll<HTMLElement>(".chip"), (c) => c.offsetTop) : [], lines = [...new Set(tops)];
+    const tops = Array.from(box.querySelectorAll<HTMLElement>(".chip"), (c) => c.offsetTop), lines = [...new Set(tops)];
     setPages(tops.map((y) => Math.floor(lines.indexOf(y) / LINES)));
   };
   const turnTo = (at: number) => { measure(); flush(); setTurned(pages()[at] ?? 0); flush(); };
-  createEffect(() => [items().join("\n"), pop()] as const, measure);
+  createEffect(() => items().join("\n"), measure);
   onSettled(() => {
     const size = new ResizeObserver(measure);  // also when its tab shows: before that nothing has a place
     size.observe(box);
@@ -132,12 +127,11 @@ const Chips: Control = (p) => {
     onClick={() => { setTurned(Math.min(last(), Math.max(0, page() + q.by))); flush(); }}><Turn back={q.by < 0} /></button>;
   const add = () => {
     const have = items(), fresh: string[] = [];
-    setAll(true); flush();  // what was added, or was there already, is in view
     for (const raw of input.value.split(/[\n,]/)) {
       const c = raw.trim().replace(/\s+/g, " ");
       if (!c) continue;
       const el = box.children[have.indexOf(c)];
-      if (el && pop()) turnTo(have.indexOf(c));
+      if (el) turnTo(have.indexOf(c));
       if (el) { el.classList.add("flash"); el.scrollIntoView({ block: "nearest" }); setTimeout(() => el.classList.remove("flash"), 700); }
       else if (!fresh.includes(c)) fresh.push(c);
     }
@@ -145,14 +139,14 @@ const Chips: Control = (p) => {
     input.focus();
     if (!fresh.length) return;
     setValue(p.spec, [...have, ...fresh]);
-    if (pop()) turnTo(have.length + fresh.length - 1); else box.scrollTop = box.scrollHeight;
+    turnTo(have.length + fresh.length - 1);
   };
   const remove = (at: number) => {
     setValue(p.spec, items().filter((_, i) => i !== at));
     (box.querySelectorAll<HTMLElement>(".chip:not(.away) button")[Math.max(0, at - pages().indexOf(page()) - 1)] || input).focus();
   };
   return <div>
-    <Show when={pop() && last() > 0}><span class="chips-turn"><Arrow by={-1} label="Commands before" /><span>{range()}</span><Arrow by={1} label="More commands" /></span></Show>
+    <Show when={last() > 0}><span class="chips-turn"><Arrow by={-1} label="Commands before" /><span>{range()}</span><Arrow by={1} label="More commands" /></span></Show>
     <div class="chips-add">
       <input type="text" spellcheck="false" autocomplete="off" placeholder={p.spec.placeholder || ""} aria-label={"Add to " + p.spec.label}
         ref={(el) => { input = el; }} onKeyDown={(e) => {
@@ -161,10 +155,9 @@ const Chips: Control = (p) => {
         }} />
       <button onClick={add}>Add</button>
     </div>
-    <div class="chips" aria-live="polite" hidden={!pop() && !items().length} style={{ "--up": pop() ? page() * -LINES * LINE + "px" : undefined }} ref={(el) => { box = el; }}>
-      <For each={shown()}>{(cmd, i) => <span class={["chip", { away: pop() && pages()[i()] !== page() }]} data-tip={cmd}><span>{cmd}</span>
+    <div class="chips" aria-live="polite" style={{ "--up": page() * -LINES * LINE + "px" }} ref={(el) => { box = el; }}>
+      <For each={items()}>{(cmd, i) => <span class={["chip", { away: pages()[i()] !== page() }]} data-tip={cmd}><span>{cmd}</span>
         <button data-tip={"Remove " + cmd} aria-label={"Remove " + cmd} onClick={() => remove(i())}><XIcon /></button></span>}</For>
-      <Show when={items().length > shown().length}><button class="chip-more" onClick={() => { setAll(true); flush(); }}>+{items().length - shown().length} more</button></Show>
     </div>
   </div>;
 };

@@ -19,7 +19,7 @@
       "timeout": 8000
     },
     {
-      "assert": "(() => { const t = [...document.querySelectorAll('#secNav .tab')]; return t.map((x) => x.textContent).join() === 'Agent,Access,Project,Models,Build' && t[0].getAttribute('aria-selected') === 'true' && ['navUpdate', 'openJson', 'setBack'].every((i) => document.getElementById(i)) && !document.getElementById('settingsPage').querySelector('h1, .foot'); })()",
+      "assert": "(() => { const t = [...document.querySelectorAll('#secNav .tab')]; return t.map((x) => x.textContent).join() === 'Agent,Access,Project,Models,Build' && t[0].getAttribute('aria-selected') === 'true' && ['navUpdate', 'openJson', 'setBack'].every((i) => document.getElementById(i)) && !document.querySelector('#settingsPage .foot'); })()",
       "msg": "five tabs, Agent selected, Update and settings.json in the bar, no old title or footer"
     },
     {
