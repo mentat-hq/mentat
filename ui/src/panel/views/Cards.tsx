@@ -112,12 +112,14 @@ function cardDiff(all: { text: string; cls: string }[]): CardDiff {
     .filter((l, i) => !(i === 0 && l.cls === "diff-hunk") && !l.text.startsWith("\\"))
     .map((l) => (l.cls === "diff-hunk" ? { ...l, text: "⋯" } : { ...l, text: l.text.replace(/\t/g, "    ") }));
   const blank = (l?: { text: string }) => !!l && !l.text.trim();
+  const last = body.findLastIndex((l) => /diff-(add|del)/.test(l.cls)), tail = last < 0 ? -1 : body.findIndex((l, i) => i > last && blank(l));
+  if (tail > 0) body.length = tail;  // what follows a blank line after the last change says nothing about it
   while (blank(body.at(-1))) body.pop();
   while (blank(body[0])) body.shift();
   let used = 0, end = body.findIndex((l) => (used += rows(l.text)) > ROWS);  // the first line that has no room
   if (end < 0) end = body.length;
   if (body.length - end <= 3 && body.slice(end).every((l) => rows(l.text) === 1)) end = body.length;  // sooner read than opened
-  end = Math.max(end, 1);
+  end = Math.min(body.length, Math.max(end, 1));
   const gap = body.slice(0, end).findLastIndex((l) => l.cls === "diff-hunk");
   if (end < body.length && gap > 0 && body.slice(gap + 1, end).every((l) => l.cls === "diff-ctx")) end = gap;  // no change after that gap yet
   const lines = body.slice(0, end), rest = body.length - end, long = lines.some((l) => l.text.length > LONGEST);
@@ -128,6 +130,8 @@ function cardDiff(all: { text: string; cls: string }[]): CardDiff {
 }
 /** Where a wrapped line goes on: two columns in from where its text starts. */
 const wrapAt = (text: string) => { const n = Math.min(text.search(/[^-+\s]|$/) + 2, 16) + "ch"; return { "padding-left": n, "text-indent": "-" + n }; };
+/** A long call breaks after a bracket or comma, or before a dot, not inside a name. */
+const pieces = (text: string) => text.split(/(?<=[([{,])(?![)\]}])|(?=\.[a-z_])/i);
 const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   const lines = createMemo(() => diffLines(p.ev.diff || ""));
   const shown = createMemo(() => cardDiff(lines()));
@@ -136,7 +140,7 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   return (
     <div class="card" ref={(e) => { itemEl.set(p.item.id, e); }}>
       <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><span class="stat-add">{"+" + count("diff-add")}</span>{" "}<span class="stat-del">{"-" + count("diff-del")}</span></span></div>
-      <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}>{l().text || " "}</span>}</For></pre>
+      <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><For each={pieces(l().text || " ")} keyed={false}>{(part) => <>{part()}<wbr /></>}</For></span>}</For></pre>
       <Show when={shown().more}><button type="button" class="more-lines" disabled={p.item.state !== "open"} onClick={() => showDiff(p.item.id, p.ev)}>{shown().more}</button></Show>
       <Buttons item={p.item}>
         <IconButton kind="primary" name="Accept" path={CODICON.check} onPress={() => resolve(true)} />

@@ -326,7 +326,7 @@
   .diff-add { background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--m-teal) 14%, transparent)); display: block; }
   .diff-del { background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--m-danger) 14%, transparent)); display: block; }
   .diff-hunk { color: var(--mode-soft); display: block; }
-  body.vscode-light .card pre, body.vscode-light .code-block { background: var(--m-inset, var(--vscode-sideBar-background)); }
+  body.vscode-light .card pre:not(.edit), body.vscode-light .code-block { background: var(--m-inset, var(--vscode-sideBar-background)); }
   .diff-ctx { display: block; }
   /* Icon-only card actions (Accept / Reject / Open diff): one fixed square each, the icon centred. */
   .card-actions button.ic { width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -349,12 +349,13 @@
     padding: 6px; border-radius: 5px; background: var(--vscode-sideBar-background);
   }
   /* No box that scrolls: long lines wrap (Cards.tsx says where they go on, and how much of a long change shows). */
+  .card pre.edit, #flBody { background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }  /* the theme's line colours are made for it */
   .card pre.edit { max-height: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
   .more-lines {
     align-self: flex-start; padding: 2px 6px; border: 0; border-radius: 4px; background: none; cursor: pointer;
     color: var(--mode-soft); font: inherit; font-size: 11px; opacity: 1;
   }
-  .more-lines:disabled { cursor: default; }
+  .more-lines:disabled { cursor: default; color: var(--vscode-disabledForeground, var(--mode-soft)); }
   .more-lines:not(:disabled):hover { background: color-mix(in srgb, var(--mode-soft) 14%, transparent); }
   .card-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .secret-title { display: flex; align-items: center; gap: 6px; font-size: 12px; }
