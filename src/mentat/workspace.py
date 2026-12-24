@@ -238,6 +238,28 @@ def _strip_short_numbers(text: str, start: int) -> str:
         return text
     return "\n".join(re.sub(r"^ *\d+ ?", "", ln, count=1) if ln.strip() else ln for ln in lines)
 
+_NUMBER_NOTE = "\nnote: removed read_file line numbers from the new text. Never copy them into files."
+
+
+def drop_line_numbers(new: str, text: str) -> tuple[str, str]:
+    """Take read_file's number off each line of new that is a copy of a line of the file, as it was or changed a little
+    (#738: one line of an edit was written as "    1 hi"). read_file shows line n as f"{n:5} {line}", so the number says
+    which line was copied: one that belongs to the text has no such line behind it. Returns the text and a note."""
+    lines = [ln.rstrip("\r") for ln in text.split("\n")]
+    out = []
+    for ln in new.split("\n"):
+        m = re.match(r" *(\d+) ", ln)
+        n = int(m.group(1)) if m else 0
+        if m and 0 < n <= len(lines) and m.group(0) == f"{n:5} " and not lines[n - 1].startswith(m.group(0)):
+            rest, was = ln[m.end():], lines[n - 1]
+            if rest.rstrip("\r") == was or (was.strip() and difflib.SequenceMatcher(
+                    None, rest.strip(), was.strip(), autojunk=False).ratio() >= 0.6):
+                ln = rest
+        out.append(ln)
+    done = "\n".join(out)
+    return done, _NUMBER_NOTE if done != new else ""
+
+
 BIG_WRITE = 12000  # characters (~4k tokens, over a minute to generate here)
 
 @dataclass
@@ -807,9 +829,10 @@ class Workspace:
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
         text = p.read_text()
+        new, note = drop_line_numbers(new, text)
         n = text.count(old)
         if n == 1:
-            return self._write(p, text.replace(old, new, 1))
+            return self._write(p, text.replace(old, new, 1)) + note
         if n == 0 and old.strip():
             # Whitespace-trimmed line fallback for local models that slip on indentation/trailing spaces
             src_lines = text.splitlines(keepends=True)
@@ -826,7 +849,7 @@ class Workspace:
                 repl = _reindent_replacement(matched_lines, old_lines, new)
                 if matched.endswith("\n") and repl and not repl.endswith("\n"):
                     repl += "\r\n" if matched.endswith("\r\n") else "\n"
-                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):]))
+                return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
             first = old.splitlines()[0].strip()
@@ -872,6 +895,7 @@ class Workspace:
             first_raw = re.sub(r"^ *\d+(?: |$)", "", first_raw, count=1)
         new, _ = strip_line_numbers(str(new))
         new = _strip_short_numbers(new, start)
+        new, dropped = drop_line_numbers(new, text)
         repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
             repl += "\r\n" if lines[start - 1].endswith("\r\n") else "\n"
@@ -880,7 +904,7 @@ class Workspace:
             return result
         added = len(repl.splitlines())
         shift = added - (end - start + 1)
-        note = f"\nreplaced lines {start}-{end} with {added} line(s)"
+        note = dropped + f"\nreplaced lines {start}-{end} with {added} line(s)"
         if added:
             note += f" (now lines {start}-{start + added - 1})"
         if shift and end < len(lines):
@@ -919,6 +943,9 @@ class Workspace:
                 return (f"NOT WRITTEN: {self.rel(p)} already exists ({existing_lines} lines). "
                         "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
         content, note = self._content(content)
+        if p.is_file():
+            content, dropped = drop_line_numbers(content, p.read_text(errors="replace"))
+            note += dropped
         return self._write(p, content) + note
 
     def append_file(self, path: str, content: str | None = None) -> str:
