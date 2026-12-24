@@ -39,8 +39,6 @@
    Ghost chat, Overview, Settings, then the chats by day. The tab has no list and no icons of its own; with the section out
    of view one icon there brings it back. mentat puts it on top once, on its first start, and VS Code draws that order from
    the next start on. After that it stays where the person puts it. mentat never closes the Explorer.
-7. S: a faint button in the corner of mentat's tab that touches the code swaps chat and code ("mentat: Swap Sides"). Each
-   keeps its width, new files open on the code's side, and the side stays. With files stacked in rows it isn't offered.
 
 ## Tests that decide slice 4
 - Passed on Dec 24 2026, VS Code 1.151.1, clean profile and the person's own on odin: the message box moved in 0 frames while
