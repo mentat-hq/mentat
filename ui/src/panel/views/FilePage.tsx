@@ -73,6 +73,11 @@ export function showDiff(card: number, ev: Ev<"approve_edit">): void {
   if (!lines.length || lines.length > MOST) { edit(); return; }
   show({ title: ev.path, file: "", lines, at: firstChange(lines), card, edit });
 }
+/** The next change to answer takes the place of one that was answered there. */
+export function nextDiff(card: number, ev: Ev<"approve_edit">): void {
+  const shown = untrack(() => all("card").find((c) => c.id === view()?.card));
+  if (fileOpen() && shown && shown.state !== "open") showDiff(card, ev);
+}
 /** Another page takes its place. */
 export function fileHide(): void { document.body.classList.remove("fl-open"); setView(null); }
 export function fileClose(): void {

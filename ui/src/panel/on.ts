@@ -10,7 +10,7 @@ import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
 import { addCard } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
-import { cxSend, onContext, setChatSaved } from "./views/Context";
+import { onContext } from "./views/Context";
 import { ovNewChat } from "./views/Overview";
 import { onFiles } from "./views/FileList";
 import { onFile } from "./views/FilePage";
@@ -63,9 +63,9 @@ export function on(ev: Msg): void {
     case "mode": onMode(ev); break;
     case "incognito": setIncognito(!!ev.on); break;
     case "sessions": onSessions(ev); save({ chats: !!ev.sessions?.length }); syncHint(); break;
-    case "restored": if (ev.messages?.length) { setReplyQuote(""); dropFirst(); renderHistory(ev.messages); setPastJobs(ev.chat); setChatSaved(ev.chat?.saved ?? []); } break;
+    case "restored": if (ev.messages?.length) { setReplyQuote(""); dropFirst(); renderHistory(ev.messages); setPastJobs(ev.chat); } break;
     case "cleared":
-      ovNewChat(); setChatSaved([]);
+      ovNewChat();
       if (!ev.fresh && v.clearsDrawn) {  // already emptied: a message sent since then stays
         v.clearsDrawn--;
         if (s.welcome) { setFirst(ev.first ?? ""); offerFirst(); }
@@ -164,7 +164,6 @@ function onReady(ev: Ev<"ready">): void {
   if (typeof ev.orchestrator === "boolean") put((x) => { x.hasOrchestrator = ev.orchestrator === true; });
   if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
   if (s.welcome) post({ type: "list_sessions" });
-  cxSend({ op: "get" });
   setModel(ev.model || "");
   save({ model: s.modelName });
   // A ready without a mode means the host's saved mode was edit when it sent it; a click since then is newer.

@@ -48,6 +48,7 @@
       "name": "Cards and errors",
       "recipes": [
         "cards-and-errors",
+        "edit-card",
         "approval-remembered",
         "allowed-commands",
         "stall-bar"
@@ -98,8 +99,7 @@
     {
       "name": "Pages",
       "recipes": [
-        "overview",
-        "overview-strip"
+        "overview"
       ]
     },
     {
@@ -129,6 +129,8 @@
     "starters/hidden-one": "Starters in the + menu",
     "starters/slash-ran": "A /starter ran",
     "cards-and-errors/edit-card": "File edit card",
+    "edit-card/change": "A change, whole lines",
+    "edit-card/long": "A long change",
     "cards-and-errors/command-card": "Command card",
     "cards-and-errors/access-card": "Outside-the-project card",
     "cards-and-errors/ask-card": "Question card",
@@ -159,9 +161,7 @@
     "hosts-view/popover": "Hosts tab",
     "overview/empty": "Overview, nothing running",
     "overview/badge": "Inbox icon: 1 waiting on you",
-    "overview/open": "Overview: waiting, queued, done",
-    "overview/past": "Overview of an opened chat, Show more",
-    "overview-strip/strip": "Artifacts of this chat",
+    "overview/open": "Overview: waiting, working, queued, done",
     "settings-unified-menu/settings-chat": "Settings: Project tab",
     "settings-unified-menu/settings-tools": "Settings: Models tab (Ollama, remove armed)",
     "settings-unified-menu/window": "Header icons: new chat, history, undo, settings",

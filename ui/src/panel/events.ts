@@ -12,7 +12,7 @@ export interface Preset { name: string; label: string; about?: string }
 export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
 /** What the agent keeps with a chat (src/mentat/chatrecord.py), as far as the panel shows it. Times are in seconds. */
 export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
-export interface ChatRecord { jobs: PastJob[]; saved: string[] }
+export interface ChatRecord { jobs: PastJob[] }
 export interface PastChat { id: string; title: string; ts: number }
 export interface Starter { id: string; label: string; hint?: string; icon?: string; prompt: string; pin?: boolean; source?: string; file?: string; ctx?: string }
 export interface Checkpoint { sha: string; label: string; n: number }
@@ -26,7 +26,7 @@ export interface ContextRule { label: string; sub: string; rules?: number; token
 export interface ContextPin { path: string; kind: string; start?: number; end?: number; how: string; tokens: number }
 export interface ContextNote { text: string; by: string; at: number }
 export interface ContextSaved { name: string; title?: string; kind: string; by: string; at: number }
-export interface ContextData { root?: string; window?: number; tokens: number; budget?: number; rules: ContextRule[]; pins: ContextPin[]; notes: ContextNote[]; saved: ContextSaved[]; chat_saved?: string[] }
+export interface ContextData { root?: string; window?: number; tokens: number; budget?: number; rules: ContextRule[]; pins: ContextPin[]; notes: ContextNote[]; saved: ContextSaved[] }
 export interface AllTime {
   turns?: number; tool_calls?: number; total_eval_tokens?: number; peak_tok_s?: number;
   models?: Record<string, { turns?: number; peak_tok_s?: number }>;

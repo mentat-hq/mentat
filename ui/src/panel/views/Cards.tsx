@@ -7,7 +7,7 @@ import { post } from "../host";
 import { finishWork, resetAssistant } from "../run";
 import type { CardEvent, Item, Waits } from "../store";
 import { add, drop, itemEl, putItem, s } from "../store";
-import { showDiff } from "./FilePage";
+import { nextDiff, showDiff } from "./FilePage";
 import { personAnswered, waitingOnPerson } from "./LiveLine";
 import { scroll } from "./Log";
 import { clearWelcome } from "./Welcome";
@@ -53,7 +53,8 @@ export function addCard(ev: CardEvent): void {
   const [kind, title] = about(ev);
   const job = s.jobs.filter((j) => j.status === "working" || j.status === "needs").pop();
   const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "" };
-  add({ k: "card", ev, waits, state: "open", answer: "" });
+  const id = add({ k: "card", ev, waits, state: "open", answer: "" });
+  if (ev.type === "approve_edit") nextDiff(id, ev);
   scroll();
 }
 
@@ -101,14 +102,42 @@ export function answerEdit(id: number, req: string, approved: boolean): void {
   personAnswered();
   post({ type: "approval", id: req, approved });
 }
+// A card shows a change without a box that scrolls: about ROWS rows, counted for a narrow panel, then a row that opens the rest.
+const ROWS = 24, COLS = 40, LONGEST = COLS * 8;
+interface CardDiff { lines: { text: string; cls: string }[]; more: string }
+/** What the card draws of a change. The file is named above it, so the "---", "+++" and first "@@" go; a later "@@" is a gap. */
+function cardDiff(all: { text: string; cls: string }[]): CardDiff {
+  const rows = (t: string) => Math.ceil(Math.min(t.length || 1, LONGEST) / COLS);
+  const body = all.slice(all.findIndex((l) => l.cls !== "diff-ctx" || !/^(---|\+\+\+) /.test(l.text)))
+    .filter((l, i) => !(i === 0 && l.cls === "diff-hunk") && !l.text.startsWith("\\"))
+    .map((l) => (l.cls === "diff-hunk" ? { ...l, text: "⋯" } : { ...l, text: l.text.replace(/\t/g, "    ") }));
+  const blank = (l?: { text: string }) => !!l && !l.text.trim();
+  while (blank(body.at(-1))) body.pop();
+  while (blank(body[0])) body.shift();
+  let used = 0, end = body.findIndex((l) => (used += rows(l.text)) > ROWS);  // the first line that has no room
+  if (end < 0) end = body.length;
+  if (body.length - end <= 3 && body.slice(end).every((l) => rows(l.text) === 1)) end = body.length;  // sooner read than opened
+  end = Math.max(end, 1);
+  const gap = body.slice(0, end).findLastIndex((l) => l.cls === "diff-hunk");
+  if (end < body.length && gap > 0 && body.slice(gap + 1, end).every((l) => l.cls === "diff-ctx")) end = gap;  // no change after that gap yet
+  const lines = body.slice(0, end), rest = body.length - end, long = lines.some((l) => l.text.length > LONGEST);
+  return {
+    lines: lines.map((l) => (l.text.length > LONGEST ? { ...l, text: l.text.slice(0, LONGEST) + "…" } : l)),
+    more: rest ? rest + (rest === 1 ? " more line" : " more lines") : long ? "Whole change" : "",
+  };
+}
+/** Where a wrapped line goes on: two columns in from where its text starts. */
+const wrapAt = (text: string) => { const n = Math.min(text.search(/[^-+\s]|$/) + 2, 16) + "ch"; return { "padding-left": n, "text-indent": "-" + n }; };
 const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   const lines = createMemo(() => diffLines(p.ev.diff || ""));
+  const shown = createMemo(() => cardDiff(lines()));
   const count = (cls: string) => lines().filter((l) => l.cls === cls).length;
   const resolve = (approved: boolean) => answerEdit(p.item.id, p.ev.id, approved);
   return (
     <div class="card" ref={(e) => { itemEl.set(p.item.id, e); }}>
       <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><span class="stat-add">{"+" + count("diff-add")}</span>{" "}<span class="stat-del">{"-" + count("diff-del")}</span></span></div>
-      <pre><For each={lines()} keyed={false}>{(l) => <span class={l().cls}>{l().text || " "}</span>}</For></pre>
+      <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}>{l().text || " "}</span>}</For></pre>
+      <Show when={shown().more}><button type="button" class="more-lines" disabled={p.item.state !== "open"} onClick={() => showDiff(p.item.id, p.ev)}>{shown().more}</button></Show>
       <Buttons item={p.item}>
         <IconButton kind="primary" name="Accept" path={CODICON.check} onPress={() => resolve(true)} />
         <IconButton kind="outline" name="Reject" path={CODICON.close} onPress={() => resolve(false)} />

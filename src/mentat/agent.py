@@ -783,8 +783,8 @@ def context_reply(agent: "Agent", msg: dict) -> dict:
         n = sum(1 for ln in DEFAULT_RULES.splitlines() if ln.lstrip().startswith("- "))
         rules.append({"label": "Your rules", "sub": "Built-in", "path": "", "rules": n,
                       "tokens": context_mod.tokens(DEFAULT_RULES)})
-    # chat_saved: names of the items saved in the open chat
-    data = store.summary() | {"rules": rules, "chat_saved": list(agent.chat_record.data["saved"])}
+    data = store.summary()
+    data["rules"] = rules
     data["tokens"] += sum(r["tokens"] for r in rules)
     data["window"] = int(getattr(agent, "context", 0) or 32768)
     return {"type": "context", "op": op, "error": err, "context": data}
