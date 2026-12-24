@@ -831,8 +831,8 @@
   .mode-seg button .preset { font-size: 9.5px; opacity: 0.85; }
   .mode-seg button .preset.hot { color: var(--m-ember); font-weight: 600; }
   body:not(.vscode-light) .mode-seg button .preset.hot { color: var(--m-hot); }
-  /* Hands-off (.worm, once called Shai-Hulud): the blue-within-blue of Fremen eyes, so it never reads as another mode. */
-  /* It moves: a slow band of Ibad blue runs round the composer border. It is an overlay on the
+  /* Shai-Hulud: the blue-within-blue of Fremen eyes, so it never reads as another mode. */
+  /* The worm stirs: a slow band of Ibad blue runs round the composer border. It is an overlay on the
      existing 1px border, so nothing moves; with reduced motion only the ring stays. */
   .composer-card.worm-mode { position: relative; }
   .composer-card.worm-mode::after {

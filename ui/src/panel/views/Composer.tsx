@@ -165,7 +165,7 @@ function slashCommand(text: string): boolean {
   switch (cmd) {
     case "/plan": case "/act":
       setInput("");
-      setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Hands-off and Auto
+      setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Shai-Hulud and Auto
       return true;
     case "/init": input.value = INIT; sendTask("", true); return true;
   }
