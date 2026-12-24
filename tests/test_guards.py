@@ -36,13 +36,11 @@ def test_a_masked_read_counts_as_unread(tmp_path):
 
 
 def test_after_compaction_forgets_messages(tmp_path):
-    from mentat import agent as agent_mod, memory
+    from mentat import agent as agent_mod
 
     a = agent_mod.Agent(tmp_path, "m", agent_mod.JsonUI(auto_edit=True), incognito=True)
-    a.wm = memory.WorkingMemory(tmp_path)
-    a.wm.by_msg = {1: "x"}
     a.rereads = churn.RereadGuard()
     a.rereads.by_msg = [({}, ("f.py", 1, 2, "h"))]
     a.messages = [{"role": "system", "content": ""}, {"role": "user", "content": "fix parse()"}]
     guards.after_compaction(a)
-    assert a.wm.by_msg == {} and a.rereads.by_msg == [] and a.messages[-1]["content"] == "fix parse()"
+    assert a.rereads.by_msg == [] and a.messages[-1]["content"] == "fix parse()"

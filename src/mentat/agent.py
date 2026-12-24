@@ -32,7 +32,6 @@ from . import prtext as pr_mod
 from . import gpuqueue, hardware, pictures, switches
 from . import reviewer as reviewer_mod
 from . import version as version_mod
-from . import memory as memory_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
 from . import context as context_mod
@@ -961,12 +960,9 @@ class Agent:
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
-        # Small-context switches, default off (MENTAT_WORKING_MEMORY=1 / MENTAT_CODE_MAP=1, or --working-memory /
-        # --code-map): distil tool output into facts and rebuild instead of trimming; a find_symbol index.
-        self.working_memory = memory_mod.enabled()
+        # Default off (MENTAT_CODE_MAP=1 or --code-map): a find_symbol index.
         self.code_map = codemap_mod.enabled()
         self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
-        self.wm: memory_mod.WorkingMemory | None = None
         self._task_idx = 0
         self.chat_record = chatrecord.ChatRecord(self)
         self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
@@ -1426,8 +1422,7 @@ class Agent:
             self._system()
 
     def _mask_fact(self, m: dict) -> str:
-        fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
-        return fact or (churn.skeleton(str(m.get("content") or "")) if m.get("tool_name") == "read_file" else "")
+        return churn.skeleton(str(m.get("content") or "")) if m.get("tool_name") == "read_file" else ""
 
     def _on_tool_masked(self, m: dict) -> None:
         if self.trace is not None:
@@ -1442,26 +1437,6 @@ class Agent:
         tools = self.tools() if swa else None
         if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
             return
-        if self.working_memory and self.wm is not None and 0 < self._task_idx < len(self.messages) - 1:
-            steps = getattr(self, "check_steps", []) or []
-            plan = self.work_plan.text() if self.work_plan is not None else ""
-            if plan and self.step is not None:
-                plan = f"you are doing step {self.step} of this plan\n{plan}"
-            prog = ("your checklist: " + "; ".join(steps)) if steps else ""
-            note = self.wm.note(str(self.messages[self._task_idx].get("content") or ""), plan, prog)
-            old_msgs = self.messages
-            before = len(old_msgs)
-            self.messages = memory_mod.rebuild(old_msgs, self._task_idx, note)
-            kept = {id(m) for m in self.messages}
-            for m in old_msgs:
-                if id(m) not in kept and m.get("role") == "tool":
-                    for g in (self.rereads, self.reads):
-                        if g is not None:
-                            g.masked(m)
-            self.ui.info(f"(working memory: folded {before - len(self.messages) + 1} old messages into "
-                         f"{len(self.wm.facts)} facts)")
-            if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
-                return
         ctxguard.mask_old_tools(self.messages, self.context, tools, self.ctx_cal, swa,
                                 fact_fn=self._mask_fact, on_mask=self._on_tool_masked)
 
@@ -2091,7 +2066,6 @@ class Agent:
             user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
-        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
@@ -2104,7 +2078,7 @@ class Agent:
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
                                      {**sw, "CODE_MAP": bool(self.codemap),
-                                      "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
+                                      "SLIM_TOOLS": switches.slim_for(self)}, self.context,
                                      getattr(self, "trace_parent", ""))
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
@@ -2355,10 +2329,6 @@ class Agent:
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
                 rereads.bind(self.messages[-1])
                 reads.bind(self.messages[-1])
-                if self.wm is not None:
-                    fact = self.wm.add(name, safe_args, result)
-                    if fact:
-                        self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
@@ -2375,7 +2345,7 @@ class Agent:
                 if (name in edittx.EDIT_TOOLS and edittx.error_rewind_enabled()
                         and entry and entry["status"] == "ok"):
                     min_idx = max(self._task_idx + 1, self.checkpoints[-1][0] if self.checkpoints else 1)
-                    edittx.splice_failed_edit_turns(self.messages, min_idx, self.checkpoints, self.wm, rereads, reads,
+                    edittx.splice_failed_edit_turns(self.messages, min_idx, self.checkpoints, rereads, reads,
                                                     keep_paths=set(unfinished_edits(self.actions, self.ws.root)))
                 if self.cancel.is_set():
                     raise Cancelled()

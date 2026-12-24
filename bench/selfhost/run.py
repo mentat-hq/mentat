@@ -551,7 +551,6 @@ def main() -> int:
     ap.add_argument("--stop-zero", type=int, default=0, metavar="N",
                     help="score the rest as fails, unrun, once the first N tasks all fail (#366 cap)")
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
-    ap.add_argument("--working-memory", action="store_true", help="mentat: MENTAT_WORKING_MEMORY=1 (facts + rebuild)")
     ap.add_argument("--code-map", action="store_true", help="mentat: MENTAT_CODE_MAP=1 (find_symbol tool)")
     ap.add_argument("--edit-check", choices=["on", "off"], default="on",
                     help="mentat: edit transactions (src/mentat/edittx.py), on by default; off for an A/B")
@@ -602,7 +601,7 @@ def main() -> int:
         if skipped:
             print(f"skipping {len(skipped)} task(s) that need Chromium (none found): {', '.join(skipped)}")
             tasks = [t for t in tasks if t["id"] not in skipped]
-    switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0",
+    switches = {"MENTAT_CODE_MAP": "1" if a.code_map else "0",
                 "MENTAT_EDIT_CHECK": "1" if a.edit_check == "on" else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
     from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer

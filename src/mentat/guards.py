@@ -22,9 +22,6 @@ def after_compaction(agent) -> None:
     rd = getattr(agent, "reads", None)
     if rd is not None:
         rd.forget_messages()
-    wm = getattr(agent, "wm", None)
-    if wm is not None:
-        wm.by_msg.clear()
 
 
 def reread_guard() -> churn.RereadGuard:
