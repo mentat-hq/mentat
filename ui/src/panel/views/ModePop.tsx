@@ -21,7 +21,7 @@ function put(change: (x: State) => void): void { setM((x) => { change(x); }); fl
 
 function close(): void { pop.classList.remove("open", "worm", "auto"); asked = ""; }
 export function toggleModePop(kind: "worm" | "auto"): void {
-  if (asked === kind) { close(); return; }
+  if (asked === kind && pop.classList.contains("open")) { close(); return; }  // not open yet: ask again
   asked = kind;
   post({ type: kind === "worm" ? "worm_menu" : "auto_menu" });
 }
