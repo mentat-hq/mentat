@@ -10,10 +10,10 @@ import type { IconName } from "./OvParts";
 import { badgeCount, ovOpen, waiting } from "./Overview";
 
 type TabId = "ov" | "cx" | "hosts";
-const TABS: readonly { id: TabId; ico: IconName; name: string; open: () => void }[] = [
-  { id: "ov", ico: "inbox", name: "Overview", open: () => ovOpen() },
-  { id: "cx", ico: "cx", name: "Context", open: () => cxOpen() },
-  { id: "hosts", ico: "terminal", name: "Hosts", open: () => ovOpen("hosts") },
+const TABS: readonly { tab: TabId; ico: IconName; name: string; open: () => void }[] = [
+  { tab: "ov", ico: "inbox", name: "Overview", open: () => ovOpen() },
+  { tab: "cx", ico: "cx", name: "Context", open: () => cxOpen() },
+  { tab: "hosts", ico: "terminal", name: "Hosts", open: () => ovOpen("hosts") },
 ];
 
 function tabKey(e: KeyboardEvent & { currentTarget: HTMLElement }): void {
@@ -25,10 +25,10 @@ function tabKey(e: KeyboardEvent & { currentTarget: HTMLElement }): void {
 }
 
 export const Tabs = (p: { on: TabId }): JSX.Element =>
-  <For each={TABS.filter((t) => t.id !== "hosts" || hasHosts())}>{(t) =>
-    <button class={["tb", { on: p.on === t.id }]} role="tab" aria-selected={p.on === t.id ? "true" : "false"} tabindex={p.on === t.id ? 0 : -1}
-      data-tab={t.id} aria-label={t.id === "ov" && waiting() ? `${t.name}, ${waiting()} waiting on you` : t.name} data-tip={t.name} onClick={() => { if (p.on !== t.id) t.open(); }} onKeyDown={tabKey}>
-      <span class="ti"><Icon name={t.ico} w={1.4} /><Show when={t.id === "ov" && waiting()}>{(n) => <span class="n">{badgeCount(n())}</span>}</Show></span>
+  <For each={TABS.filter((t) => t.tab !== "hosts" || hasHosts())}>{(t) =>
+    <button class={["tb", { on: p.on === t.tab }]} role="tab" aria-selected={p.on === t.tab ? "true" : "false"} tabindex={p.on === t.tab ? 0 : -1}
+      data-tab={t.tab} aria-label={t.tab === "ov" && waiting() ? `${t.name}, ${waiting()} waiting on you` : t.name} data-tip={t.name} onClick={() => { if (p.on !== t.tab) t.open(); }} onKeyDown={tabKey}>
+      <span class="ti"><Icon name={t.ico} w={1.4} /><Show when={t.tab === "ov" && waiting()}>{(n) => <span class="n">{badgeCount(n())}</span>}</Show></span>
       <span class="w">{t.name}</span></button>}</For>;
 
 /** The keyboard goes to the tab that opened. */

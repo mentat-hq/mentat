@@ -12227,19 +12227,19 @@
   var _tmpl$230 = /* @__PURE__ */ template(`<span class=n>`);
   var TABS = [
     {
-      id: "ov",
+      tab: "ov",
       ico: "inbox",
       name: "Overview",
       open: () => ovOpen()
     },
     {
-      id: "cx",
+      tab: "cx",
       ico: "cx",
       name: "Context",
       open: () => cxOpen()
     },
     {
-      id: "hosts",
+      tab: "hosts",
       ico: "terminal",
       name: "Hosts",
       open: () => ovOpen("hosts")
@@ -12254,7 +12254,7 @@
   }
   var Tabs2 = (p) => createComponent(For, {
     get each() {
-      return TABS.filter((t) => t.id !== "hosts" || hasHosts());
+      return TABS.filter((t) => t.tab !== "hosts" || hasHosts());
     },
     children: (t) => (() => {
       var _el$ = _tmpl$111();
@@ -12264,7 +12264,7 @@
       var _el$5 = _el$2.nextSibling;
       _el$.addEventListener("keydown", tabKey);
       _el$.addEventListener("click", () => {
-        if (p.on !== t.id) t.open();
+        if (p.on !== t.tab) t.open();
       });
       insert(_el$2, createComponent(Icon, {
         get name() {
@@ -12275,7 +12275,7 @@
       insert(_el$2, createComponent(Show, {
         get when() {
           return memo(() => {
-            return t.id === "ov";
+            return t.tab === "ov";
           })() && waiting();
         },
         children: (n) => (() => {
@@ -12291,11 +12291,11 @@
       });
       effect2(() => {
         return {
-          e: !!(p.on === t.id),
-          t: p.on === t.id ? "true" : "false",
-          a: p.on === t.id ? 0 : -1,
-          o: t.id,
-          i: t.id === "ov" && waiting() ? `${t.name}, ${waiting()} waiting on you` : t.name,
+          e: !!(p.on === t.tab),
+          t: p.on === t.tab ? "true" : "false",
+          a: p.on === t.tab ? 0 : -1,
+          o: t.tab,
+          i: t.tab === "ov" && waiting() ? `${t.name}, ${waiting()} waiting on you` : t.name,
           n: t.name
         };
       }, ({ e, t: t2, a, o, i, n }, _p$) => {
