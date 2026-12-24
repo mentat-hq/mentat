@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, orchestrator
-from mentat.orchestrator import (ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, PERSON_STOP, REACTIONS, STOP_WORDS,
+from mentat import agent, orchestrator, stopping
+from mentat.orchestrator import (ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, PERSON_STOP, REACTIONS,
                                  Orchestrator, reaction_emoji, take_reaction)
 from mentat.trace import classify_error
 from test_worker_chips import EmitUI
@@ -327,7 +327,7 @@ def _panel_run(tmp_path, monkeypatch, report, messages, front=None):
         yield json.dumps({"type": "set_mode", "mode": "ask"}) + "\n"
 
     agent.json_repl(a, lines(), orchestrator=orch)
-    assert len(asked) == sum(not STOP_WORDS.match(m) for m in messages)
+    assert len(asked) == sum(not stopping.WORDS.match(m) for m in messages)
     go.set()
     orch.bg_thread.join(5)
     assert not orch.bg_thread.is_alive()
@@ -403,7 +403,7 @@ def test_a_typed_stop_is_the_stop_button(tmp_path: Path, monkeypatch):
     ("cancel that", False), ("abort!", False), ("stop working on this", False), ("stop the dev server", False),
     ("stop?", False), ("don't stop", False), ("stop it from flickering", False), ("cancel button is broken", False), ("no", False)])
 def test_only_a_bare_stop_is_caught(text, stops):
-    assert bool(STOP_WORDS.match(text)) is stops
+    assert bool(stopping.WORDS.match(text)) is stops
 
 
 def test_stop_with_nothing_running_goes_to_the_model(tmp_path: Path):

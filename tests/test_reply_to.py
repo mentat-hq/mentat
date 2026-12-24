@@ -16,7 +16,10 @@ class FakeOrch:
     def typed_stop(self, msg):
         return False
 
-    def submit(self, text, images=None, on_done=None, on_start=None, on_note=None):
+    def wind_down(self, stops):
+        pass
+
+    def submit(self, text, images=None, on_done=None, on_start=None, on_note=None, stops=None):
         on_done("Fixed. A stuck command now times out.", False, [])
         return None, True
 

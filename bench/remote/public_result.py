@@ -2,7 +2,7 @@
 """The part of a rented result that may be public: outcome, cost, verdict, one line per run, and the steps of an install test.
 
     python3 bench/remote/public_result.py RESULT_DIR
-    python3 bench/remote/public_result.py RESULT_DIR --live   # each finished run's line, as soon as it is there, until the process that started this ends
+    python3 bench/remote/public_result.py RESULT_DIR --live   # each card's and each finished run's line, as soon as it is there, until the process that started this ends
 
 The files come from a rented machine whose owner could change them, and both people and agents read this output. So
 only known fields are printed, on one line each, short, and without characters that mean something to Markdown or GitHub.
@@ -56,12 +56,20 @@ def told(r: dict) -> str:
             + (f", {clean(speed, 6)} tokens/s" if type(speed) in (int, float) else "") + (" (void)" if r.get("void") else ""))
 
 
+def cards(folder: Path) -> list[str]:
+    """What the rented cards are doing: how the last one that ended did, and where the present one is."""
+    last, now = load(folder / "vast.json"), load(folder / "status.json")
+    lines = [f"- card {clean(last.get('instance'))}: {clean(last['end'], 160)}, ${clean(last.get('cost', 0))}"] if "end" in last else []
+    phase = {"boot": "starting", "setup": "setting up", "bench": "running"}.get(str(now.get("phase")))
+    return lines + ([f"- card {clean(now.get('instance'))}: {phase}"] if phase else [])
+
+
 def follow(folder: Path) -> None:
     said, starter, alive = set(), os.getppid(), True
     while alive:
         alive = os.getppid() == starter  # once it has ended: one last look
         try:
-            new = [x for x in map(told, rows(folder)[:200]) if x not in said]
+            new = [x for x in [*cards(folder), *map(told, rows(folder)[:200])] if x not in said]
         except (OSError, TypeError, ValueError):
             new = []  # the last step says so
         for line in new[:400 - len(said)]:  # a run that turns void gets a second line, a machine that makes lines up gets no more
@@ -73,10 +81,11 @@ def follow(folder: Path) -> None:
 
 def public(folder: Path) -> str:
     meta, verdict = load(folder / "vast.json"), load(folder / "verdict.json")
-    if "end" not in meta and (last := load(folder / "status.json")):  # the launcher was killed before it could sum up
-        meta = {"end": f"cut off during {last.get('phase')}, see vast.ai for the cost", "cost": last.get("cost", "?")}
+    if (last := load(folder / "status.json")) and last.get("phase") != "ended":  # the launcher was killed before it could sum up
+        before = {"first_try_cost": round(meta["cost"] + meta.get("first_try_cost", 0), 4)} if "cost" in meta else {}  # an earlier card's
+        meta = {"end": f"cut off during {last.get('phase')}, see vast.ai for the cost", "cost": last.get("cost", "?"), **before}
     lines = [f"Run: {clean(meta.get('end', 'nothing was rented'), 160)}, ${clean(meta.get('cost', 0))}"
-             + (f", and ${clean(meta['first_try_cost'])} for a first machine that was no use" if "first_try_cost" in meta else "")]
+             + (f", and ${clean(meta['first_try_cost'])} for machines that were no use" if "first_try_cost" in meta else "")]
     if "end" not in meta and (log := folder / "launcher.log").exists():  # nothing ran on a rented machine: the launcher's own words
         lines += [f"log: {clean(x, 200)}" for x in log.read_text(errors="replace").splitlines()[-8:]]
     if (steps := folder / "summary.md").exists() and not any((folder / x).exists() for x in ("summary.json", "rows.jsonl")):  # an install test: its steps, and why one failed

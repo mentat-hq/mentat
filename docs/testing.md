@@ -14,6 +14,11 @@ Grade runs as they finish and stop once the rest can't change the decision. It e
    first red, or `pr_watch.py` closes the PR.
 5. **odin with `--my-profile`:** once, on the commit that is green.
 
+### A broken machine says nothing about the idea
+A part of a test that got no result because its machines broke has no score: not a fail, not a drop. It may be started again by hand while
+the test's own money and end date allow. If they run out first, the idea is dropped as not affordable, and the write-up says "no verdict
+(hardware)".
+
 Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.md#fail-fast-ladder-how-an-idea-earns-on-dec-23).
 
 ## Commands

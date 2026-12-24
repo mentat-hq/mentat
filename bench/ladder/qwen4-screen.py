@@ -12,7 +12,13 @@ Round 1, this plan: Qwen4 alone, seed 42, three PARTS on a card each, named by t
 Otherwise round 2, a plan of its own: each new task again on seeds 43 to 45, beside qwen3.8 as shipped on 42 to 44. Kept at won minus broken
 of 2 or more, where won means at least 2 of 3 passes and at least two more than qwen3.8.
 A timeout (30 minutes) is a fail, and so is a run that ends on the runner's status question; the verdict
-names both, the second as "status". A part whose two boxes both break has no score, which counts as dropped.
+names both, the second as "status".
+
+Restarted once, on Dec 24, after parts lost their boxes (docs/testing.md#a-broken-machine-says-nothing-about-the-idea). By then pr204 and
+pr250 had passed (evals runs 51642276016 and 51642282889), and the old text here called a part without a score "dropped". Tasks, bar, seed,
+the $2.50 and Dec 26 are unchanged. Every task runs again on the latest main, and those two passes count for nothing. First solid and new-b,
+then new-a if the result is still open and its $1 still fits. When money or time run out, the model is dropped as not affordable. No second
+restart.
 
 mentat gets no entry for the model. The run uses a copy of this commit with one added beside it, so nothing has to be taken out again. Qwen4
 gets its maker's sampling, no drafter and no vision file. The worker thinks at high, one step below its top, and the conductor sends nothing.

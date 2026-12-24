@@ -75,8 +75,8 @@ def check():
 
 def line_speed():
     """Megabytes per second of the first 15 seconds or 400 MB of the weights."""
-    began, done = time.monotonic(), 0
-    with urllib.request.urlopen(f"{HUB}/{REPO}/resolve/main/{FILES['model']}", timeout=60) as r:
+    with ask(f"{HUB}/{REPO}/resolve/main/{FILES['model']}") as r:
+        began, done = time.monotonic(), 0
         while done < 400e6 and time.monotonic() - began < 15 and (chunk := r.read(4 << 20)):
             done += len(chunk)
     return done / 1e6 / (time.monotonic() - began)
@@ -87,17 +87,20 @@ def rented():
     return os.path.exists("/root/watchdog.sh")  # Path.exists() raises for a user who may not look there
 
 
-def listed(name):
-    """The repo's revision and the checksum the site lists for a file."""
+def ask(url):
     for wait in (10, 60, 120, None):  # a rented box can lose its name lookup for a moment
         try:
-            with urllib.request.urlopen(f"{HUB}/api/models/{REPO}/revision/main?blobs=true", timeout=60) as r:
-                info = json.load(r)
-            break
+            return urllib.request.urlopen(url, timeout=60)
         except OSError:
             if wait is None:
                 raise
             time.sleep(wait)
+
+
+def listed(name):
+    """The repo's revision and the checksum the site lists for a file."""
+    with ask(f"{HUB}/api/models/{REPO}/revision/main?blobs=true") as r:
+        info = json.load(r)
     return info["sha"], next(f["lfs"]["sha256"] for f in info["siblings"] if f["rfilename"] == name)
 
 

@@ -69,12 +69,12 @@
       });
       s = s
         .replace(/^ {0,3}(#{1,6}) +(.+?)[ #]*$/gm, (_, h, t) => "<h" + h.length + ">" + t + "</h" + h.length + ">")
-        .replace(/<\/h([1-6])>\n+/g, "</h$1>")
         .replace(/^ {0,3}([-*_])(?: *\1){2,} *$/gm, "\x00HR\x00")
         .replace(/^( *)([-*+]|\d{1,3}[.)]) +(.+)$/gm, (_, ind, mk, t) =>
           '<div class="li" style="margin-left:' + (Math.min(ind.length, 12) * 0.6) + 'em"><span class="li-mk">'
           + (/\d/.test(mk) ? mk : "\u2022") + "</span><span>" + t + "</span></div>")
         .replace(/(<div class="li"[^\n]*<\/div>)\n/g, "$1")
+        .replace(/<\/h([1-6])>\n+/g, "</h$1>")
         .replace(/\n*\x00HR\x00\n*/g, "<hr>")
         .replace(/\*\*([^\*]+)\*\*/g, "<strong>$1</strong>")
         .replace(/\*(?=\S)([^\*\n]*?\S)\*/g, "<em>$1</em>")

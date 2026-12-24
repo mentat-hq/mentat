@@ -103,7 +103,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         said = next((m.get("content", "") for m in reversed(req.get("messages", [])) if m.get("role") == "user"), "")
         if isinstance(said, list):  # text and pictures
             said = " ".join(p.get("text", "") for p in said)
-        return pick(self.script, str(said))
+        # a recipe's "when" is about the person's words, and mentat adds this under them while a worker runs
+        return pick(self.script, str(said).split("\n\n(Live worker status")[0])
 
     def _openai(self, req: dict) -> None:
         """The reply as llama-server streams it: events, then the counts, then [DONE]."""

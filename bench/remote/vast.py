@@ -336,14 +336,14 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
 # ---------------------------------------------------------------- offers
 
 def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8,
-           avoid: tuple | None = None) -> list[dict]:
+           avoid: tuple = ()) -> list[dict]:
     got = vast("search", "offers", f"{TIERS[tier]} {COMMON}", "-t", "bid" if interruptible else "on-demand",
                "-o", "dph_total", "--limit", "40")
     got = [o for o in (got if isinstance(got, list) else [])
            if (allow_cn or not str(o.get("geolocation") or "").endswith(", CN"))  # GitHub and Docker Hub pulls crawl there
-           and not (avoid and o.get("machine_id") == avoid[0])]  # the host that just failed
-    if avoid and avoid[1]:  # and its place, if another has one: on Dec 24 four machines in one place lost their network on and off
-        got = [o for o in got if o.get("geolocation") != avoid[1]] or got
+           and o.get("machine_id") not in [machine for machine, _ in avoid]]  # the hosts that just failed
+    # And their places, if others have one: on Dec 24 four machines in one place lost their network on and off.
+    got = [o for o in got if not o.get("geolocation") or o["geolocation"] not in [place for _, place in avoid]] or got
     for o in got:
         o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * DISK_GB / 730) if interruptible else o["dph_total"]
         # Cost per run, not per hour: a faster card finishes the same tasks sooner (person's call, Dec 18), and a
@@ -473,17 +473,33 @@ def watchdog_start(deadline: float) -> str:
 
 # Dec 24 2026: some machines lose their network for a moment, and `curl | sh` hid a failed download.
 AGAIN = r"""again() {{ for pause in 15 45; do "$@" && return; sleep $pause; done; "$@"; }}
+get_tools() {{ apt-get update -qq && apt-get install -y -qq "$@" >/dev/null; }}
 get_uv() {{ curl -LsSf https://astral.sh/uv/install.sh -o /root/uv.sh && sh /root/uv.sh; }}
+"""
+
+# Before anything big is downloaded: on Dec 24 2026 three of five boxes broke, 10 to 13 minutes after they were rented. Lookups fail on
+# and off, so one round proves little.
+CHECK = r"""
+echo PHASE check
+bad() {{ echo "CHECK FAILED: $*"; exit 76; }}
+timeout 30 nvidia-smi >/dev/null || bad "the graphics card does not answer"
+for _ in 1 2 3 4 5 6; do
+  for h in github.com astral.sh pypi.org files.pythonhosted.org registry-1.docker.io huggingface.co; do
+    timeout 10 getent hosts $h >/dev/null || bad "$h can not be looked up"
+  done
+  sleep 5
+done
 """
 
 SETUP = AGAIN + r"""
 PS4='+ $(date +%T) '
 set -eux
+""" + CHECK + r"""
 touch ~/.no_auto_tmux
 export DEBIAN_FRONTEND=noninteractive
 echo PHASE install
 for c in git python3 node rsync curl zstd pgrep; do command -v $c >/dev/null || need=1; done
-[ -z "${{need:-}}" ] || (apt-get update -qq && apt-get install -y -qq git python3 nodejs rsync curl zstd ca-certificates procps >/dev/null)
+[ -z "${{need:-}}" ] || again get_tools git python3 nodejs rsync curl zstd ca-certificates procps
 command -v uv >/dev/null || again get_uv
 {engine_install}
 echo PHASE mentat
@@ -515,10 +531,11 @@ NO_SUDO = "this machine blocks sudo (no new privileges)"  # a few Vast hosts do,
 INSTALL_SETUP = AGAIN + r"""
 set -eux
 ! grep -q "NoNewPrivs:.*1" /proc/self/status || exit 75  # sudo can't work here, and a new user needs it
+""" + CHECK + r"""
 touch ~/.no_auto_tmux
 export DEBIAN_FRONTEND=noninteractive
 echo PHASE install
-(apt-get update -qq && apt-get install -y -qq git python3 rsync curl ca-certificates procps sudo) >/dev/null
+again get_tools git python3 rsync curl ca-certificates procps sudo
 again get_uv
 export PATH=$HOME/.local/bin:$PATH
 echo PHASE mentat
@@ -542,7 +559,7 @@ ENGINE_SETUP = {
         "pull": """export MENTAT_ENGINE=llamacpp
 pulled() {{ tail -40 /root/pull.log; exit 1; }}  # the reason goes into setup.log, which the launcher saves
 echo PHASE engine  # its own phase: the slow-download guard judges only the model files, which PROBE counts
-(apt-get update -qq && apt-get install -y -qq libgomp1 libstdc++6) >>/root/pull.log 2>&1 || pulled  # the image has neither
+again get_tools libgomp1 libstdc++6 >>/root/pull.log 2>&1 || pulled  # the image has neither
 again uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
 echo PHASE pull
 for m in {model} {extra}; do [ -n "$m" ] || continue; again uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
@@ -630,6 +647,8 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
     (dest / "setup.log").write_text(text)
     if st["rc"] == 75:
         raise Stop(NO_SUDO)
+    if st["rc"] == 76:
+        raise Stop("first check: " + (re.findall(r"^CHECK FAILED: (.*)", text, re.MULTILINE) or ["?"])[-1][:120])
     if st["rc"] != 0:
         raise Stop(f"setup failed (exit {st['rc']}); see setup.log")
     return text
@@ -723,7 +742,7 @@ def run(a: argparse.Namespace) -> int:
     credit0 = credit()
     deadline = time.time() + a.hours * 3600
     a._deadline = deadline  # the on-box watchdog's deadline (plus WATCHDOG_MARGIN)
-    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, avoid=getattr(a, "_avoid", None))
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, avoid=getattr(a, "_avoid", ()))
     if not rows:
         log("no matching offer right now")
         return 3
@@ -816,6 +835,7 @@ def run(a: argparse.Namespace) -> int:
             seen["soft"] = cost >= lim["soft_cost"] or time.time() > lim["soft_time"]
             return inst
 
+        errors = 0
         while True:  # boot
             inst = guard("boot")
             status = (inst or {}).get("actual_status")
@@ -823,6 +843,10 @@ def run(a: argparse.Namespace) -> int:
                 raise Stop("instance disappeared while booting")
             if status == "running":
                 break
+            if not seen.get("limited") and not seen.get("fails"):  # old news doesn't count
+                errors = errors + 1 if str(inst.get("status_msg")).startswith("Error") else 0
+            if errors == 6:  # over a minute: "Error: GPU error, unable to start instance" doesn't go away
+                raise Stop(f"the machine can't start the box: {str(inst['status_msg'])[:120]}")
             # While Vast does not answer the status is old news, so a box gets three times as long to be seen running.
             wait = a.boot_timeout * (3 if seen.get("limited") else 1)
             if time.time() - started > wait:
@@ -954,7 +978,7 @@ def run(a: argparse.Namespace) -> int:
         meta["end"] = f"stopped: {e}"
         log(f"stopping: {e}")
         spent_up = str(e).startswith(("dollar cap", "wall-clock limit"))
-        if ("setup_s" not in meta or str(e).startswith(NEVER_BEGAN)) and meta.get("offer") and not spent_up:  # nothing measured: one try on another host
+        if ("setup_s" not in meta or str(e).startswith(NEVER_BEGAN)) and meta.get("offer") and not spent_up:  # nothing measured: run_with_retry tries another host
             a._start_failed = meta["offer"].get("machine_id"), meta["offer"].get("geolocation")
         if iid is not None and "target" in locals():
             try:
@@ -989,7 +1013,7 @@ def run(a: argparse.Namespace) -> int:
                 f"${meta.get('credit_after', float('nan')):.3f} so far (Vast may bill the last minutes later)")
         if first := getattr(a, "_first", None):
             meta["first_try_cost"] = first[0]
-        a._first = (meta.get("cost", 0.0), meta.get("destroyed") is not False)
+        a._first = (round(meta.get("cost", 0.0) + (first[0] if first else 0), 4), meta.get("destroyed") is not False)  # all boxes so far
         if iid or not first:  # a second try that rented nothing leaves the first box's outcome and cost to read
             write_status(dest, meta, "ended")
             row = guards.row(meta, dest)
@@ -1055,24 +1079,27 @@ def write_status(dest: Path, meta: dict, phase: str) -> None:
 
 
 def run_with_retry(a: argparse.Namespace) -> int:
-    """run(), and once more on another host if the first box never got as far as a first run (Dec 19: a container networking
-    error on the host; Dec 24: one failed its setup, one lost its name lookup), never after a signal. The plan's ceiling still bounds both."""
-    began = time.time()
-    rc = run(a)
-    bad = getattr(a, "_start_failed", None)
-    spent, gone = getattr(a, "_first", (0.0, True))
-    if rc == 1 and bad is not None and gone and spent < a.cap and not getattr(a, "_stopped", None):
+    """run(), and again on another host while the box never got as far as a first run (Dec 19: a container networking error on the
+    host; Dec 24: name lookups, a card that didn't start), never after a signal. Three boxes at most, within the plan's ceiling: a mistake
+    of our own in the setup would break every box until the money is gone."""
+    cap, a._avoid = a.cap, ()
+    for tries in ("first-try", "second-try", ""):
+        began = time.time()
+        rc = run(a)
+        bad = getattr(a, "_start_failed", None)
+        spent, gone = getattr(a, "_first", (0.0, True))
+        if not tries or rc != 1 or bad is None or not gone or spent >= cap or getattr(a, "_stopped", None):
+            break
         log(f"no usable box on host {bad}; one more try elsewhere")
-        a._avoid, a._start_failed = bad, None
-        a.cap = round(a.cap - spent, 4)  # both boxes together stay within the cap, and so within the plan's ceiling
+        a._avoid, a._start_failed = (*a._avoid, bad), None
+        a.cap = round(cap - spent, 4)  # all boxes together stay within the cap, and so within the plan's ceiling
         a.hours = round(a.hours - (time.time() - began) / 3600, 3)  # and within the time: run() refuses when the test no longer fits
         dest = RESULTS / f"{a.run}-vast-{a.tier}"
-        shutil.rmtree(dest / "first-try", ignore_errors=True)
-        (dest / "first-try").mkdir(parents=True)
-        for f in dest.iterdir():  # else the first box's verdict could pass for the second one's
-            if f.name not in (*OURS, "first-try"):
-                f.replace(dest / "first-try" / f.name)
-        rc = run(a)
+        shutil.rmtree(dest / tries, ignore_errors=True)
+        (dest / tries).mkdir(parents=True)
+        for f in dest.iterdir():  # else this box's verdict could pass for the next one's
+            if f.name not in (*OURS, "first-try", "second-try"):
+                f.replace(dest / tries / f.name)
     return rc
 
 
