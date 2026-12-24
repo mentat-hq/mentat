@@ -60,9 +60,10 @@ def _stop(agent, orchestrator) -> bool:
 
 
 def _ghost(agent, orchestrator, on: bool) -> None:
-    """A ghost chat saves no worker transcripts."""
+    """A ghost chat saves no worker transcripts, and its workers save nothing either."""
     if orchestrator is None:
         return
+    orchestrator.ghost = on
     if on:
         orchestrator.saved_transcript_dir = orchestrator.transcript_dir
         orchestrator.transcript_dir = None
