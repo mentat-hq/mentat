@@ -569,6 +569,13 @@ async function runOne(recipe, theme) {
         }
         if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
+      else if ("onDisk" in step) {  // is this text in a file VS Code keeps (logs, state)? "is": false says it must not be
+        const want = step.is !== false, end = Date.now() + (want ? ms : 3000);
+        const files = () => (spawnSync("grep", ["-rlaF", step.onDisk, sb.ud], { encoding: "utf8" }).stdout || "").trim().split("\n").filter(Boolean);
+        let hits = files();
+        while (Date.now() < end && !hits.length) { await sleep(300); hits = files(); }
+        if (!!hits.length !== want) failures.push(`${label}: ${want ? "in no file" : "found in " + hits.map((f) => path.relative(sb.ud, f)).join(", ")}`);
+      }
       else skipped.push(label);
       for (const e of c.errors.splice(0)) failures.push(`${label}: ${e}`);
     }

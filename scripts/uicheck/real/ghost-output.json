@@ -1,0 +1,19 @@
+{
+  "name": "ghost-output",
+  "about": "A ghost chat's commands and their output reach no file VS Code keeps; a normal chat's go to the mentat output channel.",
+  "files": {"arrakis.md": "spice\n", "zanzibar.md": "clove-harvest\n"},
+  "model": {"model": "fake:1b", "default": "OK.", "turns": [{"when": "^look at arrakis$", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "cat arrakis.md"}}}]}, {"when": "look at arrakis", "steps": [{"say": "Normal done."}]}, {"when": "^look at zanzibar$", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "cat zanzibar.md"}}}]}, {"when": "look at zanzibar", "steps": [{"say": "Ghost done."}]}]},
+  "steps": [
+    {"send": "look at arrakis"},
+    {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Normal done'))"},
+    {"onDisk": "cat arrakis.md"},
+    {"wait": "window.__mentat.clear()"},
+    {"wait": "getComputedStyle(document.getElementById('ghostSwitch')).visibility === 'visible' && s.recent.length === 1"},
+    {"click": "#ghostSwitch"},
+    {"wait": "s.incognito"},
+    {"send": "look at zanzibar"},
+    {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Ghost done'))"},
+    {"onDisk": "cat zanzibar.md", "is": false},
+    {"onDisk": "clove-harvest", "is": false}
+  ]
+}

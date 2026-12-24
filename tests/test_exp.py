@@ -84,7 +84,7 @@ def test_switches_parsing_laptop_suite_and_unequal_compare(tmp_path: Path):
         fits_8gb_mb=6200,
         switches={
             "MENTAT_WORKING_MEMORY": "0",
-            "MENTAT_EMPTY_DONE": "shadow",
+            "MENTAT_TRIPWIRES": "shadow",
             "MENTAT_SLIM_TOOLS": "1",
             "MENTAT_CONDUCTOR_MODEL": "qwen3.5:4b",
         },
