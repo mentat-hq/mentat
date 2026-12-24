@@ -23,11 +23,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import edittx
+from . import edittx, stopping
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
@@ -103,7 +104,7 @@ def _positional_targets(args: list[str]) -> list[str]:
 
 
 def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_non_tty: bool = True,
-           zones: list | None = None) -> Run:
+           zones: list | None = None, cancel: threading.Event | None = None) -> Run:
     """pytest with the project's python, in code_root (default root), in the write sandbox when it has zones."""
     from . import checks as checks_mod
     env = edittx._env()
@@ -138,8 +139,7 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
         line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
         cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root) or cmd
     try:
-        r = subprocess.run(cmd, cwd=code_root or root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=TIMEOUT, env=env)
+        r = stopping.run(cmd, cwd=code_root or root, timeout=TIMEOUT, cancel=cancel, env=env)
     except (OSError, subprocess.SubprocessError):
         return Run(ok=None)
     run = parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
@@ -152,7 +152,8 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
     return run
 
 
-def on_base(root: Path, args: list[str], base: str = "", zones: list | None = None) -> Run:
+def on_base(root: Path, args: list[str], base: str = "", zones: list | None = None,
+            cancel: threading.Event | None = None) -> Run:
     """Run these tests on base (default HEAD) in a throwaway detached worktree. Run(ok=None) when that isn't possible."""
     if not (root / ".git").exists():
         return Run(ok=None)
@@ -163,7 +164,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             return Run(ok=None)
-        run = pytest(root, args, code_root=wt, zones=zones)
+        run = pytest(root, args, code_root=wt, zones=zones, cancel=cancel)
         run.failed = {t: m.replace(str(wt), str(root)) for t, m in run.failed.items()}
         return run
     except (OSError, subprocess.SubprocessError):
@@ -240,7 +241,7 @@ class Focused:
                       if t.partition("::")[0] not in mine and t.split("::")[-1].split("[")[0] not in self.task}
             if ask := [t for t, m in others.items() if not same_failure(self.before.get(t), m)]:
                 agent.ui.info(f"→ check on base: {len(ask)} failing test(s)")
-                self.before |= on_base(agent.ws.root, ask, start, zones).failed
+                self.before |= on_base(agent.ws.root, ask, start, zones, agent.cancel).failed
             old |= {t for t, m in others.items() if same_failure(self.before.get(t), m)}
             if left := {t: m for t, m in new_fails.items() if t not in old}:   # the change's own, or it touched them
                 return self._without(said or _summary(left), old) if old else result
@@ -249,7 +250,8 @@ class Focused:
                 _NON_TTY_DESELECT not in self.task
                 and not any(Path(f).name in ("test_cli.py", "test_cli_e2e.py") for f in mine)
             )
-            rest = pytest(agent.ws.root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones)
+            rest = pytest(agent.ws.root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones,
+                          cancel=agent.cancel)
             if rest.ok is True or (rest.failed and not rest.unseen and old.issuperset(rest.failed)):
                 self.skipped = sorted(old)
                 trip("pre_existing_skipped")

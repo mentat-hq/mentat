@@ -192,7 +192,7 @@ def _agent(tmp_path, mgr, answers):
 def test_agent_remote_exec_follows_host_rules(tmp_path, mgr):
     a, cards = _agent(tmp_path, mgr, [(True, "project")])
     ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
-    with patch("mentat.ssh.subprocess.run", return_value=ok):
+    with patch("mentat.ssh.stopping.run", return_value=ok):
         assert a.call("remote_exec", {"host": "loki", "command": "uptime"}) == "ok"
         assert not cards
         assert a.call("remote_exec", {"host": "loki", "command": "docker restart web"}) == "ok"
@@ -223,7 +223,7 @@ def test_ask_mode_offers_remote_exec_for_read_only_commands(tmp_path, mgr):
     names = {t["function"]["name"] for t in a.tools()}
     assert {"remote_read", "remote_exec"} <= names and "remote_write" not in names
     ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
-    with patch("mentat.ssh.subprocess.run", return_value=ok):
+    with patch("mentat.ssh.stopping.run", return_value=ok):
         assert a.call("remote_exec", {"host": "loki", "command": "df -h"}) == "ok"
         out = a.call("remote_exec", {"host": "loki", "command": "docker restart web"})
     assert out.startswith("NOT RUN") and "Ask mode" in out and not cards

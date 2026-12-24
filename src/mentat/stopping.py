@@ -6,6 +6,9 @@ so one that a later Stop overtook in the queue starts nothing."""
 from __future__ import annotations
 
 import re
+import subprocess
+import threading
+import time
 
 _SOFT = r"(?:wait|pause|hold\s+on)"
 _HARD = r"(?:sto+p+|halt|abort|cancel)"
@@ -73,3 +76,51 @@ def overtaken(msg: dict, agent, orchestrator) -> bool:
     if orchestrator is not None:
         orchestrator.remember(str(msg.get("text") or ""), msg.get("images"))
     return True
+
+
+class Stopped(subprocess.SubprocessError):
+    """The person pressed Stop while a command ran; it and everything it started was killed."""
+    stdin: str | None = None  # what ssh.py had sent it: the sudo password, to end the root part on the host
+
+
+def _feed(pipe, text: str) -> None:
+    try:
+        with pipe:
+            pipe.write(text)
+    except OSError:
+        pass  # it ended without reading all of it
+
+
+def run(cmd: list[str], *, timeout: float, cancel: threading.Event | None = None, input: str | None = None,
+        **kw) -> subprocess.CompletedProcess:
+    """subprocess.run with text output captured, ended by Stop too."""
+    feed = {"stdin": subprocess.DEVNULL} if input is None else {"input": input}
+    if cancel is None:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **feed, **kw)
+    if cancel.is_set():
+        raise Stopped("stopped by the person")
+    from .workspace import _kill_tree
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL if input is None else subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, start_new_session=True, **kw)
+    if input is not None:  # a second communicate() sends no more input, so a thread does it
+        threading.Thread(target=_feed, args=(proc.stdin, input), daemon=True).start()
+        proc.stdin = None
+    end = time.monotonic() + timeout
+    try:
+        while True:
+            if cancel.is_set():
+                raise Stopped("stopped by the person")
+            left = end - time.monotonic()
+            try:
+                out, err = proc.communicate(timeout=max(0.0, min(0.2, left)))
+                return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+            except subprocess.TimeoutExpired:
+                if left <= 0.2:
+                    raise subprocess.TimeoutExpired(cmd, timeout) from None
+    except BaseException:
+        _kill_tree(proc)
+        proc.wait()
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe:
+                pipe.close()
+        raise

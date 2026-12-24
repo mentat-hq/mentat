@@ -803,6 +803,8 @@ class Workspace:
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
+        if self._stopped():
+            return "STOPPED by the person, nothing was written."
         self.undo.append((p, old))
         p.write_text(new)
         if tx is not None:
@@ -818,9 +820,11 @@ class Workspace:
         note = self._syntax_note(p, new)
         if tx is not None and tx.last_warning:
             note += tx.last_warning
+        if tx is not None and self._stopped():
+            note += "\nThe person pressed Stop: the edit is in the file, but its check did not finish."
         note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
         from .agent import JsonUI  # agent imports this module, so import it here, not at the top
-        if isinstance(self.ui, JsonUI):
+        if isinstance(self.ui, JsonUI) and not self._stopped():
             # VS Code resolves the path against the person's folder, which holds the worktree too.
             home = self.home if self.worktree is not None and self.home is not None else self.root
             diag = self.ui.check_diagnostics(os.path.relpath(p, home))
@@ -1335,12 +1339,16 @@ class Workspace:
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
 
+    def _stopped(self) -> bool:
+        return self.cancel is not None and self.cancel.is_set()
+
     def _edit_check(self, p: Path) -> "edittx.EditCheck | None":
         """The edit transaction for a file in the project (None when off or the file is outside it)."""
         if not edittx.enabled() or not (self.root in p.parents):
             return None
         if self.edit_check is None or self.edit_check.root != self.root:
             self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
+        self.edit_check.cancel = self.cancel
         return self.edit_check
 
     def rules_for(self, rules: str) -> str:
