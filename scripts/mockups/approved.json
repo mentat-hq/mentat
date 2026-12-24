@@ -102,11 +102,6 @@
       "date": "2026-12-23",
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
-    "demo-first-message/typed": {
-      "sha": "fac4266d90b1538b9986c353945062ccec496316",
-      "date": "2026-12-24",
-      "note": "#741: the demo's first message is typed in; the empty chat itself is unchanged"
-    },
     "edit-message/after-edit": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
