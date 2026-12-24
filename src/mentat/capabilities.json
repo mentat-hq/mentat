@@ -49,7 +49,6 @@
    ],
    "ui": [
     "setting:mentat.autoEdit",
-    "event:set_plan",
     "event:set_mode"
    ]
   },

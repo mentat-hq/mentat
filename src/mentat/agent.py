@@ -2943,10 +2943,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
         kind = msg.get("type")
         if kind == "quit":
             break
-        if kind == "set_plan":
-            agent.set_plan(bool(msg.get("plan")))
-            ui.emit({"type": "mode", "plan": agent.plan})
-        elif kind == "set_mode":
+        if kind == "set_mode":
             was_worm = bool(getattr(agent.ws.ui, "worm", None))
             m, zones, refused, preset = modes_mod.apply_mode(agent, msg.get("mode"), msg.get("folders"), msg.get("preset"))
             ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],

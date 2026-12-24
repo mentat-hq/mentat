@@ -10,7 +10,7 @@ import { addPendingImage, findStarter, runStarter } from "./Attach";
 import { renderLive } from "./LiveLine";
 import { log } from "./Log";
 import { fitModel } from "./ModelMenu";
-import { setMode, updatePlanBtn } from "./ModeStrip";
+import { setMode } from "./ModeStrip";
 import { postSteer, RemoveIcon, unsteer } from "./QueueBar";
 
 // The input: sending and stopping, slash commands, the quote above it, recall with Up and Down, and its size.
@@ -156,8 +156,7 @@ function slashCommand(text: string): boolean {
   switch (cmd) {
     case "/plan": case "/act":
       setInput("");
-      v.isPlan = cmd === "/plan"; updatePlanBtn();
-      post({ type: "set_plan", plan: v.isPlan });
+      setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Shai-Hulud and Auto
       return true;
     case "/init": input.value = INIT; sendTask("", true); return true;
   }
