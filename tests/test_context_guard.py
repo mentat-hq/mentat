@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, ctxguard, llm, orchestrator, reviewer, tripwires
+from mentat import agent, ctxguard, llm, orchestrator, reviewer
 import fake_llama
 from test_agent import FakeUI
 
@@ -374,43 +374,12 @@ def test_reviewer_preflight_fit_and_post_call_overflow_refused(monkeypatch):
         reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
 
 
-def test_tripwires_preflight_and_post_call_overflow_refused(monkeypatch):
-    """#485: tripwires.ask_yes_no runs pre-flight ctxguard.fit, calibrates, and raises on post-call overflow."""
-    cal = ctxguard.Calibration()
-    monkeypatch.setattr(tripwires, "_CAL", cal)
-    called = []
-    monkeypatch.setattr(llm, "chat", lambda *a, **k: called.append(True) or {"message": {"content": "{}"}})
-    with pytest.raises(ctxguard.ContextOverflow):
-        tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 20000, ["repeating?"], num_ctx=2048)
-    assert called == []
-
-    # Post-call overflow raises ContextOverflow (and Watchdog.step fails open cleanly).
-    monkeypatch.setattr(llm, "chat", lambda *a, **k: {
-        "message": {"content": '{"1": "yes"}'},
-        "prompt_eval_count": 16380, "eval_count": 4, "done_reason": "stop",
-    })
-    with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        tripwires.ask_yes_no("nemotron-3-nano:4b", "packet", ["repeating?"], num_ctx=16384)
-
-    # Normal dense reply calibrates tripwires._CAL downward.
-    cal2 = ctxguard.Calibration()
-    monkeypatch.setattr(tripwires, "_CAL", cal2)
-    monkeypatch.setattr(llm, "chat", lambda *a, **k: {
-        "message": {"content": '{"1": "no"}'},
-        "prompt_eval_count": 2000, "eval_count": 5, "done_reason": "stop",
-    })
-    raw, _ = tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 4000, ["q?"], num_ctx=16384)
-    assert raw == '{"1": "no"}'
-    assert cal2.cpt < ctxguard.CHARS_PER_TOKEN
-
-
 def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     """#485: MENTAT_MAX_CTX clamps options['num_ctx']; prepare and verify_reply must enforce the clamped window."""
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setattr(agent, "_log_overflow", lambda _line: None)
     monkeypatch.setattr(orchestrator, "_CAL", ctxguard.Calibration())
     monkeypatch.setattr(reviewer, "_CAL", ctxguard.Calibration())
-    monkeypatch.setattr(tripwires, "_CAL", ctxguard.Calibration())
 
     called = []
     monkeypatch.setattr(llm, "chat_streamed", lambda *a, **k: called.append("stream") or {"message": {"content": "ok"}})
@@ -423,8 +392,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
     with pytest.raises(ctxguard.ContextOverflow):
         reviewer.ask("qwen3:4b", "fix", "", "+" + "d" * 12000, code="c" * 16000,
                      num_ctx=16384)
-    with pytest.raises(ctxguard.ContextOverflow):
-        tripwires.ask_yes_no("nemotron-3-nano:4b", "p" * 25000, ["q?"], num_ctx=16384)
     assert called == []
 
     # Post-call: 8186+6 tokens would pass against unclamped 32k/16k, but overflows clamped 8192.
@@ -437,8 +404,6 @@ def test_max_ctx_clamp_applies_to_all_guard_paths(monkeypatch):
         orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None, num_ctx=32768)
     with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
         reviewer.ask("qwen3:4b", "fix", "", "+x=1", num_ctx=16384)
-    with pytest.raises(ctxguard.ContextOverflow, match="CONTEXT OVERFLOW"):
-        tripwires.ask_yes_no("nemotron-3-nano:4b", "pkt", ["q?"], num_ctx=16384)
 
 
 def test_orchestrator_turn1_overflow_rolls_back_and_turn2_succeeds(tmp_path):
