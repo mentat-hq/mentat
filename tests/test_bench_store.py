@@ -103,21 +103,21 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
 @pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
 def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     text = (ROOT / ".github/workflows/evals.yml").read_text()
-    assert 'run-name: "${{ inputs.run }} (up to $${{ inputs.cap }})"' in text
-    script = textwrap.dedent(text.split("- name: At most $5 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
-    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *evals.yml/runs*created=%3E%3D20*T*Z) cat "$RUNS" ;; *) exit 1 ;; esac\n')
+    assert "run-name: \"${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})\"" in text
+    script = textwrap.dedent(text.split("- name: At most $5 for a pull request, or in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
+    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *evals.yml/runs*created=%3E%3D"$SINCE"*T*Z) cat "$RUNS" ;;\n*pulls/7) echo 2025-01-02T03:04:05Z ;; *pulls/9) case "$4" in *'"open"'*) ;; *) echo 2025-01-02T03:04:05Z ;; esac ;; --paginate) case "$3" in *pulls/[79]/commits*) echo aaa; echo bbb ;; *) exit 1 ;; esac ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
     (tmp_path / "sleep").write_text("#!/bin/sh\n")
     assert "sleep 60" in script.split("runs=")[0]
     (tmp_path / "sleep").chmod(0o755)
 
-    def allowed(titles, cap="1", attempt="1", total=None, listed=True):
+    def allowed(titles, cap="1", attempt="1", total=None, listed=True, pr="", commit="aaa"):
         runs = [{"id": n, "display_title": t, "conclusion": "skipped" if t == "not the owner" else None} for n, t in enumerate(titles, 1)]
         if listed and len(runs) < 50:
             runs.append({"id": 50, "display_title": "me (up to $1)", "conclusion": None})
         (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
         env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
-               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r"}
+               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r", "PR": pr, "COMMIT": commit, "SINCE": "2025-01-02" if pr else "202"}
         return subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env, capture_output=True, text=True).returncode == 0
 
     assert allowed([]) and allowed(["a (up to $1)"] * 4) and not allowed(["a (up to $1)"] * 5)
@@ -127,6 +127,13 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert allowed(["not the owner"] * 9)
     assert not allowed([], attempt="2") and not allowed([], total=101)
     assert not allowed(["a (up to $1)"], listed=False)  # not in the list yet itself: others may be missing too
+    full = ["a (PR 7, up to $1)"] * 5
+    assert allowed(full) and not allowed(full, pr="7") and allowed(full[1:], pr="7")  # its $5 is its own
+    assert allowed(["a (up to $1)", "a (PR 77, up to $1)", "a (PR 7, up to $1) (up to $1)"] * 5, pr="7")
+    assert allowed(["a (PR 7, up to $9)"] * 4, pr="7") and not allowed([], pr="9")  # a refused typo counts $1; closed: refused
+    assert "[[ $PR =~ ^([1-9][0-9]*)?$ ]] ||" in text and "pull-requests: read " in text  # 07 would land in the shared $5
+    assert not allowed(["a (PR x, up to $1)"] * 5)  # no readable pull request: the shared $5
+    assert not allowed([], pr="7", commit="ccc") and not allowed([], pr="8")  # not its code, no such pull request
     (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
     assert not allowed([])  # can't count: no run
 

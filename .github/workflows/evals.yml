@@ -1,5 +1,5 @@
 name: evals
-run-name: "${{ inputs.run }} (up to $${{ inputs.cap }})"  # the daily limit reads the cap from here
+run-name: "${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})"  # the $5 limit reads this
 
 # One rented eval from start to saved result, with nobody's computer on: rent, run, encrypt, store, destroy.
 # docs/rental-evals.md#without-odin. Started by hand; every secret sits in the environment `evals`, for main only.
@@ -9,6 +9,7 @@ on:
       run: {description: "Run name: small letters, digits, dashes", required: true}
       what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
       code: {description: "Code to test: a branch or full commit, merged or not", default: main}
+      pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $5 a day for all others"}
       only: {description: "tasks: ids, comma-separated, at most 7"}
       plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
@@ -31,7 +32,8 @@ jobs:
     timeout-minutes: 345  # over the longest run; GitHub stops a job at 360
     permissions:
       contents: read
-      actions: read  # the last day's runs, for the daily limit
+      actions: read  # earlier runs, for the $5 limit
+      pull-requests: read  # that the code is on the pull request it names
       issues: write  # the cost goes on the spend ledger issue
     env:
       MENTAT_LAUNCHER: gh-${{ github.run_id }}  # marks this run's own cards, so several runs can go at once
@@ -40,6 +42,7 @@ jobs:
       NAME: gh-${{ inputs.run }}
       WHAT: ${{ inputs.what }}
       CODE: ${{ inputs.code }}
+      PR: ${{ inputs.pr }}
       ONLY: ${{ inputs.only }}
       PLAN: ${{ inputs.plan }}
       TIER: ${{ inputs.tier }}
@@ -53,11 +56,12 @@ jobs:
       - name: Check the inputs and install the tools
         run: |
           [[ $NAME =~ ^gh-[a-z0-9][a-z0-9-]{0,40}$ && $ONLY =~ ^[a-z0-9,_-]*$ && $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]
+          [[ $PR =~ ^([1-9][0-9]*)?$ ]] || { echo "pr is a pull request's number, or empty"; exit 1; }
           [[ $CAP =~ ^[0-9](\.[0-9]+)?$ ]]
           awk "BEGIN {exit !($CAP > 0 && $CAP <= 1)}"
           case $WHAT in
             tasks) [ -n "$ONLY" ] ;;
-            decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ ]] ;;
+            decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ ]] || { echo "plan must look like bench/ladder/NAME.py"; exit 1; } ;;
           esac
           # The code under test is only fetched here, to read its plan as text. It runs on the rented card, which has no
           # key. What runs beside the keys is always this checkout of main.
@@ -72,16 +76,25 @@ jobs:
           echo "testing $CODE at $commit"
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
-      - name: At most $5 in 24 hours
+      - name: At most $5 for a pull request, or in 24 hours
         env:
           GH_TOKEN: ${{ github.token }}
         run: |  # adds up what earlier runs were allowed to cost, not what they did cost; a run without a readable cap counts as $1
           [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "a re-run isn't counted: start a new run"; exit 1; }
           sleep 60  # runs started moments ago may not be in GitHub's list yet; if this one still isn't, it can't count
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/evals.yml/runs?per_page=100&created=%3E%3D$(date -u -d '24 hours ago' +%FT%TZ)")
-          used=$(jq --argjson me "$GITHUB_RUN_ID" 'if .total_count > 100 or all(.workflow_runs[]; .id != $me) then 100 else
-            [.workflow_runs[] | select(.id < $me and .conclusion != "skipped") | (.display_title | capture("\\(up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$").cap | tonumber) // 1] | add // 0 end' <<<"$runs")
-          echo "\$$used of \$5 already allowed in the last 24 hours, this run asks for up to \$$CAP"
+          since=$(date -u -d '24 hours ago' +%FT%TZ)
+          if [ -n "$PR" ]; then  # wrong: refused, since later runs count this one where its title says
+            since=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open").created_at')
+            [ -n "$since" ] || { echo "pull request $PR is not open"; exit 1; }
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=100" --jq '.[].sha' | grep -x "$COMMIT" >/dev/null ||
+              { echo "the code under test is not on pull request $PR"; exit 1; }
+          fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/evals.yml/runs?per_page=100&created=%3E%3D$since")
+          used=$(jq --argjson me "$GITHUB_RUN_ID" --arg pr "$PR" 'if .total_count > 100 or all(.workflow_runs[]; .id != $me) then 100 else
+            [.workflow_runs[] | select(.id < $me and .conclusion != "skipped")
+              | (.display_title | capture("\\((PR (?<pr>[1-9][0-9]*), )?up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$")) // {pr: null, cap: "1"}
+              | select((.pr // "") == $pr) | [(.cap | tonumber), 1] | min] | add // 0 end' <<<"$runs")
+          echo "\$$used of \$5 already allowed for ${PR:+pull request }${PR:-runs without a pull request in 24 hours}, this run asks for up to \$$CAP"
           awk -v used="$used" -v cap="$CAP" 'BEGIN {exit !(used + cap <= 5.000001)}'
       - name: The bucket answers, before anything is rented
         env: &store

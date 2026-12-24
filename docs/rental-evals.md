@@ -70,7 +70,8 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   30 plus 36 per task, or a plan's `HOURS` plus 1.25. Over 5 hours (8 tasks) is refused. It ends stuck jobs only: a box
   goes as soon as its test ends. The cap must pay for a card for that long, so a decision test needs the full $1.
   If it cuts a healthy run within 45 minutes of its last result, up to Jan 7 2027: back to a fixed 5 hours.
-- **Money:** $1 a run, and $5 for the runs created in the last 24 hours. The job adds up their caps, not
+- **Money:** $1 a run. With `pr`, all runs for that open pull request share $5 in total. The code must be one of its commits, or
+  the run is refused. After 100 eval runs of any kind since it was opened, its share closes. Runs without `pr` share $5 per 24 hours. The job adds up their caps, not
   their real cost, so failed and cancelled runs count too. It waits a minute before counting, so that runs
   started together see each other. It refuses a re-run, which it couldn't count.
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
