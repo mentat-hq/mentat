@@ -439,6 +439,7 @@ class Orchestrator:
         self.run_started = 0.0  # time.time() when the current request's worker run began (status line)
         self.pending_steer: list[dict] = []  # steer typed before a worker exists; handed to the next worker
         self.lock = threading.Lock()
+        self.issues_read: list[str] = []
         self._restart_note: str | None = None
         self.restarts = 0
         self.restart_counts: dict[str, int] = {}  # restarts per kind for this request (#314: one budget each)
@@ -505,6 +506,10 @@ class Orchestrator:
         ws = getattr(worker, "ws", None)
         if ws is not None:
             ws.ghost = self.ghost
+            # Issue numbers a pull request may name: what the person wrote here and what earlier workers looked up (#311).
+            self.issues_read += [str(m.get("content")) for m in self.messages if m.get("role") == "user"
+                                 and str(m.get("content")) not in self.issues_read]
+            ws.issues_read = self.issues_read
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True

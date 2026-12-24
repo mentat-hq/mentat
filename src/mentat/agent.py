@@ -1972,6 +1972,7 @@ class Agent:
         if not items:
             return False
         self.last_steer = " ".join(str(it.get("text") or "") for it in items)
+        self.ws.issues_read.append(self.last_steer)
         for it in items:
             text = str(it.get("text") or "") or "Look at this image."
             if getattr(self, "role_note", ""):  # a worker: say who wrote it (the person, or mentat through steer_worker)
@@ -2210,11 +2211,16 @@ class Agent:
                     else:
                         checked_at = len(self.ws.undo)
                         fails = self._run_checks(changed)
-                        if not fails and not full_ok and not checks_mod.deadline_low(run_t0) and (
-                                checks_mod.detect(self.ws.root, changed, scoped=True)
-                                != checks_mod.detect(self.ws.root, changed, scoped=False)):
-                            fails = self._run_checks(changed, scoped=False)   # catches cross-file breaks
-                            full_ok = not fails
+                        full = (checks_mod.detect(self.ws.root, changed, scoped=True)
+                                == checks_mod.detect(self.ws.root, changed, scoped=False))
+                        if not fails and not full_ok and not full and not checks_mod.deadline_low(run_t0):
+                            fails, full = self._run_checks(changed, scoped=False), True   # catches cross-file breaks
+                            full_ok = not checks_mod.leave_unfinished(self.ws, [], fails)   # too slow once: not again
+                        if fails and full:
+                            slow = len(fails)
+                            fails = checks_mod.leave_unfinished(self.ws, self.actions, fails)
+                            if len(fails) < slow:
+                                trip("checks_unfinished")
                     fails = focus.gate(self, fails, trip) if (fails and focus is not None) else fails
                     if fails and check_tries < checks_mod.MAX_TRIES:
                         check_tries += 1
