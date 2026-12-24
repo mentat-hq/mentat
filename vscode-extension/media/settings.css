@@ -340,7 +340,8 @@ inset: 0; z-index: 70; overflow: hidden; /* faded into the panel's own colour, s
 background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px);
 
 .as-page { display: none; }
-.wrap { position: absolute; left: calc(50% - 350px); top: calc(50% - 280px); box-sizing: border-box; width: 700px; height: 560px; padding: 0;
+/* --box-x, --box-y: where the window's middle is (Settings.tsx centre) */
+.wrap { position: absolute; left: min(var(--box-x, 50% - 350px), 100% - 712px); top: min(var(--box-y, 50% - 280px), 100% - 572px); box-sizing: border-box; width: 700px; height: 560px; padding: 0;
   display: grid; grid-template: 44px minmax(0, 1fr) auto / 180px minmax(0, 1fr) 96px 40px; border-radius: 12px; background: var(--vscode-sideBar-background);
   border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 8px 32px var(--m-shadow); }
 .wrap::before { content: ""; grid-area: 1 / 1 / -1 / 2; border-radius: 11px 0 0 11px; border-right: 1px solid var(--line);

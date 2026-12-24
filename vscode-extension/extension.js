@@ -478,7 +478,7 @@ class MentatViewProvider {
 
   async _wormAddFolder() {
     const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
-      openLabel: "Let Shai-Hulud act here" });
+      openLabel: "Allow Hands-off here" });
     if (uris && uris.length) this._send({ type: "worm_add", folders: uris.map((u) => u.fsPath) });
   }
 
@@ -1222,7 +1222,7 @@ class MentatViewProvider {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
       this._settings.setAgentVersion(ev.version);
-      // A new agent starts in its default mode: give it this window's mode. quiet: no second "loose in" chat line.
+      // A new agent starts in its default mode: give it this window's mode. quiet: no second Hands-off chat line.
       const mm = this._modeMsg();
       if (mm) {
         this._send({ ...mm, quiet: true });
@@ -1830,7 +1830,7 @@ function activate(context) {
           if (!t.input && /^Welcome/.test(t.label)) vscode.window.tabGroups.close(t).then(undefined, () => {});
         }
       }
-      viewProvider.focus();
+      if (!viewProvider._view) viewProvider.focus();  // once it is up this would take the keyboard from the message box
     }, 500);
   }
 }
