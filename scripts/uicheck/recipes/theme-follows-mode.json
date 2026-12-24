@@ -1,6 +1,6 @@
 {
   "name": "theme-follows-mode",
-  "about": "The theme rule, checked live: switching Ask, Edit and Auto, every lit accent element (SSH icon and its count, the active mode button) computes to exactly that mode's accent, and every tinted one (starter icons, idle status icons, wordmark, composer border) changes with each mode. No screenshots: colours are read from the page. Add each new accent element here. Hard-coded colours in the source are caught by tests/test_themecheck.py.",
+  "about": "The theme rule, checked live (the person's choice, Dec 24 2026): switching Ask, Edit and Auto, only the mode button and the composer border change colour, and the button is exactly that mode's accent. Everything else (Overview icon, wordmark, logo, starter icons, left side, model name) computes to the same colour in every mode. No screenshots: colours are read from the page. Add each new coloured element here. Hard-coded colours in the source are caught by tests/test_themecheck.py.",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -52,11 +52,11 @@
       "sleep": 350
     },
     {
-      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'Overview icon (running)': cs('#ovBtn').color, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter icon': (cs('#startersMenu svg') || {}).color || '', 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['ask'] = { acc, tinted, off }; return 'ask' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
+      "js": "(() => { const col = (box, c) => { const a = document.createElement('i'); a.style.color = c; document.querySelector(box).appendChild(a); const v = getComputedStyle(a).color; a.remove(); return v; }; const acc = col('.mode-seg', 'var(--mode-accent)'); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : {}; }; const seg = cs('.mode-seg button.active'); const exact = { 'active mode button': document.body.classList.contains('vscode-light') ? seg.backgroundColor : seg.color }; const mode = { 'composer border': cs('#composerCard').borderTopColor }; const still = { 'your move': col('body', 'var(--mode-accent)'), 'quiet grey': col('body', 'var(--mode-soft)'), 'Overview icon (running)': cs('#ovBtn').color, 'logo': cs('.w-sigil-slot svg').color, 'wordmark': cs('.welcome-title').color, 'starter icon': cs('#startersMenu svg').color, 'model name': cs('.model-name').color }; const off = Object.keys(exact).filter((x) => exact[x] !== acc); (window.__theme = window.__theme || {})['ask'] = { acc, mode, still, off }; return 'ask accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
     {
       "assert": "window.__theme['ask'].off.length === 0",
-      "msg": "in ask mode every lit accent element must compute to that mode's accent (see the js line above for which did not)"
+      "msg": "in ask mode the mode button must be exactly that mode's accent (see the js line above for which did not)"
     },
     {
       "click": "#editModeBtn"
@@ -69,11 +69,11 @@
       "sleep": 350
     },
     {
-      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'Overview icon (running)': cs('#ovBtn').color, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter icon': (cs('#startersMenu svg') || {}).color || '', 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['edit'] = { acc, tinted, off }; return 'edit' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
+      "js": "(() => { const col = (box, c) => { const a = document.createElement('i'); a.style.color = c; document.querySelector(box).appendChild(a); const v = getComputedStyle(a).color; a.remove(); return v; }; const acc = col('.mode-seg', 'var(--mode-accent)'); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : {}; }; const seg = cs('.mode-seg button.active'); const exact = { 'active mode button': document.body.classList.contains('vscode-light') ? seg.backgroundColor : seg.color }; const mode = { 'composer border': cs('#composerCard').borderTopColor }; const still = { 'your move': col('body', 'var(--mode-accent)'), 'quiet grey': col('body', 'var(--mode-soft)'), 'Overview icon (running)': cs('#ovBtn').color, 'logo': cs('.w-sigil-slot svg').color, 'wordmark': cs('.welcome-title').color, 'starter icon': cs('#startersMenu svg').color, 'model name': cs('.model-name').color }; const off = Object.keys(exact).filter((x) => exact[x] !== acc); (window.__theme = window.__theme || {})['edit'] = { acc, mode, still, off }; return 'edit accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
     {
       "assert": "window.__theme['edit'].off.length === 0",
-      "msg": "in edit mode every lit accent element must compute to that mode's accent (see the js line above for which did not)"
+      "msg": "in edit mode the mode button must be exactly that mode's accent (see the js line above for which did not)"
     },
     {
       "click": "#autoModeBtn"
@@ -86,18 +86,18 @@
       "sleep": 350
     },
     {
-      "js": "(() => { const acc = (() => { const a = document.createElement('i'); a.style.color = 'var(--mode-accent)'; document.body.appendChild(a); const c = getComputedStyle(a).color; a.remove(); return c; })(); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; }; const light = document.body.classList.contains('vscode-light'); const seg = cs('.mode-seg button.active'); const exact = { 'Overview icon (running)': cs('#ovBtn').color, 'active mode button': light ? seg.backgroundColor : seg.color }; const tinted = { 'starter icon': (cs('#startersMenu svg') || {}).color || '', 'wordmark': (cs('.welcome-title') || {}).color || '', 'composer border': cs('#composerCard').borderTopColor }; const off = Object.keys(exact).filter((k) => exact[k] !== acc); (window.__theme = window.__theme || {})['auto'] = { acc, tinted, off }; return 'auto' + ' accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
+      "js": "(() => { const col = (box, c) => { const a = document.createElement('i'); a.style.color = c; document.querySelector(box).appendChild(a); const v = getComputedStyle(a).color; a.remove(); return v; }; const acc = col('.mode-seg', 'var(--mode-accent)'); const cs = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : {}; }; const seg = cs('.mode-seg button.active'); const exact = { 'active mode button': document.body.classList.contains('vscode-light') ? seg.backgroundColor : seg.color }; const mode = { 'composer border': cs('#composerCard').borderTopColor }; const still = { 'your move': col('body', 'var(--mode-accent)'), 'quiet grey': col('body', 'var(--mode-soft)'), 'Overview icon (running)': cs('#ovBtn').color, 'logo': cs('.w-sigil-slot svg').color, 'wordmark': cs('.welcome-title').color, 'starter icon': cs('#startersMenu svg').color, 'model name': cs('.model-name').color }; const off = Object.keys(exact).filter((x) => exact[x] !== acc); (window.__theme = window.__theme || {})['auto'] = { acc, mode, still, off }; return 'auto accent ' + acc + (off.length ? ' NOT FOLLOWING: ' + off.join(', ') : ' ok'); })()"
     },
     {
       "assert": "window.__theme['auto'].off.length === 0",
-      "msg": "in auto mode every lit accent element must compute to that mode's accent (see the js line above for which did not)"
+      "msg": "in auto mode the mode button must be exactly that mode's accent (see the js line above for which did not)"
     },
     {
-      "assert": "(() => { const t = window.__theme, m = ['ask', 'edit', 'auto']; window.__same = Object.keys(t.ask.tinted).filter((k) => new Set(m.map((x) => t[x].tinted[k])).size < 3); return new Set(m.map((x) => t[x].acc)).size === 3 && window.__same.length === 0; })()",
-      "msg": "tinted elements (starter icons, wordmark, composer border) must change colour with every mode"
+      "assert": "(() => { const t = window.__theme, m = ['ask', 'edit', 'auto'], n = (g, k) => new Set(m.map((x) => t[x][g][k])).size; window.__same = [...Object.keys(t.ask.mode).filter((k) => n('mode', k) < 3), ...Object.keys(t.ask.still).filter((k) => n('still', k) > 1)]; return new Set(m.map((x) => t[x].acc)).size === 3 && window.__same.length === 0; })()",
+      "msg": "only the mode button and the composer border change colour with the mode"
     },
     {
-      "js": "'same in two modes: ' + JSON.stringify(window.__same)"
+      "js": "'breaks the rule: ' + JSON.stringify(window.__same)"
     },
     {
       "assert": "(async () => { const late = new Set(), was = document.body.className, modes = ['m-ask', 'm-edit', 'm-auto', 'm-worm']; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); for (let i = 0; i < 6; i++) { await new Promise((r) => requestAnimationFrame(r)); for (const a of document.getAnimations()) if (a.transitionProperty && !a.transitionProperty.startsWith('--')) late.add((a.effect.target.id || a.effect.target.className) + ' ' + a.transitionProperty); } await new Promise((r) => setTimeout(r, 250)); } document.body.className = was; await new Promise((r) => setTimeout(r, 300)); if (late.size) throw new Error('lags behind the mode fade: ' + [...late].join(', ')); return true; })()",
