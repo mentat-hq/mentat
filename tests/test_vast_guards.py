@@ -226,9 +226,9 @@ def test_a_box_without_a_working_watchdog_is_given_up(monkeypatch, tmp_path, log
 def test_extra_models_reach_the_setup(monkeypatch, tmp_path):
     sent = _fake_box(monkeypatch, mbs=90, rc_at=240)
     a = _args()
-    a.pull = "qwen3.5:4b,nemotron-3-nano:4b"
+    a.pull = "qwen3.5:4b,qwen3:8b"
     vast.setup(("root@h", 22), a, "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
-    assert " qwen3.5:4b nemotron-3-nano:4b; do" in sent[0]
+    assert " qwen3.5:4b qwen3:8b; do" in sent[0]
     assert "uv run -q mentat engine get $m" in sent[0]  # the same install path as users
 
 

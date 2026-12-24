@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from mentat import cli, demo, hardware, vscode
+from mentat import agent, cli, demo, hardware, vscode
 
 # One right change per report: file, before, after.
 FIXES = {
@@ -102,6 +102,19 @@ def test_prefill_is_only_for_its_folder(home):
     assert demo.prefill(home / "other") == ""
     demo.use_prefill(home / "other")
     assert demo.prefill(home / "d") == demo.PROMPT
+
+
+def test_the_panels_first_message_uses_it_up(home):
+    root = home / "d"
+    demo.create(root)
+    seen = []
+    a = agent.Agent(root, "fake:1b", agent.JsonUI(inp=io.StringIO(), out=io.StringIO()))
+    a.chat = lambda: seen.append(demo.prefill(root)) or {"role": "assistant", "content": "OK."}  # type: ignore[method-assign]
+    lines = [{"type": "clear"}, {"type": "stats"}]
+    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(m) + "\n" for m in [*lines, {"type": "quit"}])))
+    assert demo.prefill(root) == demo.PROMPT
+    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(m) + "\n" for m in [{"type": "task", "text": "hi"}, {"type": "quit"}])))
+    assert demo.prefill(root) == "" and set(seen) == {""}
 
 
 @pytest.mark.parametrize("tier, has, lacks", [("cpu", "CPU mode", "nvidia-smi"), ("full", "nvidia-smi", "CPU mode"),

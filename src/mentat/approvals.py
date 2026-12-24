@@ -189,18 +189,28 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
     zones = list_zones(ui)
     return acc.command_paths_ok(seen, not elsewhere, zones) and (elsewhere or _code_words_ok(ui, seen, zones))
 
+# The rest of one simple command: a quoted ; or | doesn't end it, nor does the & of 2>&1. Git takes a long option cut
+# short (`--del`) and short ones glued together (`-qf`), so the patterns below do too.
+_REST = r"""(?:[<>]&|&>|[^\n;&|'"\\]|\\.|'[^']*'|"(?:\\.|[^"\\])*")*"""
+
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
     (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
     (re.compile(r"\bfind\b.*\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"), "find that deletes or runs commands"),
-    (re.compile(GIT + r"\s+push\b.*(?:\s--force(?:-with-lease)?\b|\s-\w*f\b|\s\+\S)"), "force-pushes"),
-    (re.compile(GIT + r"\s+branch\b.*\s-(?:D|d|-delete)\b"), "deletes a branch"),
+    (re.compile(GIT + rf"\s+push\b{_REST}\s(?:--for\w*|-\w*f|\+\S)"), "force-pushes"),
+    (re.compile(GIT + rf"\s+push\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
+    (re.compile(GIT + rf"\s+branch\b{_REST}\s(?:--d\w*|--forc\w*|-\w*[dDfMC])"), "deletes or overwrites a branch"),
+    (re.compile(GIT + rf"\s+tag\b{_REST}\s(?:--d\w*|--forc\w*|-\w*[df])|{GIT}\s+update-ref\s"),
+     "deletes or moves a tag or branch"),
+    (re.compile(GIT + rf"\s+worktree\s+remove\b{_REST}\s-(?:-f\w*|f)"), "deletes a worktree with its changes"),
     (re.compile(GIT + r"\s+worktree\s+add\b"), "creates a git worktree"),
-    (re.compile(r"\bgit\b.*\s--no-verify\b"), "skips git hooks"),
+    (re.compile(rf"\bgit\b.*\s--no-verify\b|{GIT}\s+commit\b{_REST}\s(?:--no-v\w*|-[aqsve]*n)"), "skips git hooks"),
     (re.compile(GIT + r"\s+rebase\b"), "rewrites history"),
-    (re.compile(GIT + r"\s+commit\b.*\s--amend\b"), "rewrites the last commit"),
+    (re.compile(GIT + rf"\s+commit\b{_REST}\s--am\w*"), "rewrites the last commit"),
     (re.compile(GIT + r"\s+stash\s+(?:drop|clear)\b"), "deletes stashed changes"),
-    (re.compile(GIT + r"\s+(?:reset\s+--hard|clean\s+-\w*[fdx]|checkout\s+--\s|restore\s)"), "discards changes"),
+    (re.compile(GIT + rf"\s+(?:reset\b{_REST}\s--(?:h|me)\w*|clean\b{_REST}\s(?:--f\w*|-\w*[fdxX])|restore\s|"
+                rf"checkout\b{_REST}\s(?:--f\w*|--\s|-[a-zA-Z]*?[fB]|\.(?:\s|/|$)|:/|\S*(?:/|\*|\.[a-zA-Z]\w*)(?=\s|$))|"
+                rf"switch\b{_REST}\s(?:--for\w*|--di\w*|-[a-zA-Z]*?[fC]))"), "discards changes"),
     (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
     (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
     (re.compile(r"(?:^|[\s;&|('\"`/\\])(?:wsl|wslg|bash|powershell|pwsh|cmd)\.exe\b", re.IGNORECASE),
@@ -252,6 +262,14 @@ def always_ask_reason(command: str, access=None) -> str:
     )
     for rx, why in _ALWAYS_ASK:
         if rx.search(norm):
+            return why
+    try:   # `git push "--delete" origin b`: the shell takes the quotes away, so look at each git command without them too
+        bare = [" ".join(w for w in shlex.split(part) if not re.search(r"\s", w))   # no option holds a space: a message does
+                for part in split_chain(norm) or norm.splitlines() if "git" in part]
+    except ValueError:
+        bare = []
+    for rx, why in _ALWAYS_ASK:
+        if any(re.match(r"\S*git\s", b) and rx.search(b) for b in bare):
             return why
     if access is not None and access.command_touches_secrets(command):
         return "reads credentials or secrets"

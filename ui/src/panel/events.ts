@@ -9,7 +9,7 @@ export type Name = keyof (typeof names)["events"];
 export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
 export interface Action { kind: string; what: string; status: string; url?: string }
 export interface Preset { name: string; label: string; about?: string }
-export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string }
+export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
 /** What the agent keeps with a chat (src/mentat/chatrecord.py), as far as the panel shows it. Times are in seconds. */
 export interface PastJob { n: number; title: string; mid: string; state: string; ended: number; branch: string; pr: string }
 export interface ChatRecord { jobs: PastJob[]; saved: string[] }
@@ -78,6 +78,7 @@ export interface Shapes {
   plan: { steps?: string[]; done?: number };
   progress: Progress;
   rail_style: { value?: string };
+  note: { id: string; text: string };  // trouble during a run; the same id again rewrites it
   reaction: { emoji?: string; mid?: string };  // mid: the message it goes on, else the last one; no emoji takes it off
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
   reply: { text: string };

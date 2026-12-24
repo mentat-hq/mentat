@@ -50,7 +50,6 @@ jobs:
       fail-fast: false
       matrix:
         model:
-          - "nemotron-3-nano:4b"
           - "qwen3.5:4b"
           - "qwen3:8b"
           - "gemma4:12b"

@@ -186,6 +186,27 @@ def install_extension(r: Runner, code: str, ext: str) -> None:
     r.run(code_cmd(code, "--install-extension", ext, "--force"))
 
 
+def update_phone_copy(r: Runner, ext: str) -> bool | None:
+    """Install the extension into the VS Code page for the phone (scripts/phone/setup.sh), which keeps its own
+    copy. None: no page is set up here. False: it is, but the install didn't work; the desktop's went through."""
+    home = Path.home()
+    if not (home / ".config/systemd/user/mentat-web.service").is_file():
+        return None
+    servers = sorted((home / ".vscode/cli/serve-web").glob("*/bin/code-server"), key=lambda p: p.stat().st_mtime)
+    if not servers:
+        return False
+    data = home / ".local/share/mentat-web/server"
+    cmd = [str(servers[-1]), "--server-data-dir", str(data), "--extensions-dir", str(data / "extensions"),
+           "--install-extension", ext, "--force"]
+    print("  $ " + " ".join(cmd), flush=True)
+    try:
+        if not r.dry_run:
+            subprocess.run(cmd, check=True, timeout=90)  # the panel's Update button waits 180 s for everything
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
 # ---------- JSON with comments (VS Code settings) ----------
 
 def strip_jsonc(text: str) -> str:
@@ -232,6 +253,8 @@ def merge_json_file(path: Path, updates: dict, r: Runner) -> bool:
                 return False
             if not isinstance(data, dict):
                 return False
+        if data.get("extensions.autoUpdate") == "off":  # what VS Code itself makes of false (seen in 1.125, not 1.120)
+            updates = {k: v for k, v in updates.items() if k != "extensions.autoUpdate" or v is not False}
         if not r.dry_run and all(data.get(k) == v for k, v in updates.items()):
             return True
         if not r.dry_run:

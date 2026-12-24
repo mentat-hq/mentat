@@ -26,7 +26,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, focused, tour
+from . import chatdates, chatrecord, chatswitch, churn, demo, focused, tour
 from . import steer as steer_mod
 from .requestchat import RequestInChat
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
@@ -105,7 +105,7 @@ def _is_activity(event: dict) -> bool:
         return False  # reading / loading: counted by the watchdog's own limit
     if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
         return False  # the watchdog's own actions aren't progress
-    return kind not in ("usage", "stats", "sessions", "trace")
+    return kind not in ("usage", "stats", "sessions", "trace", "note")
 
 
 MAX_TURNS = 200
@@ -536,7 +536,7 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         entry = {"kind": "command", "what": cmd, "status": status, "detail": first[:80]}
         if lbl := pr_mod.check_label(raw):
             entry.update(check=lbl, result=pr_mod.check_result(result)[1])  # "12 passed in 3s": stated as a fact
-        if ok and pr_mod.is_pr_create(raw):
+        if (ok or "already exists" in result) and pr_mod.is_pr_create(raw):
             from .facts import pr_url
             entry["url"] = pr_url(result)  # the report links the PR gh really opened
         return entry
@@ -993,6 +993,7 @@ class Agent:
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
         self._task_idx = 0
         self.chat_record = chatrecord.ChatRecord(self)
+        self.save_lock = threading.RLock()
         self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
@@ -1219,6 +1220,7 @@ class Agent:
                     if m.get(k):
                         entry[k] = m[k]
                 visible.append(entry)
+                visible += [{"role": "assistant", "content": n["text"], "note": n["id"]} for n in m.get("notes") or []]
         return visible
 
     def _wait_for_ollama(self, err: BaseException) -> None:
@@ -1296,10 +1298,11 @@ class Agent:
         if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
-        msgs = self._dehydrate_messages(self.messages[1:])
-        self.chat_record.save(msgs)
-        self.session_file.write_text(json.dumps(msgs))
-        self.chat_record.seen()
+        with self.save_lock:  # the main loop, a worker's end and a trouble note each save from their own thread
+            msgs = self._dehydrate_messages(self.messages[1:])
+            self.chat_record.save(msgs)
+            self.session_file.write_text(json.dumps(msgs))
+            self.chat_record.seen()
 
 
     def load_session(self) -> int:
@@ -3018,8 +3021,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
-            if msg.get("deadline"):
-                os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])  # `mentat demo --test`: each message has its own
+            demo.received(agent.ws.root, msg)
             if msg.get("steer_id") is not None:
                 ui.steered([msg.get("steer_id")])
             try:
@@ -3044,7 +3046,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     said = RequestInChat(agent, orchestrator, user_entry)
                     try:
                         reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
-                                                                   on_start=said.react)
+                                                                   on_start=said.react, on_note=said.note)
                     except Exception:
                         agent.messages[:] = [m for m in agent.messages if m is not user_entry]
                         if not orchestrator.busy:

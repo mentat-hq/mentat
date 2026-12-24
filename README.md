@@ -38,8 +38,7 @@ It is slower and less capable than cloud assistants.
 ## Try it
 
 You need a Windows 11 or Linux computer with an NVIDIA graphics card. It has been tested on two
-machines, both with 16 GB of graphics memory. The default model is a 14 GB download, and on cards
-with 12 GB or more setup downloads a second, smaller model too.
+machines, both with 16 GB of graphics memory. The default model is a 14 GB download.
 
 **Windows:** open PowerShell and paste this. It sets up everything, including VS Code if you don't
 have it. If Windows asks for a restart, restart and paste it again.
@@ -108,8 +107,7 @@ All pages: [documentation](docs/README.md). Found a security problem? [Report it
 
 **How it works.** A local model server runs an open-weight model on your GPU. mentat's agent, a VS
 Code extension and a CLI all talk to it on localhost only. In VS Code an orchestrator hands each task to a
-worker. On GPUs with 12 GB or more, a second, small model from a different family reviews the
-diff once per task and its comments are advisory. More in
+worker, whose changes go through mentat's own checks. More in
 [ARCHITECTURE.md](ARCHITECTURE.md) and [design decisions](docs/decisions/README.md).
 
 **Everyday commands**

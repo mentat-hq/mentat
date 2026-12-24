@@ -47,6 +47,36 @@ _CLAIMANT = re.compile(r"\b(?:I|I've|I'd|we|we've)\b|^\W*(?:(?:all|the|fixed and
                        r"work|PR|pull request|code|tests?|checks?)\s+(?:has|have|was|were|is|are|all)\b", re.I)
 _HEDGE = re.compile(r"\b(?:not|never|no|if|once|should|will|would|could|can|may|might|need|needs|please|"
                     r"let me know|earlier|previously)\b|n't\b|\bby\s+(?!the\b|mentat\b|me\b)\w+|\?\s*$", re.I)
+# What the person orders mentat to do with git: "fix it, then open a PR". Strict on purpose: a miss only means no extra
+# line in the report, a false hit reports a finished job as unfinished.
+_SOFT = (r"(?:and|then|please|also|now|ok|okay|just|finally|let's|lets|(?:can|could|would|will) you|"
+         r"(?:want|need|like) you to|remember to|be sure to|make sure to)")
+_ORDER = rf"(?:(?:^|[.,;:!\n])\s*(?:(?:[-*•]|\d+[.)])\s+)?(?:{_SOFT},?\s+)*|\b{_SOFT}\s+)"
+_PR = (r"(?:pull request|PR)\b(?=\s*(?:$|[.,;:!?()\n]|(?:for|with|against|to|on|when|once|after|and|then|please|if|so|too|"
+       r"now)\b))")
+_THESE = r"(?:it|this|that|them|and|when|once|(?:the|your) (?:branch|changes?|commits?|fix|work|files?|result))\b"
+_ASKS = {
+    "pr": re.compile(rf"{_ORDER}(?P<v>open(?: up)?|create|make|raise|submit|send|file|put up)\s+"
+                     rf"(?:(?:me|us|a|an|the|one|new|draft|small|separate|single)\s+){{0,3}}{_PR}|"
+                     rf"\b(?P<w>as|I'd like|I want|give me)\s+(?:a|one)\s+(?:(?:new|draft|small|separate)\s+)?{_PR}|"
+                     r"(?:^|[.,;:!\n])\s*(?P<x>(?:a )?(?:pull request|PR),? please)\b", re.I),
+    "push": re.compile(rf"{_ORDER}(?:git\s+)?(?P<v>push)(?=\s*(?:$|[.,;!\n]|to (?!the (?:left|right))|{_THESE}))", re.I),
+    "commit": re.compile(rf"{_ORDER}(?:git\s+)?(?P<v>commit)(?=\s*(?:$|[.,;!\n]|(?:on|with|everything|all of|what you)\b|"
+                         rf"{_THESE}))|{_ORDER}(?P<w>make)\s+a\s+commit\b", re.I),
+}
+_FAR = ["", "commit", "push", "pr"]
+_DENY = r"\b(?:don't|dont|do not|never|without|no|not|hold off on)\s+(?:\w+\s+){0,3}?"
+_DENIED = {"pr": re.compile(_DENY + r"(?:pull request|PR)\b", re.I),
+           "push": re.compile(_DENY + r"push(?:ing)?\b(?!\s+(?:\w+\s+)?to\s+(?:main|master)\b)", re.I),
+           "commit": re.compile(_DENY + r"commit(?:ting)?\b(?!\s+(?:\w+\s+)?to\s+(?:main|master)\b)", re.I)}
+# "I will push it myself", "before you push it", "did you push?": these name the act and don't order it.
+_NOT_ME = re.compile(r"\b(?:I|we)(?:'ll|'d| will| shall| can| am going to)\b|"
+                     r"\b(?:did|didn't|before|until|unless|whether|why|how|if|user|tries)\b", re.I)
+# "I did not open the PR": what the worker left undone, never cut from the report (#1008).
+_ADMITS = re.compile(r"\bI\s+(?:did\s+not|didn't|have\s+not|haven't|could\s+not|couldn't|cannot|can't|was\s+not\s+able|wasn't\s+able)\b", re.I)
+ADMITS_KEPT = 3
+_UNDONE = re.compile(r"\b(?:commit|push|PR|pull request|run)\b", re.I)
+_DONE_LEAD = re.compile(r"^(?:(?:all )?done|finished|completed)[.!](?:\s+|$)", re.I)
 _HARNESS_LEAD = re.compile(r"^(?:NOT finished:[^\n]*?\)\.\s*|Plan check:[^\n]*?\.\s+|\(Stopped[^\n]*?\)\s*)")
 _STEPS_LEAD = re.compile(r"^(?:Finished all \d+ plan steps\.|\*\*Not finished:\*\*)")
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z`*(\"'])")
@@ -63,13 +93,44 @@ def _git(root: Path, *args: str) -> tuple[int, str]:
     return r.returncode, r.stdout.strip()
 
 
+def asked(request: str, before: str = "") -> str:
+    """How far the person's words tell mentat to take the work: "pr", "push", "commit" or "". before: how far their
+    earlier words did, for a "continue" or a message typed while the worker runs."""
+    text = re.sub(r"```.*?```|`[^`]*`|\"[^\"\n]*\"|(?<!\w)'[^'\n]{12,}'|^\s*>.*$", " ", str(request or ""),
+                  flags=re.S | re.M)
+    parts = re.split(r"\n\s*\n", text.strip())
+    text = "\n".join(parts if len(parts) < 3 else (parts[0], parts[-1]))  # a pasted issue or log sits in the middle
+    far = _FAR.index(before)
+    for kind, rx in _ASKS.items():
+        for m in rx.finditer(text):
+            at = next(m.start(g) for g, found in m.groupdict().items() if found)
+            clause = re.split(r"[.,;!?\n]", text[:at])[-1]
+            question = re.match(r"[^.!?\n]*\?", text[m.end():]) and not re.search(r"\byou\b|\bplease\b", clause, re.I)
+            if not question and not _NOT_ME.search(clause):
+                far = max(far, _FAR.index(kind))
+    for kind, rx in _DENIED.items():
+        if rx.search(text):
+            far = min(far, _FAR.index(kind) - 1)
+    return _FAR[far]
+
+
+def missing(facts: dict) -> str:
+    """The line for what the person asked for and no command did, "" when nothing is missing or the Git line says it."""
+    want, g = facts.get("asked", ""), facts["git"]
+    if want == "pr" and not g["prs"] and not g.get("pr_there"):
+        return "PR: not opened" + ("" if g["commits"] or g["pushes"] else ", nothing pushed")
+    if g["commits"] or g["pushes"] or g["prs"]:
+        return ""
+    return {"push": "Git: nothing pushed", "commit": "Git: the worker made no commit"}.get(want, "")
+
+
 def _ok(actions: list[dict], rx: str) -> list[dict]:
     return [a for a in actions if a.get("kind") == "command" and a.get("status") == "ok"
             and re.search(rx, str(a.get("what", "")))]
 
 
 def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] | None = None,
-           reverts: list[dict] | None = None) -> dict:
+           reverts: list[dict] | None = None, asked: str = "") -> dict:
     """Everything the report may state, from the action log, the undo list, the files on disk and git."""
     first_old: dict[Path, str | None] = {}
     for p, old in undo or []:
@@ -106,6 +167,8 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
             not_run[label] = str(a.get("detail", ""))
     git = {"commits": len(_ok(actions, GIT + r"\s+commit\b")), "pushes": len(_ok(actions, GIT + r"\s+push\b")),
            "prs": [a.get("url") or "" for a in _ok(actions, r"\bgh\s+pr\s+create\b")],
+           # gh refused a second one and named the one that is there
+           "pr_there": [a["url"] for a in actions if a.get("url") and a.get("status") == "failed"],
            "auto_merge": bool(_ok(actions, r"\bgh\s+pr\s+merge\b.*--auto")),
            "merged": bool([a for a in _ok(actions, r"\b(?:gh\s+pr\s+merge|git\s+merge)\b") if "--auto" not in a["what"]]),
            "branch": "", "upstream": False, "unpushed": 0}
@@ -115,7 +178,7 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         code, n = _git(root, "rev-list", "--count", "@{u}..HEAD")
         git["upstream"] = code == 0
         git["unpushed"] = int(n) if code == 0 and n.isdigit() else 0
-    return {"files": files, "reverted": reverted, "checks": checks, "git": git,
+    return {"asked": asked, "files": files, "reverted": reverted, "checks": checks, "git": git,
             "not_run": {k: v for k, v in not_run.items() if k not in checks}}
 
 
@@ -188,16 +251,24 @@ def why(prose: str, facts: dict, whole: bool | None = None) -> tuple[str, list[t
                 kept_lines.append(" ".join(keep))
         return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip(), removed
     kept: list[str] = []
+    room = [WHY_SENTENCES, WHY_CHARS]
+    admits = 0
     for s in _sentences(prose):
         r = unbacked(s, facts)
         if r:
             removed.append((s, r))
             continue
-        if _TEST_CLAIM.search(s) or re.match(r"(?:Files?|Changes?|Tests?|Checks?)\b[^:]{0,20}:", s):
+        admitted = _ADMITS.search(s)
+        if _TEST_CLAIM.search(s) and not (admitted and _UNDONE.search(s)) or re.match(r"(?:Files?|Changes?|Tests?|Checks?)\b[^:]{0,20}:", s):
             continue  # the facts below say which checks ran and what changed
-        if len(kept) < WHY_SENTENCES and len(" ".join(kept + [s])) <= WHY_CHARS:
-            kept.append(s)
-    return " ".join(kept), removed
+        if admitted and admits < ADMITS_KEPT:
+            admits += 1
+        elif room[0] and len(s) <= room[1]:
+            room = [room[0] - 1, room[1] - len(s) - 1]
+        else:
+            continue
+        kept.append(s)
+    return " ".join(s if s[-1] in ".!?:" or s is kept[-1] else s + "." for s in kept), removed
 
 
 def _short(text: str, n: int = 90) -> str:
@@ -248,6 +319,9 @@ def bullets(facts: dict, removed: list[tuple[str, str]] | None = None) -> list[s
         out.append("Git: " + ", ".join(bits))
     for url in g["prs"]:
         out.append(f"PR: {url or 'opened'}" + (" (auto-merge armed, merges when CI passes)" if g["auto_merge"] else ""))
+    out += [f"PR: {url} (was already open)" for url in ([] if g["prs"] else g.get("pr_there", [])[:1])]
+    if left := missing(facts):
+        out.append(left)
     for s, r in (removed or [])[:3]:
         out.append(f"Removed claim \"{_short(s, 60)}\": {r}")
     return out
@@ -266,13 +340,15 @@ def report(prose: str, facts: dict) -> str:
     m = _HARNESS_LEAD.match(text)
     lead = m.group(0).strip() if m else ""
     text = text[m.end():] if m else text
+    if missing(facts):
+        text = _DONE_LEAD.sub("", text)
     w, removed = why(text, facts)
     fb = bullets(facts, removed)
     if not fb and not removed:
         return str(prose or "").strip()
     head = " ".join(x for x in (lead, w) if x).strip()
     if not head:
-        head = "Done." if did_work(facts) else ""
+        head = "Done." if did_work(facts) and not missing(facts) else ""
     body = "\n".join(f"- {b}" for b in fb)
     return f"{head}\n\n{body}".strip() if head else body
 
