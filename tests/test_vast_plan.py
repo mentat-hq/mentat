@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -255,6 +256,21 @@ def test_the_github_launcher_owns_only_its_boxes_and_never_touches_the_account(m
     assert gh.attach_key(2)
     assert not gh.attach_key(2)  # no answer is not a yes
     assert asked[0] == ("attach", "ssh", "2", "ssh-ed25519 AAA mentat-bench")
+
+
+def test_only_the_boxes_of_ended_github_runs_are_swept(monkeypatch):
+    rows = [{"id": n, "label": x} for n, x in enumerate(["mentat-gh-50-x", "mentat-gh-51-x", "mentat-gh-52-x", "mentat-bench-50-x", "mentat-github-50-x", None], 1)]
+    said = {"50": (0, "completed\n"), "51": (0, "in_progress\n"), "52": (1, "completed\n")}
+    gone = []
+    monkeypatch.setattr(vast, "instances", lambda mine_only=True: rows)
+    monkeypatch.setattr(vast, "destroy", lambda iid: gone.append(iid) or True)
+    monkeypatch.setattr(vast.subprocess, "run", lambda cmd, **_: subprocess.CompletedProcess(cmd, *said[cmd[2].split("/")[-1]]))
+    monkeypatch.setattr(vast.sys, "argv", ["vast.py", "sweep", "--github", "--dry-run"])
+    assert vast.main() == 0 and gone == []
+    monkeypatch.setattr(vast.sys, "argv", ["vast.py", "sweep", "--github"])
+    assert vast.main() == 0 and gone == [1]
+    monkeypatch.setattr(vast, "destroy", lambda _iid: False)
+    assert vast.main() == 1  # a card that stays is not hidden: the run stops before it rents
 
 
 def test_a_decision_plan_is_read_and_never_run(tmp_path):

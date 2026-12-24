@@ -107,9 +107,14 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     script = textwrap.dedent(text.split("- name: At most $5 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
     (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *evals.yml/runs*created=%3E%3D20*T*Z) cat "$RUNS" ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
+    (tmp_path / "sleep").write_text("#!/bin/sh\n")
+    assert "sleep 60" in script.split("runs=")[0]
+    (tmp_path / "sleep").chmod(0o755)
 
-    def allowed(titles, cap="1", attempt="1", total=None):
+    def allowed(titles, cap="1", attempt="1", total=None, listed=True):
         runs = [{"id": n, "display_title": t, "conclusion": "skipped" if t == "not the owner" else None} for n, t in enumerate(titles, 1)]
+        if listed and len(runs) < 50:
+            runs.append({"id": 50, "display_title": "me (up to $1)", "conclusion": None})
         (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
         env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
                "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r"}
@@ -121,6 +126,7 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert allowed(["a (up to $0)"] * 45 + ["a (up to $1)"] * 4 + ["me", "later"])  # this run is number 50
     assert allowed(["not the owner"] * 9)
     assert not allowed([], attempt="2") and not allowed([], total=101)
+    assert not allowed(["a (up to $1)"], listed=False)  # not in the list yet itself: others may be missing too
     (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
     assert not allowed([])  # can't count: no run
 

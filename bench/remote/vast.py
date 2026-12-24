@@ -1184,6 +1184,26 @@ def report_cmd(a: argparse.Namespace) -> int:
     return 0
 
 
+def sweep_github(dry_run: bool) -> int:
+    """Destroy the boxes of GitHub runs that have ended: a crashed one can't do it itself. No clear answer: leave it."""
+    ok, repo = True, os.environ.get("GITHUB_REPOSITORY", "mentat-hq/mentat")
+    for i in instances(mine_only=False):
+        run = re.match(r"mentat-gh-(\d+)-", str(i.get("label") or ""))
+        if not run:
+            continue
+        try:
+            r = subprocess.run(["gh", "api", f"repos/{repo}/actions/runs/{run[1]}", "--jq", ".status"], capture_output=True, text=True, timeout=30)
+            status = r.stdout.strip() if r.returncode == 0 else "unknown"
+        except subprocess.TimeoutExpired:
+            status = "unknown"
+        said = "left"
+        if status == "completed":
+            gone = dry_run or destroy(int(i["id"]))
+            said, ok = "dry run" if dry_run else ("destroyed" if gone else "NOT destroyed"), ok and gone
+        print(f"{i['id']} {i['label']}: its GitHub run is {status} -> {said}")
+    return 0 if ok else 1
+
+
 def sweep(a: argparse.Namespace) -> int:
     """Destroy mentat-bench boxes that no live run or reaper on this machine watches (leftovers)."""
     guarded = plans.reaper_iids()
@@ -1269,6 +1289,7 @@ def main() -> int:
     rp.add_argument("plan_id", nargs="?", help="default: every plan from the last 24 h")
     sw = sub.add_parser("sweep", help="destroy mentat-bench boxes no live run or reaper here watches")
     sw.add_argument("--dry-run", action="store_true")
+    sw.add_argument("--github", action="store_true", help="instead: the boxes of GitHub runs that have ended")
     sw.add_argument("--grace", type=float, default=600, help="leave boxes younger than this many seconds")
     k = sub.add_parser("kill")
     k.add_argument("--all", action="store_true", help="every instance on the account, not only mentat-bench ones")
@@ -1289,7 +1310,7 @@ def main() -> int:
     if a.cmd == "watch":
         return watch_cmd(a)
     if a.cmd == "sweep":
-        return sweep(a)
+        return sweep_github(a.dry_run) if a.github else sweep(a)
     if a.cmd == "report":
         return report_cmd(a)
     if a.cmd == "reap":
