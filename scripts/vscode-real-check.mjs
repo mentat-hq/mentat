@@ -28,7 +28,7 @@
 // js, sleep, release, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
-// Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
+// Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Not supported here: "reload", "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //

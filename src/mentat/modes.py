@@ -143,6 +143,13 @@ def set_mode_message(ui, agent, msg: dict) -> None:
         ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
 
 
+POPOVERS = ("worm_menu", "worm_add", "auto_menu", "edit_presets")
+
+
+def popover_message(ui, agent, msg: dict) -> None:
+    worm_message(ui, agent, msg) if str(msg.get("type")).startswith("worm") else presets.message(ui, msg)
+
+
 def worm_message(ui, agent, msg: dict) -> None:
     """The panel's Shai-Hulud popover: the same folders and ticks as the terminal's menu, and folders to add to it."""
     if msg.get("type") == "worm_add":
