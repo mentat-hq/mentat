@@ -43,7 +43,7 @@ const SECTIONS = [
     { card: "Ollama", action: "remove_model", label: "Remove model", description: "Delete a model to free disk", button: "Remove", icon: "trash", danger: true },
   ] },
   { id: "build", title: "Build", rows: [
-    { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Installs into a separate mentat dev window. Contacts GitHub." },
+    { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Own window, uses GitHub." },
     { card: "mentat", key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true, description: "" },
     { card: "mentat", info: "version", label: "Version" },
   ] },
