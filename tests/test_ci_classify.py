@@ -448,7 +448,7 @@ def _sla_pr(minutes_old: float, **overrides) -> tuple[dict, "pw.datetime"]:
         "auto_merge": {"merge_method": "SQUASH"},
         "mergeable": True,
         "labels": [],
-        "head": {"ref": "agy/topic", "sha": SHA},
+        "head": {"ref": "claude/topic", "sha": SHA, "repo": {"full_name": "o/r"}},
     }
     pr.update(overrides)
     return pr, now
@@ -570,3 +570,59 @@ def test_sla_ignores_retried_check_and_fresh_failure():
     # 3. Workflow permission check.
     wf = (ROOT / ".github" / "workflows" / "conflict-poll.yml").read_text()
     assert "checks: read" in wf
+
+
+# ---------- pr_watch: only Claude's own PRs are closed ----------
+
+def _outsider(minutes_old=40, **overrides):
+    pr, now = _sla_pr(minutes_old, **overrides)
+    pr["head"] = {"ref": "claude/topic", "sha": SHA, "repo": {"full_name": "someone/r"}}  # a fork, whatever its branch says
+    pr["body"] = "<!-- claude-projects-attribution: {} -->\nhello"
+    return pr, now
+
+
+def test_which_prs_are_the_owners_agents():
+    mine = {"head": {"ref": "claude/x", "repo": {"full_name": "o/r"}}}
+    marked = {"head": {"ref": "fix/x", "repo": {"full_name": "o/r"}}, "body": "\n<!-- claude-projects-attribution: {} -->\n"}
+    assert pw.is_own_pr(mine, "o/r") and pw.is_own_pr(marked, "o/r")
+    assert not pw.is_own_pr({"head": {"ref": "fix/x", "repo": {"full_name": "o/r"}}, "body": "mentions <!-- claude-projects-attribution:"}, "o/r")
+    assert pw.is_own_pr({"head": {"ref": "agy/x", "repo": {"full_name": "o/r"}}}, "o/r")
+    assert pw.is_own_pr({"head": {"ref": "mentat/x", "repo": {"full_name": "o/r"}}}, "o/r")
+    assert not pw.is_own_pr({"head": {"ref": "alice/x", "repo": {"full_name": "o/r"}}}, "o/r")  # a collaborator, not an agent
+    fork, _ = _outsider()  # copies both the branch name and the attribution line
+    assert not pw.is_own_pr(fork, "o/r")
+    assert not pw.is_own_pr({"head": {"ref": "claude/x", "repo": None}}, "o/r")  # deleted fork
+
+
+def test_outsider_pr_is_never_closed_and_gets_one_friendly_note(monkeypatch):
+    for overrides, word in (({"mergeable": False}, "a merge conflict with `main`"), ({}, "a failed check")):
+        api = _fake()
+        pr, now = _outsider(**overrides)
+        if not overrides:
+            api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
+                "check_runs": [{"name": "checks", "status": "completed", "conclusion": "failure"}]}
+        api.data["/repos/o/r/pulls"], api.data["/repos/o/r/pulls/5"] = [pr], pr
+        monkeypatch.setattr(pw, "NOW", lambda now=now: now)
+        pw.conflict_scan(api, False)
+        pw.conflict_scan(api, False)  # the poll runs every 15 minutes: no second note
+        assert not [c for c in api.calls if c[0] == "PATCH" and "/pulls/" in c[1]]
+        notes = [c for c in api.comments[5] if c["body"].startswith(pw.NOTE_MARK)]
+        assert len(notes) == 1 and word in notes[0]["body"] and "Nothing was closed" in notes[0]["body"]
+
+
+def test_outsider_draft_or_unarmed_pr_is_left_alone(monkeypatch):
+    api = _fake()
+    pr, now = _outsider(draft=True, auto_merge=None)
+    api.data["/repos/o/r/pulls"], api.data["/repos/o/r/pulls/5"] = [pr], pr
+    monkeypatch.setattr(pw, "NOW", lambda: now)
+    pw.conflict_scan(api, False)
+    assert not [c for c in api.calls if c[0] in ("POST", "PATCH")]
+
+
+def test_outsider_first_run_waiting_for_approval_is_not_a_failed_check(monkeypatch):
+    api = _fake()
+    pr, now = _outsider()
+    api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
+        "check_runs": [{"name": "checks", "status": "completed", "conclusion": "action_required"}]}
+    assert pw.stale_sla_reason(api, pr, now=now, own=False) is None
+    assert "checks" in pw.stale_sla_reason(api, pr, now=now, own=True)

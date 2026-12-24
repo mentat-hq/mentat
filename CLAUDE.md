@@ -34,8 +34,9 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
   defaults say to.
 - A PR the person must see before it merges: open it ready, add `needs-review`, do not arm auto-merge. Arm it after
   their yes.
-- `scripts/pr_watch.py` closes a PR open 15 minutes that is a draft, un-armed, conflicting, or has a check that failed
-  over 10 minutes ago. `needs-review` exempts it.
+- `scripts/pr_watch.py` closes an agent's PR (a branch of this repo named `claude/*`, `agy/*` or `mentat/*`, or with the attribution line) open 15
+  minutes that is a draft, un-armed, conflicting, or has a check that failed over 10 minutes ago. `needs-review`
+  exempts it. Anyone else's PR is never closed: a conflict or failed check gets one friendly comment.
 - At most 3 open Claude PRs, 1 per area (extension UI, agent core, CI/release, experiments/docs). Docs and experiment
   PRs that share no files are exempt from the per-area limit.
 - Fail fast: start the fix at the first red job, not when the summary job ends. Push once the other jobs

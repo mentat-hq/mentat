@@ -363,6 +363,9 @@ LABEL = "conflict"
 SLA_GRACE_MIN = 15.0  # 10m agent SLA + 5m grace
 SLA_FAIL_GRACE_MIN = 10.0  # grace after a check actually fails before auto-close
 SLA_EXEMPT_LABELS = {"needs-review"}
+OWN_BRANCHES = ("claude/", "agy/", "mentat/")  # the owner's agents: Claude threads, agy, mentat's self-fix
+CLAUDE_MARK = "<!-- claude-projects-attribution:"  # first line of every PR a Claude thread opens
+NOTE_MARK = "<!-- mentat-pr-watch-note -->"  # one friendly note per PR that is not Claude's
 FAIL_CONCLUSIONS = {"failure", "timed_out", "action_required"}
 SLEEP = time.sleep
 NOW = lambda: datetime.now(timezone.utc)  # noqa: E731
@@ -423,11 +426,23 @@ def _latest_check_runs(runs: list[dict]) -> list[dict]:
     return list(latest.values())
 
 
+def is_own_pr(pr: dict, repo: str) -> bool:
+    """A PR one of the owner's agents opened (Claude threads, agy, mentat). The author is the owner's login for all of
+    them, so that cannot tell. A branch of this repo can only be pushed by someone with write access, so a fork (an
+    outsider) never counts, whatever its branch or body says; from such a branch, an agent's branch name or the
+    attribution line on the first line of the body marks it."""
+    head = pr.get("head") or {}
+    if (head.get("repo") or {}).get("full_name") != repo:
+        return False
+    return (head.get("ref") or "").startswith(OWN_BRANCHES) or (pr.get("body") or "").lstrip().startswith(CLAUDE_MARK)
+
+
 def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
                      grace_min: float = SLA_GRACE_MIN,
-                     fail_grace_min: float = SLA_FAIL_GRACE_MIN) -> str | None:
+                     fail_grace_min: float = SLA_FAIL_GRACE_MIN, own: bool = True) -> str | None:
     """Return a close reason when a non-exempt open PR violates the 10m PR SLA (+5m grace), else None.
-    Armed non-draft PRs with active green/in-progress CI are exempted so healthy runs never thrash-close."""
+    Armed non-draft PRs with active green/in-progress CI are exempted so healthy runs never thrash-close.
+    Draft and not-armed only count for the owner's PRs: others cannot arm auto-merge and a draft is theirs to keep."""
     labels = {lb.get("name") for lb in pr.get("labels") or []}
     if labels & SLA_EXEMPT_LABELS:
         return None
@@ -435,9 +450,9 @@ def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
     age = sla_age_minutes(pr, now=cur)
     if age is None or age < grace_min:
         return None
-    if pr.get("draft"):
+    if own and pr.get("draft"):
         return f"draft PR open {int(age)}m (>15m SLA; keep WIP on branches, not draft PRs)"
-    if pr.get("auto_merge") is None:
+    if own and pr.get("auto_merge") is None:
         return f"auto-merge not armed after {int(age)}m (>15m SLA; arm `gh pr merge --auto --squash` on open)"
     if pr.get("mergeable") is False:
         return f"merge conflict unresolved after {int(age)}m (>15m SLA)"
@@ -446,8 +461,9 @@ def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
         res = api.get(f"/repos/{api.repo}/commits/{sha}/check-runs?per_page=100&filter=latest")
         raw_runs = (res.get("check_runs") if isinstance(res, dict) else None) or []
         failing = []
+        fails = FAIL_CONCLUSIONS if own else FAIL_CONCLUSIONS - {"action_required"}  # a first-time contributor's run waits for approval
         for r in _latest_check_runs(raw_runs):
-            if r.get("status") != "completed" or r.get("conclusion") not in FAIL_CONCLUSIONS:
+            if r.get("status") != "completed" or r.get("conclusion") not in fails:
                 continue
             fail_age = _age_minutes(r.get("completed_at"), now=cur)
             if fail_age is None or fail_age >= fail_grace_min:
@@ -475,14 +491,39 @@ def merging(api: Api, n: int) -> bool:
     return queued or state != "OPEN"
 
 
+def note_outsider(api: Api, pr: dict, reason: str, dry: bool) -> None:
+    """One friendly comment on a PR that is not the owner's agents'. Nothing is closed, and it is never repeated.
+    Names no check (on a fork they come from the PR's own files); PR watch's own comment has the details."""
+    n = pr["number"]
+    if dry:
+        print(f"[dry-run] note on PR #{n}: {reason}")
+        return
+    for page in range(1, 4):
+        cs = api.get(f"/repos/{api.repo}/issues/{n}/comments?per_page=100&page={page}") or []
+        if any((c.get("body") or "").startswith(NOTE_MARK) and (c.get("user") or {}).get("login") == BOT for c in cs):
+            return
+        if len(cs) < 100:
+            break
+    what = "a merge conflict with `main`" if reason.startswith("merge conflict") else "a failed check"
+    api.call("POST", f"/repos/{api.repo}/issues/{n}/comments", {"body": (
+        f"{NOTE_MARK}\nThanks for the pull request! Something needs a look: {what}. The PR watch comment or the Checks "
+        "tab has the details. Nothing was closed; a maintainer will follow up, and questions are welcome here.")})
+    print(f"PR #{n}: friendly note ({reason})")
+
+
 def enforce_sla(api: Api, pr: dict, dry: bool, now: datetime | None = None) -> bool:
-    """Auto-close a PR that breached the 15m backstop SLA; returns True if closed (or would close in dry-run)."""
-    reason = stale_sla_reason(api, pr, now=now)
+    """Auto-close the owner's agents' PR that breached the 15m backstop SLA; returns True if closed (or would close in
+    dry-run). Anyone else's PR is never closed: it gets one friendly note at most."""
+    own = is_own_pr(pr, api.repo)
+    reason = stale_sla_reason(api, pr, now=now, own=own)
     if not reason:
         return False
     n = pr["number"]
     if merging(api, n):
         print(f"PR #{n}: in the merge queue or already merged, left alone ({reason})")
+        return False
+    if not own:
+        note_outsider(api, pr, reason, dry)
         return False
     branch = (pr.get("head") or {}).get("ref") or "?"
     sha = ((pr.get("head") or {}).get("sha") or "")[:7]
