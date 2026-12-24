@@ -1,18 +1,19 @@
 # Hands-off rental evals
 
-Evals that need a rented GPU run on their own: plans of $5 or less are pre-approved, bigger ones
-wait for one 👍 on the weekly batch, and a timer on odin does the rest. No Claude session watches the runs, so they cost no tokens. A later session scores the results from the
-issue comments.
+Start a rented eval from GitHub: [Without odin](#without-odin). It needs no computer of ours, and nobody watches it.
 
-## How it works
+The older way below runs a batch of eval issues from a computer with the `vastai` key. Nothing starts it by itself: its timers
+were not installed on odin when checked on Dec 24 2026, and their installer is gone (#926). Plans of $5 or less are pre-approved, bigger ones wait for a 👍 on the batch issue.
+
+## A batch by hand
 1. **Queue.** An open issue of Type **Eval**, opened by the repo owner, with an `eval` spec block (below). The last
    block in the body or in an owner comment wins, so a comment updates the spec. `blocked: <why>` keeps it out.
-2. **Monday 09:00, bundle.** `bench/remote/evals.py bundle --post` makes one `vast.py plan` per runnable eval,
+2. **Bundle.** `bench/remote/evals.py bundle --post` makes one `vast.py plan` per runnable eval,
    cheapest cap first, and opens one "Eval batch" issue with every plan's text. `--budget N`
    limits a batch. Plans get a 7-day approval window (`vast.py plan --ttl-hours`, bound into the plan id).
 3. **Approve.** A plan of $5 or less is made with `vast.py plan --auto` and is pre-approved: it runs without asking, and its spend is posted after. The rest wait for your 👍 on the
    batch issue (only the owner's reaction counts); 👎 or closing it drops them, and they expire after 7 days.
-4. **Hourly, tick.** `evals.py tick` runs the pre-approved plans, and the rest once approved, one box at a time through `vast.py run --approve`, which
+4. **Tick.** `evals.py tick` runs the pre-approved plans, and the rest once approved, one box at a time through `vast.py run --approve`, which
    keeps every guard: the $1 reserve, the per-box cap and hours, the 90% wind-down, the reaper and the destroy.
    After each run: `vast.py sweep`, then a comment on the eval issue with the cost, card, tasks done and
    `summary.md`. The batch issue is closed with a one-line status per eval.
@@ -27,7 +28,7 @@ The person's choice (Dec 22, docs/decisions/2026-12-22-rental-five-dollars-each.
   leaves $1 of credit. `MENTAT_VAST_WEEKLY=N` puts a weekly cap back.
 - Every run is posted, with the week so far, to the open "Rental spend ledger" issue. `vast.py week` prints it. Weeks
   start Monday 00:00 America/New_York (the first ran from Dec 18 2026, 22:15 ET to Monday Dec 28).
-- Every tick runs `vast.py watch`: it samples the credit (`~/.cache/mentat-bench/credit.jsonl`) and flags on the ledger
+- `vast.py watch` runs with every tick, or by hand. Nothing runs it by itself. It samples the credit (`~/.cache/mentat-bench/credit.jsonl`) and flags on the ledger
   issue, once a week each, any top-up, credit falling more than $1 past what mentat-bench runs explain,
   or an instance on the account that isn't a mentat-bench box.
 
@@ -51,11 +52,6 @@ blocked: why        # optional: skipped until removed
 - `python3 bench/remote/evals.py bundle`: print this week's batch without posting it (makes local plan files only).
 - `python3 bench/remote/evals.py status`: the last batches and each eval's run.
 - Logs: `~/.cache/mentat-bench/evals/` (`bundle.log`, `tick.log`, `batch-<n>.log`, `state.json`).
-
-## Install on odin
-`bench/remote/install-eval-timers.sh` (needs `vastai` with its key and `gh` logged in). It runs the jobs from their
-own detached worktree of origin/main at `~/.cache/mentat-bench/evals-src`, so the main checkout's branch never
-changes what rents. `--remove` takes it all out. Uses no local GPU.
 
 ## Without odin
 `.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
@@ -88,8 +84,9 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
 
 Setup, once, in the repo settings: an environment `evals`, deployment branch `main` only, and no
 bypass for admins. No required reviewer: only runs started with the owner's login go (`triggering_actor` in the job's `if`), and
-everyone else's are skipped, so they ask the owner. Before a second person can merge to main, changes to `.github/workflows/`
-need the owner's review, since the rule lives there.
+everyone else's are skipped, so they ask the owner. Before a second person gets write access: changes to `.github/workflows/`
+need the owner's review, since the rule lives there, and their runs get a second environment that waits for the owner, chosen by
+`github.triggering_actor` (`github.actor` stays the first starter when someone else re-runs a job).
 
 | Name | Kind | What |
 |---|---|---|

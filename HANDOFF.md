@@ -72,13 +72,12 @@ Only what stays true for a while. For anything that changes daily, use the links
 - **Bigger work:** docs/plans/, where each plan names its next step.
 - **Notes per topic:** `cat handoff.d/*.md`. Older ones are in `handoff.d/history/` (history, not orders).
 
-## Rental evals run themselves (dev tooling)
+## Rental evals (dev tooling)
 Plans of $5 or less in total are pre-approved (`vast.py plan --auto`); bigger ones need the person's yes. There is no
 weekly cap (the person, Dec 22): prepaid credit is the ceiling, so Vast auto top-up stays OFF. Every run is posted to the
-"Rental spend ledger" issue, and the hourly `vast.py watch` flags top-ups, outside spend and foreign boxes there. Evals
-that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on odin opens one "Eval batch"
-issue: small plans run pre-approved, the rest after the person's 👍. An hourly timer runs them one box at a time and
-comments results on each issue. Score them at check-in; never watch runs. Details: docs/rental-evals.md.
+"Rental spend ledger" issue, and `vast.py watch`, run by hand, flags top-ups, outside spend and foreign boxes there.
+Start evals from GitHub (`.github/workflows/evals.yml`), up to $1 a run and $5 per pull request. They rent, save and clean
+up with odin off, and no timer starts any. Score them once at the end; never watch runs. Details: docs/rental-evals.md.
 
 ## Dropped and frozen (Dec 19, person)
 - The Oracle dev box ("oracle-arm") plan is dropped: dev tools stay on odin, and rentals cover parallel test runs.
