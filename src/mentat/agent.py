@@ -25,7 +25,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, churn, focused
+from . import chatdates, chatswitch, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -2576,6 +2576,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 ui.info(f"unknown profile {prof!r}; choose: {', '.join(PROFILES)}")
         elif cmd == "/clear":
             agent.reset()
+            chatswitch.forget(agent)
             if box:
                 print("\033[2J\033[H", end="", flush=True)
             ui.info("new conversation")
@@ -2597,6 +2598,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 ui.info(f"model: {name}")
         elif cmd == "/resume":
             n = agent.load_session()
+            if n:
+                chatswitch.forget(agent)
             ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
         elif cmd == "/compact":
             during(ui, agent.compact)
@@ -3048,21 +3051,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 ok, text = orchestrator.restore_checkpoint(str(msg.get("sha") or ""))
                 ui.emit({"type": "info" if ok else "error", "text": f"Undo to step: {text}"})
         elif kind == "clear":
-            # New chat is a normal chat; incognito is picked when a chat starts (New ghost chat).
-            was_ghost = agent.incognito
-            if was_ghost:
-                agent.set_incognito(False)
-                if orchestrator is not None:
-                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                        or worker_log_dir(agent.session_file)
-            else:
-                agent.reset()
-            agent.ssh.clear_session()
-            if orchestrator is not None:
-                orchestrator.clear()
-            ui.emit({"type": "cleared"})
-            if was_ghost:
-                ui.emit({"type": "incognito", "on": False})
+            chatswitch.new_chat(agent, orchestrator)
         elif kind in ("open_rules", "reset_rules"):
             path = ensure_user_rules(reset=kind == "reset_rules")
             agent._system()
@@ -3108,42 +3097,13 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 agent.history_days = 0
             agent.prune_history()
         elif kind == "set_incognito":
-            on = bool(msg.get("on"))
-            if on and agent.incognito:
-                agent.reset()  # New ghost chat while in one: a fresh ghost chat
-                if orchestrator is not None:
-                    orchestrator.clear()
-                ui.emit({"type": "cleared"})
-            elif agent.set_incognito(on):
-                if orchestrator is not None:
-                    orchestrator.clear()
-                    if on:
-                        orchestrator.saved_transcript_dir = orchestrator.transcript_dir
-                        orchestrator.transcript_dir = None
-                    else:
-                        orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                            or worker_log_dir(agent.session_file)
-                ui.emit({"type": "cleared"})
-            ui.emit({"type": "incognito", "on": agent.incognito})
+            chatswitch.set_ghost(agent, orchestrator, bool(msg.get("on")))
         elif kind == "list_sessions":
             ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "current": chatdates.current(agent)})
         elif kind == "stats":
             ui.emit({"type": "stats", "stats": agent.get_stats()})
         elif kind == "load_session":
-            sid = str(msg.get("id") or "").strip()
-            if agent.incognito:
-                # Opening a saved chat leaves incognito (the incognito chat is dropped, as on New chat).
-                agent.set_incognito(False)
-                if orchestrator is not None:
-                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                        or worker_log_dir(agent.session_file)
-                ui.emit({"type": "incognito", "on": False})
-            visible = agent.load_history_session(sid)
-            if visible is not None:
-                ui.emit({"type": "cleared"})
-                ui.emit({"type": "restored", "messages": visible})
-            else:
-                ui.emit({"type": "error", "text": "Could not load selected session."})
+            chatswitch.open_chat(agent, orchestrator, str(msg.get("id") or "").strip())
         elif kind == "compact":
             try:
                 summary = agent.compact()

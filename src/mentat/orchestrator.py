@@ -467,6 +467,10 @@ class Orchestrator:
         self.was_cancelled = False
         self.actions = []
         self.last_plan = None
+        self._undo_all = []
+        self.reaction = None
+        with self.lock:
+            self.pending_steer = []
 
     def load_history(self, visible: list[dict]) -> None:
         """Seed orchestrator memory from restored session messages so reloads keep context."""
