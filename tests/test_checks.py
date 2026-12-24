@@ -329,7 +329,6 @@ def test_done_gate_short_circuits_verify_exports_before_run_checks(tmp_path: Pat
 
     monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
     a = _agent(tmp_path)
-    a.reviewer = "off"
 
     run_checks_calls: list[list[str]] = []
 
@@ -364,7 +363,6 @@ def test_done_gate_no_edit_after_export_fail_still_runs_checks(tmp_path: Path, m
 
     monkeypatch.setenv("MENTAT_EDIT_CHECK", "0")
     a = _agent(tmp_path)
-    a.reviewer = "off"
 
     run_checks_calls: list[list[str]] = []
 

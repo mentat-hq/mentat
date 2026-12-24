@@ -58,7 +58,6 @@ def test_on_base_runs_head_without_touching_the_working_tree(tmp_path: Path):
 def test_gate_skips_an_unrelated_pre_existing_failure(tmp_path: Path):
     _repo(tmp_path)
     a = _agent(tmp_path)
-    a.reviewer = "off"
     replies = iter([_edit("mod.py", "return a - b", "return a + b"), {"role": "assistant", "content": "Fixed add."}])
     a.chat = lambda: next(replies)
     out = a.run("add() subtracts; make it add")
@@ -73,7 +72,6 @@ def test_half_finished_fix_is_not_accepted(tmp_path: Path):
     """test_add fails on base too, but it is the changed module's test and fails differently: never exempt."""
     _repo(tmp_path)
     a = _agent(tmp_path)
-    a.reviewer = "off"
     replies = iter([_edit("mod.py", "return a - b", "return a * b")] + [{"role": "assistant", "content": "Done."}] * 5)
     a.chat = lambda: next(replies)
     out = a.run("add() subtracts; make it add")
@@ -89,7 +87,6 @@ def test_gate_exempts_multiple_pre_existing_failures_by_default(tmp_path: Path):
         "def test_old1():\n    assert False, 'old1'\n\ndef test_old2():\n    assert False, 'old2'\n")
     subprocess.run(["git", "commit", "-qam", "two pre-existing failures"], cwd=tmp_path, check=True)
     a = _agent(tmp_path)
-    a.reviewer = "off"
     replies = iter([_edit("mod.py", "return a - b", "return a + b"), {"role": "assistant", "content": "Fixed add."}])
     a.chat = lambda: next(replies)
     out = a.run("add() subtracts; make it add")
@@ -199,7 +196,6 @@ def test_done_gate_full_run_catches_a_cross_file_break(tmp_path: Path, monkeypat
                                                     "    assert add(2, 3) == 6\n")
     subprocess.run(["git", "commit", "-qam", "test wants 6"], cwd=tmp_path, check=True)
     a = _agent(tmp_path)
-    a.reviewer = "off"
     replies = iter([_edit("mod.py", "return a + b", "return a + b + 1")] + [{"role": "assistant", "content": "Done."}] * 6)
     a.chat = lambda: next(replies)
     a.run("add should return 6 for (2, 3)")
@@ -215,7 +211,6 @@ def test_done_gate_skips_the_full_run_near_the_deadline(tmp_path: Path, monkeypa
                                                     "    assert add(2, 3) == 6\n")
     subprocess.run(["git", "commit", "-qam", "test wants 6"], cwd=tmp_path, check=True)
     a = _agent(tmp_path)
-    a.reviewer = "off"
     replies = iter([_edit("mod.py", "return a + b", "return a + b + 1"), {"role": "assistant", "content": "Done."}])
     a.chat = lambda: next(replies)
     assert a.run("add should return 6 for (2, 3)") == "Done."

@@ -23,7 +23,7 @@ class _InfoUI(FakeUI):
 
 def _agent(tmp_path, ui=None, session=None):
     a = agent.Agent(tmp_path.resolve(), "m", ui or _InfoUI(), enable_mcp=False, session_file=session,
-                    auto_checks=False, reviewer="off")
+                    auto_checks=False)
     a.ws.branch_guard = False
     return a
 
