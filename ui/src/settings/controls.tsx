@@ -103,17 +103,17 @@ function RailPreview(p: { value: string }) {
   }}</Show>;
 }
 
-const LINES = 4, LINE = 28;  // of commands in the box, and the height of one (settings.css .chips)
+const low = matchMedia("(max-height: 519px)"), LINES = () => (low.matches ? 2 : 4), LINE = 28;  // of commands in the box, and the height of one (settings.css .chips)
 const Chips: Control = (p) => {
   let input!: HTMLInputElement, box!: HTMLElement;
   const items = () => list(p.spec.value);
-  // The box never grows: it shows LINES lines of the commands, and two arrows turn to the next ones.
+  // The box never grows: it shows LINES() lines of the commands, and two arrows turn to the next ones.
   const [pages, setPages] = createSignal<number[]>([]);  // which page each command is on
   const [turned, setTurned] = createSignal<number>(() => { visits(); return 0; });
   const last = () => Math.max(0, ...pages()), page = () => Math.min(turned(), last());
   const measure = () => {
     const tops = Array.from(box.querySelectorAll<HTMLElement>(".chip"), (c) => c.offsetTop), lines = [...new Set(tops)];
-    setPages(tops.map((y) => Math.floor(lines.indexOf(y) / LINES)));
+    setPages(tops.map((y) => Math.floor(lines.indexOf(y) / LINES())));
   };
   const turnTo = (at: number) => { measure(); flush(); setTurned(pages()[at] ?? 0); flush(); };
   createEffect(() => items().join("\n"), measure);
@@ -155,7 +155,7 @@ const Chips: Control = (p) => {
         }} />
       <button onClick={add}>Add</button>
     </div>
-    <div class="chips" aria-live="polite" style={{ "--up": page() * -LINES * LINE + "px" }} ref={(el) => { box = el; }}>
+    <div class="chips" aria-live="polite" style={{ "--up": page() * -LINES() * LINE + "px" }} ref={(el) => { box = el; }}>
       <For each={items()}>{(cmd, i) => <span class={["chip", { away: pages()[i()] !== page() }]} data-tip={cmd}><span>{cmd}</span>
         <button data-tip={"Remove " + cmd} aria-label={"Remove " + cmd} onClick={() => remove(i())}><XIcon /></button></span>}</For>
     </div>
