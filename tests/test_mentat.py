@@ -1,7 +1,9 @@
 import io
 import json
+import os
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -80,6 +82,56 @@ def test_merge_json_file_leaves_unparseable_alone(tmp_path):
     p.write_text("{ not json")
     assert not vscode.merge_json_file(p, {"x": 1}, Runner())
     assert p.read_text() == "{ not json"
+
+
+def test_a_setting_that_is_off_already_is_left_alone(tmp_path):
+    p = tmp_path / "settings.json"
+    mine = '// mine\n{"extensions.autoUpdate": "off", "update.mode": "none"}'
+    p.write_text(mine)
+    want = {"extensions.autoUpdate": False, "update.mode": "none"}
+    assert vscode.merge_json_file(p, want, Runner()) and p.read_text() == mine
+    p.write_text('{"extensions.autoUpdate": "off", "update.mode": "start"}')
+    vscode.merge_json_file(p, want, Runner())
+    assert json.loads(p.read_text()) == {"extensions.autoUpdate": "off", "update.mode": "none"}
+    p.write_text('{"extensions.autoUpdate": true}')
+    vscode.merge_json_file(p, want, Runner())
+    assert json.loads(p.read_text())["extensions.autoUpdate"] is False
+    p.write_text('{"telemetry.feedback.enabled": "off"}')  # a yes/no setting: the text "off" isn't off
+    vscode.merge_json_file(p, {"telemetry.feedback.enabled": False}, Runner())
+    assert json.loads(p.read_text())["telemetry.feedback.enabled"] is False
+
+
+def test_update_reaches_the_phone_copy(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
+    monkeypatch.setattr(vscode, "find_code", lambda _os: "/usr/bin/code")
+    monkeypatch.setattr(vscode, "bundled_vsix", lambda: Path(__file__))
+    monkeypatch.setattr(vscode, "install_extension", lambda *a: None)
+    monkeypatch.setattr(vscode, "user_settings_path", lambda _os: None)
+    for f in ("_warn_stale_daemons", "_models_after_update"):
+        monkeypatch.setattr(cli, f, lambda *a, **k: None)
+
+    def update():
+        assert cli.main(["update", "--ext-only"]) == 0  # the phone's copy never fails the update
+        return capsys.readouterr().out
+
+    assert "phone" not in update()  # not set up here
+    unit = tmp_path / ".config/systemd/user/mentat-web.service"
+    unit.parent.mkdir(parents=True)
+    unit.touch()
+    assert "phone's copy wasn't updated" in update()  # its page was never opened, so there is no server yet
+    for i, name in enumerate(("old", "new")):
+        server = tmp_path / ".vscode/cli/serve-web" / name / "bin/code-server"
+        server.parent.mkdir(parents=True)
+        server.write_text(f'#!/bin/sh\necho {name} "$@" > "{tmp_path}/ran"\n')
+        server.chmod(0o755)
+        os.utime(server, (i + 1, i + 1))
+    assert "phone's copy is updated too" in update()
+    data = tmp_path / ".local/share/mentat-web/server"
+    assert (tmp_path / "ran").read_text().split() == ["new", "--server-data-dir", str(data), "--extensions-dir",
+                                                      str(data / "extensions"), "--install-extension", __file__, "--force"]
+    server.write_text("#!/bin/sh\nexit 1\n")
+    assert "phone's copy wasn't updated" in update()
 
 
 def test_merge_dry_run_writes_nothing(tmp_path):
