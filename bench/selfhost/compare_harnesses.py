@@ -8,12 +8,16 @@ from an arm or seed are dropped for all arms, and with more than MAX_DROPPED gon
 the model never answered is a broken box, not a fail: it counts as missing. The first valid run of a task and seed counts.
 An arm wins with at least 3 more tasks and at most 1 lost under both definitions, loses on the mirror image, and
 anything else is inconclusive.
+
+Look early: while runs are missing, `outcomes` tries every way they can fall. Once it names a single verdict, stop the
+remaining boxes. Write this rule down before the first look at a score, so a lucky moment can't end a comparison.
 """
 
 from __future__ import annotations
 
 import argparse
 import glob
+import itertools
 import json
 import re
 import statistics
@@ -96,6 +100,22 @@ def verdict(won: tuple[int, int], lost: tuple[int, int]) -> str:
     if all(lo - w >= 3 and w <= 1 for w, lo in zip(won, lost)):
         return "loses"
     return "inconclusive"
+
+
+def outcomes(base: dict, arm: dict, missing: list[tuple[str, str]]) -> dict[str, int]:
+    """Every way the arm's missing (task, seed) runs can fall, counted per verdict. One key = they can't change it."""
+    out: dict[str, int] = {}
+    for falls in itertools.product((False, True), repeat=len(missing)):
+        full = {**arm, **{k: {"pass": ok} for k, ok in zip(missing, falls)}}
+        tasks, seeds = sorted({t for t, _ in full}), sorted({s for _, s in full})
+        won, lost = [], []
+        for every in (True, False):
+            b, a = ({t for t in tasks if solved(r, t, seeds, every)} for r in (base, full))
+            won.append(len(a - b))
+            lost.append(len(b - a))
+        v = verdict(tuple(won), tuple(lost))
+        out[v] = out.get(v, 0) + 1
+    return out
 
 
 def compare(arms: dict[str, dict], about: dict[str, dict] | None = None) -> dict:

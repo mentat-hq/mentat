@@ -96,6 +96,16 @@ def test_compare_needs_three_more_and_at_most_one_lost(tmp_path):
     assert "| a | 4 | 4 |" in compare_harnesses.table(c)
 
 
+def test_early_look_says_when_the_missing_runs_cant_change_the_verdict(tmp_path):
+    m, a = _arm(tmp_path, "m", {0, 1, 2, 3}), _arm(tmp_path, "a", {0})
+    open_ = [("pr1", "43"), ("pr1", "42")]
+    for k in open_:
+        del a[k]
+    assert compare_harnesses.outcomes(m, a, open_) == {"loses": 1, "inconclusive": 3}
+    ahead = _arm(tmp_path, "m2", {0, 1, 2, 3, 4})  # one task more to spare: no way to fall changes it now
+    assert compare_harnesses.outcomes(ahead, a, open_) == {"loses": 4}
+
+
 def test_a_dead_box_is_missing_not_failed(tmp_path):
     runs = {"mentat": _arm(tmp_path, "m", {0}), "a": _arm(tmp_path, "a", {0, 1, 2, 3})}
     for i in range(3):
