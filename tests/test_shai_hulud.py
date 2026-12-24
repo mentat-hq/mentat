@@ -3,6 +3,7 @@ import socket
 import subprocess
 import io
 import os
+import re
 import sys
 
 import pytest
@@ -788,3 +789,27 @@ def test_the_folder_list_never_waits_in_the_queue(panel):
     while '"worm_menu"' not in out.getvalue() and time.monotonic() < end:
         time.sleep(0.01)
     assert '"worm_menu"' in out.getvalue()
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push --force origin main", "git push -uf origin b", "git push --force-with-lease=b:abc", "git push origin +main",
+    "git push --delete origin b", "git push origin :b", "git push --mirror", "git push --prune origin",
+    "rm -rf build && git push -f", "git push 2>&1 --force", "git push \\\n --force",
+    "git push '--force'", "X=1 git push '-f'", "if true; then git push '-f'; fi", "(git push '-f')",
+    "git -C 'my dir' push -f", "git push origin 'feat&fix' --force", "git push -o 'title=a; b' origin +main",
+    "git submodule foreach 'git push -f'"])
+def test_a_push_that_overwrites_the_remote_always_asks(tmp_path: Path, cmd):
+    """The person, Dec 24 2026: a force push asks in Hands-off too, also after "always allow" on git push."""
+    ui = _ui(tmp_path, ".")
+    ui.allow = ["git push"]
+    assert agent.always_ask_reason(cmd) and approvals.runs_unasked(ui, cmd) == ""
+    assert "project" not in agent.remember_options(ui, cmd)
+    assert re.search("force-pushes|deletes a branch on the remote", agent.worm_card_why(ui, cmd))
+
+
+@pytest.mark.parametrize("cmd", [
+    "git push", "git push -u origin fix-f", "git push origin main 2>&1", "git push --follow-tags", "git push; tail -f log",
+    "git commit -m 'push --force' && git push", "git push -o 'a --force b'", "git stash push -m f",
+    "git reset --hard", "rm -rf build", "git branch -D x"])
+def test_other_git_and_deletes_in_the_folder_ask_nothing(tmp_path: Path, cmd):
+    assert approvals.runs_unasked(_ui(tmp_path, "."), cmd) == "worm"
