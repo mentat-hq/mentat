@@ -300,8 +300,8 @@
    "timeout": 8000
   },
   {
-   "assert": "s.split === 0 && !s.workerShown && !document.body.classList.contains('wv-open') && document.querySelectorAll('#log .wchip').length === 1",
-   "msg": "an opened chat starts without a worker view, with its own worker's line"
+   "assert": "s.split === 0 && !s.workerShown && !document.body.classList.contains('wv-open') && document.querySelectorAll('#log .wchip').length === 1 && / · \\d+s$/.test(document.querySelector('#log .wchip .wc-meta').textContent)",
+   "msg": "an opened chat starts without a worker view, with its own worker's line, which says the time"
   },
   {
    "shot": "back-in-old-chat"

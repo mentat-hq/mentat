@@ -21,9 +21,10 @@ export interface Job {
   home: number;     // the reply its line belongs to once it ended
   live: boolean;    // its line stands in the live area, last in the chat
   steps: string[]; done: number; flags: { edit: boolean; check: boolean; checking: boolean; read: boolean; report: boolean };
-  start: number; end: number; stepAt: number; stepTools: number; tools: number; toolAt: number;
+  start: number; end: number; waited: number; stepAt: number; stepTools: number; tools: number; toolAt: number;
   ctx: { used: number; total: number } | null; acts: ActsSummary | null; branch: string; base: string; cps: Checkpoint[];
   files: string[];  // the ones it changed
+  old: boolean;     // drawn again in an opened chat, where no time stands under its answer
   pr: string;       // the address of the pull request it opened
 }
 
