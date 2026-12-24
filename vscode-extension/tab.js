@@ -102,7 +102,7 @@ class Tab {
     };
     await run("workbench.action.pinEditor");
     await run("workbench.action.lockEditorGroup");
-    if (vscode.window.tabGroups.all.length > 1) await run("vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
+    if (this.split) await run("vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
     if (open()) chat.reveal();
   }
 

@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { byId, watch } from "../../shared/dom";
 import type { Mode } from "../events";
 import { post, save, saved } from "../host";
+import { isFirst } from "../first";
 import { closeSplit } from "../jobs";
 import { emptyChat, submitTask } from "../run";
 import { put, s, v } from "../store";
@@ -56,10 +57,11 @@ export function fitInput(): void {
 let told = "", telling = 0;
 function tellDraft(): void {
   telling = 0;
-  if (input.value !== told) post({ type: "draft", text: told = input.value });
+  const text = isFirst() ? "" : input.value;
+  if (text !== told) post({ type: "draft", text: told = text });
 }
 export function syncSendState(): void {
-  telling ||= window.setTimeout(tellDraft, 150);
+  if (!input.value) tellDraft(); else telling ||= window.setTimeout(tellDraft, 150);
   sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
   fitInput();
 }

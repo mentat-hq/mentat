@@ -24,6 +24,7 @@
   {"wait": "__line() === 'Look at the code'", "timeout": 10000},
   {"click": ".wc-title", "allowShift": true},
   {"wait": "s.split === 1", "timeout": 5000},
+  {"wait": "(() => { const [a, b] = [...document.querySelectorAll('.composer-card')].map((e) => e.getBoundingClientRect()); return b && a.top === b.top && a.bottom === b.bottom; })()", "timeout": 5000},
   {"js": "window.__at = __rows()"},
   {"assert": "[...document.querySelectorAll('.composer-wrap')].map((e) => getComputedStyle(e).borderTopColor).join() === 'rgba(0, 0, 0, 0),rgba(0, 0, 0, 0)'", "msg": "no line above either input"},
   {"assert": "(() => { const [a, b] = [...document.querySelectorAll('.composer-card')].map((e) => e.getBoundingClientRect()); return a.top === b.top && a.bottom === b.bottom; })()", "msg": "the two inputs still stand on one height"},
