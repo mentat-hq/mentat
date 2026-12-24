@@ -229,7 +229,7 @@ def test_card_says_why_it_asks(tmp_path: Path, monkeypatch):
     ui = agent.JsonUI(allow=[], out=out)
     ui.access = access_mod.Access(proj, home=tmp_path / "home")
     ui.hands_off = [proj.resolve()]
-    ui._wait = lambda req_id, kind, what: {"approved": False}
+    ui._wait = lambda req_id, kind, what, limit=None: {"approved": False}
     assert not ui.approve_command("ls $HOME")
     card = [json.loads(x) for x in out.getvalue().splitlines() if '"approve_command"' in x][-1]
     assert card["remember"]["why"] == "It uses $VARS or $(...), which can't be checked"

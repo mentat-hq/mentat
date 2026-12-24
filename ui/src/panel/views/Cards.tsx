@@ -158,6 +158,13 @@ function answered(id: number, m: { id: string; approved: boolean; [field: string
   post({ type: "approval", ...m });
 }
 
+/** Hands-off went on without an answer: the step is in the list under the report. */
+export function skipCard(req: string): void {
+  const card = s.log.find((i) => i.k === "card" && i.ev.id === req);
+  if (card) drop(card.id);
+  personAnswered();
+}
+
 // ---- A command: once, for this chat, always, or not.
 const CommandCard = (p: { item: Card; ev: Ev<"approve_command"> }) => {
   const rule = () => p.ev.remember?.project, prefix = () => (rule()?.kind === "prefix" ? rule()?.rule : undefined);

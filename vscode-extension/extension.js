@@ -1186,8 +1186,9 @@ class MentatViewProvider {
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
-    if (ev.type === "cancelled") {
+    if (ev.type === "cancelled" || ev.type === "skipped") {
       for (const [id, d] of this._pendingDiffs) {
+        if (ev.type === "skipped" && id !== ev.id) continue;
         this._closeDiffTab(d.newUri).catch(() => {});
         this._diffProvider.delete(d.newUri);
         this._diffProvider.delete(d.oldUri);
