@@ -50,11 +50,9 @@ class Tab {
   constructor({ extensionUri, html, onChat, onDetails, onSides, swapped }) {
     Object.assign(this, { extensionUri, html, onChat, onDetails, onSides, swapped });
     this.chat = this.details = null;
-    // VS Code brings both tabs back after a reload, in their places, and hands them over here.
-    this.subs = [
-      vscode.window.registerWebviewPanelSerializer(CHAT, { deserializeWebviewPanel: async (p) => this._adoptChat(p) }),
-      vscode.window.registerWebviewPanelSerializer(DETAILS, { deserializeWebviewPanel: async (p) => this._adoptDetails(p) }),
-    ];
+    // VS Code brings the chat back after a reload, in its place, and hands it over here. Details has nobody to take it back,
+    // so VS Code doesn't save it: the right side opens only on a click, and mentat comes back over the whole width.
+    this.subs = [vscode.window.registerWebviewPanelSerializer(CHAT, { deserializeWebviewPanel: async (p) => { this._adoptChat(p); await this._closeEmpty(); } })];
   }
 
   dispose() { for (const s of this.subs) s.dispose(); }
@@ -161,6 +159,14 @@ class Tab {
     if (old.length) await vscode.window.tabGroups.close(old, true);
   }
 
+  /** VS Code saves the columns apart from their tabs, so the one Details stood in comes back empty. */
+  async _closeEmpty() {
+    const g = this.on && column(this.beside);
+    if (!g || g.tabs.length) return;
+    await vscode.window.tabGroups.close(g, true).then(undefined, () => {});
+    this.chat?.reveal();
+  }
+
   async showDetails(tab) {
     if (!this.on) return;
     const msg = { type: "details_show", tab };
@@ -193,6 +199,7 @@ class Tab {
   _adoptChat(panel) {
     if (this.chat) { panel.dispose(); return; }  // one mentat at a time
     this.chat = panel;
+    this._clear(DETAILS).catch(() => {});  // saved by a version before this one
     quiet("setContext", "mentat.tab", true);
     this.alone = vscode.window.tabGroups.all.length === 1;
     const { onDidChangeTabGroups, onDidChangeTabs } = vscode.window.tabGroups;
@@ -212,7 +219,6 @@ class Tab {
   }
 
   _adoptDetails(panel) {
-    if (this.details) { panel.dispose(); return; }
     this.details = panel;
     panel.onDidDispose(() => { if (this.details === panel) this.details = null; });
     panel.webview.onDidReceiveMessage((msg) => {

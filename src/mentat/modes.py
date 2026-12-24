@@ -145,9 +145,9 @@ def set_mode_message(ui, agent, msg: dict) -> None:
         if not agent.incognito:
             agent.access.hands_off_picked(folders)
         ui.emit({"type": "mode_note", "mode": m, "folders": folders,
-                 "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
+                 "text": f"Hands-off in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
     elif was_on:
-        ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
+        ui.emit({"type": "mode_note", "mode": m, "text": "Hands-off is off. Approvals as usual."})
 
 
 POPOVERS = ("worm_menu", "worm_add", "auto_menu", "edit_presets")

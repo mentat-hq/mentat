@@ -9,8 +9,10 @@ Round 1, this plan: Qwen4 alone, seed 42, three PARTS on a card each, named by t
 - solid: six tasks that qwen3.8 solves. A fail gets seeds 43 and 44, and two fails on a task are "broken". It stops at two broken tasks.
 - new-a and new-b: the seven tasks that no saved qwen3.8 run has passed. A pass is "new".
 - Two broken: dropped, and what still runs is cancelled. New minus broken under 2: dropped.
-Otherwise round 2, a plan of its own: each new task again on seeds 43 to 45, beside qwen3.8 as shipped on 42 to 44. Kept at won minus broken
-of 2 or more, where won means at least 2 of 3 passes and at least two more than qwen3.8.
+Otherwise round 2: each new task again on seeds 43 to 45, beside qwen3.8 as shipped on 42 to 44. Kept at won minus broken of 2 or more,
+where won means at least 2 of 3 passes and at least two more than qwen3.8.
+- again-qwen4 and again-qwen38, a card for each model, both on the same commit. Neither can say "kept": that takes both. A new task that
+  passes later gets cards of its own, if it can still change the verdict. A card without a verdict (a broken box) runs once more.
 A timeout (30 minutes) is a fail, and so is a run that ends on the runner's status question; the verdict
 names both, the second as "status".
 
@@ -19,6 +21,8 @@ pr250 had passed (evals runs 51642276016 and 51642282889), and the old text here
 and Dec 26 are unchanged. Every task runs again on the latest main, and those two passes count for nothing. When money or time run out, the
 model is dropped as not affordable. No second restart. solid and new-b went first, and new-a was to wait for them. While they ran, with
 pr204 and pr201 passed and pr206 failed once, reshdesu raised the limit from $2.50 to $3.50 (Dec 24, 21:16 UTC), so that new-a starts at once.
+Round 2 begins with pr250 and pr342 (Dec 24, 22:20 UTC), while three tasks of new-a still run: solid had ended with none broken, pr332 and
+pr143 had failed. Those three can only add wins, and nothing in round 2 changes their results.
 
 mentat gets no entry for the model. The run uses a copy of this commit with one added beside it, so nothing has to be taken out again. Qwen4
 gets its maker's sampling, no drafter and no vision file. The worker thinks at high, one step below its top, and the conductor sends nothing.
@@ -34,11 +38,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 MODEL = "qwen3.8:27b-q3"  # what the box's setup installs
-ARMS = {"qwen4": {}}
+ARMS = {"qwen4": {}, "qwen3.8": {}}
 HOURS = 3.5
-FLOOR = 55  # tokens per second, against 70 in the speed check
+FLOOR = {"qwen4": 55, "qwen3.8": 25}  # tokens per second, against 70 and 32 in the speed check
 PARTS = {"solid": ("pr204", "pr201", "pr206", "pr264", "pr326", "pr261"), "new-a": ("pr143", "pr146", "pr210", "pr248"),
          "new-b": ("pr250", "pr332", "pr342")}
+NEW = ("pr250", "pr342")  # round 2: what passed in new-a and new-b
+BROKEN = 0  # in solid
+LATER = 3  # new-a tasks still without a result: they may add wins
+PARTS |= {"again-qwen4": NEW, "again-qwen38": NEW}
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]).name if "--out" in sys.argv else ""
 PART = next((p for p in PARTS if OUT.endswith(f"-{p}")), "")  # the folder has the run's name
 NAME = "qwen4:35b-q3"
@@ -48,10 +56,11 @@ ROOT, TRIAL, TABLE = Path.cwd(), Path.home() / "qwen4-mentat", Path.home() / "qw
 AFTER = '        if "mmproj" in f:\n'  # in the copy's preset; the table can't lie beside the weights, which are the folder's first file
 
 
-def mentat(*args):
+def mentat(*args, cwd=None):
     """The copy's own mentat. Raises when it fails."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("MENTAT_")} | {"PYTHONPATH": str(TRIAL / "src")}
-    r = subprocess.run([sys.executable, *args], cwd=TRIAL, env=env, capture_output=True, text=True, timeout=900, check=False)
+    cwd = cwd or TRIAL
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MENTAT_")} | {"PYTHONPATH": str(cwd / "src")}
+    r = subprocess.run([sys.executable, *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=900, check=False)
     if r.returncode:
         raise ValueError(f"{args[-1][:40]}: {(r.stdout + r.stderr)[-200:].strip()}")
     return r.stdout
@@ -60,22 +69,35 @@ def mentat(*args):
 def check():
     """Builds the copy, fetches the model, and checks that the model gets what the text above says."""
     tasks = PARTS[PART]  # a run name without a part ends here
+    ours = PART == "again-qwen38"  # as shipped, which the box's setup installs
     speed = runpy.run_path(str(ROOT / "bench/ladder/qwen4-speed.py"))
-    if not TRIAL.exists():
+    if not (ours or TRIAL.exists()):
         subprocess.run(["git", "worktree", "add", "-q", "--detach", str(TRIAL)], cwd=ROOT, check=True)
         add_model()
     grading = subprocess.Popen([sys.executable, "bench/selfhost/run.py", "--prs", "--selftest", "--only", ",".join(tasks)], cwd=ROOT,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)  # beside the download: can this box grade them?
-    weights = Path(mentat("-c", f"from mentat import engine; print(engine._folder({NAME!r}))").strip()) / "weights.gguf"
     try:
-        if not (weights.exists() and TABLE.exists()):
-            fetch(speed, weights)
+        if not ours:
+            weights = Path(mentat("-c", f"from mentat import engine; print(engine._folder({NAME!r}))").strip()) / "weights.gguf"
+            if not (weights.exists() and TABLE.exists()):
+                fetch(speed, weights)
         said = grading.communicate(timeout=1200)[0]
     finally:
         grading.kill()
     if grading.returncode:
         bad = re.findall(r"^BAD +(\w+)", said, re.MULTILINE)
         raise ValueError(f"this box can't grade {' '.join(bad) or said[-200:]}")
+    if not ours:
+        settings()
+    model, where = (MODEL, ROOT) if ours else (NAME, TRIAL)
+    rate = float(re.search(r", eval rate ([\d.]+)", mentat(str(ROOT / "bench/remote/engine_probe.py"), model, cwd=where))[1])
+    if rate < FLOOR["qwen3.8" if ours else "qwen4"]:
+        raise ValueError(f"only {rate} tokens per second on this box")
+    progress()
+
+
+def settings():
+    """Raises unless the server knows the table, and the model gets its own sampling and level."""
     mentat("-m", "mentat", "engine", "stop")  # the setup's server doesn't list it
     mentat("-m", "mentat", "engine", "start")
     if f"ple = {TABLE}" not in mentat("-c", "from mentat import engine; print((engine.DIR / 'models.ini').read_text())"):
@@ -85,10 +107,6 @@ def check():
         raise ValueError(f"the model would not get its settings: {asked}")
     if len(set(asked["prompts"])) != 2:
         raise ValueError("the model's template ignores the thinking level")
-    rate = float(re.search(r", eval rate ([\d.]+)", mentat(str(ROOT / "bench/remote/engine_probe.py"), NAME))[1])
-    if rate < FLOOR:
-        raise ValueError(f"only {rate} tokens per second on this box")
-    progress()
 
 
 def add_model():
@@ -144,8 +162,8 @@ print(json.dumps(dict(effort=effort, sent=ask(), prompts=[prompt(ask(effort=e)) 
 def run(arm, task, seed, env, folder):
     from ladder import bench_run  # the script that runs this plan
     progress()
-    args = ["--prs", "--limit", "1800", "--hang", "600", "--harness", str(TRIAL)]
-    return bench_run(SimpleNamespace(MODEL=NAME, ARGS=args), arm, task, seed, env, folder)
+    args = ["--prs", "--limit", "1800", "--hang", "600", "--harness", str(TRIAL if arm == "qwen4" else ROOT)]
+    return bench_run(SimpleNamespace(MODEL=NAME if arm == "qwen4" else MODEL, ARGS=args), arm, task, seed, env, folder)
 
 
 def step(rows, part=PART):
@@ -153,6 +171,8 @@ def step(rows, part=PART):
     told = "Seed, end, minutes: " + ", ".join(
         f"{r['task']} {r['seed']} {'pass' if r['pass'] else ends.get(r['category'], r['category'])} {r['wall_s'] / 60:.0f}" for r in rows)
     got = {task: [r["pass"] for r in rows if r["task"] == task] for task in PARTS[part]}
+    if part.startswith("again"):
+        return again(got, told, part)
     if part != "solid":
         if left := [task for task in got if not got[task]]:
             return "qwen4", left[0], 42
@@ -167,3 +187,16 @@ def step(rows, part=PART):
         elif passed != [True] and passed.count(True) < 2:
             return "qwen4", task, 42 + len(passed)
     return f"{len(broken)} broken in solid{': ' if broken else ''}{' '.join(broken)}. {told}"
+
+
+def again(got, told, part):
+    """Round 2. Qwen4's card gives a task up at two fails, qwen3.8's at two passes: then it can't be won any more."""
+    arm, seed, over = ("qwen4", 43, False) if part == "again-qwen4" else ("qwen3.8", 42, True)
+    lost = [task for task in got if got[task].count(over) >= 2]
+    if len(got) - len(lost) + LATER < 2 + BROKEN:
+        return f"Drop Qwen4 35B, too few wins left after {part}: lost {' '.join(lost)}. {told}"
+    for n in range(3):  # every task once, then again
+        for task in got:
+            if task not in lost and len(got[task]) == n:
+                return arm, task, seed + n
+    return f"{arm} passed {', '.join(f'{task} {got[task].count(True)} of {len(got[task])}' for task in got)}. {told}"

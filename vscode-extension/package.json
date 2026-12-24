@@ -19,7 +19,6 @@
   "activationEvents": [
     "onView:mentat.chatView",
     "onWebviewPanel:mentat.chat",
-    "onWebviewPanel:mentat.details",
     "onStartupFinished"
   ],
   "main": "./extension.js",
@@ -45,7 +44,7 @@
         {
           "type": "webview",
           "id": "mentat.chats",
-          "name": "Chats",
+          "name": "mentat",
           "contextualTitle": "mentat",
           "icon": "media/icon.svg"
         }

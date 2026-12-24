@@ -1,6 +1,6 @@
 {
   "name": "mode-accents",
-  "about": "Real VS Code check: each mode has one accent, at least ΔE 35 from the others (Ask violet, Edit teal, Auto sand, Shai-Hulud Fremen blue) and from the spice of \"your move\", on its button and the composer border only, with at least 3:1 contrast on the chat background; the active rail dot is the text colour in every mode; the composer has no glow until it has focus, and only Shai-Hulud shimmers; its notice is one line with the folders on hover. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/mode-accents.json --theme dark,light",
+  "about": "Real VS Code check: each mode has one accent, at least ΔE 35 from the others (Ask violet, Edit teal, Auto sand, Hands-off Fremen blue) and from the spice of \"your move\", on its button and the composer border only, with at least 3:1 contrast on the chat background; the active rail dot is the text colour in every mode; the composer has no glow until it has focus, and only Hands-off shimmers; its notice is one line with the folders on hover. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/mode-accents.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -223,12 +223,12 @@
       "timeout": 5000
     },
     {
-      "assert": "(() => { const n = document.querySelector('.mode-note.worm'); return n.getBoundingClientRect().height < 24 && /^Shai-Hulud loose in \\d+ folders?$/.test(n.textContent.trim()) && n.dataset.tip.includes('/'); })()",
-      "msg": "Shai-Hulud notice should be one line with the folders on hover"
+      "assert": "(() => { const n = document.querySelector('.mode-note.worm'); return n.getBoundingClientRect().height < 24 && /^Hands-off in \\d+ folders?$/.test(n.textContent.trim()) && n.dataset.tip.includes('/'); })()",
+      "msg": "Hands-off notice should be one line with the folders on hover"
     },
     {
       "assert": "getComputedStyle(document.getElementById('composerCard'), '::after').animationName === 'worm-shimmer' && ['ask','edit','auto'].length",
-      "msg": "only Shai-Hulud shimmers"
+      "msg": "only Hands-off shimmers"
     },
     {
       "shot": "worm-note",
