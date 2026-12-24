@@ -309,18 +309,6 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 **Did it fire?** Every switch above except `REPOMAP` counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
-### Guards (#382, Dec 19)
-
-Code guards in `src/mentat/guards.py`, each `MENTAT_<NAME>=off|shadow|on`. Shadow leaves the run unchanged and only
-records a trip in its trace (`<name>_shadow`, docs/trace-schema.md). In the bench, `--switch EMPTY_DONE` (or a
-`--sweep` arm) turns one on; unnamed guards run in shadow, so every run records where they would
-have spoken. Test one guard per arm, and compare pass rates on the tasks where the shadow arm tripped (paired):
-trips are rare, so whole-set pass rates hide the effect.
-
-- `EMPTY_DONE` (default shadow): the reply claims a change, but nothing changed in the task (no saved edit, no
-  tool or command that may write, whatever its exit code). It is asked once to make it or say nothing was needed.
-  Not for questions.
-
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.
