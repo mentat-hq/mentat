@@ -26,7 +26,7 @@ from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llm
+from . import ctxguard, llm, sources
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
@@ -500,6 +500,7 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
+        worker.effort = sources.worker_effort(self.worker_model)  # not for chats
         worker.incognito = self.ghost
         if self.record is not None:
             worker.on_saved = self.record.saved
