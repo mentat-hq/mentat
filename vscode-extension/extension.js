@@ -1830,7 +1830,7 @@ function activate(context) {
           if (!t.input && /^Welcome/.test(t.label)) vscode.window.tabGroups.close(t).then(undefined, () => {});
         }
       }
-      viewProvider.focus();
+      if (!viewProvider._view) viewProvider.focus();  // once it is up this would take the keyboard from the message box
     }, 500);
   }
 }
