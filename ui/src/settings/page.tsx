@@ -6,9 +6,9 @@ import { CONTROLS } from "./controls";
 import { connect, type Host, host, type HostMsg, send, type Spec } from "./messages";
 import { Icon } from "./icons";
 import * as prs from "./prs";
-import { applyState, type Card, layout, s, set, setVisits, tf } from "./store";
+import { applyState, type Card, layout, pop, s, type Section, set, setVisits, tf } from "./store";
 
-const PR_ROW = "action:try_pr";
+const PR_ROW = "action:try_pr", UPDATE = "action:update";
 let root: HTMLElement;  // what the page lives in: it holds the bar and #sections
 const part = (id: string): HTMLElement => { const el = root.querySelector<HTMLElement>("#" + id); if (!el) throw new Error("no #" + id); return el; };
 
@@ -39,7 +39,7 @@ function Row(p: { spec: Spec }) {
     <div class={["row", { wide: wide() }]} id={"set-" + p.spec.key}>
       <div>
         <div class="label"><span data-tip={live() ? undefined : p.spec.description || undefined}>{p.spec.label}</span><Meta spec={p.spec} /></div>
-        <Show when={live()}><p class="desc">{status(p.spec)}</p></Show>
+        <Show when={live()}><p class="desc" data-tip={pop() ? status(p.spec) || undefined : undefined}>{status(p.spec)}</p></Show>
         <Show when={wide()}><Control /></Show>
       </div>
       <Show when={!wide()}><Control /></Show>
@@ -47,14 +47,19 @@ function Row(p: { spec: Spec }) {
   </Show>;
 }
 
+// In the popup what grows (commands, pull requests) comes last, so nothing is under it to move. The row for Update goes: it is in the foot.
+const grows = (key: string) => ["chips", "prs"].includes(s.rows[key]?.control || "");
+const keysOf = (c: Card) => (pop() ? [...c.keys.filter((k) => !grows(k) && k !== UPDATE), ...c.keys.filter(grows)] : c.keys);
+const cardsOf = (sec: Section) => (pop() ? [...sec.cards.filter((c) => !c.keys.some(grows)), ...sec.cards.filter((c) => c.keys.some(grows))] : sec.cards);
+
 const CardBox = (p: { card: Card }) => <div class={["card", { "graph-card": p.card.graph }]}>
   <h2>{p.card.name}<Show when={p.card.graph}><prs.Refresh /></Show></h2>
-  <For each={p.card.keys}>{(key) => <Show when={s.rows[key]}>{(spec) => <Row spec={spec()} />}</Show>}</For>
+  <For each={keysOf(p.card)}>{(key) => <Show when={s.rows[key]}>{(spec) => <Row spec={spec()} />}</Show>}</For>
 </div>;
 
 const Sections = () => <For each={layout()}>{(sec) =>
   <section class="section" id={sec.id} role="tabpanel" data-cards={String(sec.cards.length)} hidden={s.tab !== sec.id}>
-    <For each={sec.cards}>{(card) => <CardBox card={card} />}</For>
+    <For each={cardsOf(sec)}>{(card) => <CardBox card={card} />}</For>
   </section>}</For>;
 
 const Tabs = () => <For each={layout()}>{(sec) =>
@@ -63,11 +68,11 @@ const Tabs = () => <For each={layout()}>{(sec) =>
   </button>}</For>;
 
 // Right end of the bar: Update (no scroll to Build to update) and the raw settings.json (the extension asks which one).
-const BarBtn = (p: { id: string; icon: string; tip: string; strong?: boolean; onGo: () => void }) =>
-  <button class={["bar-btn", { strong: Boolean(p.strong) }]} id={p.id} data-tip={p.tip} aria-label={p.tip} onClick={() => p.onGo()}><Icon name={p.icon} /></button>;
+const BarBtn = (p: { id: string; icon: string; name: string; tip: string; strong?: boolean; onGo: () => void }) =>
+  <button class={["bar-btn", { strong: Boolean(p.strong) }]} id={p.id} data-tip={p.tip} aria-label={p.tip} onClick={() => p.onGo()}><Icon name={p.icon} /><span>{p.name}</span><Show when={!p.strong}><i><Icon name="away" /></i></Show></button>;
 const BarEnd = () => <Show when={layout().length}>
-  <BarBtn id="openJson" icon="json" tip="settings.json in the editor" onGo={() => send({ type: "open_json" })} />
-  <BarBtn id="navUpdate" icon="download" tip="Update mentat" strong onGo={() => send({ type: "action", action: "update" })} />
+  <BarBtn id="openJson" icon="json" name="settings.json" tip="settings.json in the editor" onGo={() => send({ type: "open_json" })} />
+  <BarBtn id="navUpdate" icon="download" name="Update" tip="Update mentat" strong onGo={() => send({ type: "action", action: "update" })} />
 </Show>;
 
 // Tabs: one section shows at a time and the last one is remembered, so a tab never scrolls (person, Dec 19).
@@ -75,13 +80,14 @@ function showTab(want: string): void {
   const id = layout().some((sec) => sec.id === want) ? want : "sec-agent";
   set((d) => { d.tab = id; });
   flush();
+  part("setTitle").textContent = layout().find((sec) => sec.id === id)?.title || "";
   host.saveTab(id);
   if (sectionOf(PR_ROW) === id) prs.shown();
 }
 const sectionOf = (key: string): string | undefined => layout().find((sec) => sec.cards.some((c) => c.keys.includes(key)))?.id;
 
 function onTabKey(e: KeyboardEvent): void {
-  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0, all = layout();
+  const step = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0, all = layout();
   if (!step || !all.length) return;
   e.preventDefault();
   const to = all[(all.findIndex((sec) => sec.id === s.tab) + step + all.length) % all.length];

@@ -12,7 +12,7 @@ body.vscode-light { --m-spice: #b0500c; --m-sand: #756c2e; --m-ember: #a63d16; -
    --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
 /* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
    on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
-body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; }
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
 body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-diff-del: #9a2f15; }
 /* Registered as colours so a mode change cross-fades them once, here: border, tint and icon mixed from them move in
    lockstep. A rule that also transitions such a colour lags behind this fade, so don't add one. */

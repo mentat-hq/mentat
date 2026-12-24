@@ -14,7 +14,7 @@ import { cxClose } from "./Context";
 import { fileHide, fileOpen } from "./FilePage";
 import { chat } from "./Log";
 import { ovClose, ovPress, tabsOpen } from "./Overview";
-import { closeSettings, openSettings, settingsOpen } from "./Settings";
+import { closeSettings, openSettings, settingsCover, settingsOpen } from "./Settings";
 
 interface ChatRow { id: string; title: string; on: boolean; head: string }
 type RightPage = "wv-open" | "ov-open" | "cx-open" | "fl-open";
@@ -61,7 +61,7 @@ function fsSync(): void {
     b.setAttribute("aria-disabled", String(!on));
   };
   btn("fsLeft", (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
-  const covered = settingsOpen();  // the right side is under it
+  const covered = settingsCover();  // the right side is under it
   btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
   btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
   byId("ovBtn").classList.toggle("open", tabsOpen());
@@ -71,8 +71,9 @@ function fsSync(): void {
 /** A narrow tab has no room for the list beside the chat: it opens over it, until something is picked. */
 function overList(on: boolean): void { body.toggle("fs-over", on); fsSync(); }
 export function fsToggle(what: string): void {
+  if (settingsOpen() && (what !== "left" || !settingsCover())) return;
   if (inTab && !fsMq.matches && what === "left") { overList(!body.contains("fs-over")); return; }
-  if (!fsMq.matches || (settingsOpen() && what !== "left")) return;
+  if (!fsMq.matches) return;
   const has = rightHas(), on = document.activeElement;
   if (what === "left") post({ type: "left_side", hidden: body.toggle("fs-noleft") });
   else if (what === "right" && has) v.rightHidden = !v.rightHidden;
