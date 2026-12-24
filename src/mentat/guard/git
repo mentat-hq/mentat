@@ -1,0 +1,40 @@
+#!/bin/sh
+# `git` for commands that nobody approved (approvals.py puts this folder first on PATH in the write sandbox). It
+# stops a push that overwrites or deletes something on the remote; everything else goes to the real git.
+stop() {
+  [ -n "$MENTAT_GUARD_LOG" ] && echo "this git push $1" >>"$MENTAT_GUARD_LOG"
+  echo "mentat: not run without asking: this git push $1" >&2
+  exit 77
+}
+here=${0%/*}
+seen='' skip=''
+for a in "$@"; do
+  if [ -n "$skip" ]; then skip=''; continue; fi
+  if [ -z "$seen" ]; then
+    case $a in
+      -[Cc]|--git-dir|--work-tree|--namespace|--super-prefix|--config-env|--attr-source) skip=1 ;;
+      -*) ;;
+      push|send-pack) seen=1 ;;
+      *) break ;;
+    esac
+    continue
+  fi
+  case $a in
+    -o|--push-option|--repo|--receive-pack|--exec) skip=1 ;;
+    --for*|+*) stop "overwrites the remote" ;;
+    --de*|--m*|--pru*|:?*) stop "deletes a branch on the remote" ;;
+    --*) ;;
+    -*f*) stop "overwrites the remote" ;;
+    -*d*) stop "deletes a branch on the remote" ;;
+  esac
+done
+# A mentat inside this sandbox has its own guard: skip every guard folder, or they call each other for ever.
+export MENTAT_GUARDS="$MENTAT_GUARDS:$here:"
+set -f
+IFS=:
+for d in $PATH; do
+  case $MENTAT_GUARDS in *":$d:"*) continue ;; esac
+  if [ -x "$d/git" ] && [ ! -d "$d/git" ]; then unset IFS; set +f; exec "$d/git" "$@"; fi
+done
+echo "git: not found" >&2
+exit 127

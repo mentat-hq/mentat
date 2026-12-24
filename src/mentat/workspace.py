@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import ReadOnly, _auto_allowed, each_command, runs_unasked, sandbox_argv
+from .approvals import ReadOnly, _auto_allowed, each_command, guard_log, read_guard_log, runs_unasked, sandbox_argv
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -1116,6 +1116,9 @@ class Workspace:
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 argv = sandbox_argv(command, zones, self.root) if zones else None
+                stopped = guard_log() if argv else ""
+                if stopped:
+                    env["MENTAT_GUARD_LOG"] = stopped
                 self.ran_in = zones if argv else None
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
@@ -1199,6 +1202,11 @@ class Workspace:
                         f"It may not have finished. {why_hint} Don't rerun it unchanged."
                         + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
             out = "".join(chunks).strip()
+            if held := read_guard_log(stopped):  # guard/git or guard/gh: a push or delete the words didn't show
+                self.ui.info(f"mentat stopped part of this command: {held}. Asking before running it again.")
+                again = self.run_command(orig, timeout, _ask=True)
+                return (f"mentat stopped part of it, since {held}, which needs the person's yes, and asked them "
+                        f"before running the whole command again.\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
             if argv and rc != 0 and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
