@@ -8,6 +8,7 @@ PLAN.py holds the rule, written and reviewed before the first run:
     ARMS = {"today": {}, "medium": {"MENTAT_EFFORT": "medium"}}     # arm -> its MENTAT_ settings; every other one is unset.
                                                                     # A harness switch also needs --switch NAME in that arm's ARGS
     HOURS = 4                                                       # past this no run starts: "no verdict"
+    DOWNLOAD_GB = 37.3                                              # optional: what the test downloads itself, for vast.py
     MODEL = "qwen3.8:27b-q3"
     ARGS = ["--prs", "--limit", "1800", "--hang", "600"]    # for run.py; or {arm: [...]}
     def step(rows): ...    # rows: the valid runs so far. Returns the next run as (arm, task, seed), or the verdict as text.

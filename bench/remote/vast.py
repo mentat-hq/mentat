@@ -41,6 +41,7 @@ import ast
 import base64
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import random
@@ -67,7 +68,8 @@ BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.c
 DISK_GB = 60  # a decision test may fetch a second model: with 40, one box had 27 GB left for a 37 GB one (Dec 24 2026)
 
 
-DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
+PACKAGES_GB = 1  # apt, uv and the wheels, on top of the model files (Dec 24 2026 bills: 15.0 GB for a 14.07 GB model)
+FALLBACK_GB = 14  # a model whose size can't be read (offline, not in mentat's list)
 KEY = Path.home() / ".ssh" / "vast_bench"
 RESULTS = Path.home() / ".cache" / "mentat-bench" / "results"
 LOST_LOG = RESULTS.parent / "logs" / "vast-lost-output.log"  # output of runs whose terminal or parent went away
@@ -333,10 +335,44 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
     return round(max(est, drop), 4)
 
 
+# ---------------------------------------------------------------- what a run downloads
+
+@functools.lru_cache(maxsize=None)
+def model_gb(model: str) -> float:
+    """The size of a model's files, from mentat's pinned manifests. Never stops or crashes a launch."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+        from mentat import engine
+        return sum(layer["size"] for _, layer in engine._wanted(model).values()) / 1e9
+    except Exception as e:  # noqa: BLE001
+        log(f"can't read the size of {model} ({e}); counting {FALLBACK_GB} GB")
+        return FALLBACK_GB
+
+
+def setup_gb(a: argparse.Namespace) -> float:
+    """GB the setup downloads: --model, each --pull model and the packages."""
+    models = dict.fromkeys([a.model, *(getattr(a, "pull", "") or "").split(",")])
+    return sum(model_gb(m) for m in models if m) + PACKAGES_GB
+
+
+def download_gb(a: argparse.Namespace) -> float:
+    """GB the whole run downloads: the setup's, plus what a test plan says it fetches itself (DOWNLOAD_GB)."""
+    says = ladder_says(a.ladder, "DOWNLOAD_GB") if getattr(a, "ladder", None) else None
+    return setup_gb(a) + (says if type(says) in (int, float) and says > 0 else 0)
+
+
+def ready_within(a: argparse.Namespace) -> float:
+    """--ready-within, or else READY_WITHIN plus the time for a setup download beyond the usual size."""
+    if (given := getattr(a, "ready_within", None)) is not None:
+        return given
+    extra = 0 if getattr(a, "install_test", False) else max(0, setup_gb(a) - guards.USUAL_GB)  # its setup has no model
+    return guards.READY_WITHIN + extra * 1000 / guards.PULL_MBPS
+
+
 # ---------------------------------------------------------------- offers
 
 def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8,
-           avoid: tuple = ()) -> list[dict]:
+           avoid: tuple = (), gb: float = guards.USUAL_GB) -> list[dict]:
     got = vast("search", "offers", f"{TIERS[tier]} {COMMON}", "-t", "bid" if interruptible else "on-demand",
                "-o", "dph_total", "--limit", "40")
     got = [o for o in (got if isinstance(got, list) else [])
@@ -349,7 +385,7 @@ def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False,
         # Cost per run, not per hour: a faster card finishes the same tasks sooner (person's call, Dec 18), and a
         # host with slow downloads spends paid minutes pulling the model first (guards.expected_cost).
         o["_speed"] = SPEED.get(str(o.get("gpu_name")), 1.0)
-        o["_est"] = guards.expected_cost(o, hours / o["_speed"], interruptible)
+        o["_est"] = guards.expected_cost(o, hours / o["_speed"], interruptible, gb)
     return sorted(got, key=lambda o: o["_est"])[:limit]
 
 
@@ -627,6 +663,7 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
         raise Stop(f"on-box watchdog has no instance key or isn't running, so the box could outlive this launcher: {wd[-200:]}")
     samples: list = []
     st: dict = {}
+    limit_s = ready_within(a)
     while True:
         time.sleep(15)
         guard("setup")
@@ -636,8 +673,7 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
             samples.append((time.time(), st))
             if st["rc"] is not None:
                 break
-        why = guards.early_abort(samples, time.time(), ssh_up, getattr(a, "ready_within", guards.READY_WITHIN),
-                                   getattr(a, "min_mbs", guards.MIN_MBPS))
+        why = guards.early_abort(samples, time.time(), ssh_up, limit_s, getattr(a, "min_mbs", guards.MIN_MBPS))
         if why:
             meta["aborted"], meta["pull_mbs"] = why, guards.pull_rate(samples)
             ssh(target, "cat /root/setup.log", timeout=60, quiet=True)
@@ -742,7 +778,8 @@ def run(a: argparse.Namespace) -> int:
     credit0 = credit()
     deadline = time.time() + a.hours * 3600
     a._deadline = deadline  # the on-box watchdog's deadline (plus WATCHDOG_MARGIN)
-    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, avoid=getattr(a, "_avoid", ()))
+    gb = download_gb(a)
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, avoid=getattr(a, "_avoid", ()), gb=gb)
     if not rows:
         log("no matching offer right now")
         return 3
@@ -800,7 +837,7 @@ def run(a: argparse.Namespace) -> int:
             return 3
         meta["instance"] = iid
         plans.update(plan["id"], os.getpid(), iid=iid)
-        meta["dl_cost"] = round(float(meta["offer"]["inet_down_cost"] or 0) * DOWNLOAD_GB, 4)
+        meta["dl_cost"] = round(float(meta["offer"]["inet_down_cost"] or 0) * gb, 4)
         log(f"rented instance {iid} ({meta['offer']['gpu_name']}, {meta['offer']['geolocation']}, "
             f"${meta['offer']['_price']:.3f}/h); cap ${a.cap}, deadline in {a.hours} h")
         reaper = subprocess.Popen([sys.executable, __file__, "reap", str(iid), str(deadline), str(a.cap), str(credit0),
@@ -1133,9 +1170,10 @@ def reap(iid: int, deadline: float, cap: float, credit0: float, started: float, 
 def make_plan(a: argparse.Namespace) -> int:
     commit = subprocess.run(["git", "rev-parse", a.commit or "origin/main"], capture_output=True, text=True,
                             check=True).stdout.strip()  # a sha, so the plan says exactly what runs
-    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn)
+    gb = download_gb(a)
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, gb=gb)
     price = rows[0]["_price"] if rows else None
-    dl = float(rows[0].get("inet_down_cost") or 0) * DOWNLOAD_GB if rows else 0.0
+    dl = float(rows[0].get("inet_down_cost") or 0) * gb if rows else 0.0
     fit = None
     if a.tasks:  # what past runs say this many tasks need (guards.measured), so the cap can finish them
         what_l = (a.what or "").lower()
@@ -1319,8 +1357,9 @@ def main() -> int:
     r.add_argument("--interruptible", action="store_true", help="bid pricing: cheaper, can be stopped by the host")
     r.add_argument("--allow-cn", action="store_true", help="include hosts in China (downloads are often slow)")
     r.add_argument("--boot-timeout", type=int, default=600, help="seconds from rent to a running box with ssh")
-    r.add_argument("--ready-within", type=int, default=guards.READY_WITHIN,
-                   help="seconds from ssh up to ready for tasks; past it the box is destroyed")
+    r.add_argument("--ready-within", type=int,
+                   help=f"seconds from ssh up to ready for tasks; past it the box is destroyed (default "
+                        f"{guards.READY_WITHIN}, longer when the setup downloads over {guards.USUAL_GB} GB)")
     r.add_argument("--min-mbs", type=float, default=guards.MIN_MBPS,
                    help="MB/s: a slower model download destroys the box (judged over 90 s)")
     r.add_argument("--image", default=None, help="Docker image (default: ubuntu:24.04)")

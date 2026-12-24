@@ -26,6 +26,7 @@ The person's choice (Dec 22, docs/decisions/2026-12-22-rental-five-dollars-each.
 - **Over $5:** post the plan and wait for the person's yes. Never split a bigger plan to get under the limit.
 - **No weekly cap.** Prepaid Vast credit is the ceiling, so Vast auto top-up stays OFF (switched off by the person Dec 22). Every run
   leaves $1 of credit. `MENTAT_VAST_WEEKLY=N` puts a weekly cap back.
+- Cost estimates and the host ranking count what a run downloads: its models' files plus 1 GB, and a test plan's `DOWNLOAD_GB`.
 - Every run is posted, with the week so far, to the open "Rental spend ledger" issue. `vast.py week` prints it. Weeks
   start Monday 00:00 America/New_York (the first ran from Dec 18 2026, 22:15 ET to Monday Dec 28).
 - `vast.py watch` runs with every tick, or by hand. Nothing runs it by itself. It samples the credit (`~/.cache/mentat-bench/credit.jsonl`) and flags on the ledger

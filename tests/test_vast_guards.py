@@ -91,17 +91,65 @@ def test_plan_text_shows_measured_cost_and_flags_a_partial_cap():
 
 def test_slow_download_host_ranks_below_a_slightly_cheaper_slow_one():
     fast = {"_price": 0.40, "inet_down": 2000, "reliability2": 0.995}
-    slow = {"_price": 0.37, "inet_down": 210, "reliability2": 0.995}
+    slow = {"_price": 0.39, "inet_down": 210, "reliability2": 0.995}
     assert guards.expected_cost(fast, 1.0) < guards.expected_cost(slow, 1.0)
     flaky = {"_price": 0.40, "inet_down": 2000, "reliability2": 0.9}
     assert guards.expected_cost(fast, 1.0) < guards.expected_cost(flaky, 1.0)
 
 
 def test_offers_are_sorted_by_whole_run_cost(monkeypatch):
-    rows = [{"id": 1, "gpu_name": "RTX 4090", "dph_total": 0.37, "inet_down": 210, "reliability2": 0.995},
+    rows = [{"id": 1, "gpu_name": "RTX 4090", "dph_total": 0.39, "inet_down": 210, "reliability2": 0.995},
             {"id": 2, "gpu_name": "RTX 4090", "dph_total": 0.40, "inet_down": 3000, "reliability2": 0.995}]
     monkeypatch.setattr(vast, "vast", lambda *a, **k: [dict(r) for r in rows])
     assert [o["id"] for o in vast.offers("high", False, 1.0)] == [2, 1]
+
+
+def _sizes(monkeypatch, sizes):
+    """Manifests without a network: model name to GB; a name that is not in `sizes` can't be read."""
+    from mentat import engine
+    asked, logs = [], []
+
+    def wanted(model):
+        asked.append(model)
+        return {"m.gguf": ("repo", {"size": int(sizes[model] * 1e9)})}
+
+    monkeypatch.setattr(engine, "_wanted", wanted)
+    monkeypatch.setattr(vast, "log", logs.append)
+    vast.model_gb.cache_clear()
+    return asked, logs
+
+
+def test_the_download_is_what_the_run_fetches(monkeypatch, tmp_path):
+    asked, _ = _sizes(monkeypatch, {"q": 14.07, "g": 8})
+    assert vast.download_gb(argparse.Namespace(model="q")) == pytest.approx(15.07)
+    assert vast.download_gb(argparse.Namespace(model="q", pull="g,q")) == pytest.approx(23.07)
+    assert asked == ["q", "g"]  # each read once, a repeated model counted once
+    plan = tmp_path / "plan.py"
+    plan.write_text("DOWNLOAD_GB = 37.3\n")
+    a = argparse.Namespace(model="q", ladder=str(plan), ready_within=None)
+    assert vast.download_gb(a) == pytest.approx(52.37)
+    assert vast.ready_within(a) == pytest.approx(720, abs=2)  # the plan's own files come after the setup
+    a.pull = "g"
+    assert vast.ready_within(a) == pytest.approx(720 + 8.07 * 1000 / 44)
+    a.ready_within = 600
+    assert vast.ready_within(a) == 600
+    plan.write_text('DOWNLOAD_GB = "big"\n')
+    assert vast.download_gb(a) == pytest.approx(23.07)
+
+
+def test_an_unreadable_manifest_counts_the_fallback(monkeypatch):
+    _, logs = _sizes(monkeypatch, {})
+    for _ in range(2):
+        assert vast.download_gb(argparse.Namespace(model="nope")) == vast.FALLBACK_GB + vast.PACKAGES_GB
+    assert len(logs) == 1 and "nope" in logs[0]
+
+
+def test_a_big_download_counts_the_fee_per_gb_and_the_real_speed():
+    cheap = {"_price": 0.30, "inet_down": 2000, "inet_down_cost": 0.0195}
+    dear = {"_price": 0.40, "inet_down": 2000, "inet_down_cost": 0.0026}
+    assert guards.expected_cost(dear, 1.0, gb=52) < guards.expected_cost(cheap, 1.0, gb=52)
+    at = {mb: guards.expected_cost({"_price": 0.4, "inet_down": mb}, 1.0, gb=52) for mb in (200, 700, 2000, 5000)}
+    assert at[200] > at[2000] and at[700] == at[2000] == at[5000]
 
 
 def _probe(phase, gb, rc=None):
