@@ -13680,7 +13680,7 @@
     "ov-open",
     "cx-open"
   ];
-  var fsMq = matchMedia("(min-width: 1200px)");
+  var fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");
   var body2 = document.body.classList;
   var leaving = false;
   var [chats, setChats] = createSignal2([]);

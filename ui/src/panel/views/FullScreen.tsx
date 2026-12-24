@@ -20,7 +20,7 @@ type RightPage = "wv-open" | "ov-open" | "cx-open" | "fl-open";
 
 const NARROW = 600;
 const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];  // and a file over them, in full screen only
-const fsMq = matchMedia("(min-width: 1200px)");
+const fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");  // the width full.css starts at
 const body = document.body.classList;
 let leaving = false;
 const [chats, setChats] = createSignal<ChatRow[]>([]);

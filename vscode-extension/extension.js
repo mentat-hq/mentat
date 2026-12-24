@@ -1442,6 +1442,7 @@ class MentatViewProvider {
       railCssUri: media("rail.css"),
       cssUri: media("panel.css"),
       settingsCssUri: media("settings.css"),
+      fullCssUri: media("full.css"),
       railJsUri: media("rail.js"),
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),

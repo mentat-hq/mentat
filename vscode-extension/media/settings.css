@@ -19,7 +19,6 @@ font-size: 13px; background: var(--vscode-sideBar-background);
    tabs, wide, no scrolling). In full screen its ends stay clear of the hide/show buttons. */
 .bar { position: sticky; top: 0; z-index: 20; height: 36px; display: flex; align-items: center; gap: 6px; margin: 0 -16px 14px; padding: 0 10px 0 8px;
   background: var(--vscode-sideBar-background); border-bottom: 1px solid color-mix(in srgb, var(--mode-soft) 16%, transparent); }
-@media (min-width: 1200px) { .bar { padding-right: 74px; } body.fs-noleft & .bar { padding-left: 68px; } }
 #setBack { position: relative; flex-shrink: 0; width: 22px; height: 22px; border-radius: 4px; }
 #setBack svg { width: 14px; height: 14px; }
 #setBack:focus-visible { outline: none; background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent); }  /* as on the other pages */
