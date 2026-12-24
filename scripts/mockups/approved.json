@@ -132,6 +132,21 @@
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
+    "step-line/done": {
+      "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
+      "date": "2026-12-24",
+      "note": "step line and no input lines beside a worker, asked by the person Dec 24"
+    },
+    "step-line/looking": {
+      "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
+      "date": "2026-12-24",
+      "note": "step line and no input lines beside a worker, asked by the person Dec 24"
+    },
+    "step-line/own-step": {
+      "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
+      "date": "2026-12-24",
+      "note": "step line and no input lines beside a worker, asked by the person Dec 24"
+    },
     "wide-chat/conversation-wide": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
@@ -141,6 +156,11 @@
       "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
       "date": "2026-12-24",
       "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+    },
+    "worker-thread/running": {
+      "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
+      "date": "2026-12-24",
+      "note": "step line and no input lines beside a worker, asked by the person Dec 24"
     }
   }
 }
