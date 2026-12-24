@@ -186,6 +186,11 @@ def mentat_env(switches: dict) -> dict:
     return {k: env[k] for k in sorted(env) if k.startswith("MENTAT_") and not SECRET.search(k)}
 
 
+def slim(ev: dict) -> dict:
+    """An event as the log keeps it: an edit's whole old file would bloat it."""
+    return {k: v for k, v in ev.items() if k != "old"} if ev.get("type") == "edit" else ev
+
+
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
                steer: bool = True, reviewer: str = "auto", switches: dict | None = None) -> dict:
@@ -238,7 +243,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
                         de = json.loads(dline)
                     except json.JSONDecodeError:
                         continue
-                    ev.write(json.dumps({"t": round(time.time() - t0, 2), **de}) + "\n")
+                    ev.write(json.dumps({"t": round(time.time() - t0, 2), **slim(de)}) + "\n")
                     ev.flush()
                     steps.event(time.time() - t0, de)
                     if de.get("type") == "trace" and isinstance(de.get("trace"), dict):
@@ -279,7 +284,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             elif e.get("type") == "info" and txt.startswith("(review by") and re.search(r": \d+ point\(s\)", txt):
                 pts = re.search(r"(\d+) point", txt)
                 m["review_points"] += int(pts.group(1)) if pts else 1
-            ev.write(json.dumps({"t": round(now - t0, 2), **e}) + "\n")
+            ev.write(json.dumps({"t": round(now - t0, 2), **slim(e)}) + "\n")
             ev.flush()
             steps.event(now - t0, e)
             k = e.get("type")
