@@ -1,4 +1,4 @@
-// SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks). A section of the Overview.
+// SSH hosts (~/.ssh/config): live connections and each host's rule (looks run / read-only / asks). A tab beside the Overview.
 import { createSignal, flush, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Ev, SshHost, SshRun } from "../events";
@@ -24,6 +24,8 @@ let sshSeq = -1;  // newest activity list seen (events race)
 
 /** The hosts mentat runs something on right now. */
 export const busyHosts = (): string[] => [...new Set(runs().map((a) => a.host))];
+/** Without hosts there is no Hosts tab. */
+export const hasHosts = (): boolean => hosts().length > 0 || !!hostError();
 /** The row of a busy host shows its run in spice. */
 export const hostRows = (): HostRow[] => hosts().map((h) => ({ ...h, runs: runs().filter((a) => a.host === h.alias) }));
 
@@ -70,7 +72,7 @@ function HostLine(p: { host: HostRow }): JSX.Element {
     <span class="n">{p.host.alias}</span>
     <Show when={run()} fallback={<span class="w" data-tip={(p.host.user ? p.host.user + "@" : "") + p.host.hostname + port(p.host)}>{p.host.hostname + port(p.host)}</span>}>
       {(r) => <span class="w run" data-tip={(r().kind === "job" ? "tmux job: " : "Running: ") + r().what}>
-        <Show when={r().kind === "job"}><Icon name="job" /></Show>{"$ " + r().what + (p.host.runs.length > 1 ? " +" + (p.host.runs.length - 1) : "")}</span>}
+        <Show when={r().kind === "job"}><Icon name="job" /></Show><span class="wt">{"$ " + r().what + (p.host.runs.length > 1 ? " +" + (p.host.runs.length - 1) : "")}</span></span>}
     </Show>
     <button class="ht" data-tip="Open terminal" aria-label={"Open terminal on " + p.host.alias}
       onClick={() => { const alias = p.host.alias; post({ type: "host_terminal", alias }); awaitLogin(alias); }}><Icon name="terminal" /></button>

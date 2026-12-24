@@ -1,6 +1,6 @@
 {
   "name": "hosts-view",
-  "about": "SSH hosts chip beside the GPU/usage icons shows live connections; click lists hosts with a 3-icon rule switch (looks run / read-only / asks) and a disconnect button. Approval cards for a remote command name the host.",
+  "about": "Hosts tab of the Overview: each host with a 3-icon rule switch (looks run / read-only / asks), a terminal and a disconnect button. The tab shows only with hosts. Approval cards for a remote command name the host.",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -43,6 +43,9 @@
     },
     {
       "click": "#ovBtn"
+    },
+    {
+      "click": "#ovTabs [data-tab=hosts]"
     },
     {
       "host": {
@@ -142,6 +145,10 @@
     {
       "assert": "document.querySelector('#ovHosts li[data-alias=\"loki\"] .w.run').textContent.startsWith('$ journalctl')",
       "msg": "row shows what runs"
+    },
+    {
+      "assert": "(() => { const t = document.querySelector('#ovHosts li[data-alias=\"loki\"] .wt'); return t.scrollWidth > t.clientWidth && getComputedStyle(t).textOverflow === 'ellipsis'; })()",
+      "msg": "a long command ends in an ellipsis"
     },
     {
       "assert": "!!document.querySelector('#ovHosts li[data-alias=\"nas\"] .hs') && getComputedStyle(document.querySelector('#ovHosts li[data-alias=\"nas\"] .hs')).visibility === 'visible'",

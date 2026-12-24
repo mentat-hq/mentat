@@ -1,4 +1,4 @@
-// Context page (a row of the Overview): what the model gets with every message (instructions, pins, notes) and saved
+// Context page (a tab beside the Overview): what the model gets with every message (instructions, pins, notes) and saved
 // items, from the folder's store (src/mentat/context.py). Same frame as the Overview.
 import { createMemo, createRoot, createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
@@ -11,8 +11,9 @@ import { input } from "./Composer";
 import { escFor, showRight, sideSync } from "./FullScreen";
 import { Icon, isIcon, named } from "./OvParts";
 import type { IconName } from "./OvParts";
-import { ovClose, ovOpen } from "./Overview";
+import { ovClose } from "./Overview";
 import { hidePop } from "./StepPop";
+import { focusTab, Tabs } from "./Tabs";
 import { closeUsage } from "./Usage";
 
 type SecId = "cxRules" | "cxPins" | "cxNotes" | "cxSaved";
@@ -27,11 +28,6 @@ const [shut, setShut] = createSignal<readonly SecId[]>([]);
 
 export function cxSend(m: { op: string; [field: string]: unknown }): void { post({ ...m, type: "context" }); }
 export const cxIsOpen = (): boolean => document.body.classList.contains("cx-open");
-/** For the Overview's Context row: "2 pinned · 1 note". */
-export function cxCounts(): string {
-  const pins = data()?.pins.length || 0, notes = data()?.notes.length || 0;
-  return pins + " pinned · " + notes + (notes === 1 ? " note" : " notes");
-}
 
 const cxK = (n: number): string => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n || 0));
 function cxAgo(at: number | undefined, now: number): string {
@@ -98,6 +94,7 @@ function addNote(): void {
 
 function Page(p: { data: ContextData; now: number }): JSX.Element {
   return <>
+    <Show when={p.data.root}>{(root) => <div class="cx-folder" id="cxFolder"><Icon name="folder" w={1.4} /><span><b>{cxBase(root())}</b> · every chat in this folder</span></div>}</Show>
     <Section id="cxRules" name="Instructions" rows={ruleRows(p.data)} empty="" hasFirst={true} />
     <Section id="cxPins" name="Pinned" rows={pinRows(p.data)} empty="Pin files mentat should always see" add={{ tip: "Pin file or folder", go: () => cxSend({ op: "pin_pick" }) }} />
     <Section id="cxNotes" name="Notes" rows={noteRows(p.data, p.now)} empty="Facts mentat should remember" hasFirst={noteOpen()}
@@ -119,7 +116,7 @@ export function cxOpen(): void {
   setOpen(true);
   put((x) => { x.now = Date.now(); });
   cxSend({ op: "get" });
-  byId("cxBack").focus();
+  focusTab("cxPage");
 }
 export function cxClose(): void {
   document.body.classList.remove("cx-open");
@@ -140,7 +137,8 @@ export function mountContext(): void {
     const shown = createMemo((last?: { data: ContextData | null; now: number }) => (open() ? { data: data(), now: s.now } : last));
     render(() => <Show when={shown()?.data}>{(d) => <Page data={d()} now={shown()?.now ?? 0} />}</Show>, byId("cxBody"));
     watch(() => shown()?.data, meter);
+    render(() => <Tabs on="cx" />, byId("cxTabs"));
   });
-  byId("cxBack").onclick = ovOpen;
+  byId("cxBack").onclick = () => { cxClose(); input.focus(); };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && cxIsOpen() && escFor("cxPage", e)) { cxClose(); input.focus(); } });
 }
