@@ -15,7 +15,8 @@ const files = require("./files");
 const { Follow } = require("./follow");
 // Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
 const { Tab } = require("./tab");
-const { buildPanelHtml, buildWorkerHtml } = require("./webview");
+const { Chats } = require("./chats");
+const { buildPanelHtml, buildWorkerHtml, buildChatsHtml } = require("./webview");
 
 /** A tooltip of six words at most (UI rule: details go in short tooltips). '' for empty text. */
 function shortTip(t) {
@@ -152,6 +153,8 @@ class MentatViewProvider {
       onDetails: (msg) => this._onDetailsMessage(msg) });
     this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), home: () => this._tab.group(),
       blocked: () => !this._view || (this._tab.on ? !this._tab.split : Boolean(this._big)) });
+    this._chats = new Chats({ context, html: (webview) => this._chatsHtml(webview), onAct: (what, id) => this._chatsAct(what, id),
+      onShown: (on) => this._post({ type: "chats_shown", on }) });
     context.subscriptions.push(this._follow, this._tab);
     this._view = null;
     this._proc = null;
@@ -169,13 +172,32 @@ class MentatViewProvider {
    *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
   start() {
     if (process.env.MENTAT_START === "side" || Tab.loose()) showOnce(this._context);
-    else if (!Tab.returns()) {
-      // VS Code opens its right side bar by itself in a folder it doesn't know, often with nothing in it. Closed once per
-      // folder: after that it stays as the person leaves it.
-      const seen = this._context.workspaceState;
-      if (!seen.get("mentat.bigSeen")) { seen.update("mentat.bigSeen", true); runQuiet("workbench.action.closeAuxiliaryBar"); }
-      this._openTab();
-    }
+    else (Tab.returns() ? Promise.resolve() : this._startBig()).then(() => this._chats.place()).then((moved) => { if (moved && this._tab.on) this._tab.open(); });
+  }
+  _startBig() {
+    // VS Code opens its right side bar by itself in a folder it doesn't know, often with nothing in it. Closed once per
+    // folder: after that it stays as the person leaves it.
+    const seen = this._context.workspaceState;
+    if (!seen.get("mentat.bigSeen")) { seen.update("mentat.bigSeen", true); runQuiet("workbench.action.closeAuxiliaryBar"); }
+    return this._openTab();
+  }
+
+  /** A click in mentat's section: the chat page does it, wherever it is, and once it is up. */
+  async _chatsAct(act, id) {
+    if (act === "settings") return this.openSettings("");
+    if (id && this._taskRunning) return;  // the agent would only do it when the run ends
+    if (act === "delete") { this._send({ type: "delete_sessions", ids: [id] }); if (this._webviewReady) return; }  // the keyboard stays in the list
+    const msg = act === "delete" ? null : { type: "chats_act", act, id };
+    await this.focus();
+    if (this._webviewReady) { if (msg) this._post(msg); } else this._act = msg;
+  }
+
+  _chatsHtml(webview) {
+    const nonce = crypto.randomBytes(16).toString("hex");
+    const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
+    return buildChatsHtml({ nonce, csp: `default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`,
+      paletteCssUri: media("palette.css"), railCssUri: media("rail.css"), chatsCssUri: media("chats.css"), railJsUri: media("rail.js"),
+      chatsViewsJsUri: media("chats/views.js") });
   }
 
   /** If the tab can't be made, mentat shows in the side bar. */
@@ -512,7 +534,7 @@ class MentatViewProvider {
     if (!file || !fs.existsSync(file)) return;
     const uri = vscode.Uri.file(file);
     const folder = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    if (this._fullScreen && fs.statSync(file).isDirectory() && files.inside(this._workspaceRoot(), folder)) {
+    if (this._fullScreen && !this._tab.on && fs.statSync(file).isDirectory() && files.inside(this._workspaceRoot(), folder)) {
       this._post({ type: "files", root: "", changed: [], dirs: {}, reveal: folder });
       return;
     }
@@ -1276,7 +1298,10 @@ class MentatViewProvider {
       this._postStarters();
       this._webviewReady = true;
       if (this._draft) this._post({ type: "insert_input", text: this._draft });  // typed in the page that closed
+      this._post({ type: "chats_shown", on: this._chats.shown });
       this._showSettings();
+      if (this._act) this._post(this._act);
+      this._act = null;
       return;
     }
     if (msg.type === "open_worker") {
@@ -1426,6 +1451,10 @@ class MentatViewProvider {
       this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
     } else if (msg.type === "left_side") {
       this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
+    } else if (msg.type === "chats") {
+      this._chats.tell(msg);
+    } else if (msg.type === "show_chats") {
+      this._chats.show();
     } else if (msg.type === "full_screen") {
       this._fullScreen = Boolean(msg.on);
       this._big = Boolean(msg.big);
@@ -1507,7 +1536,7 @@ class MentatViewProvider {
     const nonce = crypto.randomBytes(16).toString("hex");
     const rawRail = normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"));
     const railCls = (rawRail === "sandworm" ? "rail-worm rail-head" : rawRail === "dots" ? "rail-dots" : "rail-line")
-      + (this._context.globalState.get("mentat.leftHidden", false) ? " fs-noleft" : "") + (page ? " " + page : "");
+      + (page === "in-tab" || this._context.globalState.get("mentat.leftHidden", false) ? " fs-noleft" : "") + (page ? " " + page : "");
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
     const csp = `default-src 'none'; img-src data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`;
     return buildPanelHtml({

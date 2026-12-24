@@ -8,7 +8,6 @@ import type { Ev } from "../events";
 import { post } from "../host";
 import { jobOf, ovPending, s } from "../store";
 import { showDiff, shownFile } from "./FilePage";
-import { inTab } from "../place";
 import { fsToggle, fullScreen, leftHidden } from "./FullScreen";
 import { closeSettings } from "./Settings";
 
@@ -25,7 +24,7 @@ const isOn = (): boolean => body.contains("fs-files");
 /** The files of the worker open beside the chat, else the project's own. */
 const branch = (): string => jobOf(s.splitJob)?.branch || "";
 function ask(of: string = branch(), dirs: readonly string[] = open()): void {
-  if (isOn() && (inTab || fullScreen())) post({ type: "files", op: "list", dirs, branch: of });
+  if (isOn() && fullScreen()) post({ type: "files", op: "list", dirs, branch: of });
 }
 function press(): void {
   closeSettings();

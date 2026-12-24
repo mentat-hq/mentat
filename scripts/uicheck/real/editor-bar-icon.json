@@ -44,7 +44,7 @@
    "timeout": 20000
   },
   {
-   "wait": "document.getElementById('fsFiles').getClientRects().length > 0",
+   "wait": "document.getElementById('input').getClientRects().length > 0",
    "timeout": 8000
   },
   {
