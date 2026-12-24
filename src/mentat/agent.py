@@ -2882,7 +2882,7 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
         ui.emit({"type": "error", "text": f"Couldn't roll the files back, nothing changed: {note}"})
         return
     ui.emit({"type": "rewound", "messages": agent._visible_messages(), "text": text,
-             "images": entry.get("images") or [], "note": note})
+             "images": entry.get("images") or [], "note": note, "chat": agent.chat_record.view()})
 
 
 def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
@@ -2896,7 +2896,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     interrupted = agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
-        ui.emit({"type": "restored", "messages": visible})
+        ui.emit({"type": "restored", "messages": visible, "chat": agent.chat_record.view()})
         if orchestrator is not None:
             orchestrator.load_history(visible)
     chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or chatswitch.old_note(agent, orchestrator))

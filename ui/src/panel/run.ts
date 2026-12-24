@@ -98,6 +98,7 @@ export function emptyChat(fresh: boolean): void {
   closeSplit(true);  // the worker belongs to the chat being left; its line opens it again there
   put((x) => {
     x.chatNow = null;
+    x.pastJobs = [];
     x.queuePaused = x.queuedTasks.length > 0;  // as after Stop: the old run's "cancelled" is left out
   });
   clearLog();
