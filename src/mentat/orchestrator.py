@@ -523,6 +523,9 @@ class Orchestrator:
                 self._save_worktree()
             if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
                 ws.adopt_worktree(self.worktree)
+                emit = getattr(self.ui, "emit", None)
+                if callable(emit):  # a reloaded window doesn't know it yet, and file links open its copy (#801)
+                    emit({"type": "worktree", **self.worktree.to_dict(), "adopted": True})
             ws.on_worktree = self._remember_worktree
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE

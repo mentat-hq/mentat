@@ -577,14 +577,9 @@ class MentatViewProvider {
   }
 
   async _openDiff(reqId, relPath, oldText, newText) {
-    const root = this._workspaceRoot();
-    const absPath = path.join(root, relPath);
-    const oldUri = fs.existsSync(absPath)
-      ? vscode.Uri.file(absPath)
-      : vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/old/${encodeURIComponent(relPath)}`);
-    if (!fs.existsSync(absPath)) {
-      this._diffProvider.set(oldUri, oldText || "");
-    }
+    // The text the agent edits, never the open folder's file: a worker edits its own copy (#801).
+    const oldUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/old/${encodeURIComponent(relPath)}`);
+    this._diffProvider.set(oldUri, oldText || "");
     const newUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/new/${encodeURIComponent(relPath)}`);
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
@@ -661,8 +656,9 @@ class MentatViewProvider {
 
   async _openFile(relPath, line, inEditor) {
     if (!relPath) return;
-    const absPath = path.isAbsolute(relPath) ? relPath : path.join(this._workspaceRoot(), relPath);
-    if (!fs.existsSync(absPath) || (!inEditor && this._readInside(absPath, line))) return;
+    // A chat's changes are in its worktree, so that copy comes first (#801).
+    const absPath = [this._workRoot, this._workspaceRoot()].filter(Boolean).map((r) => path.resolve(r, relPath)).find((p) => fs.existsSync(p));
+    if (!absPath || (!inEditor && this._readInside(absPath, line))) return;
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
       const ln = Math.max(0, (Number(line) || 1) - 1);
@@ -1081,6 +1077,7 @@ class MentatViewProvider {
       for (const [id, d] of this._pendingDiffs) {
         this._closeDiffTab(d.newUri).catch(() => {});
         this._diffProvider.delete(d.newUri);
+        this._diffProvider.delete(d.oldUri);
         this._pendingDiffs.delete(id);
       }
     }
@@ -1128,8 +1125,13 @@ class MentatViewProvider {
     if (ev.type === "restored") {
       this._lastRestored = ev;
     }
+    if (ev.type === "worktree") {
+      this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
+      if (ev.adopted) return;  // the panel drew it when it was made
+    }
     if (ev.type === "cleared") {
       this._lastRestored = null;
+      this._workRoot = null;
     }
     if (ev.type === "rewound") {
       // A reloaded panel shows the chat as rewound, not the turns that were dropped.
@@ -1236,6 +1238,7 @@ class MentatViewProvider {
       if (diff) {
         this._closeDiffTab(diff.newUri).catch(() => {});
         this._diffProvider.delete(diff.newUri);
+        this._diffProvider.delete(diff.oldUri);
         this._pendingDiffs.delete(msg.id);
       }
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
