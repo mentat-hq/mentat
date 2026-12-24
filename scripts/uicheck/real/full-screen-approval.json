@@ -1,6 +1,6 @@
 {
  "name": "full-screen-approval",
- "about": "An edit that waits for a yes opens VS Code's diff beside a narrow mentat, but not in full screen: any editor that opens there would end it, and the card shows the change.",
+ "about": "An edit that waits for a yes opens VS Code's diff beside a narrow mentat, but not in full screen: any editor that opens there would end it, and the card shows the change. The second message waits a second, as a person would: the extension hears of full screen a moment after the panel is wide, and this model answers within 20 ms.",
  "size": "1700x900",
  "files": {
   "calc.py": "def add(a, b):\n    return a - b\n"
@@ -116,6 +116,9 @@
   {
    "wait": "innerWidth >= 1200",
    "timeout": 8000
+  },
+  {
+   "sleep": 1000
   },
   {
    "send": "Second edit."
