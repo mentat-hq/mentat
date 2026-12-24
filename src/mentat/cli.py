@@ -163,7 +163,7 @@ def mentat_defaults(m: Machine | None = None) -> set[str]:
 
 def models_in_use(m: Machine | None = None, model: str | None = None, reviewer_setting: str | None = None) -> list[str]:
     """The models this machine runs: the panel's model (else the tier's) and the reviewer (auto = the one setup
-    installs: 12 GB+, another family; off = none). `model` / `reviewer_setting` come from the extension
+    installs: 12 GB+, not with Qwen; off = none). `model` / `reviewer_setting` come from the extension
     (profiles, workspace, Remote-WSL); None reads VS Code's user settings, so `mentat update` in a terminal
     follows the panel too."""
     m = m or detect()
@@ -174,7 +174,7 @@ def models_in_use(m: Machine | None = None, model: str | None = None, reviewer_s
     worker = model.strip() or pick_tier(m.vram_gb).model
     out = [worker]
     rs = (reviewer_setting or "auto").strip()
-    if rs.lower() in ("off", "none", "false", "no", ""):
+    if not reviewer.wanted(worker, rs):
         return out
     rev = rs if rs.lower() != "auto" else reviewer.PREFERRED[0]
     if rs.lower() == "auto" and ((m.vram_gb or 0) < 12 or reviewer.family(rev) == reviewer.family(worker)):
@@ -280,7 +280,7 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     # The reviewer model (the person's pick, see reviewer.PREFERRED): small enough to stay loaded beside the
     # worker on 12 GB or more. Another reviewer (--reviewer NAME) is downloaded when someone switches to it.
     rev = reviewer.PREFERRED[0]
-    if (m.vram_gb or 0) >= 12 and reviewer.family(rev) != reviewer.family(tier.model):
+    if (m.vram_gb or 0) >= 12 and reviewer.wanted(tier.model) and reviewer.family(rev) != reviewer.family(tier.model):
         print(f"  Reviewer model {rev}")
         if download_model(r, rev) is None:
             warn(f"could not download {rev}; mentat works without it (no reviewer)")
@@ -1148,9 +1148,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
     # On by default since Dec 18 (the person's choice, to try it while stage two of the eval runs): auto picks
     # nemotron-3-nano:4b, which caught 13 of 22 planted bugs and flagged 2 of 15 good diffs. It only advises:
-    # its points go to the worker for one fix-up run. Small-GPU and CPU tiers still run without a reviewer.
+    # its points go to the worker for one fix-up run. Small-GPU and CPU tiers and Qwen (Dec 24) run without a reviewer.
     ag.add_argument("--reviewer", default="auto", metavar="MODEL",
-                    help="model from another family that reviews the diff once per task: auto (default), off, or a name")
+                    help="model from another family that reviews the diff once per task: auto (default, not with Qwen), off, or a name")
     ag.add_argument("--worktrees", action="store_true",
                     help="workers change files in their own git worktree and branch, with a checkpoint per step")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
