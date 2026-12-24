@@ -33,7 +33,7 @@
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"edit\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "edit: the open tab needs 3:1 contrast on the page"
     },
     {
@@ -77,7 +77,7 @@
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"auto\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "auto: the open tab needs 3:1 contrast on the page"
     },
     {
@@ -121,7 +121,7 @@
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"ask\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "ask: the open tab needs 3:1 contrast on the page"
     },
     {
@@ -179,7 +179,7 @@
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"shai-hulud\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "shai-hulud: the open tab needs 3:1 contrast on the page"
     },
     {

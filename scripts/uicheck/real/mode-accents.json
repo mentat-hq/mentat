@@ -79,7 +79,7 @@
       "msg": "edit: the active rail dot is the text colour, not the mode's"
     },
     {
-      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : cs.boxShadow === 'none' || document.body.classList.contains('vscode-light')); })()",
+      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : !cs.boxShadow.includes('inset')); })()",
       "msg": "edit: the composer glows only with focus and never shimmers"
     },
     {
@@ -137,7 +137,7 @@
       "msg": "ask: the active rail dot is the text colour, not the mode's"
     },
     {
-      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : cs.boxShadow === 'none' || document.body.classList.contains('vscode-light')); })()",
+      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : !cs.boxShadow.includes('inset')); })()",
       "msg": "ask: the composer glows only with focus and never shimmers"
     },
     {
@@ -168,7 +168,7 @@
       "msg": "auto: the active rail dot is the text colour, not the mode's"
     },
     {
-      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : cs.boxShadow === 'none' || document.body.classList.contains('vscode-light')); })()",
+      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : !cs.boxShadow.includes('inset')); })()",
       "msg": "auto: the composer glows only with focus and never shimmers"
     },
     {

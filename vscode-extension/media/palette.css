@@ -19,8 +19,8 @@ body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-diff-add: #145c4
 @property --mode-accent { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --mode-soft { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --mode-ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
-:is(.mode-seg, .mode-pop, .composer-card) { transition: --mode-accent 0.15s ease; }
-@media (prefers-reduced-motion: reduce) { :is(.mode-seg, .mode-pop, .composer-card) { transition: none; } }
+:is(.mode-seg, .composer-card) { transition: --mode-accent 0.15s ease; }
+@media (prefers-reduced-motion: reduce) { :is(.mode-seg, .composer-card) { transition: none; } }
 body { --m-ink: #3d2810; --mode-accent: var(--m-spice); --mode-soft: var(--vscode-descriptionForeground); --mode-ink: var(--mode-accent); }
 body.vscode-light { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
 /* MODE COLOURS: only here. The worker's own tab has no mode, so its input box is neutral. */
@@ -29,6 +29,8 @@ body.m-ask :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-be
 body.m-edit :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-oasis); }
 body.m-auto :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-sand); }
 body.m-worm :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-ibad); }
+body .mode-pop.auto { --mode-accent: var(--m-sand); }  /* a popover has the colour of the mode it is about, also before the switch */
+body .mode-pop.worm { --mode-accent: var(--m-ibad); }
 :is(.mode-seg, .mode-pop, .composer-card) { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); --mode-ink: var(--mode-accent); }
 body.vscode-light :is(.mode-seg, .mode-pop, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
 body.m-worm:not(.vscode-light) :is(.mode-seg, .mode-pop, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
