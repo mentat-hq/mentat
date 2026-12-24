@@ -95,7 +95,7 @@ class InputBox:
     becomes an [Image #1] tag."""
 
     def __init__(self, switch, right: str, commands: list[str] | None = None,
-                 history: Path | None = None, root: Path | None = None):
+                 history: Path | None = None, root: Path | None = None, chats=None):
         import asyncio
         import contextlib
         import contextvars
@@ -118,6 +118,7 @@ class InputBox:
         from prompt_toolkit.styles import Style
 
         self.switch, self.right = switch, right
+        self._picked: str | None = None  # the chat chosen in the /resume menu
         self.menu: menu.Menu | None = None  # open: it has the keys, and its row stands where the text goes
         self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
         self._last_cc = 0.0
@@ -254,11 +255,25 @@ class InputBox:
             self.note, self._reading = "", None
             self.menu = menu.Menu(switch)
 
+        @kb.add("enter", filter=~open_ & ~typing & Condition(lambda: self.session.default_buffer.text.strip() == "/resume"))
+        def _(event):
+            rows = chats.rows() if chats else []
+            if not rows:
+                return event.current_buffer.validate_and_handle()  # the chat says there is none
+            event.current_buffer.reset()
+            self.note, self._reading = "", None
+            self.menu = menu.Menu(switch, rows)
+
         def menu_key(event, name):
-            did = self.menu.key(name)
+            menu_, did = self.menu, self.menu.key(name)
             if did:
                 self.menu = None
-                if did != "close":
+                if did[0] == "chat":  # sent, so the chat shows what was opened
+                    self._picked = did[1]
+                    line = f"/resume {menu_.items[menu_.cur].label}"
+                    event.current_buffer.insert_text(line)
+                    event.app.exit(result=line)  # not in the Up history: typed again it could mean another chat
+                elif did != "close":
                     switch.pick(*did)
 
         for keys, name in {("left", "up"): "left", ("right", "down"): "right", ("enter",): "enter", ("escape",): "esc",
@@ -305,6 +320,11 @@ class InputBox:
         self.session.wrap_lines = ~typing  # a long folder path slides, or the box would grow
         self.session.app.ttimeoutlen = 0.1  # a lone Esc closes the menu at once, not after half a second
 
+    def take_pick(self) -> str | None:
+        """The id of the chat picked in the menu, once; None when /resume was typed with words."""
+        picked, self._picked = self._picked, None
+        return picked
+
     def _width(self) -> int:
         return shutil.get_terminal_size((80, 24)).columns
 
@@ -333,7 +353,7 @@ class InputBox:
     def read(self) -> str:
         from . import demo
         from prompt_toolkit.formatted_text import FormattedText
-        self.note, self._reading, self.menu = "", None, None
+        self.note, self._reading, self.menu, self._picked = "", None, None, None
         typed, self.typed = self.typed, ""
         text = self.session.prompt(lambda: FormattedText(self._message()),
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),

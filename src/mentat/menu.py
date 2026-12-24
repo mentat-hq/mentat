@@ -1,4 +1,4 @@
-"""The terminal's /mode menu: one row in place of the input line, so the box keeps its height and nothing moves.
+"""The terminal's /mode and /resume menus: one row in place of the input line, so the box keeps its height and nothing moves.
 
 State and drawing only: the input box (tui.py) feeds it key names and shows its rows. A list that doesn't fit slides
 (‹ › show there is more), and typing letters jumps to the first entry that has them.
@@ -46,16 +46,19 @@ ADD = Item("+", "+ folder", "Add another folder", COLORS["shai-hulud"])
 
 class Menu:
     """`key()` takes a key name or a typed letter and says what to do: None (stay), "close", or the arguments of
-    modes.Switch.pick. `level` is the list on show: modes, auto (presets), worm (folders), or path (typing a folder)."""
+    modes.Switch.pick; with `chats` (resume.Chats.rows) "chat" and the id of the one picked. `level` is the list on
+    show: modes, auto (presets), worm (folders), path (typing a folder) or chats."""
 
-    def __init__(self, switch):
-        self.switch, self.warn, self.on = switch, "", set()
-        self._open("modes", switch.mode)
+    def __init__(self, switch, chats: list[dict] | None = None):
+        self.switch, self.warn, self.on, self.chats = switch, "", set(), chats or []
+        self._open("chats" if chats else "modes", switch.mode)
 
     def _open(self, level: str, value: str) -> None:
         self.level, self.first, self.find = level, 0, ""
         if level == "modes":
             self.items = MODES
+        elif level == "chats":
+            self.items = [Item(c["id"], c["title"], f"{c['when']} · {c['title']}", COLORS[value]) for c in self.chats]
         elif level == "auto":
             self.items = [Item(p["name"], p["label"], p["short"][:1].upper() + p["short"][1:], COLORS["auto"])
                           for p in self.switch.presets()]
@@ -80,7 +83,7 @@ class Menu:
             self.find = ""
             self.cur = max(0, min(len(self.items) - 1, self.cur + (1 if k == "right" else -1)))
         elif k == "esc":
-            if not self.find and self.level == "modes":
+            if not self.find and self.level in ("modes", "chats"):
                 return "close"
             if not self.find:
                 self._open("modes", "auto" if self.level == "auto" else "shai-hulud")
@@ -102,8 +105,8 @@ class Menu:
         return None
 
     def _enter(self, it: Item):
-        if self.level == "auto":
-            return "auto", it.value
+        if self.level in ("auto", "chats"):
+            return "auto" if self.level == "auto" else "chat", it.value
         if self.level == "modes":
             if not it.opens:
                 return it.value, None
@@ -189,7 +192,7 @@ class Menu:
         first, last = self._window(self._room(width))
         slides, where, about = first or last < len(self.items), "", self.warn or it.about
         go = "space tick · enter " + ("update" if self.switch.mode == "shai-hulud" else "start") if worm else "enter pick"
-        keys = f"←→ move · {go} · esc " + ("close" if self.level == "modes" else "back")
+        keys = f"←→ move · {go} · esc " + ("close" if self.level in ("modes", "chats") else "back")
         if worm:
             keys = "enter type a path · esc back" if it is ADD else f"{go} · esc back"
         if self.level == "path":
@@ -204,6 +207,8 @@ class Menu:
         elif slides:
             where = f"{self.cur + 1} of {len(self.items)} · "
             keys = keys.replace("←→ move", "a-z find") if not worm else keys if it is ADD else f"a-z find · {go}"
+        if self.level == "chats" and wide(where) + wide(it.about) + len(keys) + 3 > width:
+            keys = keys.split(" · ", 1)[-1]  # the title matters more than the first hint
         where = cut(where, width - 2)
         keys = keys + " " if wide(where) + len(keys) + 16 <= width else ""
         about = cut(about, width - wide(where) - len(keys) - 3)
