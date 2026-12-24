@@ -2,18 +2,24 @@
 
 ## Install and run
 
-On Linux and WSL you need [uv](https://docs.astral.sh/uv/) and git (uv fetches mentat from GitHub with it; without git it fails
-with "git executable not found"). Install git first: `sudo apt install git` on Ubuntu/WSL.
-
 **Linux / WSL**
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-uvx --from git+https://github.com/mentat-hq/mentat mentat setup
+curl -fsSL https://github.com/mentat-hq/mentat/releases/latest/download/install.sh | sh
 ```
 
-This line installs the newest code from `main` and needs git. The line on the [front page](../README.md)
-installs the latest release instead and needs no git.
+This installs [uv](https://docs.astral.sh/uv/) if it is missing, downloads the latest release, checks its SHA256 and runs
+`mentat setup`. It needs no git. Options for setup go at the end: `... | sh -s -- --yes`. If `mentat` isn't found
+afterwards, open a new terminal.
+
+To read the installer first, and run it only if the check says OK:
+
+```bash
+release=https://github.com/mentat-hq/mentat/releases/latest/download
+curl -fsSLO "$release/install.sh" && curl -fsSLO "$release/SHA256SUMS"
+less install.sh
+sha256sum --check --ignore-missing SHA256SUMS && sh install.sh
+```
 
 **Windows (PowerShell)**
 

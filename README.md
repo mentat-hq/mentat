@@ -48,12 +48,10 @@ have it. If Windows asks for a restart, restart and paste it again.
 irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex
 ```
 
-**Linux:** paste this in a terminal.
+**Linux:** paste this in a terminal. If `mentat` isn't found afterwards, open a new terminal.
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
-uvx --from "$(curl -fsSL https://api.github.com/repos/mentat-hq/mentat/releases/latest | grep -o 'https://[^"]*\.whl')" mentat setup
+curl -fsSL https://github.com/mentat-hq/mentat/releases/latest/download/install.sh | sh
 ```
 
 **Then, your first five minutes:**
