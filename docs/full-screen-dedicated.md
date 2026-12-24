@@ -5,7 +5,7 @@ three slices are built. Pictures and the mockup's source: /mnt/project-files/men
 panel as it was before Solid, so they no longer run).
 
 **Rule.** In full screen (panel 1200 px or wider) reading stays in mentat. Only editing by hand or a terminal leaves, through
-one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width: as a box over the dimmed panel from 760 x 600 px, as a page in less.
+one "Open in editor" icon (`{}` stands for itself; its tip says "in the editor"). Below 1200 px files open in the editor as today. Settings opens in the panel at every width: as a box over the panel from 760 x 600 px, as a page in less.
 
 **Out and back.** Out: VS Code's own restore button in mentat's title bar, always there, or "Open in editor" on a file.
 Back: that same button, or the mentat icon in the editor bar. The files button no longer leaves.
@@ -51,7 +51,7 @@ Later: syntax colours, side-by-side diff, images.
 
 ## Must hold (recipe steps)
 - Opening and closing Settings or files moves neither the left side nor the four top buttons.
-- Back or X, Esc and a click on the dimmed panel (from the page: the Settings row and the open chat's row) return to the same chat, scroll position and typed text.
+- Back or X, Esc and a click beside the box (from the page: the Settings row and the open chat's row) return to the same chat, scroll position and typed text.
 - Esc in the file view closes it, also during a run, and never stops the run.
 - The restore button leaves full screen and maximizing again brings the same view back.
 - Esc in Settings never stops a run (`escFor`); Esc in an open dropdown only closes the dropdown, and in a half-typed field

@@ -1,4 +1,4 @@
-/* mentat Settings (panel.html #settingsPage): a box over the dimmed panel (body.set-pop, at the end), or a page over the chat
+/* mentat Settings (panel.html #settingsPage): a box over the panel (body.set-pop, at the end), or a page over the chat
    and the right side where there is no room for one. Every rule sits
    inside #settingsPage, because names like .card and .row exist in panel.css too. Colours are neutral in
    every mode (palette.css). Every control has a fixed size, so saving never moves the layout. */
@@ -327,13 +327,13 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 
 /* The box: one size for every section, sections on the left, one plain list on the right. Nothing in it scrolls or moves. */
 body.set-pop #settingsPage {
-inset: 0; z-index: 70; overflow: hidden; background: var(--m-scrim);
+inset: 0; z-index: 70; overflow: hidden; background: none;  /* no dimming: it would stop at the edge of the tab, VS Code around it stays bright */
 --line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 
 .as-page { display: none; }
 .wrap { position: absolute; left: calc(50% - 350px); top: calc(50% - 280px); box-sizing: border-box; width: 700px; height: 560px; padding: 0;
   display: grid; grid-template: 44px minmax(0, 1fr) auto / 180px minmax(0, 1fr) 96px 40px; border-radius: 12px; background: var(--vscode-sideBar-background);
-  border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 18px 60px var(--m-shadow); }
+  border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 8px 32px var(--m-shadow); }
 .wrap::before { content: ""; grid-area: 1 / 1 / -1 / 2; border-radius: 11px 0 0 11px; border-right: 1px solid var(--line);
   background: color-mix(in srgb, var(--mode-soft) 6%, var(--vscode-sideBar-background)); }
 .bar { display: contents; }

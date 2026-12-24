@@ -1,4 +1,4 @@
-// Settings (docs/full-screen-dedicated.md): a box over the dimmed panel, or, where there is no room for one, a page over
+// Settings (docs/full-screen-dedicated.md): a box over the panel, or, where there is no room for one, a page over
 // the chat and the right side. The page itself is ui/src/settings; the extension answers it.
 import { flush } from "solid-js";
 import { byId, watch } from "../../shared/dom";
@@ -90,7 +90,7 @@ export function mountSettings(): void {
     back.setAttribute("aria-label", box ? "Close" : back.dataset.tip);
   });
   back.onclick = needs.onclick = closeSettings;
-  page.addEventListener("mousedown", (e) => { if (e.target === page && pop()) { e.preventDefault(); closeSettings(); } });  // on the dimmed panel
+  page.addEventListener("mousedown", (e) => { if (e.target === page && pop()) { e.preventDefault(); closeSettings(); } });  // beside the box
   // Esc goes back, wherever the keyboard is, and never reaches the run or a covered page. A control that used it comes first.
   page.addEventListener("keydown", (e) => {
     page.classList.remove("quiet");
