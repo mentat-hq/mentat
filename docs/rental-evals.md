@@ -60,7 +60,11 @@ changes what rents. `--remove` takes it all out. Uses no local GPU.
 ## Without odin
 `.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
 hand (Actions, "evals", Run workflow), up to 5 hours and $1: an install test, tasks by id, or a decision test whose
-plan file (`bench/selfhost/ladder.py`) is on main in `bench/ladder/`.
+plan file (`bench/selfhost/ladder.py`) is in `bench/ladder/`.
+
+**Unmerged code is fine:** `code` takes any branch or full commit of this repo, and a plan file is read from there too. That
+code runs only on the rented card, which holds no key. The job itself, beside the keys, always runs main. So a PR that
+changes `evals.yml` or what it calls gets `needs-review`, unarmed.
 
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
 - **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't
