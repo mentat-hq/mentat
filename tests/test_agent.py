@@ -392,7 +392,7 @@ def test_extension_js_badge_behavior():
     assert(posted[posted.length - 1].text.includes("In calc.py:"));
     provider._attachActiveContext(true);
     assert(posted[posted.length - 1].text.includes("lines 2-2"));
-    provider._pendingDiffs.set(1, {{ newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
+    provider._pendingDiffs.set(1, {{ oldUri: {{ toString: () => "mentat-diff:/1/old/calc.py" }}, newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
     provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
     setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
     let freed = 0;

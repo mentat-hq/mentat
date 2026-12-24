@@ -185,9 +185,13 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs,
                      chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
                          {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+    told = []
+    o.ui.emit = lambda ev: told.append(ev) if ev["type"] == "worktree" else None
     out1 = o.run("add a file")
     out2 = o.run("add another")
     wt = o.worktree
+    # A second worker says which worktree it goes on in: after a reload the window doesn't know it (#801).
+    assert [(e["path"], e.get("adopted", False)) for e in told] == [(str(wt.path), False), (str(wt.path), True)]
     assert wt is not None and (wt.path / "f0.txt").exists() and (wt.path / "f1.txt").exists()
     assert len(worktree.list_checkpoints(wt)) == 2
     assert wt.branch in out1 and "2 checkpoints" in out2

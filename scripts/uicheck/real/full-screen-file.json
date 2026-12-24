@@ -45,7 +45,10 @@
   {"workbench": ".editor-actions .action-label[aria-label^=\"mentat in Full Screen\"]"},
   {"wait": "innerWidth >= 1200", "timeout": 8000},
   {"wait": "__fl() && getComputedStyle(document.getElementById('filePage')).display === 'flex' && document.body.classList.contains('side-open')", "msg": "back in full screen the file is still open"},
-  {"click": "#flBack"},
-  {"assert": "!__fl()", "msg": "Back"}
+  {"js": "window.__file = null; addEventListener('message', (e) => { if (e.data.type === 'file') window.__file = e.data; }); dispatchEvent(new Event('focus')); 1"},
+  {"wait": "window.__file && window.__file.again", "timeout": 8000},
+  {"js": "document.getElementById('flBack').click(); window.postMessage(window.__file, '*'); 1"},
+  {"sleep": 300},
+  {"assert": "!__fl()", "msg": "Back stays back when the file, read once more, comes in late"}
  ]
 }
