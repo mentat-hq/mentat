@@ -1,5 +1,8 @@
-# Rules, attribution & workflow
+# Rules and attribution
 
-- **Built-in rules (`~/.config/mentat/rules.md`):** `mentat` ships with built-in engineering rules (`DEFAULT_RULES`: git hygiene, never ignore warnings, test before claiming done, stay in scope). Edit or reset them anytime from **mentat menu → Rules...**; saving reloads them automatically. Project-level `.mentat/rules.md` and `AGENTS.md` are also loaded automatically.
-- **Attribution (`mentat.attribution`):** On by default (`--no-attribution` to disable). Commits made by `mentat` include a `Co-Authored-By: mentat (<model>) <mentat@local>` trailer, and PR descriptions end with `Generated with mentat · <model> · offline`.
-- **PR-only `main`:** `main` is protected — all changes go through a branch (`<agent>/<topic>`) and a pull request with green CI (`pytest`, `node --check`, `webcheck.mjs`, `uicheck`).
+- **Your own rules (`~/.config/mentat/rules.md`):** mentat ships with built-in engineering rules (git hygiene, never ignore
+  warnings, test before claiming done, stay in scope). Edit or reset them from **mentat menu → Rules...**; saving reloads them.
+- **Project rules:** mentat also reads the first 3000 characters of `.mentat/rules.md` and of `AGENTS.md` in your project. Without an
+  `AGENTS.md` it reads `CLAUDE.md`, else `README.md`.
+- **Attribution (`mentat.attribution`):** on by default (`--no-attribution` turns it off). Commits made by mentat end with
+  `Co-Authored-By: mentat (<model>) <mentat@local>`, and pull request descriptions with `Generated with mentat · <model> · offline`.

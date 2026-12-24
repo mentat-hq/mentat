@@ -234,7 +234,7 @@
       "click": "#ovBtn"
     },
     {
-      "wait": "s.overview === 'ovWait:1,ovWork:1,ovQueue:2,ovDone:1,ovGpu:5'",
+      "wait": "s.overview === 'ovWait:1,ovWork:1,ovQueue:2,ovDone:1'",
       "timeout": 4000
     },
     {

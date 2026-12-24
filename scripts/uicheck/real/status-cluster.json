@@ -39,59 +39,6 @@
       }
     },
     {
-      "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "RTX 4060 Ti",
-            "used_mb": 10342,
-            "total_mb": 16380,
-            "util": 93
-          },
-          "ollama": {
-            "up": true,
-            "models": [
-              {
-                "name": "gemma4:12b",
-                "vram_mb": 9200
-              }
-            ]
-          },
-          "running": [
-            {
-              "name": "editcheck-ab",
-              "where": "editcheck-ab",
-              "pid": 11,
-              "seconds": 4560
-            }
-          ],
-          "waiting": [
-            {
-              "name": "selffix-i122b",
-              "where": "reshdesu",
-              "pid": 12,
-              "on": "lock",
-              "seconds": 2160
-            },
-            {
-              "name": "tiers-eval",
-              "where": "tiers",
-              "pid": 13,
-              "on": "idle",
-              "seconds": 300
-            }
-          ]
-        }
-      }
-    },
-    {
-      "wait": "document.getElementById('ovBtn').dataset.tip === 'GPU: editcheck-ab, 2 waiting'",
-      "timeout": 8000
-    },
-    {
       "sleep": 300
     },
     {
@@ -217,10 +164,6 @@
     {
       "wait": "document.body.classList.contains('ov-open')",
       "timeout": 4000
-    },
-    {
-      "assert": "document.querySelectorAll('#ovGpu .ov-row').length === 3",
-      "msg": "the Overview's GPU section lists the holder and both waiters"
     },
     {
       "sleep": 200

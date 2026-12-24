@@ -1,6 +1,6 @@
 {
   "name": "status-chips",
-  "about": "The status icons at the right of the mode row, at rest: the SSH hosts chip and the Overview inbox icon beside the usage ring (the GPU queue lives in the Overview, PR 237). Idle (hosts known, none connected; GPU free, nothing waiting), then live (one host connected; a job holding the GPU, named in the inbox icon's tip).",
+  "about": "The Overview's inbox icon beside the usage ring, at the right of the mode row: idle (hosts known, none connected), then live (a command runs on a host, named in the icon's tip).",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -28,28 +28,6 @@
             "connected": false
           }
         ]
-      }
-    },
-    {
-      "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "NVIDIA GeForce RTX 4060 Ti",
-            "used_mb": 900,
-            "total_mb": 16380,
-            "util": 2
-          },
-          "ollama": {
-            "up": true,
-            "models": []
-          },
-          "running": [],
-          "waiting": []
-        }
       }
     },
     {
@@ -88,55 +66,20 @@
     },
     {
       "host": {
-        "type": "gpu_queue",
-        "available": true,
-        "snap": {
-          "time": 1797568800,
-          "host": "odin",
-          "gpu": {
-            "name": "NVIDIA GeForce RTX 4060 Ti",
-            "used_mb": 10600,
-            "total_mb": 16380,
-            "util": 96
-          },
-          "ollama": {
-            "up": true,
-            "models": [
-              {
-                "name": "gemma4:12b",
-                "vram_mb": 1151
-              }
-            ]
-          },
-          "running": [
-            {
-              "name": "bench git-fix-push",
-              "where": "git-safety",
-              "pid": 2530280,
-              "seconds": 2100
-            }
-          ],
-          "waiting": [
-            {
-              "name": "run i10",
-              "where": "selffix",
-              "pid": 2434533,
-              "on": "idle",
-              "seconds": 3800
-            },
-            {
-              "name": "vram qwen3.5:4b",
-              "where": "tiers",
-              "pid": 2496772,
-              "on": "idle",
-              "seconds": 2500
-            }
-          ]
-        }
+        "type": "ssh_activity",
+        "active": [
+          {
+            "id": "abcd1234",
+            "host": "loki",
+            "what": "journalctl -u nginx -n 50 --no-pager",
+            "kind": "cmd",
+            "since": 1797600000
+          }
+        ]
       }
     },
     {
-      "wait": "document.getElementById('ovBtn').dataset.tip === 'GPU: bench git-fix-push, 2 waiting'",
+      "wait": "document.getElementById('ovBtn').dataset.tip === 'Running on loki'",
       "timeout": 8000
     },
     {

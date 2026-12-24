@@ -14,7 +14,6 @@ import { onContext } from "./views/Context";
 import { onFiles } from "./views/FileList";
 import { onFile } from "./views/FilePage";
 import { fsToggle, onSessions } from "./views/FullScreen";
-import { onGpuQueue } from "./views/Gpu";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
@@ -35,7 +34,6 @@ const { renderMarkdown } = window.mentatMd;
 export function on(ev: Msg): void {
   // These come on their own clock and say nothing about the run.
   switch (ev.type) {
-    case "gpu_queue": onGpuQueue(ev); return;
     case "hosts": onHosts(ev); return;
     case "ssh_activity": onSshActivity(ev); return;
     case "ssh_job_end": return;  // the extension shows a notice when the panel is hidden

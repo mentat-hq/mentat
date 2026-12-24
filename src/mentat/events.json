@@ -170,10 +170,6 @@
    "extension",
    "panel"
   ],
-  "gpu_queue": [
-   "extension",
-   "panel"
-  ],
   "heartbeat": [
    "agent",
    "panel"

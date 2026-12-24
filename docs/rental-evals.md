@@ -70,12 +70,15 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   30 plus 36 per task, or a plan's `HOURS` plus 1.25. Over 5 hours (8 tasks) is refused. It ends stuck jobs only: a box
   goes as soon as its test ends. The cap must pay for a card for that long, so a decision test needs the full $1.
   If it cuts a healthy run within 45 minutes of its last result, up to Jan 7 2027: back to a fixed 5 hours.
-- **Money:** $1 a run, one run at a time, and $5 for the runs created in the last 24 hours. The job adds up their caps, not
-  their real cost, so failed and cancelled runs count too. It refuses a re-run, which it couldn't count.
+- **Money:** $1 a run, and $5 for the runs created in the last 24 hours. The job adds up their caps, not
+  their real cost, so failed and cancelled runs count too. It waits a minute before counting, so that runs
+  started together see each other. It refuses a re-run, which it couldn't count.
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
-- **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't
-  touch each other's. One run at a time, and each starts by destroying what an earlier one left.
-- **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact.
+- **Several at once:** each run labels its boxes `mentat-gh-<run id>-...` and destroys only those. Odin's `sweep` leaves
+  them alone.
+- **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact. One that never finished starting can't,
+  so each run first destroys the boxes of GitHub runs that have ended (`vast.py sweep --github`).
+  Until a next run starts, nothing else does: odin leaves them alone.
 - **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). That is
   what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
 - **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.

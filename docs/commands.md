@@ -2,6 +2,9 @@
 
 ```
 mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
+mentat --shai-hulud PATH   act without asking inside PATH (repeatable)
+mentat --auto-preset NAME  start in Auto mode with this preset: default, aggressive or one of your own
+mentat --incognito         don't save this chat
 mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
 mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
 mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
@@ -13,12 +16,22 @@ mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the ch
 mentat use MODEL           download a model and switch mentat to it
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   download no models and no engine
-mentat uninstall [--models|--ollama]   remove llama.cpp and mentat's settings; --ollama: only Ollama and its models
+mentat uninstall [--models|--ollama]   remove llama.cpp and its settings; --ollama: only Ollama and its models
 mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server; unload --force: also mid-reply
 ```
 
 This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.
 
-llama.cpp's server is the only model server, see [the plan](plans/llama-server.md). It answers this computer only. mentat
+`mentat uninstall` keeps the `mentat` command, your chats and rules, the VS Code extension and the downloaded models (`--models`
+deletes those too). To remove the command as well, run `uv tool uninstall mentat` afterwards.
+
+## In a terminal chat
+
+`/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto), `/model`, `/resume` (older chats),
+`/undo`, `/rollback`, `/paste` (a copied picture) and `/clear` (new chat).
+
+## The model server
+
+llama.cpp's server is the only model server ([why](decisions/2026-12-22-llama-cpp-engine.md)). It answers this computer only. mentat
 doesn't support pointing a laptop at a remote one: the agent, files and chats would be on the wrong machine. To work on
 another computer, connect to it with SSH and run `mentat` there.

@@ -1,15 +1,18 @@
 # Offline install
 
-## Offline / air-gapped install
+## A computer without internet
 
-Build a self-contained ~96 KB bundle (`dist/mentat-offline.tar.gz`) containing the zero-dependency wheel,
-`mentat-agent.vsix`, `install.sh` (Linux/WSL), and `install.ps1` (Windows):
+**This doesn't work on a clean computer yet** ([issue 950](https://github.com/mentat-hq/mentat/issues/950)): the installer
+stops when Python's `prompt-toolkit` package isn't already in uv's cache. The easy way is to run the normal setup while the
+computer is online, then take it offline.
 
-```bash
-python3 scripts/build_offline_bundle.py
-```
+Each [release](https://github.com/mentat-hq/mentat/releases/latest) has `mentat-offline.tar.gz` (about 1 MB): mentat itself, the VS Code extension, and an
+installer for Linux and WSL (`install.sh`) and for Windows (`install.ps1`). On Windows run both: `install.ps1` in PowerShell for the
+extension, `install.sh` inside WSL for mentat itself. The computer needs uv or Python already.
+To build it from the code: `python3 scripts/build_offline_bundle.py`.
 
-Copy `dist/mentat-offline.tar.gz` to the offline machine, unpack, and run `./install.sh` (or `.\install.ps1` on Windows).
+It doesn't hold the model server or a model. Copy both from a computer where mentat already works: the folders `engine` and
+`models` in `~/.local/share/mentat` (inside WSL on Windows).
 
 ## Offline mode
 

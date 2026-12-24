@@ -59,8 +59,8 @@ import guards  # noqa: E402 - sits next to this file
 import plan as plans  # noqa: E402
 
 REPO_URL = "https://github.com/mentat-hq/mentat.git"
-# The GitHub job (.github/workflows/evals.yml) sets MENTAT_LAUNCHER=github: its boxes get their own label, so its `kill`
-# and another machine's `sweep` never touch each other's boxes. No label may be the start of another one.
+# Each GitHub run (.github/workflows/evals.yml) sets MENTAT_LAUNCHER=gh-<run id>: its boxes get a label of their own, so
+# its `kill`, another run's and another machine's `sweep` never touch each other's boxes.
 LAUNCHER = os.environ.get("MENTAT_LAUNCHER", "")
 LABEL = f"mentat-{LAUNCHER}" if LAUNCHER else "mentat-bench"
 BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.cpp build brings its own CUDA runtime
@@ -183,7 +183,7 @@ def instances(mine_only: bool = True, patient: bool = True) -> list[dict]:
     got = vast("show", "instances", patient=patient)
     if not isinstance(got, list):  # an API error page is not "no instances": callers must not read it as gone
         raise RuntimeError(f"vastai show instances: unexpected reply {str(got)[:200]}")
-    return [i for i in got if not mine_only or str(i.get("label") or "").startswith(LABEL)]
+    return [i for i in got if not mine_only or str(i.get("label") or "").startswith(f"{LABEL}-")]
 
 
 # Every launcher and reaper on this machine polls the same account (#683), so they share one listing.
@@ -1144,7 +1144,7 @@ def watch_cmd(_a: argparse.Namespace) -> int:
         f.write(json.dumps({"t": round(now), "credit": round(credit(), 4)}) + "\n")
     samples = [json.loads(x) for x in CREDIT_LOG.read_text().splitlines() if x.strip()]
     week = plans.week_spend(now)
-    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(("mentat-bench", "mentat-github"))]
+    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(("mentat-bench", "mentat-gh-", "mentat-github-"))]
     seen_path = CREDIT_LOG.with_name("watch-flags.json")
     seen = json.loads(seen_path.read_text()) if seen_path.exists() else {}
     wk = str(int(week["week_start"]))
@@ -1182,6 +1182,26 @@ def report_cmd(a: argparse.Namespace) -> int:
     if not found:
         print("no plans from the last 24 h")
     return 0
+
+
+def sweep_github(dry_run: bool) -> int:
+    """Destroy the boxes of GitHub runs that have ended: a crashed one can't do it itself. No clear answer: leave it."""
+    ok, repo = True, os.environ.get("GITHUB_REPOSITORY", "mentat-hq/mentat")
+    for i in instances(mine_only=False):
+        run = re.match(r"mentat-gh-(\d+)-", str(i.get("label") or ""))
+        if not run:
+            continue
+        try:
+            r = subprocess.run(["gh", "api", f"repos/{repo}/actions/runs/{run[1]}", "--jq", ".status"], capture_output=True, text=True, timeout=30)
+            status = r.stdout.strip() if r.returncode == 0 else "unknown"
+        except subprocess.TimeoutExpired:
+            status = "unknown"
+        said = "left"
+        if status == "completed":
+            gone = dry_run or destroy(int(i["id"]))
+            said, ok = "dry run" if dry_run else ("destroyed" if gone else "NOT destroyed"), ok and gone
+        print(f"{i['id']} {i['label']}: its GitHub run is {status} -> {said}")
+    return 0 if ok else 1
 
 
 def sweep(a: argparse.Namespace) -> int:
@@ -1269,6 +1289,7 @@ def main() -> int:
     rp.add_argument("plan_id", nargs="?", help="default: every plan from the last 24 h")
     sw = sub.add_parser("sweep", help="destroy mentat-bench boxes no live run or reaper here watches")
     sw.add_argument("--dry-run", action="store_true")
+    sw.add_argument("--github", action="store_true", help="instead: the boxes of GitHub runs that have ended")
     sw.add_argument("--grace", type=float, default=600, help="leave boxes younger than this many seconds")
     k = sub.add_parser("kill")
     k.add_argument("--all", action="store_true", help="every instance on the account, not only mentat-bench ones")
@@ -1289,7 +1310,7 @@ def main() -> int:
     if a.cmd == "watch":
         return watch_cmd(a)
     if a.cmd == "sweep":
-        return sweep(a)
+        return sweep_github(a.dry_run) if a.github else sweep(a)
     if a.cmd == "report":
         return report_cmd(a)
     if a.cmd == "reap":

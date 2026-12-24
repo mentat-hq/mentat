@@ -11,7 +11,7 @@ folder, and what it has saved. It uses the Overview page's frame.
 | Saved | reports, plans, diffs (mentat's `save_item` tool) and screenshots | names only; mentat opens one with `read_saved` |
 
 The meter in the header is the page's cost against the context window. The pins, notes and saved names are
-capped at 3000 tokens (`context.BUDGET`, about 10% of gemma4:12b's 32k), newest notes first. A pin that
+capped at 3000 tokens (`context.BUDGET`, about 10% of a 32k window), newest notes first. A pin that
 doesn't fit is named, not inlined.
 
 ## Store
@@ -27,4 +27,4 @@ One store per folder, next to the chat sessions, read by the panel and the CLI a
 `context_reply` in `src/mentat/agent.py`, `_contextMsg` in `vscode-extension/extension.js`. Ghost chats can
 read the store but mentat's `note` and `save_item` are off there.
 
-Tests: `tests/test_context.py`, `scripts/uicheck/recipes/context-pane.json`, `scripts/uicheck/real/context-pane.json`.
+Tests: `tests/test_context.py`, `scripts/uicheck/real/context-pane.json`.

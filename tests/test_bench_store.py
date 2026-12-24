@@ -82,7 +82,7 @@ def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket)
 
 def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     text = (ROOT / ".github/workflows/evals.yml").read_text()
-    assert "environment: evals\n" in text and "concurrency: {group: evals, cancel-in-progress: false}" in text
+    assert "environment: evals\n" in text and "MENTAT_LAUNCHER: gh-${{ github.run_id }}" in text
     assert "    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'\n" in text
     assert "pull_request" not in text and "upload-artifact" not in text
     assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
@@ -91,12 +91,12 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     assert set(re.findall(r"\$\{\{ (github\S*)", steps)) == {"github.token"}
     for step in steps.split("\n      - ")[1:]:
         assert not ("VAST_API_KEY" in step and re.search(r"[*&]store", step))  # no step holds both keys
-    for name in ("No card of ours is left", "Encrypt and store the results", "What Claude reads"):
+    for name in ("No card of this run is left", "Encrypt and store the results", "What Claude reads"):
         assert f"- name: {name}\n        if: always()\n" in steps
     others = [p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "environment: evals" in p.read_text()]
     assert others == ["evals.yml"]
     assert set(re.findall(r"\bgit ([a-z-]+)", steps)) == {"fetch", "rev-parse", "show"} and "ref:" not in steps  # the code under test never runs beside the keys
-    order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of ours", "bench_store.sh put")]
+    order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of this run", "bench_store.sh put")]
     assert order == sorted(order)
 
 
@@ -107,9 +107,14 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     script = textwrap.dedent(text.split("- name: At most $5 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
     (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *evals.yml/runs*created=%3E%3D20*T*Z) cat "$RUNS" ;; *) exit 1 ;; esac\n')
     (tmp_path / "gh").chmod(0o755)
+    (tmp_path / "sleep").write_text("#!/bin/sh\n")
+    assert "sleep 60" in script.split("runs=")[0]
+    (tmp_path / "sleep").chmod(0o755)
 
-    def allowed(titles, cap="1", attempt="1", total=None):
+    def allowed(titles, cap="1", attempt="1", total=None, listed=True):
         runs = [{"id": n, "display_title": t, "conclusion": "skipped" if t == "not the owner" else None} for n, t in enumerate(titles, 1)]
+        if listed and len(runs) < 50:
+            runs.append({"id": 50, "display_title": "me (up to $1)", "conclusion": None})
         (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
         env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
                "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r"}
@@ -121,6 +126,7 @@ def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
     assert allowed(["a (up to $0)"] * 45 + ["a (up to $1)"] * 4 + ["me", "later"])  # this run is number 50
     assert allowed(["not the owner"] * 9)
     assert not allowed([], attempt="2") and not allowed([], total=101)
+    assert not allowed(["a (up to $1)"], listed=False)  # not in the list yet itself: others may be missing too
     (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
     assert not allowed([])  # can't count: no run
 
