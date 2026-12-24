@@ -21,10 +21,11 @@ const vscode = {
   Uri: { file: uri, parse: uri, joinPath: (b, ...p) => uri([b.fsPath, ...p].join("/")) },
   workspace: { workspaceFolders: [{ uri: uri("/tmp") }], getConfiguration: () => ({ get: (k, d) => d, inspect: () => ({}), update: async () => {} }),
     registerTextDocumentContentProvider: off, onDidChangeTextDocument: off, onDidSaveTextDocument: off, onDidChangeConfiguration: off },
-  window: { registerWebviewViewProvider: (id, p) => { provider = p; return off(); }, tabGroups: { all: [], onDidChangeTabs: off },
+  window: { registerWebviewPanelSerializer: off, registerWebviewViewProvider: (id, p) => { provider = p; return off(); }, tabGroups: { all: [], onDidChangeTabs: off },
     createOutputChannel: () => ({ append: (t) => log.push(t), appendLine: (t) => log.push(t), show() {}, dispose() {} }) },
   commands: { registerCommand: off, executeCommand: async () => {} },
 };
+process.env.MENTAT_START = "side";
 Module._load = (name, ...rest) => (name === "vscode" ? vscode : load(name, ...rest));
 require(process.argv[1]).activate({ subscriptions: [] });
 provider._post = (m) => posted.push(m);

@@ -1,6 +1,6 @@
 {
  "name": "read-steps",
- "about": "A question about the code gets read steps (Find the relevant files, Read them, Write the answer) that advance with the worker, not the four change phases stuck at 0/4. A change request keeps the four.",
+ "about": "A question about the code gets read steps (Find the relevant files, Read the files, Write the answer) that advance with the worker, not the four change phases stuck at 0/4. A change request keeps the four.",
  "orchestrator": true,
  "fixed": [
   "#composerCard",
@@ -115,7 +115,7 @@
    "timeout": 10000
   },
   {
-   "wait": "s.jobs[0].steps[1] === 'cur:Read them'",
+   "wait": "s.jobs[0].steps[1] === 'cur:Read the files'",
    "timeout": 10000
   },
   {
@@ -127,7 +127,7 @@
    "timeout": 15000
   },
   {
-   "assert": "s.jobs[0].steps.join() === 'done:Find the relevant files,done:Read them,done:Write the answer'",
+   "assert": "s.jobs[0].steps.join() === 'done:Find the relevant files,done:Read the files,done:Write the answer'",
    "msg": "finished read task is not 3/3"
   },
   {

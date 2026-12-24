@@ -1,0 +1,17 @@
+{
+ "files": {"cart.py": "x = 1\n", "checkout.py": "y = 2\n"},
+ "model": {"model": "qwen3.8:27b-q3", "turns": [], "default": "Done. `total` in cart.py adds up the prices, and checkout.py calls it."},
+ "git": true,
+ "about": "A window that starts with two files open: mentat takes the left side over the full height, the files stand to its right with the one in view still in view, and the message box has the keyboard.",
+ "uiLimits": false,
+ "size": "1920x1010",
+ "start": "tab",
+ "name": "editor-tab-start-file",
+ "open": ["cart.py", "checkout.py"],
+ "steps": [
+  {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(/^mentat\\*? \\| Details\\+cart\\.py\\*\\+checkout\\.py$/.test([...document.querySelectorAll('.editor-group-container')].map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim() + (t.classList.contains('active') ? '*' : '')).join('+')).join(' | '))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "mentat on the left, the files beside it"},
+  {"workbenchAssert": "(() => { const [m, f] = [...document.querySelectorAll('.editor-group-container')].map((g) => g.getBoundingClientRect().width); return m > f; })()", "msg": "mentat has the bigger part"},
+  {"workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width === 0", "msg": "no side bar"},
+  {"wait": "document.activeElement.id === 'input'", "timeout": 15000}
+ ]
+}

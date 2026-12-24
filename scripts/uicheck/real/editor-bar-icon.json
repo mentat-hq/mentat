@@ -1,6 +1,6 @@
 {
  "name": "editor-bar-icon",
- "about": "The mentat icon in VS Code's editor bar (#762) with mentat in the right side bar (#791): it brings a closed mentat back, a second press fills the window, and VS Code's restore button gives the editor back.",
+ "about": "The mentat icon in VS Code's editor bar (#762) with mentat in the right side bar (#791): it brings a closed mentat back, a second press makes mentat a tab beside the open file, and closing that tab leaves the file.",
  "size": "1700x900",
  "steps": [
   {
@@ -40,19 +40,33 @@
    "workbench": ".editor-actions .action-label[aria-label^=\"mentat in Full Screen\"]"
   },
   {
-   "wait": "innerWidth >= 1200 && document.getElementById('fsFiles').getClientRects().length > 0",
-   "timeout": 8000
+   "frame": "tab",
+   "timeout": 20000
   },
   {
-   "workbench": ".part.auxiliarybar .action-label:is([aria-label^=\"Restore\"], [aria-label^=\"Maximize\"])"
-  },
-  {
-   "wait": "innerWidth < 600",
+   "wait": "document.getElementById('fsFiles').getClientRects().length > 0",
    "timeout": 8000
   },
   {
    "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!([...document.querySelectorAll('.editor-group-container .tab')].some((t) => /README\\.md/.test(t.getAttribute('aria-label') || t.textContent))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
    "msg": "the file is there again"
+  },
+  {
+   "workbench": ".editor-group-container .tab .codicon-pinned"
+  },
+  {
+   "sleep": 500
+  },
+  {
+   "workbench": ".editor-group-container .tab .tab-actions .action-label"
+  },
+  {
+   "frame": "panel",
+   "timeout": 15000
+  },
+  {
+   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!([...document.querySelectorAll('.editor-group-container .tab')].every((t) => /README\\.md/.test(t.getAttribute('aria-label') || t.textContent))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
+   "msg": "only the file is left"
   }
  ]
 }

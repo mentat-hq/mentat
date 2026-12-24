@@ -1,0 +1,16 @@
+{
+ "files": {"cart.py": "def total(items):\n    return sum(i.price for i in items)\n", "checkout.py": "from cart import total\n", "README.md": "# Shop\n"},
+ "model": {"model": "qwen3.8:27b-q3", "turns": [], "default": "Done. `total` in cart.py adds up the prices, and checkout.py calls it."},
+ "git": true,
+ "about": "A window that starts with VS Code's Welcome page: mentat fills the editor area all the same.",
+ "uiLimits": false,
+ "size": "1920x1010",
+ "start": "tab",
+ "userSettings": {"workbench.startupEditor": "welcomePage"},
+ "name": "editor-tab-start-welcome",
+ "steps": [
+  {"sleep": 6000},
+  {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(document.querySelector('.part.auxiliarybar').getBoundingClientRect().width === 0); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "no side bar"},
+  {"wait": "document.activeElement.id === 'input'", "timeout": 15000}
+ ]
+}

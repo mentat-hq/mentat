@@ -18,6 +18,8 @@
   ],
   "activationEvents": [
     "onView:mentat.chatView",
+    "onWebviewPanel:mentat.chat",
+    "onWebviewPanel:mentat.details",
     "onStartupFinished"
   ],
   "main": "./extension.js",
@@ -112,8 +114,8 @@
     ],
     "menus": {
       "editor/title": [
-        { "command": "mentat.open", "group": "navigation@9", "when": "!(activeAuxiliary =~ /mentat|auxiliarybar/)" },
-        { "command": "mentat.fullScreen", "group": "navigation@9", "when": "activeAuxiliary =~ /mentat|auxiliarybar/" }
+        { "command": "mentat.open", "group": "navigation@9", "when": "!mentat.tab && !(activeAuxiliary =~ /mentat|auxiliarybar/)" },
+        { "command": "mentat.fullScreen", "group": "navigation@9", "when": "!mentat.tab && activeAuxiliary =~ /mentat|auxiliarybar/" }
       ],
       "view/title": [
         {

@@ -96,7 +96,7 @@ def test_extension_opens_worker_split_and_relays_replies():
           registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}),
           onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{ tabGroups: {{ all: [], onDidChangeTabs: () => ({{ dispose() {{}} }}) }},
-          registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }},
+          registerWebviewPanelSerializer: () => ({{ dispose() {{}} }}), registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }},
           createWebviewPanel: (type, title, show, opts) => {{
             const p = {{ type, title, show, opts, posted: [], revealed: 0, reveal() {{ this.revealed++; }},
               webview: {{ html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u,
@@ -109,7 +109,7 @@ def test_extension_opens_worker_split_and_relays_replies():
       }};
       return origLoad.apply(this, arguments);
     }};
-    require({json.dumps(str(ext))}).activate({{ subscriptions: [], extensionUri: uri("file:///ext") }});
+    process.env.MENTAT_START = "side"; require({json.dumps(str(ext))}).activate({{ subscriptions: [], extensionUri: uri("file:///ext") }});
     const sent = [], chat = [];
     provider._ensureProcess = () => {{}};
     provider._send = (m) => sent.push(m);

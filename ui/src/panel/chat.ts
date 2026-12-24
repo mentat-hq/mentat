@@ -13,7 +13,7 @@ const { renderMarkdown, ownWords } = window.mentatMd;
 
 export function newMid(): string { return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
-function plain(html: string): string {
+export function plain(html: string): string {
   const t = document.createElement("template");
   t.innerHTML = html;
   return t.content.textContent ?? "";
@@ -28,9 +28,10 @@ function replyItem(html: string, raw: string, at: number): ReplyItem {
 }
 export function lastUserText(): string { return all("user").pop()?.said ?? ""; }
 
-/** What a reply's bar copies: the one-line ack it started with, then the answer. */
+/** What a reply's bar copies: the one-line ack it started with, then the answer. With a worker its place shows the step
+ *  (stepLine), so only the answer. */
 export function ownText(i: ReplyItem): string {
-  return [i.ack ? plain(renderMarkdown(i.ack, false)).trim() : "", i.raw.trim()].filter(Boolean).join("\n\n");
+  return [i.ack && !i.chips ? plain(renderMarkdown(i.ack, false)).trim() : "", i.raw.trim()].filter(Boolean).join("\n\n");
 }
 
 export function addUserMsg(text: string, images: string[] = [], mid = "", at = 0): number {

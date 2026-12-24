@@ -3,7 +3,7 @@
 Date: 2026-12-24
 
 **Decision:** Muse Glimmer 1.5 30B (Unsloth's UD-Q3_K_XL, 3 bits) doesn't replace qwen3.8:27b-q3. mentat never had an entry for it, and its
-coding plans are deleted. Its speed plan stays until the next speed probe is made from it.
+plans are deleted.
 
 **Why:** Three steps on rented RTX 4060 Ti cards, each with its rule written first. A run may take 30 minutes.
 

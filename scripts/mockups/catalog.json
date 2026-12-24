@@ -38,6 +38,7 @@
         "worker-split",
         "worker-closes",
         "worker-thread",
+        "step-line",
         "worker-wide",
         "worker-chat",
         "report-look",

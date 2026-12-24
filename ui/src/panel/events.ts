@@ -1,3 +1,4 @@
+import type { OvRows } from "./views/Overview";
 import type names from "../../../src/mentat/events.json";
 import type { HostMsg } from "../settings/messages";
 
@@ -62,6 +63,9 @@ export interface Shapes {
   error: { text?: string; gone?: boolean };
   file: { path: string; file: string; line?: number; text: string; diff?: string; again?: boolean };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
+  details: { rows: OvRows };
+  details_act: { key: string };
+  details_show: { tab: "ov" | "cx" | "hosts" };
   /** The eye: is the editor following the edits, and did one wait? No "on": nothing was edited yet. */
   follow: { on?: boolean; dot?: boolean };
   heartbeat: { what?: string };

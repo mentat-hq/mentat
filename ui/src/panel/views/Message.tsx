@@ -1,10 +1,11 @@
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { nodes } from "../../shared/dom";
-import { ownText } from "../chat";
-import type { ReplyItem, UserItem } from "../store";
+import { ownText, plain } from "../chat";
+import type { Job, ReplyItem, UserItem } from "../store";
 import { itemEl, s } from "../store";
 import { imgSrc, openLightbox } from "./Attach";
 import { EditBox } from "./EditMessage";
+import { stepLine } from "../jobs";
 import { JobLine } from "./JobLine";
 import { MessageBar, stamp } from "./MessageBar";
 
@@ -47,10 +48,24 @@ export const User = (p: { item: UserItem }) => {
   );
 };
 
+const StepLine = (p: { job: Job; ack: string }) => {
+  const ack = createMemo(() => plain(renderMarkdown(p.ack, false)).trim());
+  const line = createMemo(() => stepLine(p.job, ack()));
+  const cut = (e: PointerEvent & { currentTarget: HTMLElement }) => {  // the tip only says what the row cuts off
+    const el = e.currentTarget;
+    if (el.scrollWidth > el.clientWidth) el.dataset.tip = line(); else delete el.dataset.tip;
+  };
+  return <div class="ack step" onPointerOver={cut}>{line()}</div>;
+};
+
 export const Reply = (p: { item: ReplyItem }) => (
   <div class="msg assistant" ref={(e) => { itemEl.set(p.item.id, e); }}
     onPointerOver={(e) => stamp(e.currentTarget, p.item)} onFocusIn={(e) => stamp(e.currentTarget, p.item)}>
-    <Show when={p.item.ack}><div class="ack" innerHTML={renderMarkdown(p.item.ack, false)} /></Show>
+    <Show when={p.item.ack}>
+      <Show when={s.jobs.findLast((j) => j.home === p.item.id)} fallback={<div class="ack" innerHTML={renderMarkdown(p.item.ack, false)} />}>
+        {(j) => <StepLine job={j()} ack={p.item.ack} />}
+      </Show>
+    </Show>
     <Show when={p.item.chips}>
       <div class="wchips"><For each={s.jobs.filter((j) => j.home === p.item.id && !j.live)} keyed={(j) => j.id}>{(j) => <JobLine job={j()} />}</For></div>
     </Show>

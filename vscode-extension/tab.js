@@ -1,0 +1,178 @@
+"use strict";
+
+// mentat as a pinned editor tab, with its Details (Overview, Context, Hosts) as a pinned tab to the right
+// (docs/plans/editor-beside.md). mentat's group is locked, so files, diffs and terminals open beside Details and the
+// chat never changes its size. The chat page keeps all state: Details only draws what it is sent.
+
+const vscode = require("vscode");
+
+const CHAT = "mentat.chat", DETAILS = "mentat.details";
+// What Details draws from. A run's own events stay with the chat, which sends its rows as "details".
+const TOLD = new Set(["ready", "mode", "settings", "rail_style", "context", "context_changed", "hosts", "ssh_activity", "details", "details_show"]);
+const quiet = (command, ...args) => vscode.commands.executeCommand(command, ...args).then(undefined, () => {});
+
+/** The editor group in a column. VS Code lists its groups in the order they were made, not from left to right. */
+const column = (n) => vscode.window.tabGroups.all.find((g) => g.viewColumn === n);
+/** VS Code's own Welcome page is no open file. */
+const isWelcome = (t) => !t.input && /^Welcome/.test(t.label);
+
+/** The person's own columns and rows, as VS Code describes them. */
+const layout = () => vscode.commands.executeCommand("vscode.getEditorLayout").then((l) => l, () => null);
+const sum = (groups) => groups.reduce((n, g) => n + (g.size || 1), 0);
+/** The editor area's width: that of its columns, else of the columns in its first row. */
+const widthOf = (l) => (!l || !l.groups.length ? Infinity : l.orientation ? sum(l.groups[0].groups || [{ size: Infinity }]) : sum(l.groups));
+/** Only columns, and the first one a single group? Then mentat can take it over when it is empty. */
+const lone = (l) => Boolean(l && !l.orientation && l.groups.length && !l.groups[0].groups);
+/** mentat on the left over the full height, and what was there to its right, in the same columns and rows. spare: the
+ *  first column was empty and is mentat's now. */
+function beside(was, spare, width) {
+  const old = was && was.groups.length ? was : { orientation: 0, groups: [{}] };
+  const cols = old.orientation ? [{ groups: old.groups }] : spare && old.groups.length > 1 ? old.groups.slice(1) : old.groups;
+  const all = sum(cols);
+  // One column of files gets 38%, in a narrow window up to half, so that it has 400 px; several share half.
+  const share = cols.length > 1 ? 0.5 : Math.max(0.38, Math.min(0.5, 400 / width));
+  return { orientation: 0, groups: [{ size: 1 - share }, ...cols.map((g) => ({ ...g, size: share * (g.size || 1) / all }))] };
+}
+const isOf = (t, type) => Boolean(t.input && String(t.input.viewType).endsWith(type));
+
+async function until(test) {
+  for (let i = 0; i < 10 && !test(); i++) await new Promise((r) => setTimeout(r, 30));
+  return test();
+}
+
+class Tab {
+  /** html(webview, page): the page to show. onChat(view or null): the chat moved into the tab or out of it. onDetails: its messages. */
+  constructor({ extensionUri, html, onChat, onDetails }) {
+    Object.assign(this, { extensionUri, html, onChat, onDetails });
+    this.chat = this.details = null;
+    // VS Code brings both tabs back after a reload, in their places, and hands them over here.
+    this.subs = [
+      vscode.window.registerWebviewPanelSerializer(CHAT, { deserializeWebviewPanel: async (p) => this._adoptChat(p) }),
+      vscode.window.registerWebviewPanelSerializer(DETAILS, { deserializeWebviewPanel: async (p) => this._adoptDetails(p) }),
+    ];
+  }
+
+  dispose() { for (const s of this.subs) s.dispose(); }
+
+  get on() { return !!this.chat; }
+  /** The tab is there, or being made: the side bar stays out of it. */
+  get taken() { return this.on || Boolean(this.opening); }
+  /** The column beside the chat, never the chat's own; for whatever opens there. */
+  get beside() {
+    const own = this.chat ? this.chat.viewColumn || 1 : 0, at = this.details && this.details.viewColumn;
+    return at && at !== own ? at : own + 1;
+  }
+  /** The editor group in that column; an empty one when it isn't there yet. */
+  group() { return this.on ? column(this.beside) || { viewColumn: this.beside, tabs: [] } : undefined; }
+
+  async open() {
+    if (this.on) { this.chat.reveal(); return; }
+    if (this.opening) return;
+    this.opening = true;
+    try { await this._build(); } finally { this.opening = false; }
+  }
+
+  /** VS Code is bringing the tab back after a reload: it is in view, so it is handed over by itself. */
+  static returns() { return vscode.window.tabGroups.all.some((g) => g.activeTab && isOf(g.activeTab, CHAT)); }
+
+  /** No folder, but a file: the window was opened for that file alone. */
+  static loose() { return !(vscode.workspace.workspaceFolders || []).length && vscode.window.tabGroups.all.some((g) => g.tabs.some((t) => !isWelcome(t) && !isOf(t, CHAT) && !isOf(t, DETAILS))); }
+
+  async _build() {
+    await this._clear(CHAT);
+    const groups = vscode.window.tabGroups.all, was = await layout();
+    const first = column(1), spare = !first || (!first.tabs.length && (groups.length === 1 || lone(was)));  // an empty first group is mentat's place already
+    const next = spare ? column(2) : first, shown = next ? next.tabs.findIndex((t) => t.isActive && !isWelcome(t)) : -1;
+    const pinned = shown >= 0 && next.tabs[shown].isPinned;  // Details goes after the pinned ones
+    if (!spare) for (const c of ["focusFirstEditorGroup", "newGroupLeft"]) await quiet("workbench.action." + c);
+    if (column(1) && column(1).tabs.length) throw new Error("a click came in between: this group isn't ours to lock");
+    const chat = this._panel(CHAT, "mentat", { viewColumn: vscode.ViewColumn.One });
+    this._adoptChat(chat);
+    // These act on the editor in use. The chat's page takes the keyboard once it has loaded, so ours is brought back to
+    // the front first, for up to 3 s in a slow window; another editor than ours is never pinned or locked. A closed
+    // panel throws when asked whether it is active.
+    const open = (panel) => this.chat === chat && (panel === chat || this.details === panel);
+    const run = async (panel, ...command) => {
+      for (let i = 0; i < 10 && open(panel) && !panel.active; i++) { panel.reveal(); await until(() => !open(panel) || panel.active); }
+      if (open(panel) && panel.active) await quiet(...command);
+    };
+    await run(chat, "workbench.action.pinEditor");
+    await run(chat, "workbench.action.lockEditorGroup");
+    // Before Details is made: a new layout hands the keyboard back to the first group.
+    await run(chat, "vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
+    if (this.chat !== chat) return;
+    await this._clear(DETAILS);
+    if (this.chat !== chat) return;
+    const details = this._panel(DETAILS, "Details", { viewColumn: this.beside });
+    this._adoptDetails(details);
+    await run(details, "workbench.action.pinEditor");
+    // The file they had open stays in view. Again when the chat's page took the keyboard just then.
+    for (let i = 0; i < 3 && shown >= 0 && (!i || !(await until(() => !open(details) || !details.visible))); i++) await run(details, "workbench.action.openEditorAtIndex", shown + (pinned ? 0 : 1));
+    if (this.chat === chat) chat.reveal();
+  }
+
+  /** After a reload VS Code brings a tab back only once it is looked at. Until then it is in nobody's hands: a new one takes its place. */
+  async _clear(type) {
+    const old = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => isOf(t, type));
+    if (old.length) await vscode.window.tabGroups.close(old, true);
+  }
+
+  async showDetails(tab) {
+    if (!this.on) return;
+    const msg = { type: "details_show", tab };
+    if (this.details) { this.details.reveal(undefined, true); this.tell(msg); return; }
+    await this._clear(DETAILS);
+    if (!this.on || this.details) return;
+    this.first = msg;
+    this._adoptDetails(this._panel(DETAILS, "Details", { viewColumn: this.beside, preserveFocus: true }));
+  }
+
+  /** A message for the chat; Details gets those it draws from. */
+  tell(msg) {
+    if (msg.type === "details") this.rows = msg;
+    if (this.details && TOLD.has(msg.type)) this.details.webview.postMessage(msg);
+  }
+
+  _options() { return { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "media")] }; }
+
+  _panel(type, title, show) {
+    return vscode.window.createWebviewPanel(type, title, show, { ...this._options(), retainContextWhenHidden: true });
+  }
+
+  _dress(panel, page) {
+    const icon = (theme) => vscode.Uri.joinPath(this.extensionUri, "media", `icon-${theme}.svg`);
+    panel.iconPath = { light: icon("light"), dark: icon("dark") };
+    panel.webview.options = this._options();
+    panel.webview.html = this.html(panel.webview, page);
+  }
+
+  _adoptChat(panel) {
+    if (this.chat) { panel.dispose(); return; }  // one mentat at a time
+    this.chat = panel;
+    quiet("setContext", "mentat.tab", true);
+    panel.onDidDispose(() => {
+      this.chat = this.rows = null;
+      quiet("setContext", "mentat.tab", false);
+      if (this.details) this.details.dispose(); else this._clear(DETAILS);
+      this.onChat(null);
+    });
+    this.onChat({ webview: panel.webview, get visible() { return panel.visible; }, show: () => panel.reveal() });
+    // A page that is still loading can't take the keyboard, so it is handed over again once it is up.
+    panel.webview.onDidReceiveMessage((msg) => { if (msg.type === "webview_ready" && panel.active && !this.opening) panel.reveal(); });
+    this._dress(panel, "in-tab");
+  }
+
+  _adoptDetails(panel) {
+    if (this.details) { panel.dispose(); return; }
+    this.details = panel;
+    panel.onDidDispose(() => { if (this.details === panel) this.details = null; });
+    panel.webview.onDidReceiveMessage((msg) => {
+      if (msg.type === "webview_ready") for (const m of [this.rows, this.first]) if (m) panel.webview.postMessage(m);
+      if (msg.type === "webview_ready") this.first = null;
+      this.onDetails(msg);
+    });
+    this._dress(panel, "details");
+  }
+}
+
+module.exports = { Tab };
