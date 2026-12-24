@@ -134,12 +134,12 @@ def test_terminal_types_the_message_once_and_never_sends_it(home, monkeypatch):
         return next(replies)
 
     for want in ("/help", "my own words"):
-        box = tui.InputBox("edit", "", None, root=home / "d")
+        box = tui.InputBox(None, "", None, root=home / "d")
         monkeypatch.setattr(box.session, "prompt", ask)
         assert box.read() == want
     assert box.read() == "more"
     assert shown == [demo.PROMPT, demo.PROMPT, ""]  # a slash command doesn't use it up, a real message does
-    assert tui.InputBox("edit", "", None, root=home / "d").typed == ""
+    assert tui.InputBox(None, "", None, root=home / "d").typed == ""
 
 
 FAKE_AGENT = """
