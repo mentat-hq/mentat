@@ -1,7 +1,10 @@
 """scripts/maintainer_check.py: it only looks, names what is missing with a fix, and fails only for "Every push"."""
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -20,8 +23,10 @@ def test_only_the_push_group_fails_the_check(capsys):
 def test_a_bare_machine_gets_a_fix_for_everything(monkeypatch):
     monkeypatch.setattr(mc.shutil, "which", lambda tool: None)
     monkeypatch.setattr(mc, "run", lambda *cmd: (127, ""))
+    monkeypatch.setattr(mc.enginebuild.ctypes, "CDLL", lambda name: (_ for _ in ()).throw(OSError(name)))
     title, push = mc.groups()[0]
     assert title == "Every push"
+    assert "sudo apt-get install libgomp1 libstdc++6" in [fix for _, _, fix in push]
     assert all(not ok and fix for ok, _, fix in push[1:])   # [0] is the Python that runs this test
 
 
@@ -55,3 +60,18 @@ def test_the_page_names_files_that_exist():
         assert (ROOT / "docs" / link).exists(), link
     for path in mc.re.findall(r"`((?:scripts|bench|src)/[\w/.]+)`", page):
         assert (ROOT / path).exists(), path
+
+
+@pytest.mark.skipif(bool(shutil.which("gitleaks", path="/usr/bin:/bin")), reason="gitleaks is installed system-wide")
+def test_the_secret_scanner_is_used_only_if_its_checksum_matches(tmp_path):
+    """The first commit downloads gitleaks: a file that isn't the pinned one is never installed, and the commit stops."""
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "curl").write_text('#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho "not gitleaks" > "$2"\n')
+    (fake / "uname").write_text('#!/bin/sh\n[ "$1" = -s ] && echo Linux || echo x86_64\n')
+    for f in fake.iterdir():
+        f.chmod(0o755)
+    r = subprocess.run(["bash", str(ROOT / "scripts/secret-scan.sh"), "--staged"], cwd=ROOT, capture_output=True, text=True,
+                       env={"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path / "cache")})
+    assert r.returncode == 2 and "gitleaks missing" in r.stderr
+    assert not list((tmp_path / "cache/mentat/bin").iterdir())

@@ -17,9 +17,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT / "src"))
 import ci_guards  # noqa: E402  (which commit emails a push accepts)
+from mentat import enginebuild  # noqa: E402  (the libraries llama.cpp's server needs)
 
-PYTHON, NODE = (3, 10), 22
+PYTHON, NODE = (3, 10), 22  # the hooks run on the system's python3; uv brings the 3.11 or newer that mentat itself needs
 # The same places the check scripts look in: scripts/vscode-real-check.mjs and scripts/uicheck/run.mjs.
 VSCODE = ("/usr/share/code/code", "/opt/visual-studio-code/code", "/snap/code/current/usr/share/code/code",
           "/Applications/Visual Studio Code.app/Contents/MacOS/Electron")
@@ -50,8 +52,13 @@ def node() -> Row:
 def email() -> Row:
     mail = run("git", "config", "user.email")[1]
     return bool(run("git", "config", "user.name")[1] and ci_guards.ALLOWED_EMAIL_RE.search(mail)), \
-        "git name, and an email that isn't personal", \
-        'git config user.name "NAME" && git config user.email "NAME@users.noreply.github.com"'
+        "git name, and an email that isn't personal (every commit is public)", \
+        'git config user.name "YOUR NAME" && git config user.email "YOUR-GITHUB-LOGIN@users.noreply.github.com"'
+
+
+def libraries() -> Row:
+    why = enginebuild.missing_libraries()
+    return not why, "libraries of the model server (libgomp, libstdc++)", why.rpartition("Install with: ")[2]
 
 
 def hooks() -> Row:
@@ -67,7 +74,7 @@ def sandbox() -> Row:
     if not shutil.which("bwrap"):
         return False, "bwrap (sandbox tests)", "sudo apt install bubblewrap"
     return run("bwrap", "--ro-bind", "/", "/", "true")[0] == 0, "bwrap can start a sandbox (sandbox tests)", \
-        "installed, but this system blocks it (normal in a container); CI runs those tests"
+        "installed, but this system blocks it, as containers and newer Ubuntu do; leave it, CI runs those tests"
 
 
 def groups() -> list[tuple[str, list[Row]]]:
@@ -79,6 +86,7 @@ def groups() -> list[tuple[str, list[Row]]]:
             node(),
             has("curl", apt + "curl", "downloads the secret scanner on the first commit"),
             has("pgrep", apt + "procps"),
+            libraries(),
             email(),
             hooks(),
             (run("git", "rev-parse", "--verify", "-q", "origin/main")[0] == 0, "origin/main is known here",
