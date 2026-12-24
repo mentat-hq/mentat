@@ -9,7 +9,7 @@ body.set-open #settingsPage { display: block; }
 /* faded into the panel's own colour, so no dark block stands out beside VS Code's own parts */
 display: none; position: fixed; inset: 0; z-index: 70; overflow: clip; container-type: size; font-size: 13px;
 background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px);
-& button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
+& button:not(:where(.turn-rail *)) { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }  /* the rail's preview looks as in the chat */
 
 --line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 /* 700 x 560, or what the tab has room for: it flows with the tab, so a drag never makes a piece jump back. Sections on

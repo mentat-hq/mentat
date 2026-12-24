@@ -223,14 +223,18 @@
           "type": "string",
           "enum": [
             "line",
-            "sandworm",
-            "dots"
+            "dots",
+            "stars",
+            "resonance",
+            "stitch"
           ],
           "default": "line",
           "enumDescriptions": [
-            "Thin line",
-            "Pulsing worm",
-            "Minimal dots"
+            "Thin line, older parts fade",
+            "Dots, older ones stretch tall",
+            "Threaded stars that grow toward now",
+            "Echoing bars, older ones fade",
+            "Slanted stitches, older ones fade"
           ],
           "description": "Chat turn rail"
         }

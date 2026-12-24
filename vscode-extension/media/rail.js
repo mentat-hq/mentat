@@ -1,26 +1,16 @@
-// Turn rail shaping (worm and dots) and the themed tooltip, shared by the chat panel, the worker page and the Settings tab.
-// Segments widen, brighten and wiggle toward the newest turn.
-function shapeWorm(dots) {
-  const nd = dots.length;
-  for (let i = 0; i < nd; i++) {
-    const t = nd > 1 ? i / (nd - 1) : 1;
-    dots[i].style.setProperty("--w", (3 + t * 5).toFixed(1) + "px");
-    dots[i].style.setProperty("--o", (0.35 + t * 0.45).toFixed(2));
-    dots[i].style.setProperty("--dx", (Math.sin(i * 0.65) * 1.8).toFixed(2) + "px");
-  }
-}
-
-// Dots style: older turns (the top 40%) fade and stretch into thin dashes, newer turns are round dots
-// (the Antigravity look). Short chats (under 8 dots) stay all round. Widths stay even (4 or 6px) so every
-// dot sits on whole pixels in the 12px rail column: an odd width lands on a half pixel and looks off-centre.
-function shapeDots(dots) {
-  const nd = dots.length;
-  for (let i = 0; i < nd; i++) {
-    const t = nd > 1 ? i / (nd - 1) : 1;
-    const k = nd >= 8 && t < 0.4 ? (0.4 - t) / 0.4 : 0;  // 1 = oldest, 0 = round
-    dots[i].style.setProperty("--dw", (k > 0.2 ? 4 : 6) + "px");
-    dots[i].style.setProperty("--dh", Math.round(6 + 5 * k) + "px");
-    dots[i].style.setProperty("--o", (0.2 + 0.3 * t).toFixed(2));
+// Turn rail shaping and the themed tooltip, shared by the chat panel, the worker page and the Settings tab.
+// Every rail style shows a message's age: older marks are fainter. --t runs from 0 (the oldest) to 1 (the newest); a short
+// chat starts higher, so its first mark isn't faint. Stars also grow with it. Only the dots (--dw, --dh, --o) stretch: the
+// top 40% become thin dashes (the Antigravity look), but not in a chat under 8 dots. Their widths stay even (4 or 6px) so
+// that they sit on whole pixels in the 12px rail: an odd width looks off-centre. --x is a star's place across the rail and
+// --nx the next one's, fixed for each place in the row.
+function shapeMarks(marks) {
+  const n = marks.length, at = [6, 4, 7, 5, 7, 6, 4, 5, 7, 4, 6, 5, 4];
+  for (let i = 0; i < n; i++) {
+    const t = n > 1 ? i / (n - 1) : 1;
+    const k = n >= 8 && t < 0.4 ? (0.4 - t) / 0.4 : 0;
+    const v = { "--t": (1 - (1 - t) * Math.min(1, (n - 1) / 6)).toFixed(2), "--o": (0.2 + 0.3 * t).toFixed(2), "--dw": (k > 0.2 ? 4 : 6) + "px", "--dh": Math.round(6 + 5 * k) + "px", "--x": at[i % 13], "--nx": at[(i + 1) % 13] };
+    for (const [name, value] of Object.entries(v)) marks[i].style.setProperty(name, String(value));
   }
 }
 

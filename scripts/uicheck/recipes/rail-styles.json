@@ -197,8 +197,8 @@
       "sleep": 250
     },
     {
-      "assert": "(() => { const d = getComputedStyle(document.querySelector('.turn-dot:not(.active)')); return d.borderRadius === '1px' && d.height === '9px' && d.paddingTop === '2px'; })()",
-      "msg": "line rail: turns must be thin track segments (10x9, radius 1px), not round dots"
+      "assert": "(() => { const all = [...document.querySelectorAll('.turn-dot:not(.active)')].map((e) => getComputedStyle(e)), o = all.map((d) => Number(d.opacity)); return all.every((d) => d.borderRadius === '1px' && d.height === '9px' && d.paddingTop === '2px') && o.every((v, i) => !i || v >= o[i - 1]) && o[0] < o.at(-1); })()",
+      "msg": "line rail: turns must be thin track segments (10x9, radius 1px), not round dots, and older ones fainter"
     },
     {
       "assert": "getComputedStyle(document.querySelector('.turn-dots'), '::before').display !== 'none'",
@@ -253,17 +253,20 @@
     {
       "shot": "dots-clicked"
     },
-    {
-      "host": {
-        "type": "rail_style",
-        "value": "sandworm"
-      }
-    },
-    {
-      "sleep": 250
-    },
-    {
-      "shot": "sandworm"
-    }
+    {"host": {"type": "rail_style", "value": "stars"}},
+    {"sleep": 400},
+    {"assert": "(() => { const all = [...document.querySelectorAll('.turn-dot:not(.active)')].map((d) => getComputedStyle(d, '::after')), w = all.map((c) => parseFloat(c.width)), act = getComputedStyle(document.querySelector('.turn-dot.active'), '::after'); return all.concat(act).every((c) => c.width === c.height && parseFloat(c.left) >= -0.5 && parseFloat(c.left) + parseFloat(c.width) <= 12.5) && w.every((v, i) => !i || v >= w[i - 1]) && w[0] < w.at(-1) && parseFloat(act.width) > w.at(-1); })()", "msg": "stars rail: one shape inside the 12 px rail, growing from the oldest to the newest, the current one biggest"},
+    {"assert": "[...document.querySelectorAll('.turn-dot')].every((d) => d.offsetWidth === 12 && d.offsetHeight === 12)", "msg": "stars rail: every mark, the current one too, keeps the same 12x12 slot, so nothing shifts"},
+    {"shot": "stars"},
+    {"host": {"type": "rail_style", "value": "resonance"}},
+    {"sleep": 400},
+    {"assert": "(() => { const all = [...document.querySelectorAll('.turn-dot:not(.active)')].map((e) => getComputedStyle(e)), o = all.map((d) => Number(d.opacity)), act = getComputedStyle(document.querySelector('.turn-dot.active')); return all.every((d) => d.paddingLeft === '3px' && d.paddingRight === '3px') && act.paddingLeft === '0px' && o.every((v, i) => !i || v >= o[i - 1]) && o[0] < o.at(-1); })()", "msg": "resonance rail: every bar 6 px wide, older ones fainter, the current one 12 px"},
+    {"assert": "[...document.querySelectorAll('.turn-dot')].every((d) => d.offsetWidth === 12 && d.offsetHeight === 8)", "msg": "resonance rail: every mark, the current one too, keeps the same 12x8 slot, so nothing shifts"},
+    {"shot": "resonance"},
+    {"host": {"type": "rail_style", "value": "stitch"}},
+    {"sleep": 400},
+    {"assert": "(() => { const all = [...document.querySelectorAll('.turn-dot:not(.active)')], o = all.map((d) => Number(getComputedStyle(d).opacity)), b = all.map((d) => getComputedStyle(d, '::before')), act = getComputedStyle(document.querySelector('.turn-dot.active'), '::before'); return new Set(b.map((c) => c.transform)).size === 1 && b[0].height === '1.5px' && act.height === '1.75px' && act.transform !== b[0].transform && o.every((v, i) => !i || v >= o[i - 1]) && o[0] < o.at(-1); })()", "msg": "stitch rail: one stroke per turn, all the same, older ones fainter, the current one longer"},
+    {"assert": "[...document.querySelectorAll('.turn-dot')].every((d) => d.offsetWidth === 12 && d.offsetHeight === 9)", "msg": "stitch rail: every mark, the current one too, keeps the same 12x9 slot, so nothing shifts"},
+    {"shot": "stitch"}
   ]
 }

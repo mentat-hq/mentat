@@ -193,12 +193,8 @@ function onMode(ev: Ev<"mode">): void {
   updatePlanBtn();
 }
 function onRailStyle(value: string | undefined): void {
-  const worm = value === "sandworm", dots = value === "dots", b = document.body.classList;
-  b.toggle("rail-line", !worm && !dots);
-  b.toggle("rail-worm", worm);
-  b.toggle("rail-dots", dots);
-  b.toggle("rail-head", worm);
-  for (const d of document.querySelectorAll<HTMLElement>("#turnDots > *")) for (const x of ["--w", "--o", "--dx", "--dw", "--dh"]) d.style.removeProperty(x);
+  for (const x of ["line", "dots", "stars", "resonance", "stitch"]) document.body.classList.toggle("rail-" + x, x === value);
+  for (const d of document.querySelectorAll<HTMLElement>("#turnDots > *")) for (const x of ["--o", "--dw", "--dh"]) d.style.removeProperty(x);
   chat.sync();
 }
 function onUsage(ev: Ev<"usage">): void {

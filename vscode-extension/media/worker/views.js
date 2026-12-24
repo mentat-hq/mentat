@@ -5058,7 +5058,7 @@
       } else {
         rail.style.left = Math.round(lr.left + 5) + "px";
       }
-      const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;
+      const cls = document.body.classList, pitch = cls.contains("rail-dots") ? 10 : cls.contains("rail-stars") ? 12 : cls.contains("rail-resonance") ? 8 : 9;
       const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
       const per = Math.ceil(n / maxDots);
       const key = n + ":" + per;
@@ -5098,8 +5098,7 @@
         }
       }
       const activeDot = Math.floor(activeIdx / per);
-      if (document.body.classList.contains("rail-worm")) shapeWorm(dots.children);
-      else if (document.body.classList.contains("rail-dots")) shapeDots(dots.children);
+      shapeMarks(dots.children);
       Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
       dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
     }
