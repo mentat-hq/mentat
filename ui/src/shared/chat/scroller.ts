@@ -81,6 +81,7 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
         };
         dots.appendChild(d);
       }
+      shapeMarks(dots.children);
     }
     // The reading line sits 35% down the view, and slides to the very top as the chat reaches its start and to the
     // very bottom as it reaches its end. So the first and last turns are reachable and the selection moves one turn
@@ -102,7 +103,6 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
       for (const [i, t] of ts.entries()) { if (t.getBoundingClientRect().top - top0 <= mid) activeIdx = i; else break; }
     }
     const activeDot = Math.floor(activeIdx / per);
-    shapeMarks(dots.children);
     Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
     // The top of the rail fades out (rail.css mask). Scrolled near the top, the active turn sat in that fade and
     // the rail showed no position at all, so the fade is dropped while the active dot is in its zone.

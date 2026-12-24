@@ -5403,6 +5403,7 @@
           };
           dots.appendChild(d);
         }
+        shapeMarks(dots.children);
       }
       const left3 = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
       const span = Math.max(1, log2.clientHeight);
@@ -5423,7 +5424,6 @@
         }
       }
       const activeDot = Math.floor(activeIdx / per);
-      shapeMarks(dots.children);
       Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
       dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
     }
@@ -16084,8 +16084,8 @@
   }
   function onRailStyle(value) {
     for (const x of ["line", "dots", "stars", "resonance", "stitch"]) document.body.classList.toggle("rail-" + x, x === value);
-    for (const d of document.querySelectorAll("#turnDots > *")) for (const x of ["--o", "--dw", "--dh"]) d.style.removeProperty(x);
     chat.sync();
+    workerView.sync();
   }
   function onUsage(ev) {
     const used = Number(ev.prompt_tokens) || 0;

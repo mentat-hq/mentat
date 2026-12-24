@@ -81,13 +81,13 @@ const Segmented: Control = (p) => {
 
 // Preview of the turn rail, built from the chat panel's own rail markup and CSS (media/rail.*).
 // Shows the real rail's scrolled-up state (a middle turn active, jump-to-latest shown), the only
-// state where both styles show all their parts. No "busy" pulse: the chat only pulses during a run.
+// state where every style shows all its parts. No "busy" pulse: the chat only pulses during a run.
 function RailPreview(p: { value: string }) {
   return <Show when={p.value || "line"} keyed>{(v) => {
     const n = v === "dots" ? 8 : 7;  // 8 is where the dots start to stretch; more overflow the box
     let dots!: HTMLElement;
     onSettled(() => { shapeMarks(dots.children); });
-    return <div class={"pv " + "rail-" + v}>
+    return <div class={"pv rail-" + v}>
       <div class="turn-rail on">
         <div class="turn-dots" ref={(el) => { dots = el; }}>
           <For each={[...Array(n).keys()]}>{(i) => <button class={["turn-dot", { active: i === n - 3 }]} />}</For>
