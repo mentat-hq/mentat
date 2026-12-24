@@ -442,6 +442,11 @@
       "date": "2026-12-23",
       "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
+    "settings-inside/saved": {
+      "sha": "9f7d7bccde2c87ee5d7abad4e8d9ea812f57f715",
+      "date": "2026-12-24",
+      "note": "Existing Saved text of the Settings page, pictured for the coverage check"
+    },
     "settings-mode-accent/settings-ask": {
       "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
