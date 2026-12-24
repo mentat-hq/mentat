@@ -232,15 +232,21 @@ def test_run_winds_down_and_pulls_before_the_reaper_cap():
 
 
 def test_the_github_launcher_owns_only_its_boxes_and_never_touches_the_account(monkeypatch, tmp_path):
-    monkeypatch.setenv("MENTAT_LAUNCHER", "github")
+    monkeypatch.setenv("MENTAT_LAUNCHER", "gh-51")
     monkeypatch.setenv("MENTAT_VAST_CREDIT", "2")
     gh = _load("vast")
     monkeypatch.setattr(gh, "KEY", tmp_path / ".ssh" / "k")
     asked, said = [], ["{'success': True}", ""]
-    rows = [{"id": 1, "label": "mentat-bench-x"}, {"id": 2, "label": "mentat-github-y"}, {"id": 3, "label": None}]
+    rows = [{"id": 1, "label": "mentat-bench-x"}, {"id": 2, "label": "mentat-gh-51-y"}, {"id": 3, "label": None},
+            {"id": 4, "label": "mentat-gh-512-y"}, {"id": 5, "label": "mentat-gh-50-y"}]
     monkeypatch.setattr(gh, "vast", lambda *a, **_: asked.append(a) or (rows if a[0] == "show" else said.pop(0)))
     assert [i["id"] for i in gh.instances()] == [2]
     assert not vast.LABEL.startswith(gh.LABEL) and not gh.LABEL.startswith(vast.LABEL)
+    gone = []
+    monkeypatch.setattr(gh, "destroy", lambda iid: gone.append(iid) or True)
+    monkeypatch.setattr(gh.sys, "argv", ["vast.py", "kill"])
+    assert gh.main() == 0 and gone == [2]  # not odin's, nor another run's
+    asked.clear()
     gh.KEY.parent.mkdir()
     gh.KEY.write_text("x")
     gh.KEY.with_suffix(".pub").write_text("ssh-ed25519 AAA mentat-bench\n")
@@ -248,7 +254,7 @@ def test_the_github_launcher_owns_only_its_boxes_and_never_touches_the_account(m
     assert gh.credit() == 2.0
     assert gh.attach_key(2)
     assert not gh.attach_key(2)  # no answer is not a yes
-    assert asked[:2] == [("show", "instances"), ("attach", "ssh", "2", "ssh-ed25519 AAA mentat-bench")]
+    assert asked[0] == ("attach", "ssh", "2", "ssh-ed25519 AAA mentat-bench")
 
 
 def test_a_decision_plan_is_read_and_never_run(tmp_path):

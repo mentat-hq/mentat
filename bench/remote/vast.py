@@ -59,8 +59,8 @@ import guards  # noqa: E402 - sits next to this file
 import plan as plans  # noqa: E402
 
 REPO_URL = "https://github.com/mentat-hq/mentat.git"
-# The GitHub job (.github/workflows/evals.yml) sets MENTAT_LAUNCHER=github: its boxes get their own label, so its `kill`
-# and another machine's `sweep` never touch each other's boxes. No label may be the start of another one.
+# Each GitHub run (.github/workflows/evals.yml) sets MENTAT_LAUNCHER=gh-<run id>: its boxes get a label of their own, so
+# its `kill`, another run's and another machine's `sweep` never touch each other's boxes.
 LAUNCHER = os.environ.get("MENTAT_LAUNCHER", "")
 LABEL = f"mentat-{LAUNCHER}" if LAUNCHER else "mentat-bench"
 BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.cpp build brings its own CUDA runtime
@@ -183,7 +183,7 @@ def instances(mine_only: bool = True, patient: bool = True) -> list[dict]:
     got = vast("show", "instances", patient=patient)
     if not isinstance(got, list):  # an API error page is not "no instances": callers must not read it as gone
         raise RuntimeError(f"vastai show instances: unexpected reply {str(got)[:200]}")
-    return [i for i in got if not mine_only or str(i.get("label") or "").startswith(LABEL)]
+    return [i for i in got if not mine_only or str(i.get("label") or "").startswith(f"{LABEL}-")]
 
 
 # Every launcher and reaper on this machine polls the same account (#683), so they share one listing.
@@ -1144,7 +1144,7 @@ def watch_cmd(_a: argparse.Namespace) -> int:
         f.write(json.dumps({"t": round(now), "credit": round(credit(), 4)}) + "\n")
     samples = [json.loads(x) for x in CREDIT_LOG.read_text().splitlines() if x.strip()]
     week = plans.week_spend(now)
-    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(("mentat-bench", "mentat-github"))]
+    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(("mentat-bench", "mentat-gh-", "mentat-github-"))]
     seen_path = CREDIT_LOG.with_name("watch-flags.json")
     seen = json.loads(seen_path.read_text()) if seen_path.exists() else {}
     wk = str(int(week["week_start"]))

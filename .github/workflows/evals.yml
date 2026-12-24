@@ -28,14 +28,13 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'
     runs-on: ubuntu-24.04
     environment: evals
-    concurrency: {group: evals, cancel-in-progress: false}  # one at a time: a run starts by destroying what an earlier one left
     timeout-minutes: 345  # over the longest run; GitHub stops a job at 360
     permissions:
       contents: read
       actions: read  # the last day's runs, for the daily limit
       issues: write  # the cost goes on the spend ledger issue
     env:
-      MENTAT_LAUNCHER: github
+      MENTAT_LAUNCHER: gh-${{ github.run_id }}  # marks this run's own cards, so several runs can go at once
       MENTAT_VAST_CREDIT: "2"  # the key can't read the balance; less the $1 reserve, this lets a run cost up to $1
       MENTAT_OWN_SCOPE: "1"  # stay this step's own process, so a cancel reaches the launcher
       NAME: gh-${{ inputs.run }}
@@ -98,7 +97,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |  # this log is public: the launcher's own goes into the encrypted results
           out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; mkdir -p "$out"; exec >"$out/launcher.log" 2>&1
-          python3 bench/remote/vast.py kill
           args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --commit "$COMMIT" --model "$MODEL")
           python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY$PLAN on $CODE" --hours 5 "${args[@]}"
           id=$(find "$HOME/.cache/mentat-bench/plans" -name '*.json' ! -name '*.state.json' -printf '%f' | cut -d. -f1)
@@ -109,7 +107,7 @@ jobs:
           esac
           # No --hours: the time limit follows from what runs. exec: a cancel reaches it, and it destroys.
           exec python3 bench/remote/vast.py run --approve "$id" "${args[@]}"
-      - name: No card of ours is left
+      - name: No card of this run is left
         if: always()
         env:
           VAST_API_KEY: ${{ secrets.VAST_API_KEY }}
