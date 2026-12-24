@@ -35,9 +35,10 @@
    half; an edit of mentat then waits with a dot on the eye. Once the right side is open, edits show there by themselves.
    Overview opens a tab called "Details" there, with mentat's row (Overview, Context, Hosts).
 5. S: remove the read-only file pane, "Open in editor", the two corner buttons, Alt+Shift+B and Alt+M.
-6. S/M: the list of chats is a section of VS Code's Explorer, above the files, with new chat, search, ghost chat, Overview
-   and Settings in its title row. Deciding test: on top and open without a hand, also after a reload, and the message box
-   moves in 0 frames. Then the tab's own column of chats and its file list go. mentat never closes the Explorer.
+6. S/M: the list of chats is a section of VS Code's Explorer ("Chats", `chats.js`), above the files: New chat, Search,
+   Ghost chat, Overview, Settings, then the chats by day. The tab has no list and no icons of its own; with the section out
+   of view one icon there brings it back. mentat puts it on top once, on its first start, and VS Code draws that order from
+   the next start on. After that it stays where the person puts it. mentat never closes the Explorer.
 
 ## Tests that decide slice 4
 - Passed on Dec 24 2026, VS Code 1.151.1, clean profile and the person's own on odin: the message box moved in 0 frames while

@@ -18,4 +18,3 @@ body.fl-open :is(.worker-view, #overview, #cxPage) { visibility: hidden; }  /* u
 .fs-corner { display: flex; }
 #settingsPage .bar { padding-right: 74px; }
 body.fs-noleft #settingsPage .bar { padding-left: 68px; }
-body.in-tab:not(.fs-noleft) #settingsPage .bar { padding-left: 8px; }

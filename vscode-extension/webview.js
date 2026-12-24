@@ -11,10 +11,10 @@ function read(name) {
   return fs.readFileSync(path.join(MEDIA, name), "utf8");
 }
 
-const KEYS = ["nonce", "railCls", "csp", "paletteCssUri", "railCssUri", "cssUri", "settingsCssUri", "fullCssUri", "fullFrom", "railJsUri", "mdJsUri", "workerCssUri", "viewsJsUri", "workerViewsJsUri", "first"];
+const KEYS = ["nonce", "railCls", "csp", "paletteCssUri", "railCssUri", "cssUri", "settingsCssUri", "fullCssUri", "fullFrom", "railJsUri", "mdJsUri", "workerCssUri", "viewsJsUri", "workerViewsJsUri", "chatsCssUri", "chatsViewsJsUri", "first"];
 // {{uriKey}} placeholder -> media file, for inline pages (headless tests, previews).
-const CSS = { paletteCssUri: "palette.css", railCssUri: "rail.css", cssUri: "panel.css", settingsCssUri: "settings.css", fullCssUri: "full.css", workerCssUri: "worker.css" };
-const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", viewsJsUri: "views.js", workerViewsJsUri: "worker/views.js" };
+const CSS = { paletteCssUri: "palette.css", railCssUri: "rail.css", cssUri: "panel.css", settingsCssUri: "settings.css", fullCssUri: "full.css", workerCssUri: "worker.css", chatsCssUri: "chats.css" };
+const JS = { railJsUri: "rail.js", mdJsUri: "markdown.js", viewsJsUri: "views.js", workerViewsJsUri: "worker/views.js", chatsViewsJsUri: "chats/views.js" };
 
 function fill(html, opts) {
   const o = Object.assign({ nonce: "", railCls: "rail-line", csp: "", fullFrom: 1200 }, opts || {});
@@ -44,4 +44,9 @@ function buildWorkerHtml(opts) {
   return fill(read("worker.html"), opts);
 }
 
-module.exports = { buildPanelHtml, buildWorkerHtml, MEDIA };
+// mentat's section in the Explorer (chats.js). opts: { nonce, csp, chatsCssUri, chatsViewsJsUri, ... } or { inline: true }.
+function buildChatsHtml(opts) {
+  return fill(read("chats.html"), opts);
+}
+
+module.exports = { buildPanelHtml, buildWorkerHtml, buildChatsHtml, MEDIA };

@@ -1,6 +1,7 @@
 // Compiles the panel's Solid views (TSX) into the readable files the extension ships, one per page, all committed:
 //   src/panel/*.tsx       -> vscode-extension/media/views.js         (the chat)
 //   src/worker-page/*.tsx -> vscode-extension/media/worker/views.js  (a worker's own editor tab)
+//   src/chats/*.tsx       -> vscode-extension/media/chats/views.js   (mentat's section in the Explorer)
 // Each file x.tsx there becomes window.mentatViews.x, so adding a view needs no list. Shared parts go in src/shared/.
 //   npm ci --ignore-scripts --prefix ui     once
 //   node ui/build.mjs                       after every change in ui/src
@@ -18,7 +19,7 @@ import { build } from "esbuild";
 
 const UI = path.dirname(fileURLToPath(import.meta.url));
 const EXT = path.join(UI, "..", "vscode-extension");
-const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js") };
+const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), chats: path.join(EXT, "media", "chats", "views.js") };
 const at = process.argv.indexOf("--dev"), dev = at > 0 ? process.argv[at + 1] : "", check = process.argv.includes("--check");
 
 const jsx = { name: "solid-tsx", setup(b) {
