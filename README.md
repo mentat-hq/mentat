@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-24 03:37 UTC: 943 finished runs, 46 failed jobs, 6 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-24 03:38 UTC: 944 finished runs, 47 failed jobs, 7 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
@@ -11,3 +11,4 @@ Last 7 days, updated 2026-12-24 03:37 UTC: 943 finished runs, 46 failed jobs, 6 
 | 1 | `real-vscode ` | `UI fidelity vs approved mockups (gate 90) ` | fidelity | `UI fidelity vs approved mockups: 268/272 states at 90.0+ ` | [51219228882](https://github.com/mentat-hq/mentat/actions/runs/51219228882) |
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL worker-wide (light) ` | [51262107146](https://github.com/mentat-hq/mentat/actions/runs/51262107146) |
 | 1 | `draw 10/12 ` | `Shard result ` | test-fail | `FAIL worker-chat (light) ` | [51271496917](https://github.com/mentat-hq/mentat/actions/runs/51271496917) |
+| 1 | `draw 6/12 ` | `Shard result ` | test-fail | `FAIL full-screen-file (light) ` | [51500815754](https://github.com/mentat-hq/mentat/actions/runs/51500815754) |
