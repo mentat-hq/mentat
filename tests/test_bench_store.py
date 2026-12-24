@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import textwrap
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -81,7 +82,8 @@ def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket)
 
 def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     text = (ROOT / ".github/workflows/evals.yml").read_text()
-    assert "environment: evals" in text and "github.ref == 'refs/heads/main'" in text
+    assert "environment: evals\n" in text and "concurrency: {group: evals, cancel-in-progress: false}" in text
+    assert "    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'\n" in text
     assert "pull_request" not in text and "upload-artifact" not in text
     assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
     steps = text.split("    steps:\n")[1]
@@ -96,6 +98,31 @@ def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
     assert set(re.findall(r"\bgit ([a-z-]+)", steps)) == {"fetch", "rev-parse", "show"} and "ref:" not in steps  # the code under test never runs beside the keys
     order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of ours", "bench_store.sh put")]
     assert order == sorted(order)
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    assert 'run-name: "${{ inputs.run }} (up to $${{ inputs.cap }})"' in text
+    script = textwrap.dedent(text.split("- name: At most $5 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
+    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *evals.yml/runs*created=%3E%3D20*T*Z) cat "$RUNS" ;; *) exit 1 ;; esac\n')
+    (tmp_path / "gh").chmod(0o755)
+
+    def allowed(titles, cap="1", attempt="1", total=None):
+        runs = [{"id": n, "display_title": t, "conclusion": "skipped" if t == "not the owner" else None} for n, t in enumerate(titles, 1)]
+        (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
+        env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
+               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r"}
+        return subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env, capture_output=True, text=True).returncode == 0
+
+    assert allowed([]) and allowed(["a (up to $1)"] * 4) and not allowed(["a (up to $1)"] * 5)
+    assert allowed(["a (up to $0.30)"] * 13) and not allowed(["a (up to $0.30)"] * 14)  # 3.90 and 4.20, plus 1
+    assert not allowed(["evals", "x (up to $0) more", "y (up to $-9)", "z (up to $)", "w"])  # no readable cap: $1 each
+    assert allowed(["a (up to $0)"] * 45 + ["a (up to $1)"] * 4 + ["me", "later"])  # this run is number 50
+    assert allowed(["not the owner"] * 9)
+    assert not allowed([], attempt="2") and not allowed([], total=101)
+    (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
+    assert not allowed([])  # can't count: no run
 
 
 def test_what_is_public_is_short_and_plain(tmp_path):
