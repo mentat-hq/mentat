@@ -336,12 +336,14 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
 # ---------------------------------------------------------------- offers
 
 def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8,
-           avoid: set | None = None) -> list[dict]:
+           avoid: tuple | None = None) -> list[dict]:
     got = vast("search", "offers", f"{TIERS[tier]} {COMMON}", "-t", "bid" if interruptible else "on-demand",
                "-o", "dph_total", "--limit", "40")
     got = [o for o in (got if isinstance(got, list) else [])
            if (allow_cn or not str(o.get("geolocation") or "").endswith(", CN"))  # GitHub and Docker Hub pulls crawl there
-           and o.get("machine_id") not in (avoid or set())]  # a host that just failed to start a box
+           and not (avoid and o.get("machine_id") == avoid[0])]  # the host that just failed
+    if avoid and avoid[1]:  # and its place, if another has one: on Dec 24 four machines in one place lost their network on and off
+        got = [o for o in got if o.get("geolocation") != avoid[1]] or got
     for o in got:
         o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * DISK_GB / 730) if interruptible else o["dph_total"]
         # Cost per run, not per hour: a faster card finishes the same tasks sooner (person's call, Dec 18), and a
@@ -469,7 +471,12 @@ def watchdog_start(deadline: float) -> str:
             ">>/root/watchdog.log 2>&1 </dev/null &)\n")
 
 
-SETUP = r"""
+# Dec 24 2026: some machines lose their network for a moment, and `curl | sh` hid a failed download.
+AGAIN = r"""again() {{ for pause in 15 45; do "$@" && return; sleep $pause; done; "$@"; }}
+get_uv() {{ curl -LsSf https://astral.sh/uv/install.sh -o /root/uv.sh && sh /root/uv.sh; }}
+"""
+
+SETUP = AGAIN + r"""
 PS4='+ $(date +%T) '
 set -eux
 touch ~/.no_auto_tmux
@@ -477,13 +484,15 @@ export DEBIAN_FRONTEND=noninteractive
 echo PHASE install
 for c in git python3 node rsync curl zstd pgrep; do command -v $c >/dev/null || need=1; done
 [ -z "${{need:-}}" ] || (apt-get update -qq && apt-get install -y -qq git python3 nodejs rsync curl zstd ca-certificates procps >/dev/null)
-command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh)
+command -v uv >/dev/null || again get_uv
 {engine_install}
 echo PHASE mentat
-[ -d /root/mentat ] || git clone -q {repo} /root/mentat
-cd /root/mentat && git fetch -q origin {commit} && git checkout -q FETCH_HEAD
+[ -d /root/mentat ] || again git clone -q {repo} /root/mentat
+cd /root/mentat  # a line each: set -e lets a failure inside an && list pass, and the test would run on other code
+again git fetch -q origin {commit}
+git checkout -q FETCH_HEAD
 export PATH=$HOME/.local/bin:$PATH
-uv sync -q --group dev
+again uv sync -q --group dev
 echo PHASE pull
 {engine_pull}
 # The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
@@ -491,7 +500,7 @@ echo PHASE pull
 # The held-out PR tasks each have their own base, so theirs are filled too.
 for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import tasks; print(' '.join(sorted({{t.get('base', tasks.BASE) for t in tasks.TASKS + [t for t in tasks.PR_TASKS if t.get('heldout')]}})))"); do
   [ -d /root/warm-$b ] || git worktree add -q -f --detach /root/warm-$b $b
-  (cd /root/warm-$b && uv sync -q --group dev)
+  (cd /root/warm-$b && again uv sync -q --group dev)
 done
 echo PHASE load
 {engine_load}
@@ -503,18 +512,20 @@ echo PHASE ready
 NO_SUDO = "this machine blocks sudo (no new privileges)"  # a few Vast hosts do, seen on Dec 24 2026
 
 # --install-test: only what builds the wheel. install_test.sh installs the rest the way a new user does.
-INSTALL_SETUP = r"""
+INSTALL_SETUP = AGAIN + r"""
 set -eux
 ! grep -q "NoNewPrivs:.*1" /proc/self/status || exit 75  # sudo can't work here, and a new user needs it
 touch ~/.no_auto_tmux
 export DEBIAN_FRONTEND=noninteractive
 echo PHASE install
 (apt-get update -qq && apt-get install -y -qq git python3 rsync curl ca-certificates procps sudo) >/dev/null
-curl -LsSf https://astral.sh/uv/install.sh | sh
+again get_uv
 export PATH=$HOME/.local/bin:$PATH
 echo PHASE mentat
-[ -d /root/mentat ] || git clone -q {repo} /root/mentat
-cd /root/mentat && git fetch -q origin {commit} && git checkout -q FETCH_HEAD
+[ -d /root/mentat ] || again git clone -q {repo} /root/mentat
+cd /root/mentat  # a line each: set -e lets a failure inside an && list pass, and the test would run on other code
+again git fetch -q origin {commit}
+git checkout -q FETCH_HEAD
 uv build -q --wheel --out-dir /root/wheel
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | tee /root/host.txt
 ls /root/wheel
@@ -532,9 +543,9 @@ ENGINE_SETUP = {
 pulled() {{ tail -40 /root/pull.log; exit 1; }}  # the reason goes into setup.log, which the launcher saves
 echo PHASE engine  # its own phase: the slow-download guard judges only the model files, which PROBE counts
 (apt-get update -qq && apt-get install -y -qq libgomp1 libstdc++6) >>/root/pull.log 2>&1 || pulled  # the image has neither
-uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
+again uv run -q mentat engine install >>/root/pull.log 2>&1 || pulled
 echo PHASE pull
-for m in {model} {extra}; do [ -n "$m" ] || continue; uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
+for m in {model} {extra}; do [ -n "$m" ] || continue; again uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
 uv run -q mentat engine models --json >/root/models.txt  # every file's sha256, kept with the results""",
         "load": """export MENTAT_ENGINE=llamacpp
 uv run -q mentat engine start
@@ -542,7 +553,9 @@ echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2)
 uv run -q python bench/remote/engine_probe.py {model} >/root/probe-toks.txt 2>&1 || {{ cat /root/probe-toks.txt; exit 1; }}  # loads it; tok/s
 cat /root/probe-toks.txt
 # A server that fell back to the CPU would pass every check and burn the cap at a tenth of the speed
-nvidia-smi --query-compute-apps=used_memory --format=csv,noheader | grep -q . || {{ echo "model is not on the GPU"; exit 1; }}""",
+nvidia-smi --query-compute-apps=used_memory --format=csv,noheader | grep -q . ||
+  [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | sort -n | tail -1)" -gt 1000 ] ||  # some hosts list no processes
+  {{ echo "model is not on the GPU"; exit 1; }}""",
     },
 }
 
@@ -932,14 +945,17 @@ def run(a: argparse.Namespace) -> int:
             meta["end"] = "install test FAILED"
             log("install test FAILED; results synced")
             return 1
+        if getattr(a, "ladder", None) and (why := never_began(dest)):
+            raise Stop(f"{NEVER_BEGAN}: {why}")
         meta["end"] = "done"
         log("bench finished; results synced")
         return 0
     except Stop as e:
         meta["end"] = f"stopped: {e}"
         log(f"stopping: {e}")
-        if ("ssh_s" not in meta or str(e) == NO_SUDO) and meta.get("offer"):  # never got a usable box: worth one try on another host
-            a._start_failed = meta["offer"].get("machine_id")
+        spent_up = str(e).startswith(("dollar cap", "wall-clock limit"))
+        if ("setup_s" not in meta or str(e).startswith(NEVER_BEGAN)) and meta.get("offer") and not spent_up:  # nothing measured: one try on another host
+            a._start_failed = meta["offer"].get("machine_id"), meta["offer"].get("geolocation")
         if iid is not None and "target" in locals():
             try:
                 pull(target, f"/root/results/{a.run}/", dest)
@@ -974,10 +990,11 @@ def run(a: argparse.Namespace) -> int:
         if first := getattr(a, "_first", None):
             meta["first_try_cost"] = first[0]
         a._first = (meta.get("cost", 0.0), meta.get("destroyed") is not False)
-        write_status(dest, meta, "ended")
-        row = guards.row(meta, dest)
-        meta["tasks_done"], meta["wasted"] = row["tasks_done"], guards.wasted(row)
-        (dest / "vast.json").write_text(json.dumps(meta, indent=1))
+        if iid or not first:  # a second try that rented nothing leaves the first box's outcome and cost to read
+            write_status(dest, meta, "ended")
+            row = guards.row(meta, dest)
+            meta["tasks_done"], meta["wasted"] = row["tasks_done"], guards.wasted(row)
+            (dest / "vast.json").write_text(json.dumps(meta, indent=1))
         plans.update(plan["id"], os.getpid(), ended=round(time.time()), cost=meta.get("cost", 0.0),
                      end=meta.get("end"))
         if iid is not None:
@@ -1003,6 +1020,22 @@ def run(a: argparse.Namespace) -> int:
         signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
 
 
+NEVER_BEGAN = "the test's own check failed before its first run"
+
+
+def never_began(dest: Path) -> str:
+    """Why a decision test ended without a single run, mostly a box that can't do it."""
+    if any(dest.glob("[0-9][0-9][0-9]-*")):  # ladder.py makes a run's folder before it starts it
+        return ""
+    try:
+        said = json.loads((dest / "verdict.json").read_text())
+        if said["decided"]:
+            return ""
+    except (OSError, ValueError, LookupError, TypeError):
+        return ""
+    return str(said.get("verdict"))[:300]
+
+
 def install_passed(dest: Path) -> bool:
     """The install test reached its last step and no step failed."""
     text = (dest / "summary.md").read_text() if (dest / "summary.md").is_file() else ""
@@ -1022,15 +1055,23 @@ def write_status(dest: Path, meta: dict, phase: str) -> None:
 
 
 def run_with_retry(a: argparse.Namespace) -> int:
-    """run(), and once more on another host if the first box never came up or can't be used (Dec 19: a container networking
-    error on the host), never after a signal. The plan's ceiling still bounds both."""
+    """run(), and once more on another host if the first box never got as far as a first run (Dec 19: a container networking
+    error on the host; Dec 24: one failed its setup, one lost its name lookup), never after a signal. The plan's ceiling still bounds both."""
+    began = time.time()
     rc = run(a)
     bad = getattr(a, "_start_failed", None)
     spent, gone = getattr(a, "_first", (0.0, True))
     if rc == 1 and bad is not None and gone and spent < a.cap and not getattr(a, "_stopped", None):
-        log(f"no usable box on host {bad}; one more try on another host")
-        a._avoid, a._start_failed = {bad}, None
+        log(f"no usable box on host {bad}; one more try elsewhere")
+        a._avoid, a._start_failed = bad, None
         a.cap = round(a.cap - spent, 4)  # both boxes together stay within the cap, and so within the plan's ceiling
+        a.hours = round(a.hours - (time.time() - began) / 3600, 3)  # and within the time: run() refuses when the test no longer fits
+        dest = RESULTS / f"{a.run}-vast-{a.tier}"
+        shutil.rmtree(dest / "first-try", ignore_errors=True)
+        (dest / "first-try").mkdir(parents=True)
+        for f in dest.iterdir():  # else the first box's verdict could pass for the second one's
+            if f.name not in (*OURS, "first-try"):
+                f.replace(dest / "first-try" / f.name)
         rc = run(a)
     return rc
 

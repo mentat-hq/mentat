@@ -232,20 +232,29 @@ def test_extra_models_reach_the_setup(monkeypatch, tmp_path):
     assert "uv run -q mentat engine get $m" in sent[0]  # the same install path as users
 
 
-def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch):
+def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch, tmp_path):
     import argparse
     calls = []
 
     def fake_run(a):
-        calls.append(set(getattr(a, "_avoid", None) or ()))
+        calls.append(getattr(a, "_avoid", None))
         if len(calls) == 1:
-            a._start_failed = 777
+            a._start_failed = 777, "Kentucky, US"
             return 1
         return 0
 
     monkeypatch.setattr(vast, "run", fake_run)
     monkeypatch.setattr(vast, "log", lambda m: None)
-    assert vast.run_with_retry(argparse.Namespace(cap=1.0)) == 0 and calls == [set(), {777}]
+    monkeypatch.setattr(vast, "RESULTS", tmp_path)
+    assert vast.run_with_retry(argparse.Namespace(cap=1.0, hours=1.0, run="x", tier="high")) == 0 and calls == [None, (777, "Kentucky, US")]
+    found = [{"id": i, "machine_id": m, "geolocation": g, "dph_total": 0.1} for i, (m, g) in enumerate(
+        [(777, "Kentucky, US"), (5, "Kentucky, US"), (6, "Quebec, CA"), (7, None)])]
+    monkeypatch.setattr(vast, "vast", lambda *a, **k: found)
+    monkeypatch.setattr(vast.guards, "expected_cost", lambda *a: 0)
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1])] == [2, 3]
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=(777, None))] == [1, 2, 3]
+    del found[2:]
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1])] == [1]  # nowhere else: another machine there
 
 
 def test_rate_limits_are_waited_out(monkeypatch):
@@ -454,7 +463,7 @@ def test_while_another_process_asks_only_a_recent_enough_listing_is_used(monkeyp
     assert api["calls"] == []
 
 
-def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None, entry="run", plan=None):
+def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0, boot=600, create=None, entry="run", plan=None, ladder=None):
     """The real run() up to its boot loops, on a fake account; returns (exit code, the run's vast.json)."""
     _clock(monkeypatch)
     for name, fake in (("gate", lambda a: (plan or {"id": "p1"}, "")), ("credit", lambda patient=True: 200.0),
@@ -476,7 +485,7 @@ def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0,
         monkeypatch.setattr(plans, "reserve", lambda *a, **k: "")
         monkeypatch.setattr(plans, "update", lambda *a, **k: None)
     a = argparse.Namespace(run="x", tier="high", cap=cap, hours=2.0, commit="a" * 40, allow_cn=False, bench=[],
-                           interruptible=False, boot_timeout=boot, model="gemma4:12b")
+                           interruptible=False, boot_timeout=boot, model="gemma4:12b", only="", sync_every=300, ladder=ladder)
     rc = getattr(vast, entry)(a)
     return rc, json.loads((tmp_path / "results" / "x-vast-high" / "vast.json").read_text())
 
@@ -513,12 +522,14 @@ def test_a_stopped_launcher_rents_no_second_box(monkeypatch, tmp_path, stop_at, 
     assert rc == 1 and len(rented) == len(gone) == rents and all(survived)
 
 
-def test_a_machine_that_blocks_sudo_is_swapped_once(monkeypatch, tmp_path):
-    """Dec 24 2026: the first install test from GitHub met a host with "no new privileges", where no new user can install."""
+@pytest.mark.parametrize("why", [vast.NO_SUDO, "setup failed (exit 1); see setup.log"])
+def test_a_machine_that_breaks_in_setup_is_swapped_once(monkeypatch, tmp_path, why):
+    """Dec 24 2026: the first install test from GitHub met a host with "no new privileges", where no new user can install.
+    Later that day a decision test's box failed its setup before anything ran."""
     rented = []
     def setup(*a):
         vast.time.sleep(60)
-        raise vast.Stop(vast.NO_SUDO)
+        raise vast.Stop(why)
     monkeypatch.setattr(vast, "setup", setup)
     monkeypatch.setattr(vast, "ssh", lambda *a, **k: (0, ""))
     monkeypatch.setattr(vast, "attach_key", lambda iid: True)
@@ -526,10 +537,10 @@ def test_a_machine_that_blocks_sudo_is_swapped_once(monkeypatch, tmp_path):
     rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), cap=2.0,
                      plan={"id": "p1", "boxes": 1, "ceiling": 2.0},  # GitHub's plan: the ceiling is one cap
                      create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
-    assert rc == 1 and len(rented) == 2 and vast.NO_SUDO in meta["end"]
+    assert rc == 1 and len(rented) == 2 and why in meta["end"]
     assert meta["first_try_cost"] > 0 and meta["cap"] == round(2.0 - meta["first_try_cost"], 4)
     rented.clear()
-    monkeypatch.setattr(vast, "run", lambda a: setattr(a, "_start_failed", 1) or setattr(a, "_first", (0.1, False)) or rented.append(1) or 1)
+    monkeypatch.setattr(vast, "run", lambda a: setattr(a, "_start_failed", (1, None)) or setattr(a, "_first", (0.1, False)) or rented.append(1) or 1)
     assert vast.run_with_retry(argparse.Namespace(cap=1.0)) == 1 and len(rented) == 1  # the first box may still run
 
 
@@ -638,7 +649,7 @@ def test_install_test_box_gets_the_wheel_and_nothing_else():
     import argparse
     s = vast.setup_script(argparse.Namespace(model="gemma4:12b", install_test=True), "c" * 40)
     assert "ollama" not in s.lower() and "mentat engine" not in s and "gemma4" not in s
-    assert s.index("git fetch -q origin " + "c" * 40 + " && git checkout -q FETCH_HEAD") < s.index("uv build") < s.index("PHASE ready")
+    assert s.index("git fetch -q origin " + "c" * 40 + "\ngit checkout -q FETCH_HEAD\n") < s.index("uv build") < s.index("PHASE ready")
     test = (Path(vast.__file__).parent / "install_test.sh").read_text()
     steps = [test.index(f"step {n} ") for n in ("no-uv", "setup", "version", "doctor", "no-ollama", "demo")]
     assert steps == sorted(steps)
@@ -742,3 +753,83 @@ def test_a_log_line_survives_a_dead_reader(tmp_path):
     p.stderr.close()
     text = (tmp_path / "l" / "lost.log").read_text()
     assert "one" in text and "two" in text
+
+
+@pytest.mark.parametrize("first, rents", [("check", 2), ("ran", 1), ("decided", 1), ("silent", 2)])
+def test_a_decision_test_whose_check_fails_gets_another_machine(monkeypatch, tmp_path, first, rents):
+    """Dec 24 2026: a box lost its name lookup before the test's first run, and an hour went by."""
+    rented = []
+
+    def pull(_target, _path, dest):
+        done = first == "decided" or len(rented) == 2
+        if first == "ran":  # finished, then the runner broke off before it wrote a row
+            (dest / "001-a-t-1").mkdir(exist_ok=True)
+        if first == "silent" and len(rented) == 2:
+            return  # the second box is lost before it has a verdict
+        (dest / "verdict.json").write_text(json.dumps({"verdict": "Go on" if done else "No verdict: the plan failed", "decided": done, "runs": 0}))
+
+    monkeypatch.setattr(vast, "setup", lambda *a: "")
+    monkeypatch.setattr(vast, "ssh", lambda _t, cmd, **k: (1, "0") if "ps -o stat=" in cmd else (0, "7"))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", pull)
+    (test := tmp_path / "plan.py").write_text('MODEL = "gemma4:12b"\nHOURS = 1\n')
+    rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), ladder=str(test),
+                     create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
+    assert (rc, len(rented), meta["end"]) == (0, rents, "done")
+    folder = tmp_path / "results/x-vast-high"
+    assert (folder / "first-try/verdict.json").exists() == (rents == 2)
+    assert (folder / "verdict.json").exists() == (first != "silent")  # the first box's never stands for the second one's
+    assert (meta["hours"] < 2) == (rents == 2)
+
+
+def test_no_second_machine_when_the_test_no_longer_fits(monkeypatch, tmp_path):
+    clock, rented = _clock(monkeypatch), []
+    (test := tmp_path / "plan.py").write_text('MODEL = "gemma4:12b"\nHOURS = 1.4\n')
+
+    def setup(*a):
+        vast.time.sleep(1500)
+        raise vast.Stop("setup failed (exit 1); see setup.log")
+    monkeypatch.setattr(vast, "setup", setup)
+    monkeypatch.setattr(vast, "ssh", lambda *a, **k: (0, ""))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", lambda *a: None)
+    rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), ladder=str(test),
+                     create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
+    assert rc == 2 and len(rented) == 1 and "setup failed" in meta["end"] and clock
+
+
+def test_the_setup_scripts_try_the_network_again(tmp_path):
+    import subprocess
+    for install in (False, True):
+        s = vast.setup_script(argparse.Namespace(model="gemma4:12b", install_test=install), "c" * 40)
+        assert "| sh" not in s and subprocess.run(["bash", "-n"], input=s, text=True, check=False).returncode == 0
+    lines = s.split("set -eux")[0] + "set -eu; sleep() { :; }\n"
+    count = 'n=0; flaky() { n=$((n+1)); [ $n -ge %d ]; }; again flaky; echo "went on after $n"'
+    out = [subprocess.run(["bash", "-c", lines + count % need], capture_output=True, text=True, check=False) for need in (3, 4)]
+    assert out[0].stdout == "went on after 3\n" and out[1].returncode == 1 and not out[1].stdout
+    fetch = s[s.index("again git fetch"):s.index("git checkout")]
+    out = subprocess.run(["bash", "-c", lines + "git() { return 1; }; " + fetch + "echo went on"], capture_output=True, text=True, check=False)
+    assert out.returncode == 1 and not out.stdout
+
+
+def test_a_second_try_that_rents_nothing_keeps_the_first_outcome(monkeypatch, tmp_path):
+    answers = iter([{"new_contract": 42}, {"error": "gone"}])
+    monkeypatch.setattr(vast, "setup", lambda *a: (_ for _ in ()).throw(vast.Stop("setup failed (exit 1); see setup.log")))
+    monkeypatch.setattr(vast, "ssh", lambda *a, **k: (0, ""))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", lambda *a: None)
+    rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1),
+                     create=lambda *a, **k: next(answers), entry="run_with_retry")
+    assert rc == 3 and "setup failed" in meta["end"] and "cost" in meta
+
+
+@pytest.mark.parametrize("why", ["dollar cap: $0.97 >= 97% of $1.0 (setup)", "wall-clock limit of 2.0 h (setup)"])
+def test_no_second_machine_once_money_or_time_is_up(monkeypatch, tmp_path, why):
+    rented = []
+    monkeypatch.setattr(vast, "setup", lambda *a: (_ for _ in ()).throw(vast.Stop(why)))
+    monkeypatch.setattr(vast, "ssh", lambda *a, **k: (0, ""))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", lambda *a: None)
+    rc, _ = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1),
+                  create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
+    assert rc == 1 and len(rented) == 1
