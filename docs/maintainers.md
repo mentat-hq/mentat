@@ -6,7 +6,7 @@ The commands are for Ubuntu and Debian. You don't need a GPU: the tests use a st
 ## 1. Get the code
 
 ```bash
-sudo apt update && sudo apt install git python3
+sudo apt update && sudo apt install git python3 curl
 git clone https://github.com/mentat-hq/mentat.git && cd mentat
 ```
 
@@ -32,6 +32,8 @@ first time. If tests fail, run the command in its last line: the output names th
 install. If it names nothing you can fix, the fault is ours: please open an issue with that output.
 
 ## 4. Send a change
+
+For this you also need the check's **Pull requests** group.
 
 1. Start a branch: `git switch -c yourname/topic origin/main`.
 2. Commit. The first commit downloads gitleaks, which looks for secrets. Then `git push -u origin HEAD` runs step 3's check

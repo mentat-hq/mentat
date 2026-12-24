@@ -82,9 +82,9 @@ def groups() -> list[tuple[str, list[Row]]]:
     return [
         ("Every push", [
             (sys.version_info >= PYTHON, f"python3 {PYTHON[0]}.{PYTHON[1]} or newer", apt + "python3"),
+            has("curl", apt + "curl", "downloads the secret scanner on the first commit"),
             has("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh, then open a new terminal"),
             node(),
-            has("curl", apt + "curl", "downloads the secret scanner on the first commit"),
             has("pgrep", apt + "procps"),
             libraries(),
             email(),
