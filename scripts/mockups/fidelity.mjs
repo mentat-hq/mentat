@@ -230,7 +230,7 @@ if (process.env.GITHUB_STEP_SUMMARY && fs.existsSync(path.join(outDir, "summary.
     "Gate " + gate + ". How it is scored: docs/mockups.md.\n\n" + fs.readFileSync(path.join(outDir, "summary.md"), "utf8"));
 }
 
-// Reports beside the job summary: mockup | actual | diff pictures for states under the gate (in the
+// Reports beside the job summary: mockup | actual | changed areas pictures for states under the gate (in the
 // artifact), comment.md for the sticky PR comment, and history.json, one line of scores.jsonl on the
 // fidelity-history branch per merge to main (.github/workflows/real-vscode.yml).
 const scoresPath = path.join(outDir, "scores.json");
@@ -256,7 +256,7 @@ if (fs.existsSync(scoresPath)) {
     + `Coverage: ${uncovered.length ? "**" + uncovered.length + " element(s) in no state**: " + uncovered.map((i) => "`#" + i + "`").join(", ") : "every panel element shows in some state"}.\n\n`;
   const list = bad.length ? bad : [...rows].sort((x, y) => x.score - y.score).slice(0, 8);
   c += `${bad.length ? "Under the gate" : "Lowest states"}:\n\n| State | Score | Defects | Worst region |\n|---|---|---|---|\n${list.map(row).join("\n")}\n\n`;
-  if (bad.length) c += "Mockup | actual | diff pictures: `fidelity/side-by-side/` in the run's real-vscode-screenshots artifact.\n";
+  if (bad.length) c += "Mockup | actual | changed areas pictures: `fidelity/side-by-side/` in the run's real-vscode-screenshots artifact.\n";
   c += (run ? `Full table: [job summary](${run}). ` : "") + "How it is scored: docs/mockups.md.\n";
   fs.writeFileSync(path.join(outDir, "comment.md"), c);
   let sha = ""; try { sha = git("rev-parse", "HEAD"); } catch {}

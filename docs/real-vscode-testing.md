@@ -103,6 +103,8 @@ so use it when the person wants to watch, not for routine runs.
 against its approved mockup and fails under 90: see docs/mockups.md (also the gallery of every state).
 A shot of something outside the panel, such as a native VS Code notification, takes `"regions": false`:
 it is checked by its asserts and kept as a screenshot, but is not a fidelity state (no mockup to draw).
+At any other uncropped shot, a notification over the panel fails the run (with `--my-profile` it is only printed). As root (cloud containers), VS Code's own
+"not recommended to run Code as root user" notice is closed as soon as it shows.
 
 ## UI limits (every recipe)
 
