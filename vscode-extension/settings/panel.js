@@ -16,7 +16,6 @@ const engine = require("../engine");
 const SECTIONS = [
   { id: "agent", title: "Agent", rows: [
     { card: "Who works", key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank picks for your graphics card" },
-    { card: "Who works", key: "reviewer", label: "Reviewer", control: "text", placeholder: "auto", suggest: "models", fixed: ["auto", "off"], description: "A second model checks each diff" },
     { card: "Who works", key: "orchestrator", label: "Orchestrator", control: "toggle", description: "A conductor plans, workers do steps" },
     { card: "Who works", key: "workerWorktrees", label: "Worker worktrees", control: "toggle", description: "Each worker on its own branch" },
     { card: "How it edits", key: "autoEdit", label: "Apply edits without asking", control: "toggle", description: "Skip the diff card" },

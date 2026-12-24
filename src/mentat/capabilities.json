@@ -158,9 +158,9 @@
    "cli": [
     "chat --reviewer"
    ],
-   "ui": [
-    "setting:mentat.reviewer"
-   ]
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "The reviewer is being removed everywhere; Settings went first"
   },
   {
    "id": "orchestrator",
