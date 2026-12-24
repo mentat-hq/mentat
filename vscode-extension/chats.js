@@ -5,7 +5,7 @@
 
 const vscode = require("vscode");
 
-const VIEW = "mentat.chats", PLACED = "mentat.chatsPlaced", ROWS = "mentat.chatRows";
+const VIEW = "mentat.list", PLACED = "mentat.listPlaced", ROWS = "mentat.chatRows";
 const run = (command, ...args) => vscode.commands.executeCommand(command, ...args);
 
 class Chats {
@@ -40,21 +40,30 @@ class Chats {
   /** Opens the section, and the Explorer with it. */
   show() { return run(VIEW + ".focus").then(undefined, () => {}); }
 
-  /** On top of the Explorer, once in a lifetime: after that it stays where the person puts it. VS Code has a command that
-   *  moves the view in use up, and says which one that is only once a view of its own kind has the keyboard, so mentat
-   *  says it. VS Code draws the new order from its next start on. True: it took the keyboard for that. */
+  /** On top of the Explorer and with most of its height, once in a lifetime: after that it stays as the person leaves it.
+   *  VS Code lets an extension say how much height a section wants (initialSize; the files want 80) only in a container of
+   *  its own, so package.json lists it beside the chat's view, and the move below takes that wish along. Then the command
+   *  that moves the view in use up: VS Code says which one that is only once a view of its own kind has the keyboard, so
+   *  mentat says it. VS Code draws the new order from its next start on, and saves the heights when the Explorer comes back
+   *  into view. True: it took the keyboard for that. */
   async place() {
     const state = this.context.globalState;
     if (state.get(PLACED)) return false;
     try {
       await state.update(PLACED, true);
+      await run("vscode.moveViews", { viewIds: [VIEW], destinationId: "workbench.view.explorer" });
       await run(VIEW + ".focus");
       await run("setContext", "focusedView", VIEW);
       for (let i = 0; i < 8; i++) await run("views.moveViewUp");
+      await run("workbench.view.search");
     } catch {}
     await run("setContext", "focusedView", "").then(undefined, () => {});
+    await this.show();
     return true;
   }
+
+  /** mentat starts in the side bar: until the section has its place in the Explorer, it would stand there above the chat. */
+  async wait() { if (!this.context.globalState?.get(PLACED)) await run("setContext", "mentat.listAway", true); }
 }
 
 module.exports = { Chats };
