@@ -23,6 +23,7 @@ model is dropped as not affordable. No second restart. solid and new-b went firs
 pr204 and pr201 passed and pr206 failed once, reshdesu raised the limit from $2.50 to $3.50 (Dec 24, 21:16 UTC), so that new-a starts at once.
 Round 2 begins with pr250 and pr342 (Dec 24, 22:20 UTC), while three tasks of new-a still run: solid had ended with none broken, pr332 and
 pr143 had failed. Those three can only add wins, and nothing in round 2 changes their results.
+All of new-a failed, so both tasks have to be won. The qwen3.8 card, started after that, stops at the first one that is lost.
 
 mentat gets no entry for the model. The run uses a copy of this commit with one added beside it, so nothing has to be taken out again. Qwen4
 gets its maker's sampling, no drafter and no vision file. The worker thinks at high, one step below its top, and the conductor sends nothing.
@@ -45,7 +46,7 @@ PARTS = {"solid": ("pr204", "pr201", "pr206", "pr264", "pr326", "pr261"), "new-a
          "new-b": ("pr250", "pr332", "pr342")}
 NEW = ("pr250", "pr342")  # round 2: what passed in new-a and new-b
 BROKEN = 0  # in solid
-LATER = 3  # new-a tasks still without a result: they may add wins
+LATER = 0  # new-a tasks still without a result: all four have failed
 PARTS |= {"again-qwen4": NEW, "again-qwen38": NEW}
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]).name if "--out" in sys.argv else ""
 PART = next((p for p in PARTS if OUT.endswith(f"-{p}")), "")  # the folder has the run's name
