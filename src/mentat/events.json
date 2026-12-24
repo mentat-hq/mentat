@@ -46,6 +46,13 @@
    "extension",
    "panel"
   ],
+  "asked": [
+   "agent",
+   "panel"
+  ],
+  "attach": [
+   "extension"
+  ],
   "attach_context": [
    "extension",
    "panel"
@@ -383,7 +390,6 @@
   ],
   "restored": [
    "agent",
-   "extension",
    "panel"
   ],
   "retry": [
@@ -395,7 +401,6 @@
   ],
   "rewound": [
    "agent",
-   "extension",
    "panel"
   ],
   "rollback": [

@@ -325,12 +325,12 @@ def test_extension_js_badge_behavior():
     const assert = require("assert");
     const Module = require("module");
     const origLoad = Module._load;
-    let provider = null;
+    let provider = null, vscode = null;
     const closedTabs = [];
     const posted = [];
     const diffTab = {{ input: {{ modified: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }} }};
     Module._load = function (req) {{
-      if (req === "vscode") return {{
+      if (req === "vscode") return vscode = vscode || {{
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
         Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
                joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
@@ -347,9 +347,9 @@ def test_extension_js_badge_behavior():
       }};
       return origLoad.apply(this, arguments);
     }};
-    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d, update() {{}} }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
-    let visCb = null;
-    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u, onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: () => {{}} }};
+    require({json.dumps(str(ext_path))}).activate({{ subscriptions: [], globalState: {{ get: (_, d) => d, update() {{}} }}, workspaceState: {{ get: (_, d) => d }}, extensionUri: {{ toString: () => "file:///ext", fsPath: "/ext" }} }});
+    let visCb = null, dispose = null;
+    const view = {{ visible: false, badge: undefined, webview: {{ options: {{}}, html: "", cspSource: "vscode-resource:", asWebviewUri: (u) => u, onDidReceiveMessage: () => {{}}, postMessage: (m) => {{ posted.push(m); }} }}, onDidChangeVisibility: (cb) => {{ visCb = cb; }}, onDidDispose: (cb) => {{ dispose = cb; }} }};
     provider._ensureProcess = () => {{}};
     provider._send = () => {{}};
     provider.resolveWebviewView(view);
@@ -388,6 +388,28 @@ def test_extension_js_badge_behavior():
     view.visible = false;
     provider._onAgentEvent({{ type: "approve_command", id: 1, command: "ls" }});
     assert.deepStrictEqual(view.badge, {{ value: 1, tooltip: "Mentat is waiting for your input" }});
+    const notices = [], send = provider._send;  // closed: a notification instead of the badge, and no diff by itself
+    vscode.window.showInformationMessage = async (text) => {{ notices.push(text); }};
+    vscode.commands.executeCommand = async (c) => {{ if (c === "vscode.diff") notices.push(c); }};
+    dispose();
+    provider._onAgentEvent({{ type: "approve_edit", id: 7, path: "calc.py", old: "a", new: "b" }});
+    provider._onAgentEvent({{ type: "error", text: "a check failed" }});  // no run: nothing to tell
+    provider._taskRunning = true;
+    provider._onAgentEvent({{ type: "error", text: "gone" }});
+    provider._onAgentEvent({{ type: "done", text: "ok" }});
+    provider._taskRunning = true;
+    provider._onAgentEvent({{ type: "cancelled", text: "Stopped by the conductor" }});
+    provider._onAgentEvent({{ type: "cancelled", idle: true }});
+    assert.deepStrictEqual(notices, ["mentat is waiting for your answer.", "mentat stopped with an error.", "mentat has finished.", "mentat stopped."]);
+    const sent = [];  // the next view attaches to the agent, once that has said it is ready
+    provider._send = (m) => sent.push(m.type);
+    provider.resolveWebviewView(view);
+    provider._onWebviewMessage({{ type: "webview_ready" }});
+    assert(!sent.includes("attach"));
+    provider._onAgentEvent({{ type: "ready", model: "m" }});
+    provider._onWebviewMessage({{ type: "webview_ready" }});
+    assert(sent.includes("attach"));
+    provider._send = send;
     provider._attachActiveContext(false);
     assert(posted[posted.length - 1].text.includes("In calc.py:"));
     provider._attachActiveContext(true);

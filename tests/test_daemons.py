@@ -155,7 +155,7 @@ def test_should_exit_for_update_only_when_completely_idle(tmp_path: Path, monkey
 
     def make_state():
         a = SimpleNamespace(incognito=False, busy=False, runs_pending=0)
-        ui = SimpleNamespace(waiting={}, _deferred=[], _q=queue.Queue())
+        ui = SimpleNamespace(waiting={}, _q=queue.Queue())
         orch = SimpleNamespace(busy=False)
         return a, ui, orch
 
@@ -203,7 +203,7 @@ def test_should_exit_for_update_only_when_completely_idle(tmp_path: Path, monkey
     assert daemons.should_exit_for_update(my_build, a, ui, orch) is False
 
     a, ui, orch = make_state()
-    ui._deferred = [{"type": "task", "text": "queued"}]
+    ui._q.put({"type": "task", "text": "queued"})
     assert daemons.should_exit_for_update(my_build, a, ui, orch) is False
 
 

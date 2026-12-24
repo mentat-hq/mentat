@@ -145,7 +145,7 @@ class MentatViewProvider {
   constructor(context, diffProvider) {
     this._context = context;
     this._diffProvider = diffProvider;
-    this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), blocked: () => Boolean(this._big) });
+    this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), blocked: () => !this._view || Boolean(this._big) });
     context.subscriptions.push(this._follow);
     this._view = null;
     this._proc = null;
@@ -168,7 +168,8 @@ class MentatViewProvider {
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) webviewView.badge = undefined;
     });
-    webviewView.onDidDispose(() => { if (this._view === webviewView) this._webviewReady = false; this._stopProcess(); });
+    // The agent and its run go on without a view (closed, or moved to the other side); the next one attaches to them.
+    webviewView.onDidDispose(() => { if (this._view === webviewView) { this._view = null; this._webviewReady = this._big = false; this._workerPanel?.dispose(); } });
 
     this._ensureProcess();
     if (!this._modelsChecked) { this._modelsChecked = true; ensureDefaultModels(this); }
@@ -510,6 +511,7 @@ class MentatViewProvider {
       ? cp.spawn(dev.python, ["-m", "mentat", ...args], { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] })
       : cp.spawn(cmd, args, { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] });
     this._proc = proc;
+    this._agentUp = false;  // "ready" came: it can answer an "attach"
 
     proc.stdout.on("data", (chunk) => {
       this._buf += chunk.toString("utf8");
@@ -542,11 +544,12 @@ class MentatViewProvider {
     proc.on("exit", (code, signal) => {
       // A restart spawns the new agent before the old one exits: only clear our own handle.
       const ours = this._proc === proc;
-      if (ours) this._proc = null;
+      if (ours) { this._proc = null; this._agentUp = false; }
       if (ours && this._taskRunning) {
         // Died mid-task (crash, OOM, killed): never leave the panel spinning. Say so, then start a fresh
         // agent, which restores the chat and notes where the task stopped (edits stay on disk).
         this._taskRunning = false;
+        if (!this._view) this._notice("mentat stopped unexpectedly.");
         this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
         setTimeout(() => this._ensureProcess(), 800);
@@ -564,6 +567,7 @@ class MentatViewProvider {
       this._proc.kill("SIGTERM");
     }
     this._proc = null;
+    this._agentUp = false;
   }
 
   _send(obj) {
@@ -571,6 +575,11 @@ class MentatViewProvider {
     if (this._proc && this._proc.stdin && !this._proc.killed) {
       this._proc.stdin.write(JSON.stringify(obj) + "\n");
     }
+  }
+
+  _notice(text) {
+    vscode.window.showInformationMessage(text, "Open mentat")
+      .then((open) => { if (open) vscode.commands.executeCommand("mentat.chatView.focus"); });
   }
 
   _post(obj) {
@@ -586,7 +595,7 @@ class MentatViewProvider {
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
     // Any editor that opens shrinks a mentat that fills the window, and the card in the chat shows the change already.
-    if (!this._big) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
+    if (this._view && !this._big) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -1074,6 +1083,7 @@ class MentatViewProvider {
       const msg = `mentat: job on ${ev.host} ${ok ? "finished" : ev.state === "done" ? "failed (exit " + ev.exit + ")" : "stopped"}: ${what}`;
       (ok ? vscode.window.showInformationMessage(msg) : vscode.window.showWarningMessage(msg));
     }
+    const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
     if (ev.type === "cancelled") {
       for (const [id, d] of this._pendingDiffs) {
@@ -1118,27 +1128,18 @@ class MentatViewProvider {
         ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
       }
       this._lastReady = ev;
+      this._agentUp = true;
     }
     // What the agent took, not what was asked: a refused folder must not come back with the next restart.
     if (ev.type === "mode" && ev.mode && this._liveMode) this._liveMode = { mode: ev.mode, folders: ev.folders };
     if (ev.type === "mode" && ev.mode && this._lastReady) {
       this._lastReady = { ...this._lastReady, mode: ev.mode, plan: Boolean(ev.plan) };  // a reloaded panel shows it
     }
-    if (ev.type === "restored") {
-      this._lastRestored = ev;
-    }
     if (ev.type === "worktree") {
       this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
       if (ev.adopted) return;  // the panel drew it when it was made
     }
-    if (ev.type === "cleared") {
-      this._lastRestored = null;
-      this._workRoot = null;
-    }
-    if (ev.type === "rewound") {
-      // A reloaded panel shows the chat as rewound, not the turns that were dropped.
-      this._lastRestored = Array.isArray(ev.messages) && ev.messages.length ? { type: "restored", messages: ev.messages, chat: ev.chat } : null;
-    }
+    if (ev.type === "cleared") this._workRoot = null;
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
@@ -1185,12 +1186,11 @@ class MentatViewProvider {
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
-    if (this._view && !this._view.visible) {
-      if (ev.type === "done") {
-        this._view.badge = { value: 1, tooltip: "Mentat finished" };
-      } else if (ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "approve_access" || ev.type === "ask") {
-        this._view.badge = { value: 1, tooltip: "Mentat is waiting for your input" };
-      }
+    const waits = ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "approve_access" || ev.type === "ask" || ev.type === "ssh_prompt";
+    if (!this._view) {  // closed: a badge has nowhere to go
+      if (waits || broke || ev.type === "done") this._notice(waits ? "mentat is waiting for your answer." : broke || "mentat has finished.");
+    } else if (!this._view.visible && (waits || ev.type === "done")) {
+      this._view.badge = { value: 1, tooltip: waits ? "Mentat is waiting for your input" : "Mentat finished" };
     }
     this._post(ev);
   }
@@ -1198,7 +1198,7 @@ class MentatViewProvider {
   _onWebviewMessage(msg) {
     if (msg.type === "webview_ready") {
       if (this._lastReady) this._post(this._lastReady);
-      if (this._lastRestored) this._post(this._lastRestored);
+      if (this._agentUp) this._send({ type: "attach" });  // the chat, and its run as it stands
       this._follow.tell();
       this._sendRepoHints();
       this._postStarters();
@@ -1653,6 +1653,7 @@ function activate(context) {
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
   context.subscriptions.push(
+    { dispose: () => viewProvider._stopProcess() },  // it no longer ends with its view
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
       webviewOptions: { retainContextWhenHidden: true },
