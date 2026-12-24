@@ -48,6 +48,8 @@ def one(repo, out, arm, tid):
     for d in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"):
         if os.path.exists(d): b += ["--ro-bind", d, d]
     if not str(py).startswith("/usr"): b += ["--ro-bind", str(py), str(py)]
+    alias = Path(os.path.join(repo / ".venv/bin", os.readlink(repo / ".venv/bin/python"))).parents[1]  # uv links to a link
+    if alias != py and not str(alias).startswith(("/usr", str(repo))): b += ["--ro-bind", str(alias), str(alias)]
     b += ["--ro-bind", str(repo), str(repo), "--bind", str(box / "home"), "/box/home", "--bind", str(box / "proj"), "/box/proj",
           "--ro-bind", str(box / "gh.sock"), "/box/gh.sock", "--ro-bind", str(box / "llm.sock"), "/box/llm.sock",
           "--ro-bind", str(box / "gh"), "/box/bin/gh", "--ro-bind", str(HERE / "relay.py"), "/box/relay.py"]
