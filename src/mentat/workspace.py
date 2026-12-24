@@ -1258,9 +1258,13 @@ class Workspace:
             return ""
         where = ", ".join(map(str, found[:5])) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
         self.ui.info(f"Stopped: a secret would be saved in git: {where}")
-        return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit no "
-                "remote has yet, so changing the file now does not take it out. Stop and tell the person: they decide "
-                "whether to rewrite that commit or, if the value is made up, to list the file in .gitleaks.toml.")
+        if any(f.commit for f in found):
+            return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit no "
+                    "remote has yet, so changing the file now does not take it out. Stop and tell the person: they decide "
+                    "whether to rewrite that commit or, if the value is made up, to list the file in .gitleaks.toml.")
+        return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. Read it from an "
+                "environment variable or a file git ignores, then try again. If the value is made up, ask the person: "
+                f"they can end the line with a `{secretscan.ALLOW}` comment.")
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
