@@ -41,10 +41,9 @@ def _wait_for(pred, secs=5.0):
 
 def _front(model, messages, tools):
     """Dispatch on the first request; afterwards answer in words (a status question)."""
-    if any(m.get("role") == "system" and str(m.get("content", "")).startswith("Live worker status")
-           for m in messages):
-        status = [m["content"] for m in messages if str(m.get("content", "")).startswith("Live worker status")][0]
-        return {"message": {"role": "assistant", "content": "Status: " + status}}
+    status = [m["content"] for m in messages if m["role"] == "user" and "(Live worker status" in str(m.get("content", ""))]
+    if status:
+        return {"message": {"role": "assistant", "content": "Status: " + status[0]}}
     return {"message": {"role": "assistant", "content": "",
                         "tool_calls": [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]}}
 
@@ -88,6 +87,24 @@ def test_status_question_answered_while_worker_waits_for_approval(tmp_path: Path
     assert result["cmd"].startswith("exit code 0") and "approved-and-ran" in result["cmd"]
     _send(feed, {"type": "quit"})
     th.join(3)
+
+
+def test_a_mid_run_question_reaches_a_model_that_takes_only_a_first_system_message(tmp_path: Path):
+    """Qwen's template refused the status as a system message in mid-chat, so each question got the canned line."""
+    sent = []
+
+    def strict(model, messages, tools):
+        if any(m["role"] == "system" for m in messages[1:]):
+            raise RuntimeError("System message must be at the beginning")
+        sent.append(messages[-1])
+        return {"message": {"role": "assistant", "content": "It is reading a.py."}}
+
+    ui = agent.JsonUI(inp=io.StringIO(), out=io.StringIO())
+    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, chat_fn=strict)
+    orch.busy = True
+    assert orch.submit("how far are you?", images=["aGk="]) == ("It is reading a.py.", True)
+    assert sent[0]["content"].startswith("how far are you?\n\n(Live worker status") and sent[0]["images"] == ["aGk="]
+    assert not any("Live worker status" in str(m["content"]) for m in orch.messages[1:])
 
 
 def test_approval_never_lost_to_main_loop(tmp_path: Path):
