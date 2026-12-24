@@ -379,10 +379,8 @@ _ANNOUNCE_RX = re.compile(
     r"(by\s+)?(\w+ing\b|write|create|read|run|check|update|edit|fix|add|implement|look|open|start|begin|proceed|apply|make|rewrite|search|inspect|test)",
     re.IGNORECASE)
 MAX_NUDGES = 2
-# gemma4 sometimes leaks its thinking-channel marker ("<channel|>") into the reply text.
-_CHANNEL_RX = re.compile(r"<\|?channel\|?>")
 
-from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, _bad_tool_call,  # noqa: E402,F401
+from .toolfmt import (EMPTY_NOTE, MAX_BAD_CALLS, MAX_EMPTY, _REPEAT_RX, NoMarker, _bad_tool_call,  # noqa: E402,F401
                       after_stream, retry_empty, text_tool_calls, think_cap as _think_cap, worker_extra)
 
 ReadBudget = churn.ReadBudget
@@ -1540,7 +1538,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
-        capped, think_cap = False, _think_cap()
+        capped, think_cap, clean = False, _think_cap(), NoMarker()
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
@@ -1600,7 +1598,7 @@ class Agent:
             if "drafting" in chunk:  # llama-server streams tool-call arguments; Ollama goes silent
                 prog.drafted = chunk["drafting"] // 4  # characters to tokens, roughly
                 prog.chunk("drafting")
-            msg = chunk.get("message") or {}
+            msg = clean.chunk(chunk.get("message") or {}, last=finished)
             if msg.get("thinking") and think_cap and len(thinking) > think_cap and not calls:
                 capped = llm.abort(conn, socks) or True  # a reply that only thinks, at length, is stopped; the run asks for an action
                 break
@@ -1623,7 +1621,7 @@ class Agent:
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
         calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, len(thinking))
-        reply = {"role": "assistant", "content": _CHANNEL_RX.sub("", content), **more}
+        reply = {"role": "assistant", "content": content, **more}
         if thinking:
             reply["thinking"] = thinking
         if calls:

@@ -50,6 +50,24 @@ MAX_CALLS_PER_REPLY = 40
 CALL_TAGS = re.compile(r"</?(?:tool_?call|function|parameter)\b", re.I)  # tool-call syntax inside a text or a path
 
 
+class NoMarker:
+    """Takes gemma's thinking markers out of a streamed reply, also when one is split over chunks (#808)."""
+    marks, held = ("<|channel>thought", "<|channel>", "<channel|>"), ""
+
+    def chunk(self, msg: dict, last: bool = False) -> dict:
+        """The message without markers. An end that could still become one waits for the next chunk, or for the last."""
+        text = self.held + (msg.get("content") or "")
+        if not text:
+            return msg
+        keep = 0 if last else max(n for n in range(min(len(self.marks[0]), len(text) + 1)) if n == 0 or any(
+            len(m) > n and m.startswith(text[-n:]) for m in self.marks))
+        self.held = text[len(text) - keep:]
+        text = text[:len(text) - keep]
+        for mark in self.marks:
+            text = text.replace(mark, "")
+        return {**msg, "content": text}
+
+
 class CutOffCall(RuntimeError):
     """A tool call written as text that stops mid-way; the message matches _BAD_CALL_RX, so the run re-asks."""
 
