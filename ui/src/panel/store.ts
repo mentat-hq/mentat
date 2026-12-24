@@ -70,7 +70,7 @@ export interface State {
   editing: { id: number; wait: boolean } | null;
   jobs: Job[]; curJob: number; splitJob: number; editorJob: number;
   pop: { job: number; pinned: boolean } | null;
-  live: { action: string; label: string; detail: boolean; time: string; needs: boolean };
+  live: { action: string; label: string; detail: boolean; time: string; needs: boolean; play: string };
   curAction: string; stall: string;
   queuedTasks: Queued[]; queuePaused: boolean;
   quote: string; pendingImages: string[];
@@ -86,7 +86,7 @@ export const [s, set] = createStore<State>({
   editing: null,
   jobs: [], curJob: 0, splitJob: 0, editorJob: 0,
   pop: null,
-  live: { action: "Thinking", label: "", detail: false, time: "", needs: false },
+  live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
   curAction: "Thinking", stall: "",
   queuedTasks: [], queuePaused: false,
   quote: "", pendingImages: [],

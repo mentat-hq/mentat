@@ -1,0 +1,41 @@
+{
+  "name": "loading-logo-fade",
+  "slowSeconds": 20,
+  "about": "The live line while the model loads, with reduced motion (issue 679): a still </> that does not breathe, then a soft fade into the logo. Nothing turns, moves or scales.",
+  "model": {
+    "model": "fake:1b",
+    "cold": true,
+    "turns": [
+      {
+        "when": "load it",
+        "steps": [
+          {
+            "hold": "ready"
+          },
+          {
+            "think": "the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand ",
+            "ms": 60
+          },
+          {
+            "say": "Loaded."
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {"js": "document.body.classList.add('vscode-reduce-motion')"},
+    {"send": "load it"},
+    {"wait": "/Loading model/.test(s.live) && document.querySelector('#liveStatus .work-icon')?.dataset.play === 'still'", "timeout": 15000},
+    {"assert": "document.querySelector('#liveStatus .work-icon').getAnimations({ subtree: true }).length === 0 && getComputedStyle(document.querySelector('#liveStatus .lg-code')).opacity === '1' && getComputedStyle(document.querySelector('#liveStatus .lg-turn')).opacity === '0'", "msg": "</> stands still"},
+    {"js": "document.addEventListener('animationstart', (e) => { const svg = e.target.closest?.('#liveStatus .work-icon'); if (!svg || window.__a) return; window.__a = svg.getAnimations({ subtree: true }); window.__a.forEach((a) => { a.pause(); a.currentTime = 360; }); }, true)"},
+    {"release": "ready"},
+    {"wait": "!!window.__a", "timeout": 10000},
+    {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('#liveStatus ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none'; }) && getComputedStyle(document.querySelector('#liveStatus .work-icon')).transform === 'none' && window.__a.map((a) => a.animationName).filter((n) => n.startsWith('logo-')).sort().join() === 'logo-fade-in,logo-fade-out'", "msg": "it only fades: nothing turns, moves or scales"},
+    {"js": "window.__a.forEach((a) => a.play())"},
+    {"wait": "!document.querySelector('#liveStatus .work-icon')?.dataset.play", "timeout": 3000},
+    {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('#liveStatus ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none'; }) && getComputedStyle(document.querySelector('#liveStatus .lg-code')).opacity === '0' && getComputedStyle(document.querySelector('#liveStatus .lg-turn')).opacity === '1'", "msg": "it ends on the plain logo"},
+    {"wait": "!s.busy", "timeout": 30000}
+  ]
+}
