@@ -266,6 +266,26 @@ def test_starting_with_incognito_tells_the_conductor(tmp_path, monkeypatch, flag
     assert cli.cmd_agent(args) == 0 and seen == ["--incognito" in flags]
 
 
+@pytest.mark.parametrize("where", ["terminal", "panel"])
+def test_starting_with_incognito_keeps_the_saved_chat(tmp_path, monkeypatch, where):
+    f = tmp_path / "s.json"
+    f.write_text(json.dumps([{"role": "user", "content": "my saved chat"}]))
+    out = io.StringIO()
+    ui = agent.TerminalUI(color=False) if where == "terminal" else agent.JsonUI(out=out)
+    a = agent.Agent(tmp_path, "m", ui=ui, session_file=f, enable_mcp=False, incognito=True)
+    if where == "terminal":
+        monkeypatch.setattr("sys.stdin", io.StringIO("/clear\n"))
+        agent.repl(a)
+        assert a.incognito and "my saved chat" in f.read_text()
+        return
+    agent.json_repl(a, inp=io.StringIO('{"type":"set_incognito","on":true}\n'))
+    assert "my saved chat" not in out.getvalue() and "my saved chat" in f.read_text()
+    ms = f.stat().st_mtime_ns // 1_000_000
+    agent.json_repl(a, inp=io.StringIO('{"type":"clear"}\n'))
+    assert [c["title"] for c in a.list_sessions()] == ["my saved chat"] and a.list_sessions()[0]["id"] == str(ms)  # its own date
+    assert not f.exists() and len(a.messages) == 1
+
+
 def test_terminal_clear_and_resume(tmp_path, monkeypatch):
     a = agent.Agent(tmp_path, "m", ui=agent.TerminalUI(color=False), session_file=tmp_path / "s.json", enable_mcp=False)
     seen = []
