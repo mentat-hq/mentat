@@ -1,7 +1,7 @@
 [project]
 name = "mentat"
 dynamic = ["version"]
-description = "Private local-only AI coding agent: Ollama + VS Code extension + CLI, on Linux, WSL and Windows."
+description = "Local AI coding agent for VS Code and the terminal, on Linux and Windows. The model runs on your own computer with llama.cpp."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"

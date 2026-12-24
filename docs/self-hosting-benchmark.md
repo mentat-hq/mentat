@@ -1,6 +1,9 @@
 # Self-hosting benchmark
 
-Goal: mentat (gemma4:12b on odin) can do real work on its own repo, unattended, and we can prove it with
+Most scores here are older than Dec 23 2026 and come from gemma4:12b on Ollama. Today's default is qwen3.8:27b-q3 on llama.cpp. Scores from
+different engines are never compared.
+
+Goal: mentat can do real work on its own repo, unattended, and we can prove it with
 a number. The person's bar: comparable to Claude on the same tasks. A 12B model will not match Claude on
 breadth or speed, so the bar is **success rate on scoped tasks** (small UI fixes, label tweaks, small
 Python bugs and features, writing a test), with Claude run on the same tasks as the baseline.
