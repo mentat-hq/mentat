@@ -23,6 +23,7 @@ from prompt_toolkit.output import DummyOutput
 
 from .answer import Answer
 from .banner import DIM, _c
+from . import stopping
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
 
 
@@ -144,7 +145,11 @@ class Chat:
         self.box.note = ""
         if not text:
             return False
-        if self.doing:
+        if self.doing and not images and stopping.WORDS.match(text):
+            self._sent(text)
+            self.send(type="task", text=text)
+            self.stop()     # also gives back what the run hasn't read
+        elif self.doing:
             self._steers += 1
             self.queued[self._steers] = text
             self.send(type="steer", id=self._steers, text=text, images=images)

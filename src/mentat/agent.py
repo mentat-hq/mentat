@@ -28,7 +28,7 @@ from . import modes as modes_mod
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog, tour
 from . import steer as steer_mod
-from .requestchat import RequestInChat
+from .requestchat import RequestInChat, saved_message
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, pictures, resume, stopping, switches
@@ -2552,8 +2552,7 @@ class JsonUI(TerminalUI):
         q = self._q
 
         def queue_task(msg: dict) -> None:
-            stopping.typed(msg, orchestrator)  # here: the queue may wait for the front model
-            if orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
+            if not stopping.typed(msg, self, agent, orchestrator) and orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
                 msg["_counted"] = True
                 with agent.steer_lock:
                     agent.runs_pending += 1  # agent.run takes it; steers typed until then join that run (#282)
@@ -2561,7 +2560,7 @@ class JsonUI(TerminalUI):
 
         def spill(item: dict) -> None:
             q.put({"type": "task", "text": item.get("text") or "", "images": item.get("images"),
-                   "steer_id": item.get("id")})
+                   "steer_id": item.get("id"), "_stops": item.get("_stops")})
 
         agent.steer_spill = spill
         if orchestrator is not None:
@@ -2592,10 +2591,13 @@ class JsonUI(TerminalUI):
                     if (at := retry_target()) is not None and not self.waiting:  # a card waits for the person: nothing is stuck
                         at.retry.set()
                 elif kind == "steer":
-                    item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
+                    item = {"type": "steer", "id": msg.get("id"), "text": str(msg.get("text") or ""),
                             "images": msg.get("images") if isinstance(msg.get("images"), list) else None,
                             "via": "worker" if msg.get("via") == "worker" else "chat"}
-                    if orchestrator is None or not orchestrator.add_steer(item):
+                    if stopping.typed(item, self, agent, orchestrator):
+                        if item["via"] == "chat":
+                            q.put({"type": "task", "text": item["text"], "_stopped": True})  # kept in the chat
+                    elif orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
@@ -3012,20 +3014,15 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
-            stopping.overtaken(msg, orchestrator)
+            if stopping.overtaken(msg, agent, orchestrator) and msg.get("steer_id") is not None:
+                continue  # sent to a run that a Stop ended: it stays in the panel's queue
             demo.received(agent.ws.root, msg)
             ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:
                     orchestrator.plan_only = agent.plan
                     req_text = text or "Inspect this image."
-                    user_entry: dict = {"role": "user", "content": req_text}
-                    if images:
-                        user_entry["images"] = images
-                    if isinstance(msg.get("mid"), str) and msg["mid"]:
-                        user_entry["mid"] = msg["mid"][:64]
-                    if (cp := rewind_mod.code_mark(orchestrator)) is not None:
-                        user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
+                    user_entry = saved_message(msg, req_text, images, orchestrator)
                     agent.messages.append(user_entry)
                     if msg.get("_stopped"):
                         agent.save_session()
@@ -3065,8 +3062,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
-                    if isinstance(msg.get("mid"), str) and msg["mid"]:
-                        agent.next_mid = msg["mid"][:64]
+                    said_now = saved_message(msg, text, images)
+                    if msg.get("_stopped"):
+                        stopping.unanswered(msg, said_now, agent)
+                        continue
+                    agent.next_mid = said_now.get("mid", agent.next_mid)
                     agent.claims_pending = bool(msg.get("_counted"))
                     agent.mark_inflight(text or "Inspect this image.")
                     try:

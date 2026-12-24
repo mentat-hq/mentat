@@ -111,6 +111,15 @@ def test_the_box_stays_while_an_answer_streams_and_the_window_changes(talk):
     assert [int(n) for n in re.findall(r"line (\d+) 日本 (?:long )*\|", talk.term.all())] == list(range(60))
 
 
+def test_a_stop_typed_during_a_run_stops_it(talk):
+    talk.inp.send_text("tidy the tests\r")
+    talk.until(lambda: len(talk.got) == 1)
+    talk.inp.send_text("stop, wrong folder\r")
+    talk.until(lambda: len(talk.got) == 3)
+    assert [(m["type"], m.get("text")) for m in talk.got[1:]] == [("task", "stop, wrong folder"), ("cancel", None)]
+    talk.shows("stopping")
+
+
 def test_a_message_during_a_run_is_queued_shown_when_read_and_given_back_on_stop(talk):
     talk.inp.send_text("go\r")
     talk.shows("❯ go")
