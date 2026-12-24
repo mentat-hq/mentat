@@ -22,6 +22,7 @@ from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
 from . import difftext, edittx
+from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
 
@@ -1000,6 +1001,9 @@ class Workspace:
             return (f"error: [fix-arg] NOT RUN: {', '.join(marked)} still has merge conflict markers (lines starting "
                     "<<<<<<< or >>>>>>>). Resolve each conflict, keep both sides' code where both are needed, "
                     "then commit.")
+        leaks = self._secrets_in(command)
+        if leaks:
+            return leaks
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
             if why:
@@ -1239,6 +1243,24 @@ class Workspace:
             except OSError:
                 continue
         return found
+
+    def _secrets_in(self, command: str) -> str:
+        """'' or a NOT RUN message: `command` would commit or push a secret (#373). The value is never repeated."""
+        try:
+            found = secretscan.scan_command(command, self.root, self.home)
+        except secretscan.PushApart:
+            return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
+                    "for secrets first. Nothing happened. Run the push as its own command.")
+        except (OSError, StopIteration) as e:
+            self.ui.info(f"(no secret scan before this command: {str(e)[:120]})")
+            return ""
+        if not found:
+            return ""
+        where = ", ".join(map(str, found[:5])) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
+        self.ui.info(f"Stopped: a secret would be saved in git: {where}")
+        return (f"error: [fix-arg] NOT RUN: this looks like a secret: {where}. Nothing happened. It is in a commit no "
+                "remote has yet, so changing the file now does not take it out. Stop and tell the person: they decide "
+                "whether to rewrite that commit or, if the value is made up, to list the file in .gitleaks.toml.")
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
