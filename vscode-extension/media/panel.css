@@ -1027,7 +1027,7 @@
   .ov-tabs { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
   .tb { display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0; height: 26px; padding: 0 9px 0 11px; border: 0; border-radius: 6px;
     background: none; color: var(--vscode-descriptionForeground); font: inherit; white-space: nowrap; cursor: pointer; }
-  .tb:hover, .tb:focus-visible { background: color-mix(in srgb, var(--mode-soft) 14%, transparent); color: var(--vscode-foreground); outline: none; }
+  .tb:hover, .tb:focus-visible { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); color: var(--vscode-foreground); outline: none; }
   .tb.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
   body.vscode-high-contrast .tb.on { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
   .tb.on:focus-visible { box-shadow: inset 0 0 0 1px var(--mode-accent); }
