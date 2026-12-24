@@ -22,7 +22,7 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 - Two failed tries move a task up one step: `small` to `plumber` to `builder` to `rescuer`. An Opus session's own two
   failures count as `builder`'s. State each failure cause before moving up. A Haiku or Sonnet session hands M/L up.
 - Edits of 15 lines or fewer in files already open (handoff notes, issue fields, small fixes) stay in the main session.
-- S issues go to mentat first (on odin, self-fix pilot). `small` or `plumber` takes one only if its attempt fails CI.
+- S issues go to `small` or `plumber`, not to mentat: its self-fix trial ended with stop (docs/self-hosting-benchmark.md, Dec 24 2026).
 - The issue's Effort field is the first signal (S = `small` if mechanical and stateless, else `plumber`; M/L = `builder`). Unclear: ask the person.
 - A model the person names wins. Brief a subagent like a stranger: goal, files, limits, done-check, test command.
 - Check a subagent's claims (git diff, test output) before reporting them.
