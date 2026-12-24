@@ -126,7 +126,8 @@
    "panel"
   ],
   "edit": [
-   "agent"
+   "agent",
+   "extension"
   ],
   "edit_confirm": [
    "agent",
@@ -160,6 +161,10 @@
    "panel"
   ],
   "focus": [
+   "panel"
+  ],
+  "follow": [
+   "extension",
    "panel"
   ],
   "full_screen": [
@@ -417,6 +422,10 @@
    "panel"
   ],
   "say": [
+   "agent",
+   "panel"
+  ],
+  "secret_found": [
    "agent",
    "panel"
   ],

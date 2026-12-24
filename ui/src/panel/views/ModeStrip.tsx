@@ -1,5 +1,5 @@
 import { render } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { byId, watch } from "../../shared/dom";
 import type { Mode } from "../events";
 import { post } from "../host";
@@ -50,10 +50,21 @@ const own = () => (s.autoPreset && s.autoPreset.name !== "default" ? s.autoPrese
 const AutoLabel = () => <>Auto<Show when={own()}>{(p) => <>{" "}
   <span class={["preset", { hot: p().name === "aggressive" }]}>{p().label.length > 12 ? p().label.slice(0, 11) + "…" : p().label}</span></>}</Show></>;
 
+/** The eye: does VS Code's editor follow mentat's edits? A dot says that an edit waits, because the person uses the editor. Null: no edit yet. */
+export const [following, setFollowing] = createSignal<{ on: boolean; dot: boolean } | null>(null);
+const Eye = () =>
+  <Show when={following()}>{(f) => {
+    const tip = () => (f().dot ? "Show the new edit" : f().on ? "Stop showing edits" : "Show edits as they happen");
+    return <button class={["st-btn on eye", { open: f().on, late: f().dot }]} data-tip={tip()} aria-label={tip()} aria-pressed={f().on ? "true" : "false"} onClick={() => post({ type: "follow" })}>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z" /><circle cx="8" cy="8" r="2" /></svg>
+    </button>;
+  }}</Show>;
+
 export function mountModeStrip(): void {
   document.body.classList.add("m-edit");  // the mode accent before the agent reports its mode
   modeBtn.auto.textContent = "";
   render(() => <AutoLabel />, modeBtn.auto);
+  render(() => <Eye />, byId("followEye"));
   watch(() => (own() ? "Auto: " + own()?.label + " preset" : s.curMode === "auto" ? "Click to pick a preset" : AUTO_TIP), (tip) => { modeBtn.auto.dataset.tip = tip; });
   watch(() => (s.wormFolders ? "Shai-Hulud loose in:\n" + s.wormFolders.join("\n") : WORM_TIP), (tip) => { modeBtn["shai-hulud"].dataset.tip = tip; });
   watch(() => s.incognito, (on) => {

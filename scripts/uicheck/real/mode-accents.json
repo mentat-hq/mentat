@@ -1,6 +1,6 @@
 {
   "name": "mode-accents",
-  "about": "Real VS Code check: each mode has one accent, at least ΔE 35 from the others (Ask violet, Edit teal, Auto spice, Shai-Hulud Fremen blue) on its button, the composer border and the active rail dot, with at least 3:1 contrast on the chat background; every mode lights the composer border with a still, soft glow in its colour, and only Shai-Hulud shimmers; its notice is one line with the folders on hover. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/mode-accents.json --theme dark,light",
+  "about": "Real VS Code check: each mode has one accent, at least ΔE 35 from the others (Ask violet, Edit teal, Auto sand, Shai-Hulud Fremen blue) and from the spice of \"your move\", on its button and the composer border only, with at least 3:1 contrast on the chat background; the active rail dot is the text colour in every mode; the composer has no glow until it has focus, and only Shai-Hulud shimmers; its notice is one line with the folders on hover. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/mode-accents.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -33,8 +33,8 @@
   },
   "steps": [
     {
-      "assert": "(() => { const modes = ['m-ask', 'm-edit', 'm-auto', 'm-worm'], was = modes.filter((m) => document.body.classList.contains(m)); const rgb = () => { const p = document.createElement('i'); p.style.color = 'var(--mode-accent)'; document.body.append(p); const v = getComputedStyle(p).color; p.remove(); return v.match(/[\\d.]+/g).slice(0, 3).map(Number); }; const lab = ([r, g, b]) => { [r, g, b] = [r, g, b].map((c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b, z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883; const f = (v) => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116; return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))]; }; const c = {}; document.body.style.transition = 'none'; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); c[m] = lab(rgb()); } document.body.classList.remove(...modes); document.body.classList.add(...was); getComputedStyle(document.body).color; document.body.style.transition = ''; let min = 1e9; for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) min = Math.min(min, Math.hypot(...c[modes[i]].map((v, k) => v - c[modes[j]][k]))); window.__minDE = Math.round(min); return min >= 35; })()",
-      "msg": "two mode accents look alike (CIE76 ΔE under 35)"
+      "assert": "(() => { const modes = ['m-ask', 'm-edit', 'm-auto', 'm-worm'], was = modes.filter((m) => document.body.classList.contains(m)); const seg = document.querySelector('.mode-seg'); const rgb = (box, c) => { const p = document.createElement('i'); p.style.color = c; box.append(p); const v = getComputedStyle(p).color; p.remove(); return v.match(/[\\d.]+/g).slice(0, 3).map(Number); }; const lab = ([r, g, b]) => { [r, g, b] = [r, g, b].map((c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b, z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883; const f = (v) => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116; return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))]; }; const c = {}; seg.style.transition = 'none'; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); c[m] = lab(rgb(seg, 'var(--mode-accent)')); } document.body.classList.remove(...modes); document.body.classList.add(...was); getComputedStyle(document.body).color; seg.style.transition = ''; c.move = lab(rgb(document.body, 'var(--m-spice)')); const all = [...modes, 'move']; let min = 1e9; for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) min = Math.min(min, Math.hypot(...c[all[i]].map((v, k) => v - c[all[j]][k]))); window.__minDE = Math.round(min); return min >= 35; })()",
+      "msg": "two mode accents, or one and the spice of your move, look alike (CIE76 ΔE under 35)"
     },
     {
       "js": "'min mode accent ΔE ' + window.__minDE"
@@ -68,19 +68,19 @@
       "sleep": 400
     },
     {
-      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.body.append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.querySelector('.mode-seg').append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
       "msg": "edit accent needs 3:1 contrast on the chat background"
     },
     {
       "js": "console.log('contrast edit', window.__cr.toFixed(2))"
     },
     {
-      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
-      "msg": "edit: active mode button and active rail dot should share the accent"
+      "assert": "getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor === getComputedStyle(document.body).color",
+      "msg": "edit: the active rail dot is the text colour, not the mode's"
     },
     {
-      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && cs.boxShadow.includes('inset') && / (6|9)px/.test(cs.boxShadow); })()",
-      "msg": "edit: composer should have the still, soft mode-colour glow and no shimmer"
+      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : !cs.boxShadow.includes('inset')); })()",
+      "msg": "edit: the composer glows only with focus and never shimmers"
     },
     {
       "shot": "edit",
@@ -126,19 +126,19 @@
       "sleep": 400
     },
     {
-      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.body.append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.querySelector('.mode-seg').append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
       "msg": "ask accent needs 3:1 contrast on the chat background"
     },
     {
       "js": "console.log('contrast ask', window.__cr.toFixed(2))"
     },
     {
-      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
-      "msg": "ask: active mode button and active rail dot should share the accent"
+      "assert": "getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor === getComputedStyle(document.body).color",
+      "msg": "ask: the active rail dot is the text colour, not the mode's"
     },
     {
-      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && cs.boxShadow.includes('inset') && / (6|9)px/.test(cs.boxShadow); })()",
-      "msg": "ask: composer should have the still, soft mode-colour glow and no shimmer"
+      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : !cs.boxShadow.includes('inset')); })()",
+      "msg": "ask: the composer glows only with focus and never shimmers"
     },
     {
       "shot": "ask",
@@ -157,19 +157,19 @@
       "sleep": 400
     },
     {
-      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.body.append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.querySelector('.mode-seg').append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
       "msg": "auto accent needs 3:1 contrast on the chat background"
     },
     {
       "js": "console.log('contrast auto', window.__cr.toFixed(2))"
     },
     {
-      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
-      "msg": "auto: active mode button and active rail dot should share the accent"
+      "assert": "getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor === getComputedStyle(document.body).color",
+      "msg": "auto: the active rail dot is the text colour, not the mode's"
     },
     {
-      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && cs.boxShadow.includes('inset') && / (6|9)px/.test(cs.boxShadow); })()",
-      "msg": "auto: composer should have the still, soft mode-colour glow and no shimmer"
+      "assert": "(() => { const c = document.getElementById('composerCard'), cs = getComputedStyle(c), a = getComputedStyle(c, '::after'); return cs.animationName === 'none' && a.content === 'none' && (c.matches(':focus-within') ? cs.boxShadow.includes('inset') : !cs.boxShadow.includes('inset')); })()",
+      "msg": "auto: the composer glows only with focus and never shimmers"
     },
     {
       "shot": "auto",
@@ -202,15 +202,15 @@
       "sleep": 400
     },
     {
-      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.body.append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.querySelector('.mode-seg').append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
       "msg": "worm accent needs 3:1 contrast on the chat background"
     },
     {
       "js": "console.log('contrast worm', window.__cr.toFixed(2))"
     },
     {
-      "assert": "(() => { const b = getComputedStyle(document.querySelector('.mode-seg button.active')); return (document.body.classList.contains('vscode-light') ? b.backgroundColor : b.color) === getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor; })()",
-      "msg": "worm: active mode button and active rail dot should share the accent"
+      "assert": "getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor === getComputedStyle(document.body).color",
+      "msg": "worm: the active rail dot is the text colour, not the mode's"
     },
     {
       "shot": "worm",

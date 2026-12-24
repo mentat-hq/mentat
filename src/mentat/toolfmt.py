@@ -151,11 +151,10 @@ def retry_empty(reply: dict, capped: bool, done_reason: str) -> bool:
     return True
 
 
-def worker_extra() -> tuple[dict, dict]:
+def worker_extra(effort: str = "") -> tuple[dict, dict]:
     """(Ollama options, request fields) the bench sets for the worker: MENTAT_WORKER_OPTIONS is a JSON object
-    of options (e.g. temperature, top_p, num_predict), MENTAT_WORKER_THINK=false|true sets `think`,
-    MENTAT_WORKER_EFFORT=low|medium|xhigh Qwen's thinking level (its chat template takes xhigh when nothing is sent;
-    decided by bench/ladder/worker-level.py by 2027-01-06, then for good or gone)."""
+    of options (e.g. temperature, top_p, num_predict), MENTAT_WORKER_THINK=false|true sets `think`.
+    effort: the model's thinking level for a worker (sources.worker_effort). Empty: nothing is sent."""
     opts: dict = {}
     raw = os.environ.get("MENTAT_WORKER_OPTIONS", "")
     if raw:
@@ -166,6 +165,6 @@ def worker_extra() -> tuple[dict, dict]:
             pass
     think = os.environ.get("MENTAT_WORKER_THINK", "").lower()
     extra: dict = {"think": think == "true"} if think in ("true", "false") else {}
-    if effort := os.environ.get("MENTAT_WORKER_EFFORT"):
+    if effort:
         extra["effort"] = effort
     return opts, extra

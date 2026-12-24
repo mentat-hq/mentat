@@ -5,8 +5,9 @@ the time limit. Haiku instead checked that the failing test already failed on ba
 
 A failing test is left alone only when it fails on base with the same message, is not in the changed files' test
 files and the task doesn't name it: a test the task is about must pass. The full pytest is re-run with those tests
-deselected, and the final reply names them. Base = HEAD, checked out in a throwaway detached worktree (the working
-tree is never touched, so a kill or a second worker can't lose edits).
+deselected, and the final reply names them. Base = where the worker started (its own commits count as the change),
+checked out in a throwaway detached worktree (the working tree is never touched, so a kill or a second worker can't
+lose edits). Both runs get the write sandbox the failing check had: some tests fail only in there (#311).
 
 Tests run with the project's python (edittx.python_cmd), outside the model's command path (not logged as its
 test run), with the worktree's code first on PYTHONPATH for base runs.
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -28,7 +30,7 @@ from . import edittx
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
-LINE = re.compile(r"^(PASSED|FAILED|ERROR) (\S+::\S+)(?: - (.*))?$", re.M)
+LINE = re.compile(r"^(PASSED|FAILED|ERROR) (\S+::[^\[\n]*?(?:\[.*?\])?)(?: - (.*))?$", re.M)
 
 
 @dataclass
@@ -62,14 +64,17 @@ def test_files(root: Path, changed: list[str]) -> list[str]:
     return out[:MAX_FILES]
 
 
-def diff_files(root: Path) -> list[str]:
-    """Files that differ from HEAD (tracked and untracked), from git itself, not the action log."""
+def diff_files(root: Path, base: str = "") -> list[str]:
+    """Files that differ from HEAD (tracked and untracked) or were committed since base, from git, not the action log."""
     try:
         r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=root,
                            capture_output=True, text=True, timeout=30)
+        since = subprocess.run(["git", "diff", "--name-only", base, "HEAD"], cwd=root, capture_output=True, text=True,
+                               timeout=30).stdout.splitlines() if base else []
     except (OSError, subprocess.SubprocessError):
         return []
     names = [ln[3:].split(" -> ")[-1].strip('"') for ln in r.stdout.splitlines()]
+    names += [n for n in since if n not in names]
     return [n for n in names if n and not n.startswith(".mentat/")]
 
 
@@ -95,14 +100,17 @@ def _positional_targets(args: list[str]) -> list[str]:
     return targets
 
 
-def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_non_tty: bool = True) -> Run:
-    """pytest with the project's python, in code_root (default root)."""
+def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_non_tty: bool = True,
+           zones: list | None = None) -> Run:
+    """pytest with the project's python, in code_root (default root), in the write sandbox when it has zones."""
     from . import checks as checks_mod
     env = edittx._env()
     if code_root is not None:   # the worktree's code wins over an editable install of the real tree
         extra = [str(code_root / "src"), str(code_root)] if (code_root / "src").is_dir() else [str(code_root)]
         env["PYTHONPATH"] = os.pathsep.join(extra + [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x])
     py = edittx.python_cmd(root)
+    if os.path.isabs(py[0]):   # as `uv run` does: a test that starts `python3` gets the project's, not the system's (#311)
+        env["PATH"] = os.pathsep.join(x for x in (os.path.dirname(py[0]), env.get("PATH", "")) if x)
     targets = _positional_targets(args)
     extra_args: list[str] = []
     has_project_py = (
@@ -121,24 +129,37 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
             if node not in args:
                 extra_args += ["--deselect", node]
     cmd = [*py, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *extra_args, *args]
+    if zones:
+        from . import approvals
+        own = [code_root, code_root.parent] if code_root is not None else []
+        # edittx's cache folder is in /tmp, read-only in there: 11 of mentat's own tests failed on that alone (#311).
+        line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
+        cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root) or cmd
     try:
         r = subprocess.run(cmd, cwd=code_root or root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
         return Run(ok=None)
-    return parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
+    run = parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
+    if run.ok and r.returncode != 0:
+        run.ok = False   # something failed that the summary lines don't show
+    return run
 
 
-def on_base(root: Path, args: list[str]) -> Run:
-    """Run these tests on HEAD in a throwaway detached worktree. Run(ok=None) when that isn't possible."""
+def on_base(root: Path, args: list[str], base: str = "", zones: list | None = None) -> Run:
+    """Run these tests on base (default HEAD) in a throwaway detached worktree. Run(ok=None) when that isn't possible."""
     if not (root / ".git").exists():
         return Run(ok=None)
     tmp = Path(tempfile.mkdtemp(prefix="mentat-430-base-"))
     wt = tmp / "base"
     try:
-        r = subprocess.run(["git", "worktree", "add", "-q", "--detach", str(wt), "HEAD"], cwd=root,
+        r = subprocess.run(["git", "worktree", "add", "-q", "--detach", str(wt), base or "HEAD"], cwd=root,
                            capture_output=True, text=True, timeout=60)
-        return pytest(root, args, code_root=wt) if r.returncode == 0 else Run(ok=None)
+        if r.returncode != 0:
+            return Run(ok=None)
+        run = pytest(root, args, code_root=wt, zones=zones)
+        run.failed = {t: m.replace(str(wt), str(root)) for t, m in run.failed.items()}
+        return run
     except (OSError, subprocess.SubprocessError):
         return Run(ok=None)
     finally:
@@ -150,11 +171,30 @@ def on_base(root: Path, args: list[str]) -> Run:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _head(root: Path) -> str:
+    try:
+        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def same_failure(a: str | None, b: str) -> bool:
+    """The same short message, apart from temporary folders (random names) and pytest's cut at the end."""
+    if a is None:
+        return False
+    tmp = re.escape(tempfile.gettempdir()) + r"/[^\s'\"]*"
+    x, y = (re.sub(tmp, "TMP", m.removesuffix("...")).rstrip() for m in (a, b))
+    cut = a.endswith("...") or b.endswith("...")
+    return x == y or (cut and min(len(x), len(y)) >= 20 and (x.startswith(y) or y.startswith(x)))
+
+
 class Focused:
     """Per task: the tests that the done-gate deselected."""
 
-    def __init__(self, task: str = "") -> None:
+    def __init__(self, task: str = "", root: Path | None = None) -> None:
         self.task = task
+        self.start = _head(root) if root is not None else ""   # the base when there is no worktree
         self.skipped: list[str] = []     # node ids the done-gate deselected
 
     def gate(self, agent, fails: list[tuple[str, str]], trip: Callable[[str], None]) -> list[tuple[str, str]]:
@@ -167,7 +207,9 @@ class Focused:
         now = parse(result)
         if not now.failed or agent.cancel.is_set():
             return False
-        diff = diff_files(agent.ws.root)
+        wt = agent.ws.worktree
+        start, zones = wt.base if wt is not None else self.start, agent.ws.check_zones
+        diff = diff_files(agent.ws.root, start)
         mine = set(test_files(agent.ws.root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
         skip = set(self.skipped)
         new_fails = dict(now.failed)
@@ -175,8 +217,8 @@ class Focused:
             if any(t.partition("::")[0] in mine or t.split("::")[-1].split("[")[0] in self.task for t in new_fails):
                 return False
             agent.ui.info(f"→ check on base: {len(new_fails)} failing test(s)")
-            base = on_base(agent.ws.root, list(new_fails))
-            if any(base.failed.get(t) != m for t, m in new_fails.items()):
+            base = on_base(agent.ws.root, list(new_fails), start, zones)
+            if not all(same_failure(base.failed.get(t), m) for t, m in new_fails.items()):
                 return False   # passes on base, or fails differently: the change touched it
             skip |= set(new_fails)
             agent.ui.info(f"→ check: pytest without {len(skip)} pre-existing failure(s)")
@@ -184,12 +226,13 @@ class Focused:
                 _NON_TTY_DESELECT not in self.task
                 and not any(Path(f).name in ("test_cli.py", "test_cli_e2e.py") for f in mine)
             )
-            rest = pytest(agent.ws.root, [x for t in sorted(skip) for x in ("--deselect", t)], skip_non_tty=skip_non_tty)
+            rest = pytest(agent.ws.root, [x for t in sorted(skip) for x in ("--deselect", t)],
+                          skip_non_tty=skip_non_tty, zones=zones)
             if rest.ok is True:
                 self.skipped = sorted(skip)
                 trip("pre_existing_skipped")
                 agent.actions.append({"kind": "command", "what": "check: pytest", "status": "ok",
-                                      "detail": f"passes apart from pre-existing: {', '.join(self.skipped)}"[:80]})
+                                      "detail": f"all but {len(self.skipped)} that failed before the change"})
                 return True
             new_fails = {t: m for t, m in rest.failed.items() if t not in skip}
             if rest.ok is None or not new_fails:

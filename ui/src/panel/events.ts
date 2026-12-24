@@ -7,7 +7,7 @@ import type { HostMsg } from "../settings/messages";
 export type Name = keyof (typeof names)["events"];
 
 export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
-export interface Action { kind: string; what: string; status: string; review?: boolean }
+export interface Action { kind: string; what: string; status: string }
 export interface Preset { name: string; label: string; about?: string }
 export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string }
 export interface PastChat { id: string; title: string; ts: number }
@@ -39,6 +39,7 @@ export interface Stats {
 
 export interface Shapes {
   allow_list: { items?: string[]; pending?: boolean };
+  secret_found: { found: { file: string; line: number; rule: string; commit: string }[]; more: number };
   approve_access: { id: string; kind?: string; question?: string; choices?: string[] };
   approve_command: { id: string; command?: string; host?: string; remember?: Remember };
   approve_edit: { id: string; path: string; diff?: string; new?: string };
@@ -58,6 +59,8 @@ export interface Shapes {
   error: { text?: string; gone?: boolean };
   file: { path: string; file: string; line?: number; text: string; diff?: string; again?: boolean };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
+  /** The eye: is the editor following the edits, and did one wait? No "on": nothing was edited yet. */
+  follow: { on?: boolean; dot?: boolean };
   heartbeat: { what?: string };
   hosts: { hosts?: SshHost[]; error?: string; activitySeq?: number };
   incognito: { on?: boolean };

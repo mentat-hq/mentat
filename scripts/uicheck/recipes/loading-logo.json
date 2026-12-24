@@ -1,0 +1,81 @@
+{
+  "name": "loading-logo",
+  "slowSeconds": 30,
+  "about": "The live line while the model loads (issue 679): the logo turns into a </> that breathes softly, then one half turn brings the logo back when the model answers. The clock never restarts it, Stop goes straight to the logo, nothing on the line or around it moves, and with reduced motion </> stands still and fades.",
+  "model": {
+    "model": "fake:1b",
+    "cold": true,
+    "turns": [
+      {
+        "when": "stop this one",
+        "steps": [
+          {
+            "hold": "never"
+          },
+          {
+            "say": "never"
+          }
+        ]
+      },
+      {
+        "when": "load it",
+        "steps": [
+          {
+            "hold": "ready"
+          },
+          {
+            "think": "the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand the worm turns in the deep sand ",
+            "ms": 60
+          },
+          {
+            "say": "Loaded."
+          }
+        ]
+      }
+    ],
+    "default": "OK."
+  },
+  "steps": [
+    {"send": "stop this one"},
+    {"wait": "!!document.querySelector('#liveStatus .work-icon')", "timeout": 5000},
+    {"js": "window.__plays = []; new MutationObserver((l) => l.forEach((m) => { if (m.target.dataset?.play) window.__plays.push(m.target.dataset.play); })).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-play'] })"},
+    {"host": {"type": "progress", "phase": "loading", "tokens": 0, "silent": 0}},
+    {"sleep": 150},
+    {"host": {"type": "progress", "phase": "thinking", "tokens": 1, "silent": 0}},
+    {"sleep": 700},
+    {"assert": "window.__plays.length === 0", "msg": "a load under half a second shows nothing"},
+    {"wait": "document.querySelector('#liveStatus .work-icon')?.dataset.play === 'code'", "timeout": 15000},
+    {"host": {"type": "heartbeat", "what": "person"}},
+    {"wait": "!document.querySelector('#liveStatus .work-icon').dataset.play", "timeout": 2000},
+    {"assert": "!window.__plays.includes('turn')", "msg": "a question to the person goes straight to the logo"},
+    {"wait": "/Loading model/.test(s.live) && document.querySelector('#liveStatus .work-icon')?.dataset.play === 'code'", "timeout": 15000},
+    {"js": "(async () => { document.getElementById('stopBtn').click(); await new Promise(requestAnimationFrame); window.__stopped = document.getElementById('liveStatus').textContent.includes('Stopping') + ' ' + (document.querySelector('#liveStatus .work-icon').dataset.play ?? 'logo'); })()"},
+    {"assert": "window.__stopped === 'true logo' && !window.__plays.includes('turn')", "msg": "Stop goes straight to the logo, with no turn"},
+    {"wait": "!s.busy", "timeout": 15000},
+    {"send": "load it"},
+    {"wait": "!!document.querySelector('#liveStatus')", "timeout": 5000},
+    {"assert": "!document.querySelector('#liveStatus .work-icon')?.dataset.play && ['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('#liveStatus ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none' && c.opacity === '1'; }) && ['.lg-slash', '.lg-code'].every((q) => getComputedStyle(document.querySelector('#liveStatus ' + q)).opacity === '0')", "msg": "a new run starts from the plain logo"},
+    {"sleep": 600},
+    {"js": "(() => { const w = window.__still = { seen: {}, starts: [], frames: 0, on: true }; const at = (k, e, f) => { if (e) (w.seen[k] ??= new Set()).add(f(e).map((n) => n.toFixed(2)).join()); }; const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }; document.addEventListener('animationstart', (e) => { if (e.target.closest?.('#liveStatus')) w.starts.push(e.animationName); }, true); const step = () => { const line = document.querySelector('#liveStatus'); if (line) { w.frames++; at('line', line, box); at('text', line.querySelector('.live-lines'), box); at('time', line.querySelector('.live-time'), box); at('icon', line.querySelector('.work-icon'), (e) => { const s = getComputedStyle(e); return [parseFloat(s.width), parseFloat(s.height), line.querySelector('.live-lines').offsetLeft]; }); at('sent', [...document.querySelectorAll('.msg.user')].pop(), box); at('input', document.querySelector('.composer-wrap'), box); } if (w.on) requestAnimationFrame(step); }; requestAnimationFrame(step); })()"},
+    {"wait": "/Loading model/.test(s.live) && document.querySelector('#liveStatus .work-icon')?.dataset.play === 'code'", "timeout": 15000},
+    {"js": "window.__breath = () => document.querySelector('#liveStatus .work-icon').getAnimations().find((a) => a.animationName === 'live-breathe'); window.__first = window.__breath()"},
+    {"sleep": 2600},
+    {"assert": "window.__first && window.__breath() === window.__first && window.__still.starts.filter((n) => n === 'live-breathe').length === 1 && window.__still.starts.filter((n) => n === 'live-a').length === 1", "msg": "the clock's redraws never restart </>"},
+    {"js": "document.querySelector('#liveStatus .work-icon').getAnimations({ subtree: true }).forEach((a) => a.pause()); window.__first.currentTime = 2100"},
+    {"js": "window.__first.currentTime = 1200; window.__dim = getComputedStyle(document.querySelector('#liveStatus .work-icon')).opacity; window.__first.currentTime = 2100"},
+    {"assert": "window.__dim === '0.5'", "msg": "it breathes down to half"},
+    {"assert": "getComputedStyle(document.querySelector('#liveStatus .lg-a')).strokeDasharray.split(', ').map(parseFloat).join() === '0,7.4,14,40' && getComputedStyle(document.querySelector('#liveStatus .work-icon')).opacity === '1' && getComputedStyle(document.querySelector('#liveStatus .work-icon')).transform === 'none' && getComputedStyle(document.querySelector('#liveStatus .lg-slash')).opacity === '1'", "msg": "it shows </>, and mentat's own pulse is off"},
+    {"shot": "code", "crop": "#liveStatus", "pad": 8, "zoom": 4},
+    {"js": "document.querySelector('#liveStatus .work-icon').getAnimations({ subtree: true }).forEach((a) => a.play())"},
+    {"release": "ready"},
+    {"wait": "document.querySelector('#liveStatus .work-icon')?.dataset.play === 'turn'", "timeout": 10000},
+    {"wait": "!document.querySelector('#liveStatus .work-icon')?.dataset.play", "timeout": 3000},
+    {"assert": "['.lg-turn', '.lg-a', '.lg-b'].every((q) => { const c = getComputedStyle(document.querySelector('#liveStatus ' + q)); return c.transform === 'none' && c.strokeDasharray === 'none' && c.opacity === '1'; }) && ['.lg-slash', '.lg-code'].every((q) => getComputedStyle(document.querySelector('#liveStatus ' + q)).opacity === '0') && /Thinking/.test(s.live)", "msg": "the turn ends on the plain logo"},
+    {"assert": "['logo-turn', 'logo-a', 'logo-b', 'logo-slash'].every((k) => window.__still.starts.filter((n) => n === k).length === 1)", "msg": "it turns once, and the tails grow back while it turns"},
+    {"sleep": 1500},
+    {"js": "window.__still.on = false"},
+    {"assert": "window.__still.frames > 60 && Object.entries(window.__still.seen).every(([, v]) => v.size === 1)", "msg": "nothing moves from before the load until after the turn"},
+    {"assert": "window.__still.starts.filter((n) => n === 'logo-turn').length === 1", "msg": "and it does not turn again"},
+    {"wait": "!s.busy", "timeout": 30000}
+  ]
+}

@@ -19,20 +19,20 @@
 :scope .turn-dots::before { display: none; }
 :scope .turn-dots { gap: 2px; }
 :scope .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--mode-soft); transform: translateX(var(--dx, 0px)); }
-:scope .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--mode-accent); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mode-accent) 65%, transparent)); }
+:scope .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--vscode-foreground); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--vscode-foreground) 65%, transparent)); }
 :scope .turn-dots { padding: 4px 0; }  /* room for the active dot, see .rail-dots */
 }
 @scope (.rail-head) to (:scope .pv) {
 :scope .jump-latest { opacity: 0; pointer-events: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
   background: var(--vscode-sideBar-background); border: 1.8px solid var(--mode-soft); box-shadow: none; }
-:scope .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--mode-accent); color: var(--mode-accent); }
+:scope .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--vscode-foreground); color: var(--vscode-foreground); }
 :scope .jump-latest svg { width: 7px; height: 7px; opacity: 0; transition: opacity 0.15s; }
 :scope .jump-latest.on svg, :scope .jump-latest:hover svg { opacity: 1; }
-:scope .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--mode-accent), 0 0 6px var(--mode-accent); }
+:scope .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--vscode-foreground), 0 0 6px var(--vscode-foreground); }
 :scope.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { :scope.busy .jump-latest { animation: none; } }
 }
-@keyframes wormpulse { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-soft) 60%, transparent), 0 0 0 0 color-mix(in srgb, var(--mode-accent) 50%, transparent); } 50% { box-shadow: 0 0 0 1px var(--mode-accent), 0 0 0 4px color-mix(in srgb, var(--mode-accent) 0%, transparent); } }
+@keyframes wormpulse { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-soft) 60%, transparent), 0 0 0 0 color-mix(in srgb, var(--vscode-foreground) 50%, transparent); } 50% { box-shadow: 0 0 0 1px var(--vscode-foreground), 0 0 0 4px color-mix(in srgb, var(--vscode-foreground) 0%, transparent); } }
 .turn-dots::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
   border-radius: 1px; background: var(--mode-soft); opacity: 0.16; pointer-events: none;
@@ -45,7 +45,7 @@
   transition: opacity 0.15s, transform 0.15s;
 }
 .jump-latest.on { opacity: 0.75; pointer-events: auto; }
-.jump-latest:hover { opacity: 1; color: var(--mode-accent); background: transparent; transform: translateY(1px); }
+.jump-latest:hover { opacity: 1; color: var(--vscode-foreground); background: transparent; transform: translateY(1px); }
 .jump-latest svg { width: 10px; height: 10px; }
 .turn-dot {
   /* Minimap track: turns are short segments on one continuous line (no standalone glyphs that read as
@@ -56,8 +56,8 @@
 }
 .turn-dot:hover { opacity: 0.95; background-color: var(--mode-soft); background-clip: content-box; }
 .turn-dot.range { padding: 0.5px 4px; }
-/* The active turn takes the mode's accent (panel.css --mode-accent); spice where there is no mode (Settings preview). */
-.turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--mode-accent); }
+/* The active turn is the text colour in every mode. */
+.turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--vscode-foreground); }
 /* Antigravity-style minimal vertical dots rail: older turns fade and stretch into dashes, newer ones are round
    dots (shapeDots in rail.js sets --dw/--dh/--o). Selectors carry .turn-dots so they outrank .turn-dot.range,
    .active and :hover from the line style above. */
@@ -77,8 +77,8 @@
    centre stays on whole pixels). No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
 :scope .turn-dots .turn-dot.active, :scope .turn-dots .turn-dot.active:hover {
   width: 8px; height: 8px; margin: -1px 0; padding: 0; border-radius: 50%;
-  background-color: var(--mode-accent); opacity: 1; box-shadow: none;
-  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--mode-accent) 60%, transparent));
+  background-color: var(--vscode-foreground); opacity: 1; box-shadow: none;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--vscode-foreground) 60%, transparent));
 }
 }
 /* Themed tooltip (rail.js): sand-edged, on the editor background, never the OS's native title box. */

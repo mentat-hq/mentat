@@ -25,14 +25,5 @@ def test_orchestrator_sends_through_llm(monkeypatch):
         return {"message": {"content": "ok"}}
 
     monkeypatch.setattr(llm, "chat_streamed", fake)  # streamed so a silent model is caught (#429)
-    orchestrator._default_chat("nemotron-3-nano:4b", [{"role": "user", "content": "hi"}], None, num_ctx=8192)
-    assert sent[0]["options"]["num_ctx"] == 8192 and sent[0]["options"]["temperature"] == 0.6 and sent[0]["messages"][0]["content"] == "hi"
-
-
-def test_nemotron_conductor_gets_the_model_card_sampling(monkeypatch):
-    from mentat import orchestrator
-    monkeypatch.delenv("MENTAT_TEMPERATURE", raising=False)
-    assert orchestrator.conductor_sampling("nemotron-3-nano:4b") == {"temperature": 0.6, "top_p": 0.95}
-    assert orchestrator.conductor_sampling("gemma4:12b") == {}
-    monkeypatch.setenv("MENTAT_TEMPERATURE", "0")
-    assert orchestrator.conductor_sampling("nemotron-3-nano:4b") == {}
+    orchestrator._default_chat("gemma4:12b", [{"role": "user", "content": "hi"}], None, num_ctx=8192)
+    assert sent[0]["options"]["num_ctx"] == 8192 and sent[0]["messages"][0]["content"] == "hi"

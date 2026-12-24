@@ -24,9 +24,10 @@ from . import hardware
 from . import version as version_mod
 from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
+from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llm
+from . import ctxguard, llm, sources
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
@@ -44,17 +45,9 @@ def _dirty_stop(summary: str, worker) -> bool:
             and bool(getattr(getattr(worker, "ws", None), "undo", None)))
 
 
-def conductor_sampling(model: str) -> dict:
-    """Model-card sampling for a conductor whose Modelfile default is off: NVIDIA's tool-calling setting for
-    nemotron (temp 0.6, top_p 0.95; its own default is temp 1, top_p 1). MENTAT_TEMPERATURE still wins."""
-    if model.lower().startswith("nemotron") and not os.environ.get("MENTAT_TEMPERATURE", "").strip():
-        return {"temperature": 0.6, "top_p": 0.95}
-    return {}
-
-
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
                   num_ctx: int = llm.DEFAULT_NUM_CTX) -> dict:
-    opts = llm.chat_options(num_ctx, **conductor_sampling(model))
+    opts = llm.chat_options(num_ctx)
     num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
     # server refuses a prompt that is still too long, it never drops old messages.
@@ -222,8 +215,8 @@ def _needs_dispatch(user_text: str, content: str) -> bool:
     return False
 _CLAIM_CHECKS = [
     # (claimed verb, command that must have succeeded, what to say when it didn't)
-    (re.compile(r"\bpushed\b", re.I), re.compile(r"\bgit\s+push\b"), "no `git push` succeeded in this task"),
-    (re.compile(r"\bcommitted\b", re.I), re.compile(r"\bgit\s+commit\b"), "no `git commit` succeeded in this task"),
+    (re.compile(r"\bpushed\b|^\W*(?:fixed and )?shipped\b", re.I | re.M), re.compile(GIT + r"\s+push\b"), "no `git push` succeeded in this task"),
+    (re.compile(r"\bcommitted\b", re.I), re.compile(GIT + r"\s+commit\b"), "no `git commit` succeeded in this task"),
     (re.compile(r"\b(?:created|opened)\b[^.\n]{0,40}\b(?:pull request|PR)\b", re.I),
      re.compile(r"\bgh\s+pr\s+create\b"), "no `gh pr create` succeeded in this task"),
     (re.compile(r"\bmerged\b", re.I), re.compile(r"\b(?:gh\s+pr\s+merge|git\s+merge)\b"),
@@ -231,7 +224,7 @@ _CLAIM_CHECKS = [
 ]
 # A sentence only counts as a claim when it is in the first person ("I pushed and merged ...") or a bare
 # summary bullet ("- Pushed the branch"); "PR 127 was merged earlier" is a report, not a claim.
-_FIRST_PERSON = re.compile(r"\bI(?:'ve| have)?\b|^\s*(?:[-*]|\d+\.)?\s*(?:pushed|committed|created|opened|merged)\b", re.I)
+_FIRST_PERSON = re.compile(r"\bI(?:'ve| have)?\b|^\s*(?:[-*]|\d+\.)?\s*(?:fixed and )?(?:pushed|shipped|committed|created|opened|merged)\b", re.I)
 
 
 # The only reactions the conductor may use, each with one fixed meaning (shown when the person hovers it).
@@ -500,6 +493,7 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
+        worker.effort = sources.worker_effort(self.worker_model)  # not for chats
         worker.incognito = self.ghost
         if self.record is not None:
             worker.on_saved = self.record.saved
@@ -905,7 +899,7 @@ class Orchestrator:
             return out
         except agent_mod.Cancelled:
             self.was_cancelled, cond_end = True, "cancelled"
-            reply = "(Stopped by the person before finishing.)"
+            reply = self._with_ends(PERSON_STOP)
             self.messages.append({"role": "assistant", "content": self._memory_note(reply)})
             return reply
         except Exception as e:
@@ -993,8 +987,7 @@ class Orchestrator:
                                           images=images, kind="retry", title=user_text)
         summary = self._factual(summary)
         summary = replytext.tidy(summary)
-        if self.worktree_line():
-            summary = f"{summary}\n\n{self.worktree_line()}"
+        summary = self._with_ends(summary)
         self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
         return summary
 
@@ -1155,8 +1148,7 @@ class Orchestrator:
                 summary = f"error: {e}"
             finally:
                 summary = replytext.tidy(summary)
-                if self.worktree_line():
-                    summary = f"{summary}\n\n{self.worktree_line()}"
+                summary = self._with_ends(summary)
                 if self.record is not None:
                     failed = _stopped(summary) or summary.startswith(("error:", "NOT finished", "**Not finished"))
                     self.record.job_end("stopped" if self.was_cancelled else "failed" if failed else "done",
@@ -1200,6 +1192,12 @@ class Orchestrator:
     def _save_worktree(self) -> None:
         if self.record is not None:
             self.record.worktree(self.worktree.to_dict() if self.worktree is not None else None)
+
+    def _with_ends(self, summary: str) -> str:
+        """The summary, then what a stopped run had already opened (no report says it, #311) and where the work is."""
+        urls = [a["url"] for a in self.actions if a.get("url") and a["url"] not in summary] if self.was_cancelled else []
+        opened = f"Opened before the stop: {', '.join(dict.fromkeys(urls))}" if urls else ""
+        return "\n\n".join(x for x in (summary, opened, self.worktree_line()) if x)
 
     def worktree_line(self) -> str:
         """Where the changes are, added to the report, so neither the person nor the next worker looks for them in

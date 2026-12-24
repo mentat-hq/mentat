@@ -1,6 +1,6 @@
 /* mentat Settings: a page of the chat panel (panel.html #settingsPage), over the chat and the right side. Every rule sits
-   inside #settingsPage, because names like .card and .row exist in panel.css too. Colours follow the chat's mode
-   (palette.css). Every control has a fixed size, so saving never moves the layout. */
+   inside #settingsPage, because names like .card and .row exist in panel.css too. Colours are neutral in
+   every mode (palette.css). Every control has a fixed size, so saving never moves the layout. */
 @keyframes pr-spin { to { transform: rotate(360deg); } }
 @keyframes pr-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 body.set-open :is(#log, .composer-wrap, #turnRail, .worker-view, .ov) { visibility: hidden; }  /* covered: no Tab into it */
@@ -30,19 +30,20 @@ font-size: 13px; background: var(--vscode-sideBar-background);
   background: transparent; color: var(--mode-soft); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .tab svg { width: 16px; height: 16px; flex-shrink: 0; }
 .tab:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
-.tab[aria-selected="true"] { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 14%, transparent); }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -5px; height: 2px; border-radius: 2px; background: var(--mode-accent); }
+.tab[aria-selected="true"] { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -5px; height: 2px; border-radius: 2px; background: var(--vscode-foreground); }
+body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pressed="true"]) { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
 .tab:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
 .bar-end { margin-left: auto; display: inline-flex; gap: 6px; }
 .bar-btn { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; display: inline-flex;
   align-items: center; justify-content: center; color: var(--vscode-descriptionForeground); }
 .bar-btn svg { width: 15px; height: 15px; }
-.bar-btn:hover { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 10%, transparent); }
+.bar-btn:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 .bar-btn:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
 .bar-btn.strong { color: var(--vscode-foreground); }
 @container (max-width: 720px) { .tab span { display: none; } .tab { padding: 0 9px; } }
 .status {
-  flex-shrink: 0; width: 70px; text-align: right; font-size: 11.5px; color: var(--m-teal);
+  flex-shrink: 0; width: 70px; text-align: right; font-size: 11.5px; color: var(--mode-soft);
   opacity: 0; transition: opacity 0.2s; white-space: nowrap;
 }
 .status.on { opacity: 1; }
@@ -67,7 +68,7 @@ font-size: 13px; background: var(--vscode-sideBar-background);
 }
 .card h2 + .row { border-top: 0; }
 .row.wide { grid-template-columns: minmax(0, 1fr); }
-.row.flash { background: color-mix(in srgb, var(--mode-accent) 12%, transparent); }
+.row.flash { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
 .label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 600; min-height: 20px; }
 .desc { margin: 3px 0 0; font-size: 12px; opacity: 0.72; line-height: 1.45; }
 .meta { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-weight: 400; }
@@ -76,31 +77,30 @@ font-size: 13px; background: var(--vscode-sideBar-background);
   font-size: 10.5px; font-weight: 500;
   color: var(--mode-soft); border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent);
 }
-.badge.ws { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+.badge.ws { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 35%, transparent); }
 .mini {
   height: 18px; padding: 0 6px; border-radius: 4px; border: 0; background: transparent;
-  font-size: 10.5px; color: var(--mode-soft); opacity: 0.85;
+  font-size: 10.5px; color: var(--mode-soft);
 }
-.mini:hover { opacity: 1; color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 10%, transparent); }
+.mini:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 .mini-ico { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; display: inline-flex;
   align-items: center; justify-content: center; color: var(--vscode-descriptionForeground); }
 .mini-ico svg { width: 13px; height: 13px; }
-.mini-ico.ws { color: var(--mode-ink); }
-.mini-ico:hover { color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 12%, transparent); }
+.mini-ico.ws { color: var(--vscode-foreground); }
+.mini-ico:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
 
 /* toggle */
 .toggle {
   position: relative; width: 38px; height: 20px; border-radius: 999px; padding: 0; flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
   background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+  transition: background 0.15s, border-color 0.15s;
 }
-/* Only under the pointer or keyboard, so a click slides but a mode change follows palette.css's own fade. */
-.toggle:hover, .toggle:focus-visible { transition: background 0.15s, border-color 0.15s; }
 .toggle::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
   background: var(--vscode-foreground); opacity: 0.75; transition: transform 0.15s, background 0.15s;
 }
-.toggle[aria-checked="true"] { background: var(--mode-accent); border-color: var(--mode-accent); }
+.toggle[aria-checked="true"] { background: var(--vscode-foreground); border-color: var(--vscode-foreground); }
 .toggle[aria-checked="true"]::after { transform: translateX(18px); background: var(--vscode-editor-background); opacity: 1; }
 .toggle:focus-visible, .seg button:focus-visible, .text:focus, .chips-add input:focus, .chips-add button:focus-visible {
   outline: 1px solid var(--mode-accent); outline-offset: 1px;
@@ -123,8 +123,8 @@ font-size: 13px; background: var(--vscode-sideBar-background);
 }
 .seg button:hover { opacity: 1; background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
 .seg button[aria-pressed="true"] {
-  opacity: 1; font-weight: 600; color: var(--mode-ink);
-  background: color-mix(in srgb, var(--mode-accent) 16%, transparent);
+  opacity: 1; font-weight: 600; color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
 }
 .seg-about { font-size: 12px; opacity: 0.72; min-height: 18px; line-height: 1.45; margin-top: 2px; }
 
@@ -137,11 +137,10 @@ font-size: 13px; background: var(--vscode-sideBar-background);
   border: 1px solid var(--vscode-input-border, color-mix(in srgb, var(--vscode-foreground) 22%, transparent));
 }
 .chips-add button {
-  height: 28px; padding: 0 16px; border-radius: 6px; font-weight: 600; color: var(--mode-ink);
-  border: 1px solid color-mix(in srgb, var(--mode-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--mode-accent) 12%, transparent);
+  height: 28px; padding: 0 16px; border-radius: 6px; font-weight: 600; color: var(--vscode-foreground);
+  border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); background: transparent;
 }
-.chips-add button:hover { background: color-mix(in srgb, var(--mode-accent) 22%, transparent); }
+.chips-add button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 .chips {
   display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px;
   min-height: 44px; overflow: visible; padding: 8px; margin-top: 8px; border-radius: 8px;
@@ -153,20 +152,20 @@ font-size: 13px; background: var(--vscode-sideBar-background);
   display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 24px;
   padding: 0 3px 0 10px; border-radius: 999px;
   font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px;
-  background: color-mix(in srgb, var(--mode-accent) 13%, transparent);
-  border: 1px solid color-mix(in srgb, var(--mode-accent) 42%, transparent);
+  background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
   transition: box-shadow 0.2s;
 }
-.chip-more { height: 24px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; color: var(--mode-ink); }
-.chip-more:hover { background: color-mix(in srgb, var(--mode-accent) 12%, transparent); }
-.chip.flash { box-shadow: 0 0 0 2px var(--mode-accent); }
+.chip-more { height: 24px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; color: var(--vscode-foreground); }
+.chip-more:hover { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
+.chip.flash { box-shadow: 0 0 0 2px var(--vscode-foreground); }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip button {
   width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; opacity: 0.6;
   display: inline-flex; align-items: center; justify-content: center;
 }
 .chip button svg { width: 10px; height: 10px; }
-.chip button:hover { opacity: 1; color: var(--m-ember); background: color-mix(in srgb, var(--m-ember) 18%, transparent); }
+.chip button:hover { opacity: 1; color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 18%, transparent); }
 
 .reload-note { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mode-soft); visibility: hidden; }
 .reload-note.on { visibility: visible; }
@@ -192,7 +191,7 @@ font-size: 13px; background: var(--vscode-sideBar-background);
 .combo .text { width: 100%; padding-right: 28px; }
 .combo-btn { position: absolute; right: 2px; top: 2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--mode-soft); display: inline-flex; align-items: center; justify-content: center; }
 .combo-btn svg { width: 12px; height: 12px; }
-.combo-btn:hover { color: var(--mode-ink); }
+.combo-btn:hover { color: var(--vscode-foreground); }
 .combo-list {
   display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; padding: 4px; border-radius: 8px;
   max-height: 200px; overflow-y: auto; scrollbar-width: none; flex-direction: column; gap: 1px;
@@ -201,18 +200,17 @@ font-size: 13px; background: var(--vscode-sideBar-background);
 }
 .combo.open .combo-list { display: flex; }
 .combo-opt { text-align: left; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; font-size: 12.5px; }
-.combo-opt:hover, .combo-opt:focus { background: color-mix(in srgb, var(--mode-accent) 12%, transparent); outline: none; }
-.combo-opt.on { color: var(--mode-ink); font-weight: 600; }
+.combo-opt:hover, .combo-opt:focus { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); outline: none; }
+.combo-opt.on { color: var(--vscode-foreground); font-weight: 600; }
 .combo-empty { padding: 4px 8px; opacity: 0.6; font-size: 12px; }
 
-/* version row: read-only mono chip, ember when the running agent lags the extension */
+/* version row: read-only mono chip, amber when the running agent lags the extension */
 .ver {
   display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 6px;
   font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--mode-soft);
   border: 1px solid color-mix(in srgb, var(--mode-soft) 30%, transparent); white-space: nowrap; user-select: text;
 }
-.ver.off { color: var(--m-ember); border-color: color-mix(in srgb, var(--m-ember) 50%, transparent); }
-body:not(.vscode-light) & .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 on dark */
+.ver.off { color: var(--m-warn); border-color: color-mix(in srgb, var(--m-warn) 50%, transparent); }
 
 /* action rows */
 .acts { display: inline-flex; gap: 6px; }
@@ -223,14 +221,14 @@ body:not(.vscode-light) & .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); background: transparent;
 }
 .act svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.8; }
-.act:hover { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 10%, transparent); }
+.act:hover { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 .act:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
 .act:disabled { opacity: 0.45; cursor: default; }
 .act:disabled:hover { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); background: transparent; }
 .act.danger { color: var(--m-danger); border-color: color-mix(in srgb, var(--m-danger) 45%, transparent); }
 .act.danger:hover, .act.danger.armed { color: var(--m-danger); border-color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 12%, transparent); }
 .act[hidden] { display: none; }
-.act[aria-expanded="true"] { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 10%, transparent); }
+.act[aria-expanded="true"] { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 
 /* One card: it keeps the width of half the tab */
 @container (min-width: 684px) { #sec-models { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -246,52 +244,52 @@ body:not(.vscode-light) & .ver.off { color: #d9773a; } /* ember lifted to 4.5:1 
 .row.graph-row { display: block; padding: 2px 6px 6px; }
 .pr-graph { position: relative; }
 .pr-graph svg.graph { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.graph .trunk { fill: none; stroke: var(--mode-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.graph .trunk { fill: none; stroke: var(--mode-soft); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .graph .lane { fill: none; stroke: var(--mode-soft); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.graph .lane.hot { stroke: var(--mode-accent); stroke-width: 2; }
+.graph .lane.hot { stroke: var(--vscode-foreground); stroke-width: 2; }
 .graph .lane.draft { stroke-dasharray: 4 3; }
 .graph .lane.merge { stroke-dasharray: 3 3; }
-.graph .trunk-node { fill: var(--vscode-editor-background); stroke: var(--mode-accent); stroke-width: 1.5; }
+.graph .trunk-node { fill: var(--vscode-editor-background); stroke: var(--mode-soft); stroke-width: 1.5; }
 .graph .node { fill: var(--vscode-editor-background); stroke: var(--mode-soft); stroke-width: 1.5; }
-.graph .node.hot { stroke: var(--mode-accent); stroke-width: 2; }
-.graph .node.on { fill: var(--mode-accent); stroke: var(--mode-accent); }
-.graph .node.base { stroke: var(--mode-accent); stroke-width: 2; }
-.graph .node.base.on { fill: var(--mode-accent); }
-.graph .halo { fill: none; stroke: var(--mode-accent); stroke-opacity: 0.3; stroke-width: 3; }
-.graph .node.installing { fill: none; stroke: var(--mode-accent); stroke-width: 2; stroke-dasharray: 7 4; }
+.graph .node.hot { stroke: var(--vscode-foreground); stroke-width: 2; }
+.graph .node.on { fill: var(--vscode-foreground); stroke: var(--vscode-foreground); }
+.graph .node.base { stroke: var(--mode-soft); stroke-width: 2; }
+.graph .node.base.on { fill: var(--vscode-foreground); }
+.graph .halo { fill: none; stroke: var(--mode-soft); stroke-opacity: 0.3; stroke-width: 3; }
+.graph .node.installing { fill: none; stroke: var(--vscode-foreground); stroke-width: 2; stroke-dasharray: 7 4; }
 .pr-list { display: flex; flex-direction: column; }
 .pr-about { margin: 3px 0 0; padding: 0 8px; font-size: 12px; opacity: 0.72; line-height: 1.45; }
 .pr-opt { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px 0 0; border: 0; border-radius: 6px;
   background: transparent; text-align: left; font-size: 12.5px; color: var(--vscode-foreground); min-width: 0; }
-.pr-opt:hover, .pr-opt:focus-visible { background: color-mix(in srgb, var(--mode-accent) 8%, transparent); outline: none; }
+.pr-opt:hover, .pr-opt:focus-visible { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); outline: none; }
 .pr-opt:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-accent) 55%, transparent); }
-.pr-opt.on, .pr-opt.installing { background: color-mix(in srgb, var(--mode-accent) 14%, transparent); }
-.pr-opt.on .pr-title { font-weight: 600; color: var(--mode-ink); }
-.pr-opt.hint { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+.pr-opt.on, .pr-opt.installing { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+.pr-opt.on .pr-title { font-weight: 600; color: var(--vscode-foreground); }
+.pr-opt.hint { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 55%, transparent); }
 .pr-list.busy .pr-opt { cursor: progress; }
 .pr-opt[aria-disabled="true"] { opacity: 0.5; }
 .pr-opt.stale { cursor: default; }
 .pr-opt.stale[aria-disabled="true"] { opacity: 1; }
 .pr-opt.stale .pr-title { font-weight: 400; color: var(--mode-soft); }
 .pr-ico svg { width: 14px; height: 14px; color: var(--mode-soft); }
-.pr-num { width: 36px; flex-shrink: 0; display: inline-flex; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--mode-ink); }
+.pr-num { width: 36px; flex-shrink: 0; display: inline-flex; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--mode-soft); }
 .pr-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pr-branch { flex-shrink: 1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--vscode-editor-font-family, monospace); font-size: 11px; color: var(--mode-soft); }
-.pr-ci { display: inline-flex; flex-shrink: 0; color: var(--mode-accent); }
+.pr-ci { display: inline-flex; flex-shrink: 0; color: var(--mode-soft); }
 .pr-ci svg { width: 14px; height: 14px; }
 .pr-age { width: 24px; flex-shrink: 0; text-align: right; font-size: 11px; color: var(--vscode-descriptionForeground); }
-.pr-tag { flex-shrink: 0; font-size: 10.5px; font-weight: 400; padding: 1px 7px; border-radius: 9px; color: var(--mode-ink);
-  border: 1px solid color-mix(in srgb, var(--mode-accent) 50%, transparent); }
+.pr-tag { flex-shrink: 0; font-size: 10.5px; font-weight: 400; padding: 1px 7px; border-radius: 9px; color: var(--vscode-foreground);
+  border: 1px solid color-mix(in srgb, var(--vscode-foreground) 35%, transparent); }
 .pr-tag.clock { font-variant-numeric: tabular-nums; }
 .pr-tag.warn { color: var(--m-warn); border-color: color-mix(in srgb, var(--m-warn) 50%, transparent); }
 .pr-tag.danger, .pr-note.danger { color: var(--m-danger); border-color: color-mix(in srgb, var(--m-danger) 50%, transparent); }
 .pr-prog { position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--mode-accent) 40%, transparent 70%); background-size: 200% 100%; animation: pr-run 1.4s linear infinite; }
+  background: linear-gradient(90deg, transparent, var(--vscode-foreground) 40%, transparent 70%); background-size: 200% 100%; animation: pr-run 1.4s linear infinite; }
 .pr-note { padding: 10px 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
 .pr-retry { align-self: flex-start; margin: 0 8px 8px; height: 24px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer;
   background: transparent; color: var(--vscode-foreground); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
-.pr-retry:hover { border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+.pr-retry:hover { border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); }
 
 /* Narrow (the side bar): a row keeps its control beside the label, so no tab scrolls. */
 @container (max-width: 560px) {

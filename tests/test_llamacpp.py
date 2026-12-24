@@ -83,14 +83,32 @@ def test_request_sends_every_sampling_value(monkeypatch):
     assert (r["temperature"], r["seed"], r["top_k"]) == (0, 7, 40) and "max_tokens" not in r
 
 
-def test_worker_effort_goes_out_as_a_template_setting(monkeypatch):
-    from mentat import llm, toolfmt
+def test_only_an_orchestrators_worker_is_asked_for_its_models_thinking_level(tmp_path, monkeypatch):
+    import fake_llama
+    from mentat.orchestrator import Orchestrator
     monkeypatch.delenv("MENTAT_WORKER_THINK", raising=False)
-    monkeypatch.setenv("MENTAT_WORKER_EFFORT", "low")
-    sent = llamacpp.request(llm.body("m", [], 100, **toolfmt.worker_extra()[1]))
-    assert sent["chat_template_kwargs"] == {"reasoning_effort": "low"}
-    monkeypatch.delenv("MENTAT_WORKER_EFFORT")
-    assert "chat_template_kwargs" not in llamacpp.request(llm.body("m", [], 100, **toolfmt.worker_extra()[1]))
+    sent = []
+
+    class Handler(fake_llama.Handler):
+        def do_POST(self):  # noqa: N802
+            sent.append(self.body())
+            self.start()
+            self.chunk({"message": {"content": "ok"}, "done": True})
+
+    def asks(a):
+        a.messages.append({"role": "user", "content": "hi"})
+        a._chat_once()
+        return sent[-1].get("chat_template_kwargs")
+
+    srv = fake_llama.serve(monkeypatch, Handler)
+    try:
+        monkeypatch.setattr(agent, "_gpu_util", lambda: None)
+        for model, want in (("qwen3.8:27b-q3", {"reasoning_effort": "medium"}), ("gemma4:12b", None), ("my-own:7b", None)):
+            ui = agent.TerminalUI()
+            assert asks(Orchestrator(tmp_path, model, ui=ui, enable_mcp=False)._spawn_worker()) == want, model
+            assert asks(agent.Agent(tmp_path, model, ui, enable_mcp=False)) is None  # a direct chat
+    finally:
+        srv.shutdown()
 
 
 def test_every_catalog_model_has_readable_sampling():

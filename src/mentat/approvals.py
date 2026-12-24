@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 from . import access as access_mod
-from .cmdrules import command_prefix, covers
+from .cmdrules import GIT, command_prefix, covers
 
 
 def _has_shell_chain(command: str) -> bool:
@@ -193,14 +193,14 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
 _ALWAYS_ASK = [
     (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
     (re.compile(r"\bfind\b.*\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b"), "find that deletes or runs commands"),
-    (re.compile(r"\bgit\s+push\b.*(?:\s--force(?:-with-lease)?\b|\s-\w*f\b|\s\+\S)"), "force-pushes"),
-    (re.compile(r"\bgit\s+branch\b.*\s-(?:D|d|-delete)\b"), "deletes a branch"),
-    (re.compile(r"\bgit\s+worktree\s+add\b"), "creates a git worktree"),
+    (re.compile(GIT + r"\s+push\b.*(?:\s--force(?:-with-lease)?\b|\s-\w*f\b|\s\+\S)"), "force-pushes"),
+    (re.compile(GIT + r"\s+branch\b.*\s-(?:D|d|-delete)\b"), "deletes a branch"),
+    (re.compile(GIT + r"\s+worktree\s+add\b"), "creates a git worktree"),
     (re.compile(r"\bgit\b.*\s--no-verify\b"), "skips git hooks"),
-    (re.compile(r"\bgit\s+rebase\b"), "rewrites history"),
-    (re.compile(r"\bgit\s+commit\b.*\s--amend\b"), "rewrites the last commit"),
-    (re.compile(r"\bgit\s+stash\s+(?:drop|clear)\b"), "deletes stashed changes"),
-    (re.compile(r"\bgit\s+(?:reset\s+--hard|clean\s+-\w*[fdx]|checkout\s+--\s|restore\s)"), "discards changes"),
+    (re.compile(GIT + r"\s+rebase\b"), "rewrites history"),
+    (re.compile(GIT + r"\s+commit\b.*\s--amend\b"), "rewrites the last commit"),
+    (re.compile(GIT + r"\s+stash\s+(?:drop|clear)\b"), "deletes stashed changes"),
+    (re.compile(GIT + r"\s+(?:reset\s+--hard|clean\s+-\w*[fdx]|checkout\s+--\s|restore\s)"), "discards changes"),
     (re.compile(r"\b(?:mkfs\S*|wipefs|shred)\b|\bdd\s+\S*of="), "can wipe disks"),
     (re.compile(r"(?:^|[\s;&|(])sudo\b"), "runs as root"),
     (re.compile(r"(?:^|[\s;&|('\"`/\\])(?:wsl|wslg|bash|powershell|pwsh|cmd)\.exe\b", re.IGNORECASE),

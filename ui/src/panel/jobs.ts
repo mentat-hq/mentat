@@ -107,14 +107,14 @@ export function finishJob(id: number, status: JobStatus): void {
 
 const STEP_VERB: Record<string, string> = { run_command: "Run", read_file: "Read", list_files: "List", search: "Search", outline: "Outline",
   write_file: "Write", append_file: "Append", replace_in_file: "Edit", replace_lines: "Edit", ask_specialist: "Ask",
-  review: "Review", submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
+  submit_plan: "Plan", remote_read: "Read", remote_write: "Write", remote_exec: "Run" };
 const MAX_JOB_EVENTS = 4000;
 
 function apply(j: Job, ev: JobEvent, at: number): void {
   if (ev.type === "tool_start") {
     const n = ev.name || "";
     if (/^(write_file|append_file|replace_in_file|replace_lines|remote_write)$/.test(n)) { j.flags.edit = true; j.flags.checking = false; }
-    if (/^(run_command|review|remote_exec)$/.test(n)) { j.flags.check = true; j.flags.checking = j.flags.edit; }
+    if (/^(run_command|remote_exec)$/.test(n)) { j.flags.check = true; j.flags.checking = j.flags.edit; }
     if (/^(read_file|remote_read|outline)$/.test(n)) j.flags.read = true;
     if (n !== "checklist") {
       j.now = (STEP_VERB[n] || n.replace(/_/g, " ")) + " " + firstLine(ev.detail).slice(0, 60);

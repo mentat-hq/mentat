@@ -201,6 +201,10 @@
       "msg": "the keyboard is on the open tab, which counts what waits"
     },
     {
+      "assert": "(() => { const b = document.querySelector('#ovTabs .tb.on'), p = document.createElement('i'); document.body.append(p); const rgb = (c) => { p.style.color = c; return getComputedStyle(p).color; }; const ok = getComputedStyle(b).color === rgb('var(--vscode-foreground)') && getComputedStyle(b.querySelector('.n')).backgroundColor === rgb('var(--m-spice)'); p.remove(); return ok; })()",
+      "msg": "the open tab is neutral, only the count of what waits is spice"
+    },
+    {
       "host": {
         "type": "hosts",
         "hosts": [

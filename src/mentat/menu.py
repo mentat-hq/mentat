@@ -14,8 +14,8 @@ from prompt_toolkit.utils import get_cwidth as wide
 from .access import worm_folder_refusal
 from .modes import short
 
-# The panel's mode accents (media/palette.css): Ask Bene Gesserit violet, Edit oasis teal, Auto spice, Shai-Hulud Ibad blue.
-COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a", "shai-hulud": "#4a8cff"}
+# The panel's mode accents (media/palette.css): Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Shai-Hulud Ibad blue.
+COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#c8c088", "shai-hulud": "#4a8cff"}
 
 
 class Item(NamedTuple):

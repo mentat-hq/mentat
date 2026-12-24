@@ -350,7 +350,7 @@ def test_summary_holds_seed_and_mentat_settings(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("MENTAT_LLAMACPP_KEY_FILE", "/secret")
     monkeypatch.setattr(bench_run, "TASKS", [])
     monkeypatch.setattr(bench_run.engine_facts, "facts", lambda name, model, harness: {"name": name})
-    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "m:1b", "--reviewer", "off", "--out", str(tmp_path / "o")])
+    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "m:1b", "--out", str(tmp_path / "o")])
     assert bench_run.main() == 0
     meta = json.loads((tmp_path / "o" / "summary.json").read_text())
     assert meta["seed"] == "43"

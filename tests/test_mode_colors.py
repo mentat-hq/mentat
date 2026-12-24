@@ -1,5 +1,5 @@
 """The four mode accents must look clearly different from each other and readable on the chat background, in dark
-and light. Ask in sand next to Auto in spice looked the same in the person's VS Code (CIE76 ΔE 28-30)."""
+and light, and Auto must not look like the spice of "your move" (CIE76 ΔE)."""
 import re
 from itertools import combinations
 from pathlib import Path
@@ -21,7 +21,7 @@ def accents(theme: str) -> dict:
     t = tokens("body")
     if theme == "light":
         t.update(tokens("body.vscode-light"))
-    modes = dict(re.findall(r"body\.m-(\w+)\s*\{\s*--mode-accent:\s*var\((--m-[a-z]+)\)", PALETTE))
+    modes = dict(re.findall(r"body\.m-(\w+) :is\([^)]*\)\s*\{\s*--mode-accent:\s*var\((--m-[a-z]+)\)", PALETTE))
     assert set(modes) == {"ask", "edit", "auto", "worm"}
     return {m: t[v] for m, v in modes.items()}
 
@@ -52,3 +52,18 @@ def test_mode_accents_are_distinct_and_readable():
         for m, c in acc.items():
             for bg in BACKGROUNDS[theme]:
                 assert contrast(c, bg) >= MIN_CONTRAST, f"{theme}: {m} {c} on {bg} is {contrast(c, bg):.1f}:1"
+
+
+def test_auto_is_not_the_colour_of_your_move():
+    """What waits on the person is spice in every mode, so Auto's input box may not be near that orange.
+    Sand #d9b36c beside spice (ΔE 28-30) looked the same in the person's VS Code."""
+    for theme, light in (("dark", {}), ("light", tokens("body.vscode-light"))):
+        t = {**tokens("body"), **light}
+        d = sum((p - q) ** 2 for p, q in zip(lab(accents(theme)["auto"]), lab(t["--m-spice"]))) ** 0.5
+        assert d >= MIN_DELTA_E, f"{theme}: Auto and spice look alike (ΔE {d:.0f})"
+
+
+def test_mode_colour_stays_on_the_switch_and_the_input():
+    """The person's choice, Dec 24 2026: no rule sets a mode's colour on the whole window."""
+    where = set(re.findall(r"body\.m-\w+(?::not\([^)]*\))? ?([^{]*)\{\s*--mode-", PALETTE))
+    assert {w.strip() for w in where} == {":is(.mode-seg, .mode-pop, .composer-card)"}

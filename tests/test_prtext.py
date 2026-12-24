@@ -223,7 +223,7 @@ def test_check_label_anchored_and_check_result_ignores_pipe_ok():
     assert ok2 and line2 == "OK"
 
 
-def test_final_checks_epochs_and_compose_reviewer_not_run(tmp_path):
+def test_final_checks_epochs_and_compose_not_run(tmp_path):
     root = _repo(tmp_path)
     ui = agent.JsonUI(out=io.StringIO(), allow=["git"])
     a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
@@ -243,10 +243,8 @@ def test_final_checks_epochs_and_compose_reviewer_not_run(tmp_path):
         {"files": [("panel.css", 2, 0)], "added": 2, "removed": 0},
         a.ws.final_checks(),
         [134],
-        reviewer_verdict="PASS (no issues)",
         not_run=["vscode-real-check"],
     )
-    assert "- Reviewer: PASS (no issues)" in body
     assert "- Not run: vscode-real-check" in body
 
 
@@ -566,3 +564,55 @@ def test_a_check_of_an_undone_edit_does_not_count_for_the_next_edit(tmp_path, mo
     ws.undo_last()
     ws.write_file("n.txt", "four\n")
     assert "no test run has passed since your last edit" in ws.run_command(merge)
+
+
+def test_no_pull_request_for_a_commit_that_is_not_pushed(tmp_path):
+    """#311: push and PR were refused as one command, then the worker sent only the PR part."""
+    origin, root = tmp_path / "origin.git", tmp_path / "r"
+    root.mkdir()
+    _repo(root)
+    git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+    git("init", "-q", "--bare", str(origin))
+    git("remote", "add", "origin", str(origin))
+    a = agent.Agent(root, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    seen = []
+    a.ws.ui.approve_command = lambda c: seen.append(c) and False
+    pr = f"gh pr create --title 'Dots rail: round dots' --body {PR127!r}"
+    assert "2 commits are not pushed yet" in a.ws.run_command(pr) and not seen
+    r = a.ws.run_command(f"git push -u origin HEAD && gh pr create --title t --body {PR126!r}")
+    assert "PR NOT OPENED" in r and "`git push` did not run either" in r and not seen
+    r = a.ws.run_command(pr.replace("--body '", "--body 'After the git push failed: ", 1))
+    assert "not pushed yet" in r and not seen   # the words in the text are no push
+    git("push", "-qu", "origin", "HEAD")
+    a.ws.run_command(pr)
+    assert len(seen) == 1
+
+
+def test_a_push_from_a_shallow_clone_counts(tmp_path):
+    """Such a clone keeps no trace of a pushed branch, so git alone would call it unpushed forever."""
+    up, root = tmp_path / "up", tmp_path / "r"
+    up.mkdir()
+    _repo(up)
+    subprocess.run(["git", "switch", "-q", "main"], cwd=up, check=True)
+    subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{up}", str(root)], check=True)
+    for c in (["config", "user.name", "t"], ["config", "user.email", "t@t"], ["switch", "-qc", "mentat/x"],
+              ["commit", "-q", "--allow-empty", "-m", "x"]):
+        subprocess.run(["git", *c], cwd=root, check=True)
+    a = agent.Agent(root, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a.ws.ui.approve_command = lambda c: "gh pr" not in c
+    pr = f"gh pr create --title 'Dots rail: round dots' --body {PR127!r}"
+    assert "1 commit is not pushed yet" in a.ws.run_command(pr)
+    assert a.ws.run_command("git push -u origin HEAD").startswith("exit code 0")
+    assert "not pushed" not in a.ws.run_command(pr)
+
+
+def test_no_push_refusal_outside_a_repository(tmp_path):
+    a = agent.Agent(tmp_path, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a.ws.ui.approve_command = lambda c: False
+    assert "not pushed" not in a.ws.run_command(f"gh pr create --title 'Dots rail: round dots' --body {PR127!r}")
+
+
+def test_a_branch_name_is_not_a_test_result():
+    out = "exit code 0\n4 passed in 0.1s\n[mentat/fix-test-failure eef43f6] Fix 2 failed waits\n 1 file changed"
+    assert prtext.check_result(out) == (True, "4 passed in 0.1s")
+    assert prtext.check_result("exit code 0\ncreate mode 100644 docs/FAILURES.md failure") == (True, "OK")

@@ -614,6 +614,10 @@ class TerminalUI:
     def info(self, text: str) -> None:
         print(self._c("36", text), flush=True, file=self._side())
 
+    def secret_found(self, found: list[dict], more: int, text: str) -> None:
+        """A commit or push did not run because of these (#373). Never the value itself."""
+        self.info(f"Secret found, git did not run: {text}")
+
     def progress(self, state: dict) -> None:
         pass
 
@@ -982,6 +986,7 @@ class Agent:
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
+        self.effort = ""                              # orchestrator workers: the model's thinking level for coding
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
         self._task_idx = 0
@@ -1512,7 +1517,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra()  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -2066,7 +2071,7 @@ class Agent:
         self.ui.answered = self.trace.approval
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
-        focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
+        focus = focused.Focused(task, self.ws.root)   # #430/#528: done-gate base-failure exemption always on
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
@@ -2725,6 +2730,9 @@ class JsonUI(TerminalUI):
 
     def think(self, text: str) -> None:
         self.emit({"type": "think", "text": text})
+
+    def secret_found(self, found: list[dict], more: int, text: str) -> None:
+        self.emit({"type": "secret_found", "found": found, "more": more})
 
     def info(self, text: str) -> None:
         self.emit({"type": "info", "text": text})

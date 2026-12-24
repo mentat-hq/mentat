@@ -1028,7 +1028,7 @@ def build_parser() -> argparse.ArgumentParser:
     mo.add_argument("--check", action="store_true", help="with ensure: only list missing defaults, download nothing")
     mo.add_argument("--json", action="store_true", help="with ensure: print {\"missing\": [...]} as JSON")
     mo.add_argument("--model", help="with ensure: the model in use (default: the tier's)")
-    mo.add_argument("--reviewer", help=argparse.SUPPRESS)  # no effect; the extension still sends it
+    mo.add_argument("--reviewer", help=argparse.SUPPRESS)  # no effect; a window opened before an update still sends it
     mo.add_argument("--dry-run", action="store_true")
     mo.set_defaults(func=cmd_models)
     gq = sub.add_parser("gpu", help="show the GPU queue: running job, waiting jobs, loaded model, VRAM")
@@ -1111,7 +1111,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
-    ag.add_argument("--reviewer", help=argparse.SUPPRESS)  # no effect since Dec 24; the extension and the bench still send it
+    ag.add_argument("--reviewer", help=argparse.SUPPRESS)  # no effect since Dec 24; a window opened before an update still sends it
     ag.add_argument("--worktrees", action="store_true",
                     help="workers change files in their own git worktree and branch, with a checkpoint per step")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
