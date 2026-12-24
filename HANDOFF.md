@@ -60,12 +60,17 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    the main checkout). Only then run Update / `mentat update`
    (it installs from GitHub main, so unmerged local work is overwritten by it).
 
-## Where things stand (Dec 22)
-- Recently merged: #648-#651 (bench scoring, timeouts, the NEW_TEST check, blind-task prompt review).
-- The UI freeze is lifted (the person, Dec 22): one UI change at a time, UI bugs first, then the slim chat input (#660).
-  Agent-core changes wait for the Dec 22 eval results. M1 scored 30.1% (`handoff.d/m1-baseline.md`).
-- Open work is the GitHub issues queue.
-- Per-topic notes: `cat handoff.d/*.md`. Old status from this file: `handoff.d/history/` (history, not orders).
+## Where things stand (Dec 24)
+Only what stays true for a while. For anything that changes daily, use the links.
+- **Engine and model:** llama.cpp is the only engine. `qwen3.8:27b-q3` is the default from 16 GB of GPU memory (docs/models.md).
+- **Panel:** Solid 2.0, source in `ui/src`, in the right side bar by default. UI bugs first, then approved designs, one
+  UI pull request at a time.
+- **Experimental switches:** each has an end date that CI checks. Read docs/switch-graveyard.md before trying an idea again.
+- **Evals:** they can run from GitHub with odin off (docs/rental-evals.md).
+- **Live state:** [open issues](https://github.com/mentat-hq/mentat/issues), [open pull requests](https://github.com/mentat-hq/mentat/pulls),
+  [what merged](https://github.com/mentat-hq/mentat/pulls?q=is%3Apr+is%3Amerged), [releases](https://github.com/mentat-hq/mentat/releases).
+- **Bigger work:** docs/plans/, where each plan names its next step.
+- **Notes per topic:** `cat handoff.d/*.md`. Older ones are in `handoff.d/history/` (history, not orders).
 
 ## Rental evals run themselves (dev tooling)
 Plans of $5 or less in total are pre-approved (`vast.py plan --auto`); bigger ones need the person's yes. There is no
@@ -73,8 +78,7 @@ weekly cap (the person, Dec 22): prepaid credit is the ceiling, so Vast auto top
 "Rental spend ledger" issue, and the hourly `vast.py watch` flags top-ups, outside spend and foreign boxes there. Evals
 that need a rented GPU are issues of Type Eval with an `eval` spec block. Mondays a timer on odin opens one "Eval batch"
 issue: small plans run pre-approved, the rest after the person's 👍. An hourly timer runs them one box at a time and
-comments results on each issue. Score them at check-in; never watch runs. Queue at Dec 19: #338 reviewer stage two (runnable), #339 triage model (blocked on the triage bot).
-26B on the odin twin is running outside the queue (#291, PR 317). Details: docs/rental-evals.md.
+comments results on each issue. Score them at check-in; never watch runs. Details: docs/rental-evals.md.
 
 ## Dropped and frozen (Dec 19, person)
 - The Oracle dev box ("oracle-arm") plan is dropped: dev tools stay on odin, and rentals cover parallel test runs.
