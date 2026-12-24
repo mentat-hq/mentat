@@ -179,7 +179,7 @@
     border: 1px solid var(--vscode-panel-border); background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
     opacity: 0; pointer-events: none; transition: opacity 120ms ease-out; }
   .msg.assistant > .msg-bar { bottom: auto; top: calc(100% - 2px); }
-  .msg.assistant + .card { margin-top: 14px; }  /* room for that bar: it covered the counts in the card's head */
+  .msg.assistant:has(> .msg-bar) + .card { margin-top: 14px; }  /* room for that bar: it covered the counts in the card's head */
   .msg:hover > .msg-bar, .msg-bar:focus-within { opacity: 1; pointer-events: auto; }
   .msg-bar::before { content: attr(data-ago); font-size: 11px; line-height: 1; margin: 0 4px 0 5px; color: var(--vscode-descriptionForeground); }
   .msg-bar:not([data-ago])::before { display: none; }
