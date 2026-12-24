@@ -145,3 +145,45 @@ def test_a_message_during_a_run_is_queued_shown_when_read_and_given_back_on_stop
     assert [(m["type"], m.get("text")) for m in talk.got] == [
         ("task", "go"), ("steer", "also this"), ("steer", "later"), ("steer", "and that"),
         ("unsteer", None), ("unsteer", None), ("cancel", None)]
+
+
+def test_an_answer_the_session_wrote_itself_is_printed_once(talk):
+    talk.inp.send_text("go\r")
+    talk.shows("❯ go")
+    talk.event("say", text="The answer.\n")
+    talk.event("done", text="The answer.")
+    talk.event("tool_start", name="search")
+    talk.event("done", text="Stopped: ran in circles.")
+    talk.shows("Stopped: ran in circles.")
+    assert talk.term.all().count("The answer.") == 1
+
+
+def test_a_crash_of_the_session_ends_the_chat(monkeypatch, tmp_path):
+    term = Stream()
+    with create_pipe_input() as inp, create_app_session(
+            input=inp, output=Vt100_Output(term, lambda: Size(rows=16, columns=60), term="xterm")):
+        t = Talk(monkeypatch, tmp_path, term, inp)
+
+        def crash(*a, **k):
+            raise ValueError("broken")
+        monkeypatch.setattr(agent_mod, "json_repl", crash)
+        with pytest.raises(ValueError, match="broken"):
+            t.chat.run()
+
+
+def test_exit_ends_the_session(talk):
+    talk.inp.send_text("/exit\r")
+    talk.until(lambda: talk.got and talk.got[-1]["type"] == "quit")
+
+
+def test_the_real_session_starts_a_new_chat_for_the_terminal(tmp_path):
+    ui = agent_mod.JsonUI()
+    (tmp_path / "p").mkdir()
+    agent = agent_mod.Agent(root=tmp_path / "p", model="m", ui=ui, session_file=tmp_path / "chat.json")
+    (tmp_path / "chat.json").write_text(json.dumps([{"role": "user", "content": "from the panel"}]))
+    events = []
+    ui._out = SimpleNamespace(write=lambda s: events.append(json.loads(s)), flush=lambda: None)
+    agent.run = lambda text, images=None: f"answer to {text}"
+    agent_mod.json_repl(agent, iter(['{"type": "task", "text": "hi"}\n', '{"type": "quit"}\n']), terminal=True)
+    assert [e.get("text") for e in events if e["type"] == "done"] == ["answer to hi"]
+    assert "restored" not in {e["type"] for e in events}

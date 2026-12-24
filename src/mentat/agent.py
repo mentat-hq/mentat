@@ -2886,15 +2886,15 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
              "images": entry.get("images") or [], "note": note, "chat": agent.chat_record.view()})
 
 
-def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
+def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:  # terminal: termchat.py runs it, always a new chat
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
              **version_mod.versions()})
-    if not agent.incognito:  # a ghost chat shows no other chat
+    if not agent.incognito and not terminal:  # a ghost chat shows no other chat
         agent.load_session()
-    interrupted = agent.recover_inflight()
+    interrupted = None if terminal else agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
         ui.emit({"type": "restored", "messages": visible, "chat": agent.chat_record.view()})
@@ -2904,8 +2904,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
-    my_build, poll_s = daemons.current_build(), daemons.poll_interval()
-    daemons.register(agent.ws.root, my_build)
+    my_build, poll_s = daemons.current_build(), None if terminal else daemons.poll_interval()
+    terminal or daemons.register(agent.ws.root, my_build)
     while (msg := ui.next_message(timeout=poll_s)) is not None:
         if msg is daemons.IDLE:
             if daemons.should_exit_for_update(my_build, agent, ui, orchestrator):
