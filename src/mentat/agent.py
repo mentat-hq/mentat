@@ -16,6 +16,7 @@ import queue
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -1208,13 +1209,13 @@ class Agent:
             return None
         return self.session_file.with_suffix(".inflight.json")
 
-    def mark_inflight(self, task: str) -> None:
+    def mark_inflight(self, task: str, saved: bool = False) -> None:
         f = self._inflight_file()
         if f is None:
             return
         try:
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(json.dumps({"task": task[:2000], "started": time.time()}))
+            f.write_text(json.dumps({"task": task[:2000], "started": time.time(), "saved": saved}))
         except OSError:
             pass
 
@@ -1245,8 +1246,8 @@ class Agent:
         note = (f"(mentat restarted while working on: \"{task[:200]}\" (started {when}), so that task did not "
                 f"finish. Edits already made are kept on disk. Changed files: {changed}. "
                 "Say \"continue\" to pick it up from here.)")
-        if not self.messages or self.messages[-1].get("role") != "user" or \
-                str(self.messages[-1].get("content") or "").strip() != task:
+        if not info.get("saved") and (not self.messages or self.messages[-1].get("role") != "user" or
+                                      str(self.messages[-1].get("content") or "").strip() != task):
             self.messages.append({"role": "user", "content": task})
         self.messages.append({"role": "assistant", "content": note})
         self.save_session()
@@ -2525,6 +2526,7 @@ class JsonUI(TerminalUI):
         # tasks because the run was not busy yet: next_message drops those tasks (#213).
         self._unsteered: set = set()
         self._out_lock = threading.Lock()
+        self._gone = False  # the window closed: nobody reads what we say
         # Replies to approval/ask cards. The stdin reader files them here by id, so a worker waiting on one
         # never reads the main message queue (#62 made that queue shared, and the two readers stole each
         # other's messages: approvals were dropped and the person's questions were held until the run ended).
@@ -2665,9 +2667,15 @@ class JsonUI(TerminalUI):
     def emit(self, event: dict) -> None:
         if _is_activity(event):
             self.last_activity = time.monotonic()
-        with self._out_lock:
-            self._out.write(json.dumps(event) + "\n")
-            self._out.flush()
+        try:
+            with self._out_lock:
+                self._out.write(json.dumps(event) + "\n")
+                self._out.flush()
+        except BrokenPipeError:  # the window closed or reloaded: end as if stopped, not as a failed model call
+            with self._out_lock:  # once: a second signal would cut the clean-up short
+                gone, self._gone = self._gone, True
+            if not gone:
+                os.kill(os.getpid(), signal.SIGTERM)
 
     def _next_id(self) -> int:
         self._seq += 1
@@ -3002,9 +3010,9 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     if (cp := rewind_mod.code_mark(orchestrator)) is not None:
                         user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
                     agent.messages.append(user_entry)
+                    agent.save_session()  # the request survives a crash or window reload mid-task
                     if not orchestrator.busy:
-                        agent.save_session()  # the request survives a crash or window reload mid-task
-                        agent.mark_inflight(req_text)
+                        agent.mark_inflight(req_text, saved=True)
 
                     def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
                                         ask: str = req_text) -> None:
@@ -3055,8 +3063,10 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
                         out = agent.run(text or "Inspect this image.", images=images)
-                    finally:
-                        agent.clear_inflight()
+                    except Exception:
+                        agent.clear_inflight()  # not when mentat itself is ended: the next start tells about the task
+                        raise
+                    agent.clear_inflight()
                     cancelled = agent.was_cancelled
                     actions = agent.actions
                 if cancelled:
