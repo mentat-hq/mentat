@@ -83,6 +83,16 @@ def test_request_sends_every_sampling_value(monkeypatch):
     assert (r["temperature"], r["seed"], r["top_k"]) == (0, 7, 40) and "max_tokens" not in r
 
 
+def test_worker_effort_goes_out_as_a_template_setting(monkeypatch):
+    from mentat import llm, toolfmt
+    monkeypatch.delenv("MENTAT_WORKER_THINK", raising=False)
+    monkeypatch.setenv("MENTAT_WORKER_EFFORT", "low")
+    sent = llamacpp.request(llm.body("m", [], 100, **toolfmt.worker_extra()[1]))
+    assert sent["chat_template_kwargs"] == {"reasoning_effort": "low"}
+    monkeypatch.delenv("MENTAT_WORKER_EFFORT")
+    assert "chat_template_kwargs" not in llamacpp.request(llm.body("m", [], 100, **toolfmt.worker_extra()[1]))
+
+
 def test_every_catalog_model_has_readable_sampling():
     from mentat import sources
     for name in sources.catalog():

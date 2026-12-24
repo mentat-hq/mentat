@@ -149,6 +149,8 @@ def request(payload: dict) -> dict:
         out["response_format"] = {"type": "json_object"}
     if payload.get("think") is not None:
         out["chat_template_kwargs"] = {"enable_thinking": bool(payload["think"])}
+    if payload.get("effort"):
+        out["chat_template_kwargs"] = {**out.get("chat_template_kwargs", {}), "reasoning_effort": payload["effort"]}
     return out
 
 

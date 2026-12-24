@@ -13,11 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import outline as outline_mod
+from . import switches
 
 HUGE_FILE = 1500      # lines; a plan touching a file this big runs one step per worker
 MAX_FILES = 3         # more files than this also runs one step per worker
 MAX_STEPS = 8
 BIG_STEPS = 6         # this many steps also runs one step per worker
+_TEST_FILE = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]+$|[._-](test|spec)\.[^/.]+$")
 
 EDIT_TOOLS = ("replace_in_file", "replace_lines", "write_file", "append_file")
 
@@ -140,7 +142,10 @@ def check(plan: Plan, resolve) -> tuple[bool, str]:
     # Step-by-step costs a fresh worker per step, so only for work too big for one context: many files,
     # many steps, or a huge file plus other files. (A 4-step edit to one big file fits in one worker.)
     huge = any(n > HUGE_FILE for n in plan.sizes.values())
-    plan.big = len(plan.files) > MAX_FILES or len(plan.steps) >= BIG_STEPS or (huge and len(plan.files) >= 2)
+    files = plan.files
+    if switches.on("ONE_WORKER_TESTS"):  # a test doesn't count as that other file. An absolute path goes by its name
+        files = [f for f in files if not _TEST_FILE.search(Path(f).name if Path(f).is_absolute() else f)]
+    plan.big = len(plan.files) > MAX_FILES or len(plan.steps) >= BIG_STEPS or (huge and len(files) >= 2)
     return True, "plan accepted"
 
 
