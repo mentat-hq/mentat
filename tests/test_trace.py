@@ -146,7 +146,7 @@ def test_orchestrator_emits_conductor_trace_record(tmp_path, monkeypatch):
     events: list[dict] = []
     ui = agent_mod.JsonUI(auto_edit=True)
     ui.emit = events.append
-    orch = orchestrator.Orchestrator(tmp_path, "nemotron-3-nano:4b", ui=ui, transcript_dir=None)
+    orch = orchestrator.Orchestrator(tmp_path, "qwen3.5:4b", ui=ui, transcript_dir=None)
     orch._chat_fn = lambda model, msgs, tools: {
         "message": {"role": "assistant", "content": "Hello!"},
         "prompt_eval_count": 120, "eval_count": 8, "done_reason": "stop",
@@ -154,7 +154,7 @@ def test_orchestrator_emits_conductor_trace_record(tmp_path, monkeypatch):
     assert orch.run("hi") == "Hello!"
     cond = [e["trace"] for e in events if e.get("type") == "trace" and e["trace"]["role"] == "conductor"]
     assert len(cond) == 1
-    assert cond[0]["model"] == "nemotron-3-nano:4b" and cond[0]["turns"] == 1 and cond[0]["end"] == "done"
+    assert cond[0]["model"] == "qwen3.5:4b" and cond[0]["turns"] == 1 and cond[0]["end"] == "done"
 
 
 def test_removed_messages_of_a_long_main_chat_are_counted(tmp_path, monkeypatch, capsys):

@@ -83,7 +83,7 @@ def test_ensure_installs_only_missing_defaults_without_asking(monkeypatch, tmp_p
     assert cli.main(["models", "ensure", "--check", "--json"]) == 0
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == {"missing": ["gemma4:12b"], "ask": []}
     assert got == []
-    assert cli.main(["models", "ensure", "--reviewer", "nemotron-3-nano:4b"]) == 0  # an older window still sends it
+    assert cli.main(["models", "ensure"]) == 0
     assert got == ["gemma4:12b"]
     monkeypatch.setattr(cli, "download_model", lambda *a, **k: None)
     assert cli.main(["models", "ensure"]) == 1

@@ -26,14 +26,8 @@
       "hf": "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
       "modelfile": "qwen3.5"
     },
-    "nemotron-3-nano:4b": {
-      "uses": "reviewer, triage",
-      "docker": "ai/nemotron-3-nano:4b-q4_K_M@sha256:99412854b7e02b1a985f3ebf5c8f81ebd87e0af13c391559069bb62103b44184",
-      "hf": "hf.co/unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF:Q4_K_M",
-      "modelfile": "nemotron-3-nano"
-    },
     "qwen3.5:4b": {
-      "uses": "cpu tier (no GPU); eval candidate (reviewer)",
+      "uses": "cpu tier (no GPU)",
       "docker": "ai/qwen3.5:4b-q4_K_M@sha256:2777f639865cf7f8f582ca9e56e669d91040c48b8d6d5443d350f182ce960f3a",
       "hf": "hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
       "modelfile": "qwen3.5"

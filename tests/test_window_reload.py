@@ -35,7 +35,7 @@ def test_a_message_still_being_answered_survives(tmp_path, monkeypatch, stage, m
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     root = tmp_path / "proj"
     root.mkdir()
-    p = subprocess.Popen([sys.executable, "-c", CHILD, stage, "--json", "--dir", str(root), "--model", "m", "--reviewer", "off", *mode],
+    p = subprocess.Popen([sys.executable, "-c", CHILD, stage, "--json", "--dir", str(root), "--model", "m", *mode],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     late = threading.Timer(60, p.kill)   # the reads below have no time limit of their own (#311)
     late.daemon = True
