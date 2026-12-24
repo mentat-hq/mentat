@@ -102,10 +102,10 @@ class InputBox:
         import threading
         import time
 
-        from . import demo, menu, pictures
+        from . import menu, pictures, tour
         self.root = root
         self.pictures = pictures.Tray(root, history)
-        self.typed = demo.prefill(root) if root else ""  # the first message, typed in but never sent
+        self.typed = tour.resume(root) if root else ""  # the demo's next message, typed in but never sent
 
         from prompt_toolkit import PromptSession
         from prompt_toolkit.completion import Completer, Completion, PathCompleter
@@ -357,7 +357,7 @@ class InputBox:
                 ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
 
     def read(self) -> str:
-        from . import demo
+        from . import demo, tour
         from prompt_toolkit.formatted_text import FormattedText
         self.note, self._reading, self.menu, self._picked = "", None, None, None
         if self.list_first:
@@ -368,6 +368,7 @@ class InputBox:
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),
                                    placeholder=lambda: FormattedText([("class:placeholder", "" if self.menu else 'Try "fix the failing test"')]),
                                    reserve_space_for_menu=0, default=typed)
-        if self.root and text.strip() and not text.lstrip().startswith("/"):
-            demo.use_prefill(self.root)
+        if self.root:
+            tour.sent(self.root, text)
+            self.typed = demo.prefill(self.root)  # a slash command leaves it for the next message
         return text

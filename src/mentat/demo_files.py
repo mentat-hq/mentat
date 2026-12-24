@@ -167,6 +167,22 @@ class Report3Carts(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 '''
+CHECK_FEATURE = '''"""The tour's last step: does the FREESHIP code work? Never written into the demo folder."""
+import unittest
+
+from cart import Cart
+from checkout import receipt
+
+
+class Feature(unittest.TestCase):
+    def test_shipping_is_free_with_the_code(self):
+        cart = Cart([])
+        cart.add("pen", "$1.50", 2)
+        with_code = receipt(cart, "FREESHIP")
+        self.assertEqual(with_code[-1], "Total  $3.00")
+        self.assertIn("Shipping  free", with_code)
+        self.assertEqual(receipt(cart)[-2:], ["Shipping  $4.99", "Total  $7.99"])
+'''
 REPORTS = {"Report1Price": "a $19.99 item shows as $19.98",
            "Report2Shipping": "a $50.00 order is charged shipping",
            "Report3Carts": "a new cart has another customer's items"}
@@ -174,6 +190,7 @@ REPORTS = {"Report1Price": "a $19.99 item shows as $19.98",
 SENTENCES = {"Report1Price": "A $19.99 item shows as $19.98 on the receipt.",
              "Report2Shipping": "An order of exactly $50.00 is charged shipping, but orders of $50.00 or more ship free.",
              "Report3Carts": "A new cart sometimes already has another customer's items."}
+FEATURE = "Add a discount code FREESHIP that makes shipping free. Add a test for it, then run the tests."
 
 TRY_MD = '''# Try mentat on a small shop
 

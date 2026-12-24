@@ -25,7 +25,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, focused
+from . import chatdates, chatrecord, chatswitch, churn, focused, tour
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -2487,23 +2487,15 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
             during(ui, agent.compact)
             ui.info("conversation compacted")
         elif cmd == "/paste" or cmd.startswith("/paste "):
-            try:
+            with tour.run(agent, box):
                 b64 = pictures.paste_command(ui, None if once else box, task[6:].strip())
                 if b64:
                     during(ui, agent.run, task[6:].strip() or "Inspect this screenshot.", images=[b64])
-            except KeyboardInterrupt:
-                ui.info("\n(stopped)")
-            except (OSError, RuntimeError) as e:
-                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         elif cmd.startswith("/"):
             ui.info(HELP)
         else:
-            try:
+            with tour.run(agent, box):
                 during(ui, agent.run, task, images=box.pictures.of(task) if box else None)
-            except KeyboardInterrupt:
-                ui.info("\n(stopped)")
-            except (OSError, RuntimeError) as e:
-                ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
         if once:
             return 0
         task = None

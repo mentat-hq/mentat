@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -13,12 +14,12 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from . import hardware
 from .approvals import split_chain
-from .demo_files import CHECK, PROMPT, REPORTS, SENTENCES, SHOP, TRY_MD
+from .demo_files import CHECK, CHECK_FEATURE, PROMPT, REPORTS, SENTENCES, SHOP, TRY_MD
 
 DEFAULT_PATH = Path.home() / "mentat-demo"
 SOURCE = "git+https://github.com/mentat-hq/mentat"
@@ -91,7 +92,7 @@ def prefill(root: Path) -> str:
     """The message waiting for this folder, or ''."""
     try:
         d = json.loads(_prefill_file().read_text())
-        return str(d["text"]) if Path(d["root"]) == root.resolve() else ""
+        return str(d["text"]) if Path(d["root"]) == root.resolve() and not d.get("sent") else ""
     except (OSError, ValueError, KeyError, TypeError):
         return ""
 
@@ -118,13 +119,25 @@ def _tests_pass(folder: Path, target: str) -> bool:
         return False
 
 
-def check(path: Path) -> tuple[list[str], bool]:
-    """(the reports that are fixed, whether the shop's original tests still pass), tried on a copy of the folder."""
+@contextlib.contextmanager
+def _copy_with(path: Path, checks: str) -> Iterator[Path]:
     with tempfile.TemporaryDirectory(prefix="mentat-demo-check-") as tmp:
         copy = Path(tmp) / "shop"
         shutil.copytree(path, copy, ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__"))
         (copy / "test_shop.py").write_text(SHOP["test_shop.py"], encoding="utf-8")  # an edited test proves nothing
-        (copy / "check_shop.py").write_text(CHECK, encoding="utf-8")
+        (copy / "check_shop.py").write_text(checks, encoding="utf-8")
+        yield copy
+
+
+def feature_works(path: Path) -> bool:
+    """The tour's last step: FREESHIP makes shipping free, and only with the code."""
+    with _copy_with(path, CHECK_FEATURE) as copy:
+        return _tests_pass(copy, "check_shop.Feature")
+
+
+def check(path: Path) -> tuple[list[str], bool]:
+    """(the reports that are fixed, whether the shop's original tests still pass), tried on a copy of the folder."""
+    with _copy_with(path, CHECK) as copy:
         return [r for r in REPORTS if _tests_pass(copy, f"check_shop.{r}")], _tests_pass(copy, "test_shop")
 
 
