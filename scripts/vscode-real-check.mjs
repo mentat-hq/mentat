@@ -485,12 +485,17 @@ const UI_LIMITS = `(() => {
 /** Runs a command by its title, through the Command Palette. */
 async function palette(c, title) {
   const key = async (name, windowsVirtualKeyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await c.cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode }); };
-  const until = async (test, what) => {
-    const end = Date.now() + 10000;
-    while (!(await c.top(test))) { if (Date.now() > end) throw new Error(`Command Palette, "${title}": ${what}`); await sleep(100); }
+  // Right after a start or a swap a key can still go to a page that is loading: F1 again until the palette is there.
+  const until = async (test, what, again) => {
+    for (let i = 1; !(await c.top(test)); i++) {
+      if (i > 100) throw new Error(`Command Palette, "${title}": ${what}; keyboard on ${await c.top("document.activeElement.tagName + '.' + document.activeElement.className")}`);
+      if (again && i % 10 === 0) await again();
+      await sleep(100);
+    }
   };
-  await key("F1", 112);
-  await until("document.activeElement.closest('.quick-input-widget') && document.activeElement.value === '>'", "it did not open");
+  const open = () => key("F1", 112);
+  await open();
+  await until("document.activeElement.closest('.quick-input-widget') && document.activeElement.value === '>'", "it did not open", open);
   await c.cdp("Input.insertText", { text: title });
   await until(`(document.querySelector(".quick-input-widget .monaco-list-row.focused")?.getAttribute("aria-label") || "").startsWith(${JSON.stringify(title)})`, "the command is not on top");
   await key("Enter", 13);
