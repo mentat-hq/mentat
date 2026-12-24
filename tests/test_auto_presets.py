@@ -101,8 +101,8 @@ def test_the_ask_list_sees_every_command(tmp_path: Path):
 
 @pytest.fixture
 def own_file(tmp_path: Path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    file = presets.path()
+    file = tmp_path / "config" / "auto-presets.json"
+    monkeypatch.setattr(presets, "path", lambda: file)
 
     def write(content) -> None:
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -127,36 +127,48 @@ def test_own_presets_in_the_terminal_and_in_vs_code(tmp_path: Path, own_file):
     switch("edit")
     switch("auto")  # back to the last one, with its base
     assert a.ws.ui.auto_preset["aggressive"] and a.ws.ui.auto_preset["ask"] == ["make"]
-    presets.message(a.ui, {"type": "auto_menu"})
+    presets.message(a.ui, {"type": "auto_menu", "current": "Docs only"})
     menu = _said(a)[-1]
     assert menu["current"] == "Docs only" and [i["id"] for i in menu["items"]] == ["default", "aggressive", "Docs only"]
     assert [i["hot"] for i in menu["items"]] == [False, True, False]
     assert all(len(i["detail"].split()) <= 6 for i in menu["items"])
-    own_file([])  # deleted while picked: Default, never something looser
-    modes.set_mode_message(a.ui, a, {"mode": "auto", "preset": "Docs only"})
-    assert a.ws.ui.auto_preset["name"] == "default"
+
+
+def test_a_preset_that_is_gone_ends_auto(tmp_path: Path, own_file):
+    """Not Default instead: that would run `ls`, which this preset asks for."""
+    own_file([{"name": "Careful", "ask": ["ls"]}])
+    a = _panel(tmp_path)
+    switch = modes.Switch(a)
+    switch("auto", "careful")
+    own_file([{"name": "Careful", "asks": ["ls"]}])
+    modes.set_mode_message(a.ui, a, {"mode": "auto", "preset": "Careful", "quiet": True})
+    assert modes.current(a) == "edit" and a.ws.ui.auto_preset is None
+    assert _said(a)[-1] == {"type": "error", "text": "no Auto preset named Careful"}
+    assert "edit mode" in switch("auto") and switch("auto") == "Auto · Default"  # Shift+Tab: says so, then moves on
 
 
 @pytest.mark.parametrize("content, wrong", [
     ("[{", "line 1"), ('{"name": "x"}', "must be a list"), ([{"base": "aggressive"}], "needs a name"),
-    ([{"name": "x", "base": "aggressive", "ask": "git push"}], "must be lists")])
+    ([{"name": "x", "base": "aggressive", "ask": "git push"}], "must be lists"),
+    ([{"name": "x", "asks": ["git push"]}], "unknown asks"), ([{"name": "x", "base": "agressive"}], "base must be"),
+    ([{"name": "x"}, {"name": "X ", "base": "aggressive"}], "two presets")])
 def test_a_broken_presets_file_says_so_and_loosens_nothing(tmp_path: Path, own_file, content, wrong):
     own_file(content)
     a = _panel(tmp_path)
     assert list(presets.load()[0]) == ["default", "aggressive"]
     assert wrong in modes.Switch(a).command("/mode auto x") and modes.current(a) == "edit"
     presets.message(a.ui, {"type": "auto_menu"})
-    assert wrong in _said(a)[-1]["text"]
+    assert wrong in _said(a)[-1]["text"] and _said(a)[-1]["type"] == "info", "an error would end a run on screen"
 
 
 def test_the_pencil_makes_the_file_once(tmp_path: Path, own_file):
     a = _panel(tmp_path)
     presets.message(a.ui, {"type": "edit_presets"})
     assert _said(a)[-1] == {"type": "presets_file", "path": str(presets.path())}
-    assert presets.find("builds")["allow"] == ["make"] and not presets.load()[1]
+    assert presets.find("my preset")["allow"] == ["make"] and not presets.load()[1]
     own_file([{"name": "Mine"}])
     presets.message(a.ui, {"type": "edit_presets"})
-    assert presets.find("Mine") and not presets.find("Builds")
+    assert presets.find("Mine") and not presets.find("My preset")
 
 
 def test_the_flag_takes_own_presets(own_file, capsys):

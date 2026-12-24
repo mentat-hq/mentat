@@ -1278,7 +1278,7 @@ class MentatViewProvider {
       this._liveMode = { mode: m };
       this._send(this._modeMsg());
     } else if (msg.type === "auto_menu") {
-      this._send({ type: "auto_menu" });
+      this._send({ type: "auto_menu", current: this._autoPreset() });
     } else if (msg.type === "set_auto_preset") {
       this._setAutoPreset(msg.id);
     } else if (msg.type === "worm_menu") {

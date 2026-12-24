@@ -9,7 +9,7 @@ from .approvals import auto_preset
 
 def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path], list[str], dict | None]:
     """Switch to ask, edit, auto or shai-hulud (the panel's set_mode and the --shai-hulud/--auto-preset flags).
-    Refused Shai-Hulud folders come back with their reason; with none left the mode falls back to edit."""
+    Refused Shai-Hulud folders come back with their reason; with none left, or no such preset, the mode falls back to edit."""
     m = str(mode or "edit").strip().lower()
     zones, refused = [], []
     if m == "shai-hulud":
@@ -21,10 +21,12 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
                 zones.append(Path(str(f)).expanduser().resolve())
         if not zones:
             m = "edit"
+    p = presets.find(preset or "default") if m == "auto" else None
+    if m == "auto" and not p:  # deleted or misspelled since: Default could run what this one asked for
+        m, refused = "edit", [f"no Auto preset named {preset}"]
     agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
     agent.ws.ui.worm = zones
     agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the worm's folders
-    p = (presets.find(preset or "default") or auto_preset("default")) if m == "auto" else None
     agent.ws.ui.auto_preset = p
     return m, zones, refused, p
 
@@ -87,7 +89,8 @@ class Switch:
 
     def __call__(self, mode: str, preset=None, folders=None) -> str:
         """Change it; returns the new label."""
-        self.preset = apply_mode(self.agent, mode, folders, preset or self.preset["name"])[3] or self.preset
+        self.preset = apply_mode(self.agent, mode, folders, preset or self.preset["name"])[3] or \
+            presets.find(self.preset["name"]) or auto_preset("default")
         return self.label()
 
     def command(self, text: str, piped: bool = False) -> str:
@@ -125,7 +128,8 @@ def set_mode_message(ui, agent, msg: dict) -> None:
     ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": folders,
              "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
     if refused:
-        ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
+        why = "" if msg.get("mode") == "auto" else "Shai-Hulud won't take: "
+        ui.emit({"type": "error", "text": why + "; ".join(refused)})
     # quiet: the panel re-applying its mode to a restarted agent, which isn't news or a new pick.
     if msg.get("quiet"):
         return

@@ -998,7 +998,7 @@ def _sampling(kind):
 def _auto_preset(name: str) -> str:
     from . import presets
     every, wrong = presets.load()
-    if not presets.find(name):
+    if name.strip().lower() not in every:
         raise argparse.ArgumentTypeError(f"no preset {name!r}; there is: {', '.join(every)}" + (f" ({wrong})" if wrong else ""))
     return name
 
