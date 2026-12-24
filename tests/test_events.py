@@ -28,7 +28,8 @@ def _py() -> set[str]:
 def _js(paths) -> set[str]:
     found: set[str] = set()
     for f in paths:
-        for m in JS.findall(f.read_text()):
+        code = re.sub(r'typeof [\w.]+ ?={2,3} ?"\w+"', "", f.read_text())  # typeof x.type === "string" names no event
+        for m in JS.findall(code):
             found |= {x for x in m if x}
     return found
 
@@ -37,8 +38,8 @@ def uses() -> dict[str, set[str]]:
     ext = ROOT / "vscode-extension"
     return {
         "agent": _py(),
-        "extension": _js([ext / "extension.js"]),
-        "panel": _js(sorted((ext / "media").glob("*.js")) + sorted((ext / "settings").glob("*.js")) + [ext / "webview.js"]),
+        "extension": _js([ext / "extension.js", ext / "settings/panel.js"]),
+        "panel": _js(sorted((ext / "media").rglob("*.js")) + [ext / "webview.js"]),
     }
 
 

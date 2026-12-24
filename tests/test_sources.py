@@ -13,21 +13,6 @@ from mentat.system import Runner
 TOKEN = dockerhub.token  # conftest replaces it: no test downloads
 
 
-@pytest.fixture(autouse=True)
-def _home(tmp_path, monkeypatch):
-    monkeypatch.setattr(sources, "CONFIG", tmp_path / "sources.json")
-    monkeypatch.delenv("MENTAT_MODEL_SOURCES", raising=False)
-
-
-def test_sources_can_be_turned_off(monkeypatch):
-    assert sources.set_enabled("hf", False) == ["docker", "ollama"]
-    assert json.loads(sources.CONFIG.read_text()) == {"off": ["hf"]}
-    sources.set_enabled("docker", False)
-    with pytest.raises(ValueError):
-        sources.set_enabled("ollama", False)  # one must stay on
-    assert sources.set_enabled("docker", True) == ["docker", "ollama"]
-
-
 # ---------- default models install without asking (#437) ----------
 
 def _machine(monkeypatch, tmp_path, vram):
@@ -139,12 +124,6 @@ def test_ensure_never_downloads_in_sandboxes_or_offline(monkeypatch, tmp_path):
     assert cli.ensure_defaults(Runner()) == 0
 
 
-def test_cli_sources_command(capsys):
-    assert cli.main(["sources", "off", "hf"]) == 0
-    out = capsys.readouterr().out
-    assert "hf      off" in out and "docker  on" in out
-
-
 # ---------- catalog ----------
 
 def test_every_model_mentat_installs_is_in_the_catalog():
@@ -221,12 +200,6 @@ def test_modelfiles_dir_has_no_orphans():
     assert shipped == used
 
 
-def test_env_typo_is_an_error(monkeypatch):
-    monkeypatch.setenv("MENTAT_MODEL_SOURCES", "dokcer,ollama")
-    with pytest.raises(ValueError, match="dokcer"):
-        sources.enabled()
-
-
 def test_manifest_digest_is_hash_of_bytes(monkeypatch):
     import hashlib
     raw = b'{"layers": []}'
@@ -258,12 +231,3 @@ def test_availability_strict_ignores_pending_rehost():
     bad = ms.problems(rows)
     assert len(bad) == 2 and bad[0].startswith("b:") and bad[1].startswith("c:")
     assert "re-host pending" in ms.markdown(rows)
-
-
-def test_settings_page_lists_the_same_sources():
-    """The Settings row (vscode-extension/settings/panel.js) and sources.py share one store and one order."""
-    import re
-    js = (Path(__file__).parent.parent / "vscode-extension" / "settings" / "panel.js").read_text()
-    block = js[js.index("const MODEL_SOURCES = ["):js.index("];", js.index("const MODEL_SOURCES = ["))]
-    assert re.findall(r'value: "([a-z]+)"', block) == list(sources.SOURCES)
-    assert '".config", "mentat", "sources.json"' in js and sources.CONFIG.name == "sources.json"

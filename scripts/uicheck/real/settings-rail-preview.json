@@ -9,7 +9,7 @@
   },
   "steps": [
     {
-      "workbench": ".mentat-part .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings",
@@ -31,6 +31,35 @@
     },
     {
       "js": "window.__cut || 'nothing cut'"
+    },
+    {
+      "js": "window.__sizes = () => { const p = document.querySelector('.preview'), out = []; for (const b of p.closest('.seg-wrap').querySelectorAll('.seg button')) { b.dispatchEvent(new MouseEvent('mouseenter')); const d = getComputedStyle(p.querySelector('.turn-dot:not(.active)')), j = getComputedStyle(p.querySelector('.jump-latest')), t = getComputedStyle(p.querySelector('.turn-dots'), '::before'); out.push([b.textContent, d.width, d.height, d.borderRadius, j.borderRadius, j.borderTopWidth, t.display].join(' ')); b.dispatchEvent(new MouseEvent('mouseleave')); } return out.join('; '); }; window.postMessage({type: 'rail_style', value: 'line'}, '*'); 1"
+    },
+    {
+      "wait": "!document.body.matches('.rail-worm, .rail-dots')"
+    },
+    {
+      "js": "window.__line = __sizes()"
+    },
+    {
+      "js": "window.postMessage({type: 'rail_style', value: 'sandworm'}, '*'); 1"
+    },
+    {
+      "wait": "document.body.classList.contains('rail-worm')"
+    },
+    {
+      "assert": "new Set(__line.split('; ').map((s) => s.replace(/^\\S+/, ''))).size === 3 && __sizes() === __line",
+      "msg": "each style's preview looks the same, whichever style the chat itself has"
+    },
+    {
+      "js": "window.postMessage({type: 'rail_style', value: 'dots'}, '*'); 1"
+    },
+    {
+      "wait": "document.body.classList.contains('rail-dots')"
+    },
+    {
+      "assert": "__sizes() === __line",
+      "msg": "also with the dots style in the chat"
     }
   ]
 }

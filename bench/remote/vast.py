@@ -37,9 +37,10 @@ A 429 or an outage says nothing about a box: it never counts toward giving it up
 from __future__ import annotations
 
 import argparse
+import ast
+import base64
 import contextlib
 import fcntl
-import functools
 import json
 import os
 import random
@@ -58,25 +59,12 @@ import guards  # noqa: E402 - sits next to this file
 import plan as plans  # noqa: E402
 
 REPO_URL = "https://github.com/mentat-hq/mentat.git"
-LABEL = "mentat-bench"
-BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; Ollama brings its own CUDA runtime
-BENCH_IMAGE = "reshdesu/mentat-bench:latest"  # bench/remote/Dockerfile: harness, Ollama, warm package cache
+# The GitHub job (.github/workflows/evals.yml) sets MENTAT_LAUNCHER=github: its boxes get their own label, so its `kill`
+# and another machine's `sweep` never touch each other's boxes. No label may be the start of another one.
+LAUNCHER = os.environ.get("MENTAT_LAUNCHER", "")
+LABEL = f"mentat-{LAUNCHER}" if LAUNCHER else "mentat-bench"
+BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.cpp build brings its own CUDA runtime
 DISK_GB = 40
-
-
-@functools.lru_cache(maxsize=1)
-def default_image() -> str:
-    """The prebuilt bench image when Docker Hub has it, else plain Ubuntu (SETUP installs everything then).
-    MENTAT_BENCH_IMAGE overrides; a failed lookup never blocks a run."""
-    import urllib.request
-    if os.environ.get("MENTAT_BENCH_IMAGE"):
-        return os.environ["MENTAT_BENCH_IMAGE"]
-    repo, tag = BENCH_IMAGE.split(":")
-    try:
-        with urllib.request.urlopen(f"https://hub.docker.com/v2/repositories/{repo}/tags/{tag}", timeout=8) as r:
-            return BENCH_IMAGE if json.load(r).get("name") == tag else BASE_IMAGE
-    except Exception:
-        return BASE_IMAGE
 
 
 DOWNLOAD_GB = 11  # gemma4:12b (8 GB) + packages, for the bandwidth part of the price
@@ -109,7 +97,6 @@ TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
 # Relative LLM decode speed (tokens/s on the same model), 4090 = 1. Token generation is memory-bound, and a 5090
 # has 1.79 TB/s against 1.01 TB/s; 1.5 is a conservative prior until a same-task run on both measures it.
 SPEED = {"RTX 4090": 1.0, "RTX 5090": 1.5}
-OLLAMA_ENV = "OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_KEEP_ALIVE=24h"
 SSH_OPTS = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
             "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4", "-o", "BatchMode=yes"]
 
@@ -186,6 +173,8 @@ def vast(*args: str, check: bool = True, patient: bool = True) -> object:
 
 
 def credit(patient: bool = True) -> float:
+    if budget := os.environ.get("MENTAT_VAST_CREDIT"):  # this launcher's key may not read the account
+        return float(budget)
     u = vast("show", "user", patient=patient)
     return float(u.get("credit", 0))
 
@@ -351,7 +340,7 @@ def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False,
     got = vast("search", "offers", f"{TIERS[tier]} {COMMON}", "-t", "bid" if interruptible else "on-demand",
                "-o", "dph_total", "--limit", "40")
     got = [o for o in (got if isinstance(got, list) else [])
-           if (allow_cn or not str(o.get("geolocation") or "").endswith(", CN"))  # GitHub/ollama.com pulls crawl there
+           if (allow_cn or not str(o.get("geolocation") or "").endswith(", CN"))  # GitHub and Docker Hub pulls crawl there
            and o.get("machine_id") not in (avoid or set())]  # a host that just failed to start a box
     for o in got:
         o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * DISK_GB / 730) if interruptible else o["dph_total"]
@@ -375,12 +364,26 @@ def show_offers(rows: list[dict], hours: float) -> None:
 
 def ensure_key() -> None:
     if not KEY.exists():
+        KEY.parent.mkdir(mode=0o700, exist_ok=True)
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "mentat-bench", "-f", str(KEY)], check=True)
+    if LAUNCHER:  # its Vast key may not change the account: attach_key gives this key to its own box only
+        return
     pub = KEY.with_suffix(".pub").read_text().strip()
     have = vast("show", "ssh-keys")
     if not any(pub.split()[1] in str(k.get("public_key", k)) for k in (have if isinstance(have, list) else [])):
         vast("create", "ssh-key", pub, "-y")
         log("added ~/.ssh/vast_bench.pub to the Vast account (new instances get it)")
+
+
+def attach_key(iid: int) -> bool:
+    """vastai can exit 0 on an error, so only its own "success" counts."""
+    try:
+        said = str(vast("attach", "ssh", str(iid), KEY.with_suffix(".pub").read_text().strip(), check=False))
+    except (NoAnswer, subprocess.TimeoutExpired) as e:
+        said = str(e)
+    ok = bool(re.search(r"success\W+true", said, re.IGNORECASE))
+    log(f"ssh key {'attached' if ok else 'NOT attached'}: {said.strip()[:200]}")
+    return ok
 
 
 def ssh_target(iid: int) -> tuple[str, int] | None:
@@ -411,12 +414,15 @@ def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = Fal
     return code, out
 
 
+OURS = ("vast.json", "status.json", "launcher.log", "reaper.log")  # written here: the box may not replace them
+
+
 def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
     host, port = target
     dest.mkdir(parents=True, exist_ok=True)
     e = " ".join(["ssh", "-i", shlex.quote(str(KEY)), "-p", str(port), *SSH_OPTS])
     try:
-        subprocess.run(["rsync", "-az", "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
+        subprocess.run(["rsync", "-az", "--no-links", *(f"--exclude=/{f}" for f in OURS), "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
                        capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
         log(f"rsync of {remote} timed out; the next sync retries")
@@ -440,7 +446,7 @@ while sleep 30; do
   now=$(date +%s); hb=$(stat -c %Y /root/.hb 2>/dev/null || echo 0); pg=$(prog); pg=${pg:-$now}
   if [ "$(up)" -gt "$DEADLINE" ] || [ "$now" -gt "$UNTIL" ] || [ $((now - hb)) -gt "$STALE" ] || [ $((now - pg)) -gt "$IDLE" ]; then
     echo "$(date +%T) destroying: uptime=$(up) deadline=$DEADLINE heartbeat_age=$((now - hb)) progress_age=$((now - pg))"
-    command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
+    command -v curl >/dev/null || apt-get update -qq >/dev/null 2>&1; command -v curl >/dev/null || apt-get install -y -qq curl >/dev/null 2>&1
     curl -s -m 60 -X DELETE -H "Authorization: Bearer $KEY" "https://console.vast.ai/api/v0/instances/$ID/"; echo
     sleep 90
   fi
@@ -475,11 +481,10 @@ command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh)
 {engine_install}
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
-cd /root/mentat && git fetch -q origin && git checkout -q {commit}
+cd /root/mentat && git fetch -q origin {commit} && git checkout -q FETCH_HEAD
 export PATH=$HOME/.local/bin:$PATH
 uv sync -q --group dev
 echo PHASE pull
-{sources}
 {engine_pull}
 # The tasks' regression check runs `uv run` offline in a clone of the task's base commit, whose build backend
 # can differ from main's: fill uv's cache for each base now, while the network is on (Dec 19: every check failed).
@@ -495,9 +500,12 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 echo PHASE ready
 """
 
+NO_SUDO = "this machine blocks sudo (no new privileges)"  # a few Vast hosts do, seen on Dec 24 2026
+
 # --install-test: only what builds the wheel. install_test.sh installs the rest the way a new user does.
 INSTALL_SETUP = r"""
 set -eux
+! grep -q "NoNewPrivs:.*1" /proc/self/status || exit 75  # sudo can't work here, and a new user needs it
 touch ~/.no_auto_tmux
 export DEBIAN_FRONTEND=noninteractive
 echo PHASE install
@@ -506,29 +514,16 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH=$HOME/.local/bin:$PATH
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
-cd /root/mentat && git fetch -q origin && git checkout -q {commit}
+cd /root/mentat && git fetch -q origin {commit} && git checkout -q FETCH_HEAD
 uv build -q --wheel --out-dir /root/wheel
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | tee /root/host.txt
 ls /root/wheel
 echo PHASE ready
 """
 
-# What a box runs per engine (docs/plans/llama-server.md). Ollama stays the default so runs pinned to older commits,
-# which have no llama.cpp engine, launch exactly as before.
+# What a box runs to set up mentat's engine (docs/plans/llama-server.md). Ollama boxes were removed on Dec 24 2026:
+# a run pinned to a commit without `mentat engine` is refused before anything is rented.
 ENGINE_SETUP = {
-    "ollama": {
-        "install": """command -v ollama >/dev/null || (curl -fsSL https://ollama.com/install.sh | sh 2>&1 | grep -v '^#' | tail -20)
-pgrep -x ollama >/dev/null || (env {ollama_env} nohup ollama serve >/root/ollama.log 2>&1 &)
-for i in $(seq 60); do curl -s 127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done""",
-        "pull": """# The same install path users get (#408): Docker Hub, then the Ollama library, then Hugging Face, each with
-# Ollama's renderer and a tool-call check. A prebuilt image that has the model already skips it.
-for m in {model} {extra}; do [ -n "$m" ] || continue; ollama show $m >/dev/null 2>&1 || {{ uv run -q python -m mentat.sources install $m >>/root/pull.log 2>&1 || ollama pull $m >>/root/pull.log 2>&1; }}; done
-cp ~/.local/share/mentat/model-sources.json /root/model-sources.json 2>/dev/null || true  # source per model, kept with the results
-ollama list >/root/models.txt  # digests, kept with the results""",
-        "load": """echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(ollama -v | tail -1)"
-ollama run {model} "Say ok." >/dev/null 2>&1 && ollama ps | tail -n +2  # loads it; shows GPU vs CPU split
-{{ echo "ollama ps: $(ollama ps | tail -n +2)"; ollama run --verbose {model} "Count from 1 to 200 separated by commas." 2>&1 >/dev/null | grep -E "eval rate|prompt eval rate"; }} >/root/probe-toks.txt 2>&1 || true  # tok/s on this box""",
-    },
     # mentat's own pinned llama.cpp build and model store: the same path users get. `engine get` before `engine
     # start`: the server reads its model list only when it starts.
     "llamacpp": {
@@ -552,17 +547,15 @@ nvidia-smi --query-compute-apps=used_memory --format=csv,noheader | grep -q . ||
 }
 
 
-ENGINE_NAMES = {"ollama": "Ollama", "llamacpp": "llama.cpp"}
-
-
 def engine_missing(commit: str, review_eval: bool = False) -> str:
     """Why a llama.cpp box can't work at this commit, checked before anything is rented ('' = it can)."""
     if review_eval:
         ev = subprocess.run(["git", "show", f"{commit}:bench/selfhost/review_eval.py"], capture_output=True, text=True,
-                            check=False)
+                            check=False, cwd=Path(__file__).resolve().parent)  # timers start in any folder
         if "11434" in ev.stdout:
-            return f"review_eval.py at {commit[:9]} talks to Ollama itself: pin a newer --commit or use --engine ollama"
-    cli = subprocess.run(["git", "show", f"{commit}:src/mentat/cli.py"], capture_output=True, text=True, check=False)
+            return f"review_eval.py at {commit[:9]} talks to Ollama itself: pin a newer --commit"
+    cli = subprocess.run(["git", "show", f"{commit}:src/mentat/cli.py"], capture_output=True, text=True, check=False,
+                         cwd=Path(__file__).resolve().parent)
     if cli.returncode:
         return f"can't read src/mentat/cli.py at {commit[:9]} (fetch it first?)"
     m = re.search(r'add_parser\("engine".*?choices=\[([^\]]*)\]', cli.stdout, re.DOTALL)
@@ -571,33 +564,14 @@ def engine_missing(commit: str, review_eval: bool = False) -> str:
     return f"mentat at {commit[:9]} has no `mentat engine {'|'.join(lack)}`: pin a newer --commit" if lack else ""
 
 
-def llama_only(commit: str, review_eval: bool, a: argparse.Namespace) -> str:
-    """Why an Ollama box can't run this at this commit ('' = it can): the reviewer eval and the laptop suite talk
-    to llama-server only once they no longer name Ollama's port."""
-    cells = Path(a.cells).read_text() if getattr(a, "cells", None) else ""
-    laptop = "laptop" in " ".join([*getattr(a, "bench", []), cells])
-    for on, script in ((review_eval, "review_eval.py"), (laptop, "laptop_suite.py")):
-        if not on:
-            continue
-        src = subprocess.run(["git", "show", f"{commit}:bench/selfhost/{script}"], capture_output=True, text=True,
-                             check=False).stdout
-        if src and "11434" not in src:
-            return f"{script} at {commit[:9]} needs mentat's llama.cpp engine: add --engine llamacpp"
-    return ""
-
-
 def setup_script(a: argparse.Namespace, commit: str) -> str:
     """SETUP filled in for the run's engine."""
     if getattr(a, "install_test", False):
         return INSTALL_SETUP.format(repo=REPO_URL, commit=commit)
     extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
-    env = OLLAMA_ENV + (" " + a.ollama_env if getattr(a, "ollama_env", "") else "")
-    pick = getattr(a, "sources", "") or ""
-    blocks = ENGINE_SETUP[getattr(a, "engine", "ollama") or "ollama"]
-    fill = {"ollama_env": env, "model": shlex.quote(a.model), "extra": extra}
-    return SETUP.format(sources=f"export MENTAT_MODEL_SOURCES={shlex.quote(pick)}" if pick else "",
-                        repo=REPO_URL, commit=commit, model=fill["model"],
-                        **{f"engine_{k}": v.format(**fill) for k, v in blocks.items()})
+    fill = {"model": shlex.quote(a.model), "extra": extra}
+    return SETUP.format(repo=REPO_URL, commit=commit, model=fill["model"],
+                        **{f"engine_{k}": v.format(**fill) for k, v in ENGINE_SETUP["llamacpp"].items()})
 
 
 # ---------------------------------------------------------------- run
@@ -646,6 +620,8 @@ def setup(target: tuple[str, int], a: argparse.Namespace, commit: str, ssh_up: f
     meta["pull_mbs"] = guards.pull_rate(samples)
     _, text = ssh(target, "cat /root/setup.log", timeout=60, quiet=True)
     (dest / "setup.log").write_text(text)
+    if st["rc"] == 75:
+        raise Stop(NO_SUDO)
     if st["rc"] != 0:
         raise Stop(f"setup failed (exit {st['rc']}); see setup.log")
     return text
@@ -686,11 +662,42 @@ def gate(a: argparse.Namespace) -> tuple[dict | None, str]:
     return p, ""
 
 
+def ladder_says(path: str, name: str) -> object:
+    """A constant such as MODEL = "..." from a decision test's plan. Read, not run: this process can hold the Vast key."""
+    got = [n.value for n in ast.parse(Path(path).read_text()).body if isinstance(n, ast.Assign)
+           and any(isinstance(t, ast.Name) and t.id == name for t in n.targets)]
+    return got[-1].value if got and isinstance(got[-1], ast.Constant) else None
+
+
+def own_hours(a: argparse.Namespace) -> float | None:
+    """The time limit that follows from what runs: the card's start plus the test's own worst case. It only ends a stuck
+    job, since the box goes as soon as the test ends. None = nothing to go by."""
+    if getattr(a, "install_test", False):
+        return 0.75  # 11 minutes on Dec 24, twice that, and 22 to get a ready card
+    if getattr(a, "ladder", None):
+        says = ladder_says(a.ladder, "HOURS")
+        return (says if isinstance(says, (int, float)) and 0 < says < 24 else 1e9) + 1.25  # its last run may start at HOURS and take 30 minutes
+    if not a.only or getattr(a, "cells", None) or getattr(a, "review_eval", None):
+        return None
+    return round(0.5 + 0.6 * len(a.only.split(",")), 2)  # 30 minutes a task, plus cloning and grading
+
+
 def run(a: argparse.Namespace) -> int:
-    eng = getattr(a, "engine", "ollama")
+    if a.hours is None:
+        a.hours = own_hours(a)
+    if not a.hours:
+        log("refusing to rent: pass --hours, only an install test, --only and --ladder have a limit of their own")
+        return 2
     plan, why = gate(a)
     if plan is None:
         log(f"refusing to rent: {why}")
+        return 2
+    if (test := getattr(a, "ladder", None)) and (wants := ladder_says(test, "MODEL")) != a.model:
+        log(f"refusing to rent: {test} tests {wants}, but --model is {a.model}")
+        return 2
+    # Past WIND_DOWN of the hours the test is stopped without a verdict, and the box needs about 15 minutes to be ready.
+    if test and a.hours * WIND_DOWN < float(ladder_says(test, "HOURS") or 1e9) + 0.25:
+        log(f"refusing to rent: {test} may take {ladder_says(test, 'HOURS')} h plus 15 minutes of setup; --hours {a.hours} is too short")
         return 2
     left = credit()
     if left - a.cap < RESERVE:
@@ -699,8 +706,7 @@ def run(a: argparse.Namespace) -> int:
     commit = a.commit or plan.get("commit") or subprocess.run(
         ["git", "rev-parse", "origin/main"], capture_output=True, text=True, check=True).stdout.strip()
     fresh = getattr(a, "install_test", False)
-    if not fresh and (why := engine_missing(commit, bool(getattr(a, "review_eval", ""))) if eng != "ollama"
-            else llama_only(commit, bool(getattr(a, "review_eval", "")), a)):
+    if not fresh and (why := engine_missing(commit, bool(getattr(a, "review_eval", "")))):
         log(f"refusing to rent: {why}")
         return 2
     dest = RESULTS / f"{a.run}-vast-{a.tier}"
@@ -717,7 +723,7 @@ def run(a: argparse.Namespace) -> int:
     iid = None
     meta: dict = {"run": a.run, "tier": a.tier, "commit": commit, "cap": a.cap, "hours": a.hours,
                   "interruptible": a.interruptible, "credit_before": credit0, "bench_args": a.bench,
-                  "plan": plan["id"], "engine": eng}
+                  "plan": plan["id"], "engine": "llamacpp"}
     reaper = None
     full = plans.reserve(plan, run=a.run, cap=a.cap, pid=os.getpid(), now=time.time())
     if full:
@@ -739,7 +745,7 @@ def run(a: argparse.Namespace) -> int:
                 log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
                 continue
             args = ["create", "instance", str(o["id"]), "--image",
-                    getattr(a, "image", None) or (BASE_IMAGE if fresh else default_image()), "--disk", str(DISK_GB), "--ssh", "--direct",
+                    getattr(a, "image", None) or BASE_IMAGE, "--disk", str(DISK_GB), "--ssh", "--direct",
                     "--label", f"{LABEL}-{a.run}-{plan['id']}-until{time.strftime('%H%MZ', time.gmtime(deadline))}",
                     "--onstart-cmd", watchdog_start(deadline), "--cancel-unavail"]
             if a.interruptible:
@@ -814,6 +820,7 @@ def run(a: argparse.Namespace) -> int:
             if time.time() - started > wait:
                 raise Stop(f"not running after {wait}s (status {status}, {inst.get('status_msg')})")
             time.sleep(15)
+        attached = not LAUNCHER or attach_key(iid)
         while True:  # running, but the ssh address can lag behind
             try:
                 target, limited = ssh_target(iid), False
@@ -826,26 +833,25 @@ def run(a: argparse.Namespace) -> int:
             if time.time() - started > wait:
                 raise Stop(f"no ssh address after {wait}s")
             time.sleep(60 if limited else 10)
-        for _ in range(40):
+        for n in range(40):
             if ssh(target, "true", timeout=40, quiet=True)[0] == 0:
                 break
             guard("ssh")
+            if not attached and not (attached := attach_key(iid)) and n >= 5:
+                raise Stop("Vast doesn't accept our ssh key for this box")
             time.sleep(10)
         ssh_up = time.time()
         meta["ssh_s"] = round(ssh_up - started)
         log(f"ssh up after {meta['ssh_s']}s; setting up ("
-            + ("install test" if fresh else f"{ENGINE_NAMES[eng]}, {a.model}") + f", mentat {commit[:7]})")
+            + ("install test" if fresh else f"llama.cpp, {a.model}") + f", mentat {commit[:7]})")
         out = setup(target, a, commit, ssh_up, meta, guard, dest)
         meta["setup_s"] = round(time.time() - started)
         log(f"setup done after {meta['setup_s']}s"
             + (f" (model pulled at {meta['pull_mbs']} MB/s)" if meta.get("pull_mbs") else "") + ": "
             + " | ".join(out.strip().splitlines()[-3:]))
         guard("setup")
-        bench = ["python3", "bench/selfhost/run.py", "--model", a.model, "--out", f"/root/results/{a.run}", *a.bench]
-        if eng != "ollama":  # older run.py has no --engine: it is passed only when asked for
-            bench[2:2] = ["--engine", eng]
-        else:  # an Ollama box at a commit whose own default is llama.cpp must still use Ollama
-            bench[0:0] = ["env", "MENTAT_ENGINE=ollama"]
+        bench = ["python3", "bench/selfhost/run.py", "--engine", "llamacpp", "--model", a.model,
+                 "--out", f"/root/results/{a.run}", *a.bench]
         if a.only:
             bench += ["--only", a.only]
         if getattr(a, "cells", None):
@@ -856,21 +862,27 @@ def run(a: argparse.Namespace) -> int:
             steps = [f"{n} {rest}" if n == "export" else  # an `export A=1` line sets env for the cells after it
                      f"[ -f /root/results/{a.run}/{n}/summary.md ] || python3 bench/selfhost/run.py --model "
                      f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} "
-                     f"{'' if eng == 'ollama' else '--engine ' + eng + ' '}{rest}" for n, rest in lines]
-            bench = ["sh", "-c", "; ".join(([] if eng != "ollama" else ["export MENTAT_ENGINE=ollama"]) + steps)]
+                     f"--engine llamacpp {rest}" for n, rest in lines]
+            bench = ["sh", "-c", "; ".join(steps)]
+        if getattr(a, "ladder", None):
+            # A decision test that stops and scores itself (#909). When it ends, the box goes like after any bench.
+            plan_b64 = base64.b64encode(Path(a.ladder).read_bytes()).decode()
+            code, out = ssh(target, f"echo {plan_b64} | base64 -d >/root/ladder-plan.py")
+            if code:
+                raise Stop(f"could not copy the plan: {out[-300:]}")
+            bench = ["python3", "bench/selfhost/ladder.py", "/root/ladder-plan.py", "--out", f"/root/results/{a.run}"]
         if a.review_eval:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]
             ev, d = "uv run python bench/selfhost/review_eval.py", shlex.quote(f"/root/results/{a.run}")
-            get = "python -m mentat.sources install" if eng == "ollama" else "mentat engine get"
-            bench = ["sh", "-c", " && ".join([f"uv run -q {get} {shlex.quote(m)} >>/root/pull.log 2>&1" for m in models]
+            bench = ["sh", "-c", " && ".join([f"uv run -q mentat engine get {shlex.quote(m)} >>/root/pull.log 2>&1" for m in models]
                                              + [f"{ev} --build {d}", f"{ev} --run {d} --repeat {int(a.repeat)} "
                                                 + " ".join(map(shlex.quote, models))]
                                              + ([f"{ev} --fixup {d} " + " ".join(map(shlex.quote, models))]
                                                 if a.fixup else []))]
         if fresh:
             bench = ["sh", "-c", f"bash bench/remote/install_test.sh /root/wheel/mentat-*.whl /root/results/{shlex.quote(a.run)}"]
-        # Peak system RAM, VRAM and Ollama's split, sampled every 10 s next to the results (synced with them).
+        # Peak system RAM, VRAM and the engine's status, sampled every 10 s next to the results (synced with them).
         # RAM from the container's cgroup (v2 memory.peak/current, v1 max_usage): free shows the whole shared host.
         cg = ("$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || cat /sys/fs/cgroup/memory/memory.max_usage_in_bytes "
               "2>/dev/null || echo 0) $(cat /sys/fs/cgroup/memory.current 2>/dev/null || cat "
@@ -880,11 +892,6 @@ def run(a: argparse.Namespace) -> int:
         sampler = (f"mkdir -p /root/results/{a.run} && " + sampler + f"cp /root/probe-toks.txt /root/models.txt /root/watchdog.log /root/host.txt "
                    f"/root/results/{a.run}/ 2>/dev/null; "
                    + ("" if fresh else
-                      f"(setsid nohup sh -c 'while sleep 30; do echo \"== $(date +%T)\"; ollama ps | tail -n +2; done "
-                      f">>/root/results/{a.run}/ollama-ps.log' </dev/null >/dev/null 2>&1 &); "
-                      # The server log (model loads/unloads, runner starts) synced with the results, for swap counts.
-                      f"(setsid nohup tail -n +1 -F /root/ollama.log >>/root/results/{a.run}/ollama.log "
-                      f"</dev/null 2>/dev/null &); " if eng == "ollama" else
                       f"(setsid nohup sh -c 'cd /root/mentat; export PATH=$HOME/.local/bin:$PATH MENTAT_ENGINE=llamacpp; "
                       f"while sleep 30; do echo \"== $(date +%T)\"; uv run -q mentat engine status; done "
                       f">>/root/results/{a.run}/engine-status.log' </dev/null >/dev/null 2>&1 &); ")
@@ -945,7 +952,7 @@ def run(a: argparse.Namespace) -> int:
     except Stop as e:
         meta["end"] = f"stopped: {e}"
         log(f"stopping: {e}")
-        if "ssh_s" not in meta and meta.get("offer"):  # never got a working box: worth one try on another host
+        if ("ssh_s" not in meta or str(e) == NO_SUDO) and meta.get("offer"):  # never got a usable box: worth one try on another host
             a._start_failed = meta["offer"].get("machine_id")
         if iid is not None and "target" in locals():
             try:
@@ -978,6 +985,9 @@ def run(a: argparse.Namespace) -> int:
             meta["cost"] = round(max(meta["cost_estimate"], meta.get("cost_so_far", 0.0)), 4)
             log(f"cost: ~${meta['cost_estimate']:.3f} by price x time + download; credit ${credit0:.3f} -> "
                 f"${meta.get('credit_after', float('nan')):.3f} so far (Vast may bill the last minutes later)")
+        if first := getattr(a, "_first", None):
+            meta["first_try_cost"] = first[0]
+        a._first = (meta.get("cost", 0.0), meta.get("destroyed") is not False)
         write_status(dest, meta, "ended")
         row = guards.row(meta, dest)
         meta["tasks_done"], meta["wasted"] = row["tasks_done"], guards.wasted(row)
@@ -1002,7 +1012,7 @@ def run(a: argparse.Namespace) -> int:
             print(plan_report(plan))
             cost = meta.get("cost")
             post_spend(f"Run `{a.run}` (plan {plan['id']}{', pre-approved' if plan.get('auto') else ''}): "
-                       f"{meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
+                       f"{str(meta.get('end')).split(':')[0] if LAUNCHER else meta.get('end')}, ${cost if cost is not None else float('nan'):.2f} of the ${a.cap:.2f} cap "
                        f"on {meta['offer']['gpu_name']}.")
         signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
 
@@ -1026,13 +1036,15 @@ def write_status(dest: Path, meta: dict, phase: str) -> None:
 
 
 def run_with_retry(a: argparse.Namespace) -> int:
-    """run(), and once more on another host if the first box never came up (Dec 19: a container networking
+    """run(), and once more on another host if the first box never came up or can't be used (Dec 19: a container networking
     error on the host), never after a signal. The plan's ceiling still bounds both."""
     rc = run(a)
     bad = getattr(a, "_start_failed", None)
-    if rc == 1 and bad is not None and not getattr(a, "_stopped", None):
-        log(f"the box never came up on host {bad}; one more try on another host")
+    spent, gone = getattr(a, "_first", (0.0, True))
+    if rc == 1 and bad is not None and gone and spent < a.cap and not getattr(a, "_stopped", None):
+        log(f"no usable box on host {bad}; one more try on another host")
         a._avoid, a._start_failed = {bad}, None
+        a.cap = round(a.cap - spent, 4)  # both boxes together stay within the cap, and so within the plan's ceiling
         rc = run(a)
     return rc
 
@@ -1109,7 +1121,8 @@ def post_spend(line: str) -> None:
     """Comment the line and this week's spend on the "Rental spend ledger" issue (SPEND_ISSUE), so the person sees
     every pre-approved dollar after the fact. It never creates an issue: a search-based lookup missed after the repo
     moved and filed 20 duplicates (#345). Best effort: a GitHub hiccup never fails a run."""
-    text = line + "\n\n" + plans.week_text(plans.week_spend(time.time()))
+    text = line + "\n\n" + (f"(Started by {LAUNCHER}, which doesn't know the week's total.)" if LAUNCHER else
+                           plans.week_text(plans.week_spend(time.time())))
     print(text)
     try:
         r = subprocess.run(["gh", "issue", "comment", SPEND_ISSUE, "--repo", "mentat-hq/mentat", "--body-file", "-"],
@@ -1131,7 +1144,7 @@ def watch_cmd(_a: argparse.Namespace) -> int:
         f.write(json.dumps({"t": round(now), "credit": round(credit(), 4)}) + "\n")
     samples = [json.loads(x) for x in CREDIT_LOG.read_text().splitlines() if x.strip()]
     week = plans.week_spend(now)
-    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(LABEL)]
+    others = [i for i in instances(mine_only=False) if not str(i.get("label") or "").startswith(("mentat-bench", "mentat-github"))]
     seen_path = CREDIT_LOG.with_name("watch-flags.json")
     seen = json.loads(seen_path.read_text()) if seen_path.exists() else {}
     wk = str(int(week["week_start"]))
@@ -1222,7 +1235,7 @@ def main() -> int:
     r.add_argument("--run", required=True, help="run name; results go to ~/.cache/mentat-bench/results/<run>-vast-<tier>")
     r.add_argument("--only", help="comma-separated task ids (default: run.py's full set)")
     r.add_argument("--cap", type=float, required=True, help="dollar cap for this run; the box is destroyed at it")
-    r.add_argument("--hours", type=float, required=True, help="hard wall-clock limit, boot to destroy")
+    r.add_argument("--hours", type=float, help="hard wall-clock limit, boot to destroy (default: from what runs, own_hours)")
     r.add_argument("--commit", help="mentat commit to bench (default: origin/main)")
     r.add_argument("--model", default="gemma4:12b")
     r.add_argument("--interruptible", action="store_true", help="bid pricing: cheaper, can be stopped by the host")
@@ -1232,8 +1245,7 @@ def main() -> int:
                    help="seconds from ssh up to ready for tasks; past it the box is destroyed")
     r.add_argument("--min-mbs", type=float, default=guards.MIN_MBPS,
                    help="MB/s: a slower model download destroys the box (judged over 90 s)")
-    r.add_argument("--image", default=None, help="Docker image (default: reshdesu/mentat-bench if published, "
-                   "else ubuntu:24.04); one with Ollama and the model in it skips the pull")
+    r.add_argument("--image", default=None, help="Docker image (default: ubuntu:24.04)")
     r.add_argument("--sync-every", type=int, default=300, help="seconds between partial result syncs")
     r.add_argument("--review-eval", metavar="MODELS", help="run bench/selfhost/review_eval.py with these "
                    "comma-separated reviewer models instead of the task suite (--model is loaded beside them)")
@@ -1244,14 +1256,11 @@ def main() -> int:
                    "fix-up run on each reviewer's notes and the task's check")
     r.add_argument("--cells", metavar="FILE", help="run several run.py runs in a row, one per line: <name> <args>; "
                    "each into <run>/<name> (role factorial, #366)")
-    r.add_argument("--engine", choices=list(ENGINE_SETUP), default="ollama",
-                   help="model engine on the box: llamacpp = mentat's pinned llama.cpp build and model store (needs a "
-                        "--commit that has `mentat engine install|get`); ollama (default) for older commits. Scores on "
-                        "different engines are separate series")
+    r.add_argument("--ladder", metavar="PLAN.py", help="run a decision test that stops and scores itself (bench/selfhost/ladder.py)")
+    r.add_argument("--engine", choices=list(ENGINE_SETUP), default="llamacpp",
+                   help="model engine on the box: mentat's pinned llama.cpp build and model store, the only one since "
+                        "Dec 24 2026 (needs a --commit that has `mentat engine install|get`)")
     r.add_argument("--pull", default="", metavar="MODELS", help="comma-separated models to pull besides --model")
-    r.add_argument("--sources", default="", help="model sources on the box, e.g. 'ollama': the Docker Hub and Ollama "
-                   "library builds of one model can differ in speed (default: mentat's order, Docker Hub first)")
-    r.add_argument("--ollama-env", default="", help="extra Ollama server env, e.g. 'OLLAMA_MAX_LOADED_MODELS=1'")
     r.add_argument("bench", nargs="*", help="after --: extra run.py arguments")
     sub.add_parser("list")
     sub.add_parser("week", help="this week's rental spend")
@@ -1289,8 +1298,11 @@ def main() -> int:
     for i in rows:
         print(i["id"], i.get("label"), i.get("actual_status"), i.get("gpu_name"), f"${i.get('dph_total', 0):.3f}/h")
     if a.cmd == "kill":
-        for i in rows:
-            print(i["id"], "destroyed" if destroy(int(i["id"])) else "NOT destroyed")
+        gone = [destroy(int(i["id"])) for i in rows]
+        for i, ok in zip(rows, gone):
+            print(i["id"], "destroyed" if ok else "NOT destroyed")
+        if not all(gone):
+            return 1
     print(f"{len(rows)} instance(s); credit ${credit():.2f}")
     if a.cmd == "list" and LEDGER.exists():
         runs = [json.loads(x) for x in LEDGER.read_text().splitlines() if x.strip()]

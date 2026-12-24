@@ -99,6 +99,32 @@ def test_relaunches_fit_until_the_ceiling(tmp_path):
     assert state["launches"][0]["cost"] == 0.05
 
 
+def test_a_decision_test_for_another_model_never_rents(tmp_path, monkeypatch):
+    (tmp_path / "plan.py").write_text("MODEL = 'qwen3.8:27b-q3'\n")
+    monkeypatch.setattr(vast, "gate", lambda a: ({"id": "x"}, ""))
+    monkeypatch.setattr(vast, "credit", lambda: pytest.fail("must refuse before touching Vast"))
+    assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b", hours=5.0)) == 2
+    (tmp_path / "plan.py").write_text("MODEL = 'gemma4:12b'\nHOURS = 4\n")  # would be cut off before its verdict
+    assert vast.run(argparse.Namespace(ladder=str(tmp_path / "plan.py"), model="gemma4:12b", hours=4.0)) == 2
+
+
+def test_the_time_limit_follows_from_what_runs(tmp_path, capsys):
+    (tmp_path / "plan.py").write_text("HOURS = 3.75\n")
+    def hours(**kw):
+        return vast.own_hours(argparse.Namespace(**{"only": None, **kw}))
+    assert hours(install_test=True) == 0.75
+    assert hours(only="pr201") == 1.1 and hours(only="pr201,pr206,pr261") == 2.3
+    assert hours(ladder=str(tmp_path / "plan.py")) == 5
+    (tmp_path / "plan.py").write_text("HOURS = 'nan'\n")
+    assert hours(ladder=str(tmp_path / "plan.py")) > 1e6  # refused, not guessed
+    assert hours(only="pr201", cells="x") is None
+    assert vast.run(argparse.Namespace(hours=None, only=None)) == 2  # the full suite: whoever starts it says how long
+    assert "pass --hours" in capsys.readouterr().out
+    for plan in (vast.Path(vast.__file__).parents[1] / "ladder").glob("*.py"):  # the plans we have fit GitHub's 5 hours
+        limit = hours(ladder=str(plan))
+        assert limit <= 5 and limit * vast.WIND_DOWN >= vast.ladder_says(str(plan), "HOURS") + 0.25
+
+
 def test_run_refuses_without_an_approved_plan(tmp_path, monkeypatch):
     monkeypatch.setattr(plans, "PLANS", tmp_path)
     monkeypatch.delenv("MENTAT_VAST_PLAN", raising=False)
@@ -168,6 +194,7 @@ def test_failed_rent_is_recorded_under_the_plan_at_no_cost(tmp_path, monkeypatch
     monkeypatch.setattr(vast, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(vast, "credit", lambda: 6.0)
     monkeypatch.setattr(vast, "ensure_key", lambda: None)
+    monkeypatch.setattr(vast, "engine_missing", lambda *a, **k: "")  # no real commit here
     monkeypatch.setattr(vast, "offers", lambda *a, **k: [{"id": 9, "_price": 0.4, "min_bid": 0.3, "gpu_name": "RTX 4090",
                                                           "gpu_ram": 24000, "geolocation": "X"}])
     monkeypatch.setattr(vast, "show_offers", lambda *a: None)
@@ -202,3 +229,31 @@ def test_run_winds_down_and_pulls_before_the_reaper_cap():
     assert 3 * 3600.0 - lim["hard_time"] == vast.HARD_SECS
     short = vast.limits(cap=1.0, started=0.0, deadline=600.0)  # a short run keeps most of its time
     assert short["hard_time"] >= 600.0 * vast.HARD
+
+
+def test_the_github_launcher_owns_only_its_boxes_and_never_touches_the_account(monkeypatch, tmp_path):
+    monkeypatch.setenv("MENTAT_LAUNCHER", "github")
+    monkeypatch.setenv("MENTAT_VAST_CREDIT", "2")
+    gh = _load("vast")
+    monkeypatch.setattr(gh, "KEY", tmp_path / ".ssh" / "k")
+    asked, said = [], ["{'success': True}", ""]
+    rows = [{"id": 1, "label": "mentat-bench-x"}, {"id": 2, "label": "mentat-github-y"}, {"id": 3, "label": None}]
+    monkeypatch.setattr(gh, "vast", lambda *a, **_: asked.append(a) or (rows if a[0] == "show" else said.pop(0)))
+    assert [i["id"] for i in gh.instances()] == [2]
+    assert not vast.LABEL.startswith(gh.LABEL) and not gh.LABEL.startswith(vast.LABEL)
+    gh.KEY.parent.mkdir()
+    gh.KEY.write_text("x")
+    gh.KEY.with_suffix(".pub").write_text("ssh-ed25519 AAA mentat-bench\n")
+    gh.ensure_key()
+    assert gh.credit() == 2.0
+    assert gh.attach_key(2)
+    assert not gh.attach_key(2)  # no answer is not a yes
+    assert asked[:2] == [("show", "instances"), ("attach", "ssh", "2", "ssh-ed25519 AAA mentat-bench")]
+
+
+def test_a_decision_plan_is_read_and_never_run(tmp_path):
+    plan = tmp_path / "plan.py"
+    plan.write_text(f'MODEL = "qwen3.8:27b-q3"\nopen({str(tmp_path / "ran")!r}, "w")\n')
+    assert vast.ladder_says(str(plan), "MODEL") == "qwen3.8:27b-q3" and not (tmp_path / "ran").exists()
+    plan.write_text("MODEL = pick()\n")
+    assert vast.ladder_says(str(plan), "MODEL") is None

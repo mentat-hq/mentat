@@ -1,0 +1,129 @@
+name: evals
+run-name: "${{ inputs.run }} (up to $${{ inputs.cap }})"  # the daily limit reads the cap from here
+
+# One rented eval from start to saved result, with nobody's computer on: rent, run, encrypt, store, destroy.
+# docs/rental-evals.md#without-odin. Started by hand; every secret sits in the environment `evals`, for main only.
+on:
+  workflow_dispatch:
+    inputs:
+      run: {description: "Run name: small letters, digits, dashes", required: true}
+      what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
+      code: {description: "Code to test: a branch or full commit, merged or not", default: main}
+      only: {description: "tasks: ids, comma-separated, at most 7"}
+      plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
+      tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
+      model: {description: "Model (a decision test names its own, they must match)", default: "qwen3.8:27b-q3"}
+      cap: {description: "Most it may cost, up to 1 dollar (a decision test needs 1)", default: "0.30"}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # with pipefail
+
+jobs:
+  eval:
+    # Only the owner's runs start: anyone else asks them. A re-run by someone else counts as that person's.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'
+    runs-on: ubuntu-24.04
+    environment: evals
+    concurrency: {group: evals, cancel-in-progress: false}  # one at a time: a run starts by destroying what an earlier one left
+    timeout-minutes: 345  # over the longest run; GitHub stops a job at 360
+    permissions:
+      contents: read
+      actions: read  # the last day's runs, for the daily limit
+      issues: write  # the cost goes on the spend ledger issue
+    env:
+      MENTAT_LAUNCHER: github
+      MENTAT_VAST_CREDIT: "2"  # the key can't read the balance; less the $1 reserve, this lets a run cost up to $1
+      MENTAT_OWN_SCOPE: "1"  # stay this step's own process, so a cancel reaches the launcher
+      NAME: gh-${{ inputs.run }}
+      WHAT: ${{ inputs.what }}
+      CODE: ${{ inputs.code }}
+      ONLY: ${{ inputs.only }}
+      PLAN: ${{ inputs.plan }}
+      TIER: ${{ inputs.tier }}
+      MODEL: ${{ inputs.model }}
+      CAP: ${{ inputs.cap }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+        with: {enable-cache: false}
+      - name: Check the inputs and install the tools
+        run: |
+          [[ $NAME =~ ^gh-[a-z0-9][a-z0-9-]{0,40}$ && $ONLY =~ ^[a-z0-9,_-]*$ && $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]
+          [[ $CAP =~ ^[0-9](\.[0-9]+)?$ ]]
+          awk "BEGIN {exit !($CAP > 0 && $CAP <= 1)}"
+          case $WHAT in
+            tasks) [ -n "$ONLY" ] ;;
+            decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ ]] ;;
+          esac
+          # The code under test is only fetched here, to read its plan as text. It runs on the rented card, which has no
+          # key. What runs beside the keys is always this checkout of main.
+          [[ $CODE =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]
+          git fetch -q --depth 1 origin "$CODE"
+          commit=$(git rev-parse 'FETCH_HEAD^{commit}')
+          echo "COMMIT=$commit" >>"$GITHUB_ENV"
+          if [ "$WHAT" = decision-test ]; then
+            git show "$commit:bench/selfhost/ladder.py" >/dev/null  # older code can't score itself
+            git show "$commit:$PLAN" >"$RUNNER_TEMP/plan.py"
+          fi
+          echo "testing $CODE at $commit"
+          sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
+          uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
+      - name: At most $5 in 24 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |  # adds up what earlier runs were allowed to cost, not what they did cost; a run without a readable cap counts as $1
+          [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "a re-run isn't counted: start a new run"; exit 1; }
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/evals.yml/runs?per_page=100&created=%3E%3D$(date -u -d '24 hours ago' +%FT%TZ)")
+          used=$(jq --argjson me "$GITHUB_RUN_ID" 'if .total_count > 100 then 100 else
+            [.workflow_runs[] | select(.id < $me and .conclusion != "skipped") | (.display_title | capture("\\(up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$").cap | tonumber) // 1] | add // 0 end' <<<"$runs")
+          echo "\$$used of \$5 already allowed in the last 24 hours, this run asks for up to \$$CAP"
+          awk -v used="$used" -v cap="$CAP" 'BEGIN {exit !(used + cap <= 5.000001)}'
+      - name: The bucket answers, before anything is rented
+        env: &store
+          BENCH_STORE_URL: ${{ secrets.BENCH_STORE_URL }}
+          BENCH_STORE_PUBLIC: ${{ vars.BENCH_STORE_PUBLIC }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BENCH_STORE_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BENCH_STORE_SECRET }}
+        run: |
+          scripts/bench_store.sh list >/dev/null
+          age -r "$BENCH_STORE_PUBLIC" </dev/null >/dev/null
+      - name: Rent, run, destroy
+        env:
+          VAST_API_KEY: ${{ secrets.VAST_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |  # this log is public: the launcher's own goes into the encrypted results
+          out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; mkdir -p "$out"; exec >"$out/launcher.log" 2>&1
+          python3 bench/remote/vast.py kill
+          args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --commit "$COMMIT" --model "$MODEL")
+          python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY$PLAN on $CODE" --hours 5 "${args[@]}"
+          id=$(find "$HOME/.cache/mentat-bench/plans" -name '*.json' ! -name '*.state.json' -printf '%f' | cut -d. -f1)
+          case $WHAT in
+            install-test) args+=(--install-test) ;;
+            tasks) args+=(--only "$ONLY" -- --limit 1800 --hang 600) ;;
+            decision-test) args+=(--ladder "$RUNNER_TEMP/plan.py") ;;
+          esac
+          # No --hours: the time limit follows from what runs. exec: a cancel reaches it, and it destroys.
+          exec python3 bench/remote/vast.py run --approve "$id" "${args[@]}"
+      - name: No card of ours is left
+        if: always()
+        env:
+          VAST_API_KEY: ${{ secrets.VAST_API_KEY }}
+        run: |
+          for _ in 1 2 3 4 5 6; do python3 bench/remote/vast.py kill >/dev/null 2>&1 && exit 0; sleep 30; done
+          echo "could not confirm that the card is gone: look on vast.ai"; exit 1
+      - name: Encrypt and store the results
+        if: always()
+        env: *store
+        run: |
+          out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; [ -d "$out" ] || exit 0
+          scripts/bench_store.sh put "$out" "$NAME-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.zst.age" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: What Claude reads
+        if: always()
+        run: |
+          said=$(python3 bench/remote/public_result.py "$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER")
+          echo "$said"; printf '```\n%s\n```\n' "$said" >>"$GITHUB_STEP_SUMMARY"

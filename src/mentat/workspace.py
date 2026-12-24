@@ -417,6 +417,9 @@ def nested_run_reason(command: str) -> str:
             "worker. Check the task file and its hidden test instead (bench/selfhost/tasks.py), and say in your "
             "report that the person should run the bench.")
 
+GHOST = "ghost chat"  # what git says instead of the request, which must not be saved
+
+
 @dataclass
 class Workspace:
     root: Path
@@ -433,6 +436,7 @@ class Workspace:
     # person's checkout is never switched or half-edited. home = the person's project folder once moved.
     use_worktree: bool = False
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
+    ghost: bool = False  # ghost chat: branch names and commit messages don't quote the request
     target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
     worktree: "worktree_mod.Worktree | None" = None
     home: Path | None = None
@@ -469,7 +473,7 @@ class Workspace:
         fall back to editing here, with the main-branch guard. (ok, note for the model)."""
         if not self.use_worktree or self.worktree is not None:
             return True, ""
-        wt, why = worktree_mod.create(self.root, self.branch_hint or self.task_hint,
+        wt, why = worktree_mod.create(self.root, GHOST if self.ghost else self.branch_hint or self.task_hint,
                                       branch=self.target_branch or None)
         if wt is None:
             self.use_worktree = False
@@ -498,7 +502,9 @@ class Workspace:
         """Commit the worktree's changes as one undo point and tell the panel. None when there is nothing new."""
         if self.worktree is None:
             return None
-        cp = worktree_mod.checkpoint(self.worktree, label, self.attribution)
+        cp = worktree_mod.checkpoint(self.worktree, GHOST if self.ghost else label, self.attribution)
+        if cp and self.ghost:
+            cp["label"] = label  # the panel still names the step
         emit = getattr(self.ui, "emit", None)
         if cp and callable(emit):
             emit({"type": "checkpoint", "branch": self.worktree.branch, **cp})
@@ -531,7 +537,7 @@ class Workspace:
         default = head.split("/", 1)[1] if head.startswith("origin/") else ""
         if branch not in ("main", "master") and branch != default:
             return True, ""
-        hint = re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
+        hint = GHOST if self.ghost else re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
         words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
         base = "mentat/" + "-".join(words)[:40].strip("-")
         name, n = base, 2
@@ -1226,11 +1232,23 @@ class Workspace:
         if not self.undo:
             return None
         p, old = self.undo.pop()
+        self._forget_checks_of_undone_code()
         if old is None:
             p.unlink(missing_ok=True)
         else:
             p.write_text(old)
         return self.rel(p)
+
+    def _forget_checks_of_undone_code(self) -> None:
+        """A check of an edit that is now undone says nothing about the next edit, which gets the same len(undo)."""
+        now = len(self.undo)
+        if self.tests_ok_at is not None and self.tests_ok_at > now:
+            self.tests_ok_at = None
+        if self.prepush_failed_at is not None and self.prepush_failed_at > now:
+            self.prepush_failed_at = None
+        for name in [n for n, at in self.checks_epoch.items() if at > now]:
+            del self.checks_epoch[name]
+            self.checks_seen.pop(name, None)
 
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 
@@ -1243,7 +1261,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
 
     The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
-    mentat or ran with the parent's switches (e.g. MENTAT_TRAILS=1 changing what a tested agent is told)."""
+    mentat or ran with the parent's switches (e.g. MENTAT_SLIM_TOOLS=0 changing what a tested agent is told)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
            if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k != "OLDPWD"}  # a folder mentat was in once
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]

@@ -1,9 +1,9 @@
 """The terminal chat's input: a folder trust check and a Claude-style input box.
 
 Only used on a real terminal. The box is one input line between two rules, with a placeholder, and a status
-line under it: the mode (shift+tab cycles Ask, Edit, Auto in mentat's mode colours) on the left, the model
-and reviewer on the right. prompt_toolkit is imported here, after the banner is on screen, so startup stays
-fast. Pipes, TERM=dumb and the VS Code panel never get here.
+line under it: the mode in its colour (shift+tab cycles Ask, Edit, Auto) on the left, the model and reviewer on
+the right. /mode turns the input line into a menu (menu.py). prompt_toolkit is imported here, after the banner is
+on screen, so startup stays fast. Pipes, TERM=dumb and the VS Code panel never get here.
 """
 
 from __future__ import annotations
@@ -12,11 +12,8 @@ import json
 import shutil
 from pathlib import Path
 
-# The panel's mode accents (media/panel.css): Ask Bene Gesserit violet, Edit oasis teal, Auto spice.
-MODES = ("ask", "edit", "auto")
-COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a"}
+MODES = ("ask", "edit", "auto")  # Shift+Tab never reaches Shai-Hulud, it only leaves it
 READING = "reading the clipboard"
-LABELS = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes", "auto": "auto mode on"}
 
 
 def _store() -> Path:
@@ -90,22 +87,22 @@ def history_file() -> Path:
 
 
 class InputBox:
-    """`read()` shows the box and returns the typed line. Shift+tab cycles the mode; `on_mode` applies it.
+    """`read()` shows the box and returns the typed line. Shift+tab and the /mode menu change the mode through `switch`.
 
     Keys, as in most agent CLIs: Enter sends, Alt+Enter adds a line, Tab completes /commands and
     paths, Up/Down walk the history (kept across sessions unless incognito), Ctrl-L clears the screen,
     Ctrl-C clears the line and twice in a row leaves, Ctrl-D on an empty line leaves. Pastes keep their lines; a pasted path of a picture
     becomes an [Image #1] tag."""
 
-    def __init__(self, mode: str, right: str, on_mode, commands: list[str] | None = None,
-                 history: Path | None = None, root: Path | None = None):
+    def __init__(self, switch, right: str, commands: list[str] | None = None,
+                 history: Path | None = None, root: Path | None = None, chats=None):
         import asyncio
         import contextlib
         import contextvars
         import threading
         import time
 
-        from . import demo, pictures
+        from . import demo, menu, pictures
         self.root = root
         self.pictures = pictures.Tray(root, history)
         self.typed = demo.prefill(root) if root else ""  # the first message, typed in but never sent
@@ -120,17 +117,24 @@ class InputBox:
         from prompt_toolkit.keys import Keys
         from prompt_toolkit.styles import Style
 
-        self.mode, self.right, self.on_mode = mode, right, on_mode
+        self.switch, self.right, self.chats = switch, right, chats
+        self.list_first = False  # `mentat -r`: the box opens with the list of chats
+        self._picked: str | None = None  # the chat chosen in the /resume menu
+        self.menu: menu.Menu | None = None  # open: it has the keys, and its row stands where the text goes
         self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
         self._last_cc = 0.0
         self._reading: object | None = None  # the clipboard read under way; Ctrl-C drops it
         self._send = False      # Enter came during that read
+        typing = Condition(lambda: self.menu is not None and self.menu.level == "path")
         cmds = sorted(set(commands or []))
         paths = PathCompleter(expanduser=True)
 
         class _Complete(Completer):
             def get_completions(self, document, event):
                 text = document.text_before_cursor
+                if typing():  # a folder, spaces and all
+                    yield from paths.get_completions(document, event)
+                    return
                 if text.startswith("/") and " " not in text:
                     for c in cmds:
                         if c.startswith(text):
@@ -144,8 +148,8 @@ class InputBox:
 
         @kb.add("s-tab")
         def _(event):
-            self.mode = MODES[(MODES.index(self.mode) + 1) % len(MODES)]
-            self.on_mode(self.mode)
+            was = switch.mode
+            switch(MODES[(MODES.index(was) + 1) % len(MODES)] if was in MODES else "ask")
             event.app.invalidate()
 
         complete = _Complete()
@@ -189,7 +193,7 @@ class InputBox:
 
         def from_clipboard(event):
             """Attach the clipboard's picture, else insert its text. On a thread: PowerShell takes seconds."""
-            if self._reading:
+            if self._reading or self.menu:
                 return
             app, buf, loop = event.app, event.current_buffer, asyncio.get_running_loop()
             here = contextvars.copy_context()  # sending needs the running app, which a thread doesn't know
@@ -222,6 +226,8 @@ class InputBox:
 
         def put(buf, data):
             data = data.replace("\r\n", "\n").replace("\r", "\n")
+            if self.menu:
+                return data.split("\n")[0]
             return data if buf.text.startswith("/") else self.pictures.paste(data)  # /add-folder PATH stays
 
         kb.add("c-v")(from_clipboard)        # terminals that paste with Ctrl+Shift+V pass it on
@@ -242,6 +248,66 @@ class InputBox:
             buf.delete_before_cursor(tag[0])
             buf.insert_text(tag[1])
 
+        open_ = Condition(lambda: self.menu is not None and self.menu.level != "path")
+
+        @kb.add("enter", filter=~open_ & ~typing & Condition(lambda: self.session.default_buffer.text.strip() == "/mode"))
+        def _(event):  # here, not sent: a sent command leaves its line in the chat and moves the box
+            event.current_buffer.reset(append_to_history=True)
+            self.note, self._reading = "", None
+            self.menu = menu.Menu(switch)
+
+        @kb.add("enter", filter=~open_ & ~typing & Condition(lambda: self.session.default_buffer.text.strip() == "/resume"))
+        def _(event):
+            if not self._list():
+                return event.current_buffer.validate_and_handle()  # the chat says there is none
+            event.current_buffer.reset()
+            self.note, self._reading = "", None
+
+        def menu_key(event, name):
+            menu_, did = self.menu, self.menu.key(name)
+            if did:
+                self.menu = None
+                if did[0] == "chat":  # sent, so the chat shows what was opened
+                    self._picked = did[1]
+                    line = f"/resume {menu_.items[menu_.cur].label}"
+                    event.current_buffer.insert_text(line)
+                    event.app.exit(result=line)  # not in the Up history: typed again it could mean another chat
+                elif did != "close":
+                    switch.pick(*did)
+
+        for keys, name in {("left", "up"): "left", ("right", "down"): "right", ("enter",): "enter", ("escape",): "esc",
+                           ("tab",): "tab", ("backspace",): "backspace", (Keys.Any,): None}.items():
+            for k in keys:  # Any not eager: it would also swallow the terminal's own answers
+                kb.add(k, filter=open_, eager=k != Keys.Any)(lambda e, name=name: menu_key(e, name or e.data))
+        for k in ("c-c", "c-d", Keys.SIGINT):
+            kb.add(k, filter=open_, eager=True)(lambda e: setattr(self, "menu", None))
+        # Every other key does nothing: a paste could pick something, history or a search would fill the hidden text.
+        def leave(event, menu_too=True):
+            event.current_buffer.reset()
+            self.note = ""
+            if menu_too:
+                self.menu = None
+            else:
+                self.menu.level, self.menu.warn = "worm", ""
+
+        @kb.add("enter", filter=typing, eager=True)
+        def _(event):
+            self.note = ""
+            if self.menu.add(event.current_buffer.text):
+                event.current_buffer.reset()
+
+        kb.add("escape", filter=typing, eager=True)(lambda e: leave(e, False))
+        for k in ("c-c", "c-d", Keys.SIGINT):
+            kb.add(k, filter=typing, eager=True)(leave)
+        edits = {"left", "right", "home", "end", "delete", "c-h", "c-i", "c-a", "c-e", "c-k", "c-u", "c-w", "c-j", "c-m", "escape",
+                 "c-c", "c-d", Keys.SIGINT.value, Keys.BracketedPaste.value}
+        mine = {"left", "up", "right", "down", "c-m", "escape", "c-i", "c-h", "c-c", "c-d", "c-j", Keys.SIGINT.value}
+        for k in Keys:
+            if k.value not in mine and k not in (Keys.Any, Keys.CPRResponse, Keys.Ignore):
+                kb.add(k, filter=open_, eager=True)(lambda e: None)
+            if k.value not in edits and k not in (Keys.Any, Keys.CPRResponse, Keys.Ignore):
+                kb.add(k, filter=typing, eager=True)(lambda e: None)
+
         if history:
             history.parent.mkdir(parents=True, exist_ok=True)
         self.session = PromptSession(
@@ -249,38 +315,59 @@ class InputBox:
 
             style=Style.from_dict({"rule": "#5c5c5c", "hint": "#7a7a7a", "bottom-toolbar": "noreverse",
                                    "placeholder": "#7a7a7a", "right": "#9a9a9a", "note": "#e8913a"}))
+        self.session.layout.current_window.always_hide_cursor = open_
+        self.session.wrap_lines = ~typing  # a long folder path slides, or the box would grow
+        self.session.app.ttimeoutlen = 0.1  # a lone Esc closes the menu at once, not after half a second
+
+    def _list(self) -> bool:
+        """Open the list of older chats. False: there is none."""
+        from . import menu
+        rows = self.chats.rows() if self.chats else []
+        self.menu = menu.Menu(self.switch, rows) if rows else None
+        return bool(rows)
+
+    def take_pick(self) -> str | None:
+        """The id of the chat picked in the menu, once; None when /resume was typed with words."""
+        picked, self._picked = self._picked, None
+        return picked
 
     def _width(self) -> int:
         return shutil.get_terminal_size((80, 24)).columns
 
     def _message(self):
-        return [("class:rule", "─" * self._width() + "\n"), ("bold", "❯ ")]
+        w = self._width()
+        if self.menu:
+            return [*self.menu.rule(w), ("", "\n"), *self.menu.row(w)]
+        return [("class:rule", "─" * w + "\n"), ("bold", "❯ ")]
 
     def _toolbar(self):
-        w = self._width()
-        left = f" ⏵⏵ {LABELS[self.mode]}"
-        hint = f" · {self.note}" if self.note else " (shift+tab to cycle)"
+        from .menu import COLORS
+        w, mode = self._width(), self.switch.mode
+        if self.menu:
+            return [("class:rule", "─" * w + "\n"), *self.menu.status(w, self.note)]
+        left = f" ⏵⏵ {self.switch.label()}"
+        hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'shai-hulud' else 'to cycle'})"
         right = self.right + " "
-        if self.note and len(left) + len(hint) + len(right) >= w:  # the note matters more than the model's name
+        if len(left) + len(hint) + len(right) >= w:  # too narrow: the mode and the note matter more than the model's name
             right = ""
+        if len(left) + len(hint) > w and not self.note:
+            hint = " (shift+tab)" if len(left) + 12 <= w else ""
         gap = max(1, w - len(left) - len(hint) - len(right))
-        return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[self.mode]}", left),
+        return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[mode]}", left),
                 ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
 
     def read(self) -> str:
         from . import demo
         from prompt_toolkit.formatted_text import FormattedText
-        self.note = ""
-        self._reading = None
+        self.note, self._reading, self.menu, self._picked = "", None, None, None
+        if self.list_first:
+            self.list_first = False
+            self.note = "" if self._list() else "no saved chat in this folder yet"
         typed, self.typed = self.typed, ""
         text = self.session.prompt(lambda: FormattedText(self._message()),
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),
-                                   placeholder=FormattedText([("class:placeholder", 'Try "fix the failing test"')]),
+                                   placeholder=lambda: FormattedText([("class:placeholder", "" if self.menu else 'Try "fix the failing test"')]),
                                    reserve_space_for_menu=0, default=typed)
         if self.root and text.strip() and not text.lstrip().startswith("/"):
             demo.use_prefill(self.root)
         return text
-
-
-def mode_of(plan: bool, auto_edit: bool) -> str:
-    return "ask" if plan else ("auto" if auto_edit else "edit")

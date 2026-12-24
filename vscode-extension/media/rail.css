@@ -1,6 +1,6 @@
-/* Turn rail: shared by the chat panel (inlined) and the Settings tab preview, so they cannot drift.
+/* Turn rail: shared by the chat panel (inlined) and the Settings page's preview, so they cannot drift.
    Style classes (.rail-line, or .rail-worm + .rail-head for sandworm) sit on an ancestor: the chat's
-   <body>, or the preview box. */
+   <body>, or the preview box (.pv), where the scopes below stop the chat's own style. */
 .turn-rail {
   position: fixed; left: 5px; top: 50%; transform: translateY(-50%);
   display: none; flex-direction: column; align-items: center; gap: 0;
@@ -12,22 +12,27 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 100%);
 }
-/* chatview.js: the active turn is in the faded top, so show the rail whole. */
+/* ui/src/shared/chat: the active turn is in the faded top, so show the rail whole. */
 .turn-dots.no-fade { -webkit-mask-image: none; mask-image: none; }
 /* Rail style sandworm (setting mentat.railStyle) adds both classes: rail-worm = segmented body, rail-head = ring mouth at the end */
-.rail-worm .turn-dots::before { display: none; }
-.rail-worm .turn-dots { gap: 2px; }
-.rail-worm .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--mode-soft); transform: translateX(var(--dx, 0px)); }
-.rail-worm .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--mode-accent); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mode-accent) 65%, transparent)); }
-.rail-head .jump-latest { opacity: 0; pointer-events: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
+@scope (.rail-worm) to (:scope .pv) {
+:scope .turn-dots::before { display: none; }
+:scope .turn-dots { gap: 2px; }
+:scope .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--mode-soft); transform: translateX(var(--dx, 0px)); }
+:scope .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--mode-accent); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mode-accent) 65%, transparent)); }
+:scope .turn-dots { padding: 4px 0; }  /* room for the active dot, see .rail-dots */
+}
+@scope (.rail-head) to (:scope .pv) {
+:scope .jump-latest { opacity: 0; pointer-events: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
   background: var(--vscode-sideBar-background); border: 1.8px solid var(--mode-soft); box-shadow: none; }
-.rail-head .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--mode-accent); color: var(--mode-accent); }
-.rail-head .jump-latest svg { width: 7px; height: 7px; opacity: 0; transition: opacity 0.15s; }
-.rail-head .jump-latest.on svg, .rail-head .jump-latest:hover svg { opacity: 1; }
-.rail-head .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--mode-accent), 0 0 6px var(--mode-accent); }
-.rail-head.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }
+:scope .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--mode-accent); color: var(--mode-accent); }
+:scope .jump-latest svg { width: 7px; height: 7px; opacity: 0; transition: opacity 0.15s; }
+:scope .jump-latest.on svg, :scope .jump-latest:hover svg { opacity: 1; }
+:scope .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--mode-accent), 0 0 6px var(--mode-accent); }
+:scope.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { :scope.busy .jump-latest { animation: none; } }
+}
 @keyframes wormpulse { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-soft) 60%, transparent), 0 0 0 0 color-mix(in srgb, var(--mode-accent) 50%, transparent); } 50% { box-shadow: 0 0 0 1px var(--mode-accent), 0 0 0 4px color-mix(in srgb, var(--mode-accent) 0%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .rail-head.busy .jump-latest { animation: none; } }
 .turn-dots::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
   border-radius: 1px; background: var(--mode-soft); opacity: 0.16; pointer-events: none;
@@ -56,23 +61,25 @@
 /* Antigravity-style minimal vertical dots rail: older turns fade and stretch into dashes, newer ones are round
    dots (shapeDots in rail.js sets --dw/--dh/--o). Selectors carry .turn-dots so they outrank .turn-dot.range,
    .active and :hover from the line style above. */
-.rail-dots .turn-dots::before { display: none; }
-.rail-dots .turn-dots { gap: 4px; }
+@scope (.rail-dots) to (:scope .pv) {
+:scope .turn-dots::before { display: none; }
+:scope .turn-dots { gap: 4px; }
 /* .turn-dots carries a mask-image, which clips to its own box. The active dot (dots: 8px in a 6px slot, so 1px
    over each side) and its drop-shadow glow (2-3px) poke past the box, so the newest dot at the bottom of the
    rail was cut flat. Room inside the box keeps them whole. */
-.rail-dots .turn-dots, .rail-worm .turn-dots { padding: 4px 0; }
-.rail-dots .turn-dots .turn-dot {
+:scope .turn-dots { padding: 4px 0; }
+:scope .turn-dots .turn-dot {
   flex: none; width: var(--dw, 6px); height: var(--dh, 6px); padding: 0; border-radius: 999px;
   background-color: var(--mode-soft); background-clip: border-box; opacity: var(--o, 0.35);
 }
-.rail-dots .turn-dots .turn-dot:hover { opacity: 0.75; background-color: var(--mode-soft); }
+:scope .turn-dots .turn-dot:hover { opacity: 0.75; background-color: var(--mode-soft); }
 /* Active: a real 8px circle with a -1px margin, so it takes the same 6px slot as the others (nothing shifts,
    centre stays on whole pixels). No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
-.rail-dots .turn-dots .turn-dot.active, .rail-dots .turn-dots .turn-dot.active:hover {
+:scope .turn-dots .turn-dot.active, :scope .turn-dots .turn-dot.active:hover {
   width: 8px; height: 8px; margin: -1px 0; padding: 0; border-radius: 50%;
   background-color: var(--mode-accent); opacity: 1; box-shadow: none;
   filter: drop-shadow(0 0 2px color-mix(in srgb, var(--mode-accent) 60%, transparent));
+}
 }
 /* Themed tooltip (rail.js): sand-edged, on the editor background, never the OS's native title box. */
 .m-tip {

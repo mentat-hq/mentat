@@ -46,7 +46,7 @@
     {"shot": "needs"},
     {"click": ".wk-live .live-status"},
     {"assert": "document.querySelector('.card .card-actions').contains(document.activeElement)", "msg": "a click on it goes to the question"},
-    {"js": "document.querySelector('.card').remove()"},
+    {"js": "window.__mentat.dropCard ? window.__mentat.dropCard() : document.querySelector('.card').remove()"},
     {"host": {"type": "heartbeat", "what": ""}},
     {"wait": "s.worker.status === 'working' && !document.querySelector('.turn-live .live-status').offsetHeight", "timeout": 3000},
     {"release": "median"},

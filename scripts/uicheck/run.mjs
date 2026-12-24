@@ -35,7 +35,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./engine_env.mjs";
+import { engineEnv, homeEnv, REAL_MODEL } from "./engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -60,6 +60,14 @@ const { regionsJS } = await import(path.join(HERE, "..", "mockups", "regions.mjs
 const recipes = argv;
 if (!recipes.length) { console.error("usage: run.mjs RECIPE.json... [--theme dark,light] [--out DIR]"); process.exit(2); }
 fs.mkdirSync(outDir, { recursive: true });
+// The Solid views run in Solid's development build here, once its tools are installed. CI insists on it.
+const UI = path.join(HERE, "..", "..", "ui");
+if (!rootOpt && fs.existsSync(path.join(UI, "node_modules"))) {
+  process.env.MENTAT_UICHECK_VIEWS = path.join(outDir, "solid-dev");
+  execFileSync(process.execPath, [path.join(UI, "build.mjs"), "--dev", process.env.MENTAT_UICHECK_VIEWS], { stdio: "inherit" });
+} else if (!rootOpt && process.env.MENTAT_UICHECK_SOLID_DEV) {
+  console.error("ui/node_modules is missing: npm ci --ignore-scripts --prefix ui"); process.exit(2);
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pickPort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -197,6 +205,8 @@ function pageErrors(events) {
   for (const e of events.splice(0)) {
     if (e.method === "Runtime.exceptionThrown") out.push("exception: " + (e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text).split("\n")[0]);
     if (e.method === "Runtime.consoleAPICalled" && e.params.type === "error") out.push("console.error: " + e.params.args.map((a) => a.value ?? a.description).join(" "));
+    // Solid's development build names a value that would never update on the page (the shipped build is silent).
+    if (e.method === "Runtime.consoleAPICalled" && e.params.type === "warning") out.push("console.warn: " + e.params.args.map((a) => a.value ?? a.description).join(" "));
   }
   return out;
 }
@@ -320,7 +330,6 @@ async function runOne(recipe, theme, browser, width = 0) {
     "--log", path.join(work, ".fake-requests.jsonl")]);
   const modelUrl = recipe.real ? REAL_MODEL : `http://127.0.0.1:${oport}`;
   await waitHttp(`${modelUrl}/health`);
-  if (recipe.prefill) writePrefill(path.join(workData, "home"), work, recipe.prefill);
   const panel = start("python3", [path.join(HERE, "serve.py"), "--port", String(wport), "--dir", work,
     "--model", (recipe.model && recipe.model.model) || "fake:1b"]
     .concat(recipe.orchestrator ? ["--orchestrator"] : []).concat(recipe.worktrees ? ["--worktrees"] : []),

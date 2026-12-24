@@ -60,25 +60,21 @@ def theme_css(name: str) -> tuple[str, str]:
     return css, data["bodyClass"]
 
 
-def first_message(root: str) -> str:
-    """What `mentat demo` left for the workspace, like _firstMessage in extension.js."""
-    try:
-        d = json.loads((Path.home() / ".local" / "share" / "mentat" / "prefill.json").read_text())
-        return d["text"] if Path(d["root"]) == Path(root).resolve() else ""
-    except (OSError, ValueError, KeyError):
-        return ""
-
-
-def build_html(theme: str, page: str = "panel", wide: bool = False, first: str = "") -> str:
+def build_html(theme: str, page: str = "panel", wide: bool = False) -> str:
     fn = "buildWorkerHtml" if page == "worker" else "buildPanelHtml"
     out = subprocess.check_output(
         ["node", "-e",
          f"const {{{fn}}}=require(process.argv[1]);"
-         f"process.stdout.write({fn}({{inline:true,nonce:'preview',railCls:'rail-line',first:process.argv[2]}}));",
-         str(WEBVIEW_JS), first],
+         f"process.stdout.write({fn}({{inline:true,nonce:'preview',railCls:'rail-line'}}));",
+         str(WEBVIEW_JS)],
         text=True,
     )
     out = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", out)
+    if os.environ.get("MENTAT_UICHECK_VIEWS"):  # run.mjs: the same views with Solid's development build, which warns
+        name = "worker/views.js" if page == "worker" else "views.js"
+        shipped = (ROOT / "vscode-extension/media" / name).read_text(encoding="utf-8")
+        assert shipped in out, f"the page has no media/{name}"
+        out = out.replace(shipped, (Path(os.environ["MENTAT_UICHECK_VIEWS"]) / name).read_text(encoding="utf-8"))
     css, body_class = theme_css(theme)
     shim = SHIM
     if page == "worker":
@@ -118,6 +114,7 @@ class Bridge:
         self.allow: list[str] = []
         self.allow_pending = False
         self.hidden: list[str] = []
+        self.settings: dict = {}  # mentat.* values set on the Settings page
         self._start()
 
     def _start(self) -> None:
@@ -164,7 +161,6 @@ class Bridge:
                 self.context = json.loads(line).get("context")
             elif kind == "cleared":
                 self.last_restored = None
-                line = json.dumps({**json.loads(line), "first": first_message(self.args.dir)})
             elif kind == "rewound":  # like extension.js: a reload shows the chat as rewound
                 msgs = json.loads(line).get("messages") or []
                 self.last_restored = json.dumps({"type": "restored", "messages": msgs}) if msgs else None
@@ -202,7 +198,7 @@ class Bridge:
 
     # Same translation as _onWebviewMessage in extension.js. Host-only actions (file pickers, model
     # downloads, menus) are dropped: they need VS Code.
-    PASS = {"task", "answer", "set_plan", "set_mode", "undo", "clear", "compact", "rollback", "stats",
+    PASS = {"task", "answer", "set_mode", "undo", "clear", "compact", "rollback", "stats",
             "list_sessions", "load_session", "retry", "steer", "unsteer",
             "set_incognito", "restore_checkpoint", "edit_message"}
 
@@ -232,6 +228,8 @@ class Bridge:
             if items != self.allow:
                 self.allow, self.allow_pending = items, True
             self._post_allow()
+        elif kind == "settings":
+            self._settings_page(msg.get("msg") or {})
         elif kind == "get_starters":
             self.post(json.dumps({"type": "starters", "items": self._starters(), "hidden": self.hidden}))
         elif kind == "hide_starter":
@@ -296,6 +294,25 @@ class Bridge:
                         "pin": meta.get("pin", "").lower() in ("true", "yes", "1"), "source": "repo"})
         return out
 
+    def _settings_page(self, msg: dict) -> None:
+        """Settings, like vscode-extension/settings/panel.js: its real rows, values kept here, three example pull requests."""
+        def tell(m: dict) -> None:
+            self.post(json.dumps({"type": "settings", "msg": m}))
+        kind = msg.get("type")
+        if kind == "pr_list":
+            tell({"type": "prs", "current": {"label": "main"}, "prs": [
+                {"number": n, "title": title, "branch": branch, "sha": "b", "ci": "pass"} for n, title, branch in (
+                    (482, "Install git in WSL when missing", "claude/wsl-git"),
+                    (479, "Show workers as one compact line", "claude/worker-line"),
+                    (470, "Schema calls for small workers", "claude/schema-calls"))]})
+        elif kind in ("ready", "set"):
+            if kind == "set":
+                self.settings[str(msg.get("key"))] = msg.get("value")
+            out = subprocess.check_output(["node", str(HERE / "settings-state.cjs"), str(ROOT), json.dumps(self.settings)], text=True)
+            tell(json.loads(out))
+            if kind == "set":
+                tell({"type": "saved", "key": msg.get("key")})
+
     def _post_allow(self) -> None:
         self.post(json.dumps({"type": "allow_list", "items": self.allow, "pending": self.allow_pending}))
 
@@ -337,8 +354,7 @@ def make_handler(bridge: Bridge):
             theme = urllib.parse.parse_qs(url.query).get("theme", ["dark"])[0]
             theme = "light" if theme == "light" else "dark"
             wide = urllib.parse.parse_qs(url.query).get("wide", ["0"])[0] == "1"
-            body = build_html(theme, "worker" if url.path == "/worker" else "panel", wide,
-                              first_message(bridge.args.dir)).encode()
+            body = build_html(theme, "worker" if url.path == "/worker" else "panel", wide).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

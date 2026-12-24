@@ -112,7 +112,7 @@ At every `shot` step and at the end of a recipe, the run also fails if:
   drawn by `media/rail.js` as `.m-tip`. The native one is the OS's grey box, and no screenshot shows it.
 - a `data-tip` line has more than six words. Paths, and a tooltip that repeats the element's own text, don't
   count, and neither does `data-tip-kind="list"`.
-- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`, `.model-menu`) or a showing tooltip (`.m-tip.on`)
+- an open popover (`.mode-pop`, `.usage-pop`, `.allow-pop`) or a showing tooltip (`.m-tip.on`)
   reaches outside the panel, or a popover is taller than `min(320px, 60% of the panel)`.
 
 `"uiLimits": false` in a recipe turns this off. `--sidebar 0,420` runs every recipe at VS Code's default width
@@ -130,10 +130,14 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   tooltip (`.m-tip.on`) show;
   `{"hover": null}` moves it away. run.mjs has the same step.
 - `{"key": "Escape"}`: a key press.
-- `{"workbench": ".mentat-part .action-label.codicon-gear"}`: a real click on a workbench element outside the
-  webviews (a view title action, a tab). `.mentat-part` is the side bar mentat is in, left or right. `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM.
-- `{"frame": "settings"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the mentat
-  Settings tab; `{"frame": "panel"}` goes back to the chat. In the Settings frame `s` is `{}`.
+- `{"workbench": ".mentat-part .action-label.codicon-settings"}`: a real click on a workbench element outside the
+  webviews (a view title action, a tab). `.mentat-part` is the side bar mentat is in, left or right.
+  `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM, again and again until it holds or the step's
+  `timeout` (15 s) ends.
+- `{"onDisk": "words"}`: the words are in a file VS Code keeps (logs, state); with `"is": false` they must be in none.
+- `{"frame": "settings"}`: waits until the Settings page is open in the panel; `{"click": "#setBack"}` goes back to the chat.
+  `{"frame": "worker"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the editor tab with a worker's transcript (read it with
+  `window.__worker.state()`); `{"frame": "panel"}` goes back to the chat. Outside the chat `s` is `{}`.
 - Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
 - Recipe `"sshHosts": "/tmp/mentat-ssh-hosts"`: mentat talks to the throwaway SSH hosts from
   `scripts/ssh-test-hosts.sh up` (never `~/.ssh/config`), and the Hosts view lists them. See docs/ssh.md.
@@ -154,7 +158,7 @@ node scripts/vscode-real-check.mjs stop
 ```
 
 `eval` runs inside the mentat panel (the webview), where `window.__mentat` (state, send, stop, clickCard) and
-all of panel.js are available. Always run `stop` when done; `open` refuses to start a second sandbox.
+the whole panel are available. Always run `stop` when done; `open` refuses to start a second sandbox.
 
 ## Showing a fix
 

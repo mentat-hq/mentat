@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import sys
 from pathlib import Path
 
@@ -66,6 +67,34 @@ def test_empty_env_parse_allows_or_fallback(tmp_path: Path) -> None:
 
 def test_switches_default_off_passes_on_clean_repo() -> None:
     assert ci_guards.check_switches_default_off() == []
+
+
+def test_no_experiment_is_past_its_end_date() -> None:
+    """Fails on the day after a switch's end date: decide it, don't move the date."""
+    assert ci_guards.check_switches_end() == []
+
+
+@pytest.mark.parametrize("end,said", [
+    ("2027-01-01", ""), ("2027-01-15", ""), ("2026-12-31", "ended 2026-12-31"),
+    ("2027-01-16", "15 days away"), ("soon", "must be YYYY-MM-DD"), ("", "must be YYYY-MM-DD"),
+    ("20270105", "must be YYYY-MM-DD"),
+])
+def test_switch_end_dates(monkeypatch, end: str, said: str) -> None:
+    from mentat import switches
+    monkeypatch.setattr(switches, "ENDS", {"SOME_SWITCH": end})
+    errs = ci_guards.check_switches_end(datetime.date(2027, 1, 1))
+    assert (said in errs[0] and "SOME_SWITCH" in errs[0]) if said else errs == []
+
+
+@pytest.mark.parametrize("before,moved", [("2027-01-05", True), ("2027-01-10", False), ("2027-01-12", False)])
+def test_an_end_date_never_moves_later(monkeypatch, before: str, moved: bool) -> None:
+    from mentat import switches
+    monkeypatch.setattr(switches, "ENDS", {"SOME_SWITCH": "2027-01-10"})
+    base = ci_guards._ends_in(f'ENDS: dict[str, str] = {{"SOME_SWITCH": "{before}"}}\n')
+    errs = ci_guards.check_switches_end(datetime.date(2027, 1, 1), base)
+    assert ("moved" in errs[0]) if moved else errs == []
+    assert ci_guards._ends_in("NAMES = []\n") == {} == ci_guards._ends_in("ENDS = dict(a=1)\n")
+    assert ci_guards._ends_in('ENDS = {"A": "2027-01-01"}\n') == {"A": "2027-01-01"}
 
 
 @pytest.mark.parametrize(

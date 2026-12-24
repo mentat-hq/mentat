@@ -36,19 +36,7 @@
     "use --dry-run"
    ],
    "ui": [
-    "setting:mentat.model",
-    "event:list_models",
-    "event:select_model",
-    "event:download_model"
-   ]
-  },
-  {
-   "id": "model-sources",
-   "cli": [
-    "sources"
-   ],
-   "ui": [
-    "settings:sources"
+    "setting:mentat.model"
    ]
   },
   {
@@ -56,12 +44,10 @@
    "cli": [
     "chat --plan",
     "chat --auto-edit",
-    "/plan",
-    "/act"
+    "/mode"
    ],
    "ui": [
     "setting:mentat.autoEdit",
-    "event:set_plan",
     "event:set_mode"
    ]
   },
@@ -79,6 +65,7 @@
    "id": "history",
    "cli": [
     "chat --resume",
+    "chat --continue",
     "chat --history-days",
     "/resume"
    ],
@@ -318,16 +305,6 @@
    "reason": "UI has no setting (issue 415)"
   },
   {
-   "id": "chat-working-memory",
-   "cli": [
-    "chat --working-memory",
-    "chat --code-map"
-   ],
-   "ui": [],
-   "exempt": "backlog",
-   "reason": "UI has no setting and the extension never passes them (issue 415)"
-  },
-  {
    "id": "doctor",
    "cli": [
     "doctor",
@@ -543,27 +520,8 @@
    ],
    "ui": [
     "event:set_auto_preset",
-    "setting:mentat.autoPresets"
-   ]
-  },
-  {
-   "id": "presets-and-look",
-   "cli": [],
-   "ui": [
     "event:auto_menu"
-   ],
-   "exempt": "backlog",
-   "reason": "no CLI menu to list presets, no custom presets, no rail style (issue 415)"
-  },
-  {
-   "id": "model-extras",
-   "cli": [],
-   "ui": [
-    "event:remove_model_direct",
-    "event:unload_gpu"
-   ],
-   "exempt": "backlog",
-   "reason": "CLI cannot remove a model or unload the GPU (issue 415)"
+   ]
   },
   {
    "id": "full-screen",
@@ -574,8 +532,9 @@
     "command:mentat.toggleLeft",
     "command:mentat.toggleRight",
     "command:mentat.toggleWide",
+    "event:full_screen",
     "event:left_side",
-    "event:show_files"
+    "event:files"
    ],
    "exempt": "ui-only",
    "reason": "window layout: a terminal has one column"
@@ -585,8 +544,7 @@
    "cli": [],
    "ui": [
     "command:mentat.openSettings",
-    "command:mentat.serverMenu",
-    "event:open_settings"
+    "command:mentat.serverMenu"
    ],
    "exempt": "ui-only",
    "reason": "the Settings page and menu are the UI's own front door"

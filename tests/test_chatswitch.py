@@ -1,0 +1,319 @@
+"""Leaving a chat leaves everything of it behind: the conductor's memory, the worktree, what was allowed "for this
+chat", and a running worker's report."""
+import io
+import json
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+from mentat import agent, cli, rewind, worktree
+from mentat.orchestrator import Orchestrator
+from test_edit_message import Harness, repo  # noqa: F401 (fixture)
+
+
+def _allow(a):
+    a.ui.chat_rules.append({"kind": "prefix", "rule": "npm publish"})
+    a.ssh.session_rules.append({"host": "h", "kind": "exact", "rule": "reboot"})
+    a.access.session_ok.add(Path("/outside/file"))
+
+
+def _allowed(a):
+    return [*a.ui.chat_rules, *a.ssh.session_rules, *a.access.session_ok]
+
+
+def _said(messages):
+    return " ".join(str(m.get("content")) for m in messages[1:])
+
+
+def _task(h, name):
+    n = len(h.events("done"))
+    h.send({"type": "task", "text": f"please write {name}"})
+    h.wait("done", n + 1)
+
+
+def _switch(h, msg, last="cleared"):
+    n = len(h.events(last))
+    h.send(msg)
+    h.wait(last, n + 1)
+
+
+def _two_chats(h):
+    """An old chat (old.txt) in the history and the open one (new.txt). Returns both worktrees and the old id."""
+    _task(h, "old.txt")
+    old = h.orch.worktree
+    _switch(h, {"type": "clear"})
+    _task(h, "new.txt")
+    return old, h.orch.worktree, h.main.list_sessions()[0]["id"]
+
+
+def test_opening_an_old_chat_leaves_the_other_one_behind(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    old, new, sid = _two_chats(h)
+    assert old.path != new.path
+    _allow(h.main)
+    _switch(h, {"type": "load_session", "id": sid}, "restored")
+    assert _allowed(h.main) == []
+    assert "old.txt" in _said(h.orch.messages) and "new.txt" not in _said(h.orch.messages)
+    assert h.orch.worktree.path == old.path  # its own worktree, so a follow-up sees its files
+    # and back again: the chat just left still has its own
+    _switch(h, {"type": "load_session", "id": h.main.list_sessions()[0]["id"]}, "restored")
+    assert h.orch.worktree.path == new.path and "old.txt" not in _said(h.orch.messages)
+    h.close()
+
+
+def test_a_reloaded_window_keeps_the_opened_chats_worktree(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    old, _new, sid = _two_chats(h)
+    _switch(h, {"type": "load_session", "id": sid}, "restored")
+    h.close()
+    h = Harness(repo, tmp_path)
+    h.wait("restored")
+    h.close()
+    assert h.orch.worktree.path == old.path and "new.txt" not in _said(h.orch.messages)
+
+
+def test_a_chat_filed_before_records_gets_its_worktree_back(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    old, _new, sid = _two_chats(h)
+    f = tmp_path / "s.history" / f"{sid}.json"
+    data = json.loads(f.read_text())
+    data["messages"][-1]["worktree"] = data.pop("chat")["worktree"]
+    f.write_text(json.dumps(data))
+    _switch(h, {"type": "load_session", "id": sid}, "restored")
+    h.close()
+    assert h.orch.worktree.path == old.path
+
+
+def test_a_condensed_chat_gets_its_worktree_back(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _old, new, sid = _two_chats(h)
+    h.main.messages[1:] = [{"role": "user", "content": "Summary of earlier work: x"}]
+    _switch(h, {"type": "load_session", "id": sid}, "restored")
+    _switch(h, {"type": "load_session", "id": h.main.list_sessions()[0]["id"]}, "restored")
+    h.close()
+    assert h.orch.worktree.path == new.path
+
+
+@pytest.mark.parametrize("by", ["nobody", "a later chat"])
+def test_a_chat_whose_worktree_is_gone_starts_a_fresh_one(repo, tmp_path, monkeypatch, by):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    old, _new, sid = _two_chats(h)
+    worktree.remove(old, delete_branch=True)
+    if by == "a later chat":  # the same name again: not this chat's work
+        monkeypatch.setenv("GIT_COMMITTER_DATE", "2030-01-01T00:00:00Z")  # the same second would give the same commit
+        _switch(h, {"type": "clear"})
+        _task(h, "old.txt")
+        assert h.orch.worktree.path == old.path
+    _switch(h, {"type": "load_session", "id": sid}, "restored")
+    assert h.orch.worktree is None
+    h.close()
+
+
+def test_a_chat_that_cannot_be_opened_changes_nothing(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _old, new, _sid = _two_chats(h)
+    _allow(h.main)
+    _switch(h, {"type": "load_session", "id": "123"}, "error")
+    assert len(_allowed(h.main)) == 3 and h.orch.worktree.path == new.path and "new.txt" in _said(h.orch.messages)
+    h.close()
+
+
+def test_ghost_chats_share_nothing_with_the_chats_around_them(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _old, _new, sid = _two_chats(h)
+    ghost = {"type": "set_incognito", "on": True}
+    for msg in (ghost, ghost, {"type": "clear"}, ghost, {"type": "set_incognito", "on": False}):
+        _allow(h.main)
+        _switch(h, msg, "incognito")
+        assert _allowed(h.main) == [] and h.orch.worktree is None and len(h.orch.messages) == 1, msg
+    _switch(h, ghost, "incognito")
+    _task(h, "secret.txt")
+    _allow(h.main)
+    _switch(h, {"type": "load_session", "id": sid}, "restored")
+    h.close()
+    assert _allowed(h.main) == [] and "secret.txt" not in _said(h.orch.messages) and not h.main.incognito
+    assert not [f for f in tmp_path.rglob("*.json") if "secret.txt" in f.read_text()]
+
+
+@pytest.mark.parametrize("ghost", [False, True])
+def test_new_chat_during_a_run_stops_it_and_keeps_its_report_out(repo, tmp_path, ghost):  # noqa: F811
+    h = Harness(repo, tmp_path, block=True)
+    if ghost:
+        _switch(h, {"type": "set_incognito", "on": True}, "incognito")
+    h.send({"type": "task", "text": "please write old.txt"})
+    end = time.time() + 10
+    while not (h.orch.worktree and (h.orch.worktree.path / "old.txt").exists()):
+        assert time.time() < end
+        time.sleep(0.02)
+    wt = h.orch.worktree
+    h.orch.pending_steer.append({"id": None, "text": "for the old chat"})
+    _switch(h, {"type": "clear"})
+    assert not h.orch.busy and not h.main.cancel.is_set()
+    assert h.orch.worktree is None and h.orch.pending_steer == []
+    assert _said(h.orch.messages) == "" and _said(h.main.messages) == ""
+    assert (wt.path / "old.txt").exists()  # its edits stay
+    h.close()
+    filed = h.main.list_sessions()
+    if ghost:
+        assert filed == [] and not list(tmp_path.glob("logs/*"))
+    else:
+        saved = json.loads((tmp_path / "s.history" / f"{filed[0]['id']}.json").read_text())
+        assert "(stopped)" in saved["messages"][-1]["content"] and saved["chat"]["worktree"]["path"] == str(wt.path)
+        assert [j["state"] for j in saved["chat"]["jobs"]] == ["stopped"]
+
+
+def test_a_run_that_will_not_stop_keeps_its_chat(repo, tmp_path, monkeypatch):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _task(h, "a.txt")
+    _allow(h.main)
+    monkeypatch.setattr(rewind, "stop", lambda *a: False)
+    for msg in ({"type": "clear"}, {"type": "set_incognito", "on": True}, {"type": "load_session", "id": "1"}):
+        _switch(h, msg, "error")
+        assert "a.txt" in str(h.events("restored")[-1]["messages"])
+    h.close()
+    assert len(_allowed(h.main)) == 3 and "a.txt" in _said(h.main.messages) and not h.main.incognito
+
+
+def test_stop_waits_for_a_run_that_is_only_starting(tmp_path):
+    """The worker thread runs before it says busy, and clears the Stop event first."""
+    import threading
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+
+    class Orch:
+        busy = False
+
+    def run():
+        time.sleep(0.1)
+        a.cancel.clear()
+        a.cancel.wait(5)
+
+    o = Orch()
+    o.bg_thread = threading.Thread(target=run, daemon=True)
+    o.bg_thread.start()
+    assert rewind.stop(o, a, timeout=3) and not o.bg_thread.is_alive()
+
+
+GHOST = {"type": "set_incognito", "on": True}
+WAYS_OUT = {"open a saved chat": "load_session", "new chat": {"type": "clear"}, "another ghost chat": GHOST,
+            "ghost off": {"type": "set_incognito", "on": False}, "close the window": None}
+
+
+@pytest.mark.parametrize("way", WAYS_OUT)
+def test_nothing_of_a_ghost_chat_is_kept(repo, tmp_path, monkeypatch, way):  # noqa: F811
+    """A marker typed in a ghost chat is in no file, no git name and nothing a later chat sends the model."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    h = Harness(repo, tmp_path)
+    _two_chats(h)
+    _switch(h, GHOST, "incognito")
+    _task(h, "ghost.txt because of zanzibar")
+    assert "zanzibar" in _said(h.orch.messages) and h.orch.worktree.branch == "mentat/ghost-chat"
+    assert "zanzibar" in h.events("checkpoint")[-1]["label"]  # the open panel still names the step
+    msg = WAYS_OUT[way]
+    if msg is None:
+        h.close()
+        h = Harness(repo, tmp_path)  # a new window: a new agent on the same files
+    elif msg == "load_session":
+        _switch(h, {"type": msg, "id": h.main.list_sessions()[0]["id"]}, "restored")
+    else:
+        _switch(h, msg, "incognito")
+    sent = []
+    real = h.orch._chat_fn
+    h.orch._chat_fn = lambda *a, **k: (sent.append(repr((a, k))), real(*a, **k))[1]
+    h.briefs.clear()
+    _task(h, "next.txt")
+    h.close()
+    ghost_again = way == "another ghost chat"
+    assert h.orch.ghost == h.main.ws.ghost == ghost_again  # a later normal chat saves as usual
+    assert ("ghost" in h.orch.worktree.branch) == ghost_again
+    assert sent and h.briefs and "zanzibar" not in " ".join(sent + h.briefs)
+    assert not [f for f in tmp_path.rglob("*") if "zanzibar" in f.name
+                or (f.is_file() and b"zanzibar" in f.read_bytes())]
+    git = subprocess.run(["git", "log", "--all", "--format=%D %B"], cwd=repo, capture_output=True, text=True).stdout
+    assert "ghost chat" in git and "zanzibar" not in git  # its edits stay, on a branch that doesn't say why
+
+
+def _branch(root):
+    return subprocess.run(["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize("how", ["single agent", "started as a ghost", "worker without a worktree"])
+def test_a_ghost_chats_branch_does_not_quote_it(repo, monkeypatch, how):  # noqa: F811
+    monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
+    ui = agent.JsonUI(out=io.StringIO())
+    a = agent.Agent(repo, "m", ui=ui, enable_mcp=False, incognito=how == "started as a ghost")
+    if how == "single agent":
+        a.set_incognito(True)
+    if how == "worker without a worktree":
+        orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False)
+        orch.ghost = True
+        a = orch._spawn_worker()
+    a.ws.task_hint = "please hide zanzibar"
+    assert a.ws.ensure_branch()[0] and _branch(repo) == "mentat/ghost-chat"
+
+
+@pytest.mark.parametrize("slim", ["0", "1"])
+def test_a_ghost_chats_worker_saves_no_notes_or_traces(tmp_path, monkeypatch, slim):
+    monkeypatch.setenv("MENTAT_SLIM_TOOLS", slim)
+    saved = []
+    monkeypatch.setattr(agent.trace_mod, "save", lambda rec, incognito=False: saved.append(incognito))
+    orch = Orchestrator(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    names = [t["function"]["name"] for t in orch._spawn_worker().tools()]
+    orch.ghost = True
+    w = orch._spawn_worker()
+    assert [t["function"]["name"] for t in w.tools()] == names  # the same prompt in both
+    assert w.context_tool("note", {"text": "zanzibar"}).startswith("not saved")
+    w.trace = agent.trace_mod.Trace("m", "worker", context=1000)
+    w._finish_trace("done")
+    assert saved == [True] and not list(tmp_path.rglob("*zanzibar*"))
+
+
+@pytest.mark.parametrize("flags", [["--json"], ["--json", "--incognito"], ["--once", "hi"], ["--once", "--incognito", "hi"]])
+def test_starting_with_incognito_tells_the_conductor(tmp_path, monkeypatch, flags):
+    seen = []
+    monkeypatch.setattr(cli.engine, "start", lambda: None)
+    monkeypatch.setattr(cli.agent, "json_repl", lambda a, orchestrator: seen.append(orchestrator.ghost) or 0)
+    monkeypatch.setattr(Orchestrator, "run", lambda self, task: seen.append(self.ghost) or "")
+    args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--orchestrator", *flags])
+    assert cli.cmd_agent(args) == 0 and seen == ["--incognito" in flags]
+
+
+@pytest.mark.parametrize("where", ["terminal", "panel"])
+def test_starting_with_incognito_keeps_the_saved_chat(tmp_path, monkeypatch, where):
+    f = tmp_path / "s.json"
+    f.write_text(json.dumps([{"role": "user", "content": "my saved chat"}]))
+    out = io.StringIO()
+    ui = agent.TerminalUI(color=False) if where == "terminal" else agent.JsonUI(out=out)
+    a = agent.Agent(tmp_path, "m", ui=ui, session_file=f, enable_mcp=False, incognito=True)
+    if where == "terminal":
+        monkeypatch.setattr("sys.stdin", io.StringIO("/clear\n"))
+        agent.repl(a)
+        assert a.incognito and "my saved chat" in f.read_text()
+        return
+    agent.json_repl(a, inp=io.StringIO('{"type":"set_incognito","on":true}\n'))
+    assert "my saved chat" not in out.getvalue() and "my saved chat" in f.read_text()
+    ms = f.stat().st_mtime_ns // 1_000_000
+    agent.json_repl(a, inp=io.StringIO('{"type":"clear"}\n'))
+    assert [c["title"] for c in a.list_sessions()] == ["my saved chat"] and a.list_sessions()[0]["id"] == str(ms)  # its own date
+    assert not f.exists() and len(a.messages) == 1
+
+
+def test_terminal_clear_and_resume(tmp_path, monkeypatch):
+    a = agent.Agent(tmp_path, "m", ui=agent.TerminalUI(color=False), session_file=tmp_path / "s.json", enable_mcp=False)
+    seen = []
+    monkeypatch.setattr(a.ui, "info", lambda text: seen.append((text.split("(")[0].strip(), len(_allowed(a)))))
+
+    def typed(*lines):
+        seen.clear()
+        _allow(a)
+        monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines) + "\n"))
+        agent.repl(a)
+        return seen
+
+    # nothing saved to resume: still the same chat, with what it allowed
+    assert typed("/resume", "/clear") == [("no saved chat for this folder", 3), ("new conversation", 0)]
+    (tmp_path / "s.json").write_text(json.dumps([{"role": "user", "content": "hi"}]))
+    a.checkpoints = [(1, 0)]
+    assert typed("/resume") == [("resumed: hi", 0)]
+    assert a.checkpoints == [] and _said(a.messages) == "hi"

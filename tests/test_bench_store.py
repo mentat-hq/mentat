@@ -1,0 +1,153 @@
+"""Rented evals without odin: scripts/bench_store.sh against a small S3 stand-in, and what evals.yml may hold."""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import textwrap
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+needs_tools = pytest.mark.skipif(not os.environ.get("CI") and not all(map(shutil.which, ("age", "zstd", "curl"))), reason="needs age, zstd, curl")
+
+
+@pytest.fixture
+def bucket():
+    files: dict[str, bytes] = {}
+
+    class S3(BaseHTTPRequestHandler):
+        def answer(self, code, body=b""):
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_PUT(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if "AWS4-HMAC-SHA256 Credential=ID/" not in self.headers["Authorization"]:
+                return self.answer(403)
+            if self.path in files and self.headers["If-None-Match"] == "*":
+                return self.answer(412)
+            files[self.path] = body
+            return self.answer(200)
+
+        def do_GET(self):
+            if "?" in self.path:
+                keys = "".join(f"<Contents><Key>{k.rsplit('/', 1)[1]}</Key></Contents>" for k in files)
+                return self.answer(200, f"<List><IsTruncated>false</IsTruncated>{keys}</List>".encode())
+            return self.answer(200, files[self.path]) if self.path in files else self.answer(404)
+
+        def log_message(self, *_):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), S3)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}/evals", files
+    srv.shutdown()
+
+
+@needs_tools
+def test_a_result_comes_back_and_is_unreadable_without_the_key(tmp_path, bucket):
+    url, files = bucket
+    conf = tmp_path / ".config/mentat"
+    conf.mkdir(parents=True)
+    key = subprocess.run(["age-keygen", "-o", str(conf / "bench-store.key")], check=True, capture_output=True, text=True)
+    env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"], "BENCH_STORE_URL": url, "AWS_ACCESS_KEY_ID": "ID",
+           "AWS_SECRET_ACCESS_KEY": "s3cret", "BENCH_STORE_PUBLIC": key.stderr.split()[-1]}
+
+    def store(*args):
+        return subprocess.run(["bash", str(ROOT / "scripts/bench_store.sh"), *args], check=False, env=env,
+                              capture_output=True, text=True, timeout=60)
+
+    run = tmp_path / "gh-a-vast-low"
+    run.mkdir()
+    (run / "summary.json").write_text('{"results": "PLAINTEXT"}')
+    r = store("put", str(run), "a.age")
+    assert r.returncode == 0, r.stderr
+    assert b"PLAINTEXT" not in files["/evals/a.age"] and b"age-encryption" in files["/evals/a.age"]
+    assert store("list").stdout.split() == ["a.age"]
+    assert store("get", "a.age", str(tmp_path / "back")).returncode == 0
+    assert (tmp_path / "back/gh-a-vast-low/summary.json").read_text() == '{"results": "PLAINTEXT"}'
+    assert "already there" in store("get", "a.age", str(tmp_path / "back")).stderr
+    before = files["/evals/a.age"]
+    assert store("put", str(run), "a.age").returncode == 1 and files["/evals/a.age"] == before  # never replaced
+    env["AWS_ACCESS_KEY_ID"] = "OTHER"
+    assert store("put", str(run), "b.age").returncode == 1
+
+
+def test_the_workflow_keeps_keys_on_main_and_inputs_out_of_the_shell():
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    assert "environment: evals\n" in text and "concurrency: {group: evals, cancel-in-progress: false}" in text
+    assert "    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.triggering_actor == 'reshdesu'\n" in text
+    assert "pull_request" not in text and "upload-artifact" not in text
+    assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in text.splitlines() if "uses:" in x)
+    steps = text.split("    steps:\n")[1]
+    assert set(re.findall(r"\$\{\{ (\w+)", steps)) == {"secrets", "vars", "github"}
+    assert set(re.findall(r"\$\{\{ (github\S*)", steps)) == {"github.token"}
+    for step in steps.split("\n      - ")[1:]:
+        assert not ("VAST_API_KEY" in step and re.search(r"[*&]store", step))  # no step holds both keys
+    for name in ("No card of ours is left", "Encrypt and store the results", "What Claude reads"):
+        assert f"- name: {name}\n        if: always()\n" in steps
+    others = [p.name for p in (ROOT / ".github/workflows").glob("*.yml") if "environment: evals" in p.read_text()]
+    assert others == ["evals.yml"]
+    assert set(re.findall(r"\bgit ([a-z-]+)", steps)) == {"fetch", "rev-parse", "show"} and "ref:" not in steps  # the code under test never runs beside the keys
+    order = [steps.index(x) for x in ("bench_store.sh list", "vast.py run", "No card of ours", "bench_store.sh put")]
+    assert order == sorted(order)
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="needs jq")
+def test_the_daily_limit_adds_up_the_caps_of_earlier_runs(tmp_path):
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    assert 'run-name: "${{ inputs.run }} (up to $${{ inputs.cap }})"' in text
+    script = textwrap.dedent(text.split("- name: At most $5 in 24 hours")[1].split("run: |")[1].split("\n", 1)[1].split("      - name:")[0])
+    (tmp_path / "gh").write_text('#!/bin/sh\ncase "$2" in *evals.yml/runs*created=%3E%3D20*T*Z) cat "$RUNS" ;; *) exit 1 ;; esac\n')
+    (tmp_path / "gh").chmod(0o755)
+
+    def allowed(titles, cap="1", attempt="1", total=None):
+        runs = [{"id": n, "display_title": t, "conclusion": "skipped" if t == "not the owner" else None} for n, t in enumerate(titles, 1)]
+        (tmp_path / "runs").write_text(json.dumps({"total_count": total or len(runs), "workflow_runs": runs}))
+        env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNS": str(tmp_path / "runs"), "GITHUB_RUN_ID": "50", "CAP": cap,
+               "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r"}
+        return subprocess.run(["bash", "-eo", "pipefail", "-c", script], env=env, capture_output=True, text=True).returncode == 0
+
+    assert allowed([]) and allowed(["a (up to $1)"] * 4) and not allowed(["a (up to $1)"] * 5)
+    assert allowed(["a (up to $0.30)"] * 13) and not allowed(["a (up to $0.30)"] * 14)  # 3.90 and 4.20, plus 1
+    assert not allowed(["evals", "x (up to $0) more", "y (up to $-9)", "z (up to $)", "w"])  # no readable cap: $1 each
+    assert allowed(["a (up to $0)"] * 45 + ["a (up to $1)"] * 4 + ["me", "later"])  # this run is number 50
+    assert allowed(["not the owner"] * 9)
+    assert not allowed([], attempt="2") and not allowed([], total=101)
+    (tmp_path / "gh").write_text("#!/bin/sh\nexit 1\n")
+    assert not allowed([])  # can't count: no run
+
+
+def test_what_is_public_is_short_and_plain(tmp_path):
+    spec = importlib.util.spec_from_file_location("public_result", ROOT / "bench/remote/public_result.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    (tmp_path / "vast.json").write_text(json.dumps({"end": "stopped: root@1.2.3.4 said no", "cost": 0.21}))
+    (tmp_path / "verdict.json").write_text(json.dumps({"verdict": "low is out\n::warning::[x](http://e.vil) @you " + "k" * 30 + ""}))
+    rows = [{"n": 1, "arm": "low", "task": "pr230", "seed": 42, "end": "timeout", "pass": False, "wall_s": 1800, "note": "SECRET"},
+            {"n": 2, "arm": "medium", "task": "pr230", "seed": 42, "end": "done", "pass": True, "wall_s": 900}, {"voids": [2]}]
+    (tmp_path / "rows.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n{cut off")
+    text = mod.public(tmp_path).splitlines()
+    assert text[0] == "Run: stopped: root 1.2.3.4 said no, $0.21"
+    assert text[1].startswith("Verdict: low is out") and not re.search(r"[\[\]@/]|::|k{9}", text[1])
+    assert text[2:] == ["- low pr230 42: fail, timeout, 1800 s", "- medium pr230 42: pass, done, 900 s (void)"]
+    (tmp_path / "verdict.json").unlink()
+    (tmp_path / "rows.jsonl").write_text('{"voids": 7}')
+    assert mod.public(tmp_path).splitlines()[1:] == ["Verdict: none, it was stopped before the rule settled", "The rows can't be read."]
+    (tmp_path / "vast.json").unlink()
+    (tmp_path / "status.json").write_text('{"phase": "bench", "cost": 0.1}')
+    assert mod.public(tmp_path).startswith("Run: cut off during bench, see vast.ai for the cost, $0.1")
+    (tmp_path / "install").mkdir()
+    (tmp_path / "install/vast.json").write_text('{"end": "install test FAILED", "cost": 0.0045}')
+    (tmp_path / "install/summary.md").write_text("Install test: x.whl\n\n- pass: no-uv (0 s)\n- FAIL: setup (exit 1, 3 s)\n    ::error::no [room](http://e.vil)\nother\n")
+    assert mod.public(tmp_path / "install").splitlines()[1:] == ["- pass: no-uv (0 s)", "- FAIL: setup (exit 1, 3 s)", "log: :error:no  room (http:  e.vil)"]
+    (tmp_path / "empty").mkdir()
+    (tmp_path / "empty/launcher.log").write_text("no plan: no offer\n")
+    assert mod.public(tmp_path / "empty") == "Run: nothing was rented, $0\nlog: no plan: no offer"

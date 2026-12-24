@@ -171,7 +171,6 @@ SMOKE = {
     "gpu": (["gpu", "--json"], '"engine"'),
     "loops": (["loops"], "No open loops."),
     "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),
-    "sources": (["sources"], "Model sources, tried in this order:"),
     "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),
     "update": (["update", "--dry-run"], "uv tool install"),
@@ -296,7 +295,7 @@ def test_banner_does_not_animate_on_a_narrow_terminal(fake, proj, term):
     env = {**_xterm(fake({})), "COLUMNS": "30", "LINES": "30"}
     _trust(env, proj)
     t = term(AGENT, env, proj)
-    t.wait("shift+tab")
+    t.wait("edit mode")
     assert "\033[6A" not in t.text and "▀" in t.text
     t.type("/quit")
     assert t.close() == 0
@@ -359,11 +358,74 @@ def test_input_box_mode_cycles_with_shift_tab(fake, proj, term):
     t.wait("edit mode: asks before changes")
     assert "fake:1b · review off" in t.text and 'Try "fix the failing test"' in t.text
     t.key(b"\x1b[Z")
-    t.wait("auto mode on")
+    t.wait("Auto · Default")
     t.key(b"\x1b[Z")
     t.wait("ask mode: read-only")
     t.type("say hello")
     t.wait("Hi from the box.")
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_mode_menu_picks_an_auto_preset(fake, proj, term):
+    env = _xterm(fake({}))
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
+    t.type("/mode")
+    t.wait("Asks before every change")
+    t.key(b"\x1b[C\r")                    # right to Auto, Enter opens its presets
+    t.wait("Edits and safe commands run")
+    t.key(b"agg")
+    t.wait("1 of 1")
+    t.key(b"\r")
+    t.wait("Auto · Aggressive")
+    t.type("/mode")
+    t.wait("commands run without asking")
+    t.key(b"\x1b")
+    before = t.text.count("Auto · Aggressive")
+    t.type("/status")
+    t.wait("auto mode")
+    assert t.text.count("Auto · Aggressive") > before
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_mode_menu_starts_shai_hulud_in_a_typed_folder(fake, proj, term, tmp_path):
+    env = _xterm(fake({}))
+    _trust(env, proj)
+    (tmp_path / "raw photos").mkdir()
+    t = term(AGENT, env, proj)
+    t.wait("shift+tab to cycle")
+    t.type("/mode")
+    t.wait("Asks before every change")
+    t.key(b"\x1b[C\x1b[C\r")              # to Shai-Hulud, Enter opens its folders: the git project is ticked
+    t.wait("acts without asking in: ")
+    t.key(b"+\r")
+    t.wait("add folder: ")
+    t.key(f"{tmp_path}/raw\t".encode())   # Tab completes, a space in the name and all
+    t.wait("Nothing will")
+    t.key(b"\r")
+    t.wait("■ …/raw photos")
+    t.key(b"\r")
+    t.wait("shift+tab leaves")
+    t.type("/status")
+    t.wait("shai-hulud mode")
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_shift_tab_leaves_shai_hulud(fake, proj, term, tmp_path):
+    env = _xterm(fake({}))
+    _trust(env, proj)
+    zone = tmp_path / "zone"
+    zone.mkdir()
+    t = term([*AGENT, "--shai-hulud", str(zone)], env, proj)
+    t.wait("Shai-Hulud in ")
+    t.type("/status")
+    t.wait("shai-hulud mode")
+    t.key(b"\x1b[Z")
+    t.wait("ask mode: read-only")
     t.type("/quit")
     assert t.close() == 0
 

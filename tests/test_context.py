@@ -98,7 +98,7 @@ def test_agent_tools_and_panel_reply(proj, monkeypatch):
         def __init__(self):
             self.ws = type("W", (), {"root": proj})()
             self.ui = None
-            self.systems = 0
+            self.systems, self.on_saved = 0, lambda name: None
         def _system(self):
             self.systems += 1
         context_tool = agent_mod.Agent.context_tool

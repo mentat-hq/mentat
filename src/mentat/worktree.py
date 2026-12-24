@@ -65,6 +65,15 @@ def inside_worktree_dir(p: Path) -> bool:
     return f"/{DIR}/" in p.resolve().as_posix() + "/"
 
 
+def project_of(root: Path) -> Path:
+    """The person's project folder for a folder inside a mentat worktree; any other folder is its own project."""
+    root = Path(root).resolve()
+    for p in (root, *root.parents):
+        if p.parent.as_posix().endswith(f"/{DIR}"):
+            return p.parents[2] / root.relative_to(p)
+    return root
+
+
 def _exclude(top: Path) -> None:
     """Keep the worktrees folder out of `git status` in the person's checkout, without changing a tracked file."""
     code, common = git(top, "rev-parse", "--git-common-dir")

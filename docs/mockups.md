@@ -22,7 +22,7 @@ Every state of the chat panel has a mockup: a picture of it drawn from the real 
 A state is one `{"shot": "name"}` step of a recipe in `scripts/uicheck/recipes/` or `scripts/uicheck/real/`
 (not `"real": true`, which needs a real model). Its id is `<recipe>/<shot>`. To add a state, add a shot to a recipe or
 write a new recipe; `host` steps can put the panel in any state the extension can send (see
-`recipes/cards-and-errors.json`). A recipe with `"engine": "real"` (the Settings tab, the view title: parts run.mjs's fake host has no copy of) is drawn in
+`recipes/cards-and-errors.json`). A recipe with `"engine": "real"` (Settings with the extension's own answers, the view title: parts run.mjs's fake host has no copy of) is drawn in
 real VS Code by `vscode-real-check.mjs` instead, one window at VS Code's default sidebar width; its `{"frame": "settings"}`
 shots score the Settings page. `scripts/mockups/catalog.json` gives states a group and a readable name;
 an unlisted recipe shows under "More".
@@ -34,7 +34,7 @@ every time). Anything else random or time-based in a state (a clock, an animatio
 
 ```bash
 node scripts/mockups/build.mjs --out /tmp/mentat-gallery        # about 5 minutes, 3 recipes at a time
-node scripts/mockups/build.mjs --only starters,model-menu        # just some recipes
+node scripts/mockups/build.mjs --only starters,attach-menu      # just some recipes
 node scripts/mockups/build.mjs --fidelity /tmp/fid/scores.json   # show fidelity scores too
 ```
 
@@ -109,7 +109,7 @@ third. Regions must be tagged (an id or a selector in `regions.mjs`) to be compa
 ### Coverage: nothing ships without a mockup
 
 The gate also fails when the panel has an element that no state shows. fidelity.mjs collects every id the
-panel's code gives an element (`id="..."` in media/panel.html, `.id = "..."` in panel.js, chatview.js and
+panel's code gives an element (`id="..."` in media/panel.html, `id=` in ui/src and
 rail.js) and checks that each one is visible in at least one real state. A new button, chip, popover or view
 therefore needs a recipe shot in scripts/uicheck/recipes/ (and so a gallery state and an approved mockup)
 before it can merge. The few that real VS Code cannot drive are listed under `"exempt"` in catalog.json, each
@@ -139,7 +139,7 @@ branch>`. Opened earlier, its pictures are drawn on a main without the first pie
 - The person asked for or approved the change: approve the new look, then push.
   ```bash
   git commit ...                                          # the UI change
-  node scripts/mockups/approve.mjs model-menu/menu        # or a whole recipe: approve.mjs model-menu
+  node scripts/mockups/approve.mjs attach-menu/menu       # or a whole recipe: approve.mjs attach-menu
   git commit scripts/mockups/approved.json -m "Approve the new model menu mockup"
   ```
   Main approved other states meanwhile, and approved.json conflicts in your merge or rebase? Keep both sides

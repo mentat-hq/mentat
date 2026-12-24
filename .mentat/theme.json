@@ -1,11 +1,12 @@
 {
   "files": [
     "vscode-extension/media/*.css",
-    "vscode-extension/media/*.js",
+    "vscode-extension/media/[!v]*.js",
     "vscode-extension/media/*.html",
-    "vscode-extension/settings/*.css",
-    "vscode-extension/settings/*.js",
-    "vscode-extension/settings/*.html"
+    "vscode-extension/settings/[!v]*.js",
+    "ui/src/*.ts*",
+    "ui/src/*/*.ts*",
+    "ui/src/*/*/*.ts*"
   ],
   "palette": [
     "vscode-extension/media/palette.css"

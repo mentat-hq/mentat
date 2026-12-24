@@ -56,3 +56,41 @@ blocked: why        # optional: skipped until removed
 `bench/remote/install-eval-timers.sh` (needs `vastai` with its key and `gh` logged in). It runs the jobs from their
 own detached worktree of origin/main at `~/.cache/mentat-bench/evals-src`, so the main checkout's branch never
 changes what rents. `--remove` takes it all out. Uses no local GPU.
+
+## Without odin
+`.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
+hand (Actions, "evals", Run workflow), up to $1: an install test, tasks by id, or a decision test whose
+plan file (`bench/selfhost/ladder.py`) is in `bench/ladder/`.
+
+**Unmerged code is fine:** `code` takes any branch or full commit of this repo, and a plan file is read from there too. That
+code runs only on the rented card, which holds no key. The job itself, beside the keys, always runs main. So a PR that
+changes `evals.yml` or what it calls gets `needs-review`, unarmed.
+
+- **Time limit:** nobody types one. `own_hours` in `vast.py` derives it from what runs: 45 minutes for an install test,
+  30 plus 36 per task, or a plan's `HOURS` plus 1.25. Over 5 hours (8 tasks) is refused. It ends stuck jobs only: a box
+  goes as soon as its test ends. The cap must pay for a card for that long, so a decision test needs the full $1.
+  If it cuts a healthy run within 45 minutes of its last result, up to Jan 7 2027: back to a fixed 5 hours.
+- **Money:** $1 a run, one run at a time, and $5 for the runs created in the last 24 hours. The job adds up their caps, not
+  their real cost, so failed and cancelled runs count too. It refuses a re-run, which it couldn't count.
+- **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
+- **Its own boxes:** `MENTAT_LAUNCHER=github` labels them `mentat-github-...`. Its `kill` and odin's `sweep` don't
+  touch each other's. One run at a time, and each starts by destroying what an earlier one left.
+- **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact.
+- **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). That is
+  what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
+- **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.
+
+Setup, once, in the repo settings: an environment `evals`, deployment branch `main` only, and no
+bypass for admins. No required reviewer: only runs started with the owner's login go (`triggering_actor` in the job's `if`), and
+everyone else's are skipped, so they ask the owner. Before a second person can merge to main, changes to `.github/workflows/`
+need the owner's review, since the rule lives there.
+
+| Name | Kind | What |
+|---|---|---|
+| `VAST_API_KEY` | secret | a Vast key with only `misc`, `instance_read` and `instance_write` (no account, no billing) |
+| `BENCH_STORE_URL` | secret | `https://HOST/BUCKET` of any S3-style service, a bucket of its own |
+| `BENCH_STORE_KEY_ID`, `BENCH_STORE_SECRET` | secret | read and write for that bucket only |
+| `BENCH_STORE_PUBLIC` | variable | the age public key. The private one never goes to GitHub |
+
+**What a leaked key could do:** Vast has no spending limit per key, so the Vast key could spend the prepaid credit and
+destroy the account's boxes. The caps above bind only our own code. Auto top-up stays off.

@@ -2,7 +2,7 @@
 
 Contains the zero-dependency Python wheel, the standalone VS Code .vsix extension,
 install.sh (Linux/WSL), install.ps1 (Windows), and README-OFFLINE.txt.
-Also writes dist/install.ps1: the online Windows installer, fixed to this build's release and wheel checksum.
+Also writes dist/install.ps1 and dist/install.sh: the online installers, fixed to this build's release and wheel checksum.
 """
 
 from __future__ import annotations
@@ -77,18 +77,18 @@ The model engine and a model are not in this bundle. Copy both from a computer w
 """
 
 
-def pinned_installer(whl: Path) -> str:
-    """install.ps1 with this wheel's release URL and SHA256 filled in, so it installs this release and no other."""
-    text = (ROOT / "install.ps1").read_text(encoding="utf-8")
+def pinned_installer(whl: Path, script: str = "install.ps1") -> str:
+    """install.ps1 or install.sh with this wheel's release URL and SHA256 filled in: it installs this release and no other."""
+    text = (ROOT / script).read_text(encoding="utf-8")
     version = re.fullmatch(r"mentat-([0-9.]+)-py3-none-any\.whl", whl.name)
     if not version:
         raise ValueError(f"unexpected wheel name: {whl.name}")
     url = f"https://github.com/mentat-hq/mentat/releases/download/v{version[1]}/{whl.name}"
-    for name, value in (("pinnedWheel", url), ("pinnedSha256", hashlib.sha256(whl.read_bytes()).hexdigest())):
-        empty = f'${name} = ""\n'
+    url_line, sha_line = ('$pinnedWheel = ""\n', '$pinnedSha256 = ""\n') if script.endswith(".ps1") else ('wheel=""\n', 'sha256=""\n')
+    for empty, value in ((url_line, url), (sha_line, hashlib.sha256(whl.read_bytes()).hexdigest())):
         if text.count(empty) != 1:
-            raise ValueError(f"install.ps1 must have one line: {empty.strip()}")
-        text = text.replace(empty, f'${name} = "{value}"\n')
+            raise ValueError(f"{script} must have one line: {empty.strip()}")
+        text = text.replace(empty, empty.replace('""', f'"{value}"'))
     return text
 
 
@@ -103,7 +103,8 @@ def build_bundle() -> Path:
     with zipfile.ZipFile(whl) as zf:
         VSIX.write_bytes(zf.read("mentat/ext/mentat-agent.vsix"))
 
-    (DIST / "install.ps1").write_text(pinned_installer(whl), encoding="utf-8", newline="")
+    for script in ("install.ps1", "install.sh"):
+        (DIST / script).write_text(pinned_installer(whl, script), encoding="utf-8", newline="")
 
     out = DIST / "mentat-offline.tar.gz"
     stage = DIST / "mentat-offline"

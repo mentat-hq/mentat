@@ -8,11 +8,11 @@
   },
   "steps": [
     {
-      "workbenchAssert": "(() => { const p = document.querySelector('.mentat-part'); const vis = (e) => e.getClientRects().length > 0; const gear = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).find((e) => /^Settings/.test(e.getAttribute('aria-label') || '')); const more = [...p.querySelectorAll('.action-label')].filter(vis).find((e) => /^More Actions/.test(e.getAttribute('aria-label') || '')); window.__gear = !!gear; return !!gear && !more && gear.classList.contains('codicon-gear'); })()",
-      "msg": "mentat's view title should show a settings gear and no ... menu"
+      "workbenchAssert": "(() => { const p = document.querySelector('.mentat-part'); const vis = (e) => e.getClientRects().length > 0; const gear = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).find((e) => /^Settings/.test(e.getAttribute('aria-label') || '')); const more = [...p.querySelectorAll('.action-label')].filter(vis).find((e) => /^More Actions/.test(e.getAttribute('aria-label') || '')); window.__gear = !!gear; return !!gear && !more && gear.classList.contains('codicon-settings'); })()",
+      "msg": "mentat's view title should show a sliders icon for Settings and no ... menu"
     },
     {
-      "workbench": ".mentat-part .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings",
@@ -46,7 +46,7 @@
       "timeout": 20000
     },
     {
-      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), lab = r.querySelector('.label'); const b = c.getBoundingClientRect(), rb = r.getBoundingClientRect(); window.__vb = JSON.stringify([...document.querySelectorAll('.row')].filter((e) => e !== r).map((e) => { const x = e.getBoundingClientRect(); return [x.top, x.height].map(Math.round); })); return b.height === 28 && b.right <= rb.right - 13 && getComputedStyle(c).fontFamily !== getComputedStyle(lab).fontFamily; })()",
+      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), lab = r.querySelector('.label'); const b = c.getBoundingClientRect(), rb = r.getBoundingClientRect(); window.__vb = JSON.stringify([...document.querySelectorAll('.row')].filter((e) => e !== r).map((e) => { const x = e.getBoundingClientRect(); return [x.top, x.height].map(Math.round); })); return b.height === 28 && b.right <= rb.right - 9 && getComputedStyle(c).fontFamily !== getComputedStyle(lab).fontFamily; })()",
       "msg": "version chip: 28 px, mono, inside the row"
     },
     {
@@ -55,13 +55,13 @@
       "pad": 8
     },
     {
-      "js": "(() => { const v = document.querySelector('#set-info\\\\:version .ver').textContent; window.dispatchEvent(new MessageEvent('message', { data: { type: 'state', sections: [{ title: 'Advanced', rows: [{ key: 'info:version', control: 'version', value: v, agentVersion: '0.1.200', description: 'Agent differs' }] }] } })); return 'simulated agent 0.1.200'; })()"
+      "js": "(() => { const v = document.querySelector('#set-info\\\\:version .ver').textContent; window.dispatchEvent(new MessageEvent('message', { data: { type: 'settings', msg: { type: 'state', sections: [{ title: 'Advanced', rows: [{ key: 'info:version', control: 'version', value: v, agentVersion: '0.1.200', description: 'Agent differs' }] }] } } })); return 'simulated agent 0.1.200'; })()"
     },
     {
       "sleep": 200
     },
     {
-      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), u = r.querySelector('.act'); const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((n) => /^color\\(/.test(v) ? Number(n) * 255 : Number(n)); const L = (v) => { const [a, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * g + 0.0722 * b; }; const x = L(getComputedStyle(c).color), y = L(getComputedStyle(document.body).backgroundColor); window.__vcr = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); return /^ext .* \u00b7 agent 0\\.1\\.200$/.test(c.textContent) && c.classList.contains('off') && !u.hidden && r.querySelector('.desc').textContent === 'Agent differs' && window.__vcr >= 4.5; })()",
+      "assert": "(() => { const r = document.getElementById('set-info:version'), c = r.querySelector('.ver'), u = r.querySelector('.act'); const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((n) => /^color\\(/.test(v) ? Number(n) * 255 : Number(n)); const L = (v) => { const [a, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * g + 0.0722 * b; }; const x = L(getComputedStyle(c).color), y = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__vcr = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); return /^ext .* \u00b7 agent 0\\.1\\.200$/.test(c.textContent) && c.classList.contains('off') && !u.hidden && r.querySelector('.desc').textContent === 'Agent differs' && window.__vcr >= 4.5; })()",
       "msg": "lagging agent: both versions in ember (4.5:1), Update shown"
     },
     {
@@ -77,7 +77,7 @@
       "pad": 8
     },
     {
-      "assert": "document.scrollingElement.scrollWidth <= innerWidth + 1 && (() => { const r = document.getElementById('set-info:version').getBoundingClientRect(), c = document.getElementById('set-info:version').closest('.card').getBoundingClientRect(); return r.right <= c.right + 1; })()",
+      "assert": "document.getElementById('settingsPage').scrollWidth <= document.getElementById('settingsPage').clientWidth + 1 && (() => { const r = document.getElementById('set-info:version').getBoundingClientRect(), c = document.getElementById('set-info:version').closest('.card').getBoundingClientRect(); return r.right <= c.right + 1; })()",
       "msg": "the version row fits its card when versions differ: no sideways scroll"
     },
     {

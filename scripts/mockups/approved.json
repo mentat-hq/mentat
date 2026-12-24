@@ -102,11 +102,6 @@
       "date": "2026-12-23",
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
-    "demo-first-message/typed": {
-      "sha": "e4c8115baab584229da37af284b6726579f4657c",
-      "date": "2026-12-23",
-      "note": "#741: the demo's first message is typed in; the empty chat itself is unchanged"
-    },
     "edit-message/after-edit": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
@@ -132,50 +127,85 @@
       "date": "2026-12-23",
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
+    "file-page/change": {
+      "sha": "725b437340df918c99b7158110c46129ff2adaa3",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
+    "file-page/file": {
+      "sha": "725b437340df918c99b7158110c46129ff2adaa3",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
+    "files-list/file": {
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "full-screen-file/diff": {
+      "sha": "725b437340df918c99b7158110c46129ff2adaa3",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
+    "full-screen-file/file": {
+      "sha": "725b437340df918c99b7158110c46129ff2adaa3",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
+    "full-screen-files/file": {
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "full-screen-files/waiting": {
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+    },
     "full-screen/both-hidden": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/finished": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/full-width": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/ghost": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/needs-you": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/new-chat": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/new-chat-left-hidden": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/overview": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/running": {
-      "sha": "ac3101e526cefbfcb55a781243564ceab69d7973",
-      "date": "2026-12-23",
-      "note": "Full screen (#762), approved Dec 23 (\"Build both\"); the ghost is back in the left group"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "gpu-queue/overview": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -243,14 +273,9 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "mode-popovers/window": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "cb882339e808588799bfc7f1da12318ee414ad17",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
-    },
-    "model-menu/menu": {
-      "sha": "1aa6b5224cb7861aec5df49d079825a7fcc2097e",
-      "date": "2026-12-23",
-      "note": "Person approved the new-chat screen on #721, Dec 23 01:50 UTC: the box in the middle, nothing under it"
+      "note": "person approved the Auto popover without the worm's list under it (#848, Dec 23)"
     },
     "overview/badge": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -383,9 +408,9 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "reactions/steer-reaction": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "40ac61aee2a31dfd8de0ea845c7688f250b892b8",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Model name without the menu arrow (#832): the person approved \"Yes, name and one icon\" on Dec 23; the icon sits a few pixels further along"
     },
     "reply-streams/done": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -423,94 +448,144 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "review-unread/worker": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "40ac61aee2a31dfd8de0ea845c7688f250b892b8",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Model name without the menu arrow (#832): the person approved \"Yes, name and one icon\" on Dec 23; the icon sits a few pixels further along"
+    },
+    "settings-fits/project-1050": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-fits/project-400": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-inside/agent": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-inside/build": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-inside/needs-you": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-inside/saved": {
+      "sha": "9f7d7bccde2c87ee5d7abad4e8d9ea812f57f715",
+      "date": "2026-12-24",
+      "note": "Existing Saved text of the Settings page, pictured for the coverage check"
     },
     "settings-mode-accent/settings-ask": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/settings-auto": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/settings-edit": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/settings-shai-hulud": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-mode-accent/window": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
-    "settings-sources/window": {
-      "sha": "aa2770b7e55b22f48bff99d5b63221d387a18bcb",
-      "date": "2026-12-19",
-      "note": "person approved tabbed Settings (PR 513, Ship it card Dec 19)"
+    "settings-narrow/access": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/agent": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/build": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/models": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "settings-narrow/project": {
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/access": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/agent": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/build": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/models": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/project": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-tabs/window": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-try-pr/window": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-unified-menu/settings-chat": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-unified-menu/settings-tools": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-unified-menu/window": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "settings-version/window": {
-      "sha": "2a885bdd96bb9bb3404b574dd9358492c0eba91e",
-      "date": "2026-12-20",
-      "note": "person approved Build tab git graph (PR 521, Ship it card Dec 20)"
+      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
+      "date": "2026-12-23",
+      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
     },
     "shai-hulud-escapes/case0": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -641,11 +716,6 @@
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
       "date": "2026-12-23",
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
-    },
-    "slim-input/long-model-menu": {
-      "sha": "42ff3eaff5384ff46992097e9f84000877ebfef4",
-      "date": "2026-12-22",
-      "note": "Slim chat input (#660): the person approved the look on Dec 22 (\"B: under the box\"); only the input area and what it moves changed"
     },
     "slim-input/one-line": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
@@ -838,9 +908,9 @@
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
     "worker-thread/finished": {
-      "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",
+      "sha": "40ac61aee2a31dfd8de0ea845c7688f250b892b8",
       "date": "2026-12-23",
-      "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
+      "note": "Model name without the menu arrow (#832): the person approved \"Yes, name and one icon\" on Dec 23; the icon sits a few pixels further along"
     },
     "worker-thread/needs": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",

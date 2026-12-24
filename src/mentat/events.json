@@ -5,6 +5,7 @@
    "agent"
   ],
   "action": [
+   "extension",
    "panel"
   ],
   "add_read_folder": [
@@ -38,7 +39,7 @@
    "panel"
   ],
   "array": [
-   "panel"
+   "extension"
   ],
   "ask": [
    "agent",
@@ -58,11 +59,12 @@
    "panel"
   ],
   "auto_menu": [
+   "agent",
    "extension",
    "panel"
   ],
   "boolean": [
-   "panel"
+   "extension"
   ],
   "cancel": [
    "extension"
@@ -95,6 +97,10 @@
    "extension",
    "panel"
   ],
+  "close_settings": [
+   "extension",
+   "panel"
+  ],
   "compact": [
    "extension",
    "panel"
@@ -119,10 +125,6 @@
    "extension",
    "panel"
   ],
-  "download_model": [
-   "extension",
-   "panel"
-  ],
   "edit_confirm": [
    "agent",
    "panel"
@@ -130,6 +132,9 @@
   "edit_message": [
    "extension",
    "panel"
+  ],
+  "edit_presets": [
+   "extension"
   ],
   "end": [
    "panel"
@@ -143,7 +148,19 @@
    "extension",
    "panel"
   ],
+  "file": [
+   "extension",
+   "panel"
+  ],
+  "files": [
+   "extension",
+   "panel"
+  ],
   "focus": [
+   "panel"
+  ],
+  "full_screen": [
+   "extension",
    "panel"
   ],
   "get_allow": [
@@ -212,10 +229,6 @@
    "extension",
    "panel"
   ],
-  "list_models": [
-   "extension",
-   "panel"
-  ],
   "list_rules": [
    "extension"
   ],
@@ -240,14 +253,7 @@
    "agent",
    "panel"
   ],
-  "mode_shown": [
-   "extension",
-   "panel"
-  ],
   "models": [
-   "panel"
-  ],
-  "models_list": [
    "extension",
    "panel"
   ],
@@ -260,6 +266,7 @@
    "panel"
   ],
   "open_json": [
+   "extension",
    "panel"
   ],
   "open_output": [
@@ -308,19 +315,27 @@
    "panel"
   ],
   "pr_done": [
+   "extension",
    "panel"
   ],
   "pr_list": [
+   "extension",
    "panel"
   ],
   "pr_try": [
+   "extension",
    "panel"
+  ],
+  "presets_file": [
+   "agent",
+   "extension"
   ],
   "progress": [
    "agent",
    "panel"
   ],
   "prs": [
+   "extension",
    "panel"
   ],
   "rail_style": [
@@ -340,9 +355,6 @@
    "extension"
   ],
   "reload_window": [
-   "panel"
-  ],
-  "remove_model_direct": [
    "extension",
    "panel"
   ],
@@ -354,6 +366,7 @@
    "panel"
   ],
   "reset": [
+   "extension",
    "panel"
   ],
   "restore_checkpoint": [
@@ -401,14 +414,11 @@
    "panel"
   ],
   "saved": [
+   "extension",
    "panel"
   ],
   "say": [
    "agent",
-   "panel"
-  ],
-  "select_model": [
-   "extension",
    "panel"
   ],
   "server_menu": [
@@ -420,6 +430,7 @@
    "panel"
   ],
   "set": [
+   "extension",
    "panel"
   ],
   "set_allow": [
@@ -441,18 +452,14 @@
    "extension",
    "panel"
   ],
-  "set_plan": [
-   "extension",
-   "panel"
-  ],
   "set_profile": [
    "extension"
   ],
-  "show_diff": [
+  "settings": [
    "extension",
    "panel"
   ],
-  "show_files": [
+  "show_diff": [
    "extension",
    "panel"
   ],
@@ -461,9 +468,6 @@
   ],
   "show_rules": [
    "extension"
-  ],
-  "source": [
-   "panel"
   ],
   "split_closed": [
    "extension",
@@ -495,6 +499,7 @@
    "panel"
   ],
   "state": [
+   "extension",
    "panel"
   ],
   "stats": [
@@ -550,10 +555,6 @@
   "undo": [
    "extension"
   ],
-  "unload_gpu": [
-   "extension",
-   "panel"
-  ],
   "unsteer": [
    "extension",
    "panel"
@@ -589,15 +590,19 @@
    "agent",
    "panel"
   ],
+  "worm_add": [
+   "extension"
+  ],
   "worm_add_folder": [
    "extension",
    "panel"
   ],
   "worm_added": [
-   "extension",
+   "agent",
    "panel"
   ],
   "worm_menu": [
+   "agent",
    "extension",
    "panel"
   ]

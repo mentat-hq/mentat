@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { attrStrings, viewSources } from "./mockups/views.mjs";
 const file = process.argv[2] || "vscode-extension/extension.js";
 const out = process.argv[3];
 const extDir = path.dirname(path.resolve(file));
@@ -11,7 +12,7 @@ const src = fs.readFileSync(file, "utf8");
 let ok = true;
 if (/return\s+`<!DOCTYPE/.test(src)) { ok = false; console.log("FAILED: extension.js has an inline HTML page again; it belongs in media/panel.html"); }
 const shell = fs.readFileSync(path.join(extDir, "media", "panel.html"), "utf8");
-for (const ph of ["{{csp}}", "{{cssUri}}", "{{jsUri}}", "{{nonce}}", "{{railCls}}"]) {
+for (const ph of ["{{csp}}", "{{cssUri}}", "{{viewsJsUri}}", "{{nonce}}", "{{railCls}}"]) {
   if (!shell.includes(ph)) { ok = false; console.log("FAILED: media/panel.html is missing " + ph); }
 }
 const require = createRequire(import.meta.url);
@@ -26,10 +27,8 @@ for (const s of scripts) { try { new Function(s); } catch (e) { ok = false; cons
 // Minimal, themed UI (.mentat/rules.md): no native form controls or stock VS Code buttons in the webviews.
 // Native checkboxes, radios, selects and sliders ignore mentat's theme; draw a themed control instead.
 const media = path.join(extDir, "media");
-const settingsDir = path.join(extDir, "settings");
-for (const [dir, abs] of [["media", media], ["settings", settingsDir]]) {
-  if (!fs.existsSync(abs)) continue;
-  for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html|css)$/.test(n) && !(dir === "settings" && n === "panel.js"))) {
+for (const [dir, abs] of [["media", media]]) {
+  for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html|css)$/.test(n) && n !== "views.js")) {
     const t = fs.readFileSync(path.join(abs, f), "utf8");
     t.split("\n").forEach((line, i) => {
       const at = `${dir}/${f}:${i + 1}`;
@@ -51,7 +50,7 @@ for (const [dir, abs] of [["media", media], ["settings", settingsDir]]) {
 const tipWords = (t) => t.split(/\s+/).filter((w) => w && !/[\/~]/.test(w) && /[A-Za-z]/.test(w)).length;
 const longTip = (t, at) => { for (const line of t.split(/\\n|\n/)) if (tipWords(line) > 6) { ok = false; console.log(`FAILED: ${at} tooltip over 6 words: ${JSON.stringify(line.slice(0, 80))}`); return; } };
 const pages = [["media", media], ["settings", path.join(extDir, "settings")]];
-for (const [dir, abs] of pages) for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html)$/.test(n) && !(dir === "settings" && n === "panel.js"))) {
+for (const [dir, abs] of pages) for (const f of fs.readdirSync(abs).filter((n) => /\.(js|html)$/.test(n) && n !== "views.js" && !(dir === "settings" && n === "panel.js"))) {
   const t = fs.readFileSync(path.join(abs, f), "utf8");
   const lineAt = (i) => `${dir}/${f}:${t.slice(0, i).split("\n").length}`;
   for (const m of t.matchAll(/(?<![\w-])title\s*=\s*["'{]|(?<!document)\.title\s*=(?!=)|setAttribute\(\s*["']title["']/g)) {
@@ -61,6 +60,21 @@ for (const [dir, abs] of pages) for (const f of fs.readdirSync(abs).filter((n) =
   // a .dataset.tip = ...; statement (may span lines), a titles map entry, or mpIconBtn/mpHead labels
   for (const m of t.matchAll(/\.dataset\.tip\s*=\s*([^;]*);|\btitles\s*=\s*\{([^}]*)\}|mp(?:IconBtn|Head)\(([^)]*)\)/g)) {
     for (const lit of (m[1] || m[2] || m[3]).matchAll(/"((?:[^"\\]|\\.)*)"/g)) longTip(lit[1], lineAt(m.index));
+  }
+}
+// The Solid views (ui/src, not the compiled views.js) keep the same rules in JSX.
+for (const file of viewSources(path.join(extDir, ".."))) {
+  const t = fs.readFileSync(file, "utf8"), lineAt = (i) => `${path.relative(path.join(extDir, ".."), file)}:${t.slice(0, i).split("\n").length}`;
+  const fail = (i, why) => { ok = false; console.log(`FAILED: ${lineAt(i)} ${why}`); };
+  for (const m of t.matchAll(/<select\b|(?<![\w-])type\s*=\s*["'](?:checkbox|radio|range|color|date)["']/g)) fail(m.index, "native form control; use a themed one (see .mode-pop .mp-check)");
+  for (const a of attrStrings(t, "type")) if (a.strings.some((s) => /^(checkbox|radio|range|color|date)$/.test(s))) fail(a.index, "native form control; use a themed one (see .mode-pop .mp-check)");
+  for (const m of t.matchAll(/(?<![\w-])title\s*=\s*["'{]|(?<!document)\.title\s*=(?!=)|setAttribute\(\s*["']title["']/g)) fail(m.index, "title= is the native tooltip: use data-tip, and call a prop or variable heading");
+  for (const m of t.matchAll(/(?<![\w-])on(?:click|input|change|key\w+|mouse\w+|pointer\w+|focus\w*|blur|scroll|wheel|submit|paste|drop|drag\w*|toggle|contextmenu|dblclick)\s*=\s*\{/g)) fail(m.index, "Solid takes a lower-case event for a plain attribute; write onClick, not onclick");
+  for (const m of t.matchAll(/\.dataset\.tip\s*=\s*([^;]*);/g)) for (const lit of m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)) longTip(lit[1], lineAt(m.index));
+  const tips = [...[...t.matchAll(/(?<![\w-])data-tip\s*=\s*(["'])(.*?)\1/g)].map((m) => ({ index: m.index, strings: [m[2]] })), ...attrStrings(t, "data-tip")];
+  for (const a of tips) for (const s of a.strings) {
+    longTip(s.replace(/\$\{[^}]*\}/g, "x"), lineAt(a.index));
+    if (/[^.]\.$/.test(s.trim()) && !/[.!?]\s+\S/.test(s)) fail(a.index, `trailing period on a one-line string: ${JSON.stringify(s.slice(0, 60))}`);
   }
 }
 // One-line UI copy has no trailing period (.mentat/rules.md): labels, descriptions, subtitles, placeholders and

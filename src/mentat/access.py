@@ -21,6 +21,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 MASK = "••••"
@@ -53,6 +54,7 @@ def worm_folder_refusal(folder: str | Path, home: Path | None = None) -> str:
     contains it, or a whole system folder."""
     try:
         p = Path(folder).expanduser().resolve()
+        is_folder = p.is_dir()
     except (OSError, RuntimeError):
         return "not a valid path"
     h = (home or Path.home()).resolve()
@@ -60,9 +62,23 @@ def worm_folder_refusal(folder: str | Path, home: Path | None = None) -> str:
         return "it is your home folder or contains it"
     if str(p) in _SYSTEM_DIRS or len(p.parts) < 2:
         return "it is a whole system folder"
-    if not p.is_dir():
-        return "not a folder"
-    return ""
+    return "" if is_folder else "not a folder"
+
+
+def worm_folders(root: Path, saved: list[str] | None = None, home: Path | None = None) -> list[dict]:
+    """The folders Shai-Hulud's menu offers, in the terminal and in VS Code: {path, kind, why, on}, ticked ones first.
+    Only a git project starts ticked, since deletes elsewhere can't be undone. `saved` (the last pick) wins over that."""
+    home, git, out = (home or Path.home()).resolve(), (root / ".git").exists(), {}
+    picked = [str(Path(x).expanduser().resolve()) for x in saved or [] if not worm_folder_refusal(x, home)]
+    for folder, kind, why, on in [
+            (root, "git" if git else "folder", "This project. Git keeps what's committed" if git else "This project. No git, no undo", git),
+            (home / "Downloads", "download", "Deletes here can't be undone", False),
+            *((x, "temp", "Temp folder", False) for x in (tempfile.gettempdir(), "/tmp", "/var/tmp")),
+            (home / ".cache", "cache", "App caches, shared with other apps", False),
+            *((x, "folder", "Picked last time", True) for x in picked)]:
+        if not worm_folder_refusal(folder, home) and str(path := Path(folder).resolve()) not in out:
+            out[str(path)] = {"path": str(path), "kind": kind, "why": why, "on": str(path) in picked if picked else on}
+    return sorted(out.values(), key=lambda f: not f["on"])
 
 
 class Access:
@@ -90,7 +106,11 @@ class Access:
     def _save(self, data: dict) -> None:
         try:
             self.store.parent.mkdir(parents=True, exist_ok=True)
-            self.store.write_text(json.dumps(data, indent=2))
+            # In one step: a menu or a second mentat reading now must not see half a file and take it for empty.
+            real = self.store.resolve()
+            new = real.with_name(f"{real.name}.{os.getpid()}.new")
+            new.write_text(json.dumps(data, indent=2))
+            os.replace(new, real)
         except OSError:
             pass
 
@@ -108,6 +128,16 @@ class Access:
         data = self._load()
         data[key] = [x for x in data.get(key, []) if x != value]
         self._save(data)
+
+    def worm_picked(self, folders: list[str] | None = None) -> list[str]:
+        """Shai-Hulud's folders picked last time in this project; `folders` saves a new pick."""
+        data = self._load()
+        every = data["worm_folders"] if isinstance(data.get("worm_folders"), dict) else {}
+        if folders is not None:
+            every[str(self.root)] = folders
+            self._save({**data, "worm_folders": every})
+        mine = every.get(str(self.root))
+        return [x for x in mine if isinstance(x, str)] if isinstance(mine, list) else []
 
     # ---------- remembered command approvals (per project) ----------
 

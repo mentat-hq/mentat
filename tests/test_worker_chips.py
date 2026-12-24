@@ -122,7 +122,7 @@ def test_extension_opens_worker_split_and_relays_replies():
     assert.strictEqual(p.title, "Fix the rail");
     assert.strictEqual(p.show.viewColumn, -2);
     assert(p.opts.enableScripts && p.opts.retainContextWhenHidden);
-    for (const f of ["worker.js", "worker.css", "markdown.js", "panel.css"]) assert(p.webview.html.includes("file:///ext/media/" + f), f);
+    for (const f of ["worker/views.js", "worker.css", "markdown.js", "panel.css"]) assert(p.webview.html.includes("file:///ext/media/" + f), f);
     assert(/script-src 'nonce-/.test(p.webview.html));
     p.onMsg({{ type: "worker_ready" }});
     assert.strictEqual(p.posted[0].type, "load");

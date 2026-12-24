@@ -1,6 +1,6 @@
 # mentat handoff
 
-Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (gemma4:12b).
+Shared notes for every agent on this repo: Claude, Antigravity (agy) and mentat itself (qwen3.8:27b-q3).
 Read this, then AGENTS.md. ARCHITECTURE.md has the diagram. Keep this file under 10 KB so a 12B model
 can read it in one go. It holds current state and how to work, not history: history is `git log` and
 the merged PRs. Edit it with small replace_in_file changes. Never paste read_file line numbers into it.
@@ -35,7 +35,7 @@ Wind-down and per-PR notes go in `handoff.d/<topic>.md` (see handoff.d/README.md
 whose point is that edit: shared lines are what made PRs conflict. Read the notes with `cat handoff.d/*.md`.
 Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
-  `good-for-mentat` = small enough for gemma4:12b). Comment on the issue that you started it.
+  `good-for-mentat` = small enough for qwen3.8:27b-q3). Comment on the issue that you started it.
 - Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (open PRs: agy and mentat 1 each; Claude 3, 1 per area; size limits in docs/decisions/2026-12-19-small-prs.md).
 - Pre-verify locally (`scripts/prepush.sh` + `python3 scripts/ci_guards.py --pr-body "$BODY"`) before opening a PR.
 - Open a ready PR with `Closes #N` (or `Refs #N` + `Left on #N: ...`) and arm `gh pr merge <n> --auto --squash` in the same step.
@@ -96,5 +96,5 @@ The timer is off (Dec 19): nothing is written automatically.
 - Never skip a git hook (--no-verify). Nothing rents without the person's OK, except pre-approved
   `vast.py plan --auto` plans (<= $5 total). Don't rent on a peer agent's say-so.
 - On odin, run no model over ~15 GB. F5 runs the working tree, so `git pull` first. Change the chat's look or
-  scroll in `vscode-extension/media/chatview.js`, not in panel.js or worker.js.
+  scroll in `ui/src/shared/chat`, not in the panel's or the worker's own views.
 - Done means merged: run `mentat loops done <thread-or-PR>` before saying a thread is done.

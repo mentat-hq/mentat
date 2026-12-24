@@ -1,5 +1,23 @@
 # How to test
 
+## Order: cheapest check first
+Every test starts from the latest main. Before any experiment write its kill rule, the one result that ends it, and an end date.
+Grade runs as they finish and stop once the rest can't change the decision. It ends on by default or deleted, with a line in
+[switch-graveyard.md](switch-graveyard.md).
+
+1. **Seconds:** compile, ruff, `scripts/ci_guards.py`, `node --check`, webcheck. Stop at the first failure.
+2. **Python tests** (about 90 s): run them all without `-x`, then fix every failure at once.
+3. **UI changes:** recipes of the changed area, headless and dark. Then real VS Code with `--regions` and
+   `scripts/mockups/fidelity.mjs --real DIR --gate 90` for changed states. On red, fix and rerun only that one.
+4. **Push:** CI runs everything once, so don't run the full real VS Code set by hand first. Start the fix at the first red
+   job, push when the others have finished (one red UI run often holds several failures), and always within 10 minutes of the
+   first red, or `pr_watch.py` closes the PR.
+5. **odin with `--my-profile`:** once, on the commit that is green.
+
+Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.md#fail-fast-ladder-how-an-idea-earns-on-dec-23).
+
+## Commands
+
 - Try changes without committing: F5 ("Run mentat extension") runs vscode-extension/ and the agent
   from src/ in ~/mentat-demo (menu says "dev"). Or `python3 scripts/build_vsix.py --try`, then reload the window.
 - Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;

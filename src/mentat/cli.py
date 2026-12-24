@@ -12,7 +12,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, reviewer, sources, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, reviewer, vscode, windows
 from .models import ORDER, TIERS, VISION, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -261,20 +261,6 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
             if download_model(r, x) is None:
                 failed.append(x)
     return 1 if failed else 0
-
-
-def cmd_sources(args: argparse.Namespace) -> int:
-    try:
-        if args.action in ("on", "off"):
-            if not args.source:
-                bad("name a source: docker, ollama or hf")
-                return 1
-            sources.set_enabled(args.source, args.action == "on")
-    except ValueError as e:
-        bad(str(e))
-        return 1
-    print(sources.describe())
-    return 0
 
 
 # ---------- setup ----------
@@ -735,10 +721,6 @@ def cmd_try(args: argparse.Namespace) -> int:
 # ---------- agent ----------
 
 def cmd_agent(args: argparse.Namespace) -> int:
-    if getattr(args, "working_memory", False):
-        os.environ["MENTAT_WORKING_MEMORY"] = "1"  # env, so workers the orchestrator spawns get it too
-    if getattr(args, "code_map", False):
-        os.environ["MENTAT_CODE_MAP"] = "1"
     if getattr(args, "temperature", None) is not None:  # env, so workers and the reviewer get it too
         os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
     if getattr(args, "seed", None) is not None:
@@ -752,6 +734,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
     root = Path(args.dir).expanduser().resolve()
     if not root.is_dir():
         bad(f"not a folder: {root}")
+        return 1
+    last, name = getattr(args, "last", False), getattr(args, "resume", None)
+    name = name if name is None else name.strip()
+    if why := _cannot_start_with(args, last, name):
+        bad(why)
         return 1
     profile = "sysops" if getattr(args, "sysops", False) else getattr(args, "profile", "coder")
     sysops = profile == "sysops"
@@ -814,6 +801,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 auto_checks=getattr(args, "checks", True),
                                 reviewer=getattr(args, "reviewer", "auto"),
                                 worktrees=getattr(args, "worktrees", False))
+            orch.ghost = a.incognito
         return agent.json_repl(a, orchestrator=orch)
     ui = WorkingUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
@@ -825,6 +813,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                             auto_checks=getattr(args, "checks", True),
                             reviewer=getattr(args, "reviewer", "auto"),
                             worktrees=getattr(args, "worktrees", False))
+        orch.ghost = getattr(args, "incognito", False)
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
@@ -850,11 +839,42 @@ def cmd_agent(args: argparse.Namespace) -> int:
         intro.done()
     a.reviewer_label = rev or "off"
     _start_mode(a, args)
-    if getattr(args, "resume", False):
-        n = a.load_session()
-        if n:
-            ui.info(f"resumed previous session ({n} messages)")
-    return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()))
+    if why := _cannot_resume(a, name, last, bool(args.task)):
+        bad(why)
+        return 1
+    return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
+
+
+def _cannot_start_with(args, last: bool, name: str | None) -> str:
+    """Why -c or -r don't go with the other arguments. Empty: they do."""
+    if args.json or not (last or name is not None):
+        return ""
+    if getattr(args, "incognito", False):
+        return "a ghost chat starts empty: leave out --incognito to open a saved chat"
+    if getattr(args, "orchestrator", False):
+        return "-c and -r don't work with --orchestrator"
+    if last or name:
+        return ""
+    if args.task or args.once:
+        return 'mentat -r shows a list. To send a message: mentat -c "MESSAGE" or mentat -r NAME "MESSAGE"'
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return "the list needs a terminal: use mentat -c for the last chat, or mentat -r NAME"
+    return ""
+
+
+def _cannot_resume(a, name: str | None, last: bool, task: bool) -> str:
+    """Why there is no one chat to open, before a message goes to the wrong one. Empty: there is."""
+    from . import resume
+    if not last and not name:
+        return ""  # a new chat, or the list
+    hits = resume.Chats(a).find(name or "")
+    if last:
+        return "" if hits else "no saved chat in this folder yet"
+    if not hits:
+        return f"no saved chat has {name!r} in its title. To send a message to the last chat: mentat -c \"MESSAGE\""
+    if task and len(hits) > 1 and hits[0]["title"].lower() != " ".join(name.lower().split()):
+        return f"{len(hits)} chats have {name!r} in the title: use more of it"
+    return ""
 
 
 def _start_mode(a, args: argparse.Namespace) -> str | None:
@@ -1007,6 +1027,14 @@ def _sampling(kind):
     return parse
 
 
+def _auto_preset(name: str) -> str:
+    from . import presets
+    every, wrong = presets.load()
+    if name.strip().lower() not in every:
+        raise argparse.ArgumentTypeError(f"no preset {name!r}; there is: {', '.join(every)}" + (f" ({wrong})" if wrong else ""))
+    return name
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mentat",
                                 description="Private local-only AI coding: llama.cpp + open model + VS Code extension.")
@@ -1061,11 +1089,6 @@ def build_parser() -> argparse.ArgumentParser:
     us.add_argument("--dry-run", action="store_true")
     us.set_defaults(func=cmd_use)
 
-    so = sub.add_parser("sources", help="show or turn on/off where models download from (docker, ollama, hf)")
-    so.add_argument("action", nargs="?", choices=["on", "off"])
-    so.add_argument("source", nargs="?", choices=list(sources.SOURCES))
-    so.set_defaults(func=cmd_sources)
-
     de = sub.add_parser("demo", help="open a small project with bugs to try the agent on")
     de.add_argument("--reset", action="store_true", help="put the demo files back to the start")
     de.add_argument("--no-open", action="store_true", help="don't open VS Code")
@@ -1119,8 +1142,8 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--shai-hulud", action="append", default=[], metavar="PATH",
                     help="start in Shai-Hulud mode, free to edit and delete inside PATH (repeatable)")
-    ag.add_argument("--auto-preset", choices=["default", "aggressive"],
-                    help="start in auto mode with this preset")
+    ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
+                    help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
     # On by default since Dec 18 (the person's choice, to try it while stage two of the eval runs): auto picks
@@ -1130,11 +1153,6 @@ def build_parser() -> argparse.ArgumentParser:
                     help="model from another family that reviews the diff once per task: auto (default), off, or a name")
     ag.add_argument("--worktrees", action="store_true",
                     help="workers change files in their own git worktree and branch, with a checkpoint per step")
-    ag.add_argument("--working-memory", action="store_true",
-                    help="experimental: distil old tool output into facts and rebuild the prompt instead of trimming it "
-                         "(same as MENTAT_WORKING_MEMORY=1)")
-    ag.add_argument("--code-map", action="store_true",
-                    help="experimental: give the worker a find_symbol tool backed by a symbol index (same as MENTAT_CODE_MAP=1)")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
                     help="don't run the project's checks (tests, syntax) after edits or repair failures")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
@@ -1142,7 +1160,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="sampling temperature for every model call, e.g. 0 for repeatable scripted runs "
                          "(same as MENTAT_TEMPERATURE=T)")
     ag.add_argument("--seed", type=_sampling(int), metavar="N", help="fixed sampling seed (same as MENTAT_SEED=N)")
-    ag.add_argument("--resume", action="store_true", help="resume the last saved conversation for this folder")
+    old = ag.add_mutually_exclusive_group()  # opening a saved chat; a TASK after it is sent there
+    old.add_argument("-c", "--continue", dest="last", action="store_true", help="open the last chat of this folder")
+    old.add_argument("-r", "--resume", nargs="?", const="", metavar="NAME",
+                     help="pick a chat of this folder from a list, or open the one with NAME in its title")
     ag.add_argument("--orchestrator", action="store_true",
                     help="run in orchestrator + disposable worker mode (same model, two contexts)")
     ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],

@@ -262,8 +262,8 @@ def test_json_repl_approval_and_mode_flow(tmp_path: Path):
     f = tmp_path / "calc.py"
     f.write_text("x = 1\n")
     inp = io.StringIO(
-        json.dumps({"type": "set_plan", "plan": True}) + "\n"
-        + json.dumps({"type": "set_plan", "plan": False}) + "\n"
+        json.dumps({"type": "set_mode", "mode": "ask"}) + "\n"
+        + json.dumps({"type": "set_mode", "mode": "edit"}) + "\n"
         + json.dumps({"type": "task", "text": "change x"}) + "\n"
         + json.dumps({"type": "approval", "id": 1, "approved": True}) + "\n"
         + json.dumps({"type": "diagnostics", "id": 2, "errors": ["line 1: Type error"]}) + "\n"
@@ -353,13 +353,13 @@ def test_extension_js_badge_behavior():
     provider._ensureProcess = () => {{}};
     provider._send = () => {{}};
     provider.resolveWebviewView(view);
-    const panelJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "panel.js"))}, "utf8");
-    assert(view.webview.html.includes('src="file:///ext/media/panel.js"'), view.webview.html.slice(0, 600));
+    const viewsJs = require("fs").readFileSync({json.dumps(str(ext_path.parent / "media" / "views.js"))}, "utf8");
+    assert(view.webview.html.includes('src="file:///ext/media/views.js"'), view.webview.html.slice(0, 600));
     assert(view.webview.html.includes('href="file:///ext/media/panel.css"'));
     assert(view.webview.options.localResourceRoots[0].toString() === "file:///ext/media");
-    assert(panelJs.includes("renderMarkdown"));
+    assert(viewsJs.includes("renderMarkdown"));
     assert(view.webview.html.includes('src="file:///ext/media/markdown.js"'));
-    assert(panelJs.includes("renderDiffHtml"));
+    assert(viewsJs.includes("diff-hunk"));
     assert(view.webview.html.includes("addFileBtn"));
     assert(view.webview.html.includes("addSelBtn"));
     assert(view.webview.html.includes("serverBtn"));
@@ -395,9 +395,21 @@ def test_extension_js_badge_behavior():
     provider._pendingDiffs.set(1, {{ newUri: {{ toString: () => "mentat-diff:/1/new/calc.py" }} }});
     provider._onWebviewMessage({{ type: "approval", id: 1, approved: true }});
     setTimeout(() => {{ assert.strictEqual(closedTabs.length, 1); }}, 20);
-    let freed = null;
-    provider._unloadModel = (m) => {{ freed = m; }};
-    provider._menuAction("unload").then(() => assert.strictEqual(freed, "gemma4:12b"));  // a rejection fails the script
+    let freed = 0;
+    provider._freeGpu = () => {{ freed += 1; }};
+    provider._menuAction("unload").then(() => assert.strictEqual(freed, 1));  // a rejection fails the script
+    const did = [];
+    provider._stopProcess = () => did.push("stop");
+    provider._ensureProcess = () => did.push("start:" + provider._model);
+    const changed = (taskRunning, incognito) => {{
+      Object.assign(provider, {{ _proc: {{}}, _model: "old", _taskRunning: taskRunning, _incognito: incognito, _restartPending: false }});
+      provider._modelChanged();
+      return did.splice(0).join() + (provider._restartPending ? " later" : "") + provider._model;
+    }};
+    assert.strictEqual(changed(false, false), "stop,start: later");  // the setting's model, not the old one
+    assert.strictEqual(changed(true, false), " later");
+    assert.strictEqual(changed(false, true), " later");
+    provider._proc = null;
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
@@ -660,7 +672,8 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert a.load_history_session("../sess") is None
 
     # Opening a chat and leaving it again keeps its date and its place in the list
-    assert chatdates.current(a) == {"ts": sessions[0]["ts"], "title": "First chat prompt"}
+    now = chatdates.current(a)
+    assert {k: now[k] for k in ("id", "ts", "title")} == {k: sessions[0][k] for k in ("id", "ts", "title")}
     a.reset(clear_saved=True)
     assert a.list_sessions() == sessions and chatdates.current(a) is None
 
@@ -1006,9 +1019,9 @@ def test_delete_clear_and_prune_history(tmp_path):
     ids = {s["title"]: s["id"] for s in a.list_sessions()}
     assert a.delete_sessions([ids["two"], "../sess", "x"]) == 1
     assert [s["title"] for s in a.list_sessions()] == ["three", "one"]
-    # the oldest of a full list, only opened and left again, is still there
+    # every chat is kept, and one that is only opened and left again keeps its place
     b = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "full.json", enable_mcp=False)
-    for n in range(20):
+    for n in range(25):
         _chat(b, f"chat {n}")
         b.reset()
         time.sleep(0.002)
@@ -1016,16 +1029,16 @@ def test_delete_clear_and_prune_history(tmp_path):
     _open = chatdates.current(b)["title"]
     _chat_ids = len(b.list_sessions())
     b.reset()
-    assert _open == "chat 0" and _chat_ids == 19 and "chat 0" in [s["title"] for s in b.list_sessions()]
+    assert _open == "chat 0" and _chat_ids == 24 and b.list_sessions()[-1]["title"] == "chat 0"
     b.history_days = 7
     b.load_history_session(b.list_sessions()[0]["id"])
     os.utime(b.session_file, (time.time() - 10 * 86400,) * 2)
     b.reset()
-    assert len(b.list_sessions()) == 20
+    assert len(b.list_sessions()) == 25
     # age out: make "one" 10 days old
     hdir = sfile.parent / "sess.history"
-    old_id = str(int((time.time() - 10 * 86400) * 1000))
-    (hdir / f"{ids['one']}.json").rename(hdir / f"{old_id}.json")
+    old = int((time.time() - 10 * 86400) * 1000)
+    (hdir / f"{ids['one']}.json").write_text(json.dumps({"id": ids["one"], "ts": old // 1000, "ms": old, "messages": [{"role": "user", "content": "one"}]}))
     a.history_days = 7
     assert [s["title"] for s in a.list_sessions()] == ["three"]
     wdir = agent.worker_log_dir(sfile)
@@ -1229,14 +1242,13 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
 
 
 def test_command_env_strips_mentat_runtime_vars(monkeypatch):
-    monkeypatch.setenv("MENTAT_TRAILS", "1")
-    monkeypatch.setenv("MENTAT_TRIPWIRES", "on")
+    monkeypatch.setenv("MENTAT_SOME_SWITCH", "on")
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setenv("KEEP_ME", "yes")
     env = agent.command_env()
     assert not any(k.startswith("MENTAT_") for k in env)
     assert env["KEEP_ME"] == "yes"
-    stripped = agent.command_env({"MENTAT_TRAILS": "1", "A": "1"})
+    stripped = agent.command_env({"MENTAT_SOME_SWITCH": "1", "A": "1"})
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
     assert stripped == {"A": "1"}
 

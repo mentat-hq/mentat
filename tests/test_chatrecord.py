@@ -1,0 +1,147 @@
+"""One record per chat: its id, worktree, jobs, pull request, saved items and pictures stay with it."""
+import base64
+import json
+
+import pytest
+
+from mentat import agent, chatrecord
+from test_agent import FakeUI, _chat
+from test_chatswitch import _switch, _task
+from test_edit_message import Harness, repo  # noqa: F401 (fixture)
+
+PNG = base64.b64encode(b"\x89PNG one").decode()
+PR = "https://github.com/a/b/pull/7"
+
+
+def _now(h):
+    _switch(h, {"type": "list_sessions"}, "sessions")
+    return h.events("sessions")[-1]["current"]
+
+
+def test_a_chat_gets_its_own_things_back(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    h.send({"type": "task", "text": "please write a.txt", "mid": "m1", "images": [PNG]})
+    h.wait("done")
+    h.main.on_saved("plan.md")
+    a = _now(h)
+    assert a["worktree"]["path"] == str(h.orch.worktree.path) and a["saved"] == ["plan.md"]
+    job = a["jobs"][0]
+    assert (job["state"], job["mid"], job["branch"]) == ("done", "m1", h.orch.worktree.branch)
+    assert job["ended"] >= job["started"] > 0
+    assert [p["mid"] for p in a["pictures"]] == ["m1"] and (tmp_path / "images" / a["pictures"][0]["file"]).is_file()
+
+    _switch(h, {"type": "clear"})
+    assert _now(h) is None
+    _task(h, "b.txt")
+    b = _now(h)
+    assert b["id"] != a["id"] and [j["title"] for j in b["jobs"]] != [job["title"]]
+    assert b["saved"] == b["pictures"] == [] and b["worktree"]["path"] != a["worktree"]["path"]
+
+    for _ in range(2):  # the id is the same every time the chat is opened
+        _switch(h, {"type": "load_session", "id": a["id"]}, "restored")
+        back = _now(h)
+        assert back == {**a, "worktree": back["worktree"]} and back["worktree"]["path"] == a["worktree"]["path"]
+        _switch(h, {"type": "load_session", "id": b["id"]}, "restored")
+        assert _now(h)["jobs"] == b["jobs"]
+    h.close()
+    h = Harness(repo, tmp_path)  # a reloaded window
+    h.wait("restored")
+    assert _now(h)["id"] == b["id"]
+    _task(h, "c.txt")
+    assert [j["n"] for j in _now(h)["jobs"]] == [b["jobs"][0]["n"], b["jobs"][0]["n"] + 1]  # no number twice
+    h.close()
+
+
+def test_a_ghost_chats_record_is_never_on_disk(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    _switch(h, {"type": "set_incognito", "on": True}, "incognito")
+    h.send({"type": "task", "text": "please write zanzibar.txt", "mid": "m1", "images": [PNG]})
+    h.wait("done")
+    h.main.on_saved("zanzibar.md")
+    assert h.main.chat_record.data["jobs"] and _now(h) is None
+    ghost = h.main.chat_record.data["id"]
+    _switch(h, {"type": "clear"})
+    h.close()
+    assert not [p for p in tmp_path.rglob("*") if p.is_file() and "repo" not in p.parts
+                and (b"zanzibar" in p.read_bytes() or ghost.encode() in p.read_bytes())]
+    assert not (tmp_path / "images").exists() and not (tmp_path / "s.chat.json").exists()
+
+
+def test_taking_a_message_back_takes_its_job_and_picture(repo, tmp_path):  # noqa: F811
+    h = Harness(repo, tmp_path)
+    for n, name in enumerate(("f1.txt", "f2.txt"), 1):
+        h.send({"type": "task", "text": f"please write {name}", "mid": f"m{n}",
+                "images": [base64.b64encode(name.encode()).decode()]})
+        h.wait("done", n)
+    _switch(h, {"type": "edit_message", "mid": "m2", "text": "x"}, "rewound")
+    now = _now(h)
+    h.close()
+    assert [j["mid"] for j in now["jobs"]] == [p["mid"] for p in now["pictures"]] == ["m1"]
+    assert json.loads((tmp_path / "s.chat.json").read_text())["jobs"] == now["jobs"]
+
+
+def _agent(tmp_path):
+    return agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "s.json", enable_mcp=False)
+
+
+def test_two_windows_do_not_overwrite_each_others_chat(tmp_path):
+    a, b = _agent(tmp_path), _agent(tmp_path)
+    _chat(a, "in the panel")
+    a.chat_record.pr(PR)
+    _chat(b, "in the terminal")
+    assert [s["title"] for s in b.list_sessions()] == ["in the panel"]
+    b.load_history_session(b.list_sessions()[0]["id"])
+    assert b.chat_record.data["pr"] == PR and [s["title"] for s in b.list_sessions()] == ["in the terminal"]
+    c = _agent(tmp_path)
+    c.reset()  # a new chat in a window that never opened the saved one leaves it alone
+    assert c.load_session() and c.chat_record.data["pr"] == PR
+
+
+def test_one_chat_open_in_two_windows_becomes_two(tmp_path):
+    a, b = _agent(tmp_path), _agent(tmp_path)
+    _chat(a, "shared")
+    b.load_session()
+    for w, text in ((b, "more in b"), (a, "more in a"), (b, "again b"), (a, "again a")):
+        _chat(w, text)
+    assert a.chat_record.data["id"] != b.chat_record.data["id"] and len(a.list_sessions()) == 1
+    a.reset()
+    said = [json.loads(f.read_text())["messages"] for f in (tmp_path / "s.history").glob("*.json")]
+    texts = sorted(" ".join(m["content"] for m in ms if m["role"] == "user") for ms in said)
+    assert texts == ["shared more in a again a", "shared more in b again b"]
+
+
+def test_condensing_keeps_the_chat_and_files_a_copy(tmp_path, monkeypatch):
+    a = _agent(tmp_path)
+    _chat(a, "long work")
+    a.chat_record.pr(PR)
+    mine = a.chat_record.view()
+    monkeypatch.setattr(a, "chat", lambda *_a, **_k: {"content": "short"})
+    a.compact()
+    assert a.chat_record.view() == mine == json.loads((tmp_path / "s.chat.json").read_text())
+    assert [(s["title"], s["id"] != mine["id"]) for s in a.list_sessions()] == [("long work", True)]
+
+
+@pytest.mark.parametrize("record", [None, "[]", "not json", '{"id": "../x", "jobs": 3, "worktree": "x"}',
+                                    '{"id": "12", "jobs": [{"n": 4, "state": "running"}]}'])
+def test_an_old_or_broken_record_still_opens(tmp_path, record):
+    (tmp_path / "s.json").write_text(json.dumps([{"role": "user", "content": "hi"}]))
+    if record:
+        (tmp_path / "s.chat.json").write_text(record)
+    a = _agent(tmp_path)
+    assert a.load_session() == 1
+    got = a.chat_record.view()
+    assert got["id"].isdigit() and got["worktree"] is None
+    assert got["jobs"] == ([{"n": 4, "state": "stopped"}] if record and "running" in record else [])
+    a.reset()
+    assert [s["id"] for s in a.list_sessions()] == [got["id"]]
+
+
+def test_a_filed_chat_is_read_once(tmp_path, monkeypatch):
+    a = _agent(tmp_path)
+    for t in ("one", "two"):
+        _chat(a, t)
+        a.reset()
+    (tmp_path / "s.history" / "junk.json").write_text("{")
+    a.list_sessions()
+    monkeypatch.setattr(chatrecord, "_read", lambda p: pytest.fail(f"read {p} again"))
+    assert [s["title"] for s in a.list_sessions()] == ["two", "one"]

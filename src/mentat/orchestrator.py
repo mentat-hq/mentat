@@ -11,7 +11,6 @@ Architecture (see ARCHITECTURE.md):
 from __future__ import annotations
 
 import copy
-import json
 import os
 import re
 import subprocess
@@ -424,7 +423,8 @@ class Orchestrator:
         self.target_branch = ""  # existing branch to work on, e.g. a PR head branch
         self.trace_id = ""  # #384: set per request in run()
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
-        self._load_worktree()
+        self.ghost = False  # a ghost chat: workers save no notes or traces, and git gets no words from the chat
+        self.record = None  # what the open chat keeps (chatrecord.py); None in the terminal, which saves no such chat
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
@@ -467,6 +467,10 @@ class Orchestrator:
         self.was_cancelled = False
         self.actions = []
         self.last_plan = None
+        self._undo_all = []
+        self.reaction = None
+        with self.lock:
+            self.pending_steer = []
 
     def load_history(self, visible: list[dict]) -> None:
         """Seed orchestrator memory from restored session messages so reloads keep context."""
@@ -496,11 +500,15 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
-        # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
+        worker.incognito = self.ghost
+        if self.record is not None:
+            worker.on_saved = self.record.saved
+        # Reviews by the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
         worker.peer_ctx = {self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}
         self.worker_ctx = getattr(worker, "context", hardware.max_ctx(llm.DEFAULT_NUM_CTX))
         ws = getattr(worker, "ws", None)
         if ws is not None:
+            ws.ghost = self.ghost
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
@@ -1165,6 +1173,10 @@ class Orchestrator:
                 summary = replytext.tidy(summary)
                 if self.worktree_line():
                     summary = f"{summary}\n\n{self.worktree_line()}"
+                if self.record is not None:
+                    failed = _stopped(summary) or summary.startswith(("error:", "NOT finished", "**Not finished"))
+                    self.record.job_end("stopped" if self.was_cancelled else "failed" if failed else "done",
+                                        self.worktree.branch if self.worktree is not None else "", self.actions)
                 self.cancel.clear()
                 with self.lock:
                     self.busy = False
@@ -1191,39 +1203,19 @@ class Orchestrator:
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             emit({"type": "job_start", "job": self.jobs, "title": title, "ack": ack})
-
-    def _worktree_file(self) -> Path | None:
-        return Path(self.transcript_dir) / "worktree.json" if self.transcript_dir else None
-
-    def _load_worktree(self) -> None:
-        """A reloaded window keeps working in the chat's worktree."""
-        f = self._worktree_file()
-        if not self.worktrees or f is None or not f.is_file():
-            return
-        try:
-            self.worktree = worktree_mod.adopt(json.loads(f.read_text()))
-        except (OSError, ValueError):
-            self.worktree = None
+        if self.record is not None:
+            self.record.job_start(self.jobs, title)
 
     def _remember_worktree(self, wt) -> None:
         """Saved the moment a worker creates it, not when the run ends: a run killed mid-way (window reload,
-        crash) left worktree.json unwritten, so "continue" started a fresh worktree from main and the stopped
+        crash) left no note of it, so "continue" started a fresh worktree from main and the stopped
         run's edits sat orphaned in the old one (Dec 18, mentat on issue #10)."""
         self.worktree = wt
         self._save_worktree()
 
     def _save_worktree(self) -> None:
-        f = self._worktree_file()
-        if f is None:
-            return
-        try:
-            if self.worktree is None:
-                f.unlink(missing_ok=True)
-            else:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                f.write_text(json.dumps(self.worktree.to_dict()))
-        except OSError:
-            pass
+        if self.record is not None:
+            self.record.worktree(self.worktree.to_dict() if self.worktree is not None else None)
 
     def worktree_line(self) -> str:
         """Where the changes are, added to the report, so neither the person nor the next worker looks for them in
@@ -1410,6 +1402,8 @@ class Orchestrator:
             saved = agent_mod.save_worker_log(self.transcript_dir, worker, brief, log_summary)
             if saved:
                 self.last_worker_log = saved
+                if self.record is not None:
+                    self.record.job_log(saved.name)
             del worker  # disposable context
         return summary, used_plan
 

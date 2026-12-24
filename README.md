@@ -136,7 +136,7 @@ See [Rules and attribution](docs/rules.md).
 **Tested on.** Linux with an RTX 4060 Ti 16 GB, and Windows with WSL2 on an RTX A4000 16 GB.
 How we measure mentat, including where it fails: [the self-hosting benchmark](docs/self-hosting-benchmark.md).
 
-**Contributing.** `uv run --group dev pytest -q` runs the tests. Changes go through a pull request.
-See [AGENTS.md](AGENTS.md) and [testing](docs/testing.md).
+**Contributing.** [Set up your machine](docs/maintainers.md), then send a pull request.
+See also [AGENTS.md](AGENTS.md) and [testing](docs/testing.md).
 
 Free and open source under the [Apache-2.0 licence](LICENSE).

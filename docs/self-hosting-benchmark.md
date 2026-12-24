@@ -71,18 +71,18 @@ field are Ollama. Scores on different engines are separate series and are never 
 (a single 4090 with 24 GB, or a single 3060 with 8 GB or more; reliability > 0.99, cheapest by price plus
 download cost, hosts in China skipped unless `--allow-cn`), `run --tier T --run NAME --cap DOLLARS --hours H
 [--only ids] [--interruptible] [-- run.py args]`, `list`, and `kill` (every mentat-bench instance). It rents
-an `ubuntu:24.04` box over ssh, installs Ollama (same flash attention, q8_0 KV cache and 32k context as
-odin), pulls the model, clones mentat at `--commit` (default origin/main), runs `bench/selfhost/run.py` and
+an `ubuntu:24.04` box over ssh, sets up mentat's own engine (below), clones mentat at `--commit` (default
+origin/main), runs `bench/selfhost/run.py` and
 rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` every 5 min and at the end,
 with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
 loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
 compare pass/fail with odin, never timings.
 
-`run --engine llamacpp` sets the box up with mentat's own engine instead of Ollama: `mentat engine install` (the
-pinned llama.cpp build), `mentat engine get` for each model, `mentat engine models --json` saved as `models.txt`
-(every file's sha256), `mentat engine start`, then `bench/remote/engine_probe.py` for tok/s. It needs a `--commit` that
-has those commands. Ollama stays the default, so runs pinned to older commits launch as before. `guards.PROBE`
-counts the engine's model folder too, so the slow-download check covers llama.cpp boxes.
+Every box uses mentat's own engine: `mentat engine install` (the pinned llama.cpp build), `mentat engine get` for
+each model, `mentat engine models --json` saved as `models.txt` (every file's sha256), `mentat engine start`, then
+`bench/remote/engine_probe.py` for tok/s. A `--commit` without those commands is refused before anything is rented.
+Ollama boxes and the prebuilt Ollama image (`reshdesu/mentat-bench`) were removed on Dec 24 2026. `guards.PROBE`
+counts the engine's model folder, so the slow-download check covers the model files.
 
 Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
 `--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
@@ -105,7 +105,7 @@ Money guards (Dec 18, after caps too tight to finish, 25-minute downloads and bo
   35% of the advertised `inet_down`) + bandwidth, over reliability.
 - Setup runs in the background and is watched every 15 s: a model pull under 20 MB/s over 90 s
   (`--min-mbs`), or a box not ready 12 min after ssh came up (`--ready-within`), is destroyed at once.
-  `--image` takes a prebuilt image; setup skips apt and the pull when the image already has them.
+  `--image` takes another Docker image (default `ubuntu:24.04`); setup skips apt when the image has the tools.
 - Every run ends with the plan's report (spent vs the plan's estimate, tasks finished, dollars that bought no
   result, boxes dropped early, lessons), also appended to `~/.cache/mentat-bench/plan-reports.jsonl`;
   `vast.py report [PLAN_ID]` reprints it. The ledger lines now carry setup time, tasks done, waste and the
@@ -114,6 +114,22 @@ Money guards (Dec 18, after caps too tight to finish, 25-minute downloads and bo
 First test (Dec 18): `reviewer-desc` on a 3060 12 GB in Poland at $0.055/h, PASS. 26 min rented (20 of them
 setup, mostly the model download), $0.056 of credit, about twice the price x time estimate (bandwidth and
 storage), so the runner adds the download to its estimate and the cap also watches the credit itself.
+
+### A second copy of the results (Dec 24 2026)
+
+The raw results are the only record of a run, and saved runs are replayed to test new ideas. `scripts/bench_backup.sh` keeps an
+encrypted copy of `~/.cache/mentat-bench` and the chat tests in a place of your choice, with [restic](https://restic.net):
+
+- **Set up once:** `scripts/bench_backup.sh --to PLACE`. PLACE is a folder, or a bucket of any S3-style service as
+  `s3:https://HOST/BUCKET`. The bucket's key goes in `~/.config/mentat/bench-backup.env` (see the script's header).
+- **Every day by itself:** `scripts/bench_backup.sh --daily`.
+- **Save the password** in `~/.config/mentat/bench-backup.key` in a password manager. If this machine dies, the copy is unreadable
+  without it.
+- **What a run proves:** a seventh of the copy is read back (all of it each week), and one finished run is restored and compared.
+- **Get everything back on a new machine:** `restic -r PLACE -p KEYFILE restore latest --target DIR`, then
+  `run.py --summary DIR/.../<run>`.
+
+Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
 
 ## Metrics (per task, summed per run)
 
@@ -125,6 +141,8 @@ storage), so the runner adds the download to its estimate and the cap also watch
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
 - transcript (`events.jsonl`) and `diff.patch` saved for every task
+- `seed` and `env`: the sampling seed and every `MENTAT_` setting of the run, in `summary.json` next to the commit and
+  the model's checksum. Names that look like a key, token, secret or password are left out
 - `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
   clean clone through a saved run, so an idea that acts mid-run can be graded without a model. mentat never sees the recorder
 
@@ -268,27 +286,11 @@ Four of six left agent.py unimportable. Rules 17 and 18 in `.mentat/rules.md` co
 edit check (below) covers the syntax half in the harness. Feature-sized PR tasks are much harder than the 15-task
 suite (73%): use them to see where the harness breaks, not as the release gate.
 
-## Small-context switches and the smoke set (Dec 18)
-
-Two experimental harness switches, both off by default, aimed at the Dec 17 failures (#159 grep flailing,
-#160 re-reading masked output):
-
-- `--working-memory` / `MENTAT_WORKING_MEMORY=1` (src/mentat/memory.py): every tool result is distilled into
-  a one-line fact when it arrives. When the context passes 75%, the run is rebuilt instead of trimmed: the
-  system prompt, history and task stay first (Ollama's prefix cache still hits), then one note with the goal,
-  the plan and the facts, then the last steps verbatim.
-- `--code-map` / `MENTAT_CODE_MAP=1` (src/mentat/codemap.py): a `find_symbol(symbol)` tool that returns a
-  definition's file:line range and its call sites in one call, from an index refreshed by mtime. A grep of a
-  code name through run_command gets a one-line pointer to the definition prepended.
+## The smoke set (Dec 18)
 
 Smoke set (`run.py --smoke`): reviewer-family, env-local, checks-bash (the Dec 17 failures) and
 always-allow, a replay of the Dec 17 evening dogfood task (base eaee84a; its reference is the real fix,
 357b162). always-allow is outside the 15-task suite so the suite stays comparable; use `--only` or `--smoke`.
-
-Old vs new on the same harness, review off so the switches are what's measured:
-
-    python3 bench/selfhost/run.py --harness H --smoke --reviewer off --working-memory --code-map --out .../smoke-new
-    python3 bench/selfhost/run.py --harness H --smoke --reviewer off --out .../smoke-old
 
 ## Harness switches (Dec 18)
 
@@ -296,31 +298,16 @@ Experiments in `src/mentat/switches.py`, each off by default, each one env var (
 workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
 
 **Every experiment ends** (the person, Dec 22): before it is built, write down its deciding test, the result that ends it and
-a date at most two weeks out. Stop as soon as the result can't change. It ends on for good (the switch itself goes), or deleted, with a line in
+a date at most two weeks out. The date goes in `switches.ENDS`; past it, `scripts/ci_guards.py` and the tests fail. Stop as soon as the result can't change. It ends on for good (the switch itself goes), or deleted, with a line in
 [switch-graveyard.md](switch-graveyard.md).
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
-| `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
-| `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
-| `REPOMAP` | merges a deterministic, offline BM25 + import-graph repository map (`src/mentat/repomap.py`) into pre-Turn-1 localisation (`src/mentat/localise.py`) in the Turn-1 user message, never mutating `messages[0]` | exploratory SLR tool-call bloat and multi-file localisation misses (#432) |
-| `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
+| `ONE_WORKER_TESTS` | a plan for one file over 1,500 lines plus its test files stays with one worker, instead of a fresh worker and a full test run per step (bench/ladder/one-worker-tests.py, until 2027-01-06) | planning a test made a worker slower than leaving it out (pr230: 23.8 against 8.6 minutes) |
+| `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 
-**Did it fire?** Every switch above except `REPOMAP` and `TRAILS` counts itself in the trace's `guards`
+**Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
-
-### Guards (#382, Dec 19)
-
-Code guards in `src/mentat/guards.py`, each `MENTAT_<NAME>=off|shadow|on`. Shadow leaves the run unchanged and only
-records a trip in its trace (`<name>_shadow`, docs/trace-schema.md). In the bench, `--switch EMPTY_DONE` (or a
-`--sweep` arm) turns one on; unnamed guards run in shadow, so every run records where they would
-have spoken. Test one guard per arm, and compare pass rates on the tasks where the shadow arm tripped (paired):
-trips are rare, so whole-set pass rates hide the effect.
-
-- `EMPTY_DONE` (default shadow): the reply claims a change, but nothing changed in the task (no saved edit, no
-  tool or command that may write, whatever its exit code). It is asked once to make it or say nothing was needed.
-  Not for questions.
 
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
@@ -339,19 +326,55 @@ Not switches: they move checks out of the model into the harness, which is what 
   tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
   bullets as notes under them.
 
-### How a switch earns "on"
+### Fail-fast ladder: how an idea earns "on" (Dec 23)
 
-1. **Noise:** run the baseline (all off) 3 times on the screen set; a task that flips between runs is noisy.
-2. **Paired runs:** same tasks, same harness commit, only the switch differs. Count fail→pass and pass→fail per task.
-3. **Screen, then confirm:** screen each switch once on the tasks that fail today (`--smoke` plus the failing `--prs`
-   tasks). Survivors run on the 15-task suite 3 times.
-4. **Keep it** only if net flips (fail→pass minus pass→fail) are **+2 or better** across the repeats, the median wall
-   time of passing tasks rises **20% at most**, and tool calls don't rise.
-5. **Held out:** re-test winners on PR tasks that weren't used to pick them.
-6. **Another model:** run the winners once on qwen3.5:9b.
-7. **Stacked:** run all winners together; keep the stack only if it beats the best single switch.
+The person's choice, Dec 23 ([why and the odds](decisions/2026-12-23-fail-fast-testing.md)). A **decision** run (keep or delete) climbs
+these steps and stops at the first one that ends it. It is never quoted as a score. This is for new ideas. A bug fix for one
+named failure uses the after-score below. Every model run here and in the score uses `--limit 1800`.
 
-Every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`. Results are added below as runs finish.
+**Every test starts from the latest main** (the person, Dec 23). Both arms run on that one commit; older runs are never the baseline.
+
+1. **Rule.** Name at most 8 target tasks that failed in the last score, and an end date. An idea that "helps a bit
+   everywhere" isn't benchmarked: this bench can't see it.
+2. **Replay** on saved runs, no GPU: does it act where it should and stay quiet in passes? Set the threshold first. A miss deletes it.
+3. **Check every box:** `run.py --selftest --only <its tasks>` (no model: can it grade?), then a model run of the easiest task,
+   `MENTAT_SEED=42 run.py --only pr204`. If either doesn't pass, replace the box once. A second failure is "broken, no score",
+   never failed tasks.
+4. **Screen:** the targets once, seed 42. No target passes: delete.
+5. **Confirm:** seeds 43 and 44 on each target that passed, and all 3 seeds without the idea. Won = 2 of 3 with it and 0 of 3
+   without it. No task won: delete.
+6. **Guard:** the solid tasks (Qwen: pr201, pr204, pr206, pr264, pr326, pr261), seed 42. A lost one runs again on 43 and 44. Broken =
+   lost all 3, while main without the idea passes at least one. Keep if won minus broken is at least 1, else delete.
+
+- An idea that only saves time or context skips steps 4 and 5. Keep it if step 6's runs show the saving written down first and
+  no solid task is broken, else delete.
+- One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On odin every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
+- A new detector that stops runs early needs a replay with no stop in any saved pass. Two have failed that.
+
+**Early readout** (the person, Dec 23: "in general this should be the normal way of logic"). Every model test, comparisons included:
+- Before the first run the plan names the decision as a rule on counts, the readout points and the stop rule. Without them it doesn't start.
+- Finished runs are graded as they come in, by a script, never only at the end. Readouts come at least after the box check, after
+  each step, and each time a third of the planned runs is done.
+- Stop a task, a step or the test once its remaining runs can't change the decision, in the best and the worst case for the idea.
+  "Looks lost" stops only at a readout, on a number written in the plan before the first run, and decides delete. "Looks won"
+  never stops a test.
+- A single run stops early only when no result it could still give changes the decision, such as the second arm of a time
+  comparison once its total passes the bound. A run that decides solved-or-not goes to its `--limit`: pr257 passed at 18.1 min
+  against 5.7. A stopped run is logged "stopped, verdict fixed": never a fail, a time or a hang.
+- Run first what can decide soonest. Pair runs by task and seed.
+- Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
+
+**Nobody watches a test** (the person, Dec 24). `bench/selfhost/ladder.py PLAN.py --out DIR` picks each run, stops when the rule is
+settled and writes `verdict.md`. On a rented box: `vast.py run ... --ladder PLAN.py`. Claude writes the plan, Fable checks it before the first run, and Claude reads the verdict once. A new
+idea or an earlier answer is a new plan, not a change to a running one. "No verdict" is a result too: it is never argued into a yes.
+
+**A score to quote** is a full round, read out along the way like any test:
+- It stops early only when it is certainly broken (below), or when the decision it was run for is settled. Then it is not a score.
+- All 21 `--prs` tasks on seed 42, quoted alone. Seeds 43 and 44 run only on tasks that passed, to find the solid ones, and never
+  count in the pass rate.
+- 3 of the 21 runs ending in an error, crash or hang: broken, no score, stop.
+- Score again only after a new model, engine or task set, or 3 newly won tasks.
+- `--heldout` tasks are not part of this: they are for a milestone claim against Haiku (plans/beat-haiku.md), never for picking ideas.
 
 ### After-score for a bug fix (Dec 23, #696)
 
@@ -359,7 +382,7 @@ A fix aimed at one named failure gets a small after-score. Write the rule down b
 5 runs per task is not a rule: with nothing changed it fails about 7 times in 10, because a task at 5/5 can only stay
 or drop (#696: 16/20 against 17/20 meant nothing).
 
-1. **Baseline:** the fix's parent commit, same box type, `--limit` and seeds as the fix run. Never an older run on
+1. **Baseline:** the fix's parent commit (the latest main), same box type, `--limit` and seeds as the fix run. Never an older run on
    another commit. Both arms together cost about $3 for 5 tasks x 5 seeds.
 2. **Target:** the named failure appears in 0 of the 5 runs of the task it hit.
 3. **Total guard:** the other tasks together may fall by at most 3 of 20. Luck gives a fall of 4 or more about 1
@@ -493,6 +516,8 @@ review off. Results are in `~/.cache/mentat-bench/results/<run>-vast-low`.
 - Spent $0.19 on the three boxes. Next run (needs approval): plan a39b703bd5, CPU tier with `--hang 1800`, one box
   each for nemotron-3-nano:4b and qwen3.5:4b, ~$0.22 likely, $1.50 ceiling.
 
+The same tasks run through OpenCode, Dec 2026: [studies/opencode-comparison](studies/opencode-comparison/README.md).
+
 ## Held-out tasks (Dec 19)
 
 The 15 repo tasks are at ceiling: Sonnet and Haiku both pass 15/15 (#366). `pr_tasks.json` entries with `"heldout": true`
@@ -514,7 +539,7 @@ test always checked that, so every model failed it. Scores on that task before t
 `bench/selfhost/loc_eval.py` costs $0 and needs no model. It checks out each PR task's base commit and runs the harness's
 pre-Turn-1 localisers on the bench prompt. Then it scores the files they list against the task's `scope`: recall, hit@1,
 full recall and precision, split dev vs heldout. The default set (21 reviewed tasks) takes about 17 s; `--all` (51) about
-36 s. Screen localise, RepoMap and prompt ideas here before renting a GPU. Held-out tasks print aggregate scores only.
+36 s. Screen localise and prompt ideas here before renting a GPU. Held-out tasks print aggregate scores only.
 
-Dec 21 on main 9fca99a (`--all`): RepoMap recall 90% on heldout but 49% on the 36 dev tasks. On the M1 heldout runs the
+Dec 21 on main 9fca99a (`--all`): RepoMap (deleted Dec 23) recall 90% on heldout but 49% on the 36 dev tasks. On the M1 heldout runs the
 agent touched every scope file in nearly all failing runs, so heldout misses are wrong logic and timeouts, not file finding.

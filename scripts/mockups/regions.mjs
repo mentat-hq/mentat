@@ -16,12 +16,12 @@ export const REGION_SELECTORS = [
   // composer and strip
   ".composer-bar", ".mode-strip", ".mode-seg button", ".ctx-usage", ".img-chip", ".queue-item",
   // popovers, menus, tooltip
-  ".mode-pop.open", ".usage-pop.open", ".allow-pop.open", ".model-menu.open", ".model-menu.open .m-row",
+  ".mode-pop.open", ".usage-pop.open", ".allow-pop.open",
   ".m-tip.on", ".al-tag", ".up-row", ".stats-grid",
   // rail
   ".turn-dot",
-  // Settings tab (settings/settings.html), scored when a recipe shoots it after {"frame": "settings"}
-  ".top", ".top .glyph", ".top h1", ".section h2", ".row", ".row .label", ".toggle", ".act", ".chips-add button", ".badge",
+  // Settings (panel.html #settingsPage)
+  ".bar .tab", ".bar .bar-btn", ".section h2", ".row", ".row .label", ".toggle", ".act", ".chips-add button", ".badge",
 ];
 
 // A JS expression, evaluated inside the panel document, that returns

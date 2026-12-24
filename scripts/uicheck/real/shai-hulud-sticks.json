@@ -1,6 +1,6 @@
 {
  "name": "shai-hulud-sticks",
- "about": "Issue #299: Shai-Hulud picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here an allowed command), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the worm button's tooltip names the folders) while the reply streams and after it ends.",
+ "about": "Issue #299: Shai-Hulud picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here an allowed command), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the worm button's tooltip names the folders) while the reply streams and after it ends. Then typing /act ends it like the Edit button: a delete in the same folder asks again (#900). The popover starts with only the git project ticked, opens during a run too, and then shows the last pick (#918).",
  "git": true,
  "model": {
   "model": "fake:1b",
@@ -22,6 +22,27 @@
       "ms": 1500
      }
     ]
+   },
+   {
+    "when": "third",
+    "steps": [
+     {
+      "tool": {
+       "name": "run_command",
+       "arguments": {
+        "command": "rm -rf build"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "reply-three",
+      "ms": 20
+     }
+    ]
    }
   ],
   "default": "OK."
@@ -40,6 +61,13 @@
   {
    "wait": "document.querySelector('#modePop.open .mp-go')",
    "timeout": 5000
+  },
+  {
+   "assert": "[...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).length === 1 && document.querySelector('#modePop .mp-row[aria-checked=true]').dataset.tip.includes('This project')",
+   "msg": "only the git project should start ticked"
+  },
+  {
+   "click": "#modePop .mp-row[data-path='/var/tmp']"
   },
   {
    "click": "#modePop .mp-go"
@@ -109,6 +137,44 @@
   },
   {
    "shot": "after-second"
+  },
+  {
+   "send": "/act"
+  },
+  {
+   "wait": "s.mode === 'edit'",
+   "timeout": 5000,
+   "msg": "/act should leave Shai-Hulud"
+  },
+  {
+   "send": "third"
+  },
+  {
+   "wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('Once')))",
+   "timeout": 10000,
+   "msg": "after /act a delete in the folder should ask"
+  },
+  {
+   "click": "#wormModeBtn"
+  },
+  {
+   "wait": "document.querySelector('#modePop.open .mp-go')",
+   "timeout": 5000,
+   "msg": "the folder list should open while a run is going"
+  },
+  {
+   "assert": "s.busy && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).length === 2 && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).includes('/var/tmp')",
+   "msg": "the last pick should come back ticked"
+  },
+  {
+   "click": "#wormModeBtn"
+  },
+  {
+   "clickCard": "Decline"
+  },
+  {
+   "wait": "!s.busy",
+   "timeout": 15000
   }
  ]
 }

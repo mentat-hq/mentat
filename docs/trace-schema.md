@@ -43,13 +43,13 @@ names. From version 2, `reviews[].raw` and `reviews[].error` hold the reviewer's
 | `tool_calls` | int | tool calls the model made, `guarded_calls` included |
 | `tools` | {str: int} | tool calls that really ran, by tool name |
 | `guarded_calls` | int | tool calls a guard answered without running them (the guard is in `guards`) |
-| `repeated_searches` | int | searches that ran (search, find_symbol, shell grep/rg/find) asking the same thing as an earlier one in the run |
+| `repeated_searches` | int | searches that ran (search, shell grep/rg/find) asking the same thing as an earlier one in the run |
 | `edits` | int | edit tool calls that were saved |
 | `edit_failures` | int | edit tool calls that ran and failed, or were undone by the edit check (`REVERTED`) |
 | `edits_declined` | int | edits the person rejected |
 | `files_edited` | int | distinct files with a saved edit |
 | `guards` | {str: int} | how often each harness guard spoke (names below) |
-| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, `WORKING_MEMORY`, `CODE_MAP`, `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it), and the `guards.py` guards (`NAME` = acts, `NAME_SHADOW` = only records) |
+| `switches` | {str: bool} | harness switches in force for the run: `switches.NAMES`, and `SLIM_TOOLS` (on by default, workers only; records before Dec 22 lack it) |
 
 The per-turn lists have one entry per turn, in order: tokens per turn is `eval_tokens[i]`, and leaving out the
 indexes in `compactions` gives the work turns only.
@@ -126,11 +126,6 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `search_stop` | the search budget ran out; the run stopped |
 | `loop_nudge` | the same call kept giving the same result; asked to try something else |
 | `loop_stop` | the loop guard stopped the run |
-| `empty_done` | EMPTY_DONE on: the reply claimed a change but nothing changed in the task; asked to make it (#382) |
-| `empty_done_shadow` | EMPTY_DONE shadow: the same, only recorded |
-| `tripwire_note` | TRIPWIRES: the #296 watchdog's first trip, a note asking for a plan |
-| `tripwire_stop` | TRIPWIRES: the watchdog tripped again and stopped the run |
-| `tripwire_diff` | TRIPWIRES: code checks of the final diff flagged something; a one-time note before done |
 | `pre_existing_skipped` | the done-gate's pytest passed once pre-existing failures were deselected |
 | `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
 | `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |

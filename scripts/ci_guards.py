@@ -6,13 +6,15 @@ Checks:
 2. UI mockup approval lock (editing approved.json or growing catalog.json exempt requires `ui-approved` label in CI)
 3. Monotonic ratchets vs base (.mentat/agent-size.json max_lines never grows)
 4. Default-OFF switch invariant (all switches.NAMES default to False with clean env)
-5. Empty-string env-parse AST guard (flags int/float(os.environ.get(...)) without `or` fallback in src/ and bench/)
-6. Personal-email privacy check on commits in base..HEAD
+5. Every experimental switch has an end date (switches.ENDS), at most two weeks out, not past and never moved later
+6. Empty-string env-parse AST guard (flags int/float(os.environ.get(...)) without `or` fallback in src/ and bench/)
+7. Personal-email privacy check on commits in base..HEAD
 """
 from __future__ import annotations
 
 import argparse
 import ast
+import datetime
 import json
 import os
 import re
@@ -21,6 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+MAX_TRIAL_DAYS = 14   # docs/self-hosting-benchmark.md, "Every experiment ends"
 MENTAT_LOCKED = (
     "scripts/mockups/approved.json",
     "scripts/mockups/catalog.json",
@@ -97,6 +100,42 @@ def check_switches_default_off() -> list[str]:
                 errs.append(f"Switch {name} defaults to ON; new/unproven switches must default OFF")
     finally:
         os.environ.update(saved)
+    return errs
+
+
+def _ends_in(source: str) -> dict[str, str]:
+    """The ENDS dict in the text of a switches.py; {} when it has none."""
+    for node in ast.parse(source).body:
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        if any(getattr(t, "id", "") == "ENDS" for t in targets) and getattr(node, "value", None):
+            try:
+                return ast.literal_eval(node.value)
+            except ValueError:   # not a plain dict on main: nothing to compare with
+                return {}
+    return {}
+
+
+def check_switches_end(today: datetime.date | None = None, base: dict[str, str] | None = None) -> list[str]:
+    """Every experimental switch has an end date at most two weeks out, never later than in `base` (main's ENDS)."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from mentat import switches
+    today = today or datetime.datetime.now(datetime.timezone.utc).date()
+    errs: list[str] = []
+    for name, end in switches.ENDS.items():
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", end):   # one form, so dates compare as text
+                raise ValueError(end)
+            left = (datetime.date.fromisoformat(end) - today).days
+        except (TypeError, ValueError):
+            errs.append(f"Switch {name}: end date {end!r} in switches.ENDS must be YYYY-MM-DD")
+            continue
+        if left < 0:
+            errs.append(f"Switch {name} ended {end}: delete it (docs/switch-graveyard.md), or turn it on for good if "
+                        "its test passed")
+        elif left > MAX_TRIAL_DAYS:
+            errs.append(f"Switch {name} ends {end}, {left} days away; the limit is {MAX_TRIAL_DAYS}")
+        elif base and end > str(base.get(name, end)):
+            errs.append(f"Switch {name}: its end date moved from {base[name]} to {end}; an end date never moves later")
     return errs
 
 
@@ -184,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
         errs.extend(check_monotonic_ratchets(base_ref, changed, labels=labels))
         errs.extend(check_commit_emails(base_ref))
     errs.extend(check_switches_default_off())
+    old = _git("show", f"{base_ref}:src/mentat/switches.py") if base_ref else ""
+    errs.extend(check_switches_end(base=_ends_in(old)))
     py_changed = [ROOT / f for f in changed if f.endswith(".py") and (f.startswith("src/") or f.startswith("bench/"))]
     errs.extend(check_empty_env_parse(py_changed))
 

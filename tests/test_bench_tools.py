@@ -266,9 +266,10 @@ def test_switch_flag_sets_the_default_on_slim_tools(tmp_path: Path, monkeypatch)
         assert bench_run.main() == 0
         return json.loads((tmp_path / name / "summary.json").read_text())["switches"]["MENTAT_SLIM_TOOLS"]
 
+    monkeypatch.setattr("mentat.switches.NAMES", ["SOME_SWITCH"])
     monkeypatch.delenv("MENTAT_SLIM_TOOLS", raising=False)
     assert slim("default") == "1"
-    assert slim("off", "--switch", "NO_SLIM_TOOLS,NEW_TEST") == "0"
+    assert slim("off", "--switch", "NO_SLIM_TOOLS,SOME_SWITCH") == "0"
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", "0")
     assert slim("env") == "0" and slim("named", "--switch", "SLIM_TOOLS") == "1"
     with pytest.raises(SystemExit):
@@ -338,14 +339,14 @@ def test_checks_run_without_the_benchs_mentat_env(tmp_path: Path, monkeypatch):
     import run as bench_run
 
     monkeypatch.setenv("MENTAT_SEED", "42")
-    monkeypatch.setenv("MENTAT_TRIPWIRES", "1")
+    monkeypatch.setenv("MENTAT_SOME_SWITCH", "1")
     monkeypatch.setenv("KEEP_ME", "yes")
     monkeypatch.setenv("MENTAT_UICHECK_CHROME", "/usr/bin/chromium")
     code, out = bench_run.sh("env", tmp_path, env={"MENTAT_X": "1"})
     assert code == 0
     names = {ln.split("=", 1)[0] for ln in out.splitlines()}
     assert {"KEEP_ME", "UV_OFFLINE", "MENTAT_UICHECK_CHROME", "MENTAT_X"} <= names
-    assert "MENTAT_SEED" not in names and "MENTAT_TRIPWIRES" not in names
+    assert "MENTAT_SEED" not in names and "MENTAT_SOME_SWITCH" not in names
 
 
 def test_engine_series_never_mix(tmp_path: Path):
@@ -397,3 +398,24 @@ def test_review_eval_warms_the_worker_through_the_engine(monkeypatch):
     monkeypatch.setattr(review_eval.llm, "chat", lambda payload, timeout: sent.append(payload) or {})
     review_eval._warm("gemma4:12b")
     assert started == [1] and sent[0]["model"] == "gemma4:12b" and sent[0]["options"]["num_predict"] == 1
+
+
+def test_summary_holds_seed_and_mentat_settings(tmp_path: Path, monkeypatch):
+    """A saved run says which seed and settings made it, not only its folder name. Secrets stay out."""
+    import json
+
+    import run as bench_run
+
+    monkeypatch.setenv("MENTAT_SEED", "43")
+    monkeypatch.setenv("MENTAT_SOME_SETTING", "medium")
+    monkeypatch.setenv("MENTAT_LLAMACPP_KEY_FILE", "/secret")
+    monkeypatch.setattr(bench_run, "TASKS", [])
+    monkeypatch.setattr(bench_run.engine_facts, "facts", lambda name, model, harness: {"name": name})
+    monkeypatch.setattr(sys, "argv", ["run.py", "--model", "m:1b", "--reviewer", "off", "--out", str(tmp_path / "o")])
+    assert bench_run.main() == 0
+    meta = json.loads((tmp_path / "o" / "summary.json").read_text())
+    assert meta["seed"] == "43"
+    assert meta["commit"] == meta["harness"]  # bench/analysis/views.sql reads `commit`
+    assert meta["env"]["MENTAT_SOME_SETTING"] == "medium"
+    assert meta["env"]["MENTAT_ENGINE"] == meta["engine"]["name"]  # the run's own switches win over the shell
+    assert "MENTAT_LLAMACPP_KEY_FILE" not in meta["env"]

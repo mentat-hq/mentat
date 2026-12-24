@@ -46,6 +46,7 @@ _ENV_SKIP = (
     " or test_caps_reach_every_request"
     " or test_big_tool_outputs_never_push_the_task_out"
     " or test_every_request_asks_ollama_to_refuse_not_truncate"
+    " or test_no_experiment_is_past_its_end_date"  # reads today's date: an old commit fails it for good
 )
 REGRESSION = [f'uv run --group dev pytest -q -p no:cacheprovider -k "not ({_ENV_SKIP})"',
               "node --check vscode-extension/extension.js"]
@@ -175,6 +176,15 @@ def changed_files(clone: Path, rev: str) -> list[str]:
 
 
 # ---------------------------------------------------------------- agents
+
+SECRET = re.compile(r"KEY|TOKEN|SECRET|PASS")
+
+
+def mentat_env(switches: dict) -> dict:
+    """Every MENTAT_ setting the agent runs with (seed, thinking level, switches), for summary.json. Never a secret."""
+    env = {**os.environ, **switches}
+    return {k: env[k] for k in sorted(env) if k.startswith("MENTAT_") and not SECRET.search(k)}
+
 
 def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Path, orchestrator: bool,
                hang: int = 300, harness: Path = REPO,
@@ -541,21 +551,19 @@ def main() -> int:
     ap.add_argument("--stop-zero", type=int, default=0, metavar="N",
                     help="score the rest as fails, unrun, once the first N tasks all fail (#366 cap)")
     ap.add_argument("--no-orchestrator", action="store_true", help="mentat: single agent instead of orchestrator")
-    ap.add_argument("--working-memory", action="store_true", help="mentat: MENTAT_WORKING_MEMORY=1 (facts + rebuild)")
-    ap.add_argument("--code-map", action="store_true", help="mentat: MENTAT_CODE_MAP=1 (find_symbol tool)")
     ap.add_argument("--edit-check", choices=["on", "off"], default="on",
                     help="mentat: edit transactions (src/mentat/edittx.py), on by default; off for an A/B")
     ap.add_argument("--compact-at", type=float, help="mentat: auto-compact at this share of the context "
                     "(MENTAT_COMPACT_AT, default 0.85)")
-    ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on, e.g. "
-                    "REPOMAP,NEW_TEST (src/mentat/switches.py); the rest are forced off. "
+    ap.add_argument("--switch", default="", help="mentat: comma-separated harness switches to turn on "
+                    "(names: src/mentat/switches.py); the rest are forced off. "
                     "NO_SLIM_TOOLS turns off that default-on one")
     ap.add_argument("--prs", action="store_true", help="only the reviewed dev-pr tasks made from merged PRs (pr_tasks.json; blind ones need --heldout)")
     ap.add_argument("--heldout", action="store_true",
                     help="only the held-out PR tasks (\"heldout\": true in pr_tasks.json): never tune a harness on these")
     ap.add_argument("--sweep", help="mentat: semicolon-separated switch sets run one after another on the same "
                     "tasks, each into OUT/<set>; 'base' (or base1, base2...) is all off "
-                    "(SLIM_TOOLS stays on), e.g. 'base1;REPOMAP;base2;REPOMAP,NEW_TEST'. A set whose summary is finished is skipped (resume)")
+                    "(SLIM_TOOLS stays on), e.g. 'base1;SOME_SWITCH;base2'. A set whose summary is finished is skipped (resume)")
     ap.add_argument("--hardware", choices=["full", "small", "cpu"],
                     help="mentat: simulate a hardware tier (src/mentat/hardware.py); the model defaults to the tier's")
     ap.add_argument("--vram-gb", type=float, help="mentat: pretend the GPU has this many GB (with --hardware)")
@@ -592,19 +600,14 @@ def main() -> int:
         if skipped:
             print(f"skipping {len(skipped)} task(s) that need Chromium (none found): {', '.join(skipped)}")
             tasks = [t for t in tasks if t["id"] not in skipped]
-    switches = {"MENTAT_WORKING_MEMORY": "1" if a.working_memory else "0", "MENTAT_CODE_MAP": "1" if a.code_map else "0",
+    switches = {
                 "MENTAT_EDIT_CHECK": "1" if a.edit_check == "on" else "0"}
     sys.path.insert(0, str(Path(a.harness) / "src"))
     from mentat import switches as switches_mod  # the harness's own list, so an older harness just has fewer
-    try:
-        from mentat import guards as guards_mod   # #382 guards: on when named, else shadow
-        guard_names = list(guards_mod.NAMES)
-    except ImportError:
-        guard_names = []
     want = {x.strip().upper() for x in a.switch.split(",") if x.strip()}
     # default-on switches: NAME or NO_NAME sets one; unnamed keeps the environment's value, written down in meta
     graduated = list(getattr(switches_mod, "DEFAULT_ON", []))
-    known = switches_mod.NAMES + guard_names + graduated + [f"NO_{n}" for n in graduated]
+    known = switches_mod.NAMES + graduated + [f"NO_{n}" for n in graduated]
     unknown = want - set(known)
     if unknown:
         ap.error(f"unknown switch(es) {', '.join(sorted(unknown))}; known: {', '.join(known)}")
@@ -614,8 +617,6 @@ def main() -> int:
         now = os.environ.get(f"MENTAT_{n}", "").strip().lower() not in ("0", "off", "false", "no")
         switches[f"MENTAT_{n}"] = "0" if f"NO_{n}" in want else ("1" if n in want or now else "0")
     switches.update({f"MENTAT_{n}": "1" if n in want else "0" for n in switches_mod.NAMES})
-    switches.update({f"MENTAT_{n}": "on" if n in want else "shadow"
-                     for n in guard_names})
     if a.compact_at:
         switches["MENTAT_COMPACT_AT"] = str(a.compact_at)
     if a.conductor:
@@ -653,8 +654,9 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mentat-bench-"))
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=a.harness, capture_output=True, text=True).stdout.strip()
-    meta = {"agent": a.agent, "model": model, "harness": head, "base": BASE, "orchestrator": not a.no_orchestrator,
+    meta = {"agent": a.agent, "model": model, "harness": head, "commit": head, "base": BASE, "orchestrator": not a.no_orchestrator,
             "engine": engine, "reviewer": a.reviewer, "conductor": a.conductor or model, "switches": switches,
+            "seed": os.environ.get("MENTAT_SEED"), "env": mentat_env(switches) if a.agent == "mentat" else {},
             "started": time.strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for n, t in enumerate(tasks):
         if a.stop_zero and n >= a.stop_zero and not any(r["pass"] for r in meta["results"]):

@@ -26,12 +26,12 @@
   "#000": 4,
   "rgba(0,0,0,0.28)": 1
  },
+ "vscode-extension/media/settings.css": {
+  "#d9773a": 1,
+  "rgba(0,0,0,0.25)": 1
+ },
  "vscode-extension/media/worker.css": {
   "rgba(0,0,0,0.28)": 1,
   "rgba(127,127,127,0.14)": 1
- },
- "vscode-extension/settings/settings.css": {
-  "#d9773a": 1,
-  "rgba(0,0,0,0.25)": 1
  }
 }

@@ -3,7 +3,9 @@ import argparse
 import io
 from pathlib import Path
 
-from mentat import agent, cli
+import pytest
+
+from mentat import access, agent, cli, modes
 
 
 def _agent(tmp_path: Path) -> agent.Agent:
@@ -48,3 +50,149 @@ def test_auto_preset_implies_auto(tmp_path: Path):
 def test_no_flags_leave_the_mode_alone(tmp_path: Path):
     a = _agent(tmp_path)
     assert cli._start_mode(a, argparse.Namespace(shai_hulud=[], auto_preset=None)) is None
+
+
+def _terminal_chat(tmp_path: Path, monkeypatch, start: list[str], play) -> agent.Agent:
+    """The terminal chat with its input box replaced: `play(box)` presses the keys, then the chat ends."""
+    import sys
+
+    from mentat import tui
+    ui = agent.TerminalUI(allow=[], color=False)
+    ui._yes = lambda question: False  # anything that asks is refused
+    (tmp_path / "proj").mkdir()
+    a = agent.Agent(tmp_path / "proj", "m", ui, enable_mcp=False, incognito=True)
+    cli._start_mode(a, _chat(start))
+
+    class Box:
+        def __init__(self, switch, right, **kw):
+            self.switch, self.right, self.typed = switch, right, []
+
+        def read(self) -> str:
+            if self.typed is not None:
+                self.typed, lines = None, play(self) or []
+                self.lines = iter(lines)
+            try:
+                return next(self.lines)
+            except StopIteration:
+                raise EOFError from None
+    monkeypatch.setattr(tui, "InputBox", Box)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
+    monkeypatch.setenv("TERM", "xterm")
+    agent.repl(a)
+    return a
+
+
+@pytest.mark.parametrize("play", [lambda box: [box.switch(m) for m in ("ask", "edit")] and None,
+                                  lambda box: ["/mode edit"]], ids=["shift+tab", "/mode edit"])
+def test_leaving_shai_hulud_in_the_terminal_asks_again(tmp_path: Path, monkeypatch, play):
+    zone = tmp_path / "zone"
+    zone.mkdir()
+    seen = []
+    a = _terminal_chat(tmp_path, monkeypatch, ["--shai-hulud", str(zone)], lambda box: (seen.append(box.switch.mode), play(box))[1])
+    assert not a.ui.approve_edit(str(zone / "x.py"), "+x")
+    assert a.ws.ui.worm == [] and str(zone) not in a.messages[0]["content"]
+    assert seen == ["shai-hulud"]  # the status line names it, not "auto"
+
+
+def test_mode_edit_leaves_auto_too(tmp_path: Path, monkeypatch):
+    a = _terminal_chat(tmp_path, monkeypatch, ["--auto-preset", "default"], lambda box: ["/mode edit"])
+    assert not a.ui.approve_edit("x.py", "+x")
+
+
+def test_shift_tab_back_to_auto_keeps_the_preset(tmp_path: Path, monkeypatch):
+    a = _terminal_chat(tmp_path, monkeypatch, ["--auto-preset", "aggressive"],
+                       lambda box: [box.switch(m) for m in ("ask", "edit", "auto")] and None)
+    assert a.ws.ui.auto_edit and a.ws.ui.auto_preset["name"] == "aggressive"
+
+
+def test_mode_command_for_scripts(tmp_path: Path):
+    a = _agent(tmp_path)
+    switch, zone = modes.Switch(a), tmp_path / "my zone"
+    zone.mkdir()
+    assert "ask mode" in switch.command("/mode ask") and a.plan
+    assert switch.command("/mode auto Aggressive") == "Auto · Aggressive" and not a.plan
+    assert a.ws.ui.auto_preset["name"] == "aggressive"
+    assert "edit mode" in switch.command("/mode edit") and not a.ws.ui.auto_edit
+    assert switch.command("/mode auto") == "Auto · Aggressive"  # the last used one
+    assert "no preset 'nope'" in switch.command("/mode auto nope")
+    assert switch.command(f"/mode shai-hulud '{zone}'") .endswith("/my zone")
+    assert a.ws.ui.worm == [zone.resolve()]
+
+
+def test_a_relative_folder_is_in_the_project(tmp_path: Path, monkeypatch):
+    a = _agent(tmp_path)
+    root = a.access.root
+    (root / "build").mkdir()
+    monkeypatch.chdir(root.parent)
+    modes.Switch(a).command("/mode shai-hulud . build")
+    assert a.ws.ui.worm == [root, root / "build"]
+
+
+def test_piped_text_never_loosens_approvals(tmp_path: Path, monkeypatch):
+    a = _agent(tmp_path)
+    for line in ("/mode auto", "/mode auto aggressive", f"/mode shai-hulud '{a.access.root}'"):
+        monkeypatch.setattr("sys.stdin", io.StringIO(line + "\n"))  # a file is no terminal
+        agent.repl(a)
+        assert modes.current(a) == "edit", line
+    monkeypatch.setattr("sys.stdin", io.StringIO("/mode ask\n"))
+    agent.repl(a)
+    assert modes.current(a) == "ask"
+
+
+@pytest.mark.parametrize("line", ["/mode", "/mode nope", "/mode ask now", "/mode shai-hulud", "/mode shai-hulud ~ {zone}",
+                                  "/mode shai-hulud 'open"])
+def test_a_wrong_mode_command_changes_nothing(tmp_path: Path, line):
+    a = _agent(tmp_path)
+    for mode in ("ask", "auto"):  # not edit: a refused mode falls back to that
+        modes.apply_mode(a, mode)
+        assert modes.Switch(a).command(line.format(zone=tmp_path)) and modes.current(a) == mode
+        assert a.ws.ui.worm == []
+
+
+def test_folder_list_ticks_only_a_git_project(tmp_path: Path, monkeypatch):
+    home, proj = tmp_path / "home", tmp_path / "home" / "proj"
+    for d in (proj / ".git", home / "Downloads", home / ".cache", home / "photos"):
+        d.mkdir(parents=True)
+    listed = access.worm_folders(proj, home=home)
+    assert [f["path"] for f in listed if f["on"]] == [str(proj)] and listed[0]["kind"] == "git"
+    assert {str(home / "Downloads"), str(home / ".cache")} < {f["path"] for f in listed}
+    assert access.worm_folders(proj, ["~no-such-user/x"], home) == listed, "a pick that is gone counts for nothing"
+    (proj / ".git").rmdir()
+    assert not any(f["on"] for f in access.worm_folders(proj, home=home))
+    again = access.worm_folders(proj, [str(home / "photos"), str(home), str(home / "gone")], home)
+    assert [f["path"] for f in again if f["on"]] == [str(home / "photos")]  # the last pick wins; home and gone folders never show
+    assert again[0]["path"] == str(home / "photos")
+
+
+@pytest.mark.parametrize("ghost", [False, True])
+def test_picked_folders_are_remembered_but_not_from_a_ghost_chat(tmp_path: Path, monkeypatch, ghost):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "zone").mkdir()
+    (tmp_path / "proj").mkdir()
+    a = agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()), enable_mcp=False, incognito=ghost)
+    switch = modes.Switch(a)
+    switch.pick("shai-hulud", None, [str(tmp_path / "zone")])
+    assert a.ws.ui.worm == [(tmp_path / "zone").resolve()]
+    assert [f["path"] for f in switch.folders() if f["on"]] == [str(tmp_path / "zone")]
+    switch("edit")
+    assert [f["path"] for f in switch.folders() if f["on"]] == ([] if ghost else [str(tmp_path / "zone")])
+
+
+def test_short_folder_names_keep_the_end(monkeypatch):
+    monkeypatch.setenv("HOME", "/home/me")
+    assert modes.short("/home/me/dev/shop") == "~/dev/shop" and modes.short("/tmp") == "/tmp"
+    assert modes.short("/home/me/work/clients/client-01/photos") == "…/client-01/photos"
+    assert modes.short("/srv/" + "x" * 40) == "…/" + "x" * 21 + "…"
+
+
+def test_a_picked_download_folder_keeps_its_warning_and_bad_files_do_no_harm(tmp_path: Path):
+    home, proj = tmp_path / "home", tmp_path / "proj"
+    (home / "Downloads").mkdir(parents=True)
+    proj.mkdir()
+    first = access.worm_folders(proj, [str(home / "Downloads")], home)[0]
+    assert first["on"] and first["kind"] == "download" and "undone" in first["why"]
+    acc = access.Access(proj, home=home)
+    for bad in (None, [], "/tmp", {str(proj.resolve()): "/tmp"}):
+        acc._save({"worm_folders": bad})
+        assert acc.worm_picked() == [] and acc.worm_picked([str(proj)]) == [str(proj)] == acc.worm_picked()

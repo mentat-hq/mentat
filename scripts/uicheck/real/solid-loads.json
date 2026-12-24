@@ -1,0 +1,23 @@
+{
+ "name": "solid-loads",
+ "about": "Real VS Code only: the chat panel and the worker's editor tab load the compiled Solid views (ui/src) under their own security rules, and a view draws, updates and takes a click in each. A blocked file fails without a word, and headless has no such rules.",
+ "orchestrator": true,
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^make the dots amber$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "amber-notes", "title": "Make the dots amber"}}}]},
+  {"when": "amber-notes", "steps": [{"say": "The dots are amber."}]}
+ ]},
+ "steps": [
+  {"assert": "mentatViews.selftest.draws() === '11,55,66'", "msg": "the chat panel draws and updates a Solid view"},
+  {"send": "make the dots amber"},
+  {"wait": "!s.busy && s.jobs.length === 1 && s.jobs[0].status === 'done'", "timeout": 30000},
+  {"click": ".wc-title"},
+  {"wait": "s.split === 1", "timeout": 15000},
+  {"click": ".wk-pop"},
+  {"frame": "worker", "timeout": 20000},
+  {"assert": "mentatViews.selftest.draws() === '11,55,66'", "msg": "the worker's editor tab does too"},
+  {"frame": "panel"},
+  {"host": {"type": "open_allow"}},
+  {"click": "#allowAll"},
+  {"wait": "!!document.querySelector('.set-open #set-allowCommands')", "timeout": 20000, "msg": "Settings gets its rows from the extension"}
+ ]
+}

@@ -246,8 +246,8 @@ def get(model: str) -> str:
     is told about them."""
     if not (sources.catalog().get(model) or {}).get("docker"):
         raise RuntimeError(f"mentat has no Docker Hub copy of {model}")
-    if offline.is_on() or "docker" not in sources.enabled():
-        raise RuntimeError("downloads from Docker Hub are off (`mentat offline`, or Settings > Model sources)")
+    if offline.is_on():
+        raise RuntimeError("downloads are off: run `mentat offline off` first")
     folder, new = _folder(model), []
     folder.mkdir(parents=True, exist_ok=True)
     with _lock("get.lock"):  # two downloads of one file would mix their bytes

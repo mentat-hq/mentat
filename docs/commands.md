@@ -2,11 +2,12 @@
 
 ```
 mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
+mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
+mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
 mentat setup [--tier auto|cpu|small|medium|large] [--vision] [--model NAME] [--dry-run] [--yes]
                  [--fresh] [--keep-copilot] [--update-vscode] [--skip-vscode]
 mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
 mentat models              tiers, what fits, what's downloaded
-mentat sources [on|off SOURCE]   show or toggle model download sources
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download a model and switch mentat to it

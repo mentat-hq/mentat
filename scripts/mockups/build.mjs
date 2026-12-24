@@ -44,7 +44,7 @@ console.log(`${recipes.length} recipes, widths ${widths.join(", ")}, dark and li
 fs.rmSync(outDir, { recursive: true, force: true });
 const raw = path.join(outDir, "raw");
 fs.mkdirSync(path.join(outDir, "img"), { recursive: true });
-// Recipes with "engine": "real" (the Settings tab, the view title: things run.mjs's fake host has no copy of)
+// Recipes with "engine": "real" (Settings with the extension's own answers, the view title: things run.mjs's fake host has no copy of)
 // are drawn in real VS Code by vscode-real-check.mjs, at VS Code's default sidebar width, one window each.
 const realOnes = recipes.filter((r) => r.recipe.engine === "real").map((r) => r.file);
 const fakeOnes = recipes.filter((r) => r.recipe.engine !== "real").map((r) => r.file);

@@ -18,10 +18,10 @@
 ## Measuring
 - Report the pass rate as a percent of Sonnet's on the same tasks, with the seed range.
 - Also report median seconds per passed task, hangs and timeouts, and real issues fixed unattended (k of n).
-- Pass-rate changes need 5 or more seeds, paired per task. Time and call counts need 2-3.
+- One idea: the fail-fast ladder in [self-hosting-benchmark.md](../self-hosting-benchmark.md), not whole-set pass rates.
 
 ## Stop rules
-- Two weeks with no change that beats noise at 5 seeds: stop harness work on that stage.
+- Two weeks with no idea kept by the ladder: stop harness work on that stage.
 - If the failures are mostly wrong fixes, not hangs or tooling, the model is the limit: wait for a better local model.
 - Revert any change without a measured gain.
 - Not in scope: a tiny conductor or helper, more in-loop nudges, a bigger role for the reviewer.
@@ -29,7 +29,7 @@
 ## Ranked harness changes (Fable, Dec 19, from #366)
 1. Abort a silent model call and retry once (#429, closed).
 2. Finish when focused tests pass (#430, closed; deleted Dec 23, see ../switch-graveyard.md).
-3. Find the code before the first turn (#431, closed). Next step: [repomap-agentless.md](repomap-agentless.md).
+3. Find the code before the first turn (#431, closed; its follow-up `REPOMAP` was deleted Dec 23, see ../switch-graveyard.md).
 4. Recover from a failed edit in code: return the closest text, map unknown tool names to real ones.
 5. Check the diff for changes outside the request.
 6. Keep the regression test the model writes.

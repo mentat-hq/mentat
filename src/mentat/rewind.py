@@ -53,14 +53,14 @@ def find(messages: list[dict], mid: str | None, index: int | None) -> int | None
 
 def stop(orchestrator, agent, timeout: float = 60.0) -> bool:
     """Stop the running worker and wait until its run has wound down (its report is in the chat). False on timeout."""
-    if orchestrator is None or not orchestrator.busy:
+    if orchestrator is None:
         return True
-    agent.cancel.set()
     t = getattr(orchestrator, "bg_thread", None)
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        if not orchestrator.busy and (t is None or not t.is_alive()):
+        if not getattr(orchestrator, "busy", False) and (t is None or not t.is_alive()):
             return True
+        agent.cancel.set()  # again each time: a run that is just starting, or restarting its worker, clears it
         time.sleep(0.05)
     return False
 
@@ -124,6 +124,8 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
             note = _undo_in_place(agent, i)
     else:
         note = "files kept"
+    if hasattr(agent, "chat_record"):
+        agent.chat_record.cut(agent.messages[i:])
     agent.messages = agent.messages[:i]
     if hasattr(agent, "checkpoints"):
         agent.checkpoints = [c for c in agent.checkpoints if c[0] < i]

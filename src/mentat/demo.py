@@ -41,7 +41,7 @@ def self_cmd() -> str:
 def try_md(tier: hardware.HwTier | None = None) -> str:
     """Return TRY.md tailored to the active hardware tier."""
     active = tier or hardware.detect()
-    return TRY_MD.format(score=SCORE, watch=_CPU_WATCH if active.name == "cpu" else _GPU_WATCH)
+    return TRY_MD.format(prompt=PROMPT, score=SCORE, watch=_CPU_WATCH if active.name == "cpu" else _GPU_WATCH)
 
 
 def is_old_demo(path: Path) -> bool:
@@ -84,7 +84,7 @@ def save_prefill(root: Path) -> None:
         _prefill_file().parent.mkdir(parents=True, exist_ok=True)
         _prefill_file().write_text(json.dumps({"root": str(root.resolve()), "text": PROMPT}))
     except OSError:
-        pass  # the box stays empty
+        pass  # TRY.md has the text too
 
 
 def prefill(root: Path) -> str:
@@ -103,16 +103,6 @@ def use_prefill(root: Path) -> None:
             _prefill_file().unlink()
         except OSError:
             pass  # it shows once more
-
-
-def received(root: Path, msg: dict) -> None:
-    """The JSON agent got a message to work on: a real one uses the waiting text up, and `mentat demo --test` sends a
-    deadline with each message (checks.deadline_low)."""
-    if msg.get("deadline"):
-        os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])
-    text = str(msg.get("text") or "")
-    if text.strip() and not text.lstrip().startswith("/"):
-        use_prefill(root)
 
 
 # ---------- is it fixed? ----------

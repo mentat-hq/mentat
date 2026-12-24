@@ -9,13 +9,11 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { SettingsPanel } = require("./settings/panel");
+const { Settings } = require("./settings/panel");
 const engine = require("./engine");
-// Turn rail look and worm shaping, shared with the Settings tab's preview (media/rail.*).
+const files = require("./files");
+// Turn rail look and worm shaping, shared with the Settings page's preview (media/rail.*).
 const { buildPanelHtml, buildWorkerHtml } = require("./webview");
-// Same list as access.py _SYSTEM_DIRS: Shai-Hulud may never be given one of these as a whole.
-const WORM_SYSTEM_DIRS = new Set(["/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt", "/proc", "/root", "/run",
-  "/sbin", "/srv", "/sys", "/usr", "/var", "/mnt", "/media", "/snap", "/Users", "/System", "/Library", "/Applications", "/private"]);
 
 /** A tooltip of six words at most (UI rule: details go in short tooltips). '' for empty text. */
 function shortTip(t) {
@@ -150,6 +148,7 @@ class MentatViewProvider {
     this._proc = null;
     this._buf = "";
     this._pendingDiffs = new Map();
+    this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
     // The mode picked in this window, Shai-Hulud's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
     this._liveMode = null;
@@ -158,6 +157,7 @@ class MentatViewProvider {
 
   resolveWebviewView(webviewView) {
     this._view = webviewView;
+    this._webviewReady = false;
     webviewView.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this._context.extensionUri, "media")] };
     webviewView.webview.html = this._getHtml(webviewView.webview);
 
@@ -165,7 +165,7 @@ class MentatViewProvider {
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) webviewView.badge = undefined;
     });
-    webviewView.onDidDispose(() => this._stopProcess());
+    webviewView.onDidDispose(() => { if (this._view === webviewView) this._webviewReady = false; this._stopProcess(); });
 
     this._ensureProcess();
     if (!this._modelsChecked) { this._modelsChecked = true; ensureDefaultModels(this); }
@@ -224,18 +224,23 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
-  /** The files button in full screen: mentat goes back to its side, the editor is there again. */
-  async showFiles() {
-    await runQuiet("workbench.action.restoreAuxiliaryBar");
-    await runQuiet("workbench.action.focusActiveEditorGroup");
-  }
-
   /** The mentat icon in the editor bar. full: mentat is already open in the secondary side bar, so it fills the window. */
   async open(full) {
     await runQuiet("mentat.chatView.focus");
     if (!full) return;
     await runQuiet("workbench.action.maximizeAuxiliaryBar");
     if (this._view && !this._view.visible) await runQuiet("workbench.action.restoreAuxiliaryBar");  // it is on the other side after all
+  }
+
+  /** Settings is a page of the panel. key: the row to show, e.g. "model" or "action:try_pr". */
+  async openSettings(key) {
+    this._settingsKey = key;
+    await runQuiet("mentat.chatView.focus");
+    if (this._webviewReady) this._showSettings();  // else as soon as the panel is up
+  }
+  _showSettings() {
+    if (this._settingsKey !== undefined) this._post({ type: "open_settings", key: this._settingsKey });
+    this._settingsKey = undefined;
   }
 
   newGhostChat() {
@@ -371,34 +376,13 @@ class MentatViewProvider {
     qp.show();
   }
 
-  /** The Auto preset to send: a built-in name, or the person's own object from mentat.autoPresets. */
+  /** The Auto preset picked in this workspace, by name: the agent looks it up in the presets file (presets.py). */
   _autoPreset() {
-    const name = this._context.workspaceState.get("mentat.autoPreset", "default");
-    const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
-      .find((p) => p && typeof p === "object" && String(p.name || "") === name);
-    return own || (name === "aggressive" ? "aggressive" : "default");
-  }
-
-  /** Auto presets for the popover on the Auto button. */
-  _autoMenu() {
-    const cur = this._context.workspaceState.get("mentat.autoPreset", "default");
-    const own = (vscode.workspace.getConfiguration("mentat").get("autoPresets", []) || [])
-      .filter((p) => p && typeof p === "object" && String(p.name || "").trim());
-    const items = [
-      { id: "default", label: "Default", detail: "Asks before risky commands" },
-      { id: "aggressive", label: "Aggressive", hot: true, detail: "Runs project commands without asking" },
-      ...own.map((p) => ({ id: String(p.name), label: String(p.name), own: true,
-        // Tooltips stay short (six words at most): the preset's own words, cut to six, else what it builds on.
-        detail: shortTip(p.about) || `Your preset, based on ${p.base === "aggressive" ? "Aggressive" : "Default"}` })),
-    ];
-    this._post({ type: "auto_menu", items, current: cur });
+    return this._context.workspaceState.get("mentat.autoPreset", "default");
   }
 
   async _setAutoPreset(id) {
-    if (id === "__edit") {
-      vscode.commands.executeCommand("workbench.action.openSettingsJson", { revealSetting: { key: "mentat.autoPresets", edit: true } });
-      return;
-    }
+    if (id === "__edit") { this._send({ type: "edit_presets" }); return; }
     await this._context.workspaceState.update("mentat.autoPreset", String(id || "default"));
     await this._context.workspaceState.update("mentat.mode", "auto");
     this._liveMode = { mode: "auto" };
@@ -414,50 +398,15 @@ class MentatViewProvider {
     return m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m };
   }
 
-  /** Why Shai-Hulud can't have this folder ('' when it can). Mirrors access.py worm_folder_refusal. */
-  _wormRefusal(r) {
-    const home = fs.realpathSync(os.homedir());
-    if (r === home || home.startsWith(r + path.sep)) return "your home folder or contains it";
-    if (r === path.parse(r).root || WORM_SYSTEM_DIRS.has(r)) return "a whole system folder";
-    return "";
-  }
-
-  /** Folder suggestions for the Shai-Hulud popover: the project (ticked when it is a git repo, so changes can be
-   * undone), Downloads and temp folders, ~/.cache unticked, and what was picked before. Never home or system folders. */
+  /** The Shai-Hulud popover asks the agent, so VS Code and the terminal offer the same folders and ticks (modes.py). */
   _wormMenu() {
-    const home = fs.realpathSync(os.homedir());
-    const root = this._workspaceRoot();
-    const saved = this._context.workspaceState.get("mentat.wormFolders", null);
-    const cands = [];
-    // kind picks the row's icon in the panel; why is its tooltip.
-    const add = (p, kind, why, on) => {
-      let r;
-      try { r = fs.realpathSync(p); if (!fs.statSync(r).isDirectory()) return; } catch { return; }
-      if (this._wormRefusal(r) || cands.some((c) => c.path === r)) return;
-      cands.push({ path: r, kind, why, on: saved ? saved.includes(r) : on });
-    };
-    const isGit = fs.existsSync(path.join(root, ".git"));
-    add(root, isGit ? "git" : "folder", isGit ? "This project (git, undoable)" : "This project (no git, no undo)", isGit);
-    add(path.join(home, "Downloads"), "download", "Downloads", true);
-    add(os.tmpdir(), "temp", "Temp", true);
-    add("/tmp", "temp", "Temp", true);
-    add("/var/tmp", "temp", "Temp", true);
-    add(path.join(home, ".cache"), "cache", "App caches, shared with other apps", false);
-    (saved || []).forEach((p) => add(p, "folder", "Added before", true));
-    this._post({ type: "worm_menu", items: cands, home });
+    this._send({ type: "worm_menu" });
   }
 
   async _wormAddFolder() {
     const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
       openLabel: "Let Shai-Hulud act here" });
-    const items = [], refused = [];
-    for (const u of uris || []) {
-      let r;
-      try { r = fs.realpathSync(u.fsPath); } catch { continue; }
-      const why = this._wormRefusal(r);
-      if (why) refused.push(`${r}: ${why}`); else items.push({ path: r, kind: "folder", why: "Added", on: true });
-    }
-    this._post({ type: "worm_added", items, refused });
+    if (uris && uris.length) this._send({ type: "worm_add", folders: uris.map((u) => u.fsPath) });
   }
 
   _workspaceRoot() {
@@ -518,8 +467,14 @@ class MentatViewProvider {
     }
     if (!file || !fs.existsSync(file)) return;
     const uri = vscode.Uri.file(file);
+    const folder = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
+    if (this._fullScreen && fs.statSync(file).isDirectory() && files.inside(this._workspaceRoot(), folder)) {
+      this._post({ type: "files", root: "", changed: [], dirs: {}, reveal: folder });
+      return;
+    }
     if (fs.statSync(file).isDirectory()) { vscode.commands.executeCommand("revealInExplorer", uri); return; }
     if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri); return; }
+    if (this._readInside(file, line)) return;
     const doc = await vscode.workspace.openTextDocument(uri).then((d) => d, () => null);
     if (!doc) return;
     const opts = { preview: true };
@@ -632,7 +587,6 @@ class MentatViewProvider {
   }
 
   _post(obj) {
-    if (obj.type === "cleared") obj = { ...obj, first: this._firstMessage() };
     if (this._view) this._view.webview.postMessage(obj);
   }
 
@@ -648,7 +602,8 @@ class MentatViewProvider {
     const newUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/new/${encodeURIComponent(relPath)}`);
     this._diffProvider.set(newUri, newText || "");
     this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
-    await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
+    // Any editor that opens ends full screen, and the card in the chat shows the change already.
+    if (!this._fullScreen) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `Mentat proposed: ${relPath}`);
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -686,10 +641,42 @@ class MentatViewProvider {
     this._attachActiveContext(true);
   }
 
-  async _openFile(relPath, line) {
+  /** In full screen a file is read inside mentat, since any editor that opens ends it. False: show it in the editor. */
+  _readInside(file, line, change) {
+    this._fileAsk = null;  // an answer still on its way is for a file no longer wanted
+    const diff = change && change.diff, gone = diff && !fs.existsSync(file);
+    const text = !this._fullScreen || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
+    if (text === null) return false;
+    const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff });
+    this._fileShown = { file, line, change };
+    return true;
+  }
+
+  /** The files list in full screen: what it shows, and a file picked in it. */
+  async _files(msg) {
+    const project = this._workspaceRoot();
+    if (msg.op === "list") {
+      const ask = this._listAsk = {}, got = await files.list(project, msg.branch, msg.dirs || []);
+      if (ask !== this._listAsk) return;  // a newer list is on its way
+      this._filesRoot = got.root;
+      this._post({ type: "files", ...got, root: got.root.split(path.sep).join("/") });
+      return;
+    }
+    const again = msg.op === "again" && this._fileShown;
+    if (again && !again.change) { this._readInside(again.file, again.line); return; }
+    const root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
+    if (!root || !files.inside(root, rel) || (msg.op === "again" && !again)) return;
+    const ask = this._fileAsk = {}, file = path.join(root, rel);
+    const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
+    if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
+    if (!this._readInside(file, 0, change) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+  }
+
+  async _openFile(relPath, line, inEditor) {
     if (!relPath) return;
     const absPath = path.isAbsolute(relPath) ? relPath : path.join(this._workspaceRoot(), relPath);
-    if (!fs.existsSync(absPath)) return;
+    if (!fs.existsSync(absPath) || (!inEditor && this._readInside(absPath, line))) return;
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
       const ln = Math.max(0, (Number(line) || 1) - 1);
@@ -742,12 +729,10 @@ class MentatViewProvider {
   }
 
   async _showServerMenu() {
-    const model = this._model || "gemma4:12b";
     const pick = await vscode.window.showQuickPick([
       { label: "$(history) History", description: "past chats", action: "history" },
       { label: "$(eye-closed) New ghost chat", description: "nothing saved", action: "incognito" },
       { label: "$(list-unordered) Starters...", description: "add, pin, hide", action: "starters" },
-      { label: "$(sparkle) Model", description: model, action: "switch" },
       { label: "$(discard) Rollback", description: "last turn", action: "rollback" },
       { label: "$(pulse) Stats for Nerds", description: "speed, VRAM", action: "stats" },
       { label: "$(output) Worker log", description: "last run", action: "worker_log" },
@@ -759,23 +744,85 @@ class MentatViewProvider {
     if (pick) await this._menuAction(pick.action);
   }
 
-  _unloadModel(model) {
-    engine.unload(model).then(
-      (gone) => this._post({ type: "info", text: gone ? `Unloaded ${gone} from GPU (will reload on next prompt).` : "Nothing was loaded." }),
-      (err) => this._post({ type: "error", text: `Could not unload ${model}: ${err.message}` }));
+  _freeGpu() {
+    engine.unload().then(
+      (gone) => this._post({ type: "info", text: gone ? "The GPU is free. The model loads again with your next message." : "The GPU was already free." }),
+      (err) => this._post({ type: "error", text: `Could not free the GPU: ${err.message}` }));
   }
 
-  /** Runs one mentat menu action; also used by the Settings tab's Project and Ollama rows. */
+  /** mentat.model changed: the setting wins over the name the running agent gave. An idle chat takes it at once, so
+   *  the line under the box is right. A running turn keeps its model, and a ghost chat keeps it until it ends. */
+  _modelChanged() {
+    this._model = "";
+    this._markRestart();
+    if (!this._restartPending || this._taskRunning || this._incognito) return;
+    this._stopProcess();
+    this._ensureProcess();
+  }
+
+  /** A model of the person's own that isn't on this machine: `mentat use` downloads it, with a progress notification. */
+  _downloadModel(target) {
+    const cfg = vscode.workspace.getConfiguration("mentat");
+    const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
+    const env = { ...process.env };
+    const localBinDir = path.join(os.homedir(), ".local", "bin");
+    if (env.PATH && !env.PATH.includes(localBinDir)) {
+      env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
+    }
+    vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}`, cancellable: true },
+      (progress, token) => new Promise((resolve) => {
+        const proc = cp.spawn(cmd, ["use", target], { env, stdio: ["ignore", "pipe", "pipe"] });
+        let lastPct = 0;
+        let tail = "";
+        const onData = (buf) => {
+          const s = buf.toString("utf8").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
+          tail = (tail + s).slice(-400);
+          const matches = s.match(/(\d{1,3})%/g);
+          if (matches) {
+            const pct = Math.min(100, parseInt(matches[matches.length - 1], 10));
+            const inc = pct > lastPct ? pct - lastPct : 0;
+            progress.report({ increment: inc, message: `${pct}%` });
+            lastPct = pct;
+          } else if (/verifying|writing|success/i.test(s)) {
+            progress.report({ message: "verifying..." });
+          }
+        };
+        proc.stdout.on("data", onData);
+        proc.stderr.on("data", onData);
+        token.onCancellationRequested(() => { try { proc.kill(); } catch {} });
+        proc.on("close", (code) => {
+          resolve();
+          if (token.isCancellationRequested) {
+            vscode.window.setStatusBarMessage(`Cancelled download of ${target}.`, 4000);
+            return;
+          }
+          if (code !== 0) {
+            vscode.window.showErrorMessage(`Could not download ${target}: ${tail.trim().slice(-240)}`);
+            return;
+          }
+          this._modelChanged();
+          vscode.window.setStatusBarMessage(`$(check) Downloaded ${target}.`, 4000);
+        });
+      })
+    );
+  }
+
+  /** Runs one mentat menu action; also used by the Settings page's Project and Ollama rows. */
   async _menuAction(action) {
     const pick = { action };
     if (pick.action === "ollama") {
       const o = await vscode.window.showQuickPick([
-        { label: "$(clear-all) Unload GPU", description: "free VRAM", action: "unload" },
+        { label: "$(clear-all) Free the GPU", description: "until your next message", action: "unload" },
         { label: "$(trash) Remove model...", description: "free disk", action: "remove_model" },
         { label: `$(play) Start ${engine.label()}`, action: "start" },
         { label: `$(debug-stop) Stop ${engine.label()}`, action: "stop" },
       ], { placeHolder: engine.label() });
       if (o) await this._menuAction(o.action);
+      return;
+    }
+    if (pick.action === "auto_presets") {
+      this._send({ type: "edit_presets" });
       return;
     }
     if (pick.action === "allowed_commands") {
@@ -837,25 +884,6 @@ class MentatViewProvider {
       this._send({ type: "stats" });
     } else if (pick.action === "worker_log") {
       this._send({ type: "open_worker_log" });
-    } else if (pick.action === "switch") {
-      let names;
-      try {
-        names = (await engine.list()).map((m) => m.name);
-      } catch (err) {
-        this._post({ type: "error", text: `Could not list ${engine.label()}'s models: ${err.message}` });
-        return;
-      }
-      if (names.length === 0) {
-        this._post({ type: "info", text: "No local models found." });
-        return;
-      }
-      const chosen = await vscode.window.showQuickPick(names, { placeHolder: "Choose a local model" });
-      if (!chosen) return;
-      await vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global);
-      this._model = chosen;
-      this._stopProcess();
-      this._post({ type: "ready", model: chosen, plan: false });
-      this._ensureProcess();
     } else if (pick.action === "remove_model") {
       let rows;
       try {
@@ -876,7 +904,7 @@ class MentatViewProvider {
         () => vscode.window.showInformationMessage(`Removed ${chosen.label}.`),
         (err) => vscode.window.showErrorMessage(`Could not remove ${chosen.label}: ${err.message}`));
     } else if (pick.action === "unload") {
-      this._unloadModel(this._model || "gemma4:12b");
+      this._freeGpu();
     } else if (pick.action === "start" || pick.action === "stop") {
       engine.power(pick.action).then(
         (said) => vscode.window.setStatusBarMessage(said.trim(), 6000),
@@ -1048,7 +1076,7 @@ class MentatViewProvider {
       }
       const chosen = qp.selectedItems[0] || qp.activeItems[0];
       qp.hide();
-      if (chosen) this._send({ type: "load_session", id: chosen.id });
+      if (chosen) { this._post({ type: "close_settings" }); this._send({ type: "load_session", id: chosen.id }); }
     });
     qp.onDidHide(() => qp.dispose());
     qp.show();
@@ -1075,6 +1103,7 @@ class MentatViewProvider {
       this._stopTimer = null;
     }
     if (ev.type === "open_path" && ev.path) {
+      if (this._readInside(ev.path)) return;
       vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, { preview: true }), () => {});
       return;
     }
@@ -1082,6 +1111,10 @@ class MentatViewProvider {
       this._rulesPath = ev.path;
       vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc), () => {});
       if (ev.reset) vscode.window.showInformationMessage("mentat rules reset to the built-in list.");
+      return;
+    }
+    if (ev.type === "presets_file" && ev.path) {
+      vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc), () => {});
       return;
     }
     if (ev.type === "context" && ev.context) this._ctx = ev.context;
@@ -1092,7 +1125,7 @@ class MentatViewProvider {
     }
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
-      SettingsPanel.setAgentVersion(ev.version);
+      this._settings.setAgentVersion(ev.version);
       // A new agent starts in its default mode: give it this window's mode. quiet: no second "loose in" chat line.
       const mm = this._modeMsg();
       if (mm) {
@@ -1101,6 +1134,8 @@ class MentatViewProvider {
       }
       this._lastReady = ev;
     }
+    // What the agent took, not what was asked: a refused folder must not come back with the next restart.
+    if (ev.type === "mode" && ev.mode && this._liveMode) this._liveMode = { mode: ev.mode, folders: ev.folders };
     if (ev.type === "mode" && ev.mode && this._lastReady) {
       this._lastReady = { ...this._lastReady, mode: ev.mode, plan: Boolean(ev.plan) };  // a reloaded panel shows it
     }
@@ -1143,11 +1178,12 @@ class MentatViewProvider {
       });
       return;
     }
-    if (ev.type === "tool_start" && this._outChannel) {
-      this._outChannel.appendLine(`\n$ ${ev.detail || ev.name || ""}`);
-    } else if (ev.type === "tool_output" && this._outChannel) {
+    const log = this._incognito ? null : this._outChannel;  // VS Code keeps the channel as a file: nothing of a ghost chat
+    if (ev.type === "tool_start" && log) {
+      log.appendLine(`\n$ ${ev.detail || ev.name || ""}`);
+    } else if (ev.type === "tool_output" && log) {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
-      if (clean) this._outChannel.append(clean.endsWith("\n") ? clean : clean + "\n");
+      if (clean) log.append(clean.endsWith("\n") ? clean : clean + "\n");
     }
     if (ev.type === "approve_edit") {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
@@ -1168,6 +1204,8 @@ class MentatViewProvider {
       if (this._lastRestored) this._post(this._lastRestored);
       this._sendRepoHints();
       this._postStarters();
+      this._webviewReady = true;
+      this._showSettings();
       return;
     }
     if (msg.type === "open_worker") {
@@ -1194,8 +1232,8 @@ class MentatViewProvider {
       this._saveAllowList(msg.items);
       return;
     }
-    if (msg.type === "open_settings") {
-      vscode.commands.executeCommand("mentat.openSettings", "allowCommands");
+    if (msg.type === "settings") {
+      this._settings.onMessage(msg.msg || {});
       return;
     }
     if (msg.type === "task") {
@@ -1239,105 +1277,21 @@ class MentatViewProvider {
     } else if (msg.type === "open_output") {
       if (this._outChannel) this._outChannel.show(true);
     } else if (msg.type === "open_file") {
-      this._openFile(msg.path, msg.line);
+      this._openFile(msg.path, msg.line, msg.editor);
     } else if (msg.type === "run_in_terminal" && msg.command) {
       const term = vscode.window.terminals.find((t) => t.name === "mentat") || vscode.window.createTerminal("mentat");
       term.show();
       term.sendText(String(msg.command));
     } else if (msg.type === "server_menu") {
       this._showServerMenu();
-    } else if (msg.type === "list_models") {
-      const catalog = [
-        { name: "gemma4:12b", note: "12GB · 30/30 · 72 tok/s", tag: "Top" },
-        { name: "qwen3.5:9b", note: "8GB · 29/30 · 42 tok/s", tag: "Vision" },
-        { name: "qwen3.5:4b", note: "6GB · lightweight", tag: "Fast" },
-      ];
-      engine.list().catch(() => []).then((models) => {
-        const names = models.map((m) => m.name);
-        const have = new Set(names);
-        const recommended = catalog.filter((c) => !have.has(c.name));
-        this._post({ type: "models_list", models: names, current: this._model || "gemma4:12b", recommended });
-      });
-    } else if (msg.type === "download_model" && msg.model) {
-      const target = String(msg.model);
-      const cfg = vscode.workspace.getConfiguration("mentat");
-      const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
-      const env = { ...process.env };
-      const localBinDir = path.join(os.homedir(), ".local", "bin");
-      if (env.PATH && !env.PATH.includes(localBinDir)) {
-        env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
-      }
-      vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}`, cancellable: true },
-        (progress, token) => new Promise((resolve) => {
-          const proc = cp.spawn(cmd, ["use", target], { env, stdio: ["ignore", "pipe", "pipe"] });
-          let lastPct = 0;
-          let tail = "";
-          const onData = (buf) => {
-            const s = buf.toString("utf8").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
-            tail = (tail + s).slice(-400);
-            const matches = s.match(/(\d{1,3})%/g);
-            if (matches) {
-              const pct = Math.min(100, parseInt(matches[matches.length - 1], 10));
-              const inc = pct > lastPct ? pct - lastPct : 0;
-              progress.report({ increment: inc, message: `${pct}%` });
-              lastPct = pct;
-            } else if (/verifying|writing|success/i.test(s)) {
-              progress.report({ message: "verifying..." });
-            }
-          };
-          proc.stdout.on("data", onData);
-          proc.stderr.on("data", onData);
-          token.onCancellationRequested(() => { try { proc.kill(); } catch {} });
-          proc.on("close", (code) => {
-            resolve();
-            if (token.isCancellationRequested) {
-              vscode.window.setStatusBarMessage(`Cancelled download of ${target}.`, 4000);
-              return;
-            }
-            if (code !== 0) {
-              vscode.window.showErrorMessage(`Could not download ${target}: ${tail.trim().slice(-240)}`);
-              return;
-            }
-            this._model = target;
-            this._stopProcess();
-            this._post({ type: "ready", model: target, plan: false });
-            Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", target, vscode.ConfigurationTarget.Global))
-              .finally(() => this._ensureProcess());
-            vscode.window.setStatusBarMessage(`$(check) Switched to ${target}.`, 4000);
-          });
-        })
-      );
-    } else if (msg.type === "select_model" && msg.model) {
-      const chosen = String(msg.model);
-      this._model = chosen;
-      this._stopProcess();
-      this._post({ type: "ready", model: chosen, plan: false });
-      Promise.resolve(vscode.workspace.getConfiguration("mentat").update("model", chosen, vscode.ConfigurationTarget.Global))
-        .finally(() => this._ensureProcess());
-    } else if (msg.type === "remove_model_direct" && msg.model) {
-      const target = String(msg.model);
-      vscode.window.showWarningMessage(`Delete local model ${target}?`, { modal: true }, "Delete").then((ok) => {
-        if (ok !== "Delete") return;
-        engine.remove(target).then(
-          () => vscode.window.setStatusBarMessage(`$(trash) Removed ${target}.`, 4000),
-          (err) => vscode.window.showErrorMessage(`Could not remove ${target}: ${err.message}`));
-      });
-    } else if (msg.type === "unload_gpu") {
-      this._unloadModel(this._model || "gemma4:12b");
     } else if (msg.type === "answer") {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
-    } else if (msg.type === "set_plan") {
-      this._send({ type: "set_plan", plan: Boolean(msg.plan) });
     } else if (msg.type === "set_mode") {
       const m = String(msg.mode || "edit");
       if (m === "shai-hulud") {
         // Never saved as the workspace mode: a reload or restart comes back in the last safe mode.
-        const folders = (Array.isArray(msg.folders) ? msg.folders : []).map(String).filter((f) => {
-          try { return !this._wormRefusal(fs.realpathSync(f)); } catch { return false; }
-        });
+        const folders = (Array.isArray(msg.folders) ? msg.folders : []).map(String);
         if (!folders.length) { this._wormMenu(); return; }
-        this._context.workspaceState.update("mentat.wormFolders", folders);
         this._liveMode = { mode: m, folders };
         this._send({ type: "set_mode", mode: m, folders });
         return;
@@ -1345,10 +1299,8 @@ class MentatViewProvider {
       this._context.workspaceState.update("mentat.mode", m);
       this._liveMode = { mode: m };
       this._send(this._modeMsg());
-    } else if (msg.type === "mode_shown") {
-      SettingsPanel.setMode(msg.mode);
     } else if (msg.type === "auto_menu") {
-      this._autoMenu();
+      this._send({ type: "auto_menu", current: this._autoPreset() });
     } else if (msg.type === "set_auto_preset") {
       this._setAutoPreset(msg.id);
     } else if (msg.type === "worm_menu") {
@@ -1402,10 +1354,12 @@ class MentatViewProvider {
       this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
     } else if (msg.type === "left_side") {
       this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
+    } else if (msg.type === "full_screen") {
+      this._fullScreen = Boolean(msg.on);
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
-    } else if (msg.type === "show_files") {
-      this.showFiles();
+    } else if (msg.type === "files") {
+      this._files(msg).catch((err) => this._post({ type: "info", text: `Could not read the files: ${err.message}` }));
     } else if (msg.type === "show_history") {
       this.showHistory();
     } else if (msg.type === "stop") {
@@ -1482,23 +1436,12 @@ class MentatViewProvider {
       paletteCssUri: media("palette.css"),
       railCssUri: media("rail.css"),
       cssUri: media("panel.css"),
+      settingsCssUri: media("settings.css"),
       railJsUri: media("rail.js"),
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),
-      workerJsUri: media("worker.js"),
-      chatJsUri: media("chatview.js"),
-      jsUri: media("panel.js"),
-      first: this._firstMessage(),
+      viewsJsUri: media("views.js"),
     });
-  }
-
-  /* The message `mentat demo` left for this folder (src/mentat/demo.py), or "". It waits outside the project, so a
-     cloned repo can't put words in the box. The agent marks it used when the first message is sent. */
-  _firstMessage() {
-    try {
-      const d = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".local", "share", "mentat", "prefill.json"), "utf8"));
-      return path.relative(d.root, fs.realpathSync(this._workspaceRoot())) === "" ? String(d.text || "") : "";
-    } catch (_) { return ""; }
   }
 
   // ---- Worker transcript beside the chat (split view). The chat panel owns the worker's events; this host
@@ -1524,8 +1467,7 @@ class MentatViewProvider {
         cssUri: media("panel.css"),
         workerCssUri: media("worker.css"),
         mdJsUri: media("markdown.js"),
-        chatJsUri: media("chatview.js"),
-        workerJsUri: media("worker.js"),
+        workerViewsJsUri: media("worker/views.js"),
       });
       panel.webview.onDidReceiveMessage((m) => this._onWorkerMessage(m));
       panel.onDidDispose(() => {
@@ -1675,13 +1617,30 @@ async function runQuiet(command) {
 
 const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "reviewer", "orchestrator", "attribution", "allowCommands"];
 
+// Your own Auto presets, read by the terminal too (src/mentat/presets.py).
+const AUTO_PRESETS_FILE = path.join(os.homedir(), ".config", "mentat", "auto-presets.json");
+
+/** Before Dec 24 2026 they were the setting mentat.autoPresets: copy them over once. Only your own settings count, since
+ * a workspace's come with a cloned project. Can go after Feb 2027. */
+function migrateAutoPresets() {
+  const cfg = vscode.workspace.getConfiguration("mentat");
+  const old = typeof cfg.inspect === "function" && (cfg.inspect("autoPresets") || {}).globalValue;
+  if (!Array.isArray(old) || !old.length) return;
+  try {
+    fs.mkdirSync(path.dirname(AUTO_PRESETS_FILE), { recursive: true });
+    fs.writeFileSync(AUTO_PRESETS_FILE, JSON.stringify(old, null, 2) + "\n", { flag: "wx" });  // never over an existing file
+  } catch (e) {
+    if (e.code !== "EEXIST") vscode.window.showWarningMessage(`mentat couldn't move your Auto presets to ${AUTO_PRESETS_FILE}: ${e.message}`);
+  }
+}
+
 function activate(context) {
   migrateRailStyle();
   migrateAllowCommands();
+  migrateAutoPresets();
   reloadOnNewBuild(context);
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
-  SettingsPanel.setMode((context.workspaceState && context.workspaceState.get("mentat.mode", "edit")) || "edit");  // until the chat reports its mode
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
@@ -1691,6 +1650,8 @@ function activate(context) {
       if (viewProvider._rulesPath && path.resolve(doc.uri.fsPath) === path.resolve(viewProvider._rulesPath)) {
         viewProvider._send({ type: "reload_rules" });
       }
+      const mode = viewProvider._modeMsg();
+      if (path.resolve(doc.uri.fsPath) === AUTO_PRESETS_FILE && mode && mode.mode === "auto") viewProvider._send(mode);  // use the new rules now
       if (/[\\/]\.mentat[\\/]starters[\\/][^\\/]+\.md$/i.test(doc.uri.fsPath)) viewProvider._postStarters();
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
@@ -1711,15 +1672,14 @@ function activate(context) {
     vscode.commands.registerCommand("mentat.openSettings", async (focusKey) => {
       // Opened from VS Code's Settings page (it floats as a modal there): close it so ours is visible.
       try { await vscode.commands.executeCommand("workbench.action.closeModalEditor"); } catch {}
-      SettingsPanel.show(context, typeof focusKey === "string" ? focusKey : undefined);
+      await viewProvider.openSettings(typeof focusKey === "string" ? focusKey : "");
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("mentat")) viewProvider._settings.postState();
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).
       if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
-      const mm = viewProvider._modeMsg();
-      if (e.affectsConfiguration("mentat.autoPresets") && mm && mm.mode === "auto") {  // never flips Shai-Hulud to Auto
-        viewProvider._send({ type: "set_mode", mode: "auto", preset: viewProvider._autoPreset() });
-      }
+      if (e.affectsConfiguration("mentat.model")) viewProvider._modelChanged();
+      if (["model", "reviewer"].some((k) => e.affectsConfiguration(`mentat.${k}`))) ensureDefaultModels(viewProvider);
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
       if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
       if (e.affectsConfiguration("mentat.railStyle")) {
@@ -1779,7 +1739,7 @@ function ensureDefaultModels(viewProvider) {
     // A model in Settings that isn't one of mentat's defaults (a big model, a typo) never downloads by itself: ask
     for (const name of res.ask || []) {
       vscode.window.showInformationMessage(`${name} is set as a mentat model but isn't downloaded. Download it?`, "Download")
-        .then((pick) => { if (pick === "Download" && viewProvider) viewProvider._onWebviewMessage({ type: "download_model", model: name }); });
+        .then((pick) => { if (pick === "Download" && viewProvider) viewProvider._downloadModel(name); });
     }
     if (!missing.length) { offerOllamaRemoval(); return; }
     vscode.window.withProgress(

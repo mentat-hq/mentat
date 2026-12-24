@@ -28,7 +28,7 @@
 // js, sleep, release, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
-// Recipe "vscodeSettings": {...} adds VS Code settings; "files" and "model" work as in uicheck.
+// Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Not supported here: "reload", "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //
@@ -40,7 +40,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./uicheck/engine_env.mjs";
+import { engineEnv, homeEnv, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -201,8 +201,9 @@ async function connect(port) {
     return r.result?.result?.value;
   };
   let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
-  // Recipe step {"frame": "settings"} moves steps into the mentat Settings tab; {"frame": "panel"} moves them back.
-  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "!!document.querySelector('main.wrap #sections .row')" };
+  // Recipe step {"frame": "settings"} waits for the Settings page over the chat, {"frame": "worker"} into the editor tab
+  // with a worker's transcript (window.__worker); {"frame": "panel"} moves them back.
+  const FRAMES = { panel: "typeof window.__mentat === 'object'", settings: "document.body.classList.contains('set-open') && !!document.querySelector('#sections .row')", worker: "typeof window.__worker === 'object'" };
   let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
@@ -223,7 +224,7 @@ async function connect(port) {
   const top = (expr) => ev(expr);
   // Offset of the panel's document inside the window: the visible webview iframe in the workbench, plus the
   // inner #active-frame inside it (normally 0,0).
-  // With several webviews showing (panel and Settings tab), it is the visible one whose size matches the frame's.
+  // With several webviews showing (the panel and a worker's tab), it is the visible one whose size matches the frame's.
   const panelOffset = async () => {
     const sz = await inPanel("[innerWidth, innerHeight]").catch(() => null);
     return top(`(() => { const sz = ${JSON.stringify(sz)}; const fs = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); if (!fs.length) return null; const d = (r) => sz ? Math.abs(r.width - sz[0]) + Math.abs(r.height - sz[1]) : 0; const f = fs.sort((a, b) => d(a) - d(b))[0]; return [f.left, f.top, f.width, f.height]; })()`);
@@ -257,13 +258,13 @@ async function startSandbox(theme, recipe = {}) {
   if (myProfile) {
     // Your settings win (theme, fonts, zoom, AI features, sidebars); only update/trust/telemetry noise is off.
     const mine = copyMyProfile(ud, exts, !installed);
-    const s = { ...mine.settings, ...quiet, ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
+    const s = { ...mine.settings, ...quiet, ...(recipe.userSettings || {}), ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
     fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify(s, null, 1));
     profile = `your profile (copy: ${mine.extensions} extensions, theme ${s["workbench.colorTheme"] || "VS Code default"}, zoom ${s["window.zoomLevel"] ?? 0})`;
   } else {
     fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
       "workbench.colorTheme": themeName, "window.zoomLevel": 0, ...quiet,
-      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden",
+      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden", ...(recipe.userSettings || {}),
     }, null, 1));
   }
   fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({
@@ -295,14 +296,12 @@ async function startSandbox(theme, recipe = {}) {
   fs.mkdirSync(homes, { recursive: true });
   const home = fs.mkdtempSync(path.join(homes, "mentat-home-"));
   const env = { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
-  if (recipe.prefill) writePrefill(home, work, recipe.prefill);
   delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   if (installed) {  // the extension looks for the installed `mentat` in ~/.local/bin
     fs.symlinkSync(path.join(os.homedir(), ".local", "bin"), path.join(home, ".local", "bin"));
   }
   env.XDG_DATA_HOME = path.join(tmp, "data");  // the Context page's store stays in the sandbox (src/mentat/context.py)
-  env.MENTAT_SOURCES_FILE = path.join(tmp, "config", "sources.json");  // Settings > Model sources never edits the runner's own
   env.MENTAT_MODEL_ENSURE = "off";  // never start a real model download from a sandbox (#437)
   env.MENTAT_GPU_QUEUE = "off";  // the host never answers gpu_queue itself, so a recipe's fake queue is not replaced by the real one
   // Likewise the SSH hosts list: recipes play it, the runner's ~/.ssh/config never shows. A recipe with
@@ -455,7 +454,7 @@ const UI_LIMITS = `(() => {
     for (const line of t.split("\\n")) if (words(line) > 6) { bad.push("tooltip over 6 words: " + JSON.stringify(line.slice(0, 90))); break; }
   }
   const W = innerWidth, H = innerHeight, budget = Math.min(320, Math.round(H * 0.6));
-  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .model-menu.open, .m-tip.on")) {
+  for (const p of document.querySelectorAll(".mode-pop.open, .usage-pop.open, .allow-pop.open, .m-tip.on")) {
     const r = p.getBoundingClientRect(), n = (p.id ? "#" + p.id : p.className.split(" ")[0]);
     if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) bad.push(n + " leaves the panel: " + [r.left, r.top, r.right, r.bottom].map(Math.round) + " in " + W + "x" + H);
     if (r.height > budget && !p.classList.contains("m-tip")) bad.push(n + " is " + Math.round(r.height) + "px tall, budget " + budget);
@@ -515,7 +514,13 @@ async function runOne(recipe, theme) {
           await sleep(200);
         }
       }
-      else if ("workbenchAssert" in step) { if (!(await c.top(step.workbenchAssert))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
+      else if ("workbenchAssert" in step) {
+        // Polls for up to the step's timeout: VS Code's own tabs and pickers open a moment after the click.
+        const until = Date.now() + ms;
+        let ok;
+        while (!(ok = await c.top(step.workbenchAssert)) && Date.now() < until) await sleep(100);
+        if (!ok) failures.push(`${label}: ${step.msg || "assert failed"}`);
+      }
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
         const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
@@ -533,7 +538,7 @@ async function runOne(recipe, theme) {
         await sleep(100);
         // Then wait for the panel itself to be still (and the Overview badge in step with the cards), not a fixed time.
         // Older panels (mockups drawn from an approved commit) have no quiet(); their badge timer is 1 s.
-        // (The Settings tab has no window.__mentat: it keeps the plain wait.)
+        // (A worker's tab has no window.__mentat: it keeps the plain wait.)
         const kind = await c.inPanel("!window.__mentat ? 'none' : typeof window.__mentat.quiet === 'function' ? 'quiet' : 'old'");
         // quiet() redraws the badge, which counts as a change itself: asked again within its 400 ms it never says yes
         // (until Dec 23 nearly every picture waited the full 4 s). So ask, stay away for longer than that, ask again.
@@ -563,6 +568,13 @@ async function runOne(recipe, theme) {
           fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));
         }
         if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
+      }
+      else if ("onDisk" in step) {  // is this text in a file VS Code keeps (logs, state)? "is": false says it must not be
+        const want = step.is !== false, end = Date.now() + (want ? ms : 3000);
+        const files = () => (spawnSync("grep", ["-rlaF", step.onDisk, sb.ud], { encoding: "utf8" }).stdout || "").trim().split("\n").filter(Boolean);
+        let hits = files();
+        while (Date.now() < end && !hits.length) { await sleep(300); hits = files(); }
+        if (!!hits.length !== want) failures.push(`${label}: ${want ? "in no file" : "found in " + hits.map((f) => path.relative(sb.ud, f)).join(", ")}`);
       }
       else skipped.push(label);
       for (const e of c.errors.splice(0)) failures.push(`${label}: ${e}`);

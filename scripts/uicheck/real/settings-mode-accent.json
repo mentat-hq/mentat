@@ -1,6 +1,6 @@
 {
   "name": "settings-mode-accent",
-  "about": "Real VS Code check: the mentat view title has a settings gear (no ... menu) that opens the Settings tab, and the Settings page takes the chat mode's accent like the rail (Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad) on toggles, title, logo and Add, live when the mode changes, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
+  "about": "Real VS Code check: the mentat view title has a sliders icon for Settings (no ... menu) that opens the Settings page, and the Settings page takes the chat mode's accent like the rail (Ask bene, Edit oasis, Auto spice, Shai-Hulud ibad) on toggles, title, logo and Add, live when the mode changes, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -8,11 +8,11 @@
   },
   "steps": [
     {
-      "workbenchAssert": "(() => { const p = document.querySelector('.mentat-part'); const vis = (e) => e.getClientRects().length > 0; const gear = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).find((e) => /^Settings/.test(e.getAttribute('aria-label') || '')); const more = [...p.querySelectorAll('.action-label')].filter(vis).find((e) => /^More Actions/.test(e.getAttribute('aria-label') || '')); window.__gear = !!gear; return !!gear && !more && gear.classList.contains('codicon-gear'); })()",
-      "msg": "mentat's view title should show a settings gear and no ... menu"
+      "workbenchAssert": "(() => { const p = document.querySelector('.mentat-part'); const vis = (e) => e.getClientRects().length > 0; const gear = [...p.querySelectorAll('.title-actions .action-label, .actions-container .action-label')].filter(vis).find((e) => /^Settings/.test(e.getAttribute('aria-label') || '')); const more = [...p.querySelectorAll('.action-label')].filter(vis).find((e) => /^More Actions/.test(e.getAttribute('aria-label') || '')); window.__gear = !!gear; return !!gear && !more && gear.classList.contains('codicon-settings'); })()",
+      "msg": "mentat's view title should show a sliders icon for Settings and no ... menu"
     },
     {
-      "workbench": ".mentat-part .action-label.codicon-gear"
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings",
@@ -26,28 +26,28 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.bar .glyph'), g = document.querySelector('.bar .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"edit\"] = c[0]; return c.every((x) => x === c[0]); })()",
-      "msg": "edit: toggle, title, logo and Add should share the mode accent"
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"edit\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "msg": "edit: toggle, open tab and Add should share the mode accent"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"edit\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.bar .glyph')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "edit: accent needs 3:1 contrast on the page"
     },
     {
       "js": "'edit accent ' + window.__acc.edit + ', contrast ' + window.__cr.toFixed(2)"
     },
     {
-      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.top, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
+      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.tab, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
       "msg": "layout baseline"
     },
     {
       "shot": "settings-edit"
     },
     {
-      "frame": "panel"
+      "click": "#setBack"
     },
     {
       "click": "#autoModeBtn"
@@ -55,6 +55,9 @@
     {
       "wait": "s.mode === 'auto'",
       "timeout": 8000
+    },
+    {
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings"
@@ -67,28 +70,28 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.bar .glyph'), g = document.querySelector('.bar .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"auto\"] = c[0]; return c.every((x) => x === c[0]); })()",
-      "msg": "auto: toggle, title, logo and Add should share the mode accent"
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"auto\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "msg": "auto: toggle, open tab and Add should share the mode accent"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"auto\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.bar .glyph')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "auto: accent needs 3:1 contrast on the page"
     },
     {
       "js": "'auto accent ' + window.__acc['auto'] + ', contrast ' + window.__cr.toFixed(2)"
     },
     {
-      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.top, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
+      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.tab, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
       "msg": "auto: a mode change moved something on the Settings page"
     },
     {
       "shot": "settings-auto"
     },
     {
-      "frame": "panel"
+      "click": "#setBack"
     },
     {
       "click": "#askModeBtn"
@@ -96,6 +99,9 @@
     {
       "wait": "s.mode === 'ask'",
       "timeout": 8000
+    },
+    {
+      "workbench": ".mentat-part .action-label.codicon-settings"
     },
     {
       "frame": "settings"
@@ -108,31 +114,38 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.bar .glyph'), g = document.querySelector('.bar .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"ask\"] = c[0]; return c.every((x) => x === c[0]); })()",
-      "msg": "ask: toggle, title, logo and Add should share the mode accent"
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"ask\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "msg": "ask: toggle, open tab and Add should share the mode accent"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"ask\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.bar .glyph')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "ask: accent needs 3:1 contrast on the page"
     },
     {
       "js": "'ask accent ' + window.__acc['ask'] + ', contrast ' + window.__cr.toFixed(2)"
     },
     {
-      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.top, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
+      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.tab, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
       "msg": "ask: a mode change moved something on the Settings page"
     },
     {
       "shot": "settings-ask"
     },
     {
-      "frame": "panel"
+      "click": "#setBack"
     },
     {
       "click": "#wormModeBtn"
+    },
+    {
+      "wait": "document.querySelector('#modePop.open .mp-row[data-path=\"/var/tmp\"]')",
+      "timeout": 5000
+    },
+    {
+      "click": "#modePop .mp-row[data-path='/var/tmp']"
     },
     {
       "wait": "document.querySelector('#modePop.open .mp-go:not(:disabled)')",
@@ -146,6 +159,9 @@
       "timeout": 8000
     },
     {
+      "workbench": ".mentat-part .action-label.codicon-settings"
+    },
+    {
       "frame": "settings"
     },
     {
@@ -156,21 +172,21 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), h = document.querySelector('.bar .glyph'), g = document.querySelector('.bar .glyph'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(h).color, getComputedStyle(g).color]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"shai-hulud\"] = c[0]; return c.every((x) => x === c[0]); })()",
-      "msg": "shai-hulud: toggle, title, logo and Add should share the mode accent"
+      "assert": "(() => { const t = document.querySelector('.toggle[aria-checked=\"true\"]'), add = document.querySelector('.chips-add button'); const ink = document.createElement('i'); ink.style.color = 'var(--mode-ink)'; document.body.append(ink); const inkC = getComputedStyle(ink).color; ink.remove(); const c = [getComputedStyle(t).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor]; if (getComputedStyle(add).color !== inkC) return false; window.__acc = window.__acc || {}; window.__acc[\"shai-hulud\"] = c[0]; return c.every((x) => x === c[0]); })()",
+      "msg": "shai-hulud: toggle, open tab and Add should share the mode accent"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"shai-hulud\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.bar .glyph')).color), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
       "msg": "shai-hulud: accent needs 3:1 contrast on the page"
     },
     {
       "js": "'shai-hulud accent ' + window.__acc['shai-hulud'] + ', contrast ' + window.__cr.toFixed(2)"
     },
     {
-      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.top, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
+      "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.tab, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
       "msg": "shai-hulud: a mode change moved something on the Settings page"
     },
     {

@@ -25,22 +25,20 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, churn, demo, focused
+from . import chatdates, chatrecord, chatswitch, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, pictures, switches
+from . import gpuqueue, hardware, pictures, resume, switches
 from . import reviewer as reviewer_mod
 from . import version as version_mod
-from . import memory as memory_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer)
 from . import context as context_mod
 from . import rewind as rewind_mod
-from . import codemap as codemap_mod
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -306,14 +304,6 @@ CHECKLIST_TOOL = _tool(
     steps_="short steps, one per line (leave out to only update done)",
     done_="int:how many steps are finished so far",
 )
-CODEMAP_TOOL = _tool(
-    "find_symbol",
-    "Where is a function, class or method defined, and where is it used? One call returns its file:line range "
-    "and up to a dozen call sites. Use it for any code name before search, grep or paging through files.",
-    symbol="one code name, e.g. remember_options or Agent.trim",
-)
-CODEMAP_HINT = ("\nCode names: call find_symbol(name) to learn where a function/class is defined and used, "
-                "then read_file just that range. Don't grep or page through files to find code.")
 NOTE_TOOL = _tool(
     "note",
     "Save a one-line note for this folder that you will see in every later chat (Context pane), e.g. a "
@@ -742,7 +732,8 @@ def context_reply(agent: "Agent", msg: dict) -> dict:
             store.remove_saved(str(msg.get("name") or ""))
         elif op == "save":
             src = Path(str(msg.get("path") or "")).expanduser()
-            store.save_item(str(msg.get("name") or src.name), src.read_bytes(), kind=str(msg.get("kind") or ""), by="you")
+            agent.on_saved(store.save_item(str(msg.get("name") or src.name), src.read_bytes(),
+                                           kind=str(msg.get("kind") or ""), by="you")["name"])
     except (OSError, ValueError, TypeError) as e:
         err = str(e)
     if op != "get" and not err:
@@ -951,7 +942,7 @@ class Agent:
         self.runs_pending = 0
         self.claims_pending = False      # the next run() is one of those counted tasks
         self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
-        self.incognito = incognito
+        self.incognito = self.ws.ghost = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
         self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
@@ -960,13 +951,9 @@ class Agent:
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.reviewer = reviewer                      # cross-family review of the diff, once per task (#76)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
-        # Small-context switches, default off (MENTAT_WORKING_MEMORY=1 / MENTAT_CODE_MAP=1, or --working-memory /
-        # --code-map): distil tool output into facts and rebuild instead of trimming; a find_symbol index.
-        self.working_memory = memory_mod.enabled()
-        self.code_map = codemap_mod.enabled()
-        self.codemap = codemap_mod.CodeMap(self.ws.root) if self.code_map else None
-        self.wm: memory_mod.WorkingMemory | None = None
         self._task_idx = 0
+        self.chat_record = chatrecord.ChatRecord(self)
+        self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
 
@@ -981,21 +968,8 @@ class Agent:
         hdir = self._history_dir()
         if not hdir:
             return None
-        users = [m.get("content", "") for m in self.messages[1:] if m.get("role") == "user" and m.get("content")]
-        if not users:
-            return None
-        hdir.mkdir(parents=True, exist_ok=True)
-        ms = chatdates.filing_ms(self.session_file, hdir, self.history_days)
-        while (hdir / f"{ms}.json").exists():  # two chats filed in the same millisecond
-            ms += 1
-        sid = str(ms)
-        title = " ".join(str(users[0]).split())[:80] or "Untitled chat"
-        payload = {"id": sid, "ts": ms // 1000, "title": title, "messages": self.messages[1:]}
-        (hdir / f"{sid}.json").write_text(json.dumps(payload))
-        files = sorted(hdir.glob("*.json"), reverse=True)
-        for old in files[20:]:
-            old.unlink(missing_ok=True)
-        return sid
+        return chatrecord.file_chat(hdir, self.chat_record.view(), self.messages[1:],
+                                    chatdates.filing_ms(self.session_file, self.history_days))
 
     def set_incognito(self, on: bool) -> bool:
         """Start or leave an incognito chat. Going in files the current chat in history (like New chat)
@@ -1005,10 +979,12 @@ class Agent:
             return False
         if on:
             self.reset()            # archive the normal chat, delete its session file
-            self.incognito = True
+            self.incognito = self.ws.ghost = True
         else:
-            self.reset()            # incognito: nothing archived, nothing on disk to delete
-            self.incognito = False
+            self.reset()            # incognito: nothing archived or deleted
+            self.incognito = self.ws.ghost = False
+            if self.load_session():  # started with --incognito: the folder's saved chat goes in the history
+                self.reset()
         return True
 
     def _safe_sid(self, session_id: str) -> bool:
@@ -1038,50 +1014,22 @@ class Agent:
             return 0
         cutoff_ms = (time.time() - days * 86400) * 1000
         n = 0
-        for f in hdir.glob("*.json"):
-            if f.stem.isdigit() and int(f.stem) < cutoff_ms:
-                f.unlink(missing_ok=True)
+        for c in chatrecord.filed(hdir, self._chat_tokens):
+            if c["ms"] < cutoff_ms:
+                (hdir / f"{c['id']}.json").unlink(missing_ok=True)
                 n += 1
         return n
 
     def list_sessions(self) -> list[dict]:
-        hdir = self._history_dir()
-        if not hdir or not hdir.is_dir():
-            return []
+        """Every past chat, newest first."""
         self.prune_history()
-        out: list[dict] = []
-        for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
-            try:
-                data = json.loads(f.read_text())
-            except (OSError, json.JSONDecodeError):
-                continue
-            msgs = data.get("messages") if isinstance(data, dict) else None
-            if not isinstance(msgs, list) or not msgs:
-                continue
-            turns = sum(1 for m in msgs if isinstance(m, dict) and m.get("role") == "user")
-            out.append({
-                "id": str(data.get("id") or f.stem),
-                "ts": int(data.get("ts") or 0),
-                "title": str(data.get("title") or "Untitled chat"),
-                "turns": turns,
-            })
-        return out
+        return [{k: c[k] for k in ("id", "ts", "title", "turns")}
+                for c in chatrecord.filed(self._history_dir(), self._chat_tokens) if c["id"] != self.chat_record.data["id"]]
 
     def clear_history(self) -> None:
         """Delete every past chat of this workspace and its worker transcripts (the live chat stays)."""
-        wdir = worker_log_dir(self.session_file)
-        for hdir in (self._history_dir(), wdir):
-            if not hdir or not hdir.is_dir():
-                continue
-            for f in hdir.glob("*"):
-                try:
-                    if f.is_file():
-                        f.unlink(missing_ok=True)
-                    elif f.is_dir():
-                        import shutil
-                        shutil.rmtree(f, missing_ok=True)
-                except Exception:
-                    pass
+        for folder in (self._history_dir(), worker_log_dir(self.session_file)):
+            chatrecord.empty(folder)
 
     def load_history_session(self, session_id: str) -> list[dict] | None:
         hdir = self._history_dir()
@@ -1101,8 +1049,10 @@ class Agent:
         raw_msgs = [m for m in msgs if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.checkpoints = []
+        self.chat_record.take(data.get("chat"), session_id, raw_msgs)
         self.save_session()
-        chatdates.keep(self.session_file, session_id)
+        chatdates.keep(self.session_file, int(data.get("ms") or session_id))
+        self.chat_record.seen()
         path.unlink(missing_ok=True)
         return self._visible_messages()
 
@@ -1114,8 +1064,11 @@ class Agent:
         if clear_saved and hasattr(self.ui, "chat_rules"):
             self.ui.chat_rules.clear()
         self._system()
-        if clear_saved and self.session_file and self.session_file.exists():
-            self.session_file.unlink(missing_ok=True)
+        if clear_saved:
+            if self.chat_record.on_disk():
+                self.session_file.unlink(missing_ok=True)
+                self.chat_record.forget_file()
+            self.chat_record.start()
 
     _IMAGE_CACHE_MAX_BYTES = 50 * 1024 * 1024
 
@@ -1303,7 +1256,10 @@ class Agent:
         if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
-        self.session_file.write_text(json.dumps(self._dehydrate_messages(self.messages[1:])))
+        msgs = self._dehydrate_messages(self.messages[1:])
+        self.chat_record.save(msgs)
+        self.session_file.write_text(json.dumps(msgs))
+        self.chat_record.seen()
 
 
     def load_session(self) -> int:
@@ -1317,13 +1273,13 @@ class Agent:
             return 0
         raw_msgs = [m for m in saved if isinstance(m, dict) and "role" in m]
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
+        self.chat_record.load()
         return len(self.messages) - 1
 
     def _system(self) -> None:
         if not hasattr(self, "role_note"):
             self.role_note = ""  # WORKER_ROLE for an orchestrator's worker
-        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "") + \
-            (CODEMAP_HINT if getattr(self, "code_map", False) else "")
+        mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
         worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
         if worm:
             mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
@@ -1352,6 +1308,7 @@ class Agent:
             else:
                 item = store.save_item(str(args.get("file") or args.get("name") or "item"), str(args.get("content") or ""),
                                        kind=str(args.get("kind") or ""), by="mentat")
+                self.on_saved(item["name"])
                 msg = f"saved {item['name']} ({item['kind']}) to the Context pane"
         except (OSError, ValueError) as e:
             return f"error: {e}"
@@ -1442,8 +1399,8 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
-            ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
-            ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
+            ([] if (self.plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
+            ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
 
@@ -1452,8 +1409,7 @@ class Agent:
             self._system()
 
     def _mask_fact(self, m: dict) -> str:
-        fact = self.wm.by_msg.get(id(m), "") if self.wm is not None else ""
-        return fact or (churn.skeleton(str(m.get("content") or "")) if m.get("tool_name") == "read_file" else "")
+        return churn.skeleton(str(m.get("content") or "")) if m.get("tool_name") == "read_file" else ""
 
     def _on_tool_masked(self, m: dict) -> None:
         if self.trace is not None:
@@ -1468,26 +1424,6 @@ class Agent:
         tools = self.tools() if swa else None
         if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
             return
-        if self.working_memory and self.wm is not None and 0 < self._task_idx < len(self.messages) - 1:
-            steps = getattr(self, "check_steps", []) or []
-            plan = self.work_plan.text() if self.work_plan is not None else ""
-            if plan and self.step is not None:
-                plan = f"you are doing step {self.step} of this plan\n{plan}"
-            prog = ("your checklist: " + "; ".join(steps)) if steps else ""
-            note = self.wm.note(str(self.messages[self._task_idx].get("content") or ""), plan, prog)
-            old_msgs = self.messages
-            before = len(old_msgs)
-            self.messages = memory_mod.rebuild(old_msgs, self._task_idx, note)
-            kept = {id(m) for m in self.messages}
-            for m in old_msgs:
-                if id(m) not in kept and m.get("role") == "tool":
-                    for g in (self.rereads, self.reads):
-                        if g is not None:
-                            g.masked(m)
-            self.ui.info(f"(working memory: folded {before - len(self.messages) + 1} old messages into "
-                         f"{len(self.wm.facts)} facts)")
-            if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
-                return
         ctxguard.mask_old_tools(self.messages, self.context, tools, self.ctx_cal, swa,
                                 fact_fn=self._mask_fact, on_mask=self._on_tool_masked)
 
@@ -1698,8 +1634,6 @@ class Agent:
             return gpuqueue.text(gpuqueue.snapshot())
         if name in ("note", "save_item", "read_saved"):
             return self.context_tool(name, args)
-        if name == "find_symbol" and self.codemap is not None:
-            return self.codemap.find(str(args.get("symbol") or args.get("name") or ""))
         if name == "ask_specialist":
             return self.consult_specialist(str(args.get("profile", "")), str(args.get("prompt", "")))
         if name == "open_preview":
@@ -1921,7 +1855,7 @@ class Agent:
             self.quiet = self.condensing = False
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
-        self.reset()
+        self.chat_record.across(self.reset)
         self.last_prompt_tokens = 0
         if task is not None:
             # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
@@ -1973,17 +1907,9 @@ class Agent:
         chats: list[dict] = []
         if users:
             chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
-        hdir = self._history_dir()
-        if hdir and hdir.is_dir():
-            for f in sorted(hdir.glob("*.json"), reverse=True)[:20]:
-                try:
-                    data = json.loads(f.read_text())
-                except (OSError, json.JSONDecodeError):
-                    continue
-                if isinstance(data, dict):
-                    t = self._chat_tokens(data.get("messages"))
-                    if t:
-                        chats.append({"title": str(data.get("title") or "Untitled chat"), "tokens": t, "current": False})
+        chats += [{"title": c["title"], "tokens": c["tokens"], "current": False}
+                  for c in chatrecord.filed(self._history_dir(), self._chat_tokens)
+                  if c["tokens"] and c["id"] != self.chat_record.data["id"]]
         total = sum(c["tokens"] for c in chats)
         chats.sort(key=lambda c: c["tokens"], reverse=True)
         return {"chats": chats[:limit], "total": total, "count": len(chats)}
@@ -2125,7 +2051,6 @@ class Agent:
             user_msg["mid"], self.next_mid = self.next_mid, None
         self.messages.append(user_msg)
         self._task_idx = len(self.messages) - 1
-        self.wm = memory_mod.WorkingMemory(self.ws.root) if self.working_memory else None
         loops = LoopGuard()
         nudges = 0
         failed_nudged = False
@@ -2137,29 +2062,14 @@ class Agent:
         last_read_key = None
         sw = {n: switches.on(n) for n in switches.NAMES}  # experimental harness switches, all off by default
         self.trace = trace_mod.Trace(self.model, "worker" if getattr(self.ws, "in_worker", False) else "agent",
-                                     {**sw, **guards.trace_switches(), "CODE_MAP": bool(self.codemap),
-                                      "SLIM_TOOLS": switches.slim_for(self), "WORKING_MEMORY": bool(self.working_memory)}, self.context,
+                                     {**sw, "SLIM_TOOLS": switches.slim_for(self)}, self.context,
                                      getattr(self, "trace_parent", ""))
         trip = switches.count_start(self.trace)   # self.trace.guard, with the once-per-run switches counted
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
-        empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
-        trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
-        if trails is not None:
-            trail = trails.for_task()
-            if trail:
-                self.messages[-1]["content"] = str(self.messages[-1]["content"]) + trail
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
-        if sw["REPOMAP"] and "Located code & tests (verified on disk before Turn 1):" not in task:
-            from . import localise
-            loc = localise.locate(self.ws.root, task, use_repomap=True)
-            if loc:
-                self.messages[-1]["content"] = (
-                    str(self.messages[-1]["content"])
-                    + f"\n\nLocated code & tests (verified on disk before Turn 1):\n{loc}"
-                )
         steps_done = 0
         self.actions = []
         self.ws.edit_check, self.ws.edit_reverts = None, []  # baselines are per task
@@ -2271,10 +2181,6 @@ class Agent:
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
                     trip("unfinished_edit")
                     continue
-                if empty_done.check(str(reply.get("content") or ""), self.actions, len(self.ws.undo), self.trace.tools,
-                                    trip):
-                    self.messages.append({"role": "user", "content": guards.EMPTY_DONE_NOTE})
-                    continue
                 left = plan_mod.untouched(self.work_plan, self.actions) if (self.work_plan and self.step is None
                                                                             and not self.plan) else []
                 if left and not plan_nudged:
@@ -2326,16 +2232,11 @@ class Agent:
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
                             fails, checks_mod.MAX_TRIES - check_tries)})
-                        if trails is not None:
-                            trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
                     if fails:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
-                    self.messages.append({"role": "user", "content": note})
-                    continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
                     problems = self._review(task)
@@ -2394,10 +2295,6 @@ class Agent:
                         rereads.record(safe_args, rpath, result)
                     if name in plan_mod.EDIT_TOOLS and not result.lower().startswith(("error", "not ")):
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
-                    if name == "run_command" and self.codemap is not None:
-                        result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
-                    if trails is not None:
-                        trails.observe(name, safe_args, result)
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -2414,16 +2311,14 @@ class Agent:
                 self.messages.append({"role": "tool", "tool_name": name, "content": result})
                 rereads.bind(self.messages[-1])
                 reads.bind(self.messages[-1])
-                if self.wm is not None:
-                    fact = self.wm.add(name, safe_args, result)
-                    if fact:
-                        self.wm.by_msg[id(self.messages[-1])] = fact
                 loops.record(name, safe_args, result, len(self.ws.undo))
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)
                 if entry:
                     self.actions.append(entry)
+                    if entry.get("url"):
+                        self.chat_record.pr(entry["url"])
                 first = (result or "").split("\n", 1)[0]
                 self.timeline.append({"at": round(time.monotonic() - self._t0, 1), "tool": name,
                                       "status": entry["status"] if entry else ("failed" if first.lower().startswith("error") else "ok")})
@@ -2432,7 +2327,7 @@ class Agent:
                 if (name in edittx.EDIT_TOOLS and edittx.error_rewind_enabled()
                         and entry and entry["status"] == "ok"):
                     min_idx = max(self._task_idx + 1, self.checkpoints[-1][0] if self.checkpoints else 1)
-                    edittx.splice_failed_edit_turns(self.messages, min_idx, self.checkpoints, self.wm, rereads, reads,
+                    edittx.splice_failed_edit_turns(self.messages, min_idx, self.checkpoints, rereads, reads,
                                                     keep_paths=set(unfinished_edits(self.actions, self.ws.root)))
                 if self.cancel.is_set():
                     raise Cancelled()
@@ -2454,8 +2349,6 @@ class Agent:
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
                 self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
-                if trails is not None:
-                    trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
                 trip("loop_stop")
                 msg = (f"Stopped: {loops.what} kept giving the same result. "
@@ -2463,12 +2356,6 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
-            for kind, text in tripwires.between_steps(self, task, steps_done, len(reply["tool_calls"])):
-                trip("tripwire_stop" if kind == "stop" else "tripwire_note")   # in the trace (#384)
-                self.messages.append({"role": "user" if kind == "note" else "assistant", "content": text})
-                if kind == "stop":  # #296: the watchdog tripped twice
-                    self.save_session()
-                    return text
             if self._take_steer():
                 steered = {"replies": 0, "undo": len(self.ws.undo)}  # #121: the next text-only reply may just answer it
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
@@ -2479,11 +2366,10 @@ COMMANDS = [
     ("/help", "", "show commands and keys"),
     ("/status", "", "model, reviewer, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
-    ("/plan", "", "ask mode: read-only"),
-    ("/act", "", "edit mode: edits and commands ask first"),
+    ("/mode", "[name]", "pick ask, edit or auto"),
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
-    ("/resume", "", "load the last saved chat for this folder"),
+    ("/resume", "[words]", "pick an older chat of this folder"),
     ("/undo", "", "revert the last edit"),
     ("/rollback", "", "revert the last turn"),
     ("/paste", "[prompt]", "attach the clipboard screenshot"),
@@ -2499,38 +2385,39 @@ HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n
 
 
 def _status(agent: "Agent") -> str:
-    ui = agent.ui
-    mode = "ask" if agent.plan else ("auto" if getattr(ui, "auto_edit", False) else "edit")
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {mode} mode\n"
+    return (f"model {agent.model} · review {getattr(agent, 'reviewer_label', None) or agent.reviewer} · {modes_mod.current(agent)} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
 
-def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int:
+def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: bool = False, name: str | None = None) -> int:
     ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
     from .working import during  # here: working.py imports this module
     task = first_task
     box = None
+    switch, chats = modes_mod.Switch(agent), resume.Chats(agent)
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
         try:
             from . import tui
         except ImportError:  # prompt_toolkit missing: plain prompt
             tui = None
         if tui:
-            def on_mode(mode: str) -> None:
-                agent.set_plan(mode == "ask")
-                ui.auto_edit = mode == "auto"
             rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
-            box = tui.InputBox(tui.mode_of(agent.plan, ui.auto_edit),
-                               f"{agent.model} · review {rev}", on_mode,
+            box = tui.InputBox(switch, f"{agent.model} · review {rev}",
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
-                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root)
+                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root, chats=chats)
             rows = shutil.get_terminal_size((80, 24)).lines
             from .banner import SIGIL
             print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
+    if box and name == "":  # mentat -r
+        box.list_first = True
+    elif last or name is not None:
+        ui.info(chats.command(name or ""))
+        if task and len(agent.messages) < 2:  # it could not be opened: the message is not for a new chat
+            return 1
     while True:
         if task is None:
             if once:
@@ -2543,10 +2430,9 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 continue
             try:
                 if box:
-                    box.mode = tui.mode_of(agent.plan, ui.auto_edit)  # /plan and /act change it too
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+                    task = agent.ui._input(f"\n{switch.mode}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2556,9 +2442,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         cmd = task.lower()
         if cmd in ("/quit", "/exit"):
             return 0
-        if cmd in ("/plan", "/act"):
-            agent.set_plan(cmd == "/plan")
-            ui.info(f"{'PLAN: read-only' if agent.plan else 'ACT: edits and commands allowed (with approval)'}")
+        if cmd == "/mode" or cmd.startswith("/mode "):
+            ui.info(switch.command(task, piped=not sys.stdin.isatty()))
         elif cmd == "/undo":
             undone = agent.ws.undo_last()
             ui.info(f"reverted {undone}" if undone else "nothing to undo")
@@ -2576,13 +2461,14 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 ui.info(f"unknown profile {prof!r}; choose: {', '.join(PROFILES)}")
         elif cmd == "/clear":
             agent.reset()
+            chatswitch.forget(agent)
             if box:
                 print("\033[2J\033[H", end="", flush=True)
             ui.info("new conversation")
         elif cmd == "/help":
             ui.info(HELP)
         elif cmd == "/status":
-            ui.info(_status(agent))
+            ui.info(_status(agent) + chats.holds())
         elif cmd == "/model" or cmd.startswith("/model "):
             name = task.split(None, 1)[1].strip() if " " in task.strip() else ""
             if not name:
@@ -2595,9 +2481,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                     rev = getattr(agent, "reviewer_label", None) or agent.reviewer
                     box.right = f"{name} · review {rev}"
                 ui.info(f"model: {name}")
-        elif cmd == "/resume":
-            n = agent.load_session()
-            ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
+        elif cmd == "/resume" or cmd.startswith("/resume "):
+            ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))
         elif cmd == "/compact":
             during(ui, agent.compact)
             ui.info("conversation compacted")
@@ -2708,6 +2593,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
+                elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
+                    threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)
@@ -2973,13 +2860,15 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
              **version_mod.versions()})
-    agent.load_session()
+    if not agent.incognito:  # a ghost chat shows no other chat
+        agent.load_session()
     interrupted = agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
         ui.emit({"type": "restored", "messages": visible})
         if orchestrator is not None:
             orchestrator.load_history(visible)
+    chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or chatswitch.old_note(agent, orchestrator))
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
@@ -2994,25 +2883,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
         kind = msg.get("type")
         if kind == "quit":
             break
-        if kind == "set_plan":
-            agent.set_plan(bool(msg.get("plan")))
-            ui.emit({"type": "mode", "plan": agent.plan})
-        elif kind == "set_mode":
-            was_worm = bool(getattr(agent.ws.ui, "worm", None))
-            m, zones, refused, preset = modes_mod.apply_mode(agent, msg.get("mode"), msg.get("folders"), msg.get("preset"))
-            ui.emit({"type": "mode", "plan": agent.plan, "mode": m, "folders": [str(z) for z in zones],
-                     "preset": {k: preset.get(k, "") for k in ("name", "label", "about", "short")} if preset else None})
-            if refused:
-                ui.emit({"type": "error", "text": "Shai-Hulud won't take: " + "; ".join(refused)})
-            # A mode line in the chat, not a reply: the model learns the folders from its system prompt.
-            # quiet: the panel re-applying its mode to a restarted agent, which isn't news.
-            if msg.get("quiet"):
-                pass
-            elif zones:
-                ui.emit({"type": "mode_note", "mode": "shai-hulud", "folders": [str(z) for z in zones],
-                         "text": f"Shai-Hulud loose in {len(zones)} folder{'s' if len(zones) != 1 else ''}"})
-            elif was_worm:
-                ui.emit({"type": "mode_note", "mode": m, "text": "Shai-Hulud is back under the sand. Approvals as usual."})
+        if kind == "set_mode":
+            modes_mod.set_mode_message(ui, agent, msg)
         elif kind == "add_allow":
             prefix = str(msg.get("prefix") or "").strip()
             if prefix:
@@ -3048,21 +2920,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 ok, text = orchestrator.restore_checkpoint(str(msg.get("sha") or ""))
                 ui.emit({"type": "info" if ok else "error", "text": f"Undo to step: {text}"})
         elif kind == "clear":
-            # New chat is a normal chat; incognito is picked when a chat starts (New ghost chat).
-            was_ghost = agent.incognito
-            if was_ghost:
-                agent.set_incognito(False)
-                if orchestrator is not None:
-                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                        or worker_log_dir(agent.session_file)
-            else:
-                agent.reset()
-            agent.ssh.clear_session()
-            if orchestrator is not None:
-                orchestrator.clear()
-            ui.emit({"type": "cleared"})
-            if was_ghost:
-                ui.emit({"type": "incognito", "on": False})
+            chatswitch.new_chat(agent, orchestrator)
         elif kind in ("open_rules", "reset_rules"):
             path = ensure_user_rules(reset=kind == "reset_rules")
             agent._system()
@@ -3108,42 +2966,13 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 agent.history_days = 0
             agent.prune_history()
         elif kind == "set_incognito":
-            on = bool(msg.get("on"))
-            if on and agent.incognito:
-                agent.reset()  # New ghost chat while in one: a fresh ghost chat
-                if orchestrator is not None:
-                    orchestrator.clear()
-                ui.emit({"type": "cleared"})
-            elif agent.set_incognito(on):
-                if orchestrator is not None:
-                    orchestrator.clear()
-                    if on:
-                        orchestrator.saved_transcript_dir = orchestrator.transcript_dir
-                        orchestrator.transcript_dir = None
-                    else:
-                        orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                            or worker_log_dir(agent.session_file)
-                ui.emit({"type": "cleared"})
-            ui.emit({"type": "incognito", "on": agent.incognito})
+            chatswitch.set_ghost(agent, orchestrator, bool(msg.get("on")))
         elif kind == "list_sessions":
             ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "current": chatdates.current(agent)})
         elif kind == "stats":
             ui.emit({"type": "stats", "stats": agent.get_stats()})
         elif kind == "load_session":
-            sid = str(msg.get("id") or "").strip()
-            if agent.incognito:
-                # Opening a saved chat leaves incognito (the incognito chat is dropped, as on New chat).
-                agent.set_incognito(False)
-                if orchestrator is not None:
-                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                        or worker_log_dir(agent.session_file)
-                ui.emit({"type": "incognito", "on": False})
-            visible = agent.load_history_session(sid)
-            if visible is not None:
-                ui.emit({"type": "cleared"})
-                ui.emit({"type": "restored", "messages": visible})
-            else:
-                ui.emit({"type": "error", "text": "Could not load selected session."})
+            chatswitch.open_chat(agent, orchestrator, str(msg.get("id") or "").strip())
         elif kind == "compact":
             try:
                 summary = agent.compact()
@@ -3157,7 +2986,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
-            demo.received(agent.ws.root, msg)
+            if msg.get("deadline"):
+                os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])  # `mentat demo --test`: each message has its own
             if msg.get("steer_id") is not None:
                 ui.steered([msg.get("steer_id")])
             try:
@@ -3179,7 +3009,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     def _on_worker_done(summary: str, was_cancelled: bool, worker_actions: list[dict],
                                         ask: str = req_text) -> None:
                         # re/re_ask: what this report answers, so a reload still shows its "replying to" header
-                        # when the person wrote again before it landed (panel.js addReHead).
+                        # when the person wrote again before it landed (ui/src/panel/chat.ts, the "head" item).
                         entry = {"role": "assistant", "content": summary, "re_ask": ask[:200]}
                         title = getattr(orchestrator, "job_title", "")
                         if isinstance(title, str) and title:

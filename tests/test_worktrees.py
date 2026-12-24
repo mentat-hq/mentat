@@ -1,11 +1,12 @@
 """Per-worker worktrees and checkpoints: the first change moves the work off the person's checkout, each finished
 step is a commit the harness makes, and any checkpoint can be restored (as a new commit)."""
+import json
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, worktree
+from mentat import agent, chatswitch, context, worktree
 
 
 def _git(root, *args):
@@ -125,6 +126,40 @@ def test_checklist_step_done_is_a_checkpoint(repo):
     assert any(e["type"] == "checkpoint" for e in a.ui.events)
 
 
+@pytest.mark.parametrize("sub", ["", "app"])
+def test_what_a_worker_saves_from_its_worktree_is_in_the_projects_context(repo, monkeypatch, tmp_path_factory, sub):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("data")))
+    proj = repo / sub
+    proj.mkdir(exist_ok=True)
+    (proj / "b.py").write_text("y = 1\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "b")
+    store = context.Store(proj)
+    store.pin("b.py")
+    (proj / "todo.txt").write_text("ship it\n")  # untracked, so the worktree has no copy
+    store.pin("todo.txt")
+    a = agent.Agent(proj, "m", UI(), enable_mcp=False)
+    a.ws.use_worktree = True
+    a.ws.write_file("b.py", "y = 2\n")
+    assert a.ws.root != proj
+    a.context_tool("note", {"text": "use uv"})
+    a.context_tool("save_item", {"file": "plan.md", "content": "# Plan"})
+    data = store.load()
+    assert data["notes"][0]["text"] == "use uv" and data["saved"][0]["name"] == "plan.md"
+    assert data["root"] == str(proj)
+    assert a.context_tool("read_saved", {"file": "plan.md"}) == "# Plan"
+    assert [d.name for d in context.base_dir().iterdir()] == [context.key(proj)]  # no second store
+    # A follow-up worker that starts in the worktree gets the notes, and the pin as the file is there.
+    prompt = agent.Agent(a.ws.root, "m", UI(), enable_mcp=False).messages[0]["content"]
+    assert "- use uv" in prompt and "Pinned file b.py:\ny = 2" in prompt
+    assert "Pinned file todo.txt:\nship it" in prompt
+
+
+def test_a_folder_outside_a_worktree_is_its_own_project(tmp_path):
+    for sub in ("", ".mentat", ".mentat/worktrees", "worktrees/task"):
+        assert worktree.project_of(tmp_path / sub) == tmp_path / sub
+
+
 def test_not_a_git_repo_edits_in_place(tmp_path):
     w = agent.Workspace(tmp_path, UI())
     w.use_worktree = True
@@ -157,9 +192,14 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     assert len(worktree.list_checkpoints(wt)) == 2
     assert wt.branch in out1 and "2 checkpoints" in out2
     assert not (repo / "f0.txt").exists()
-    # a reloaded window picks the same worktree back up
+    # a reloaded window picks the same worktree back up, also where it was noted before chats had records
+    a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json", enable_mcp=False)
+    a.messages.append({"role": "user", "content": "add a file"})
+    logs.mkdir(exist_ok=True)
+    (logs / "worktree.json").write_text(json.dumps(wt.to_dict()))
     o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs)
-    assert o2.worktree is not None and o2.worktree.path == wt.path
+    chatswitch.attach(a, o2, chatswitch.old_note(a, o2))
+    assert o2.worktree is not None and o2.worktree.path == wt.path and not (logs / "worktree.json").exists()
     ok, msg = o2.restore_checkpoint(worktree.list_checkpoints(wt)[0]["sha"])
     assert ok, msg
     assert not (wt.path / "f1.txt").exists()
@@ -168,7 +208,7 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
 
 
 def test_worktree_is_remembered_before_the_run_ends(repo, tmp_path):
-    # Dec 18, mentat on #10: the run was killed mid-way (like a window reload), worktree.json was never written,
+    # Dec 18, mentat on #10: the run was killed mid-way (like a window reload), its worktree was never noted,
     # and "continue" started a new worktree from main while the edits sat in the old one.
     from mentat.orchestrator import Orchestrator
 
@@ -183,16 +223,24 @@ def test_worktree_is_remembered_before_the_run_ends(repo, tmp_path):
 
         def run(self, brief, images=None):
             self.ws.write_file("half.txt", "half done\n")
-            assert (logs / "worktree.json").is_file()  # saved already, while the run is still going
+            assert "remove-the-old-code" in (tmp_path / "s.chat.json").read_text()  # saved already, mid-run
             raise Killed()
 
-    logs = tmp_path / "logs"
-    o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs,
-                     chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
-                         {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+    def window():
+        a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json", enable_mcp=False)
+        a.load_session()
+        o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=tmp_path / "logs",
+                         chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
+                             {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+        chatswitch.attach(a, o, a.chat_record.data["worktree"])
+        return a, o
+
+    a, o = window()
+    a.messages.append({"role": "user", "content": "remove the old code"})
+    a.save_session()
     with pytest.raises(Killed):
         o.run("remove the old code")
-    o2 = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=logs)
+    _a, o2 = window()
     assert o2.worktree is not None and (o2.worktree.path / "half.txt").exists()
 
 

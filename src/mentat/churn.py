@@ -3,7 +3,7 @@
 SearchGuard (#159): a worker ran 62 shell greps in 15 minutes, many the same pattern
 (`grep -n "_MULTIWORD" src/mentat/agent.py` x5, `grep -r "Always" .` x4), and the loop guard never fired
 because each call's arguments differed a little. Here a search is keyed by what it looks for, whatever the
-tool (search, find_symbol, or grep/rg/git grep/find through run_command), and counted since the last edit.
+tool (search, or grep/rg/git grep/find through run_command), and counted since the last edit.
 
 RereadGuard (#160): after old tool output is masked to save context, a worker re-read the same lines over
 and over (agent.py 2880-2885 x2, 2880-2882, 2880-2884, 2870-2890 ...) until the 200-step cap. Here every
@@ -84,8 +84,8 @@ def _where(path: str) -> str:
 def search_key(name: str, args: dict) -> str:
     """'' for a call that isn't a search; else what it searches for and where, the same for every way of
     asking (`grep -rn X .`, `rg X`, search(pattern='X\\s*=') are one search). '?' for a search with no pattern."""
-    if name in ("search", "find_symbol"):
-        pat = str(args.get("pattern") or args.get("name") or args.get("symbol") or "")
+    if name == "search":
+        pat = str(args.get("pattern") or "")
         where = str(args.get("path") or args.get("glob") or ".")
     elif name == "run_command":
         found = shell_search(str(args.get("command") or ""))
