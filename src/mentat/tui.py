@@ -1,9 +1,8 @@
 """The terminal chat's input: a folder trust check and a Claude-style input box.
 
 Only used on a real terminal. The box is one input line between two rules, with a placeholder, and a status
-line under it: the mode (shift+tab cycles Ask, Edit, Auto in mentat's mode colours) on the left, the model
-and reviewer on the right. prompt_toolkit is imported here, after the banner is on screen, so startup stays
-fast. Pipes, TERM=dumb and the VS Code panel never get here.
+line under it: the mode in its colour (shift+tab cycles Ask, Edit, Auto) on the left, the model and reviewer on
+the right. prompt_toolkit is imported here, after the banner is on screen, so startup stays fast. Pipes, TERM=dumb and the VS Code panel never get here.
 """
 
 from __future__ import annotations
@@ -12,13 +11,9 @@ import json
 import shutil
 from pathlib import Path
 
-# The panel's mode accents (media/panel.css): Ask Bene Gesserit violet, Edit oasis teal, Auto spice,
-# Shai-Hulud Ibad blue. Shift+Tab never reaches Shai-Hulud, it only leaves it.
-MODES = ("ask", "edit", "auto")
-COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a", "shai-hulud": "#4a8cff"}
+MODES = ("ask", "edit", "auto")  # Shift+Tab never reaches Shai-Hulud, it only leaves it
+COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#e8913a", "shai-hulud": "#4a8cff"}  # the panel's mode accents
 READING = "reading the clipboard"
-LABELS = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes", "auto": "auto mode on",
-          "shai-hulud": "Shai-Hulud on"}
 
 
 def _store() -> Path:
@@ -92,14 +87,14 @@ def history_file() -> Path:
 
 
 class InputBox:
-    """`read()` shows the box and returns the typed line. Shift+tab cycles the mode; `on_mode` applies it.
+    """`read()` shows the box and returns the typed line. Shift+tab changes the mode through `switch`.
 
     Keys, as in most agent CLIs: Enter sends, Alt+Enter adds a line, Tab completes /commands and
     paths, Up/Down walk the history (kept across sessions unless incognito), Ctrl-L clears the screen,
     Ctrl-C clears the line and twice in a row leaves, Ctrl-D on an empty line leaves. Pastes keep their lines; a pasted path of a picture
     becomes an [Image #1] tag."""
 
-    def __init__(self, mode: str, right: str, on_mode, commands: list[str] | None = None,
+    def __init__(self, switch, right: str, commands: list[str] | None = None,
                  history: Path | None = None, root: Path | None = None):
         import asyncio
         import contextlib
@@ -122,7 +117,7 @@ class InputBox:
         from prompt_toolkit.keys import Keys
         from prompt_toolkit.styles import Style
 
-        self.mode, self.right, self.on_mode = mode, right, on_mode
+        self.switch, self.right = switch, right
         self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
         self._last_cc = 0.0
         self._reading: object | None = None  # the clipboard read under way; Ctrl-C drops it
@@ -146,8 +141,8 @@ class InputBox:
 
         @kb.add("s-tab")
         def _(event):
-            self.mode = MODES[(MODES.index(self.mode) + 1) % len(MODES)] if self.mode in MODES else "ask"
-            self.on_mode(self.mode)
+            was = switch.mode
+            switch(MODES[(MODES.index(was) + 1) % len(MODES)] if was in MODES else "ask")
             event.app.invalidate()
 
         complete = _Complete()
@@ -259,21 +254,22 @@ class InputBox:
         return [("class:rule", "─" * self._width() + "\n"), ("bold", "❯ ")]
 
     def _toolbar(self):
-        w = self._width()
-        left = f" ⏵⏵ {LABELS[self.mode]}"
-        hint = f" · {self.note}" if self.note else " (shift+tab to cycle)"
+        w, mode = self._width(), self.switch.mode
+        left = f" ⏵⏵ {self.switch.label()}"
+        hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'shai-hulud' else 'to cycle'})"
         right = self.right + " "
-        if self.note and len(left) + len(hint) + len(right) >= w:  # the note matters more than the model's name
+        if len(left) + len(hint) + len(right) >= w:  # too narrow: the mode and the note matter more than the model's name
             right = ""
+        if len(left) + len(hint) > w and not self.note:
+            hint = " (shift+tab)" if len(left) + 12 <= w else ""
         gap = max(1, w - len(left) - len(hint) - len(right))
-        return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[self.mode]}", left),
+        return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[mode]}", left),
                 ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
 
     def read(self) -> str:
         from . import demo
         from prompt_toolkit.formatted_text import FormattedText
-        self.note = ""
-        self._reading = None
+        self.note, self._reading = "", None
         typed, self.typed = self.typed, ""
         text = self.session.prompt(lambda: FormattedText(self._message()),
                                    bottom_toolbar=lambda: FormattedText(self._toolbar()),

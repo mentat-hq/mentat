@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli
+from mentat import agent, cli, modes
 
 
 def _agent(tmp_path: Path) -> agent.Agent:
@@ -64,8 +64,8 @@ def _terminal_chat(tmp_path: Path, monkeypatch, start: list[str], play) -> agent
     cli._start_mode(a, _chat(start))
 
     class Box:
-        def __init__(self, mode, right, on_mode, **kw):
-            self.mode, self.right, self.on_mode, self.typed = mode, right, on_mode, []
+        def __init__(self, switch, right, **kw):
+            self.switch, self.right, self.typed = switch, right, []
 
         def read(self) -> str:
             if self.typed is not None:
@@ -83,24 +83,75 @@ def _terminal_chat(tmp_path: Path, monkeypatch, start: list[str], play) -> agent
     return a
 
 
-@pytest.mark.parametrize("play", [lambda box: [box.on_mode(m) for m in ("ask", "edit")] and None,
-                                  lambda box: ["/act"]], ids=["shift+tab", "/act"])
+@pytest.mark.parametrize("play", [lambda box: [box.switch(m) for m in ("ask", "edit")] and None,
+                                  lambda box: ["/mode edit"]], ids=["shift+tab", "/mode edit"])
 def test_leaving_shai_hulud_in_the_terminal_asks_again(tmp_path: Path, monkeypatch, play):
     zone = tmp_path / "zone"
     zone.mkdir()
     seen = []
-    a = _terminal_chat(tmp_path, monkeypatch, ["--shai-hulud", str(zone)], lambda box: (seen.append(box.mode), play(box))[1])
+    a = _terminal_chat(tmp_path, monkeypatch, ["--shai-hulud", str(zone)], lambda box: (seen.append(box.switch.mode), play(box))[1])
     assert not a.ui.approve_edit(str(zone / "x.py"), "+x")
     assert a.ws.ui.worm == [] and str(zone) not in a.messages[0]["content"]
     assert seen == ["shai-hulud"]  # the status line names it, not "auto"
 
 
-def test_act_leaves_auto_too(tmp_path: Path, monkeypatch):
-    a = _terminal_chat(tmp_path, monkeypatch, ["--auto-preset", "default"], lambda box: ["/act"])
+def test_mode_edit_leaves_auto_too(tmp_path: Path, monkeypatch):
+    a = _terminal_chat(tmp_path, monkeypatch, ["--auto-preset", "default"], lambda box: ["/mode edit"])
     assert not a.ui.approve_edit("x.py", "+x")
 
 
 def test_shift_tab_back_to_auto_keeps_the_preset(tmp_path: Path, monkeypatch):
     a = _terminal_chat(tmp_path, monkeypatch, ["--auto-preset", "aggressive"],
-                       lambda box: [box.on_mode(m) for m in ("ask", "edit", "auto")] and None)
+                       lambda box: [box.switch(m) for m in ("ask", "edit", "auto")] and None)
     assert a.ws.ui.auto_edit and a.ws.ui.auto_preset["name"] == "aggressive"
+
+
+def test_mode_command_for_scripts(tmp_path: Path):
+    a = _agent(tmp_path)
+    switch, zone = modes.Switch(a), tmp_path / "my zone"
+    zone.mkdir()
+    assert "ask mode" in switch.command("/mode ask") and a.plan
+    assert switch.command("/mode auto Aggressive") == "Auto · Aggressive" and not a.plan
+    assert a.ws.ui.auto_preset["name"] == "aggressive"
+    assert "edit mode" in switch.command("/mode edit") and not a.ws.ui.auto_edit
+    assert switch.command("/mode auto") == "Auto · Aggressive"  # the last used one
+    assert "no preset 'nope'" in switch.command("/mode auto nope")
+    assert switch.command(f"/mode shai-hulud '{zone}'") .endswith("/my zone")
+    assert a.ws.ui.worm == [zone.resolve()]
+
+
+def test_a_relative_folder_is_in_the_project(tmp_path: Path, monkeypatch):
+    a = _agent(tmp_path)
+    root = a.access.root
+    (root / "build").mkdir()
+    monkeypatch.chdir(root.parent)
+    modes.Switch(a).command("/mode shai-hulud . build")
+    assert a.ws.ui.worm == [root, root / "build"]
+
+
+def test_piped_text_never_loosens_approvals(tmp_path: Path, monkeypatch):
+    a = _agent(tmp_path)
+    for line in ("/mode auto", "/mode auto aggressive", f"/mode shai-hulud '{a.access.root}'"):
+        monkeypatch.setattr("sys.stdin", io.StringIO(line + "\n"))  # a file is no terminal
+        agent.repl(a)
+        assert modes.current(a) == "edit", line
+    monkeypatch.setattr("sys.stdin", io.StringIO("/mode ask\n"))
+    agent.repl(a)
+    assert modes.current(a) == "ask"
+
+
+@pytest.mark.parametrize("line", ["/mode", "/mode nope", "/mode ask now", "/mode shai-hulud", "/mode shai-hulud ~ {zone}",
+                                  "/mode shai-hulud 'open"])
+def test_a_wrong_mode_command_changes_nothing(tmp_path: Path, line):
+    a = _agent(tmp_path)
+    for mode in ("ask", "auto"):  # not edit: a refused mode falls back to that
+        modes.apply_mode(a, mode)
+        assert modes.Switch(a).command(line.format(zone=tmp_path)) and modes.current(a) == mode
+        assert a.ws.ui.worm == []
+
+
+def test_short_folder_names_keep_the_end(monkeypatch):
+    monkeypatch.setenv("HOME", "/home/me")
+    assert modes.short("/home/me/dev/shop") == "~/dev/shop" and modes.short("/tmp") == "/tmp"
+    assert modes.short("/home/me/work/clients/client-01/photos") == "…/client-01/photos"
+    assert modes.short("/srv/" + "x" * 40) == "…/" + "x" * 21 + "…"
