@@ -543,7 +543,7 @@
     "command:mentat.toggleWide",
     "event:full_screen",
     "event:left_side",
-    "event:show_files"
+    "event:files"
    ],
    "exempt": "ui-only",
    "reason": "window layout: a terminal has one column"

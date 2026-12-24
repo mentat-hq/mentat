@@ -1,0 +1,33 @@
+name: Merged issue flag
+
+# Daily: comment "what is left?" on an open issue whose linked PRs have all merged (nobody wrote `Closes`).
+# Flags only; never closes or files issues. Rules: scripts/merged_issue_flag.py.
+# SECURITY: main's script and token only; PR code is never checked out or run.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write  # the flag comment
+
+concurrency:
+  group: merged-issue-flag
+  cancel-in-progress: false
+
+jobs:
+  flag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Flag issues whose PRs all merged
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/merged_issue_flag.py

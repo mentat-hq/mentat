@@ -422,7 +422,7 @@ def pull(target: tuple[str, int], remote: str, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     e = " ".join(["ssh", "-i", shlex.quote(str(KEY)), "-p", str(port), *SSH_OPTS])
     try:
-        subprocess.run(["rsync", "-az", *(f"--exclude=/{f}" for f in OURS), "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
+        subprocess.run(["rsync", "-az", "--no-links", *(f"--exclude=/{f}" for f in OURS), "--timeout=120", "-e", e, f"{host}:{remote}", str(dest) + "/"],
                        capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
         log(f"rsync of {remote} timed out; the next sync retries")
@@ -481,7 +481,7 @@ command -v uv >/dev/null || (curl -LsSf https://astral.sh/uv/install.sh | sh)
 {engine_install}
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
-cd /root/mentat && git fetch -q origin && git checkout -q {commit}
+cd /root/mentat && git fetch -q origin {commit} && git checkout -q FETCH_HEAD
 export PATH=$HOME/.local/bin:$PATH
 uv sync -q --group dev
 echo PHASE pull
@@ -511,7 +511,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH=$HOME/.local/bin:$PATH
 echo PHASE mentat
 [ -d /root/mentat ] || git clone -q {repo} /root/mentat
-cd /root/mentat && git fetch -q origin && git checkout -q {commit}
+cd /root/mentat && git fetch -q origin {commit} && git checkout -q FETCH_HEAD
 uv build -q --wheel --out-dir /root/wheel
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | tee /root/host.txt
 ls /root/wheel

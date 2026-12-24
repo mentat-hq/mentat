@@ -152,6 +152,10 @@
    "extension",
    "panel"
   ],
+  "files": [
+   "extension",
+   "panel"
+  ],
   "focus": [
    "panel"
   ],
@@ -456,10 +460,6 @@
    "panel"
   ],
   "show_diff": [
-   "extension",
-   "panel"
-  ],
-  "show_files": [
    "extension",
    "panel"
   ],

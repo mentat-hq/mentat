@@ -2,8 +2,8 @@
 turned on (docs/self-hosting-benchmark.md, "Harness switches"). Turn one on with MENTAT_<NAME>=1 (workers the
 orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of them depends on the model.
 
-  TRIPWIRES      every 15 tool calls with no saved edit, the reviewer model answers yes/no "circling?"; code acts (#296);
-                 when done, code-only diff checks (debug left, asserts removed, named file untouched) send one note
+  ONE_WORKER_TESTS  a plan for one very large file plus its test stays with one worker, instead of one worker per step
+                 (bench/ladder/one-worker-tests.py)
   (Graduated to default ON: SLIM_TOOLS — trims worker tool schemas to core coding tools, loading SSH and
    gpu_status only when named (#483); MENTAT_SLIM_TOOLS=0 opts out.)
 """
@@ -15,10 +15,9 @@ import re
 
 # Every experiment ends: name -> the last day for its deciding test, "YYYY-MM-DD" (UTC), at most two weeks after it is added.
 # Past that day scripts/ci_guards.py and the tests fail until the switch is on for good or deleted.
-ENDS: dict[str, str] = {"TRIPWIRES": "2027-01-06"}
+ENDS: dict[str, str] = {"ONE_WORKER_TESTS": "2027-01-06"}
 NAMES = list(ENDS)
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
-NOTE = "(Automatic note from mentat, not the person.) "
 
 
 def on(name: str) -> bool:

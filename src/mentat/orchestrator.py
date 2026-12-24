@@ -503,7 +503,7 @@ class Orchestrator:
         worker.incognito = self.ghost
         if self.record is not None:
             worker.on_saved = self.record.saved
-        # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
+        # Reviews by the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
         worker.peer_ctx = {self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}
         self.worker_ctx = getattr(worker, "context", hardware.max_ctx(llm.DEFAULT_NUM_CTX))
         ws = getattr(worker, "ws", None)

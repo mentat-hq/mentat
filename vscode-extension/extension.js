@@ -224,12 +224,6 @@ class MentatViewProvider {
     this._send({ type: "list_sessions" });
   }
 
-  /** The files button in full screen: mentat goes back to its side, the editor is there again. */
-  async showFiles() {
-    await runQuiet("workbench.action.restoreAuxiliaryBar");
-    await runQuiet("workbench.action.focusActiveEditorGroup");
-  }
-
   /** The mentat icon in the editor bar. full: mentat is already open in the secondary side bar, so it fills the window. */
   async open(full) {
     await runQuiet("mentat.chatView.focus");
@@ -473,6 +467,11 @@ class MentatViewProvider {
     }
     if (!file || !fs.existsSync(file)) return;
     const uri = vscode.Uri.file(file);
+    const folder = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
+    if (this._fullScreen && fs.statSync(file).isDirectory() && files.inside(this._workspaceRoot(), folder)) {
+      this._post({ type: "files", root: "", changed: [], dirs: {}, reveal: folder });
+      return;
+    }
     if (fs.statSync(file).isDirectory()) { vscode.commands.executeCommand("revealInExplorer", uri); return; }
     if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri); return; }
     if (this._readInside(file, line)) return;
@@ -643,12 +642,35 @@ class MentatViewProvider {
   }
 
   /** In full screen a file is read inside mentat, since any editor that opens ends it. False: show it in the editor. */
-  _readInside(file, line) {
-    const text = !this._fullScreen || !this._view || !this._view.visible ? null : files.readText(file);
+  _readInside(file, line, change) {
+    this._fileAsk = null;  // an answer still on its way is for a file no longer wanted
+    const diff = change && change.diff, gone = diff && !fs.existsSync(file);
+    const text = !this._fullScreen || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
     if (text === null) return false;
     const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text });
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff });
+    this._fileShown = { file, line, change };
     return true;
+  }
+
+  /** The files list in full screen: what it shows, and a file picked in it. */
+  async _files(msg) {
+    const project = this._workspaceRoot();
+    if (msg.op === "list") {
+      const ask = this._listAsk = {}, got = await files.list(project, msg.branch, msg.dirs || []);
+      if (ask !== this._listAsk) return;  // a newer list is on its way
+      this._filesRoot = got.root;
+      this._post({ type: "files", ...got, root: got.root.split(path.sep).join("/") });
+      return;
+    }
+    const again = msg.op === "again" && this._fileShown;
+    if (again && !again.change) { this._readInside(again.file, again.line); return; }
+    const root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
+    if (!root || !files.inside(root, rel) || (msg.op === "again" && !again)) return;
+    const ask = this._fileAsk = {}, file = path.join(root, rel);
+    const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
+    if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
+    if (!this._readInside(file, 0, change) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
   }
 
   async _openFile(relPath, line, inEditor) {
@@ -1336,8 +1358,8 @@ class MentatViewProvider {
       this._fullScreen = Boolean(msg.on);
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
-    } else if (msg.type === "show_files") {
-      this.showFiles();
+    } else if (msg.type === "files") {
+      this._files(msg).catch((err) => this._post({ type: "info", text: `Could not read the files: ${err.message}` }));
     } else if (msg.type === "show_history") {
       this.showHistory();
     } else if (msg.type === "stop") {

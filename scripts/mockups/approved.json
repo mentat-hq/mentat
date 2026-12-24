@@ -137,6 +137,11 @@
       "date": "2026-12-24",
       "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
     },
+    "files-list/file": {
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+    },
     "full-screen-file/diff": {
       "sha": "725b437340df918c99b7158110c46129ff2adaa3",
       "date": "2026-12-24",
@@ -147,50 +152,60 @@
       "date": "2026-12-24",
       "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
     },
+    "full-screen-files/file": {
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+    },
+    "full-screen-files/waiting": {
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
+    },
     "full-screen/both-hidden": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/finished": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/full-width": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/ghost": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/needs-you": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/new-chat": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/new-chat-left-hidden": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/overview": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "full-screen/running": {
-      "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
-      "date": "2026-12-23",
-      "note": "Settings inside mentat, sliders icon (Fable's design, accepted by the person Dec 23)"
+      "sha": "2e187edc885b1acd60a29a1678e20b0ae9aa4eb6",
+      "date": "2026-12-24",
+      "note": "Files on the left in full screen, folder icon (Fable's design, accepted by the person Dec 23)"
     },
     "gpu-queue/overview": {
       "sha": "6a8f3060f1d8b5660cd23973999b9b2154b33dfb",

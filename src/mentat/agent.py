@@ -40,7 +40,7 @@ from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -2279,9 +2279,6 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and (note := tripwires.at_done(self, task, trip)):
-                    self.messages.append({"role": "user", "content": note})
-                    continue
                 if not fails and not reviewed and self._review_due():
                     reviewed = True  # once per task: after a repair round there is no second review
                     problems = self._review(task)
@@ -2407,12 +2404,6 @@ class Agent:
                 self.messages.append({"role": "assistant", "content": msg})
                 self.save_session()
                 return msg
-            for kind, text in tripwires.between_steps(self, task, steps_done, len(reply["tool_calls"])):
-                trip("tripwire_stop" if kind == "stop" else "tripwire_note")   # in the trace (#384)
-                self.messages.append({"role": "user" if kind == "note" else "assistant", "content": text})
-                if kind == "stop":  # #296: the watchdog tripped twice
-                    self.save_session()
-                    return text
             if self._take_steer():
                 steered = {"replies": 0, "undo": len(self.ws.undo)}  # #121: the next text-only reply may just answer it
         return f"Stopped after {turns} steps. Say 'continue' to keep going."

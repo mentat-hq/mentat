@@ -7,8 +7,9 @@ on:
     inputs:
       run: {description: "Run name: small letters, digits, dashes", required: true}
       what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
+      code: {description: "Code to test: a branch or full commit, merged or not", default: main}
       only: {description: "tasks: ids, comma-separated"}
-      plan: {description: "decision-test: its plan, bench/ladder/NAME.py on main"}
+      plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
       model: {description: "Model (a decision test names its own, they must match)", default: "qwen3.8:27b-q3"}
       hours: {description: "Longest time, up to 5 hours", default: "1"}
@@ -40,6 +41,7 @@ jobs:
       MENTAT_OWN_SCOPE: "1"  # stay this step's own process, so a cancel reaches the launcher
       NAME: gh-${{ inputs.run }}
       WHAT: ${{ inputs.what }}
+      CODE: ${{ inputs.code }}
       ONLY: ${{ inputs.only }}
       PLAN: ${{ inputs.plan }}
       TIER: ${{ inputs.tier }}
@@ -58,8 +60,19 @@ jobs:
           awk "BEGIN {exit !($HOURS > 0 && $HOURS <= 5 && $CAP > 0 && $CAP <= 1)}"
           case $WHAT in
             tasks) [ -n "$ONLY" ] ;;
-            decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ && -f $PLAN ]] ;;
+            decision-test) [[ $PLAN =~ ^bench/ladder/[a-z0-9][a-z0-9_-]*\.py$ ]] ;;
           esac
+          # The code under test is only fetched here, to read its plan as text. It runs on the rented card, which has no
+          # key. What runs beside the keys is always this checkout of main.
+          [[ $CODE =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]
+          git fetch -q --depth 1 origin "$CODE"
+          commit=$(git rev-parse 'FETCH_HEAD^{commit}')
+          echo "COMMIT=$commit" >>"$GITHUB_ENV"
+          if [ "$WHAT" = decision-test ]; then
+            git show "$commit:bench/selfhost/ladder.py" >/dev/null  # older code can't score itself
+            git show "$commit:$PLAN" >"$RUNNER_TEMP/plan.py"
+          fi
+          echo "testing $CODE at $commit"
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
       - name: The bucket answers, before anything is rented
@@ -78,13 +91,13 @@ jobs:
         run: |  # this log is public: the launcher's own goes into the encrypted results
           out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; mkdir -p "$out"; exec >"$out/launcher.log" 2>&1
           python3 bench/remote/vast.py kill
-          args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --hours "$HOURS" --commit "$GITHUB_SHA" --model "$MODEL")
-          python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY$PLAN" "${args[@]}"
+          args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --hours "$HOURS" --commit "$COMMIT" --model "$MODEL")
+          python3 bench/remote/vast.py plan --auto --why "started by hand on GitHub" --what "$WHAT $ONLY$PLAN on $CODE" "${args[@]}"
           id=$(find "$HOME/.cache/mentat-bench/plans" -name '*.json' ! -name '*.state.json' -printf '%f' | cut -d. -f1)
           case $WHAT in
             install-test) args+=(--install-test) ;;
             tasks) args+=(--only "$ONLY") ;;
-            decision-test) args+=(--ladder "$PLAN") ;;
+            decision-test) args+=(--ladder "$RUNNER_TEMP/plan.py") ;;
           esac
           exec python3 bench/remote/vast.py run --approve "$id" "${args[@]}"  # exec: a cancel reaches it, and it destroys
       - name: No card of ours is left

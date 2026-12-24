@@ -96,5 +96,9 @@ These rules keep the open list to this week's work. Goal (the person, Dec 22): 0
   closed on purpose).
 - **The PR that finishes an issue says `Closes #N`.** A `Refs #N` PR adds a `Left on #N:` line saying what remains
   (checked by `pr-issue-link.yml`).
+- **Issues left open after their last PR merged** get a comment from `merged-issue-flag.yml`
+  (`scripts/merged_issue_flag.py`, daily): every PR that mentions the issue has merged and the last one is 3 days old,
+  what is left? One comment until another PR merges, at most 10 a run. It never closes or files issues; answer it by
+  closing the issue or saying what remains.
 - **Sunday count,** by the thread that keeps the issue queue: issues open, issues parked that week, and plans with no
   next issue. Never close real work to lower it.

@@ -131,6 +131,23 @@ class _StepWorker:
         return f"Done: step {self.step or 1}. Next: nothing."
 
 
+def test_one_worker_tests_switch_leaves_test_files_out(tmp_path: Path, monkeypatch):
+    (tmp_path / "huge.js").write_text("a = 1\n" * 2000)
+
+    def big(files, steps="1. x\n2. add a test"):
+        p = plan.parse(files, "", steps)
+        assert plan.check(p, lambda r: tmp_path / Path(r).name)[0]
+        return p.big
+    assert big("huge.js, tests/test_huge.py")  # off: as before
+    monkeypatch.setenv("MENTAT_ONE_WORKER_TESTS", "1")
+    for test in ("tests/test_huge.py", "test_huge.py", "src/__tests__/huge.js", "huge.test.js", "huge_test.go"):
+        assert not big(f"huge.js, {test}"), test
+    assert big("huge.js, /home/u/test/proj/other.js")  # a project in a folder called test
+    assert big("huge.js, latest.js, tests/test_huge.py")
+    assert big("huge.js, tests/a.py, tests/b.py, tests/c.py")  # many files still count, tests included
+    assert big("huge.js, tests/a.py", "\n".join(f"{i}. s{i}" for i in range(1, 7)))
+
+
 def test_orchestrator_runs_big_plan_one_step_per_worker(tmp_path: Path):
     _StepWorker.briefs = []
 

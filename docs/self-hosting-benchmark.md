@@ -319,7 +319,7 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
+| `ONE_WORKER_TESTS` | a plan for one file over 1,500 lines plus its test files stays with one worker, instead of a fresh worker and a full test run per step (bench/ladder/one-worker-tests.py, until 2027-01-06) | planning a test made a worker slower than leaving it out (pr230: 23.8 against 8.6 minutes) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 
 **Did it fire?** Every switch above counts itself in the trace's `guards`

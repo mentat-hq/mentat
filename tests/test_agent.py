@@ -1242,13 +1242,13 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
 
 
 def test_command_env_strips_mentat_runtime_vars(monkeypatch):
-    monkeypatch.setenv("MENTAT_TRIPWIRES", "on")
+    monkeypatch.setenv("MENTAT_SOME_SWITCH", "on")
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setenv("KEEP_ME", "yes")
     env = agent.command_env()
     assert not any(k.startswith("MENTAT_") for k in env)
     assert env["KEEP_ME"] == "yes"
-    stripped = agent.command_env({"MENTAT_TRIPWIRES": "1", "A": "1"})
+    stripped = agent.command_env({"MENTAT_SOME_SWITCH": "1", "A": "1"})
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
     assert stripped == {"A": "1"}
 
