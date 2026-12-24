@@ -672,7 +672,8 @@ def test_session_history_archive_list_and_load(tmp_path):
     assert a.load_history_session("../sess") is None
 
     # Opening a chat and leaving it again keeps its date and its place in the list
-    assert chatdates.current(a) == {"ts": sessions[0]["ts"], "title": "First chat prompt"}
+    now = chatdates.current(a)
+    assert {k: now[k] for k in ("id", "ts", "title")} == {k: sessions[0][k] for k in ("id", "ts", "title")}
     a.reset(clear_saved=True)
     assert a.list_sessions() == sessions and chatdates.current(a) is None
 
@@ -1036,8 +1037,8 @@ def test_delete_clear_and_prune_history(tmp_path):
     assert len(b.list_sessions()) == 25
     # age out: make "one" 10 days old
     hdir = sfile.parent / "sess.history"
-    old_id = str(int((time.time() - 10 * 86400) * 1000))
-    (hdir / f"{ids['one']}.json").rename(hdir / f"{old_id}.json")
+    old = int((time.time() - 10 * 86400) * 1000)
+    (hdir / f"{ids['one']}.json").write_text(json.dumps({"id": ids["one"], "ts": old // 1000, "ms": old, "messages": [{"role": "user", "content": "one"}]}))
     a.history_days = 7
     assert [s["title"] for s in a.list_sessions()] == ["three"]
     wdir = agent.worker_log_dir(sfile)

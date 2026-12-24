@@ -11,6 +11,8 @@
 - `src/mentat/orchestrator.py`: orchestrator chat with `dispatch_worker` / `steer_worker`; spawns a fresh
   `Agent` per job with the user's request verbatim; workers can't spawn workers. Emits `run_start`; the
   agent emits `tool_start`/`tool_end`; the panel draws them as run cards (`ui/src/panel/jobs.ts`, `views/JobLine.tsx`).
+- `src/mentat/chatrecord.py`: what belongs to one chat (an id that lasts, its worktree): `<session>.chat.json` for the open chat, inside `<session>.history/<id>.json` for a past one. `chatswitch.py`
+  moves between chats. A ghost chat's record is only in memory.
 - `src/mentat/ssh.py`: ~/.ssh/config hosts, per-host rules (~/.config/mentat/hosts.json: normal / read-only /
   ask), `decide()` for every remote read/write/exec, ControlMaster sessions, Hosts view snapshot, host-key /
   password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`), live activity
