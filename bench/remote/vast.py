@@ -5,7 +5,7 @@
     python3 bench/remote/vast.py plan --tier high --run screen- --boxes 3 --cap 1 --hours 2 \
         --why "screen 3 switches, odin GPU is busy" --what "run.py --only a,b,c with each switch on"
                                                                     # prints a plan + id for the person; rents nothing
-    python3 bench/remote/vast.py run --approve <id> --tier high --run screen-x --cap 1 --hours 2 -- --reviewer off
+    python3 bench/remote/vast.py run --approve <id> --tier high --run screen-x --cap 1 --hours 2 -- --limit 1800
     python3 bench/remote/vast.py list                               # instances, plans, spend per run
     python3 bench/remote/vast.py report [PLAN_ID]                   # spent vs estimate, tasks done, waste
     python3 bench/remote/vast.py sweep                              # destroy mentat-bench boxes nothing watches any more
