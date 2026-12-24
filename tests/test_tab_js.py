@@ -118,20 +118,20 @@ def test_details_hears_only_what_it_draws_and_comes_back_when_asked():
                    "again": ["details", "context"]}
 
 
-def test_a_window_reload_gives_both_tabs_back():
-    out = run("""await back["mentat.chat"].deserializeWebviewPanel(panel("mentat.chat", "mentat", 1));
-      await back["mentat.details"].deserializeWebviewPanel(panel("mentat.details", "Details", 2));
-      return [tab.on, moved, made.map((p) => p.webview.html), made.map((p) => !!p.webview.options.enableScripts), tab.beside];""")
-    assert out == [True, [True], ["in-tab", "details"], [True, True], 2]
+def test_a_window_reload_gives_the_chat_back_without_details():
+    """VS Code saves only tabs that somebody takes back. One that an older version saved is closed."""
+    out = run("""groups.all.push(group(["a.py"])); old("mentat.details", groups.all[1]);
+      await back["mentat.chat"].deserializeWebviewPanel(panel("mentat.chat", "mentat", 1));
+      return [tab.on, moved, made.map((p) => p.webview.html), Object.keys(back), groups.all[1].tabs.map((t) => t.label)];""")
+    assert out == [True, [True], ["in-tab"], ["mentat.chat"], ["a.py"]]
 
 
-def test_a_tab_the_reload_has_not_brought_back_yet_is_replaced():
-    """VS Code hands a tab over once it is looked at; until then a new one would stand beside it."""
-    out = run("""await back["mentat.chat"].deserializeWebviewPanel(panel("mentat.chat", "mentat", 1));
-      groups.all.push(group(["a.py"])); old("mentat.details", groups.all[1]); await tab.showDetails("cx");
-      const late = panel("mentat.details", "Details", 2); await back["mentat.details"].deserializeWebviewPanel(late);
-      return [groups.all[1].tabs.map((t) => t.label), late.dead, made[1].dead || false];""")
-    assert out == [["a.py", "Details"], True, False]
+def test_the_empty_column_details_leaves_after_a_reload_is_closed_and_no_other():
+    out = run("""const shut = [], close = groups.close; groups.close = async (x) => { if (x.tabs) shut.push(x.viewColumn); else await close(x); };
+      const back2 = async (...cols) => { groups.all.splice(0, 9, group(), ...cols.map((c) => group(c))); const p = panel("mentat.chat", "mentat", 1);
+        await back["mentat.chat"].deserializeWebviewPanel(p); p.dispose(); return shut.splice(0); };
+      return [await back2([]), await back2(["a.py"]), await back2(["a.py"], []), await back2()];""")
+    assert out == [[2], [], [], []]
 
 
 def test_files_never_open_over_the_chat():

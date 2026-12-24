@@ -1,7 +1,7 @@
 "use strict";
 
-// mentat's section "Chats" in VS Code's Explorer, above the files (media/chats.html). The chat page owns the list: it sends
-// the rows ("chats"), and a click here goes back to it.
+// mentat's own section in VS Code's Explorer, above the files (media/chats.html). The chat page owns the list: it sends
+// the rows ("chats"), and a click here goes back to it. VS Code itself writes the title's first letter large.
 
 const vscode = require("vscode");
 
