@@ -2,6 +2,11 @@
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 24 2026, 07:02 UTC: the person approved moving every state to the calmer colors (mode color only on the mode switch and the input boxes).",
   "default": "2178f2bdc8f63758a5f9d6a6a8633614843cc4bb",
   "states": {
+    "approval-remembered/remembered": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
     "cards-and-errors/access-card": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
@@ -41,6 +46,31 @@
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "edit-message/after-edit": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/confirm-card": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/edit-while-running": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/editing": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/pencil-hover": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "editor-tab-swap/left": {
       "sha": "e7c484b955f02b768f985b275c16460ecce79fcf",
@@ -98,9 +128,9 @@
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "live-edits/waits": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "mode-popovers/window": {
       "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
@@ -108,9 +138,9 @@
       "note": "Hands-off name and » symbol, asked for by the person Dec 24"
     },
     "overview/badge": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "overview/empty": {
       "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
@@ -127,10 +157,20 @@
       "date": "2026-12-24",
       "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
     },
+    "own-preset/ask-card": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
     "reactions/steer-reaction": {
       "sha": "6c2f5deddcc581658ff825061f967fae74011407",
       "date": "2026-12-24",
       "note": "The 👍 sits on the bubble's edge while the worker runs; Fable passed it (518)"
+    },
+    "reply-to/restored": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "secret-found/secret-found": {
       "sha": "669973eb5fc35f56bcd06b3ad585b5ea33024803",
@@ -283,84 +323,84 @@
       "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "shai-hulud-escapes/case0": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case1": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case10": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case11": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case14": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case15": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case16": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case2": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case3": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case4": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case5": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case7": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case8": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case9": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-sticks/after-first": {
       "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
@@ -378,9 +418,9 @@
       "note": "Hands-off name and » symbol, asked for by the person Dec 24"
     },
     "shai-hulud/outside-asks": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud/popover": {
       "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
@@ -412,10 +452,30 @@
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
-    "worker-thread/overview": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
+    "worker-chips/after-stop-new-job": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
       "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "worker-chips/needs-you": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "worker-thread/after": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "worker-thread/finished": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "worker-thread/overview": {
+      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
+      "date": "2026-12-24",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "worker-thread/running": {
       "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
