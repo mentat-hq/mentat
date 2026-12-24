@@ -18,7 +18,7 @@ Max 3000 characters (all mentat reads).
 - **Verify before claiming:** say it ran, merged or is fixed only if output shows it. Say what's unchecked.
 - **Commits:** one change, end with `Co-Authored-By: <agent> (<model>) <...>`.
 - **Notes/wind-down:** write `handoff.d/<topic>.md`, not HANDOFF/AGENTS. Logs: `~/.local/share/mentat/sessions/<id>.json`.
-- **Self-fix PRs** (label `needs-review`): never auto-merge; review first.
+- **mentat's own PRs** (label `needs-review`): never auto-merge; review first.
 - **Issues:** 1 PR each, this week, 4 fields: docs/issue-triage.md#filing.
 - **User-facing text:** 1-2 plain sentences, then bullets; no `;` lists.
 - **Local-only:** 127.0.0.1 / localhost / ::1.
