@@ -617,7 +617,7 @@ def test_install_test_box_gets_the_wheel_and_nothing_else():
     assert "ollama" not in s.lower() and "mentat engine" not in s and "gemma4" not in s
     assert s.index("git checkout -q " + "c" * 40) < s.index("uv build") < s.index("PHASE ready")
     test = (Path(vast.__file__).parent / "install_test.sh").read_text()
-    steps = [test.index(f"step {n} ") for n in ("uv", "setup", "version", "doctor", "no-ollama", "demo")]
+    steps = [test.index(f"step {n} ") for n in ("no-uv", "setup", "version", "doctor", "no-ollama", "demo")]
     assert steps == sorted(steps)
 
 

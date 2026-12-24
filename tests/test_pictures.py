@@ -1,6 +1,7 @@
 """/paste: reading a picture from the clipboard, with stand-in clipboard programs on PATH."""
 import base64
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -8,6 +9,9 @@ from mentat import agent, pictures
 from test_agent import FakeUI
 
 PNG = b"\x89PNG\r\n\x1a\nrest"
+
+
+EDIT = SimpleNamespace(mode="edit", label=lambda: "edit mode")  # stands in for modes.Switch
 
 
 @pytest.fixture
@@ -96,7 +100,7 @@ def typed(tmp_path):
 
     def run(keys: str, prefill: str = "", wait_for: str = ""):
         with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
-            box = tui.InputBox("edit", "", None, root=tmp_path)
+            box = tui.InputBox(EDIT, "", None, root=tmp_path)
             box.typed = prefill
             if wait_for:  # Enter only once the clipboard's answer is in the box
                 buf = box.session.default_buffer
@@ -166,7 +170,6 @@ def test_windows_path_goes_through_wslpath(desktop, typed, tmp_path):
 
 
 def test_bare_paste_command_puts_the_tag_in_the_next_message(monkeypatch):
-    from types import SimpleNamespace
     monkeypatch.setattr(pictures, "from_clipboard", lambda: (B64, ""))
     box = SimpleNamespace(typed="", pictures=pictures.Tray())
     assert pictures.paste_command(FakeUI(), box, "") is None
@@ -203,7 +206,6 @@ def test_paste_keys_attach_the_clipboard_picture_else_its_text(typed, monkeypatc
 def slow_box(monkeypatch, tmp_path):
     """The real box with a clipboard that answers when told to; `when` runs a step once the box gets there."""
     import threading
-    from types import SimpleNamespace
 
     from prompt_toolkit.application import create_app_session
     from prompt_toolkit.input import create_pipe_input
@@ -213,7 +215,7 @@ def slow_box(monkeypatch, tmp_path):
     go, reads = threading.Event(), []
     monkeypatch.setattr(pictures, "from_clipboard", lambda: (reads.append(1), go.wait(5), (B64, ""))[2])
     with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
-        box = tui.InputBox("edit", "", None, root=tmp_path)
+        box = tui.InputBox(EDIT, "", None, root=tmp_path)
         guard = threading.Timer(10, lambda: pipe.send_text("\x03\x03\x03"))  # fail, don't hang
         guard.start()
         yield SimpleNamespace(box=box, pipe=pipe, go=go, reads=reads)
@@ -250,7 +252,7 @@ def test_clipboard_text(desktop, monkeypatch):
 
 def test_a_long_note_takes_the_place_of_the_model_name(monkeypatch):
     from mentat import tui
-    box = tui.InputBox("edit", "gemma4:12b \u00b7 review auto", None)
+    box = tui.InputBox(EDIT, "gemma4:12b \u00b7 review auto", None)
     monkeypatch.setattr(box, "_width", lambda: 80)
     box.note = "wl-paste is missing: install wl-clipboard"
     line = "".join(t for _, t in box._toolbar()[1:])

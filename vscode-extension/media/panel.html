@@ -84,6 +84,10 @@
   <div class="ov-head"><button id="ovBack" data-tip="Back to chat" aria-label="Back to chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><span class="ov-title">Overview</span></div>
   <div class="ov-body" id="ovBody"><div id="ovTop"></div><div id="ovMid"></div><div id="ovEnd"></div></div>
 </div>
+<div class="ov" id="filePage" role="region" aria-label="File">
+  <div class="ov-head"><button id="flBack" data-tip="Back" aria-label="Back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><span class="fl-head" id="flHead"></span></div>
+  <div class="ov-body" id="flBody" tabindex="0" role="group" aria-label="Text"></div>
+</div>
 <div class="worker-view" id="workerView" role="region" aria-label="Worker transcript"></div>
 <div id="settingsPage" role="region" aria-label="Settings"><div class="wrap">
   <header class="bar"><button id="setBack" class="bar-btn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
@@ -100,7 +104,7 @@
     <button class="fs-row" id="fsSet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h5.5M10.5 4H14M2 8h1.5M6.5 8H14M2 12h7.5M12.5 12H14"/><circle cx="9" cy="4" r="1.5"/><circle cx="5" cy="8" r="1.5"/><circle cx="11" cy="12" r="1.5"/></svg><span>Settings</span></button>
   </div>
 </nav>
-<div class="fs-corner l"><button id="fsLeft"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M6.2 2.8v10.4"/></svg></button><button id="fsFiles"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 4.5 2.2 8l3.4 3.5M10.4 4.5 13.8 8l-3.4 3.5"/></svg></button></div>
+<div class="fs-corner l"><button id="fsLeft"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M6.2 2.8v10.4"/></svg></button><button id="fsFiles" data-tip="Your files" aria-label="Your files"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 4.5 2.2 8l3.4 3.5M10.4 4.5 13.8 8l-3.4 3.5"/></svg></button></div>
 <div class="fs-corner r"><button id="fsWide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3H13v3.5M13 3 9 7M6.5 13H3V9.5M3 13l4-4"/></svg></button><button id="fsRight"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M9.8 2.8v10.4"/></svg></button></div>
 <script nonce="{{nonce}}" src="{{railJsUri}}"></script>
 <script nonce="{{nonce}}" src="{{mdJsUri}}"></script>

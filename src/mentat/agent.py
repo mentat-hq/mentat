@@ -40,7 +40,7 @@ from . import rewind as rewind_mod
 from . import codemap as codemap_mod
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires, newtest
+from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod, tripwires
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -2279,7 +2279,7 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if not fails and (note := tripwires.at_done(self, task, trip) or newtest.at_done(self, task, trip, run_t0)):
+                if not fails and (note := tripwires.at_done(self, task, trip)):
                     self.messages.append({"role": "user", "content": note})
                     continue
                 if not fails and not reviewed and self._review_due():
@@ -2423,8 +2423,7 @@ COMMANDS = [
     ("/help", "", "show commands and keys"),
     ("/status", "", "model, reviewer, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
-    ("/plan", "", "ask mode: read-only"),
-    ("/act", "", "edit mode: edits and commands ask first"),
+    ("/mode", "[name]", "pick ask, edit or auto"),
     ("/compact", "", "summarise the chat to free context"),
     ("/clear", "", "start a new chat"),
     ("/resume", "", "load the last saved chat for this folder"),
@@ -2456,7 +2455,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
     from .working import during  # here: working.py imports this module
     task = first_task
     box = None
-    switch = modes_mod.switcher(agent)
+    switch = modes_mod.Switch(agent)
     if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
         try:
             from . import tui
@@ -2464,8 +2463,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
             tui = None
         if tui:
             rev = getattr(agent, "reviewer_label", None) or getattr(agent, "reviewer", "auto")
-            box = tui.InputBox(modes_mod.current(agent),
-                               f"{agent.model} · review {rev}", switch,
+            box = tui.InputBox(switch, f"{agent.model} · review {rev}",
                                commands=[n for n, _, _ in COMMANDS] + ["/quit"],
                                history=None if agent.incognito else tui.history_file(), root=agent.ws.root)
             rows = shutil.get_terminal_size((80, 24)).lines
@@ -2483,10 +2481,9 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 continue
             try:
                 if box:
-                    box.mode = modes_mod.current(agent)  # /plan and /act change it too
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{'plan' if agent.plan else 'act'}> ").strip()
+                    task = agent.ui._input(f"\n{switch.mode}> ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2496,9 +2493,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
         cmd = task.lower()
         if cmd in ("/quit", "/exit"):
             return 0
-        if cmd in ("/plan", "/act"):
-            switch("ask" if cmd == "/plan" else "edit")
-            ui.info(f"{'PLAN: read-only' if agent.plan else 'ACT: edits and commands allowed (with approval)'}")
+        if cmd == "/mode" or cmd.startswith("/mode "):
+            ui.info(switch.command(task, piped=not sys.stdin.isatty()))
         elif cmd == "/undo":
             undone = agent.ws.undo_last()
             ui.info(f"reverted {undone}" if undone else "nothing to undo")

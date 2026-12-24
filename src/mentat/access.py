@@ -53,6 +53,7 @@ def worm_folder_refusal(folder: str | Path, home: Path | None = None) -> str:
     contains it, or a whole system folder."""
     try:
         p = Path(folder).expanduser().resolve()
+        is_folder = p.is_dir()
     except (OSError, RuntimeError):
         return "not a valid path"
     h = (home or Path.home()).resolve()
@@ -60,9 +61,7 @@ def worm_folder_refusal(folder: str | Path, home: Path | None = None) -> str:
         return "it is your home folder or contains it"
     if str(p) in _SYSTEM_DIRS or len(p.parts) < 2:
         return "it is a whole system folder"
-    if not p.is_dir():
-        return "not a folder"
-    return ""
+    return "" if is_folder else "not a folder"
 
 
 class Access:
