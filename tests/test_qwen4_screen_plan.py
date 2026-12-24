@@ -42,6 +42,18 @@ def test_the_longest_solid_verdict_fits_the_public_summary():
     assert len(play("solid", *late, bad="steer_ends_run")[0]) == 18  # play() checks the length
 
 
+def test_round_two_gives_a_task_up_once_it_cannot_be_won(monkeypatch):
+    monkeypatch.setitem(PLAN.again.__globals__, "PARTS", {"again-qwen4": ("a", "b"), "again-qwen38": ("a", "b")})
+    monkeypatch.setitem(PLAN.again.__globals__, "LATER", 0)
+    every = [f"{t}-{s}" for s in range(42, 46) for t in "ab"]
+    assert play("again-qwen4", *every) == (every[2:], "qwen4 passed a 3 of 3, b 3 of 3")
+    assert play("again-qwen38") == (every[:6], "qwen3.8 passed a 0 of 3, b 0 of 3")
+    assert play("again-qwen4", "b-43") == (["a-43", "b-43", "a-44"], "Drop Qwen4 35B, too few wins left after again-qwen4: lost a")
+    assert play("again-qwen38", "a-42", "a-43")[1] == "Drop Qwen4 35B, too few wins left after again-qwen38: lost a"
+    monkeypatch.setitem(PLAN.again.__globals__, "LATER", 1)
+    assert play("again-qwen4", "b-43", "b-44") == (["a-43", "b-43", "a-44", "b-44", "b-45"], "qwen4 passed a 0 of 2, b 2 of 3")
+
+
 @pytest.mark.parametrize("part", PLAN.PARTS)
 def test_the_run_name_picks_the_part(monkeypatch, part):
     monkeypatch.setattr("sys.argv", ["ladder.py", "plan.py", "--out", f"/root/results/gh-q4-{part}"])
