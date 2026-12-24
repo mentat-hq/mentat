@@ -66,7 +66,7 @@ export function mountModeStrip(): void {
   render(() => <AutoLabel />, modeBtn.auto);
   render(() => <Eye />, byId("followEye"));
   watch(() => (own() ? "Auto: " + own()?.label + " preset" : s.curMode === "auto" ? "Click to pick a preset" : AUTO_TIP), (tip) => { modeBtn.auto.dataset.tip = tip; });
-  watch(() => (s.wormFolders ? "Shai-Hulud loose in:\n" + s.wormFolders.join("\n") : WORM_TIP), (tip) => { modeBtn["shai-hulud"].dataset.tip = tip; });
+  watch(() => (s.wormFolders ? "Hands-off in:\n" + s.wormFolders.join("\n") : WORM_TIP), (tip) => { modeBtn["shai-hulud"].dataset.tip = tip; });
   watch(() => s.incognito, (on) => {
     ghost.classList.toggle("on", on);
     ghost.setAttribute("aria-checked", String(on));

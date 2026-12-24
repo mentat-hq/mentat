@@ -1,7 +1,7 @@
 {
   "name": "shai-hulud",
   "git": true,
-  "about": "Shai-Hulud mode: the sandworm button turns it on (its popover lists the workspace folder; Release the worm). On the new chat screen the welcome stays, its sigil and wordmark turn Fremen blue and the notice shows in the tagline's place; turning it off there keeps the welcome too. In a chat, a command inside it runs without a card, one reaching outside still asks, and Edit turns it off with a blue-free mode line.",
+  "about": "Hands-off mode: the » button turns it on (its popover lists the workspace folder; Start). On the new chat screen the welcome stays, its sigil and wordmark turn Fremen blue and the notice shows in the tagline's place; turning it off there keeps the welcome too. In a chat, a command inside it runs without a card, one reaching outside still asks, and Edit turns it off with a blue-free mode line.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -74,7 +74,7 @@
     },
     {
       "assert": "document.getElementById('wormModeBtn').classList.contains('active')",
-      "msg": "sandworm button should be active"
+      "msg": "Hands-off button should be active"
     },
     {
       "wait": "document.querySelector('.welcome .welcome-sub.note.worm')",
@@ -85,7 +85,7 @@
       "msg": "toggling on the new chat screen must keep the welcome and add nothing to the chat"
     },
     {
-      "assert": "/^Shai-Hulud loose in \\d+ folders?$/.test(document.querySelector('.welcome-sub.note').textContent.trim()) && document.querySelector('.welcome-sub.note').dataset.tip.includes('/')",
+      "assert": "/^Hands-off in \\d+ folders?$/.test(document.querySelector('.welcome-sub.note').textContent.trim()) && document.querySelector('.welcome-sub.note').dataset.tip.includes('/')",
       "msg": "welcome notice should name the folder count, folders on hover"
     },
     {
@@ -93,7 +93,7 @@
     },
     {
       "assert": "(() => { const c = (el, p = 'color') => getComputedStyle(el)[p]; const p = document.createElement('i'); p.style.color = 'var(--m-ibad)'; document.body.append(p); const ib = c(p); p.remove(); return c(document.getElementById('wormModeBtn'), 'backgroundColor') === ib && c(document.getElementById('composerCard'), 'borderTopColor') === ib && c(document.querySelector('.w-sigil-slot svg')) !== ib && c(document.querySelector('.welcome-title')) === c(document.body); })()",
-      "msg": "Shai-Hulud's blue is on its button and the composer border, not on the logo and wordmark"
+      "msg": "Hands-off's blue is on its button and the composer border, not on the logo and wordmark"
     },
     {
       "shot": "welcome-worm"
@@ -102,7 +102,7 @@
       "click": "#editModeBtn"
     },
     {
-      "wait": "s.mode === 'edit' && document.querySelector('.welcome-sub.note') && document.querySelector('.welcome-sub.note').textContent.includes('back under the sand')",
+      "wait": "s.mode === 'edit' && document.querySelector('.welcome-sub.note') && document.querySelector('.welcome-sub.note').textContent.includes('Hands-off is off')",
       "timeout": 5000
     },
     {
@@ -137,7 +137,7 @@
     },
     {
       "assert": "!document.getElementById('editModeBtn').classList.contains('active')",
-      "msg": "Edit should not look active in Shai-Hulud"
+      "msg": "Edit should not look active in Hands-off"
     },
     {
       "shot": "on"
@@ -184,7 +184,7 @@
       "timeout": 5000
     },
     {
-      "wait": "[...document.querySelectorAll('.mode-note')].some((n) => n.textContent.includes('back under the sand'))",
+      "wait": "[...document.querySelectorAll('.mode-note')].some((n) => n.textContent.includes('Hands-off is off'))",
       "timeout": 5000
     }
   ]
