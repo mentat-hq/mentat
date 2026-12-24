@@ -4,6 +4,7 @@ One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-D
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
 - 2026-12-24 [Qwen's worker thinks at medium, chats stay at the model's own level](2026-12-24-worker-thinks-at-medium.md)
+- 2026-12-24 [Qwen4 35B-A3B is dropped, qwen3.8:27b-q3 stays the model for 16 GB cards](2026-12-24-qwen4-35b-dropped.md)
 - 2026-12-24 [mentat has no reviewer model](2026-12-24-no-reviewer.md)
 - 2026-12-24 [Muse Glimmer 1.5 30B is dropped, qwen3.8:27b-q3 stays the model for 16 GB cards](2026-12-24-muse-glimmer-dropped.md)
 - 2026-12-23 [Testing fails fast: screen an idea once, then delete or confirm](2026-12-23-fail-fast-testing.md)
