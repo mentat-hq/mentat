@@ -2,10 +2,65 @@
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 24 2026, 07:02 UTC: the person approved moving every state to the calmer colors (mode color only on the mode switch and the input boxes).",
   "default": "2178f2bdc8f63758a5f9d6a6a8633614843cc4bb",
   "states": {
+    "cards-and-errors/access-card": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "cards-and-errors/ask-card": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "cards-and-errors/command-card": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "cards-and-errors/edit-card": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "cards-and-errors/error": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
     "demo-first-message/typed": {
       "sha": "092f5f81ac9de61b99b0870e92b8c6c9421f6598",
       "date": "2026-12-24",
       "note": "#741: the demo's first message is typed in; the empty chat itself is unchanged"
+    },
+    "edit-card/change": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "edit-card/long": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "file-page/change": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "file-page/file": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "full-screen-file/diff": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "full-screen-file/file": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "full-screen/ghost": {
       "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
@@ -13,14 +68,29 @@
       "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
     },
     "full-screen/needs-you": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
       "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "full-screen/overview": {
       "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
       "date": "2026-12-24",
       "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+    },
+    "live-edits/follows": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "live-edits/waits": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "overview/badge": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "overview/empty": {
       "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
@@ -51,6 +121,26 @@
       "sha": "669973eb5fc35f56bcd06b3ad585b5ea33024803",
       "date": "2026-12-24",
       "note": "373: the card Fable passed on Dec 24, under the person's rule for that night"
+    },
+    "shai-hulud/outside-asks": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "wide-chat/conversation-wide": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "worker-chips/needs-you": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "worker-thread/needs": {
+      "sha": "ce47aba1e9f70b6e378f2233dbf7d8ad8ba92082",
+      "date": "2026-12-24",
+      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "worker-thread/overview": {
       "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
