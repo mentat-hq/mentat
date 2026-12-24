@@ -328,7 +328,7 @@ def test_a_review_that_was_not_done_is_not_shown_as_a_failed_step():
 
 def test_no_review_is_due_after_qwen_unless_a_reviewer_is_named(tmp_path):
     a = _agent(tmp_path)
-    a.ws.undo = [(tmp_path / "a.py", "x = 1\n")]
+    a.actions.append({"kind": "edit", "status": "ok", "what": "a.py"})
     (tmp_path / "a.py").write_text("x = 2\n")
     for model, setting, due in (("gemma4:12b", "auto", True), ("qwen3.8:27b-q3", "auto", False), ("qwen3.8:27b-q3", "gemma4:12b", True)):
         a.model, a.reviewer = model, setting
