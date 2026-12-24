@@ -500,6 +500,8 @@ class Workspace:
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
     edit_check: "edittx.EditCheck | None" = None
     check_env: dict = field(default_factory=dict)  # {variable: dirs put in front} for mentat's own check (checks.run)
+    ran_in: list | None = None       # the write sandbox (its folders) of the last command, None: it ran outside one
+    check_zones: list | None = None  # the same for mentat's own pytest check
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
 
     def final_checks(self) -> dict:
@@ -1096,6 +1098,7 @@ class Workspace:
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 argv = sandbox_argv(command, zones, self.root) if zones else None
+                self.ran_in = zones if argv else None
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
                 proc = subprocess.Popen(

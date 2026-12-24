@@ -75,3 +75,11 @@ def test_a_new_worker_knows_the_issue_numbers_named_in_the_chat(tmp_path: Path):
     first.ws.issues_read.append("501\tOPEN\tDots")   # it ran `gh issue list`
     again = orch._spawn_worker()
     assert "Look at issue 500" in again.ws.issues_read and "501\tOPEN\tDots" in again.ws.issues_read
+
+
+def test_a_stopped_run_names_the_pull_request_it_opened(tmp_path: Path):
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    orch.actions = [{"kind": "command", "what": "gh pr create", "status": "ok", "url": "https://github.com/o/r/pull/1"}] * 2
+    assert orch._with_ends("Done.") == "Done."   # the report of a finished run has it already
+    orch.was_cancelled = True
+    assert orch._with_ends("(Stopped.)") == "(Stopped.)\n\nOpened before the stop: https://github.com/o/r/pull/1"
