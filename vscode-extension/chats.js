@@ -12,6 +12,7 @@ class Chats {
   /** html(webview): the page. onAct(what, id): a click. onShown(on): the section came into view or went. */
   constructor({ context, html, onAct, onShown }) {
     Object.assign(this, { context, html, onAct, onShown, view: null, rows: null });
+    this.up = new Promise((ok) => { this.onUp = ok; });  // its page has loaded
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW, this, { webviewOptions: { retainContextWhenHidden: true } }));
   }
 
@@ -22,7 +23,7 @@ class Chats {
     this.rows ||= this.context.workspaceState.get(ROWS);  // from last time, so that the list doesn't fill late at a start
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, "media")] };
     view.webview.onDidReceiveMessage((m) => {
-      if (m.type === "webview_ready") this.tell(this.rows);
+      if (m.type === "webview_ready") { this.onUp(); this.tell(this.rows); }
       else if (m.type === "chats_act") this.onAct(String(m.act), String(m.id || ""));
     });
     view.onDidChangeVisibility(() => this.onShown(this.shown));
@@ -59,6 +60,8 @@ class Chats {
     } catch {}
     await run("setContext", "focusedView", "").then(undefined, () => {});
     await this.show();
+    // A section that is still loading takes the keyboard once it is there. The chat gets it back only after that.
+    await Promise.race([this.up, new Promise((ok) => setTimeout(ok, 5000))]);
     return true;
   }
 

@@ -21,6 +21,7 @@ const { Chats } = require(process.argv[1]);
 const context = { extensionUri: "ext", subscriptions: [], globalState: { get: (k) => kept[k], update: async (k, v) => { kept[k] = v; } } };
 context.workspaceState = context.globalState;
 const chats = new Chats({ context, html: () => "page", onAct: (...a) => acts.push(a), onShown: (x) => shown.push(x) });
+const { up } = chats; chats.up = Promise.resolve();  // the section's page has loaded, unless a test puts this back
 const view = { visible: true, webview: { postMessage: (m) => sent.push(m), onDidReceiveMessage: (f) => { on.say = f; } },
   onDidChangeVisibility: (f) => { on.eye = f; }, onDidDispose: (f) => { on.gone = f; } };
 """
@@ -48,6 +49,12 @@ def test_it_takes_its_wish_for_height_from_mentats_own_container_into_the_explor
 
 def test_with_the_chat_in_the_side_bar_it_waits_until_it_has_its_place():
     assert run("await chats.wait(); return ran;") == ["setContext mentat.listAway true"]
+
+
+def test_the_chat_gets_the_keyboard_back_only_once_the_section_has_loaded():
+    out = run("""chats.up = up; let done = false; provider.resolveWebviewView(view); const placed = chats.place().then(() => { done = true; });
+      await new Promise((ok) => setTimeout(ok, 50)); const early = done; on.say({ type: "webview_ready" }); await placed; return [early, done];""")
+    assert out == [False, True]
 
 
 def test_a_vs_code_without_that_command_still_starts():
