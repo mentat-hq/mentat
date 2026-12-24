@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, reviewer, sources
+from mentat import cli, dockerhub, engine, gpuqueue, hardware, llamacpp, llm, offline, sources
 from fake_llama import Handler, serve
 
 STUB = f"""#!{sys.executable}
@@ -79,7 +79,7 @@ def test_preset_pins_memory_and_names(home):
         assert line in text.split("[gemma4-12b]")[0]
     assert "alias = gemma4:12b\n" in gemma and "ctx-size = 32768" in gemma and "spec-type = draft-mtp" in gemma
     assert "image-min-tokens = 512" in gemma and "image-max-tokens = 512" in gemma and "image" not in reviewer
-    assert "mmproj = " in gemma and "ctx-size = 16384" in reviewer and "draft" not in reviewer
+    assert "mmproj = " in gemma and "ctx-size = 32768" in reviewer and "draft" not in reviewer
     cpu = engine.preset([], hardware.pick(None))
     assert "n-gpu-layers = 0" in cpu and "n-gpu-layers-draft = 0" in cpu and "ctx-size = 16384" in cpu
 
@@ -296,7 +296,6 @@ def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
     for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a: pytest.fail("Ollama isn't needed"))
     assert llm.local_models() == ["gemma4:12b", "nemotron-3-nano:4b"] and llm.engine_name() == "llama.cpp"
-    assert reviewer.pick("gemma4:12b", llm.local_models(), "auto") == "nemotron-3-nano:4b"
     engine.start()
 
     def crash():
