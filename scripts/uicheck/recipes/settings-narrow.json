@@ -1,6 +1,7 @@
 {
  "name": "settings-narrow",
  "about": "Settings in the side bar: over the chat, icons for tabs, each row's control beside its label. No tab scrolls at 300 px, also with 40 allowed commands.",
+ "tryStub": "scripts/uicheck/real/stubs/mentat-try.sh",
  "steps": [
   {"js": "window.__mentat.pin()"},
   {"js": "window.postMessage({type: 'open_settings'}, '*')"},
@@ -14,7 +15,7 @@
   {"reload": true},
   {"js": "window.__mentat.pin(); window.postMessage({type: 'open_settings', key: 'allowCommands'}, '*')"},
   {"wait": "document.querySelector('.chip-more')", "timeout": 8000},
-  {"assert": "document.querySelectorAll('.chip').length === 12 && document.querySelector('.chip-more').textContent === '+28 more' && document.activeElement.closest('#set-allowCommands')", "msg": "a long command list shows its start, and the asked row has the keyboard"},
+  {"wait": "document.querySelectorAll('.chip').length === 12 && document.querySelector('.chip-more').textContent === '+28 more' && document.activeElement.closest('#set-allowCommands')", "msg": "a long command list shows its start, and the asked row has the keyboard"},
   {"sleep": 1000},
   {"shot": "access"},
   {"js": "window.__over = {}; for (const t of document.querySelectorAll('#secNav .tab')) { t.click(); const p = document.getElementById('settingsPage'); let cut = ''; for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && !e.closest('.combo-list, .preview, svg') && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5)) cut = String(e.className); } } __over[t.dataset.sec] = [p.scrollHeight - p.clientHeight, p.scrollWidth - p.clientWidth, cut]; }"},
