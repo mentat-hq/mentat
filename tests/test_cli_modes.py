@@ -19,7 +19,7 @@ def _chat(argv: list[str]) -> argparse.Namespace:
 
 
 def test_flags_parse():
-    a = _chat(["--shai-hulud", "/tmp/a", "--shai-hulud", "/tmp/b", "--auto-preset", "aggressive"])
+    a = _chat(["--hands-off", "/tmp/a", "--shai-hulud", "/tmp/b", "--auto-preset", "aggressive"])
     assert a.shai_hulud == ["/tmp/a", "/tmp/b"] and a.auto_preset == "aggressive"
     b = _chat([])
     assert b.shai_hulud == [] and b.auto_preset is None
@@ -118,6 +118,8 @@ def test_mode_command_for_scripts(tmp_path: Path):
     assert "no preset 'nope'" in switch.command("/mode auto nope")
     assert switch.command(f"/mode shai-hulud '{zone}'") .endswith("/my zone")
     assert a.ws.ui.worm == [zone.resolve()]
+    assert "edit mode" in switch.command("/mode edit") and a.ws.ui.worm == []
+    assert switch.command(f"/mode hands-off '{zone}'").startswith("Hands-off in ") and a.ws.ui.worm == [zone.resolve()]
 
 
 def test_a_relative_folder_is_in_the_project(tmp_path: Path, monkeypatch):
@@ -131,7 +133,7 @@ def test_a_relative_folder_is_in_the_project(tmp_path: Path, monkeypatch):
 
 def test_piped_text_never_loosens_approvals(tmp_path: Path, monkeypatch):
     a = _agent(tmp_path)
-    for line in ("/mode auto", "/mode auto aggressive", f"/mode shai-hulud '{a.access.root}'"):
+    for line in ("/mode auto", "/mode auto aggressive", f"/mode shai-hulud '{a.access.root}'", f"/mode hands-off '{a.access.root}'"):
         monkeypatch.setattr("sys.stdin", io.StringIO(line + "\n"))  # a file is no terminal
         agent.repl(a)
         assert modes.current(a) == "edit", line
@@ -140,7 +142,7 @@ def test_piped_text_never_loosens_approvals(tmp_path: Path, monkeypatch):
     assert modes.current(a) == "ask"
 
 
-@pytest.mark.parametrize("line", ["/mode", "/mode nope", "/mode ask now", "/mode shai-hulud", "/mode shai-hulud ~ {zone}",
+@pytest.mark.parametrize("line", ["/mode", "/mode nope", "/mode ask now", "/mode hands-off", "/mode shai-hulud ~ {zone}",
                                   "/mode shai-hulud 'open"])
 def test_a_wrong_mode_command_changes_nothing(tmp_path: Path, line):
     a = _agent(tmp_path)
