@@ -106,9 +106,7 @@
     {
       "hover": ".msg-react"
     },
-    {
-      "sleep": 600
-    },
+    {"wait": "!!document.querySelector('.m-tip.on')"},
     {
       "msg": "hovering shows the themed tooltip with its meaning, inside the panel",
       "assert": "(() => { const t = document.querySelector('.m-tip.on'), r = t && t.getBoundingClientRect(); return !!t && t.textContent === 'Done, nothing more needed' && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"

@@ -108,11 +108,11 @@ def sigil(rows=SIGIL, pulse: float | None = None, color: bool = True) -> list[st
     return out
 
 
-def _lines(version: str, model: str, api: str, folder: Path, plan: bool, reviewer: str | None, color: bool) -> list[str]:
+def _lines(version: str, model: str, api: str, folder: Path, plan: bool, color: bool) -> list[str]:
     host = api.split("://", 1)[-1].rstrip("/")
     return [
         _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
-        f"{model} · review {reviewer or 'off'}",   # the mode is on the input box's status line
+        model,   # the mode is on the input box's status line
         f"{_short(folder)} · llama.cpp {host}",
         _c(DIM, HINT, color),
     ]
@@ -123,10 +123,10 @@ def _join(art: list[str], lines: list[str]) -> list[str]:
     return [(a + "  " + (lines[i - top] if 0 <= i - top < len(lines) else "")).rstrip() for i, a in enumerate(art)]
 
 
-def banner(version: str, model: str, api: str, folder: Path, plan: bool = False, reviewer: str | None = None,
+def banner(version: str, model: str, api: str, folder: Path, plan: bool = False,
            color: bool | None = None, auto: bool = False) -> str:
     color = use_color() if color is None else color
-    return "\n".join(_join(sigil(color=color), _lines(version, model, api, folder, plan, reviewer, color)))
+    return "\n".join(_join(sigil(color=color), _lines(version, model, api, folder, plan, color)))
 
 
 class Spinner:
@@ -184,7 +184,7 @@ class Intro:
         self.color = use_color(self.stream)
         size = shutil.get_terminal_size((0, 0))
         self.live = self.color and size.columns >= 48 and size.lines >= len(SIGIL) + 4
-        self.lines: list[str] | None = None   # the banner's text, once the model and reviewer are known
+        self.lines: list[str] | None = None   # the banner's text, once the model is known
         self.status = ""
         self._spin = None if self.live else Spinner(self.stream)
         self._stop = threading.Event()
@@ -228,9 +228,9 @@ class Intro:
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
 
-    def show(self, model: str, api: str, folder: Path, plan: bool = False, reviewer: str | None = None) -> None:
+    def show(self, model: str, api: str, folder: Path, plan: bool = False) -> None:
         """The banner's text is known: print the banner (plain mode) or put the text beside the worms."""
-        lines = _lines(self.version, model, api, folder, plan, reviewer, self.color)
+        lines = _lines(self.version, model, api, folder, plan, self.color)
         if self.live:
             with self._lock:
                 self.lines = lines
