@@ -71,18 +71,18 @@ field are Ollama. Scores on different engines are separate series and are never 
 (a single 4090 with 24 GB, or a single 3060 with 8 GB or more; reliability > 0.99, cheapest by price plus
 download cost, hosts in China skipped unless `--allow-cn`), `run --tier T --run NAME --cap DOLLARS --hours H
 [--only ids] [--interruptible] [-- run.py args]`, `list`, and `kill` (every mentat-bench instance). It rents
-an `ubuntu:24.04` box over ssh, installs Ollama (same flash attention, q8_0 KV cache and 32k context as
-odin), pulls the model, clones mentat at `--commit` (default origin/main), runs `bench/selfhost/run.py` and
+an `ubuntu:24.04` box over ssh, sets up mentat's own engine (below), clones mentat at `--commit` (default
+origin/main), runs `bench/selfhost/run.py` and
 rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` every 5 min and at the end,
 with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
 loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
 compare pass/fail with odin, never timings.
 
-`run --engine llamacpp` sets the box up with mentat's own engine instead of Ollama: `mentat engine install` (the
-pinned llama.cpp build), `mentat engine get` for each model, `mentat engine models --json` saved as `models.txt`
-(every file's sha256), `mentat engine start`, then `bench/remote/engine_probe.py` for tok/s. It needs a `--commit` that
-has those commands. Ollama stays the default, so runs pinned to older commits launch as before. `guards.PROBE`
-counts the engine's model folder too, so the slow-download check covers llama.cpp boxes.
+Every box uses mentat's own engine: `mentat engine install` (the pinned llama.cpp build), `mentat engine get` for
+each model, `mentat engine models --json` saved as `models.txt` (every file's sha256), `mentat engine start`, then
+`bench/remote/engine_probe.py` for tok/s. A `--commit` without those commands is refused before anything is rented.
+Ollama boxes and the prebuilt Ollama image (`reshdesu/mentat-bench`) were removed on Dec 24 2026. `guards.PROBE`
+counts the engine's model folder, so the slow-download check covers the model files.
 
 Spending needs the person's approval (rule, Dec 18). `plan` (same tier/cap/hours flags plus `--why`, `--what`,
 `--boxes`, optional `--ceiling`, default boxes x cap) checks the credit keeps the $1 reserve, prices the cheapest
@@ -105,7 +105,7 @@ Money guards (Dec 18, after caps too tight to finish, 25-minute downloads and bo
   35% of the advertised `inet_down`) + bandwidth, over reliability.
 - Setup runs in the background and is watched every 15 s: a model pull under 20 MB/s over 90 s
   (`--min-mbs`), or a box not ready 12 min after ssh came up (`--ready-within`), is destroyed at once.
-  `--image` takes a prebuilt image; setup skips apt and the pull when the image already has them.
+  `--image` takes another Docker image (default `ubuntu:24.04`); setup skips apt when the image has the tools.
 - Every run ends with the plan's report (spent vs the plan's estimate, tasks finished, dollars that bought no
   result, boxes dropped early, lessons), also appended to `~/.cache/mentat-bench/plan-reports.jsonl`;
   `vast.py report [PLAN_ID]` reprints it. The ledger lines now carry setup time, tasks done, waste and the
@@ -296,18 +296,17 @@ Experiments in `src/mentat/switches.py`, each off by default, each one env var (
 workers) or `run.py --switch NAME[,NAME]` (the others are forced off). None depends on the model.
 
 **Every experiment ends** (the person, Dec 22): before it is built, write down its deciding test, the result that ends it and
-a date at most two weeks out. Stop as soon as the result can't change. It ends on for good (the switch itself goes), or deleted, with a line in
+a date at most two weeks out. The date goes in `switches.ENDS`; past it, `scripts/ci_guards.py` and the tests fail. Stop as soon as the result can't change. It ends on for good (the switch itself goes), or deleted, with a line in
 [switch-graveyard.md](switch-graveyard.md).
 
 | switch | what it does | aimed at |
 | --- | --- | --- |
-| `TRAILS` | failed searches, failed edits, loops and failing checks are noted in `.git/mentat-trails.jsonl` for a day; the next attempt at a similar task (retry, fresh worker) starts with them | retries starting from zero |
 | `TRIPWIRES` | every 15 tool calls with no saved edit, the reviewer model (nemotron-3-nano:4b) answers 3 fixed yes/no questions about a code-built fact packet; code trips on "repeating itself": first a plan/edit-now note, then a stop (docs/tripwires.md) | circling with no edit (#296, self-fix #8) |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `find_symbol`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
 | `REPOMAP` | merges a deterministic, offline BM25 + import-graph repository map (`src/mentat/repomap.py`) into pre-Turn-1 localisation (`src/mentat/localise.py`) in the Turn-1 user message, never mutating `messages[0]` | exploratory SLR tool-call bloat and multi-file localisation misses (#432) |
 | `NEW_TEST` | at done, when the task's diff adds a public function or class in a non-test `.py` file and no test file gained a test or assert, asks once for one test that fails without the change, called the way the request says; never blocks, skipped near `MENTAT_DEADLINE`; `shadow` logs only (src/mentat/newtest.py) | wrong_fix: wrong contract, wrong module, set on one object and called on another (#650) |
 
-**Did it fire?** Every switch above except `REPOMAP` and `TRAILS` counts itself in the trace's `guards`
+**Did it fire?** Every switch above except `REPOMAP` counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
 ### Guards (#382, Dec 19)
@@ -521,6 +520,8 @@ review off. Results are in `~/.cache/mentat-bench/results/<run>-vast-low`.
   8 GB beside VS Code, but it is not proven. RAM sampling is in draft PR 317.
 - Spent $0.19 on the three boxes. Next run (needs approval): plan a39b703bd5, CPU tier with `--hang 1800`, one box
   each for nemotron-3-nano:4b and qwen3.5:4b, ~$0.22 likely, $1.50 ceiling.
+
+The same tasks run through OpenCode, Dec 2026: [studies/opencode-comparison](studies/opencode-comparison/README.md).
 
 ## Held-out tasks (Dec 19)
 

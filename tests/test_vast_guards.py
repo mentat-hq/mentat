@@ -204,7 +204,7 @@ def test_setup_on_a_fast_host_finishes(monkeypatch, tmp_path):
     meta = {}
     out = vast.setup(("root@h", 22), _args(), "a" * 40, 1000.0, meta, lambda where: None, tmp_path)
     assert out == "setup log\n" and (tmp_path / "setup.log").exists() and "aborted" not in meta
-    assert "ollama show" in sent[0] and "PHASE pull" in sent[0]  # a prebuilt image skips the pull
+    assert "mentat engine get" in sent[0] and "PHASE pull" in sent[0]
 
 
 def test_setup_starts_the_on_box_watchdog_first(monkeypatch, tmp_path):
@@ -223,22 +223,13 @@ def test_a_box_without_a_working_watchdog_is_given_up(monkeypatch, tmp_path, log
         vast.setup(("root@h", 22), _args(), "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
 
 
-def test_sources_choice_reaches_the_setup(monkeypatch, tmp_path):
-    for pick, line in (("", ""), ("ollama", "export MENTAT_MODEL_SOURCES=ollama")):
-        sent = _fake_box(monkeypatch, mbs=90, rc_at=240)
-        a = _args()
-        a.sources = pick
-        vast.setup(("root@h", 22), a, "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
-        assert f"echo PHASE pull\n{line}\n" in sent[0]
-
-
-def test_extra_models_and_ollama_env_reach_the_setup(monkeypatch, tmp_path):
+def test_extra_models_reach_the_setup(monkeypatch, tmp_path):
     sent = _fake_box(monkeypatch, mbs=90, rc_at=240)
     a = _args()
-    a.pull, a.ollama_env = "qwen3.5:4b,nemotron-3-nano:4b", "OLLAMA_MAX_LOADED_MODELS=1"
+    a.pull = "qwen3.5:4b,nemotron-3-nano:4b"
     vast.setup(("root@h", 22), a, "a" * 40, 1000.0, {}, lambda where: None, tmp_path)
-    assert " qwen3.5:4b nemotron-3-nano:4b; do" in sent[0] and "OLLAMA_MAX_LOADED_MODELS=1" in sent[0]
-    assert "python -m mentat.sources install $m" in sent[0]  # the same install path as users (#408)
+    assert " qwen3.5:4b nemotron-3-nano:4b; do" in sent[0]
+    assert "uv run -q mentat engine get $m" in sent[0]  # the same install path as users
 
 
 def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch):
@@ -472,7 +463,7 @@ def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0,
                                                     "inet_down_cost": 0, "machine_id": 777}]),
                        ("vast", create or (lambda *a, **k: {"new_contract": 42})), ("listing", lambda since=None: []),
                        ("ssh_target", ssh_target), ("destroy", lambda iid: True), ("plan_report", lambda p: ""),
-                       ("post_spend", lambda line: None), ("default_image", lambda: "img"),
+                       ("post_spend", lambda line: None), ("engine_missing", lambda *a, **k: ""),
                        ("RESULTS", tmp_path / "results"), ("LEDGER", tmp_path / "ledger.jsonl")):
         monkeypatch.setattr(vast, name, fake)
     if entry == "run":
@@ -604,10 +595,10 @@ def test_the_reaper_destroys_while_rate_limited(monkeypatch, cap, deadline, due,
     assert len(gone) == 1 and due <= gone[0] <= due + 60 and any(why in m for m in logs)
 
 
-def test_llamacpp_box_uses_mentats_engine_and_never_ollama():
-    """--engine llamacpp: the pinned build and model store, `get` before `start`; the default stays Ollama."""
+def test_a_box_uses_mentats_engine_and_never_ollama():
+    """mentat's pinned llama.cpp build and model store, `get` before `start`. Ollama boxes are gone (Dec 24)."""
     import argparse
-    a = argparse.Namespace(model="gemma4:12b", pull="qwen3.5:4b", sources="", ollama_env="", engine="llamacpp")
+    a = argparse.Namespace(model="gemma4:12b", pull="qwen3.5:4b")
     s = vast.setup_script(a, "c" * 40)
     assert "ollama" not in s.lower()
     assert "for m in gemma4:12b qwen3.5:4b;" in s
@@ -616,15 +607,13 @@ def test_llamacpp_box_uses_mentats_engine_and_never_ollama():
                                   "engine_probe.py gemma4:12b", "PHASE ready")]
     assert order == sorted(order)
     assert "|| pulled" in s and "model is not on the GPU" in s and "probe-toks.txt 2>&1 || true" not in s
-    a.engine = "ollama"
-    s = vast.setup_script(a, "c" * 40)
-    assert "ollama serve" in s and "ollama pull" in s and "mentat engine" not in s
+    assert list(vast.ENGINE_SETUP) == ["llamacpp"]
 
 
 def test_install_test_box_gets_the_wheel_and_nothing_else():
     """--install-test: no engine and no model before the test itself, or it would not be a first install."""
     import argparse
-    s = vast.setup_script(argparse.Namespace(model="gemma4:12b", engine="ollama", install_test=True), "c" * 40)
+    s = vast.setup_script(argparse.Namespace(model="gemma4:12b", install_test=True), "c" * 40)
     assert "ollama" not in s.lower() and "mentat engine" not in s and "gemma4" not in s
     assert s.index("git checkout -q " + "c" * 40) < s.index("uv build") < s.index("PHASE ready")
     test = (Path(vast.__file__).parent / "install_test.sh").read_text()
@@ -662,17 +651,6 @@ def test_llamacpp_engine_install_is_not_judged_as_a_slow_download():
     assert pull.index("PHASE engine") < pull.index("engine install") < pull.index("PHASE pull") < pull.index("engine get")
     flat = [(t, {"phase": "engine", "bytes": 0}) for t in range(0, 120, 15)]
     assert guards.early_abort(flat, 120, 0) == ""
-
-
-def test_ollama_box_is_refused_for_scripts_that_need_llama_server(tmp_path):
-    import subprocess
-    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    ev = subprocess.run(["git", "show", "HEAD:bench/selfhost/review_eval.py"], capture_output=True, text=True).stdout
-    lap = subprocess.run(["git", "show", "HEAD:bench/selfhost/laptop_suite.py"], capture_output=True, text=True).stdout
-    a = argparse.Namespace(bench=["--suite", "laptop"], cells=None)
-    assert bool(vast.llama_only(head, False, a)) == ("11434" not in lap)
-    assert bool(vast.llama_only(head, True, argparse.Namespace(bench=[], cells=None))) == ("11434" not in ev)
-    assert vast.llama_only(head, False, argparse.Namespace(bench=[], cells=None)) == ""
 
 
 def _start_box(tmp_path, monkeypatch, deadline, stale="1"):

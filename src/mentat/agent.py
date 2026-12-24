@@ -25,7 +25,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, churn, focused
+from . import chatdates, chatswitch, churn, focused
 from . import steer as steer_mod
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -951,7 +951,7 @@ class Agent:
         self.runs_pending = 0
         self.claims_pending = False      # the next run() is one of those counted tasks
         self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
-        self.incognito = incognito
+        self.incognito = self.ws.ghost = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
         self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
@@ -1005,10 +1005,12 @@ class Agent:
             return False
         if on:
             self.reset()            # archive the normal chat, delete its session file
-            self.incognito = True
+            self.incognito = self.ws.ghost = True
         else:
-            self.reset()            # incognito: nothing archived, nothing on disk to delete
-            self.incognito = False
+            self.reset()            # incognito: nothing archived or deleted
+            self.incognito = self.ws.ghost = False
+            if self.load_session():  # started with --incognito: the folder's saved chat goes in the history
+                self.reset()
         return True
 
     def _safe_sid(self, session_id: str) -> bool:
@@ -1114,7 +1116,7 @@ class Agent:
         if clear_saved and hasattr(self.ui, "chat_rules"):
             self.ui.chat_rules.clear()
         self._system()
-        if clear_saved and self.session_file and self.session_file.exists():
+        if clear_saved and not self.incognito and self.session_file and self.session_file.exists():
             self.session_file.unlink(missing_ok=True)
 
     _IMAGE_CACHE_MAX_BYTES = 50 * 1024 * 1024
@@ -1442,7 +1444,7 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
-            ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
+            ([] if (self.plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
@@ -2144,11 +2146,6 @@ class Agent:
         rereads = self.rereads = guards.reread_guard()   # #160 re-reads of masked lines
         empty_done = guards.EmptyDone(task, len(self.ws.undo), self.plan)   # #382
         focus = focused.Focused(task)   # #430/#528: done-gate base-failure exemption always on
-        trails = switches.Trails(self.ws.root, task) if sw["TRAILS"] else None
-        if trails is not None:
-            trail = trails.for_task()
-            if trail:
-                self.messages[-1]["content"] = str(self.messages[-1]["content"]) + trail
         hosts_note = self.ssh_task_note(task)
         if hosts_note:
             self.messages[-1]["content"] = str(self.messages[-1]["content"]) + hosts_note
@@ -2326,8 +2323,6 @@ class Agent:
                                      f"try {check_tries} of {checks_mod.MAX_TRIES})")
                         self.messages.append({"role": "user", "content": checks_mod.failure_note(
                             fails, checks_mod.MAX_TRIES - check_tries)})
-                        if trails is not None:
-                            trails.leave(f"checks failed after an edit: {', '.join(l for l, _ in fails)}")
                         continue
                     if fails:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
@@ -2396,8 +2391,6 @@ class Agent:
                         result = with_tip(result, scope_guard.check(str(safe_args.get("path") or "")))
                     if name == "run_command" and self.codemap is not None:
                         result = with_tip(result, self.codemap.grep_hint(str(safe_args.get("command") or "")))
-                    if trails is not None:
-                        trails.observe(name, safe_args, result)
                     if rkey is not None:
                         last_read_key = rkey
                         reads.record(safe_args, result)
@@ -2454,8 +2447,6 @@ class Agent:
                 trip("loop_nudge")
                 self.ui.info(f"(repeating {loops.what} with no change; asking it to try something else)")
                 self.messages.append({"role": "user", "content": LOOP_NUDGE.format(what=loops.what)})
-                if trails is not None:
-                    trails.leave(f"repeated {loops.what} with no change: that path is a dead end")
             elif stuck == "stop":
                 trip("loop_stop")
                 msg = (f"Stopped: {loops.what} kept giving the same result. "
@@ -2576,6 +2567,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 ui.info(f"unknown profile {prof!r}; choose: {', '.join(PROFILES)}")
         elif cmd == "/clear":
             agent.reset()
+            chatswitch.forget(agent)
             if box:
                 print("\033[2J\033[H", end="", flush=True)
             ui.info("new conversation")
@@ -2597,6 +2589,8 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False) -> int
                 ui.info(f"model: {name}")
         elif cmd == "/resume":
             n = agent.load_session()
+            if n:
+                chatswitch.forget(agent)
             ui.info(f"resumed the saved chat ({n} messages)" if n else "no saved chat for this folder")
         elif cmd == "/compact":
             during(ui, agent.compact)
@@ -2973,7 +2967,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
              **version_mod.versions()})
-    agent.load_session()
+    if not agent.incognito:  # a ghost chat shows no other chat
+        agent.load_session()
     interrupted = agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
@@ -3048,21 +3043,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 ok, text = orchestrator.restore_checkpoint(str(msg.get("sha") or ""))
                 ui.emit({"type": "info" if ok else "error", "text": f"Undo to step: {text}"})
         elif kind == "clear":
-            # New chat is a normal chat; incognito is picked when a chat starts (New ghost chat).
-            was_ghost = agent.incognito
-            if was_ghost:
-                agent.set_incognito(False)
-                if orchestrator is not None:
-                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                        or worker_log_dir(agent.session_file)
-            else:
-                agent.reset()
-            agent.ssh.clear_session()
-            if orchestrator is not None:
-                orchestrator.clear()
-            ui.emit({"type": "cleared"})
-            if was_ghost:
-                ui.emit({"type": "incognito", "on": False})
+            chatswitch.new_chat(agent, orchestrator)
         elif kind in ("open_rules", "reset_rules"):
             path = ensure_user_rules(reset=kind == "reset_rules")
             agent._system()
@@ -3108,42 +3089,13 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                 agent.history_days = 0
             agent.prune_history()
         elif kind == "set_incognito":
-            on = bool(msg.get("on"))
-            if on and agent.incognito:
-                agent.reset()  # New ghost chat while in one: a fresh ghost chat
-                if orchestrator is not None:
-                    orchestrator.clear()
-                ui.emit({"type": "cleared"})
-            elif agent.set_incognito(on):
-                if orchestrator is not None:
-                    orchestrator.clear()
-                    if on:
-                        orchestrator.saved_transcript_dir = orchestrator.transcript_dir
-                        orchestrator.transcript_dir = None
-                    else:
-                        orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                            or worker_log_dir(agent.session_file)
-                ui.emit({"type": "cleared"})
-            ui.emit({"type": "incognito", "on": agent.incognito})
+            chatswitch.set_ghost(agent, orchestrator, bool(msg.get("on")))
         elif kind == "list_sessions":
             ui.emit({"type": "sessions", "sessions": agent.list_sessions(), "current": chatdates.current(agent)})
         elif kind == "stats":
             ui.emit({"type": "stats", "stats": agent.get_stats()})
         elif kind == "load_session":
-            sid = str(msg.get("id") or "").strip()
-            if agent.incognito:
-                # Opening a saved chat leaves incognito (the incognito chat is dropped, as on New chat).
-                agent.set_incognito(False)
-                if orchestrator is not None:
-                    orchestrator.transcript_dir = getattr(orchestrator, "saved_transcript_dir", None) \
-                        or worker_log_dir(agent.session_file)
-                ui.emit({"type": "incognito", "on": False})
-            visible = agent.load_history_session(sid)
-            if visible is not None:
-                ui.emit({"type": "cleared"})
-                ui.emit({"type": "restored", "messages": visible})
-            else:
-                ui.emit({"type": "error", "text": "Could not load selected session."})
+            chatswitch.open_chat(agent, orchestrator, str(msg.get("id") or "").strip())
         elif kind == "compact":
             try:
                 summary = agent.compact()

@@ -800,6 +800,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 auto_checks=getattr(args, "checks", True),
                                 reviewer=getattr(args, "reviewer", "auto"),
                                 worktrees=getattr(args, "worktrees", False))
+            orch.ghost = a.incognito
         return agent.json_repl(a, orchestrator=orch)
     ui = WorkingUI(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
@@ -811,6 +812,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                             auto_checks=getattr(args, "checks", True),
                             reviewer=getattr(args, "reviewer", "auto"),
                             worktrees=getattr(args, "worktrees", False))
+        orch.ghost = getattr(args, "incognito", False)
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():

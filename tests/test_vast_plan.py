@@ -168,6 +168,7 @@ def test_failed_rent_is_recorded_under_the_plan_at_no_cost(tmp_path, monkeypatch
     monkeypatch.setattr(vast, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(vast, "credit", lambda: 6.0)
     monkeypatch.setattr(vast, "ensure_key", lambda: None)
+    monkeypatch.setattr(vast, "engine_missing", lambda *a, **k: "")  # no real commit here
     monkeypatch.setattr(vast, "offers", lambda *a, **k: [{"id": 9, "_price": 0.4, "min_bid": 0.3, "gpu_name": "RTX 4090",
                                                           "gpu_ram": 24000, "geolocation": "X"}])
     monkeypatch.setattr(vast, "show_offers", lambda *a: None)
