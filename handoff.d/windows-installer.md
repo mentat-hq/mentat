@@ -5,4 +5,5 @@ Not tested: a full install on a real Windows PC since the llama.cpp switch. Next
 Open gap: the Linux side downloads the same wheel by URL without the hash check (setup_command in windows.py).
 Never hand out a branch installer link: test with MENTAT_REF, and read the URL in a screenshot first.
 Parked: LoRA, #9, #295, #378.
-Linux: each release also attaches install.sh, pinned the same way, so Linux is one line too. The first release after v0.2.719 has it; only then change README.md and docs/install.md (404 before). Patch: /mnt/project-files/handoff/install-sh/. Not tested: a full install through it.
+Linux: one line too since v0.2.797, whose release attaches install.sh, pinned the same way. A full install through it passed on a rented RTX 4060 Ti.
+Before a tag: run the Release workflow by hand on the exact commit. It publishes nothing and shows what would stop the release (v0.2.788 is a tag without a release for that reason).
