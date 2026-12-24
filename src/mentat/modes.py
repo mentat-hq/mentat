@@ -108,10 +108,9 @@ class Switch:
         except ValueError:
             return f"a quote is not closed · {USAGE}"
         name, rest = (words[0].lower(), words[1:]) if words else ("", [])
-        name = "shai-hulud" if name == "hands-off" else name  # both spellings work
         if name in ("ask", "edit") and not rest:
             return self(name)
-        if piped and name in ("auto", "shai-hulud"):
+        if piped and name in ("auto", "hands-off"):
             return "mode not changed. Without a terminal, start mentat with --auto-preset or --hands-off FOLDER"
         if name == "auto":
             want = " ".join(rest).lower()
@@ -120,11 +119,11 @@ class Switch:
                 every, wrong = presets.load()
                 return f"no preset {want!r}; there is: {', '.join(p['label'] for p in every.values())}" + (f" · {wrong}" if wrong else "")
             return self(name, found[0]["name"] if want else None)
-        if name == "shai-hulud" and rest:
+        if name == "hands-off" and rest:
             root = self.agent.access.root  # "." is the project, wherever mentat was started
             rest = [f if f.startswith("~") else str(root / f) for f in rest]
             refused = [f"{f} ({why})" for f in rest if (why := access_mod.worm_folder_refusal(f))]
-            return f"mode not changed. Hands-off won't take: {'; '.join(refused)}" if refused else self(name, folders=rest)
+            return f"mode not changed. Hands-off won't take: {'; '.join(refused)}" if refused else self("shai-hulud", folders=rest)
         return f"{self.label()} · {USAGE}"
 
 
