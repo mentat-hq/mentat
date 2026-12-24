@@ -8,6 +8,7 @@ PLAN.py holds the rule, written and reviewed before the first run:
     ARMS = {"today": {}, "medium": {"MENTAT_EFFORT": "medium"}}     # arm -> its MENTAT_ settings; every other one is unset.
                                                                     # A harness switch also needs --switch NAME in that arm's ARGS
     HOURS = 4                                                       # past this no run starts: "no verdict"
+    MODEL = "qwen3.8:27b-q3"
     ARGS = ["--prs", "--limit", "1800", "--hang", "600", "--reviewer", "off"]    # for run.py; or {arm: [...]}
     def step(rows): ...    # rows: the valid runs so far. Returns the next run as (arm, task, seed), or the verdict as text.
                            # Let the arms take turns at going first: the second one can gain from a warm cache
@@ -15,7 +16,7 @@ PLAN.py holds the rule, written and reviewed before the first run:
     def run(arm, task, seed, env, folder): ...   # optional, for tests that aren't run.py tasks. Returns a row (a dict)
 A row has at least end ("done" or "timeout" count, the rest is void). Put DIR in ~/.cache/mentat-bench/results: the second copy covers it.
 
-DIR/rows.jsonl   one line per run, void ones too with the reason: the table to query. DIR/runs/ has the raw files
+DIR/rows.jsonl   one line per run, void ones too with the reason: the table to query. The raw files: DIR/001-ARM-TASK-SEED/
 DIR/verdict.md   the verdict and a table; also written while it runs, so any time is a good time to look
 What it checks itself: the setting really reached the run, two arms of a pair ran at the same speed (15%, else both run again, once: a
 second try for the slower one alone would favour the arm that is losing), errors and hangs are repeated and never count as fails (more
@@ -29,10 +30,11 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import runpy
+import shlex
 import shutil
 import signal
-import statistics
 import subprocess
 import sys
 import time
@@ -40,7 +42,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
-PAIR = 0.15  # two arms of a pair further apart in tokens per second: not the same machine state, so not a fair pair
+PROBE = HERE.parent / "remote" / "engine_probe.py"  # a fixed prompt, right before each run: how fast is the machine now?
+PAIR = 0.15  # two arms of a pair further apart than this in the probe's tokens per second: not a fair pair
 
 
 class Broken(Exception):
@@ -65,9 +68,11 @@ def valid(rows: list[dict]) -> list[dict]:
 
 
 def bench_run(plan, arm: str, task: str, seed: int, env: dict, folder: Path) -> dict:
-    """One task through run.py, on odin behind the GPU queue."""
+    """One task through run.py, on odin behind the GPU queue, with the speed probe in the same turn."""
     args = plan.ARGS[arm] if isinstance(plan.ARGS, dict) else plan.ARGS
-    cmd = [sys.executable, str(HERE / "run.py"), "--only", task, *args, "--out", str(folder)]
+    run = [sys.executable, str(HERE / "run.py"), "--model", plan.MODEL, "--only", task, *args, "--out", str(folder)]
+    probe = f"PYTHONPATH={shlex.quote(str(HERE.parent.parent / 'src'))} {shlex.join([sys.executable, str(PROBE), plan.MODEL])}"
+    cmd = ["sh", "-c", f"{probe} >{shlex.quote(str(folder / 'probe.txt'))} && exec {shlex.join(run)}"]
     queue = Path.home() / ".cache" / "mentat" / "gpu-run.sh"
     if queue.exists():
         cmd = [str(queue), f"ladder-{arm}-{task}-{seed}", *cmd]
@@ -87,10 +92,10 @@ def bench_run(plan, arm: str, task: str, seed: int, env: dict, folder: Path) -> 
         raise Broken("run.py doesn't save its settings, so nothing shows that an arm got its own")
     replies = [(n, ms) for t in r.get("traces") or () if isinstance(t, dict)
                for n, ms in zip(t.get("eval_tokens") or (), t.get("eval_ms") or (), strict=False) if n and ms]
-    # Speed: the first replies only. Speed falls as a chat gets longer, so a whole run would look slow for being long.
-    speed = round(statistics.median(n / ms * 1000 for n, ms in replies[:5]), 1) if replies else None
+    # Never the run's own speed: it falls as replies and chats get longer, so a long, failing run always looks slow.
+    speed = float(re.search(r", eval rate ([\d.]+)", (folder / "probe.txt").read_text())[1])
     # The traces leave out a reply that the time limit cut off, so a timed-out run has no token count.
-    return {"end": r["end"] if speed else f"{r['end']} without a single timed reply", "pass": r["pass"],
+    return {"end": r["end"] if replies else f"{r['end']} without a single timed reply", "pass": r["pass"],
             "category": r["category"], "wall_s": r["wall_s"], "tokens": sum(n for n, _ in replies) if r["end"] == "done" else None,
             "tok_s": speed, "env": meta["env"], "commit": meta.get("harness"), "model": meta.get("model"), "engine": meta.get("engine")}
 
@@ -155,7 +160,7 @@ def climb(plan, out: Path, runner, rows: list[dict], end: float, commit: str) ->
             if time.time() > end:
                 raise Broken("out of time")
             n = 1 + max((r.get("n", 0) for r in rows), default=0)
-            folder = out / "runs" / f"{n:03}-{arm}-{task}-{seed}"
+            folder = out / f"{n:03}-{arm}-{task}-{seed}"
             shutil.rmtree(folder, ignore_errors=True)  # left by a stop in the middle of this run
             folder.mkdir(parents=True)
             env = {k: v for k, v in os.environ.items() if not k.startswith("MENTAT_")} | settings | {"MENTAT_SEED": str(seed)}

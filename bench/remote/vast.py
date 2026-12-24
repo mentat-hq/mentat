@@ -37,12 +37,14 @@ A 429 or an outage says nothing about a box: it never counts toward giving it up
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import fcntl
 import json
 import os
 import random
 import re
+import runpy
 import shlex
 import shutil
 import signal
@@ -638,6 +640,9 @@ def run(a: argparse.Namespace) -> int:
     if plan is None:
         log(f"refusing to rent: {why}")
         return 2
+    if (test := getattr(a, "ladder", None)) and (wants := runpy.run_path(test).get("MODEL")) != a.model:
+        log(f"refusing to rent: {test} tests {wants}, but --model is {a.model}")
+        return 2
     left = credit()
     if left - a.cap < RESERVE:
         log(f"cap ${a.cap} would leave less than the ${RESERVE} reserve of the ${left:.2f} credit; refusing")
@@ -800,6 +805,13 @@ def run(a: argparse.Namespace) -> int:
                      f"{shlex.quote(a.model)} --out /root/results/{a.run}/{n} "
                      f"--engine llamacpp {rest}" for n, rest in lines]
             bench = ["sh", "-c", "; ".join(steps)]
+        if getattr(a, "ladder", None):
+            # A decision test that stops and scores itself (#909). When it ends, the box goes like after any bench.
+            plan_b64 = base64.b64encode(Path(a.ladder).read_bytes()).decode()
+            code, out = ssh(target, f"echo {plan_b64} | base64 -d >/root/ladder-plan.py")
+            if code:
+                raise Stop(f"could not copy the plan: {out[-300:]}")
+            bench = ["python3", "bench/selfhost/ladder.py", "/root/ladder-plan.py", "--out", f"/root/results/{a.run}"]
         if a.review_eval:
             # The reviewer eval instead of the task suite: pull the candidates, build the cases, review them.
             models = [m for m in a.review_eval.split(",") if m]
@@ -1179,6 +1191,7 @@ def main() -> int:
                    "fix-up run on each reviewer's notes and the task's check")
     r.add_argument("--cells", metavar="FILE", help="run several run.py runs in a row, one per line: <name> <args>; "
                    "each into <run>/<name> (role factorial, #366)")
+    r.add_argument("--ladder", metavar="PLAN.py", help="run a decision test that stops and scores itself (bench/selfhost/ladder.py)")
     r.add_argument("--engine", choices=list(ENGINE_SETUP), default="llamacpp",
                    help="model engine on the box: mentat's pinned llama.cpp build and model store, the only one since "
                         "Dec 24 2026 (needs a --commit that has `mentat engine install|get`)")

@@ -380,7 +380,7 @@ named failure uses the after-score below. Every model run here and in the score 
 - Report a stopped test as "decided after k of n runs" with the decision. Its pass rate is never quoted as a score.
 
 **Nobody watches a test** (the person, Dec 24). `bench/selfhost/ladder.py PLAN.py --out DIR` picks each run, stops when the rule is
-settled and writes `verdict.md`. Claude writes the plan, Fable checks it before the first run, and Claude reads the verdict once. A new
+settled and writes `verdict.md`. On a rented box: `vast.py run ... --ladder PLAN.py`. Claude writes the plan, Fable checks it before the first run, and Claude reads the verdict once. A new
 idea or an earlier answer is a new plan, not a change to a running one. "No verdict" is a result too: it is never argued into a yes.
 
 **A score to quote** is a full round, read out along the way like any test:
