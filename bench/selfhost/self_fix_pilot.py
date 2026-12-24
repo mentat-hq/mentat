@@ -13,10 +13,11 @@ which the model never answered. A try that opened the hidden tests in the runner
   self-fix uses is deleted.
 A bug's card stops at its first fix. No second go for a better score.
 - No verdict for a bug (its card, model server or first check failed): only that bug starts again, on the same commit, and only
-  while the money spent plus the new card's $1 stays within $3 in all. Two bugs that agree settle it without the third.
+  while the money spent plus the new card's cap stays within $3 in all. Two bugs that agree settle it without the third.
   Not settled by Jan 3 2027: treated as Stop.
 """
 import json
+import shutil
 import subprocess
 import sys
 from functools import partial
@@ -41,6 +42,8 @@ def step(bug, rows):
 
 def check(bug):
     """On the card, before the first try: the hidden test fails on the bug and passes with a known fix, and mentat's own tests pass."""
+    if not shutil.which("jq"):  # a card has none, and one of mentat's own tests needs it: every try would fail
+        subprocess.run("apt-get update -qq && apt-get install -y -qq jq", shell=True, check=True, capture_output=True)
     said = subprocess.run([sys.executable, "bench/selfhost/run.py", "--selftest", "--only", bug], capture_output=True, text=True)
     assert said.returncode == 0 and f"ok   {bug}:" in said.stdout, said.stdout[-600:]
 
