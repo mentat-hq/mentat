@@ -558,6 +558,9 @@
    "extension",
    "panel"
   ],
+  "tour": [
+   "agent"
+  ],
   "trace": [
    "agent"
   ],

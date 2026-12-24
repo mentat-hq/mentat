@@ -26,7 +26,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, focused, tour
+from . import chatdates, chatrecord, chatswitch, churn, focused, tour
 from . import steer as steer_mod
 from .requestchat import RequestInChat
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
@@ -2905,6 +2905,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or chatswitch.old_note(agent, orchestrator))
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
+    tour.reopen(agent.ws.root, ui.emit)
     ui.start_reader(agent, inp, orchestrator=orchestrator)
     my_build, poll_s = daemons.current_build(), daemons.poll_interval()
     daemons.register(agent.ws.root, my_build)
@@ -2928,10 +2929,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     agent.ws.ui.access._add("allowed_commands", prefix)
         elif kind == "set_profile":
             prof = str(msg.get("profile") or "coder").strip().lower()
-            if agent.set_profile(prof):
-                ui.emit({"type": "info", "text": f"Profile switched to: {prof}"})
-            else:
-                ui.emit({"type": "error", "text": f"Unknown profile: {prof}"})
+            ok = agent.set_profile(prof)
+            ui.emit({"type": "info" if ok else "error", "text": ("Profile switched to: " if ok else "Unknown profile: ") + prof})
         elif kind == "add_read_folder":
             ui.emit({"type": "info", "text": agent.access.add_read_folder(str(msg.get("path") or ""))})
         elif kind == "trust_env":
@@ -3020,7 +3019,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
-            demo.received(agent.ws.root, msg)
+            tour.received(agent.ws.root, msg)
             if msg.get("steer_id") is not None:
                 ui.steered([msg.get("steer_id")])
             try:
@@ -3059,14 +3058,14 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         agent.clear_inflight()  # answered directly, no work was started
                     if reply == "":  # the reaction was the whole answer
                         if not worker_running:
-                            ui.emit({"type": "done", "text": "", "actions": [], "reacted": True})
+                            tour.finish(agent, {"type": "done", "text": "", "actions": [], "reacted": True}, worked=False)
                     elif reply is not None:
                         agent.messages.append({"role": "assistant", "content": reply})
                         agent.save_session()
                         if worker_running:
                             ui.emit({"type": "orch_reply", "text": reply})
                         else:
-                            ui.emit({"type": "done", "text": reply, "actions": []})
+                            tour.finish(agent, {"type": "done", "text": reply, "actions": []}, worked=False)
                     continue
                 else:
                     if isinstance(msg.get("mid"), str) and msg["mid"]:
@@ -3079,15 +3078,15 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                         agent.clear_inflight()  # not when mentat itself is ended: the next start tells about the task
                         raise
                     agent.clear_inflight()
-                    cancelled = agent.was_cancelled
-                    actions = agent.actions
+                    cancelled, actions = agent.was_cancelled, agent.actions
                 if cancelled:
-                    ui.emit({"type": "cancelled", "text": out, "actions": actions})
+                    tour.finish(agent, {"type": "cancelled", "text": out, "actions": actions})
                 else:
-                    ui.emit({"type": "done", "text": out, "actions": actions,
-                             "unfinished": unfinished_edits(actions, _edit_root(agent))})
+                    tour.finish(agent, {"type": "done", "text": out, "actions": actions,
+                                        "unfinished": unfinished_edits(actions, _edit_root(agent))}, worked=not agent.plan)
             except (OSError, RuntimeError) as e:
-                ui.emit({"type": "error", "text": f"error talking to {llm.engine_name()}: {e}"})
+                tour.finish(agent, {"type": "error", "text": f"error talking to {llm.engine_name()}: {e}"},
+                            busy=orchestrator is not None and orchestrator.busy)
     daemons.unregister()
     return 0
 

@@ -2,6 +2,8 @@
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
+from . import tour
+
 
 class RequestInChat:
     def __init__(self, agent, orchestrator, entry: dict) -> None:
@@ -41,4 +43,5 @@ class RequestInChat:
             self.agent.ui.emit({"type": "reaction", "emoji": self.entry["reaction"], "mid": mid})
         self.agent.save_session()
         self.agent.clear_inflight()
-        self.agent.ui.emit({"type": "cancelled" if was_cancelled else "done", "text": summary, "actions": actions})
+        tour.finish(self.agent, {"type": "cancelled" if was_cancelled else "done", "text": summary, "actions": actions},
+                    worked=self.orchestrator.finished and not self.agent.plan)

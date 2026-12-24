@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli, demo, hardware, vscode
+from mentat import cli, demo, hardware, vscode
 
 # One right change per report: file, before, after.
 FIXES = {
@@ -76,7 +76,7 @@ def test_create_keeps_work_and_reset_starts_over(home):
     p = home / "d"
     assert demo.create(p)
     (p / "cart.py").write_text("changed")
-    demo.use_prefill(p)
+    demo._prefill_file().unlink()
     assert not demo.create(p)
     assert (p / "cart.py").read_text() == "changed" and demo.prefill(p) == ""
     (p / "calc.py").write_text("old demo")
@@ -103,21 +103,7 @@ def test_prefill_is_only_for_its_folder(home):
     demo.create(home / "d")
     (home / "other").mkdir()
     assert demo.prefill(home / "other") == ""
-    demo.use_prefill(home / "other")
     assert demo.prefill(home / "d") == demo.PROMPT
-
-
-def test_the_panels_first_message_uses_it_up(home):
-    root = home / "d"
-    demo.create(root)
-    seen = []
-    a = agent.Agent(root, "fake:1b", agent.JsonUI(inp=io.StringIO(), out=io.StringIO()))
-    a.chat = lambda: seen.append(demo.prefill(root)) or {"role": "assistant", "content": "OK."}  # type: ignore[method-assign]
-    lines = [{"type": "clear"}, {"type": "stats"}]
-    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(m) + "\n" for m in [*lines, {"type": "quit"}])))
-    assert demo.prefill(root) == demo.PROMPT
-    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(m) + "\n" for m in [{"type": "task", "text": "hi"}, {"type": "quit"}])))
-    assert demo.prefill(root) == "" and set(seen) == {""}
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")

@@ -1,5 +1,7 @@
 """The demo's tour (#741): what is typed in next, and what the check says after each run."""
+import io
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -164,3 +166,87 @@ def test_a_run_that_did_not_finish_offers_the_same_message(shop, error, says):
         if error:
             raise error
     assert box.typed == PROMPT and says in " ".join(said) and "fixed" not in " ".join(said)
+
+
+# ---------- the panel ----------
+
+def checked():
+    for t in threading.enumerate():
+        if t.name == "demo-tour":
+            t.join(30)
+
+
+@pytest.fixture
+def panel(shop):
+    """What the panel gets after a run, without the run's own event."""
+    def go(kind="done", text=None, *fixes, worked=True, busy=False):
+        got: list = []
+        agent = SimpleNamespace(ui=SimpleNamespace(emit=got.append), ws=SimpleNamespace(root=shop))
+        tour.received(shop, {"text": text or demo.prefill(shop)})
+        for f in fixes:
+            edit(shop, *f)
+        tour.finish(agent, {"type": kind}, worked, busy)
+        checked()
+        assert got.pop(0) == {"type": kind}
+        return got
+    return go
+
+
+def test_the_panel_shows_the_result_and_types_the_next_message(shop, panel):
+    first, out = panel("done", None, FIXES["Report1Price"], FIXES["Report2Shipping"])
+    assert first == {"type": "tour", "checking": True}
+    assert out == {"type": "tour", "fixed": "2 of 3 fixed", "marks": {"price": True, "shipping": True, "cart": False}, "end": False,
+                   "text": demo.prefill(shop)} and out["text"].startswith("Still wrong: a new cart")
+    assert panel("done", None, FIXES["Report3Carts"])[1]["text"] == FEATURE
+    out = panel("done", None, SHIP)[1]
+    assert out["end"] and out["text"] == "" and out["marks"]["FREESHIP added"]
+    assert panel() == []  # over
+
+
+@pytest.mark.parametrize("kind, text, worked", [("cancelled", None, True), ("error", None, True), ("done", "what does this shop do?", True),
+                                                ("done", None, False)])
+def test_the_panel_offers_the_same_message_when_nothing_was_done(shop, panel, kind, text, worked):
+    assert panel(kind, text, worked=worked) == [{"type": "tour", "text": PROMPT}]
+
+
+def test_a_failed_run_that_changed_code_is_checked(shop, panel):
+    assert panel("done", None, FIXES["Report1Price"], worked=False)[1]["fixed"] == "1 of 3 fixed"
+
+
+def test_only_the_runs_own_end_counts_and_only_once(shop, panel, monkeypatch):
+    assert panel("error", busy=True) == [] and demo.prefill(shop) == ""  # the worker goes on
+    go, starts = threading.Event(), []
+    check = demo.check
+    monkeypatch.setattr(demo, "check", lambda root: (starts.append(1), go.wait(10), check(root))[-1])
+    got: list = []
+    agent = SimpleNamespace(ui=SimpleNamespace(emit=got.append), ws=SimpleNamespace(root=shop))
+    for kind in ("done", "done", "cancelled"):
+        tour.finish(agent, {"type": kind})
+    go.set()
+    checked()
+    assert starts == [1] and [e["fixed"] for e in got if "fixed" in e] == ["0 of 3 fixed"]
+
+
+def test_a_typed_stop_starts_no_run(shop):
+    tour.received(shop, {"text": "stop", "_stopped": True})
+    assert demo.prefill(shop) == PROMPT
+
+
+def test_a_check_that_cannot_run_offers_the_same_message(shop, panel, monkeypatch):
+    def broken(_root):
+        raise OSError("disk full")
+    monkeypatch.setattr(demo, "check", broken)
+    assert panel() == [{"type": "tour", "checking": True}, {"type": "tour", "text": PROMPT}]
+
+
+def test_the_panels_agent_drives_the_tour(shop, tmp_path):
+    from mentat import agent
+    out = io.StringIO()
+    a = agent.Agent(shop, "fake:1b", agent.JsonUI(inp=io.StringIO(), out=out))
+    a.chat = lambda: {"role": "assistant", "content": "OK."}  # type: ignore[method-assign]
+    says = [{"type": "clear"}, {"type": "task", "text": "/help me"}, {"type": "task", "text": "hi"}, {"type": "task", "text": PROMPT}, {"type": "quit"}]
+    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(m) + "\n" for m in says)))
+    checked()
+    got = [e for e in map(json.loads, out.getvalue().splitlines()) if e["type"] == "tour"]
+    assert [e.get("text") for e in got[:3]] == [PROMPT, PROMPT, None]  # at the start, after "hi", then the check
+    assert got[-1]["fixed"] == "0 of 3 fixed" and got[-1]["text"] == demo.prefill(shop) != PROMPT

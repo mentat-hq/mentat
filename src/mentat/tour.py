@@ -9,6 +9,8 @@ import contextlib
 import hashlib
 import json
 import os
+import threading
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from . import daemons, demo, llm
 from .demo_files import FEATURE, REPORTS
 
 MARKS = {"Report1Price": "price", "Report2Shipping": "shipping", "Report3Carts": "cart"}
+LOST_S = 6 * 3600  # a message sent this long ago has no run any more, whatever has its process number now
 
 
 def _load(root: Path) -> dict | None:
@@ -60,7 +63,12 @@ def sent(root: Path, text: str) -> None:
     s = _load(root)
     if s is None or s.get("sent") or not text.strip() or text.lstrip().startswith("/"):
         return
-    _save({**s, "sent": True, "pid": os.getpid(), "own": text.strip() != s["text"], "before": _code(root)})
+    _save({**s, "sent": True, "pid": os.getpid(), "at": time.time(), "own": text.strip() != s["text"], "before": _code(root)})
+
+
+def _no_step(state: dict, root: Path) -> bool:
+    """The run answered a message of their own and changed no code."""
+    return bool(state.get("own")) and state.get("before") == _code(root)
 
 
 def ended(root: Path, finished: bool) -> dict | None:
@@ -69,11 +77,12 @@ def ended(root: Path, finished: bool) -> dict | None:
     s = _load(root)
     if s is None or not s.get("sent"):
         return None
-    pid = s.pop("pid", 0)
-    if pid != os.getpid() and daemons.pid_alive(pid):
+    pid, at = s.pop("pid", 0), s.pop("at", 0)
+    if pid != os.getpid() and time.time() - at < LOST_S and daemons.pid_alive(pid):
         return None  # another chat's run is still going
-    before = s.pop("before", None)
-    if not finished or (s.pop("own", False) and before == _code(root)):
+    skip = not finished or _no_step(s, root)
+    s = {k: v for k, v in s.items() if k not in ("own", "before", "checking")}
+    if skip:
         _save({**s, "sent": False})
         return None
     fixed, tests_ok = demo.check(root)
@@ -118,9 +127,62 @@ def in_terminal(root: Path, box, finished: bool, say: Callable[[str], None]) -> 
     box.typed = box.typed or demo.prefill(root)  # a pasted picture's tag stays
 
 
+def result(out: dict) -> tuple[str, dict[str, bool]]:
+    """What the line after a run says: "2 of 3 fixed", and its marks."""
+    return f"{sum(out['marks'].values())} of {len(out['marks'])} fixed", {
+        **out["marks"], **({"FREESHIP added": out["feature"]} if "feature" in out else {}),
+        **({} if out["tests_ok"] else {"shop's tests": False})}
+
+
 def line(out: dict) -> str:
     """The result in one line, for the terminal."""
-    marks = {**out["marks"], **({"FREESHIP added": out["feature"]} if "feature" in out else {}),
-             **({} if out["tests_ok"] else {"shop's tests": False})}
-    return f"{sum(out['marks'].values())} of {len(out['marks'])} fixed  " + "  ".join(
-        f"{'✓' if ok else '✕'} {name}" for name, ok in marks.items())
+    fixed, marks = result(out)
+    return f"{fixed}  " + "  ".join(f"{'✓' if ok else '✕'} {name}" for name, ok in marks.items())
+
+
+# ---------- the panel ----------
+
+def received(root: Path, msg: dict) -> None:
+    """The panel's agent got a message to work on. `mentat demo --test` sends a deadline with each (checks.deadline_low)."""
+    if msg.get("deadline"):
+        os.environ["MENTAT_DEADLINE"] = str(msg["deadline"])
+    if not msg.get("_stopped"):  # a typed "stop" starts no run
+        sent(root, str(msg.get("text") or ""))
+
+
+def reopen(root: Path, emit: Callable[[dict], None]) -> None:
+    """The panel's agent starts: the next message goes in the box, also in the chat that comes back."""
+    if text := resume(root):
+        emit({"type": "tour", "text": text})
+
+
+def finish(agent, event: dict, worked: bool = True, busy: bool = False) -> None:
+    """The last event of a run in the panel. Then, in the demo: check the shop, show the result and type in the next message.
+    worked: False for an answer, a question back or a failure. That is no step of the tour while no code changed.
+    busy: another message's run is still going, so its end is still to come."""
+    emit, root = agent.ui.emit, agent.ws.root
+    emit(event)
+    s = _load(root)
+    if busy or s is None or not s.get("sent") or s.get("checking") or s.get("pid") != os.getpid():
+        return
+    s["own"] = s.get("own") or not worked
+    if event["type"] != "done" or _no_step(s, root):
+        ended(root, finished=False)
+        emit({"type": "tour", "text": demo.prefill(root)})
+        return
+    _save({**s, "checking": True})
+    emit({"type": "tour", "checking": True})
+    # Not on the thread that ended the run: a shop that hangs takes a while to fail, and mentat is free meanwhile.
+    threading.Thread(target=_check, args=(root, emit), name="demo-tour", daemon=True).start()
+
+
+def _check(root: Path, emit: Callable[[dict], None]) -> None:
+    try:
+        out = ended(root, finished=True)
+    except OSError:  # the check could not run: the same message again
+        out = ended(root, finished=False)
+    if out is None:
+        emit({"type": "tour", "text": demo.prefill(root)})
+        return
+    fixed, marks = result(out)
+    emit({"type": "tour", "fixed": fixed, "marks": marks, "end": out["end"], "text": out["text"]})

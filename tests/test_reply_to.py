@@ -10,6 +10,7 @@ from mentat import agent
 class FakeOrch:
     plan_only = False
     busy = False
+    finished = True
     reaction = None
     job_title = "Fix the command hang"
 
