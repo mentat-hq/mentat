@@ -225,7 +225,7 @@ PLAN MODE: you can only read and search. Investigate, then reply with a numbered
 you would make (files, what changes, how to test). Don't try to edit anything."""
 
 WORM_MODE = """
-SHAI-HULUD MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
+HANDS-OFF MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
 stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked
 before it runs again). Anything that touches another path asks first. Commits on main are still refused. Stay inside these folders unless the user asks otherwise."""
 
@@ -2361,7 +2361,7 @@ COMMANDS = [
     ("/help", "", "show commands and keys"),
     ("/status", "", "model, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
-    ("/mode", "[name]", "pick ask, edit or auto"),
+    ("/mode", "[name]", "pick ask, edit, auto or hands-off"),
     ("/thoughts", "", "print the model's thinking of the last run"),
     ("/copy", "", "copy the last answer"),
     ("/quote", "[message]", "quote the last answer in your next message"),
@@ -2387,7 +2387,7 @@ def _status(agent: "Agent") -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
+    return (f"model {agent.model} · {modes_mod.shown(modes_mod.current(agent))} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2430,7 +2430,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
+                    task = agent.ui._input(f"\n{modes_mod.shown(switch.mode)}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2744,7 +2744,7 @@ class JsonUI(TerminalUI):
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         if in_worm(self, path):
-            self.emit({"type": "info", "text": f"Shai-Hulud: edited {path} without asking"})
+            self.emit({"type": "info", "text": f"Hands-off: edited {path} without asking"})
             return True
         if self.auto_edit:
             self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
@@ -2766,7 +2766,7 @@ class JsonUI(TerminalUI):
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (why := runs_unasked(self, command)):
-            who = {"worm": "Shai-Hulud: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
+            who = {"worm": "Hands-off: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
         req_id = self._next_id()

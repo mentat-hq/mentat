@@ -85,6 +85,14 @@ def test_every_row_fits_and_shows_the_current_entry(width):
     assert ("›" in _text(m.row(width))[9:]) == (width < 200)
 
 
+@pytest.mark.parametrize("width,says", [(80, "Asks outside your folders, or if unsure"),
+                                        (120, "Works without asking inside the folders you pick. Paths outside them still ask.")])
+def test_hands_off_says_whole_what_still_asks(width, says):
+    m = _menu("edit")
+    _keys(m, "right", "right")
+    assert _on(m) == "Hands-off" and f" {says} " in _text(m.status(width))
+
+
 def test_a_short_list_does_not_slide():
     m = _menu(names=NAMES[:2])
     _keys(m, "enter")
@@ -131,7 +139,7 @@ def test_folders_tick_with_space_and_start_with_enter():
     assert _keys(m, "enter") is None and "Tick a folder first" in _text(m.status(100))
     assert "nothing ticked yet" in _text(m.rule(100))
     assert _keys(m, " ", "right", " ", "right", "left", " ", "enter") == ("shai-hulud", None, ["/srv/shop"])
-    assert _text(m.rule(100)).startswith("── acts without asking in: /srv/shop ─")
+    assert _text(m.rule(100)).startswith("── works without asking in: /srv/shop ─")
 
 
 def test_letters_in_the_folder_list_never_start_it():

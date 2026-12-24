@@ -14,7 +14,7 @@ from prompt_toolkit.utils import get_cwidth as wide
 from .access import worm_folder_refusal
 from .modes import short
 
-# The panel's mode accents (media/palette.css): Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Shai-Hulud Ibad blue.
+# The panel's mode accents (media/palette.css): Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Hands-off (id shai-hulud) Ibad blue.
 COLORS = {"ask": "#c39bd3", "edit": "#4fb3a2", "auto": "#c8c088", "shai-hulud": "#4a8cff"}
 
 
@@ -24,12 +24,14 @@ class Item(NamedTuple):
     about: str
     color: str
     opens: bool = False  # Enter opens another list
+    brief: str = ""  # said instead of `about` where that would be cut
 
 
 MODES = [Item("ask", "Ask", "Reads only, changes nothing", COLORS["ask"]),
          Item("edit", "Edit", "Asks before every change", COLORS["edit"]),
          Item("auto", "Auto", "Edits and safe commands run without asking", COLORS["auto"], True),
-         Item("shai-hulud", "Shai-Hulud", "Nothing asks inside the folders you tick", COLORS["shai-hulud"], True)]
+         Item("shai-hulud", "Hands-off", "Works without asking inside the folders you pick. Paths outside them still ask.",
+              COLORS["shai-hulud"], True, "Asks outside your folders, or if unsure")]
 
 
 def cut(text: str, width: int) -> str:
@@ -40,7 +42,7 @@ def cut(text: str, width: int) -> str:
     return text + "…" if width > 0 else ""
 
 
-TITLES = {"auto": "Auto ›", "worm": "Shai-Hulud ›", "path": "Shai-Hulud ›"}
+TITLES = {"auto": "Auto ›", "worm": "Hands-off ›", "path": "Hands-off ›"}
 ADD = Item("+", "+ folder", "Add another folder", COLORS["shai-hulud"])
 
 
@@ -166,8 +168,8 @@ class Menu:
         if self.level not in ("worm", "path"):
             return [("class:rule", "─" * width)]
         on = [i.label for i in self.items if i.value in self.on]
-        says = "acts without asking in: " + (" · ".join(on) or "nothing ticked yet")
-        for less in (f"acts without asking in {len(on)} folders", f"{len(on)} ticked"):
+        says = "works without asking in: " + (" · ".join(on) or "nothing ticked yet")
+        for less in (f"works without asking in {len(on)} folders", f"{len(on)} ticked"):
             if wide(says) > width - 6:
                 says = less
         return [("class:rule", "── "), (f"fg:{COLORS['shai-hulud' if on else 'auto']}", says),
@@ -196,7 +198,7 @@ class Menu:
         if worm:
             keys = "enter type a path · esc back" if it is ADD else f"{go} · esc back"
         if self.level == "path":
-            about, keys = note or self.warn or "Nothing will ask in this folder either", "tab complete · enter add · esc back"
+            about, keys = note or self.warn or "Works without asking in this folder too", "tab complete · enter add · esc back"
         elif self.find:
             where = f"find: {cut(self.find, 20)} · "
             if hits:
@@ -211,6 +213,8 @@ class Menu:
             keys = keys.split(" · ", 1)[-1]  # the title matters more than the first hint
         where = cut(where, width - 2)
         keys = keys + " " if wide(where) + len(keys) + 16 <= width else ""
+        if it.brief and about == it.about and wide(where) + wide(about) + len(keys) + 3 > width:
+            about = it.brief
         about = cut(about, width - wide(where) - len(keys) - 3)
         gap = max(0, width - 1 - wide(where) - wide(about) - len(keys))
         return [("class:hint", " " + where), (f"fg:{COLORS['auto'] if self.warn else it.color}", about), ("", " " * gap),
