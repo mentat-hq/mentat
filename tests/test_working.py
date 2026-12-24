@@ -132,7 +132,7 @@ def test_a_long_thought_leaves_one_line_and_can_be_opened(monkeypatch):
         _step(ui, "Let me see.\n" * 200, "")          # a thought that only ends in a tool call
         ui.info("→ read_file(cart.py)")
         ui._since -= 30                                # the tool took 30 s: that was no thinking
-        _step(ui, "Now I know.", "\n\nIt is total().")
+        _step(ui, "Now I know.", "\n\nIt is **total()**.")
         ui.info("→ run_command(pytest -q)")
         _step(ui, "", "Done.")
     assert _shown(out) == ("→ read_file(cart.py)\nthought for 1s · /thoughts shows it\n\nIt is total().\n"
@@ -177,3 +177,20 @@ def test_no_color_prints_as_before(monkeypatch):
     with ui.working():
         _step(ui, "hm", "\n## A\n- **b** `c`")
     assert _shown(out) == "hm\n\n## A\n- **b** `c`\n"
+
+
+def test_a_mark_that_waits_moves_the_live_line_down(monkeypatch):
+    """A whole chunk held back, then a silence: the line must not stay in front of the text."""
+    ui, out = _run(monkeypatch)
+    ui.TICK, ui.HALF_S = 0.01, 0.05
+    with ui.working():
+        ui.think("hm")
+        _wait_for_frame(out, len(out.getvalue()))
+        ui.say("- ")
+        size = len(out.getvalue())
+        while "\r\n" not in out.getvalue()[size:]:
+            time.sleep(0.01)
+        ui.say("rest of it")
+        ui.say(".\n")
+    row = out.getvalue().rpartition("\033[0m\n\n")[2]
+    assert re.sub(r"\033D\033M|\0337.*?\0338|\r\033\[K|\033\[[\d;]*m|\r", "", row, flags=re.S).startswith("• rest of it.\n"), repr(row)

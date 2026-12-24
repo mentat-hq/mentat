@@ -37,7 +37,7 @@ def _holding(method):
         done = False
         try:
             with self._lock:
-                self._answer.end()
+                self._end_text()
                 self._clear()
                 self._holds += 1
             result = method(self, *args, **kwargs)
@@ -92,10 +92,15 @@ class WorkingUI(TerminalUI):
             shown = self._answer.say(text, time.monotonic() - self._since, shutil.get_terminal_size().columns)
             if not self._answer.begun:   # only the blank lines before a text
                 return
-            self._clear()
+            self._clear()   # also when all of it is held back: the line has to move to the row below
             super().say(shown)
-            self._midline = not text.endswith("\n")
+            self._midline = not text.endswith("\n")   # also when a half-arrived mark is held back
             self._since = time.monotonic()
+
+    def _end_text(self) -> None:
+        if held := self._answer.end():
+            self._clear()
+            super().say(held)
 
     def think(self, text: str) -> None:
         if not self._live:
@@ -114,7 +119,7 @@ class WorkingUI(TerminalUI):
 
     def info(self, text: str) -> None:
         with self._lock:
-            self._answer.end()
+            self._end_text()
             self._after_tool = True
             self._emit(super().info, text, end="\n")
 
@@ -158,7 +163,7 @@ class WorkingUI(TerminalUI):
         finally:
             stop.set()   # first: a second Ctrl-C must not leave the thread drawing
             with self._lock:
-                self._answer.end()
+                self._end_text()
                 self._clear()
                 self._live = False
             thread.join()
