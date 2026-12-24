@@ -104,6 +104,13 @@ def test_plan_is_big_for_huge_files_or_many_files(tmp_path: Path):
     assert plan.check(p, lambda r: tmp_path / r)[0] and not p.big  # one big file, few steps: one worker
     p = plan.parse("huge.js, other.js", "a", "1. x\n2. y")
     assert plan.check(p, lambda r: tmp_path / r)[0] and p.big
+    for test in ("tests/test_huge.py", "test_huge.py", "src/__tests__/huge.js", "huge.test.js", "huge_test.go"):
+        p = plan.parse(f"huge.js, {test}", "a", "1. x\n2. add a test")
+        assert plan.check(p, lambda r: tmp_path / r)[0] and not p.big, test  # its test doesn't make it big
+    p = plan.parse("huge.js, /home/u/test/proj/other.js", "a", "1. x\n2. y")  # a project in a folder called test
+    assert plan.check(p, lambda r: tmp_path / Path(r).name)[0] and p.big
+    p = plan.parse("huge.js, latest.js, tests/test_huge.py", "a", "1. x\n2. y")
+    assert plan.check(p, lambda r: tmp_path / r)[0] and p.big
     p = plan.parse("huge.js", "a", "\n".join(f"{i}. s{i}" for i in range(1, 7)))
     assert plan.check(p, lambda r: tmp_path / r)[0] and p.big
     p2 = plan.parse("a, b, c, d", "", "1. x")

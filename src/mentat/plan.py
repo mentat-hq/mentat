@@ -19,6 +19,8 @@ MAX_FILES = 3         # more files than this also runs one step per worker
 MAX_STEPS = 8
 BIG_STEPS = 6         # this many steps also runs one step per worker
 
+_TEST_FILE = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]+$|[._-](test|spec)\.[^/.]+$")
+
 EDIT_TOOLS = ("replace_in_file", "replace_lines", "write_file", "append_file")
 
 
@@ -138,9 +140,12 @@ def check(plan: Plan, resolve) -> tuple[bool, str]:
                    "call submit_plan again.")
         return False, "\n".join(msg)
     # Step-by-step costs a fresh worker per step, so only for work too big for one context: many files,
-    # many steps, or a huge file plus other files. (A 4-step edit to one big file fits in one worker.)
+    # many steps, or a huge file plus other files. (A 4-step edit to one big file fits in one worker, and so does
+    # its test: counting the test file made a worker that plans one slower than a worker that leaves it out.)
     huge = any(n > HUGE_FILE for n in plan.sizes.values())
-    plan.big = len(plan.files) > MAX_FILES or len(plan.steps) >= BIG_STEPS or (huge and len(plan.files) >= 2)
+    # An absolute path is judged by its name alone: the project itself may sit in a folder called "test".
+    code = [f for f in plan.files if not _TEST_FILE.search(Path(f).name if Path(f).is_absolute() else f)]
+    plan.big = len(plan.files) > MAX_FILES or len(plan.steps) >= BIG_STEPS or (huge and len(code) >= 2)
     return True, "plan accepted"
 
 
