@@ -71,8 +71,15 @@ def check():
 
 def listed(repo, name):
     """The repo's revision and the checksum the site lists for a file."""
-    with urllib.request.urlopen(f"{HUB}/api/models/{repo}/revision/main?blobs=true", timeout=60) as r:
-        info = json.load(r)
+    for wait in (10, 60, 120, None):  # a rented box can lose its name lookup for a moment
+        try:
+            with urllib.request.urlopen(f"{HUB}/api/models/{repo}/revision/main?blobs=true", timeout=60) as r:
+                info = json.load(r)
+            break
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
     return info["sha"], next(f["lfs"]["sha256"] for f in info["siblings"] if f["rfilename"] == name)
 
 

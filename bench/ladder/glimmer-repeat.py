@@ -12,6 +12,7 @@ Each win that is lost and each broken task is a loss. The four PARTS run on a ca
 - One loss in all: step 1 goes on once with pr248, pr250, pr332 and pr342, if the model's $2.50 still covers it.
 - Two: dropped, and what still runs is cancelled. A part stops at two by itself.
 A timeout (30 minutes) is a fail. "No verdict" (a broken box, a slow card, out of time) allows one new box, for one of the parts.
+Changed the same day: glimmer-b and qwen-143 each got a box that broke before its first task, so both get one new box, and no part a third.
 
 mentat gets no entry for the model. The run uses a copy of this commit with one added beside it, so nothing has to be taken out again.
 Glimmer gets its maker's sampling, and thinks as Qwen does in mentat: the worker at medium, the conductor at the model's own level.

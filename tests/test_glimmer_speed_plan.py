@@ -1,5 +1,8 @@
 """bench/ladder/glimmer-speed.py: which 3-bit copy its rule takes, and when it stops."""
+import io
+import json
 import runpy
+import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,3 +38,15 @@ def test_otherwise_the_fastest_over_the_floor_or_nothing():
 def test_the_verdict_fits_the_public_summary():
     rows = [QWEN, row("ud-q3-k-xl", 14.5), row("ud-iq3-xxs", 14.6), row("gsq-iq3-xxs", 14.7)]
     assert len(PLAN.step(rows)) <= 400  # public_result.py cuts there
+
+
+def test_a_lost_name_lookup_is_tried_again(monkeypatch):
+    answers = [urllib.error.URLError("no name"), io.BytesIO(json.dumps({"sha": "abc", "siblings": [{"rfilename": "x", "lfs": {"sha256": "1"}}]}).encode())]
+
+    def urlopen(*_args, **_kw):
+        if isinstance(got := answers.pop(0), Exception):
+            raise got
+        return got
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    assert PLAN.listed("repo", "x") == ("abc", "1")
