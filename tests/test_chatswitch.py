@@ -2,12 +2,14 @@
 chat", and a running worker's report."""
 import io
 import json
+import subprocess
 import time
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, rewind, worktree
+from mentat import agent, cli, rewind, worktree
+from mentat.orchestrator import Orchestrator
 from test_edit_message import Harness, repo  # noqa: F401 (fixture)
 
 
@@ -178,6 +180,90 @@ def test_stop_waits_for_a_run_that_is_only_starting(tmp_path):
     o.bg_thread = threading.Thread(target=run, daemon=True)
     o.bg_thread.start()
     assert rewind.stop(o, a, timeout=3) and not o.bg_thread.is_alive()
+
+
+GHOST = {"type": "set_incognito", "on": True}
+WAYS_OUT = {"open a saved chat": "load_session", "new chat": {"type": "clear"}, "another ghost chat": GHOST,
+            "ghost off": {"type": "set_incognito", "on": False}, "close the window": None}
+
+
+@pytest.mark.parametrize("way", WAYS_OUT)
+def test_nothing_of_a_ghost_chat_is_kept(repo, tmp_path, monkeypatch, way):  # noqa: F811
+    """A marker typed in a ghost chat is in no file, no git name and nothing a later chat sends the model."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    h = Harness(repo, tmp_path)
+    _two_chats(h)
+    _switch(h, GHOST, "incognito")
+    _task(h, "ghost.txt because of zanzibar")
+    assert "zanzibar" in _said(h.orch.messages) and h.orch.worktree.branch == "mentat/ghost-chat"
+    assert "zanzibar" in h.events("checkpoint")[-1]["label"]  # the open panel still names the step
+    msg = WAYS_OUT[way]
+    if msg is None:
+        h.close()
+        h = Harness(repo, tmp_path)  # a new window: a new agent on the same files
+    elif msg == "load_session":
+        _switch(h, {"type": msg, "id": h.main.list_sessions()[0]["id"]}, "restored")
+    else:
+        _switch(h, msg, "incognito")
+    sent = []
+    real = h.orch._chat_fn
+    h.orch._chat_fn = lambda *a, **k: (sent.append(repr((a, k))), real(*a, **k))[1]
+    h.briefs.clear()
+    _task(h, "next.txt")
+    h.close()
+    ghost_again = way == "another ghost chat"
+    assert h.orch.ghost == h.main.ws.ghost == ghost_again  # a later normal chat saves as usual
+    assert ("ghost" in h.orch.worktree.branch) == ghost_again
+    assert sent and h.briefs and "zanzibar" not in " ".join(sent + h.briefs)
+    assert not [f for f in tmp_path.rglob("*") if "zanzibar" in f.name
+                or (f.is_file() and b"zanzibar" in f.read_bytes())]
+    git = subprocess.run(["git", "log", "--all", "--format=%D %B"], cwd=repo, capture_output=True, text=True).stdout
+    assert "ghost chat" in git and "zanzibar" not in git  # its edits stay, on a branch that doesn't say why
+
+
+def _branch(root):
+    return subprocess.run(["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize("how", ["single agent", "started as a ghost", "worker without a worktree"])
+def test_a_ghost_chats_branch_does_not_quote_it(repo, monkeypatch, how):  # noqa: F811
+    monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
+    ui = agent.JsonUI(out=io.StringIO())
+    a = agent.Agent(repo, "m", ui=ui, enable_mcp=False, incognito=how == "started as a ghost")
+    if how == "single agent":
+        a.set_incognito(True)
+    if how == "worker without a worktree":
+        orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False)
+        orch.ghost = True
+        a = orch._spawn_worker()
+    a.ws.task_hint = "please hide zanzibar"
+    assert a.ws.ensure_branch()[0] and _branch(repo) == "mentat/ghost-chat"
+
+
+@pytest.mark.parametrize("slim", ["0", "1"])
+def test_a_ghost_chats_worker_saves_no_notes_or_traces(tmp_path, monkeypatch, slim):
+    monkeypatch.setenv("MENTAT_SLIM_TOOLS", slim)
+    saved = []
+    monkeypatch.setattr(agent.trace_mod, "save", lambda rec, incognito=False: saved.append(incognito))
+    orch = Orchestrator(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    names = [t["function"]["name"] for t in orch._spawn_worker().tools()]
+    orch.ghost = True
+    w = orch._spawn_worker()
+    assert [t["function"]["name"] for t in w.tools()] == names  # the same prompt in both
+    assert w.context_tool("note", {"text": "zanzibar"}).startswith("not saved")
+    w.trace = agent.trace_mod.Trace("m", "worker", context=1000)
+    w._finish_trace("done")
+    assert saved == [True] and not list(tmp_path.rglob("*zanzibar*"))
+
+
+@pytest.mark.parametrize("flags", [["--json"], ["--json", "--incognito"], ["--once", "hi"], ["--once", "--incognito", "hi"]])
+def test_starting_with_incognito_tells_the_conductor(tmp_path, monkeypatch, flags):
+    seen = []
+    monkeypatch.setattr(cli.engine, "start", lambda: None)
+    monkeypatch.setattr(cli.agent, "json_repl", lambda a, orchestrator: seen.append(orchestrator.ghost) or 0)
+    monkeypatch.setattr(Orchestrator, "run", lambda self, task: seen.append(self.ghost) or "")
+    args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--orchestrator", *flags])
+    assert cli.cmd_agent(args) == 0 and seen == ["--incognito" in flags]
 
 
 def test_terminal_clear_and_resume(tmp_path, monkeypatch):

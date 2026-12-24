@@ -951,7 +951,7 @@ class Agent:
         self.runs_pending = 0
         self.claims_pending = False      # the next run() is one of those counted tasks
         self.next_mid: str | None = None  # the panel's id for the next task's message (edit a sent message)
-        self.incognito = incognito
+        self.incognito = self.ws.ghost = incognito
         self.work_plan: plan_mod.Plan | None = None   # accepted plan for the current run (#68)
         self.check_steps: list[str] = []  # the worker's own step list (checklist tool), shown in the panel
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
@@ -1005,10 +1005,10 @@ class Agent:
             return False
         if on:
             self.reset()            # archive the normal chat, delete its session file
-            self.incognito = True
+            self.incognito = self.ws.ghost = True
         else:
             self.reset()            # incognito: nothing archived, nothing on disk to delete
-            self.incognito = False
+            self.incognito = self.ws.ghost = False
         return True
 
     def _safe_sid(self, session_id: str) -> bool:
@@ -1442,7 +1442,7 @@ class Agent:
                 self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
         all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
-            ([] if (self.plan or self.incognito) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
+            ([] if (self.plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([CODEMAP_TOOL] if self.code_map else []) + ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools

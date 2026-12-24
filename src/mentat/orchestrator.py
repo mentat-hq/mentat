@@ -424,6 +424,7 @@ class Orchestrator:
         self.target_branch = ""  # existing branch to work on, e.g. a PR head branch
         self.trace_id = ""  # #384: set per request in run()
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
+        self.ghost = False  # a ghost chat: workers save no notes or traces, and git gets no words from the chat
         self._load_worktree()
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
@@ -500,11 +501,13 @@ class Orchestrator:
         if getattr(worker, "ws", None) is not None:
             worker.ws.cancel = self.cancel
         worker.owns_cancel = False
+        worker.incognito = self.ghost
         # Tripwire checks to the conductor's model use its num_ctx, so Ollama doesn't reload it (#366).
         worker.peer_ctx = {self.front_model: hardware.max_ctx(llm.DEFAULT_NUM_CTX)}
         self.worker_ctx = getattr(worker, "context", hardware.max_ctx(llm.DEFAULT_NUM_CTX))
         ws = getattr(worker, "ws", None)
         if ws is not None:
+            ws.ghost = self.ghost
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
