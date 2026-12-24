@@ -27,6 +27,17 @@ EMPTY_REPLY_NOTE = ("(Automatic note from mentat, not the person.) Your reply wa
 EMPTY_REPLY_LEAD = "(mentat: the model wrote no reply, only thinking. The end of its thinking:)"
 
 
+# #807: gemma4:12b adds up wrong in its head, read_file's line numbers included. Qwen doesn't, so its prompt has no such lines.
+# awk alone prints 6 digits (12345.67 + 23456.78 = 35802.4), hence OFMT.
+SUMS = """To total, average or otherwise calculate with numbers, run a command and use what it prints; never work it out yourself.
+From a file: awk -v OFMT=%.12g '{s+=$1} END {print s}' FILE (CSV, third column: awk -v OFMT=%.12g -F, '{s+=$3} END {print s}' FILE).
+"""
+
+
+def sums_note(model: str) -> str:
+    return SUMS if "gemma" in model.lower() else ""
+
+
 def thinking_tail(thinking: str, limit: int = 1500) -> str:
     """The last paragraphs of the thinking, up to `limit` characters: where a model that forgot to reply
     usually wrote its answer."""

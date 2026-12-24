@@ -666,6 +666,8 @@ def test_what_counts_as_a_calculation(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(approvals.shutil, "which", lambda *k, **kw: "/usr/bin/x")
     total = "awk '{s+=$1} END {print s}' n.txt"
     assert approvals.runs_unasked(ui, total) == "calc" and ui.sandbox == [proj.resolve()]
+    prompted = "awk -v OFMT=%.12g -F, '{s+=$3} END {print s}' n.txt"  # as SYSTEM words it
+    assert approvals.runs_unasked(ui, prompted) == "calc"
     for cmd in ["python3 -c 'import pandas'", "python3 -c 'from . import x'", "python3 -c 'import n'", "python3 run.py",
                 f"{total}\nmake", f"{total} > out.txt", f"{total} && make", f"awk 1 {home}/x", "awk 1 .env", "awk 1 ../x",
                 "python3 -c \"open('../x')\"", "rm -rf n.txt; awk 1 n.txt", "sudo awk 1 n.txt", "./awk 1 n.txt"]:
