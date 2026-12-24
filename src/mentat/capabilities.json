@@ -570,6 +570,7 @@
    "id": "show-diff",
    "cli": [],
    "ui": [
+    "event:follow",
     "event:show_diff"
    ],
    "exempt": "ui-only",
