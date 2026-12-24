@@ -52,8 +52,7 @@ export function addReaction(id: number, emoji: string): void { putItem(id, "user
 
 export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
   if (!acts?.length) return null;
-  // mentat's own review is no command the worker ran. One that did not happen says so in its own words.
-  const cmds = acts.filter((a) => a.kind !== "edit" && !a.review), edits = acts.filter((a) => a.kind === "edit");
+  const cmds = acts.filter((a) => a.kind !== "edit"), edits = acts.filter((a) => a.kind === "edit");
   const bad = (xs: Action[], st: string) => xs.filter((a) => a.status === st).length;
   const parts: ActsSummary["parts"] = [];
   if (cmds.length) {
@@ -67,10 +66,8 @@ export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
     const ok = edits.filter((a) => a.status === "ok").length;
     parts.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
   }
-  if (acts.some((a) => a.review && a.status !== "ok")) parts.push({ t: "not reviewed", bad: true });
   const mark: Record<string, string> = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
-  const title = acts.map((a) => (a.review && a.status !== "ok" ? "– " + a.what + " (not reviewed)"
-    : (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : ""))).join("\n");
+  const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
   return { parts, title };
 }
 export function addFoot(how: "Done" | "Stopped" | "Not finished", acts: Action[] | undefined): void {

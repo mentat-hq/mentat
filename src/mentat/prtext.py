@@ -408,7 +408,7 @@ def changed_bullets(bullets: list[str], files: list, symbols: dict | None = None
 
 def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int], attribution: str = "", *,
             refs: list[int] | None = None, left_on: dict[int, str] | None = None,
-            reviewer_verdict: str = "", not_run: list[str] | None = None) -> str:
+            not_run: list[str] | None = None) -> str:
     """The PR body. checks: {command label: (passed, result line)}. The model's text is only the why and notes
     on the changed files; what changed and how it was tested come from git and the checks that really ran."""
     out = [why_text(parts["summary"]) or parts["summary"].strip()]
@@ -423,8 +423,6 @@ def compose(title: str, parts: dict, facts: dict, checks: dict, issues: list[int
         out += [f"- `{cmd}`: {line if ok else 'FAILED: ' + line}" for cmd, (ok, line) in checks.items()]
     else:
         out.append("- Not tested: no tests or checks ran in this task.")
-    if reviewer_verdict:
-        out.append(f"- Reviewer: {reviewer_verdict}")
     if not_run:
         out.append(f"- Not run: {', '.join(not_run)}")
     issue_lines: list[str] = []
@@ -544,8 +542,7 @@ def _cleanup_body_files() -> None:
 
 
 def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "", attribution: str = "",
-                      lenient: bool = False, *, reviewer_verdict: str = "",
-                      require_issue: bool = False, looked_up: str = "") -> tuple[str, str, str]:
+                      lenient: bool = False, *, require_issue: bool = False, looked_up: str = "") -> tuple[str, str, str]:
     """(new command, body, error). error is a fix-it message for the model when the text is a wall or too thin
     (unless lenient: then it is cleaned up as well as possible). The body goes in a temp file (--body-file),
     so no shell quoting can break it."""
@@ -627,7 +624,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
             "needs-review" not in labels):
         keep += ["--label", "needs-review"]
     text = compose(title, parts, facts, checks, issues, attribution,
-                   refs=refs, left_on=left_on, reviewer_verdict=reviewer_verdict)
+                   refs=refs, left_on=left_on)
     global _ATEXIT_REGISTERED
     fd, path = tempfile.mkstemp(prefix="mentat-pr-", suffix=".md")
     with open(fd, "w") as fh:

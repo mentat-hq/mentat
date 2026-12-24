@@ -5171,7 +5171,6 @@
     replace_in_file: "Edit",
     replace_lines: "Edit",
     ask_specialist: "Ask",
-    review: "Review",
     submit_plan: "Plan",
     remote_read: "Read",
     remote_write: "Write",
@@ -5196,7 +5195,6 @@
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
-    if (kind === "review") return "Final review";
     return kind.replace(/^step /, "Step ");
   }
   var groupById = (log, id) => log.items.findLast((x) => x.kind === "group" && x.id === id);

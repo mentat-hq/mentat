@@ -492,7 +492,6 @@ class Workspace:
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
     checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
-    reviewer_verdict: str = ""
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
@@ -1033,7 +1032,7 @@ class Workspace:
             command, _, err = pr_mod.rewrite_gh_create(
                 command, self.root, self.final_checks(), self.task_hint,
                 f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
-                reviewer_verdict=self.reviewer_verdict, require_issue=True, looked_up="\n".join(self.issues_read))
+                require_issue=True, looked_up="\n".join(self.issues_read))
             if err:
                 self.pr_rejects += 1
                 return "error: [fix-arg] " + err
