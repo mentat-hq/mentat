@@ -1007,8 +1007,10 @@ class Agent:
             self.reset()            # archive the normal chat, delete its session file
             self.incognito = self.ws.ghost = True
         else:
-            self.reset()            # incognito: nothing archived, nothing on disk to delete
+            self.reset()            # incognito: nothing archived or deleted
             self.incognito = self.ws.ghost = False
+            if self.load_session():  # started with --incognito: the folder's saved chat goes in the history
+                self.reset()
         return True
 
     def _safe_sid(self, session_id: str) -> bool:
@@ -1114,7 +1116,7 @@ class Agent:
         if clear_saved and hasattr(self.ui, "chat_rules"):
             self.ui.chat_rules.clear()
         self._system()
-        if clear_saved and self.session_file and self.session_file.exists():
+        if clear_saved and not self.incognito and self.session_file and self.session_file.exists():
             self.session_file.unlink(missing_ok=True)
 
     _IMAGE_CACHE_MAX_BYTES = 50 * 1024 * 1024
@@ -2965,7 +2967,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
              **version_mod.versions()})
-    agent.load_session()
+    if not agent.incognito:  # a ghost chat shows no other chat
+        agent.load_session()
     interrupted = agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
