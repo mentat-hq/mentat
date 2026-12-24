@@ -237,6 +237,20 @@ async function connect(port) {
   return { cdp, ev, top, inPanel, findPanel, useFrame, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
 }
 
+// As root (cloud containers) VS Code says "It is not recommended to run Code as root user", over the bottom of the
+// panel. It comes at any moment after the start, so it is closed as soon as it shows. Other notices stay.
+const CLOSE_ROOT_NOTICE = `(() => {
+  const close = () => { for (const t of document.querySelectorAll(".notification-toast")) if (/as root user/.test(t.textContent)) t.querySelector(".codicon-notifications-clear")?.click(); };
+  new MutationObserver(close).observe(document.documentElement, { childList: true, subtree: true }); close();
+})()`;
+// The text of a VS Code notice that lies over the panel ("" when none does).
+async function noticeOverPanel(c) {
+  const off = await c.panelOffset();
+  if (!off) return "";
+  const [x, y, w, h] = off;
+  return c.top(`(() => { for (const t of document.querySelectorAll(".notification-toast")) { const r = t.getBoundingClientRect(); if (r.width && r.height && r.left < ${x + w} && r.right > ${x} && r.top < ${y + h} && r.bottom > ${y}) return (t.querySelector(".notification-list-item-message") || t).textContent.trim().slice(0, 120) || "(no text)"; } return ""; })()`);
+}
+
 // ---------- start / stop one sandbox ----------
 async function startSandbox(theme, recipe = {}) {
   const tmp = fs.mkdtempSync(path.join(scratchBase(), "mentat-real-"));
@@ -327,6 +341,7 @@ async function startSandbox(theme, recipe = {}) {
   try {
     const c = await connect(port);
     await c.cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: SCALE || 0, mobile: false });
+    if (process.getuid && process.getuid() === 0) await c.top(CLOSE_ROOT_NOTICE);
     // mentat opens by itself, in the right side bar. Builds from before #791 (--ext, an approved mockup's commit)
     // sit in the left one: click their icon in the activity bar.
     let there = false;
@@ -573,6 +588,10 @@ async function runOne(recipe, theme) {
           }
           fs.writeFileSync(base + ".regions.json", JSON.stringify(await c.inPanel(regionsJS())));
         }
+        // A notice over the panel hides what is under it in the picture: refuse it. Crops are never scored. In your own
+        // profile it can come from any of your extensions, so there it is only said.
+        const notice = step.crop || step.regions === false ? "" : await noticeOverPanel(c);
+        if (notice) { const m = `a VS Code notice covers the panel: ${JSON.stringify(notice)}`; if (myProfile) log(`   (${m})`); else failures.push(`${label}: ${m}`); }
         if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`${label}: ${b}`);
       }
       else if ("onDisk" in step) {  // is this text in a file VS Code keeps (logs, state)? "is": false says it must not be
