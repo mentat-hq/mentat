@@ -127,6 +127,26 @@
       "date": "2026-12-23",
       "note": "One status icon: SSH hosts and Context are in the Overview (#293): the person approved the design on Dec 23 (\"Build both\")"
     },
+    "file-page/change": {
+      "sha": "4a19972f3d2f8230d231f4835453da36a666522e",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
+    "file-page/file": {
+      "sha": "4a19972f3d2f8230d231f4835453da36a666522e",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
+    "full-screen-file/diff": {
+      "sha": "4a19972f3d2f8230d231f4835453da36a666522e",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
+    "full-screen-file/file": {
+      "sha": "4a19972f3d2f8230d231f4835453da36a666522e",
+      "date": "2026-12-24",
+      "note": "Files read inside full screen (Fable's design, accepted by the person Dec 23)"
+    },
     "full-screen/both-hidden": {
       "sha": "b2d4e727e73b63bdf80acde44c0b9c17a9dc29f4",
       "date": "2026-12-23",
