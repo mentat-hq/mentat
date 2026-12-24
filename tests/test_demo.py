@@ -1,11 +1,14 @@
 """`mentat demo`: the shop, the message typed in for the user, --check and --test (#731)."""
 import io
 import json
+import shutil
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-from mentat import cli, demo, hardware, vscode
+from mentat import agent, cli, demo, hardware, vscode
 
 # One right change per report: file, before, after.
 FIXES = {
@@ -104,11 +107,33 @@ def test_prefill_is_only_for_its_folder(home):
     assert demo.prefill(home / "d") == demo.PROMPT
 
 
+def test_the_panels_first_message_uses_it_up(home):
+    root = home / "d"
+    demo.create(root)
+    seen = []
+    a = agent.Agent(root, "fake:1b", agent.JsonUI(inp=io.StringIO(), out=io.StringIO()))
+    a.chat = lambda: seen.append(demo.prefill(root)) or {"role": "assistant", "content": "OK."}  # type: ignore[method-assign]
+    lines = [{"type": "clear"}, {"type": "stats"}]
+    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(m) + "\n" for m in [*lines, {"type": "quit"}])))
+    assert demo.prefill(root) == demo.PROMPT
+    agent.json_repl(a, inp=io.StringIO("".join(json.dumps(m) + "\n" for m in [{"type": "task", "text": "hi"}, {"type": "quit"}])))
+    assert demo.prefill(root) == "" and set(seen) == {""}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_message_is_escaped_in_the_panels_page():
+    js = Path(__file__).parents[1] / "vscode-extension" / "webview.js"
+    text = "a </textarea><script>x</script> & $& {{nonce}}"
+    out = subprocess.run(["node", "-e", "process.stdout.write(require(process.argv[1]).buildPanelHtml({first: process.argv[2]}))",
+                          str(js), text], capture_output=True, text=True, check=True).stdout
+    assert ">a &lt;/textarea>&lt;script>x&lt;/script> &amp; $&amp; {{nonce}}</textarea>" in out
+
+
 @pytest.mark.parametrize("tier, has, lacks", [("cpu", "CPU mode", "nvidia-smi"), ("full", "nvidia-smi", "CPU mode"),
                                               ("small", "nvidia-smi", "CPU mode")])
-def test_try_md_fits_the_hardware_and_holds_the_message(tier, has, lacks):
+def test_try_md_fits_the_hardware(tier, has, lacks):
     text = demo.try_md(hardware.pick(8, tier))
-    assert has in text and lacks not in text and demo.PROMPT in text
+    assert has in text and lacks not in text and "{" not in text
 
 
 def test_demo_without_vs_code(home, monkeypatch, capsys):
