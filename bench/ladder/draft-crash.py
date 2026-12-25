@@ -21,7 +21,7 @@ from types import SimpleNamespace
 MODEL = "qwen3.8:27b-q3"
 ARGS = ["--prs", "--limit", "1800", "--hang", "600"]
 ARMS = {"six": {"MENTAT_DRAFT_TEST": "6"}, "three": {"MENTAT_DRAFT_TEST": "3"}}
-HOURS = 1  # with 1.25 more for setup and the last run, $0.30 pays for a card of up to $0.13 an hour
+HOURS = 0.7  # with 1.25 more for setup and the last run, $0.30 pays for a card of up to $0.15 an hour
 TASKS = ("pr204", "pr206", "pr264")
 SEEDS = (42, 43, 44)
 DIED = ("closed the stream before the reply finished", "error talking to")
