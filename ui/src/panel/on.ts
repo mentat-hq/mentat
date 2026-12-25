@@ -3,7 +3,7 @@ import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addU
 import { cancelEdit, editConfirm } from "./edit";
 import type { ChatRecord, Ev, Msg } from "./events";
 import { post, save } from "./host";
-import { closeDone, closeSplit, ensureJob, finishJob, jobChanged, jobEvent, startJob, stepWaiting } from "./jobs";
+import { closeDone, closeSplit, ensureJob, finishJob, jobChanged, jobEvent, startJob, stepWaiting, workerView } from "./jobs";
 import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy, settleReply, submitTask } from "./run";
 import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
 import { onAllowList, openAllow } from "./views/Allowed";
@@ -194,13 +194,9 @@ function onMode(ev: Ev<"mode">): void {
   updatePlanBtn();
 }
 function onRailStyle(value: string | undefined): void {
-  const worm = value === "sandworm", dots = value === "dots", b = document.body.classList;
-  b.toggle("rail-line", !worm && !dots);
-  b.toggle("rail-worm", worm);
-  b.toggle("rail-dots", dots);
-  b.toggle("rail-head", worm);
-  for (const d of document.querySelectorAll<HTMLElement>("#turnDots > *")) for (const x of ["--w", "--o", "--dx", "--dw", "--dh"]) d.style.removeProperty(x);
+  for (const x of ["line", "dots", "stars", "resonance", "stitch"]) document.body.classList.toggle("rail-" + x, x === value);
   chat.sync();
+  workerView.sync();
 }
 function onUsage(ev: Ev<"usage">): void {
   const used = Number(ev.prompt_tokens) || 0;

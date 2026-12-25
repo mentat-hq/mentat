@@ -1,6 +1,6 @@
 {
   "name": "rail-edges",
-  "about": "Turn rail edge cases in all three styles: a 2-turn chat, a 200-turn chat at the bottom, and scrolled to the top with the jump-to-latest arrow showing. Also range dots and their tooltips, the unfaded first dot, a grown composer and panels of 300 px and less. Every dot and the arrow must sit inside the visible chat (above the composer, below the top), and no dot may overlap the arrow. The active dot and its glow must also fit inside the rail's masked box, or its edge is cut off.",
+  "about": "Turn rail edge cases in all five styles: a 2-turn chat, a 200-turn chat at the bottom, and scrolled to the top with the jump-to-latest arrow showing. Also range dots and their tooltips, the unfaded first dot, a grown composer and panels of 300 px and less. Every dot and the arrow must sit inside the visible chat (above the composer, below the top), and no dot may overlap the arrow. The active dot and its glow must also fit inside the rail's masked box, or its edge is cut off.",
   "model": {
     "model": "fake:1b",
     "turns": [
@@ -38,7 +38,7 @@
       "timeout": 10000
     },
     {
-      "js": "\nwindow.__railCheck = (label) => {\n  const log = document.getElementById('log').getBoundingClientRect();\n  const comp = document.getElementById('composerCard');\n  const cb = comp ? comp.getBoundingClientRect().top : innerHeight;\n  const dots = [...document.querySelectorAll('#turnDots .turn-dot')];\n  const arrow = document.getElementById('jumpLatest').getBoundingClientRect();\n  const rail = document.getElementById('turnRail').getBoundingClientRect();\n  const p = [];\n  if (!dots.length) p.push('no dots');\n  const bottom = Math.min(log.bottom, cb);\n  dots.forEach((d, i) => { const r = d.getBoundingClientRect(); const pad = d.classList.contains('active') ? 1 : 0;\n    if (r.top - pad < log.top) p.push(`dot ${i} top ${r.top} above log ${log.top}`);\n    if (r.bottom + pad > bottom) p.push(`dot ${i} bottom ${r.bottom} below visible ${bottom}`);\n    if (r.bottom + pad > arrow.top) p.push(`dot ${i} bottom ${r.bottom + pad} overlaps arrow top ${arrow.top}`); });\n  // .turn-dots carries a mask-image, which clips to its own box: the active dot (8px in a 6px slot) and its\n  // glow must fit inside it, or its edge is cut flat (the newest dot at the bottom of the rail).\n  const box = document.getElementById('turnDots').getBoundingClientRect();\n  const over = document.body.classList.contains('rail-line') ? 0 : 3;  // drop-shadow glow\n  dots.forEach((d, i) => { if (!d.classList.contains('active')) return; const r = d.getBoundingClientRect();\n    if (r.top - over < box.top) p.push(`active dot ${i} top ${r.top} clipped by rail box top ${box.top}`);\n    if (r.bottom + over > box.bottom) p.push(`active dot ${i} bottom ${r.bottom} clipped by rail box bottom ${box.bottom}`); });\n  if (arrow.bottom > bottom) p.push(`arrow bottom ${arrow.bottom} below visible ${bottom}`);\n  if (p.length) throw new Error(label + ': ' + p.slice(0, 4).join('; ') + ` (n=${dots.length}, rail ${rail.top}-${rail.bottom}, log ${log.top}-${log.bottom}, composer ${cb})`);\n  return true;\n};\nwindow.__addTurns = (n) => { const log = document.getElementById('log');\n  for (let i = 0; i < n; i++) { const u = document.createElement('div'); u.className = 'msg user'; u.textContent = 'extra turn ' + i;\n    const a = document.createElement('div'); a.className = 'msg assistant'; a.textContent = 'reply ' + i; log.append(u, a); }\n  window.dispatchEvent(new Event('resize')); };\n"
+      "js": "\nwindow.__railCheck = (label) => {\n  const log = document.getElementById('log').getBoundingClientRect();\n  const comp = document.getElementById('composerCard');\n  const cb = comp ? comp.getBoundingClientRect().top : innerHeight;\n  const dots = [...document.querySelectorAll('#turnDots .turn-dot')];\n  const arrow = document.getElementById('jumpLatest').getBoundingClientRect();\n  const rail = document.getElementById('turnRail').getBoundingClientRect();\n  const p = [];\n  if (!dots.length) p.push('no dots');\n  const bottom = Math.min(log.bottom, cb);\n  dots.forEach((d, i) => { const r = d.getBoundingClientRect(); const pad = d.matches('.rail-dots .active') ? 1 : 0;\n    if (r.top - pad < log.top) p.push(`dot ${i} top ${r.top} above log ${log.top}`);\n    if (r.bottom + pad > bottom) p.push(`dot ${i} bottom ${r.bottom} below visible ${bottom}`);\n    if (r.bottom + pad > arrow.top) p.push(`dot ${i} bottom ${r.bottom + pad} overlaps arrow top ${arrow.top}`); });\n  // .turn-dots carries a mask-image, which clips to its own box: the active dot (8px in a 6px slot) and its\n  // glow must fit inside it, or its edge is cut flat (the newest dot at the bottom of the rail).\n  const box = document.getElementById('turnDots').getBoundingClientRect();\n  const over = document.body.classList.contains('rail-dots') ? 3 : 0;  // drop-shadow glow\n  dots.forEach((d, i) => { if (!d.classList.contains('active')) return; const r = d.getBoundingClientRect();\n    if (r.top - over < box.top) p.push(`active dot ${i} top ${r.top} clipped by rail box top ${box.top}`);\n    if (r.bottom + over > box.bottom) p.push(`active dot ${i} bottom ${r.bottom} clipped by rail box bottom ${box.bottom}`); });\n  if (arrow.bottom > bottom) p.push(`arrow bottom ${arrow.bottom} below visible ${bottom}`);\n  if (p.length) throw new Error(label + ': ' + p.slice(0, 4).join('; ') + ` (n=${dots.length}, rail ${rail.top}-${rail.bottom}, log ${log.top}-${log.bottom}, composer ${cb})`);\n  return true;\n};\nwindow.__addTurns = (n) => { const log = document.getElementById('log');\n  for (let i = 0; i < n; i++) { const u = document.createElement('div'); u.className = 'msg user'; u.textContent = 'extra turn ' + i;\n    const a = document.createElement('div'); a.className = 'msg assistant'; a.textContent = 'reply ' + i; log.append(u, a); }\n  window.dispatchEvent(new Event('resize')); };\n"
     },
     {
       "host": {
@@ -75,72 +75,56 @@
     {
       "host": {
         "type": "rail_style",
-        "value": "sandworm"
+        "value": "stars"
       }
     },
     {
       "sleep": 200
     },
     {
-      "assert": "window.__railCheck('2 turns sandworm')",
-      "msg": "2 turns sandworm: every dot and the arrow inside the visible chat, no dot under the arrow"
+      "assert": "window.__railCheck('2 turns stars')",
+      "msg": "2 turns stars: every dot and the arrow inside the visible chat, no dot under the arrow"
     },
     {
-      "shot": "2 turns-sandworm"
+      "shot": "2 turns-stars"
+    },
+    {
+      "host": {
+        "type": "rail_style",
+        "value": "resonance"
+      }
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "assert": "window.__railCheck('2 turns resonance')",
+      "msg": "2 turns resonance: every dot and the arrow inside the visible chat, no dot under the arrow"
+    },
+    {
+      "shot": "2 turns-resonance"
+    },
+    {
+      "host": {
+        "type": "rail_style",
+        "value": "stitch"
+      }
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "assert": "window.__railCheck('2 turns stitch')",
+      "msg": "2 turns stitch: every dot and the arrow inside the visible chat, no dot under the arrow"
+    },
+    {
+      "shot": "2 turns-stitch"
     },
     {
       "js": "window.__addTurns(200)"
     },
     {
       "sleep": 300
-    },
-    {
-      "host": {
-        "type": "rail_style",
-        "value": "line"
-      }
-    },
-    {
-      "sleep": 200
-    },
-    {
-      "assert": "window.__railCheck('long chat at bottom line')",
-      "msg": "long chat at bottom line: every dot and the arrow inside the visible chat, no dot under the arrow"
-    },
-    {
-      "shot": "long chat at bottom-line"
-    },
-    {
-      "host": {
-        "type": "rail_style",
-        "value": "dots"
-      }
-    },
-    {
-      "sleep": 200
-    },
-    {
-      "assert": "window.__railCheck('long chat at bottom dots')",
-      "msg": "long chat at bottom dots: every dot and the arrow inside the visible chat, no dot under the arrow"
-    },
-    {
-      "shot": "long chat at bottom-dots"
-    },
-    {
-      "host": {
-        "type": "rail_style",
-        "value": "sandworm"
-      }
-    },
-    {
-      "sleep": 200
-    },
-    {
-      "assert": "window.__railCheck('long chat at bottom sandworm')",
-      "msg": "long chat at bottom sandworm: every dot and the arrow inside the visible chat, no dot under the arrow"
-    },
-    {
-      "shot": "long chat at bottom-sandworm"
     },
     {
       "host": {
@@ -189,7 +173,7 @@
     {
       "host": {
         "type": "rail_style",
-        "value": "sandworm"
+        "value": "stars"
       }
     },
     {
@@ -202,13 +186,57 @@
       "sleep": 250
     },
     {
-      "assert": "window.__railCheck('long chat scrolled up sandworm')",
-      "msg": "long chat scrolled up sandworm: every dot and the arrow inside the visible chat, no dot under the arrow"
+      "assert": "window.__railCheck('long chat scrolled up stars')",
+      "msg": "long chat scrolled up stars: every dot and the arrow inside the visible chat, no dot under the arrow"
     },
     {
-      "shot": "long chat scrolled up-sandworm"
+      "shot": "long chat scrolled up-stars"
     },
-    {"js": "window.__q = (s) => [...document.querySelectorAll(s)];\nwindow.__at = (style, top) => { const l = document.getElementById('log'); l.scrollTop = top ? 0 : l.scrollHeight;\n  window.dispatchEvent(new MessageEvent('message', { data: { type: 'rail_style', value: style } })); };\nwindow.__styles = (fn) => ['line', 'dots', 'sandworm'].forEach((s) => [false, true].forEach((top) => { window.__at(s, top); fn(`${s} ${top ? 'top' : 'bottom'}`, top); }));\nwindow.__short = (label) => { for (const h of [300, 200, 150]) { document.body.style.height = h + 'px';\n    window.__styles((w) => window.__railCheck(`${label} ${h}px ${w}`)); } document.body.style.height = '300px'; return true; };\nwindow.__ranges = () => window.__styles((w, top) => {\n  const ts = window.__q('#log .msg.user'), N = () => ts.length;\n  const read = () => { const d = window.__q('#turnDots .turn-dot'); return { d, per: 1 + Number((d[0].dataset.tip.match(/\\(\\+(\\d+) more\\)$/) || [0, 0])[1]) }; };\n  for (let { per } = read(); per > 1 && N() % per !== 1; ) { window.__addTurns(1); window.__at(w.split(' ')[0], top); ts.splice(0, ts.length, ...window.__q('#log .msg.user')); per = read().per; }\n  const { d, per } = read(), box = document.getElementById('turnDots');\n  if (per < 2 || d.length !== Math.ceil(N() / per)) throw new Error(`${w}: no ranges (${N()} turns, ${d.length} dots)`);\n  d.forEach((x, j) => { const more = Math.min(per, N() - j * per) - 1, t = ts[j * per]; const want = (t.dataset.turn || t.textContent) + (more ? `  (+${more} more)` : '');\n    if (x.dataset.tip !== want) throw new Error(`${w}: dot ${j} tip \"${x.dataset.tip}\", want \"${want}\"`); });\n  const a = d.findIndex((x) => x.classList.contains('active'));\n  if (a !== (top ? 0 : d.length - 1) || !d[a].classList.contains('range')) throw new Error(`${w}: active dot ${a} of ${d.length}`);\n  if (top && !(box.classList.contains('no-fade') && getComputedStyle(box).maskImage === 'none')) throw new Error(`${w}: the active first dot is faded`);\n  window.__railCheck(w);\n});\nwindow.__sliver = () => document.getElementById('log').clientHeight < 48 && !document.getElementById('turnRail').classList.contains('on');\nwindow.__draft = (n) => { const i = document.getElementById('input'); i.value = Array(n).fill('line').join('\\n'); i.dispatchEvent(new Event('input')); };"},
+    {
+      "host": {
+        "type": "rail_style",
+        "value": "resonance"
+      }
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "js": "document.getElementById('log').scrollTop = 0; document.getElementById('log').dispatchEvent(new Event('scroll'))"
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "assert": "window.__railCheck('long chat scrolled up resonance')",
+      "msg": "long chat scrolled up resonance: every dot and the arrow inside the visible chat, no dot under the arrow"
+    },
+    {
+      "shot": "long chat scrolled up-resonance"
+    },
+    {
+      "host": {
+        "type": "rail_style",
+        "value": "stitch"
+      }
+    },
+    {
+      "sleep": 200
+    },
+    {
+      "js": "document.getElementById('log').scrollTop = 0; document.getElementById('log').dispatchEvent(new Event('scroll'))"
+    },
+    {
+      "sleep": 250
+    },
+    {
+      "assert": "window.__railCheck('long chat scrolled up stitch')",
+      "msg": "long chat scrolled up stitch: every dot and the arrow inside the visible chat, no dot under the arrow"
+    },
+    {
+      "shot": "long chat scrolled up-stitch"
+    },
+    {"js": "window.__q = (s) => [...document.querySelectorAll(s)];\nwindow.__at = (style, top) => { const l = document.getElementById('log'); l.scrollTop = top ? 0 : l.scrollHeight;\n  window.dispatchEvent(new MessageEvent('message', { data: { type: 'rail_style', value: style } })); };\nwindow.__styles = (fn) => ['line', 'dots', 'stars', 'resonance', 'stitch'].forEach((s) => [false, true].forEach((top) => { window.__at(s, top); fn(`${s} ${top ? 'top' : 'bottom'}`, top); }));\nwindow.__short = (label) => { for (const h of [300, 200, 150]) { document.body.style.height = h + 'px';\n    window.__styles((w) => window.__railCheck(`${label} ${h}px ${w}`)); } document.body.style.height = '300px'; return true; };\nwindow.__ranges = () => window.__styles((w, top) => {\n  const ts = window.__q('#log .msg.user'), N = () => ts.length;\n  const read = () => { const d = window.__q('#turnDots .turn-dot'); return { d, per: 1 + Number((d[0].dataset.tip.match(/\\(\\+(\\d+) more\\)$/) || [0, 0])[1]) }; };\n  for (let { per } = read(); per > 1 && N() % per !== 1; ) { window.__addTurns(1); window.__at(w.split(' ')[0], top); ts.splice(0, ts.length, ...window.__q('#log .msg.user')); per = read().per; }\n  const { d, per } = read(), box = document.getElementById('turnDots');\n  if (per < 2 || d.length !== Math.ceil(N() / per)) throw new Error(`${w}: no ranges (${N()} turns, ${d.length} dots)`);\n  d.forEach((x, j) => { const more = Math.min(per, N() - j * per) - 1, t = ts[j * per]; const want = (t.dataset.turn || t.textContent) + (more ? `  (+${more} more)` : '');\n    if (x.dataset.tip !== want) throw new Error(`${w}: dot ${j} tip \"${x.dataset.tip}\", want \"${want}\"`); });\n  const a = d.findIndex((x) => x.classList.contains('active'));\n  if (a !== (top ? 0 : d.length - 1) || !d[a].classList.contains('range')) throw new Error(`${w}: active dot ${a} of ${d.length}`);\n  if (top && !(box.classList.contains('no-fade') && getComputedStyle(box).maskImage === 'none')) throw new Error(`${w}: the active first dot is faded`);\n  window.__railCheck(w);\n});\nwindow.__sliver = () => document.getElementById('log').clientHeight < 48 && !document.getElementById('turnRail').classList.contains('on');\nwindow.__draft = (n) => { const i = document.getElementById('input'); i.value = Array(n).fill('line').join('\\n'); i.dispatchEvent(new Event('input')); };"},
     {"assert": "window.__ranges() || true", "msg": "range dots in all styles: tips name each range (none for a one-turn last one), the active end dot is whole, and the first is not faded at the top"},
     {"js": "window.__at('dots', false); new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"},
     {"js": "window.__q('#turnDots .turn-dot').at(-1).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))"},
