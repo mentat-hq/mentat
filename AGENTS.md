@@ -6,7 +6,7 @@ Max 3000 characters (all mentat reads).
 - **Gauge & roles:** recon/logs & mechanical S (Haiku/Helium/Hydrogen), scoped pass/fail (Sonnet/Neon Medium), core M/L & UI (Opus/Neon High). Fable/Carbon reviews & specs (High: mockups/harness/deep, Low: docs/scripts). Split L. Claude: CLAUDE.md.
 - **agy, no Fable/Carbon:** best model left reviews in a new chat; PR names it. Core/security/CI: `needs-review`, unarmed.
 - **Check first:** `git status`, `git log -5`. Never discard others' work.
-- **Branches & 10m PR SLA:** main is PR-only (`<agent>/<topic>` from origin/main, `git add` changed files, open PRs: agy/mentat 1, Claude 3). WIP stays on branches (no drafts). Pre-verify (`prepush.sh` + PR body link), open, arm `gh pr merge <n> --auto --squash` at once. Red/conflict/un-armed >10m: fix or close + update issue.
+- **Branches & 10m PR SLA:** main is PR-only (`<agent>/<topic>` from origin/main, `git add` changed files, open PRs: agy/mentat 1, Claude: CLAUDE.md). WIP: branches, no drafts. Pre-verify (`prepush.sh` + PR body link), open, arm `gh pr merge <n> --auto --squash` at once. Red/conflict/un-armed >10m: fix or close + update issue.
 - **Test before done:** `uv run --group dev pytest -q`, `node --check vscode-extension/extension.js`,
   `node scripts/webcheck.mjs vscode-extension/extension.js`. Extension: also
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/<name>.json`.
