@@ -496,6 +496,11 @@ class MentatViewProvider {
     const folders = vscode.workspace.workspaceFolders;
     return folders && folders.length > 0 ? folders[0].uri.fsPath : os.homedir();
   }
+  /** A file as the agent finds it: from the project, or the whole path when it is in another folder of the window. */
+  _named(file) {
+    const root = this._workspaceRoot();
+    return files.inside(root, file) ? path.relative(root, file).split(path.sep).join("/") || file : file;
+  }
 
   /* Context page (src/mentat/context.py): the agent owns the store; here only VS Code things happen
      (picking a file to pin, opening an item). Paths come from the agent's last reply, never from the webview. */
@@ -748,8 +753,7 @@ class MentatViewProvider {
       this._post({ type: "info", text: "No active editor open." });
       return;
     }
-    const root = this._workspaceRoot();
-    const rel = path.relative(root, editor.document.uri.fsPath) || editor.document.uri.fsPath;
+    const rel = this._named(editor.document.uri.fsPath);
     if (selectionOnly && !editor.selection.isEmpty) {
       const s = editor.selection.start.line + 1;
       const e = editor.selection.end.line + 1;
@@ -845,8 +849,7 @@ class MentatViewProvider {
       this._post({ type: "info", text: "No files found in workspace." });
       return;
     }
-    const root = this._workspaceRoot();
-    const items = uris.map((u) => path.relative(root, u.fsPath) || u.fsPath).sort();
+    const items = uris.map((u) => this._named(u.fsPath)).sort();
     const picked = await vscode.window.showQuickPick(items, { placeHolder: "Attach a file to your prompt" });
     if (picked) {
       this._post({ type: "insert_input", text: `In ${picked}: ` });
@@ -1387,7 +1390,7 @@ class MentatViewProvider {
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
       if (this._restartPending && !this._incognito) this._stopProcess();
-      const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
+      const payload = { type: "task", text: starterContext(msg.ctx, msg.text, (uri) => this._named(uri.fsPath)) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
       const idle = !this._taskRunning;  // a save during a run could go under an edit whose card waits
@@ -1746,12 +1749,12 @@ function loadStarterFiles(dir, source) {
   return out;
 }
 
-// Extra context a starter asks for (ctx "file" or "problems"), added to the prompt the agent gets.
-function starterContext(ctx, text) {
+// Extra context a starter asks for (ctx "file" or "problems"), added to the prompt the agent gets. named(uri): the file's path.
+function starterContext(ctx, text, named) {
   if (ctx === "file") {
     const ed = vscode.window.activeTextEditor;
     if (!ed) return text + "\n\n(No file is open in the editor; ask which file.)";
-    return text + "\n\nActive file: " + vscode.workspace.asRelativePath(ed.document.uri);
+    return text + "\n\nActive file: " + named(ed.document.uri);
   }
   if (ctx === "problems") {
     const lines = [];
@@ -1759,7 +1762,7 @@ function starterContext(ctx, text) {
       for (const d of diags) {
         if (d.severity > vscode.DiagnosticSeverity.Warning) continue;
         const sev = d.severity === vscode.DiagnosticSeverity.Error ? "error" : "warning";
-        lines.push(`${vscode.workspace.asRelativePath(uri)}:${d.range.start.line + 1}: ${sev}: ${d.message.split("\n")[0]}`);
+        lines.push(`${named(uri)}:${d.range.start.line + 1}: ${sev}: ${d.message.split("\n")[0]}`);
         if (lines.length >= 40) break;
       }
       if (lines.length >= 40) break;
