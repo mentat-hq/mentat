@@ -18,7 +18,10 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 | `review-high` | Fable, high | Every review the person asks for; UI mockups, agent core, steering, CI, diffs over 150 lines |
 
 - A session works at its own tier and hands lower-tier work down. An Opus session does builder work itself.
-- Fable reviews and specs. It writes code only as `rescuer`, or for edits of 15 lines or fewer.
+- Fable reviews and specs. It writes code only as `rescuer`, or for edits of 15 lines or fewer. A `rescuer` diff always
+  gets a `review-high` pass in a new session.
+- A check that fails on two pull requests that did not cause it gets a `review-high` diagnosis before the next re-run.
+  Fable may write and run a throwaway test to reproduce it, which goes in the report, never in a commit.
 - Two failed tries move a task up one step: `small` to `plumber` to `builder` to `rescuer`. An Opus session's own two
   failures count as `builder`'s. State each failure cause before moving up. A Haiku or Sonnet session hands M/L up.
 - Edits of 15 lines or fewer in files already open (handoff notes, issue fields, small fixes) stay in the main session.
