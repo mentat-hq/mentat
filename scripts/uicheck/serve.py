@@ -259,9 +259,9 @@ class Bridge:
                 if k in msg:
                     reply[k] = msg[k]
             self._to_agent(reply)
-        elif kind == "worm_menu":
-            # Stands in for the host's folder suggestions: the test workspace is the one Shai-Hulud folder.
-            self.post(json.dumps({"type": "worm_menu", "items": [
+        elif kind == "hands_off_menu":
+            # Stands in for the host's folder suggestions: the test workspace is the one Hands-off folder.
+            self.post(json.dumps({"type": "hands_off_menu", "items": [
                 {"path": str(Path(self.args.dir).resolve()), "kind": "git", "why": "This project, a git repo: changes can be undone", "on": True}]}))
         elif kind == "context":
             op = msg.get("op")

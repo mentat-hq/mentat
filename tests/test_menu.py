@@ -138,7 +138,7 @@ def test_folders_tick_with_space_and_start_with_enter():
     m = _folders("/srv/shop", "/srv/down loads", "/srv/temp")
     assert _keys(m, "enter") is None and "Tick a folder first" in _text(m.status(100))
     assert "nothing ticked yet" in _text(m.rule(100))
-    assert _keys(m, " ", "right", " ", "right", "left", " ", "enter") == ("shai-hulud", None, ["/srv/shop"])
+    assert _keys(m, " ", "right", " ", "right", "left", " ", "enter") == ("hands-off", None, ["/srv/shop"])
     assert _text(m.rule(100)).startswith("── no asking in: /srv/shop ─")
 
 
@@ -162,7 +162,7 @@ def test_add_a_folder(tmp_path):
     assert m.level == "path" and _text(m.row(100)).endswith("add folder: ")
     assert not m.add("~") and "home folder" in _text(m.status(100)) and not m.add("") and not m.add("/nope/x")
     assert m.add(str(tmp_path)) and m.level == "hands-off" and m.items[m.cur].value == str(tmp_path)
-    assert _keys(m, "enter") == ("shai-hulud", None, ["/srv/shop", str(tmp_path)])
+    assert _keys(m, "enter") == ("hands-off", None, ["/srv/shop", str(tmp_path)])
 
 
 @pytest.mark.parametrize("width", [20, 30, 40, 60, 80, 100, 200])

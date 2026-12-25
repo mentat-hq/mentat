@@ -4,7 +4,7 @@
 body { --m-spice: #e8913a; --m-sand: #c8c088; --m-ember: #d46b2e; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
 body.vscode-light { --m-spice: #b0500c; --m-sand: #756c2e; --m-ember: #a63d16; --m-teal: #0f7462; --m-ibad: #2250c8; --m-oasis: #1c6d5f; --m-bene: #8a3d8f; }
 /* What a colour says: the mode's colour is what the next message may do, so only the mode switch and the input
-   boxes have it (MODE COLOURS below: Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Shai-Hulud Fremen blue). Spice is
+   boxes have it (MODE COLOURS below: Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Hands-off Fremen blue). Spice is
    "your move": what waits on the person, the main button, focus. Red is failed. The rest is neutral, also switches that are on.
    UI rules use these three, never --m-spice or --m-sand directly (.mentat/theme.json):
    --mode-accent  spice; the mode's colour inside the switch and the input boxes
@@ -28,10 +28,10 @@ body.worker-page .composer-card { --mode-accent: var(--vscode-descriptionForegro
 body.m-ask :is(.mode-seg, .composer-card) { --mode-accent: var(--m-bene); }
 body.m-edit :is(.mode-seg, .composer-card) { --mode-accent: var(--m-oasis); }
 body.m-auto :is(.mode-seg, .composer-card) { --mode-accent: var(--m-sand); }
-body.m-worm :is(.mode-seg, .composer-card) { --mode-accent: var(--m-ibad); }
+body.m-hands-off :is(.mode-seg, .composer-card) { --mode-accent: var(--m-ibad); }
 :is(.mode-seg, .composer-card) { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); --mode-ink: var(--mode-accent); }
 body.vscode-light :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
-body.m-worm:not(.vscode-light) :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
+body.m-hands-off:not(.vscode-light) :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
 
 /* The theme's values, read on <html> (where VS Code sets them) so body can mix them without a cycle. */
 html {
