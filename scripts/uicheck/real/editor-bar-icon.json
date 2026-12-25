@@ -11,8 +11,8 @@
    "msg": "README.md is open"
   },
   {
-   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(document.querySelector('.editor-actions .action-label[aria-label^=\"mentat in Full Screen\"]')); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
-   "msg": "with mentat open, the icon offers full screen"
+   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(document.querySelector('.editor-actions .action-label[aria-label^=\"Open mentat as a Tab\"]')); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
+   "msg": "with mentat open, the icon offers the tab"
   },
   {
    "workbench": ".action-label[aria-label^=\"Toggle Secondary Side Bar\"]"
@@ -33,11 +33,11 @@
    "msg": "the icon brings mentat back on the right"
   },
   {
-   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(document.querySelector('.editor-actions .action-label[aria-label^=\"mentat in Full Screen\"]')); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
-   "msg": "then it offers full screen"
+   "workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(document.querySelector('.editor-actions .action-label[aria-label^=\"Open mentat as a Tab\"]')); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })",
+   "msg": "then it offers the tab"
   },
   {
-   "workbench": ".editor-actions .action-label[aria-label^=\"mentat in Full Screen\"]"
+   "workbench": ".editor-actions .action-label[aria-label^=\"Open mentat as a Tab\"]"
   },
   {
    "frame": "tab",

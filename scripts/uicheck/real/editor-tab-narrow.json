@@ -11,7 +11,7 @@
   {"wait": "!s.busy && /Done\\./.test(document.getElementById('log').textContent)", "timeout": 30000},
   {"js": "(() => { const a = document.createElement('a'); a.className = 'file-link'; a.dataset.path = 'README.md'; a.dataset.line = '1'; a.textContent = 'README.md'; document.getElementById('log').appendChild(a); a.click(); a.remove(); return 1; })()"},
   {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!([...document.querySelectorAll('.editor-group-container .tab')].some((t) => /README\\.md/.test(t.getAttribute('aria-label') || t.textContent))); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "README.md is open"},
-  {"workbench": ".editor-actions .action-label[aria-label^=\"mentat in Full Screen\"]"},
+  {"workbench": ".editor-actions .action-label[aria-label^=\"Open mentat as a Tab\"]"},
   {"frame": "tab", "timeout": 20000},
   {"wait": "/Say hello/.test(document.getElementById('log').textContent)", "timeout": 10000},
   {"workbenchAssert": "/README/.test([...document.querySelectorAll('.editor-group-container')].at(-1).textContent) && document.querySelectorAll('.editor-group-container').length === 2 && document.querySelectorAll('.editor-group-container')[0].getBoundingClientRect().width < 1000", "timeout": 8000, "msg": "the tab has its place"},

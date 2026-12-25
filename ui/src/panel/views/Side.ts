@@ -36,7 +36,7 @@ export function sideSync(): void {
 }
 
 // Past chats by day. The open chat keeps its place until a message is sent in it.
-export function fsChats(): void {
+export function listChats(): void {
   const first = all("user")[0];
   const now = s.incognito || !first ? null : s.chatNow || { ts: Date.now() / 1000, title: first.said.replace(/\s+/g, " ").trim().slice(0, 80) };
   const day = new Date(); day.setHours(0, 0, 0, 0);
@@ -55,12 +55,12 @@ export function fsChats(): void {
 /** The agent's list; "current" is the open chat as it has it, null for a new one. */
 export function onSessions(ev: Ev<"sessions">): void {
   put((x) => { x.pastChats = ev.sessions ?? []; x.chatNow = ev.current ?? null; });
-  fsChats();
+  listChats();
 }
 // A message moves the chat to the top of the list at once; when the answer is in, the agent's own list replaces it.
-export function fsTurn(on: boolean): void {
+export function turnChats(on: boolean): void {
   if (on) put((x) => { if (x.chatNow) x.chatNow.ts = Date.now() / 1000; });
-  if (on) fsChats(); else if (!isDetails) askChats();
+  if (on) listChats(); else if (!isDetails) askChats();
 }
 const askChats = (): void => post({ type: "list_sessions" });
 
@@ -85,7 +85,7 @@ export function chatsAct(act: string, id: string): void {
   if (act === "new") newChat(); else if (act === "find") findChat(); else if (act === "ghost") ghostChat(); else if (act === "overview") overview(); else if (act === "open") openChat(id);
 }
 
-export function mountFullScreen(): void {
+export function mountSide(): void {
   if (!isDetails) watch(() => ({ rows: chats(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all) => { if (all.rows) post({ type: "chats", ...all }); });
   byId("swapSides").onclick = () => post({ type: "swap_sides" });
   const show = byId("showChats");

@@ -323,7 +323,7 @@ class MentatViewProvider {
   }
 
   /** The mentat icon in the editor bar. full: mentat is already open in the side bar, so it becomes a tab. */
-  async open(full) { await (full ? this._openTab() : this.focus()); }
+  async open(asTab) { await (asTab ? this._openTab() : this.focus()); }
 
   /** Settings is a page of the panel. key: the row to show, e.g. "model" or "action:try_pr". */
   async openSettings(key) {
@@ -1805,7 +1805,7 @@ function activate(context) {
     }),
     vscode.commands.registerCommand("mentat.newChat", () => viewProvider.newChat()),
     vscode.commands.registerCommand("mentat.open", () => viewProvider.open(false)),
-    vscode.commands.registerCommand("mentat.fullScreen", () => viewProvider.open(true)),
+    vscode.commands.registerCommand("mentat.openTab", () => viewProvider.open(true)),
     vscode.commands.registerCommand("mentat.showChats", () => viewProvider._chats.show()),
     vscode.commands.registerCommand("mentat.swapSides", () => viewProvider._tab.swap()),
     vscode.commands.registerCommand("mentat.undo", () => viewProvider.undoLast()),

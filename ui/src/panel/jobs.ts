@@ -9,7 +9,7 @@ import type { Job, JobStatus } from "./store";
 import { all, curJob, itemEl, jobEvents, jobOf, ovPending, put, putItem, putJob, s, v } from "./store";
 import { input } from "./views/Composer";
 import { cxClose } from "./views/Context";
-import { showRight, sideSync } from "./views/FullScreen";
+import { showRight, sideSync } from "./views/Side";
 import { renderLive } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { ovClose, ovOpen } from "./views/Overview";

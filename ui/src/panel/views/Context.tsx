@@ -9,7 +9,7 @@ import { post } from "../host";
 import { inTab, isDetails } from "../place";
 import { put, s } from "../store";
 import { input } from "./Composer";
-import { escFor, showRight, sideSync } from "./FullScreen";
+import { escFor, showRight, sideSync } from "./Side";
 import { Icon, isIcon, named } from "./OvParts";
 import type { IconName } from "./OvParts";
 import { ovClose } from "./Overview";
