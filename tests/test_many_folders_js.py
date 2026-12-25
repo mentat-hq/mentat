@@ -108,3 +108,17 @@ def test_other_folders_bring_their_own_chat(two):
       provider._onAgentEvent({ type: "ready", model: "m", root: "/other" });
       console.log(JSON.stringify([same, posted.map((m) => m.type).slice(same.length), provider._workRoot]));""")
     assert "cleared" not in out[0] and out[1].index("cleared") < out[1].index("ready") and out[2] is None
+
+
+def test_without_a_folder_nothing_runs_and_the_home_folder_is_no_project(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    out = node([], tmp_path, """
+      const sent = [], asked = []; provider._proc = { stdin: { write: (l) => sent.push(l) } }; posted.length = 0;
+      vscode.window.showInformationMessage = async (text, how, button) => { asked.push(how.modal, button); return button; };
+      vscode.commands.executeCommand = async (name) => asked.push(name);
+      provider._onWebviewMessage({ type: "task", text: "list my files" }); await new Promise((r) => setTimeout(r, 50));
+      console.log(JSON.stringify([spawned.slice(0, 3), sent, posted, asked]));""")
+    empty = tmp_path / ".local" / "share" / "mentat" / "no-folder"
+    assert out == [["--json", "--dir", str(empty)], [], [{"type": "cancelled", "text": ""}, {"type": "insert_input", "text": "list my files"}],
+                   [True, "Open Folder", "vscode.openFolder"]]
+    assert empty.is_dir()

@@ -337,7 +337,8 @@ async function startSandbox(theme, recipe = {}) {
   if (recipe.modelEnsureStub && ext.devRoot) {  // the stub is only used with a dev agent (not --installed)
     env.MENTAT_DEV_PYTHON = path.resolve(ROOT, recipe.modelEnsureStub); delete env.MENTAT_MODEL_ENSURE; }
   else env.MENTAT_MODEL_ENSURE = "off";
-  const args = [work, ...(recipe.open || []).map((f) => path.join(work, f)), `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
+  // Recipe "folder": false opens a window without a folder.
+  const args = [...(recipe.folder === false ? [] : [work]), ...(recipe.open || []).map((f) => path.join(work, f)), `--user-data-dir=${ud}`, `--extensions-dir=${exts}`, `--extensionDevelopmentPath=${ext.dir}`,
     `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"]
     .concat(SCALE ? [`--force-device-scale-factor=${SCALE}`] : []).concat(["--disable-gpu", "--new-window", ...(recipe.start === "tab" ? [] : ["--skip-welcome"]), "--skip-release-notes", "--disable-workspace-trust"])
     .concat(visible ? [] : ["--ozone-platform=headless"])
