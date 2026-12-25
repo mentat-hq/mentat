@@ -31,5 +31,4 @@ export const Live = (p: LiveProps): JSX.Element =>
       <span class={["live-quote", { detail: p.detail !== undefined }]} id={p.ids?.detail} data-tip={p.detail ?? p.quote}>{p.detail ?? p.quote}</span>
     </div>
     <span class="live-time" id={p.ids?.time}>{p.time}</span>
-    <svg class="live-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4" /></svg>
   </div>;

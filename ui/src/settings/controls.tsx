@@ -1,7 +1,8 @@
 // One control per kind of setting. Each gets its row's spec and writes back with setValue or send.
 import { type Component, createEffect, createSignal, flush, For, onSettled, Show } from "solid-js";
 import { type Option, send, type Spec } from "./messages";
-import { Chevron, ComboArrow, Turn, Icon, XIcon } from "./icons";
+import { DOWN, LineIcon } from "../shared/chat/icons";
+import { ComboArrow, Turn, Icon, XIcon } from "./icons";
 import { Prs } from "./prs";
 import { list, rev, s, setValue, text, tf, visits } from "./store";
 
@@ -92,7 +93,7 @@ function RailPreview(p: { value: string }) {
         <div class="turn-dots" ref={(el) => { dots = el; }}>
           <For each={[...Array(n).keys()]}>{(i) => <button class={["turn-dot", { active: i === n - 3 }]} />}</For>
         </div>
-        <button class="jump-latest on"><Chevron /></button>
+        <button class="jump-latest on"><LineIcon d={DOWN} w={1.4} /></button>
       </div>
       <div class="pv-bars">
         <For each={[{ w: 70, right: false }, { w: 50, right: true }, { w: 62, right: false }, { w: 56, right: true }, { w: 44, right: false }]}>{(b) =>
