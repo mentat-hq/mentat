@@ -1520,7 +1520,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra(self.effort)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort, self.condensing)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -1540,7 +1540,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
-        capped, think_cap, clean = False, _think_cap(), NoMarker()
+        capped, think_cap, clean = False, _think_cap(extra_body), NoMarker()
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
@@ -1622,7 +1622,7 @@ class Agent:
         conn.close()
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
-        calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, len(thinking))
+        calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, thinking)
         reply = {"role": "assistant", "content": content, **more}
         if thinking:
             reply["thinking"] = thinking
