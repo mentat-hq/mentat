@@ -71,14 +71,25 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 ## What stays on your computer
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/privacy-dark.svg">
+  <img src="docs/diagrams/privacy-light.svg" alt="You, mentat, the AI model and your code are on your computer. Downloads come in from the internet. Commands mentat runs, SSH hosts, MCP servers and AI agents can send data out.">
+</picture>
+
 - The model runs on your computer. Model requests go only to your own machine; any other address
   is refused in code, and tests check this.
-- mentat uses the internet for these things only: setup, downloading a model, and `mentat update`.
+- mentat itself uses the internet for setup, downloads and `mentat update`, and for pull requests: the "Try a PR" list
+  in Settings and `mentat pr watch` ask GitHub.
   If a default model is missing, the VS Code extension downloads it when a window opens. On
   Windows, `mentat doctor` tests the connection to GitHub and the model registry.
-- mentat can work over SSH, only on hosts already in your `~/.ssh/config`.
+- mentat can work over SSH, only on hosts already in your `~/.ssh/config`. Commands there that only look, such as `ls`, run
+  without asking.
+- MCP servers set up in the project, or for mentat, Claude, Kiro or Antigravity, run on your computer but can go online
+  themselves.
 - A command you let mentat run, such as `git push` or `pip install`, can use the internet like any
   command you type.
+- Another AI agent you have installed, such as Claude Code, sends what it reads to its own service. Hands-off doesn't
+  start one unless you allow it in Settings.
 - `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry. Setup also turns off VS Code's telemetry, its
   update checks and extension auto-updates, and offers to disable Copilot.
