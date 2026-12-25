@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
-from . import worktree as worktree_mod
+from . import worktree as worktree_mod, worktrees
 from . import difftext, edittx, lineends, links, main_guard
 from . import secretscan
 from . import themecheck
@@ -434,7 +434,7 @@ def cd_by_name(command: str, root: Path) -> str:
     """`cd /home/me/etl && pytest` as `cd etl && pytest`, where root links to that project: the rules for `cd etl` hold."""
     m = _CD_FIRST.match(command)
     path = Path(next(filter(None, m.groups()))) if m else None
-    if path is None or ".." in path.parts or (named := links.back(root, path)) == path:
+    if path is None or ".." in path.parts or not links.of(root) or root not in (named := links.back(root, path)).parents:
         return command
     return f"cd {shlex.quote(named.relative_to(root).as_posix())} && {command[m.end():]}"
 
@@ -500,7 +500,9 @@ class Workspace:
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
     ghost: bool = False  # ghost chat: branch names and commit messages don't quote the request
     target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
-    worktree: "worktree_mod.Worktree | None" = None
+    worktree: "worktree_mod.Worktree | worktrees.Trees | None" = None   # Trees: root is a folder of links (links.py)
+    many_worktrees: bool = False  # in a folder of links too; the conductor doesn't switch it on yet
+    no_worktree: set = field(default_factory=set)  # projects there that can't have one: edited in the checkout, on a branch
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
     on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
@@ -530,8 +532,53 @@ class Workspace:
         self.home = self.home or self.root
         self.worktree = wt
         self.root = wt.root
+        if isinstance(wt, worktrees.Trees):
+            self.no_worktree |= set(wt.plain)
+            if self.access is not None:
+                self.access.trees = [wt.root, *(t.path for t in wt.each().values())]
         if callable(self.on_reroot):
             self.on_reroot()
+
+    def ensure_worktrees(self, names: list[str]) -> tuple[bool, str]:
+        """ensure_worktree for these projects of a folder of links: before the first edit in one, or a command that may write."""
+        home = self.home or self.root
+        trees, moved, notes = self.worktree or worktrees.Trees.start(home, self.target_branch), [], ""
+        for name in names:
+            if name in trees.trees or name in self.no_worktree:
+                continue
+            ok, why = trees.ensure(name, GHOST if self.ghost else self.branch_hint or self.task_hint)
+            if ok:
+                moved.append(name)
+                continue
+            self.no_worktree.add(name)
+            trees.plain.append(name)
+            if why != "not a git repository":
+                self.ui.info(f"(no worktree for {name}: {why}; working in the checkout)")
+        if moved:
+            self.adopt_worktree(trees)
+            if callable(self.on_worktree):
+                self.on_worktree(trees)
+            on = ", ".join(f"{n} on branch {trees.trees[n].branch}" for n in moved)
+            notes = (f"Working in a separate git worktree of {on}, so the person's checkout stays as it was. The paths stay the "
+                     "same; mentat commits a checkpoint after each finished step.")
+            self.ui.info("(" + notes + ")")
+            emit = getattr(self.ui, "emit", None)
+            if callable(emit):
+                emit({"type": "worktree", **trees.to_dict()})
+            notes = "\nnote: " + notes
+        for name in names:
+            if name in self.no_worktree:
+                ok, note = self.ensure_branch(self.root / name)
+                if not ok:
+                    return False, note
+                notes += note
+        return True, notes
+
+    def _to_move(self, command: str) -> list[str]:
+        """The projects a command may change: those it names, else all. Without those that moved."""
+        every = links.of(self.home or self.root)
+        named = [n for n, real in every.items() if str(real) in command or re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-])", command)]
+        return [n for n in named or every if n not in self.no_worktree and not (self.worktree and n in self.worktree.trees)]
 
     def ensure_worktree(self) -> tuple[bool, str]:
         """Before the first change: move the work into a new worktree. Not a git repo (or it can't be made):
@@ -568,6 +615,8 @@ class Workspace:
         if self.worktree is None:
             return None
         cp = worktree_mod.checkpoint(self.worktree, GHOST if self.ghost else label, self.attribution)
+        if cp and callable(self.on_worktree) and isinstance(self.worktree, worktrees.Trees):
+            self.on_worktree(self.worktree)   # the chat keeps its undo points
         if cp and self.ghost:
             cp["label"] = label  # the panel still names the step
         emit = getattr(self.ui, "emit", None)
@@ -579,6 +628,9 @@ class Workspace:
         """An absolute path into the person's checkout (seen before the move) points into the worktree instead."""
         if self.home is None or self.worktree is None:
             return p
+        if isinstance(self.worktree, worktrees.Trees):
+            was = p if worktree_mod.inside_worktree_dir(p) else links.back(self.home, p)
+            return self.root / was.relative_to(self.home) if was == self.home or self.home in was.parents else was
         if (p == self.home or self.home in p.parents) and not worktree_mod.inside_worktree_dir(p):
             return (self.root / p.relative_to(self.home)).resolve()
         return p
@@ -632,12 +684,18 @@ class Workspace:
         """The command as it will run: a path into the person's checkout, seen before the move, is one in the worktree."""
         if self.worktree is None or self.home is None:
             return command
-        return re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)", lambda m: str(self.root), command)
+        there = {self.home: self.root}
+        if isinstance(self.worktree, worktrees.Trees):
+            there |= {real: self.root / name for name, real in links.of(self.home).items()}
+        for was, now in there.items():
+            command = re.sub(re.escape(str(was)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)", lambda m, now=now: str(now), command)
+        return command
 
     def raw_path(self, rel: str, new: bool = False) -> Path:
         name = Path(rel or ".").expanduser()
-        p = (self.root / name).resolve()
-        if self.worktree is not None and self.home is not None and not name.is_absolute():
+        linked = links.of(self.root)
+        p = (Path(os.path.normpath(self.root / name)) if linked else self.root / name).resolve()   # etl/../frontend by its names
+        if self.worktree is not None and self.home is not None and not name.is_absolute() and not linked:
             # `../frontend` leaves the worktree and lands beside it, in the project's .mentat: the person's folder beside
             # the project is meant, as it was before the move. Further up both readings can hold: the one that exists.
             top, before = self.worktree.path.resolve(), (self.home / name).resolve()
@@ -803,6 +861,7 @@ class Workspace:
                     "put the file in one of them.")
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
+        was = p.resolve()
         saved_auto = getattr(self.ui, "auto_edit", False)
         if outside:
             self.ui.auto_edit = False  # edits outside the project always ask, even in Auto mode
@@ -815,14 +874,16 @@ class Workspace:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
             project = projects.of(self.root, p)   # not root: a repository in it, whose branch is the one that counts
-            moved, branch_note = (self.ensure_branch(project) if project != self.root else
+            moved, branch_note = (self.ensure_worktrees([project.name]) if linked and self.use_worktree and self.many_worktrees else
+                                  self.ensure_branch(project) if project != self.root else
                                   self.ensure_worktree() if self.use_worktree else self.ensure_branch())
             if not moved:
                 return branch_note
             if branch_note not in self.branch_note:
                 self.branch_note += branch_note   # said once, so it waits for the first edit that stays
             if self.root != started and (p == started or started in p.parents):
-                p = (self.root / p.relative_to(started)).resolve()  # the write lands in the new worktree
+                p = self.root / p.relative_to(started)  # the write lands in the new worktree
+                p = p if linked else p.resolve()
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
@@ -832,7 +893,7 @@ class Workspace:
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
         now = lineends.read(p) if p.exists() else None
         there = None if now is None else lineends.plain(now)
-        if there != old and not (there is None and self.root != started):
+        if there != old and not (there is None and p.resolve() != was):
             self.unread.add(p)
             return (f"error: nothing written. {self.rel(p)} is not the text this edit was made on: it was changed meanwhile, or "
                     "this branch has another version of it. Read it again with read_file and make the edit on that text.")
@@ -1021,7 +1082,7 @@ class Workspace:
         # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
         for folder in dict.fromkeys((self.root, self.home or self.root)):
             command = drop_cd_here(command, folder)
-        command = cd_by_name(command, self.root)
+        command = cd_by_name(self._in_worktree(command), self.root) if links.of(self.root) else command
         parts = each_command(command)
         for part, piped in parts:
             tgt = ssh_target(part)
@@ -1065,7 +1126,8 @@ class Workspace:
             return leaks
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
-            if why and (self.worktree or self._git("rev-parse", "--git-dir")[0] == 0):  # a folder of projects has no worktree
+            # a plain folder of projects has no worktree
+            if why and (self.worktree or self.many_worktrees and links.of(self.root) or self._git("rev-parse", "--git-dir")[0] == 0):
                 return why
         prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
                        "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
@@ -1125,8 +1187,10 @@ class Workspace:
             worktree_note = ""
             calc = not _ask and runs_unasked(self.ui, command) == "calc"  # reads only: no worktree needed
             self.ui.sandbox = None  # approve_command decides it again, for the command as it will run
-            if self.use_worktree and self.worktree is None and not calc and not _auto_allowed(self.ui, command):
-                _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
+            left = self._to_move(command) if self.many_worktrees else []
+            if self.use_worktree and (self.worktree is None or left) and not calc and not _auto_allowed(self.ui, command):
+                # a command may change files: move off the checkout first
+                _, worktree_note = self.ensure_worktrees(left) if left else self.ensure_worktree()
             command = self._in_worktree(command)
             command = ssh_batch_mode(command)
             uv_cmd = command if calc else uv_python(command, self.root)  # a calculation needs no packages
