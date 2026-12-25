@@ -41,7 +41,7 @@ class Chats {
    *  that is still loading at some later moment, also after the chat got it back. */
   show(how) { return run(VIEW + ".focus", ...(how ? [how] : [])).then(undefined, () => {}); }
 
-  /** On top of the Explorer and with most of its height, once in a lifetime: after that it stays as the person leaves it.
+  /** On top of the Explorer and with about half of its height, once in a lifetime: after that it stays as the person leaves it.
    *  VS Code lets an extension say how much height a section wants (initialSize; the files want 80) only in a container of
    *  its own, so package.json lists it beside the chat's view, and the move below takes that wish along. Then the command
    *  that moves the view in use up: VS Code says which one that is only once a view of its own kind has the keyboard, so

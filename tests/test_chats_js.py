@@ -41,7 +41,7 @@ def test_it_goes_to_the_top_once_and_then_stays_where_the_person_puts_it():
 
 def test_it_takes_its_wish_for_height_from_mentats_own_container_into_the_explorer():
     views = json.loads((CHATS.parent / "package.json").read_text(encoding="utf-8"))["contributes"]["views"]
-    assert list(views) == ["mentat"] and {v["id"]: v.get("initialSize") for v in views["mentat"]} == {"mentat.chatView": None, "mentat.list": 1000}
+    assert list(views) == ["mentat"] and {v["id"]: v.get("initialSize") for v in views["mentat"]} == {"mentat.chatView": None, "mentat.list": 80}
     out = run("vscode.commands.executeCommand = async (c, a) => { if (c === 'vscode.moveViews') ran.push(a); }; await chats.place(); return ran;")
     assert out == [{"viewIds": ["mentat.list"], "destinationId": "workbench.view.explorer"}]
 
