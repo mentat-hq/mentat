@@ -1,7 +1,7 @@
 // The worker's timeline: its messages, its tool calls as one quiet line per group, the person's replies.
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { LineIcon } from "../shared/chat";
+import { LineIcon, MORE } from "../shared/chat/icons";
 import { groupLine } from "./model";
 import type { CallRow, EndItem, GroupItem, Item, NoteRow, ReplyItem, Row, RunItem, SayItem, ThinkRow } from "./model";
 
@@ -32,7 +32,7 @@ function Group(p: { item: GroupItem; toggle: (id: number) => void }): JSX.Elemen
   return <div class={["wk-group", { open: p.item.open }]}>
     <button aria-expanded={p.item.open ? "true" : "false"} onClick={() => p.toggle(p.item.id)}>
       <span><For each={line()} keyed={false}>{(part) => <>{part().text}<Show when={part().bad}>{" "}<span class="bad">{part().bad}</span></Show></>}</For></span>
-      <LineIcon d="m6 4 4 4-4 4" w={1.6} />
+      <LineIcon d={MORE} w={2} />
     </button>
     <div class="wk-steps">
       <For each={p.item.rows} keyed={(r) => r.id}>{(row) => <Switch>
@@ -54,7 +54,7 @@ export const Transcript = (p: { items: Item[]; toggle: (id: number) => void }): 
   <For each={p.items} keyed={(x) => x.id}>{(item) => <Switch>
     <Match when={say(item())}>{(x) => <div class="msg assistant" innerHTML={mentatMd.renderMarkdown(x().raw, x().streaming)} />}</Match>
     <Match when={group(item())}>{(x) => <Group item={x()} toggle={p.toggle} />}</Match>
-    <Match when={reply(item())}>{(x) => <div class="msg user" data-turn={x().text}><span class="via">you → worker</span>{x().text}</div>}</Match>
+    <Match when={reply(item())}>{(x) => <div class="msg user" data-turn={x().text}><span class="via">you to worker</span>{x().text}</div>}</Match>
     <Match when={run(item())}>{(x) => <div class="wk-run" data-tip={x().tip}>{x().text}</div>}</Match>
     <Match when={end(item())}>{(x) => <div class={["wk-end", x().look]}>{x().text}</div>}</Match>
   </Switch>}</For>;
