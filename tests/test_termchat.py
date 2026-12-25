@@ -15,11 +15,19 @@ from prompt_toolkit.output.vt100 import Vt100_Output
 from test_screen import Terminal
 
 from mentat import agent as agent_mod
-from mentat import termchat, tui
+from mentat import demo, modes, msgcmds, pictures, resume, termchat, tour, tui
 
 
 class Stream(Terminal):
     encoding, flush, isatty = "utf-8", lambda self: None, lambda self: True
+
+    def __init__(self, *size):
+        super().__init__(*size)
+        self.sent = []
+
+    def write(self, text):
+        self.sent.append(text)
+        super().write(text)
 
     def fileno(self):
         raise OSError
@@ -40,7 +48,7 @@ class Talk:
                 if self.got[-1]["type"] == "quit":
                     return
         monkeypatch.setattr(agent_mod, "json_repl", session)
-        self.agent = SimpleNamespace(ui=SimpleNamespace())
+        self.agent = SimpleNamespace(ui=SimpleNamespace(), model="model")
         switch = SimpleNamespace(mode="edit", label=lambda: "edit mode", root=tmp_path)
         self.box = tui.InputBox(switch, "model", root=tmp_path)
         self.chat = termchat.Chat(self.agent, self.box, "\n".join(f"banner {i}" for i in range(3)))
@@ -57,6 +65,9 @@ class Talk:
 
     def shows(self, text):
         self.until(lambda: text in self.term.all())
+
+    def session_text(self):
+        return self.box.session.default_buffer.text
 
     def box_rows(self):
         rows = self.term.lines()
@@ -349,3 +360,154 @@ def test_a_question_that_is_over_leaves_the_row(talk, asked, end):
         talk.shows("stopped")
     talk.until(lambda: talk.got[-1]["type"] in ("task", "steer"))
     assert not talk.chat.asks and not replies(talk)
+
+
+# ---- commands, on a real agent
+
+@pytest.fixture
+def chat(monkeypatch, tmp_path):
+    """run(typed, ...) opens the chat with a real agent and one saved chat, and returns once /exit has ended it."""
+    monkeypatch.setattr(pictures, "from_clipboard", lambda: ("iVBOR", ""))
+    monkeypatch.setattr(msgcmds.shutil, "which", lambda name: None)
+    monkeypatch.setattr(agent_mod.llm, "local_models", lambda: ["m", "other"])
+    term = Stream(90, 40)
+    with create_pipe_input() as inp:
+        out = Vt100_Output(term, lambda: Size(rows=term.h, columns=term.w), term="xterm", enable_bell=False)
+        with create_app_session(input=inp, output=out):
+            t = Talk(monkeypatch, tmp_path, term, inp)
+            t.agent = a = agent_mod.Agent(tmp_path, "m", ui=termchat.UI(), session_file=tmp_path / "s.json", enable_mcp=False)
+            for job in ("the first job", "the second job"):
+                a.reset()
+                a.messages += [{"role": "user", "content": job}, {"role": "assistant", "content": "It is done."}]
+                a.save_session()
+            a.checkpoints.append((1, 0))
+            t.box = tui.InputBox(modes.Switch(a), "m", root=tmp_path, chats=resume.Chats(a))
+            t.chat = termchat.Chat(a, t.box, "banner")
+
+            failed = []
+
+            def run(*typed, first="", **start):
+                t.box.typed = first
+
+                def type_():
+                    try:
+                        t.until(lambda: t.ready.is_set() or t.chat.missing)
+                        for text, seen in typed:
+                            inp.send_text(text)
+                            t.shows(seen)
+                    except AssertionError as e:
+                        failed.append(e)
+                    with contextlib.suppress(RuntimeError):     # it has ended by itself
+                        t.chat.loop.call_soon_threadsafe(t.chat._leave)
+                typist = threading.Thread(target=type_, daemon=True)
+                typist.start()
+                t.rc = t.chat.run(**start)
+                typist.join(20)
+                assert not failed, failed
+                return t
+            yield run
+
+
+@pytest.mark.parametrize("line, seen", [
+    ("/status", "context 0 of"), ("/model other", "model: other"), ("/profile UX", "profile: ux"), ("/undo", "nothing to undo"),
+    ("/mode auto", "Auto · Default"), ("/help", "Shift+Tab ask/edit/auto"), ("/nope", "Shift+Tab ask/edit/auto"),
+    ("/copy", "sent the last answer"), ("/edit", "┃ the second job"), ("/quote", "now write your message"), ("/clear", "new conversation"),
+    ("/paste", "┃ [Image #1]"), ("/trust-env on", ".env"), ("/thoughts", "no thinking in the last run"), ("/rollback", "rolled back"),
+    ("/resume first", "resumed: the first job")])
+def test_the_commands_of_todays_terminal_work(chat, line, seen):
+    said = chat((line + "\r", seen))
+    if line == "/copy":
+        assert "SXQgaXMgZG9uZS4=" in "".join(said.term.sent)      # the clipboard's code went through the screen's writer
+    assert said.box.right == said.agent.model
+
+
+def test_a_quote_and_a_picture_go_out_with_their_message(chat):
+    t = chat(("/quote why?\r", "┃ why?"))
+    assert [m["text"] for m in t.got if m["type"] == "task"] == ["> It is done.\n\nwhy?"]
+
+
+def test_paste_with_words_sends_the_picture(chat):
+    t = chat(("/paste look\r", "┃ look"))
+    assert [(m["text"], m["images"]) for m in t.got if m["type"] == "task"] == [("look", ["iVBOR"])]
+
+
+def test_compact_goes_through_the_session_and_keeps_what_is_typed(talk):
+    talk.inp.send_text("/compact\r")
+    talk.until(lambda: talk.got and talk.got[-1]["type"] == "compact")
+    talk.inp.send_text("next\r")
+    talk.shows("one moment")
+    talk.event("done", text="- the summary")
+    talk.shows("- the summary")
+    talk.inp.send_text("\r")
+    talk.until(lambda: talk.got[-1]["type"] == "task")
+    assert talk.got[-1]["text"] == "next"
+
+
+@pytest.mark.parametrize("start, typed", [({"last": True}, ()), ({"name": "first"}, ()), ({"name": ""}, (("\r", "resumed"),)),
+                                          ({}, (("/resume\r", "enter pick"), ("\r", "resumed")))])
+def test_an_older_chat_opens_and_shows_where_it_stood(chat, start, typed):
+    t = chat(*typed, **start)
+    assert "resumed: the first job" in t.term.all() and "It is done." in t.term.all() and t.rc == 0
+
+
+def test_a_message_for_a_chat_that_does_not_open_is_not_sent(chat, monkeypatch):
+    monkeypatch.setattr(resume.Chats, "open", lambda self, sid: self.agent.messages.clear())
+    t = chat(task="go on", last=True)
+    assert t.rc == 1 and not [m for m in t.got if m["type"] == "task"]
+
+
+def test_an_edit_nobody_was_asked_about_shows_its_diff(talk):
+    ui = termchat.UI(auto_edit=True, out=SimpleNamespace(write=talk.chat.write, flush=lambda: None))
+    talk.inp.send_text("go\r")
+    assert ui.approve_edit("a.py", "--- a/a.py\n+++ b/a.py\n-old\n+new")
+    talk.shows("+new")
+    assert "-old" in talk.term.all()
+
+
+def test_the_demo_offers_its_next_message(talk, monkeypatch, tmp_path):
+    monkeypatch.setattr(demo, "_prefill_file", lambda: tmp_path / "prefill.json")
+    demo.save_prefill(tmp_path)
+    monkeypatch.setattr(demo, "check", lambda root: (set(tour.REPORTS), True))
+    talk.inp.send_text("fix it\r")
+    talk.shows("┃ fix it")
+    (tmp_path / "shop.py").write_text("changed")
+    talk.event("done", text="Fixed.")
+    talk.shows("3 of 3 fixed")
+    talk.until(lambda: talk.session_text() == tour.FEATURE)
+
+
+def test_the_first_message_is_offered_once(chat):
+    assert not chat(("", "┃ fix the shop"), first="fix the shop").box.typed    # what is there after a run is the next one
+
+
+def test_a_command_with_more_words_does_nothing(chat):
+    t = chat(("/clear the cache please\r", "Shift+Tab ask/edit/auto"), ("/edit that\r", "Shift+Tab ask/edit/auto"))
+    assert t.agent.messages
+
+
+def test_a_job_that_fails_says_so_and_frees_the_row(chat, monkeypatch):
+    def broken():
+        raise ValueError("no such picture")
+    monkeypatch.setattr(pictures, "from_clipboard", broken)
+    assert not chat(("/paste\r", "no such picture")).chat.doing
+
+
+def test_a_message_left_at_the_end_of_a_run_keeps_the_row_busy_until_it_begins(talk):
+    talk.inp.send_text("go\r")
+    talk.until(lambda: talk.got)
+    talk.inp.send_text("more\r")
+    talk.until(lambda: talk.chat.queued)
+    talk.event("done", text="ok")
+    talk.shows("thinking")
+    assert talk.chat.began and not talk.chat.local
+    talk.event("steered", ids=[1])
+    talk.shows("┃ more")
+    talk.inp.send_text("\x03")
+    talk.until(lambda: talk.got[-1]["type"] == "cancel")
+
+
+def test_a_run_nobody_saw_begin_can_be_stopped(talk):
+    talk.event("think", text="hm")
+    talk.shows("thinking")
+    talk.inp.send_text("\x03")
+    talk.until(lambda: talk.got and talk.got[-1]["type"] == "cancel")
