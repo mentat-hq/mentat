@@ -151,6 +151,10 @@
   "diagnostics": [
    "extension"
   ],
+  "diff_shown": [
+   "extension",
+   "panel"
+  ],
   "done": [
    "agent",
    "extension",
@@ -268,6 +272,10 @@
    "agent",
    "panel"
   ],
+  "keyboard": [
+   "extension",
+   "panel"
+  ],
   "left_side": [
    "extension",
    "panel"
@@ -284,6 +292,10 @@
    "panel"
   ],
   "load_session": [
+   "extension",
+   "panel"
+  ],
+  "looking": [
    "extension",
    "panel"
   ],
@@ -657,18 +669,18 @@
    "extension",
    "panel"
   ],
-  "worm_add": [
+  "hands_off_add": [
    "extension"
   ],
-  "worm_add_folder": [
+  "hands_off_add_folder": [
    "extension",
    "panel"
   ],
-  "worm_added": [
+  "hands_off_added": [
    "agent",
    "panel"
   ],
-  "worm_menu": [
+  "hands_off_menu": [
    "agent",
    "extension",
    "panel"

@@ -5132,12 +5132,58 @@
     log.addEventListener("scroll", () => {
       const resized = log.clientHeight !== lastH;
       lastH = log.clientHeight;
-      if (!resized) auto = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      if (!resized) {
+        auto = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        if (Math.abs(log.scrollTop - keptAt) > 1) keptAt = -1;
+      }
       syncSoon();
       syncJump();
     }, { passive: true });
+    let held2 = 0;
+    const room = (px) => {
+      log.classList.toggle("held", px > 0);
+      log.style.setProperty("--held", px + "px");
+    };
+    function fitRoom() {
+      if (!held2) {
+        if (log.classList.contains("held")) room(0);
+        return;
+      }
+      const view = log.clientHeight, top = log.scrollTop;
+      room(view);
+      const chat = log.scrollHeight - view;
+      held2 = Math.min(held2, Math.max(0, chat - 80));
+      const left = held2 && Math.max(0, Math.ceil(held2 + view - chat));
+      room(left);
+      log.scrollTop = left ? Math.min(top, held2) : top;
+      if (!left) held2 = 0;
+    }
+    function release2() {
+      held2 = 0;
+      room(0);
+    }
+    function still(change) {
+      log.style.setProperty("--held-gap", "-" + (getComputedStyle(log).rowGap || "0px"));
+      held2 = log.scrollTop;
+      if (held2) room(log.scrollHeight);
+      change();
+      log.scrollTop = held2;
+      fitRoom();
+      syncJump();
+    }
+    let keptAt = -1;
     function scroll(force) {
-      if (force || auto) log.scrollTop = log.scrollHeight;
+      fitRoom();
+      if (force || auto) {
+        log.scrollTop = log.scrollHeight;
+        const keep = log.clientHeight ? opts.keep?.() : null;
+        const out = keep ? log.getBoundingClientRect().top + 10 - keep.getBoundingClientRect().top : 0;
+        if (out > 0) {
+          log.scrollTop -= out;
+          auto = false;
+          keptAt = log.scrollTop;
+        }
+      }
       syncJump();
     }
     function toLatestSoon() {
@@ -5149,7 +5195,7 @@
     }
     new ResizeObserver(() => {
       lastH = log.clientHeight;
-      if (auto) scroll(true);
+      if (auto || keptAt >= 0 && opts.keep?.()) scroll(true);
       syncSoon();
     }).observe(log);
     window.addEventListener("resize", syncSoon);
@@ -5161,6 +5207,8 @@
       syncSoon,
       scroll,
       toLatestSoon,
+      still,
+      release: release2,
       syncJump,
       get auto() {
         return auto;

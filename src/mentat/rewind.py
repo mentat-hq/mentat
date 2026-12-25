@@ -145,11 +145,8 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
 
 def _undo_in_place(agent, i: int) -> str:
     """Single-agent mode: undo the file edits of every turn from message i on (kept in memory for this session)."""
-    reverted: list[str] = []
+    undo_idx = len(agent.ws.undo)
     while getattr(agent, "checkpoints", None) and agent.checkpoints[-1][0] >= i:
         _, undo_idx = agent.checkpoints.pop()
-        while len(agent.ws.undo) > undo_idx:
-            rel = agent.ws.undo_last()
-            if rel:
-                reverted.append(rel)
-    return "files rolled back" if reverted else ""
+    done, kept = agent.ws.undo_to(undo_idx)
+    return "; ".join(filter(None, ["files rolled back" if done else "", kept]))

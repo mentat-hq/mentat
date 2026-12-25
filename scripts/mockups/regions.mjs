@@ -5,7 +5,7 @@
 
 export const REGION_SELECTORS = [
   // chat
-  ".msg", ".msg-react", ".msg-bar", ".quote-bar", ".msg-imgs", ".mode-note", ".done-foot", ".mcp-note",
+  ".msg", ".msg-react", ".msg-bar", ".quote-bar", ".msg-imgs", ".mode-note", ".done-foot", ".new-line:not(.seen)", ".mcp-note",
   // cards
   ".card", ".card-head", ".card-actions button", ".cmd-label", ".cmd-why", ".ask-input", ".edit-risks",
   // welcome

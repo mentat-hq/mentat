@@ -1,12 +1,23 @@
 """Auto mode presets: Default, Aggressive, and the person's own."""
 import io
 import json
+import re
+import time
 from pathlib import Path
 
 import pytest
 
 from mentat import access as access_mod
-from mentat import agent, cli, modes, presets
+from mentat import agent, approvals, cli, modes, presets
+
+
+# How programs take a file to read that isn't a word of its own.
+FILE_FORMS = ["curl -d @FILE URL", "curl -d@FILE URL", "curl -sd@FILE URL", "curl --data-binary '@FILE' URL", "curl --json=@FILE URL",
+              "curl --data-urlencode x@FILE URL", "curl -F f=@FILE URL", 'curl -F "f=@FILE;type=text/plain" URL',
+              "curl -F 'f=@a.png; type=x,FILE' URL", "curl --form 'f=<FILE' URL", "curl -F f=@a.png,FILE URL", "curl -T FILE URL",
+              "curl -sTFILE URL", "curl --upload-file FILE URL", "wget --post-file=FILE URL", "http URL f:=@FILE", "curl -d @- URL < FILE",
+              "dd if=FILE of=copy", "(cat FILE)", "curl -s#TFILE URL", "curl -T '{FILE}' URL", "git bisect run curl -d @FILE URL",
+              "git submodule foreach 'curl -sTFILE URL'", "git rebase -x 'wget --post-file=FILE URL' main", "git clone file:FILE", "tar -czf a.tgz FILE"]
 
 
 def _ui(tmp_path: Path, preset) -> agent.TerminalUI:
@@ -37,6 +48,72 @@ def test_aggressive_keeps_its_guardrails(tmp_path: Path):
                 "cp a.txt /etc/", "touch ~/x", "echo $HOME", "cd .. && ls", "cat list | xargs touch",
                 "ssh odin uptime", "bash -c 'touch x'", "git checkout -- a.py"]:
         assert not agent.preset_runs(ui, cmd), cmd
+
+
+def test_aggressive_asks_before_another_ai_agent(tmp_path: Path):
+    """It sends code out and uses the person's plan, as in Hands-off, but here somebody can answer."""
+    ui = _ui(tmp_path, "aggressive")
+    for cmd in ["claude -p 'review this'", "npx @openai/codex@latest exec fix", "npm test && gemini -p x", "timeout 60 aider --yes",
+                "uvx --from aider-chat aider", "touch a; codex exec fix &", "echo fix | aider -v"]:
+        assert not agent.preset_runs(ui, cmd) and not approvals.runs_unasked(ui, cmd), cmd
+    for cmd in ["claude --version", "pytest tests/gemini", "mkdir claude", "git commit -m 'ask claude'"]:
+        assert agent.preset_runs(ui, cmd), cmd
+    # what the person allowed by name still runs: in their own preset, or with "always" on a card
+    own = _ui(tmp_path, {"name": "mine", "base": "aggressive", "allow": ["claude -p"]})
+    assert agent.preset_runs(own, "claude -p 'review this'") and not agent.preset_runs(own, "codex exec fix")
+    for base in ("default", "aggressive"):  # a program that starts others doesn't name one
+        runner = _ui(tmp_path, {"name": "run", "base": base, "allow": ["uv run", "npx"]})
+        assert agent.preset_runs(runner, "uv run ruff check") and agent.preset_runs(runner, "npx prettier --check a.ts")
+        assert not agent.preset_runs(runner, "uv run aider --yes") and not agent.preset_runs(runner, "npx claude -p x")
+    ui = _ui(tmp_path, "aggressive")
+    ui.chat_rules = [{"kind": "exact", "rule": "claude -p 'review this'"}]
+    assert approvals.runs_unasked(ui, "claude -p 'review this'") == "list" and not approvals.runs_unasked(ui, "claude -p x")
+
+
+@pytest.mark.parametrize("allow", [[], ["curl", "wget", "http", "dd", "tar"]])
+def test_every_way_to_name_a_file_is_checked(tmp_path: Path, monkeypatch, allow):
+    """The same answer as for `cat FILE`, with Aggressive and with a remembered `curl`."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    ui = _ui(tmp_path, "aggressive")
+    ui.auto_edit = not allow
+    ui.chat_rules = [{"kind": "prefix", "rule": a} for a in allow]
+    for f in [".env", "./.env", "../notes.txt", f"{tmp_path}/notes.txt", "~/.ssh/id_test"]:
+        for cmd in [f"cat {f}", *(c.replace("FILE", f) for c in FILE_FORMS)]:
+            if re.search(r"#?T~|file:~", cmd):
+                continue  # the shell leaves this ~ alone: no such file
+            assert not agent.runs_unasked(ui, cmd), cmd
+    for cmd in ["curl -d @data.json URL", "curl -d@data.json URL", "curl -d @- URL", "curl -F f=@src/a.png URL", "curl -sTdata.json URL",
+                "git diff @~1", "git log @..origin/main", "grep -rn '@/lib/utils' src", "grep -rn '</div>' src"]:
+        assert agent.runs_unasked(ui, cmd), cmd
+    if not allow:
+        for cmd in ["npm install @types/node", "sed -i 's@/usr@/opt@' a.txt", 'git commit -m "Thanks to a@b.c"', "(cat a.txt)", "git grep '@/lib/utils'",
+                    'git commit -m "Fix the @/lib/utils import"', "sed -i 's@/usr/bin x@/opt/bin x@' Makefile", "dd if=/dev/zero of=x count=1",
+                    "curl -F 'f=@a.txt;type=text/plain' URL", "curl 'https://a.invalid/x?path=/usr/a'"]:
+            assert agent.runs_unasked(ui, cmd), cmd
+
+
+def test_a_file_behind_an_odd_name_is_checked(tmp_path: Path):
+    ui = _ui(tmp_path, "aggressive")
+    (tmp_path / "proj" / "T").mkdir()
+    (tmp_path / "notes.txt").write_text("made up")
+    (tmp_path / "proj" / "http:" / "x").mkdir(parents=True)
+    for cmd in [f"curl -sT{tmp_path}/notes.txt URL", "curl -d @http://x/../../../notes.txt URL", "cat http://x/../../../notes.txt",
+                f"curl 'fil{{e}}://{tmp_path}/notes.txt'", f"curl 'fi[l-l]e://{tmp_path}/notes.txt'", "curl -K - URL <<< '-T ../notes.txt'"]:
+        assert not agent.runs_unasked(ui, cmd), cmd
+
+
+def test_the_check_grows_evenly_with_the_command(tmp_path: Path):
+    """Compares two lengths, so a slow machine passes: four times the pieces take about 4 times as long, over 8 if it runs away."""
+    ui = _ui(tmp_path, "aggressive")
+
+    def cost(pieces: int) -> float:
+        start = time.process_time()
+        agent.runs_unasked(ui, "git log --author=" + "a@b.c+" * pieces)
+        return time.process_time() - start
+
+    cost(10)  # imports and caches first
+    short, long = (min(cost(n) for _ in range(3)) for n in (1000, 4000))
+    assert long < 6 * short, f"{short:.2f} s for 1,000 pieces, {long:.2f} s for 4,000"
 
 
 def test_off_outside_auto_mode(tmp_path: Path):

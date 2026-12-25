@@ -25,9 +25,10 @@ from .approvals import (
 )
 
 CHOICES = ("reject", "ask", "allow")
-AGENTS = {"claude", "agy", "kiro-cli", "codex", "gemini", "copilot", "cursor-agent", "opencode", "aider", "qwen"}
+AGENTS = {"claude", "agy", "kiro-cli", "codex", "gemini", "copilot", "cursor-agent", "opencode", "aider", "qwen",
+          "amp", "crush", "droid", "cline"}
 _PACKAGES = {"claude-code": "claude", "gemini-cli": "gemini", "opencode-ai": "opencode", "aider-chat": "aider", "qwen-code": "qwen"}
-_ONLY_ASKS = {"--version", "-v", "-V", "--help", "-h"}  # starts nothing
+_ONLY_ASKS = {"--version", "-V", "--help", "-h"}  # starts nothing (aider's -v is "verbose")
 # Options that switch an agent's own rules off or load others from a file
 _UNCHECKED = re.compile(r"\s-\S*(dangerous|bypass|yolo|full-auto|mcp-config|settings|allow-all|trust-all|yes-always)", re.I)
 _WRAPPERS = _BLIND - {"cd", "pushd", "popd", "source", ".", "eval", "function", "alias", "trap",

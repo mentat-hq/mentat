@@ -21,9 +21,10 @@ export interface Job {
   home: number;     // the reply its line belongs to once it ended
   live: boolean;    // its line stands in the live area, last in the chat
   steps: string[]; done: number; flags: { edit: boolean; check: boolean; checking: boolean; read: boolean; report: boolean };
-  start: number; end: number; stepAt: number; stepTools: number; tools: number; toolAt: number;
+  start: number; end: number; waited: number; stepAt: number; stepTools: number; tools: number; toolAt: number;
   ctx: { used: number; total: number } | null; acts: ActsSummary | null; branch: string; base: string; cps: Checkpoint[];
   files: string[];  // the ones it changed
+  old: boolean;     // drawn again in an opened chat, where no time stands under its answer
   pr: string;       // the address of the pull request it opened
 }
 
@@ -40,7 +41,9 @@ export interface UserItem { k: "user"; id: number; text: string; mid: string; at
   html: string;          // the text, drawn
   said: string;          // what it says: the person's own words where it quotes
   quotes: boolean }
-export interface ReplyItem {
+/** It came unseen, so the "New" line stands right before it; "seen" once that line has done its work (fresh.ts). */
+export interface Fresh { fresh?: "new" | "seen" | undefined }
+export interface ReplyItem extends Fresh {
   k: "reply"; id: number; ack: string;
   chips: boolean;        // has a place for its workers' lines
   body: string | null;   // the streamed part, in its own box; null for a reply that came whole
@@ -50,18 +53,18 @@ export interface ReplyItem {
   at: number;
   note?: string;         // the id of a trouble note, which can be rewritten
 }
-export type Item = UserItem | ReplyItem
+export type Item = Fresh & (UserItem | ReplyItem
   | { k: "live"; id: number }  // the live area, while mentat works (views/LiveLine.tsx)
   | { k: "error"; id: number; text: string }
   | { k: "card"; id: number; ev: CardEvent; waits: Waits; state: CardState; answer: string }
   | { k: "confirm"; id: number; ev: Ev<"edit_confirm">; cancelled: boolean }
   | { k: "head"; id: number; title: string; ask: number }
   | { k: "foot"; id: number; text: string; cls: string; acts: ActsSummary | null }
-  | { k: "mode"; id: number; text: string; worm: boolean; folders: string[] }
+  | { k: "mode"; id: number; text: string; handsOff: boolean; folders: string[] }
   | { k: "secret"; id: number; found: Secret[]; more: number }
   | { k: "mcp"; id: number; text: string }
   | { k: "rewound"; id: number; text: string }
-  | { k: "summary"; id: number; html: string };
+  | { k: "summary"; id: number; html: string });
 export type NewItem = Item extends infer I ? I extends Item ? Omit<I, "id"> : never : never;
 
 export interface Queued { id: number; text: string; images: string[]; mode: "steer" | "after"; sent: boolean }
@@ -69,7 +72,7 @@ export interface Queued { id: number; text: string; images: string[]; mode: "ste
 export interface State {
   now: number;           // the clock that ticking times are drawn from
   busy: boolean; stopping: boolean; hasOrchestrator: boolean; incognito: boolean;
-  curMode: Mode; autoPreset: Preset | null; wormFolders: string[] | null;
+  curMode: Mode; autoPreset: Preset | null; handsOffFolders: string[] | null;
   log: Item[]; welcome: boolean;
   editing: { id: number; wait: boolean } | null;
   pastJobs: PastJob[];   // workers of this chat from before this panel: only what the chat's record says
@@ -78,6 +81,7 @@ export interface State {
   live: { action: string; label: string; detail: boolean; time: string; needs: boolean; play: string };
   curAction: string; stall: string;
   queuedTasks: Queued[]; queuePaused: boolean;
+  shownDiff: string;  // the waiting change that is open beside the chat
   quote: string; pendingImages: string[];
   modelName: string; ctxTotal: number; ctxEstimate: number; ctxUsed: number;
   pastChats: PastChat[]; chatNow: { ts: number; title: string } | null;
@@ -86,14 +90,14 @@ export interface State {
 export const [s, set] = createStore<State>({
   now: Date.now(),
   busy: false, stopping: false, hasOrchestrator: false, incognito: false,
-  curMode: "edit", autoPreset: null, wormFolders: null,
+  curMode: "edit", autoPreset: null, handsOffFolders: null,
   log: [], welcome: false,
   editing: null,
   pastJobs: [], jobs: [], curJob: 0, splitJob: 0, editorJob: 0,
   pop: null,
   live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
   curAction: "Thinking", stall: "",
-  queuedTasks: [], queuePaused: false,
+  queuedTasks: [], queuePaused: false, shownDiff: "",
   quote: "", pendingImages: [],
   modelName: "", ctxTotal: 32768, ctxEstimate: 0, ctxUsed: 0,
   pastChats: [], chatNow: null,
@@ -105,7 +109,7 @@ export function put(change: (x: State) => void): void { set((x) => { change(x); 
 interface Remembered {
   isPlan: boolean; pickedMode: Mode | undefined; clearsDrawn: number; quotePin: number; lastEventAt: number; runStart: number; workStart: number;
   curPhase: string; toolName: string; toolCmd: string; cmdOpen: boolean; curReply: number; curRaw: string; curShown: number; pendingThink: string;
-  cpJob: number; ovFrom: boolean; rightHidden: boolean;
+  cpJob: number; ovFrom: boolean; rightHidden: boolean; pinnedLook: boolean | null;
 }
 export const v: Remembered = {
   isPlan: false,
@@ -121,6 +125,7 @@ export const v: Remembered = {
   cpJob: 0,                   // the last job with checkpoints: an undo made after its run still shows there
   ovFrom: false,              // the open worker was opened from the Overview, so Back returns there
   rightHidden: false,
+  pinnedLook: saved().quotePin === undefined ? null : true,  // pinned with the quote: a test window counts as looked at
 };
 
 /** Every worker event is kept here by job, because the transcript is rebuilt from them. */

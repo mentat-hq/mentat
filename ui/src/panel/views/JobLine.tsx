@@ -19,8 +19,9 @@ const running = (j: Job, _now: number) => {
 const ended = (j: Job) => [HOW[j.status], j.steps.length && j.status !== "done" ? Math.min(j.done, j.steps.length) + "/" + j.steps.length : ""].filter(Boolean).join(" · ");
 
 // One fixed-height line per worker: a hook, the task title and a small status mark. Hover or click the mark for the
-// steps (an overlay, no layout shift); click the line for the full transcript. Finished, it says what the worker did
-// and how long it took, failures included (issue 570): it takes the place of the "Done" line under the answer.
+// steps (an overlay, no layout shift); click the line for the full transcript. Finished, it says what the worker did,
+// failures included (issue 570). The time stands under the answer; a failed run and an opened chat, which
+// have none there, show it here.
 export const JobLine = (p: { job: Job }) => {
   const mark = (e: MouseEvent) => {
     e.stopPropagation();
@@ -36,7 +37,7 @@ export const JobLine = (p: { job: Job }) => {
       <Show when={!isOpen(p.job)} fallback={<span class="wc-meta">{running(p.job, s.now)}</span>}>
         <span class="wc-meta" data-tip={p.job.acts?.title || ""} data-tip-kind="list">
           {ended(p.job)}<ActsParts acts={p.job.acts} lead={!!ended(p.job)} />
-          <span class="wc-took">{(ended(p.job) || p.job.acts?.parts.length ? " · " : "") + since(p.job.start, p.job.end)}</span></span>
+          <Show when={p.job.status === "failed" || p.job.old}><span class="wc-took">{" · " + since(p.job.start + p.job.waited, p.job.end)}</span></Show></span>
       </Show>
       <span class="wc-more"><LineIcon d={RIGHT} w={1.2} /></span>
     </div>

@@ -100,7 +100,7 @@
       "js": "'breaks the rule: ' + JSON.stringify(window.__same)"
     },
     {
-      "assert": "(async () => { const late = new Set(), was = document.body.className, modes = ['m-ask', 'm-edit', 'm-auto', 'm-worm']; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); for (let i = 0; i < 6; i++) { await new Promise((r) => requestAnimationFrame(r)); for (const a of document.getAnimations()) if (a.transitionProperty && !a.transitionProperty.startsWith('--')) late.add((a.effect.target.id || a.effect.target.className) + ' ' + a.transitionProperty); } await new Promise((r) => setTimeout(r, 250)); } document.body.className = was; await new Promise((r) => setTimeout(r, 300)); if (late.size) throw new Error('lags behind the mode fade: ' + [...late].join(', ')); return true; })()",
+      "assert": "(async () => { const late = new Set(), was = document.body.className, modes = ['m-ask', 'm-edit', 'm-auto', 'm-hands-off']; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); for (let i = 0; i < 6; i++) { await new Promise((r) => requestAnimationFrame(r)); for (const a of document.getAnimations()) if (a.transitionProperty && !a.transitionProperty.startsWith('--')) late.add((a.effect.target.id || a.effect.target.className) + ' ' + a.transitionProperty); } await new Promise((r) => setTimeout(r, 250)); } document.body.className = was; await new Promise((r) => setTimeout(r, 300)); if (late.size) throw new Error('lags behind the mode fade: ' + [...late].join(', ')); return true; })()",
       "msg": "a mode change fades every accent in lockstep (palette.css); no element runs a colour transition of its own"
     }
   ]

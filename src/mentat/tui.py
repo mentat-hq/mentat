@@ -68,7 +68,7 @@ def trust_check(root: Path, home: Path | None = None, store: Path | None = None)
                              "bottom-toolbar": "noreverse #808080"})
     try:
         ok = choice(msg, options=[(False, "No, exit"), (True, "Yes, I trust this folder")], default=False,
-                    symbol="❯", style=style, bottom_toolbar=" enter to confirm · ctrl-c to cancel")
+                    symbol="┃", style=style, bottom_toolbar=" enter to confirm · ctrl-c to cancel")
     except (KeyboardInterrupt, EOFError):
         return False
     if ok and not is_home:
@@ -338,15 +338,15 @@ class InputBox:
         w = self._width()
         if self.menu:
             return [*self.menu.rule(w), ("", "\n"), *self.menu.row(w)]
-        return [("class:rule", "─" * w + "\n"), ("bold", "❯ ")]
+        return [("class:rule", "─" * w + "\n"), ("bold", "┃ ")]
 
     def _toolbar(self):
         from .menu import COLORS
         w, mode = self._width(), self.switch.mode
         if self.menu:
             return [("class:rule", "─" * w + "\n"), *self.menu.status(w, self.note)]
-        left = f" ⏵⏵ {self.switch.label()}"
-        hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'shai-hulud' else 'to cycle'})"
+        left = f" {self.switch.label()}"
+        hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'hands-off' else 'to cycle'})"
         right = self.right + " "
         if len(left) + len(hint) + len(right) >= w:  # too narrow: the mode and the note matter more than the model's name
             right = ""

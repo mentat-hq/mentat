@@ -22,7 +22,9 @@ import shlex
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import unquote
 
+from . import links
 from .cmdrules import covers
 
 MASK = "••••"
@@ -39,6 +41,34 @@ def is_env_file(p: Path) -> bool:
     if n == ".envrc" or n == ".env":
         return True
     return n.startswith(".env.") and not n.endswith(_ENV_SAFE_SUFFIXES)
+
+
+_AT_FILE = re.compile(r"@|(?<==)<")  # curl's -d @file, -F name=@file, -F name=<file
+_FILE_URL = re.compile(r"\b(?:file|open):(?://[^/\s]*(?=/))?([^\s?#;,]+)", re.I)
+_WEB_URL = re.compile(r"(?<!@)(?<!=<)\b(?!file:)[a-z][\w+.-]{0,20}://[^\s;,]*", re.I)
+_GLOB_SCHEME = re.compile(r"^[\w\[\]{}-]*[\[{][\w\[\]{}-]*://")  # curl reads fil{e}:// and fi[l-l]e:// as file://
+# These take a word with an @ in it as plain text, never as the name of a file to open.
+_AT_IS_TEXT = {"grep", "egrep", "fgrep", "rg", "sed", "echo", "printf", "find", "ls", "cat"}
+
+
+def at_opens_file(prog: str, sub: str, word: str) -> bool:
+    """False when `@x` in this argument is only text. `sub` is what follows the program: other git commands run others."""
+    return word.startswith("-") or not (prog in _AT_IS_TEXT or (prog == "git" and sub in ("commit", "grep", "log", "tag")))
+
+
+def file_args(word: str, at: bool = True) -> list[str]:
+    """The files that a program opens itself when a word names them its own way: @file, name=@file, name@file,
+    name=<file (each maybe quoted, or a list: @a,b;type=x), unless not `at`, and file: URLs."""
+    text = _WEB_URL.sub("", _GLOB_SCHEME.sub("file://", word))
+    out = [unquote(m.group(1)) for m in _FILE_URL.finditer(text)]
+    marks = [m.end() for m in _AT_FILE.finditer(text)] if at else []
+    if len(marks) > 50:  # a long list of addresses: each part once
+        out += re.split(r"[@<;,]", text)
+        marks = []
+    for i in marks:
+        out += [text[i:], *re.split(r"[;,]", text[i:])]
+    out = [x.strip(" '\"\\") for x in out]
+    return [x for x in dict.fromkeys(out) if x and not re.match(r"~\d*(?:$|[.^~:])", x)]  # git's @~1
 
 
 def _under(p: Path, folder: Path) -> bool:
@@ -70,10 +100,11 @@ def hands_off_folder_refusal(folder: str | Path, home: Path | None = None) -> st
 def hands_off_folders(root: Path, saved: list[str] | None = None, home: Path | None = None) -> list[dict]:
     """The folders the Hands-off menu offers, in the terminal and in VS Code: {path, kind, why, on}, ticked ones first.
     Only a git project starts ticked, since deletes elsewhere can't be undone. `saved` (the last pick) wins over that."""
-    home, git, out = (home or Path.home()).resolve(), (root / ".git").exists(), {}
+    home, out = (home or Path.home()).resolve(), {}
     picked = [str(Path(x).expanduser().resolve()) for x in saved or [] if not hands_off_folder_refusal(x, home)]
     for folder, kind, why, on in [
-            (root, "git" if git else "folder", "This project. Git keeps what's committed" if git else "This project. No git, no undo", git),
+            *((p, "git", "This project. Git keeps what's committed", True) if (p / ".git").exists() else
+              (p, "folder", "This project. No git, no undo", False) for p in links.of(root).values() or [root]),
             (home / "Downloads", "download", "Deletes here can't be undone", False),
             *((x, "folder", "Picked last time", True) for x in picked)]:
         if not hands_off_folder_refusal(folder, home) and str(path := Path(folder).resolve()) not in out:
@@ -184,16 +215,17 @@ class Access:
 
     def command_touches_secrets(self, command: str) -> bool:
         """Any path-like word (or a word inside a quoted remote command) that is credentials or .env."""
-        words = re.findall(r"[^\s'\"=<>|;&]+", command)
+        words = re.findall(r"[^\s'\"=<>|;&()`,]+", command)
         for w in words:
-            if not ("/" in w or w.startswith(("~", ".")) or "." in w):
-                continue
-            try:
-                p = (self.root / Path(w).expanduser()).resolve()
-            except (OSError, ValueError, RuntimeError):
-                continue
-            if self.is_secret(p) or is_env_file(p):
-                return True
+            for r in dict.fromkeys([w, *self.path_readings(w)]):
+                if not ("/" in r or r.startswith("~") or "." in r):
+                    continue
+                try:
+                    p = (self.root / Path(r).expanduser()).resolve()
+                except (OSError, ValueError, RuntimeError):
+                    continue
+                if self.is_secret(p) or is_env_file(p):
+                    return True
         return False
 
     def read_folders(self) -> list[Path]:
@@ -228,8 +260,13 @@ class Access:
             return True
         return bool(_SECRET_NAMES.match(p.name))
 
+    @property
+    def folders(self) -> list[Path]:
+        """The project's real folders: root, or in a folder of links the folders they lead to, without root."""
+        return list(links.of(self.root).values()) or [self.root]
+
     def where(self, p: Path) -> str:
-        if _under(p, self.root):
+        if _under(p, self.root) or any(_under(p, f) for f in self.folders):
             return "project"
         if any(_under(p, f) for f in self.read_folders()):
             return "extra"
@@ -280,7 +317,7 @@ class Access:
             if w.count("=") > 50:
                 return False
             if attached:
-                vals = self._path_readings(w)
+                vals = self.path_readings(w, at_opens_file(words[0], words[1], w))
             else:
                 vals = w.split("=", 1)[1:] if w.startswith("-") else [w]
             if not all(self._path_ok(v, zones) for v in vals):
@@ -299,19 +336,24 @@ class Access:
             return False
         return self.where(p) != "outside" or any(_under(p, z) for z in zones or [])
 
-    def _path_readings(self, w: str) -> list[str]:
-        """Every part of an argument that a program may take as a path: the word, what follows each `=`, and
-        the value attached to a short option (-C../x, or -xf/tmp/a after bundled letters)."""
+    def path_readings(self, w: str, at: bool = True) -> list[str]:
+        """Every part of an argument that a program may take as a path: the word, what follows each `=`, the
+        value attached to a short option (-C../x, or -xf/tmp/a after bundled letters), and file_args."""
         out = [] if w.startswith("-") else [w]
         if w.startswith("-") and not w.startswith("--") and w not in ("-d/", "-t/", "-F/"):  # cut, sort, awk
             out.append(w[2:])
             if m := _ATTACHED_PATH.match(w):
                 rest = w[m.end():]
                 # -Isrc/a and -Sfoo/bar aren't a path starting at the slash; -xf/tmp/a is.
-                if rest[0] == "." or (_real_root_path(rest) and not (self.root / w[2:].split("/")[0]).exists()):
+                if rest[0] == "." or (_real_root_path(rest) and (
+                        not (self.root / w[2:].split("/")[0]).exists() or Path(rest).exists())):
                     out.append(rest)
+            if "." in w:  # -sT.env
+                out.append(w[w.index("."):])
         parts = w.split("=")
-        return out + ["=".join(parts[i:]) for i in range(1, len(parts))]
+        out += ["=".join(parts[i:]) for i in range(1, len(parts))]
+        out += file_args(w, at)
+        return out + [re.sub(r"[{}]", "", x) for x in out if "{" in x]  # curl's -T '{file}'
 
     def code_paths_ok(self, text: str, shell: bool = False, zones: list[Path] | None = None,
                       strict: bool = True) -> bool:
@@ -398,7 +440,7 @@ def _mask_env_line(line: str) -> str:
 # ---------- auto-run safety ----------
 
 # Short options with a path attached (-C../x, -xf/tmp/a): the option letters before a possible path.
-_ATTACHED_PATH = re.compile(r"^-[A-Za-z0-9]+?(?=/|\.{1,2}(?:/|$))")
+_ATTACHED_PATH = re.compile(r"^-[^/=\s]+?(?=/|\.{1,2}(?:/|$))")
 # $HOME, ${HOME} or $(...)/x inside code (awk's $NF and $NR are fields)
 _ENV_PATH = re.compile(r"\$(?:(?!N[FR]\b)[A-Z]|\{[A-Z]|\((?!N[FR]\b)[^)]*\)/)")
 

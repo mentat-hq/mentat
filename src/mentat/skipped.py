@@ -162,6 +162,23 @@ def call(ui, tool, name: str, args: dict, said: str = "") -> str:
     return told if n else f"{STEP}\n{result}"
 
 
+def outside_a_tool(ui, question, card: dict) -> bool:
+    """question(), also when no tool runs, like the start of an MCP server: the terminal then waits no longer than a card."""
+    s = of(ui)
+    if s.running:
+        return question()
+    if limit(ui) is not None and _step(card)[0] in s.keys:  # each worker starts the servers: that isn't asking again
+        return False
+    s.running, s.silent = True, False
+    try:
+        yes = question()
+    finally:
+        s.running = False
+    if limit(ui) is not None and s.silent and not yes:
+        missed(ui, card)
+    return yes
+
+
 def _other_agent(ui, command: str) -> str:
     """What the model hears when Hands-off rejects this command, without a card, because it starts another AI agent."""
     if limit(ui) is None or other_agents.choice(ui) != "reject" or not (name := other_agents.started(command)):

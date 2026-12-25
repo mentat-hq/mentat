@@ -6,6 +6,7 @@ import { forgetPrompts, remember } from "./views/Composer";
 import { chat, scroll } from "./views/Log";
 import { setRing } from "./views/Usage";
 import { clearWelcome } from "./views/Welcome";
+import { newLine } from "./fresh";
 
 // What the chat log holds: adding messages, cards and notes, the "replying to" line, and a restored chat.
 
@@ -41,10 +42,10 @@ export function addUserMsg(text: string, images: string[] = [], mid = "", at = 0
   chat.sync();
   return id;
 }
-/** A reply that comes whole. raw: the text its bar copies, none for a line that gets no bar. */
-export function addReply(html: string, raw = "", at = Date.now()): number {
+/** A reply that comes whole. raw: the text its bar copies, none for a line that gets no bar. fresh: from newLine(). */
+export function addReply(html: string, raw = "", fresh: Item["fresh"] = undefined): number {
   clearWelcome();
-  const id = add(replyItem(html, raw, at));
+  const id = add({ ...replyItem(html, raw, Date.now()), fresh });
   scroll();
   return id;
 }
@@ -54,7 +55,7 @@ export function addNote(note: string, text: string): void {
   const id = old?.id ?? addReply(html, text);
   putItem(id, "reply", (i) => { i.note = note; i.html = html; i.raw = text; });
 }
-export function addError(text: string): void { clearWelcome(); add({ k: "error", text }); scroll(); }
+export function addError(text: string): void { clearWelcome(); add({ k: "error", text, fresh: newLine() }); scroll(); }
 export function addReaction(id: number, emoji: string): void { putItem(id, "user", (i) => { i.reaction = emoji; }); }
 
 export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
@@ -77,8 +78,10 @@ export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
   const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
   return { parts, title };
 }
-export function addFoot(how: "Done" | "Stopped" | "Not finished", acts: Action[] | undefined): void {
-  add({ k: "foot", text: how + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+/** The line under a finished answer. `start` is when the run began, moved on by the time it waited
+ *  for the person; what a worker did stands on its own line. */
+export function addFoot(how: "Done" | "Stopped" | "Not finished", start: number, acts: Action[] | undefined): void {
+  add({ k: "foot", text: how + " · " + (start ? since(start, Date.now()) + " · " : "") + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
     cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "", acts: actionsSummary(acts) });
   scroll();
 }
@@ -106,7 +109,7 @@ export function jumpToAsk(id: number): void {
   clearTimeout(flashing.get(ask));
   flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
 }
-export function clearLog(): void { setLog([]); }
+export function clearLog(): void { setLog([]); chat.release(); }
 
 const norm = (x: string) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
 /** Draws a saved chat, all of it in one go. */
@@ -153,9 +156,10 @@ export function renderHistory(messages: OldMessage[]): void {
   // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
   const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
   setLog(log);
+  chat.release();
   put((x) => {
     x.ctxEstimate = estimate;
-    for (const j of x.jobs) { const h = homes.get(j.askMid); if (h) { j.ask = h.ask; j.home = h.home; j.live = false; } }
+    for (const j of x.jobs) { const h = homes.get(j.askMid); if (h) { j.ask = h.ask; j.home = h.home; j.live = false; j.old = true; } }
   });
   setRing(estimate, true);
   chat.sync();

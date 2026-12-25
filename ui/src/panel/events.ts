@@ -7,7 +7,7 @@ import type { HostMsg } from "../settings/messages";
 // optional where the sender may leave it out.
 export type Name = keyof (typeof names)["events"];
 
-export type Mode = "ask" | "edit" | "auto" | "shai-hulud";
+export type Mode = "ask" | "edit" | "auto" | "hands-off";
 export interface Action { kind: string; what: string; status: string; url?: string }
 export interface Preset { name: string; label: string; about?: string }
 export interface OldMessage { role: string; content?: string | null; images?: string[]; mid?: string; reaction?: string; re?: string; re_ask?: string; note?: string }
@@ -19,7 +19,7 @@ export interface Starter { id: string; label: string; hint?: string; icon?: stri
 export interface Checkpoint { sha: string; label: string; n: number }
 export interface SshRun { id: string; kind: string; what: string; host: string }
 export interface SshHost { alias: string; hostname: string; user?: string; port?: number; connected: boolean; mode: string; active?: Omit<SshRun, "host">[] }
-export interface WormFolder { path: string; on?: boolean; why?: string; kind?: string }
+export interface HandsOffFolder { path: string; on?: boolean; why?: string; kind?: string }
 export interface AutoPreset { id: string; label: string; detail?: string; hot?: boolean }
 export interface Progress { phase: string; tok_s?: number; gpu?: number | null; silent: number }
 export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string }
@@ -50,17 +50,18 @@ export interface Shapes {
   ask: { id: string; question?: string };
   attach_image: { b64?: string };
   auto_menu: { items?: AutoPreset[]; current?: string };
-  cancelled: { idle?: boolean; text?: string; actions?: Action[]; gone?: boolean };  // gone: the agent itself ended
+  cancelled: { idle?: boolean; text?: string; actions?: Action[]; waited?: number; gone?: boolean };  // gone: the agent itself ended
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
   close_settings: object;
   cleared: { fresh?: boolean; first?: string };
   context: { op?: string; error?: string; context?: ContextData };
   context_changed: object;
-  done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[] };
+  diff_shown: { id: string };  // the waiting change that is open beside the chat, "" for none
+  done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[]; waited?: number };  // waited: ms its cards stood open
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
-  error: { text?: string; gone?: boolean };
+  error: { text?: string; waited?: number; gone?: boolean };
   file: { path: string; file: string; line?: number; text: string; diff?: string; again?: boolean };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
   details: { rows: OvRows };
@@ -74,6 +75,8 @@ export interface Shapes {
   info: { text?: string; gone?: boolean };
   insert_input: { text: string };
   job_start: { job?: number; title?: string; ack?: string; at?: number };
+  /** Is the person looking at the chat? In view, in the VS Code window they are using. */
+  looking: { on: boolean };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
   open_allow: object;
@@ -110,6 +113,7 @@ export interface Shapes {
   toggle_side: { side: string };
   chats_act: { act: string; id: string };
   chats_shown: { on: boolean };
+  keyboard: object;
   sides: { split: boolean; swapped: boolean };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };
@@ -117,8 +121,8 @@ export interface Shapes {
   usage: { prompt_tokens?: number; context?: number };
   worker_reply: { job?: number | string; text?: string };
   worktree: { branch?: string; base?: string };
-  worm_added: { items?: WormFolder[]; refused?: string[] };
-  worm_menu: { items?: WormFolder[]; home?: string };
+  hands_off_added: { items?: HandsOffFolder[]; refused?: string[] };
+  hands_off_menu: { items?: HandsOffFolder[]; home?: string };
 }
 
 // Fails to compile when a payload above has no name in events.json.

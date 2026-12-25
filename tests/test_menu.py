@@ -81,12 +81,12 @@ def test_every_row_fits_and_shows_the_current_entry(width):
         row = m.row(width)
         assert get_cwidth(_text(row)) < width and get_cwidth(_text(m.status(width))) <= width
         assert sum("reverse" in style for style, _ in row) == 1
-    assert "‹" not in _text(m.row(width)) and _on(m) == "Default"
-    assert ("›" in _text(m.row(width))[9:]) == (width < 200)
+    assert " … " not in _text(m.row(width)) and _on(m) == "Default"
+    assert (_text(m.row(width)).endswith("…")) == (width < 200)
 
 
 @pytest.mark.parametrize("width,says", [(80, "Asks outside your folders, or if unsure"),
-                                        (120, "Works without asking inside the folders you pick. Paths outside them still ask.")])
+                                        (120, "No asking in the folders you pick. Writing outside them still asks.")])
 def test_hands_off_says_whole_what_still_asks(width, says):
     m = _menu("edit")
     _keys(m, "right", "right")
@@ -96,7 +96,7 @@ def test_hands_off_says_whole_what_still_asks(width, says):
 def test_a_short_list_does_not_slide():
     m = _menu(names=NAMES[:2])
     _keys(m, "enter")
-    assert _text(m.row(80)).rstrip() == "❯ Auto › Default   Aggressive" and " of " not in _text(m.status(80))
+    assert _text(m.row(80)).rstrip() == "┃ Auto: Default   Aggressive" and " of " not in _text(m.status(80))
 
 
 def test_no_key_leaks_out_of_the_open_menu():
@@ -138,8 +138,8 @@ def test_folders_tick_with_space_and_start_with_enter():
     m = _folders("/srv/shop", "/srv/down loads", "/srv/temp")
     assert _keys(m, "enter") is None and "Tick a folder first" in _text(m.status(100))
     assert "nothing ticked yet" in _text(m.rule(100))
-    assert _keys(m, " ", "right", " ", "right", "left", " ", "enter") == ("shai-hulud", None, ["/srv/shop"])
-    assert _text(m.rule(100)).startswith("── works without asking in: /srv/shop ─")
+    assert _keys(m, " ", "right", " ", "right", "left", " ", "enter") == ("hands-off", None, ["/srv/shop"])
+    assert _text(m.rule(100)).startswith("── no asking in: /srv/shop ─")
 
 
 def test_letters_in_the_folder_list_never_start_it():
@@ -162,7 +162,7 @@ def test_add_a_folder(tmp_path):
     assert m.level == "path" and _text(m.row(100)).endswith("add folder: ")
     assert not m.add("~") and "home folder" in _text(m.status(100)) and not m.add("") and not m.add("/nope/x")
     assert m.add(str(tmp_path)) and m.level == "hands-off" and m.items[m.cur].value == str(tmp_path)
-    assert _keys(m, "enter") == ("shai-hulud", None, ["/srv/shop", str(tmp_path)])
+    assert _keys(m, "enter") == ("hands-off", None, ["/srv/shop", str(tmp_path)])
 
 
 @pytest.mark.parametrize("width", [20, 30, 40, 60, 80, 100, 200])

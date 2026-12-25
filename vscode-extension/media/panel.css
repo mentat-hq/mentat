@@ -17,6 +17,7 @@
     scrollbar-gutter: stable;
   }
   #log::-webkit-scrollbar, .chat-log::-webkit-scrollbar { display: none; }
+  .chat-log.held::after { content: ""; flex: none; order: 2; height: var(--held); margin-top: var(--held-gap); }  /* scroller.ts, still() */
   .card pre, .code-block pre, .table-wrap {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -335,7 +336,12 @@
     background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 7px;
   }
   .card-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .card-head strong { min-width: 0; overflow-wrap: anywhere; }
   .card-head .stats { font-size: 11px; font-family: var(--vscode-editor-font-family); margin-left: auto; }
+  button.card-head { width: 100%; padding: 0; border: 0; background: none; color: inherit; opacity: 1; white-space: normal; line-height: inherit; text-align: left; }
+  .verdict { display: inline-flex; flex: none; color: var(--mode-soft); }
+  .verdict.accepted { color: var(--m-teal); }
+  .verdict.rejected { color: var(--m-danger); }
   .stat-add { color: var(--m-teal); }
   .stat-del { color: var(--m-danger); }
   body.vscode-light .stat-del { color: var(--m-diff-del); }
@@ -589,7 +595,7 @@
   .ssh-card .ssh-go { width: 26px; height: 26px; flex-shrink: 0; color: var(--mode-accent); }
   .cmd-label.host-label { text-transform: none; letter-spacing: 0.02em; font-size: 10.5px; }
   .cmd-label .host-ico { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; }
-  /* Popover anchored above a mode button: Shai-Hulud folders, Auto presets. Left edge set from JS. */
+  /* Popover anchored above a mode button: Hands-off folders, Auto presets. Left edge set from JS. */
   .mode-pop { --mp-on: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
     position: absolute; bottom: calc(100% + 4px); left: 10px; z-index: 32; width: min(260px, calc(100% - 20px));
     padding: 7px 6px 6px; border-radius: 10px; font-size: 11.5px;
@@ -783,14 +789,14 @@
   .mb-head { display: flex; justify-content: space-between; font-size: 10.5px; gap: 6px; }
   .mb-head span:last-child { opacity: 0.65; font-family: var(--vscode-editor-font-family); white-space: nowrap; }
   /* The composer sits on the chat background (not the editor's), tinted, outlined in the mode's
-     accent: the same hue Shai-Hulud has, but still. Only Shai-Hulud moves (the shimmer below), so it stays the warning. */
-  .composer-card.plan-mode, .composer-card.edit-mode, .composer-card.auto-mode, .composer-card.worm-mode {
+     accent: the same hue Hands-off has, but still. Only Hands-off moves (the shimmer below), so it stays the warning. */
+  .composer-card.plan-mode, .composer-card.edit-mode, .composer-card.auto-mode, .composer-card.hands-off-mode {
     border-color: color-mix(in srgb, var(--mode-accent) 60%, transparent);
     background: color-mix(in srgb, var(--mode-accent) 4%, var(--vscode-sideBar-background));
   }
   /* Light: the composer is the brightest surface (cream), not a grey wash of the chat background. */
   body.vscode-light .composer-card.plan-mode, body.vscode-light .composer-card.edit-mode,
-  body.vscode-light .composer-card.auto-mode, body.vscode-light .composer-card.worm-mode {
+  body.vscode-light .composer-card.auto-mode, body.vscode-light .composer-card.hands-off-mode {
     background: color-mix(in srgb, var(--mode-accent) 3%, var(--vscode-editor-background));
   }
   .composer-card.plan-mode:focus-within, .composer-card.edit-mode:focus-within, .composer-card.auto-mode:focus-within {
@@ -812,7 +818,7 @@
   .mode-seg button.active {
     background: rgba(127, 127, 127, 0.28); color: var(--vscode-foreground); opacity: 1;
   }
-  .mode-seg button.active.plan, .mode-seg button.active.edit, .mode-seg button.active.auto, .mode-seg button.worm.active {
+  .mode-seg button.active.plan, .mode-seg button.active.edit, .mode-seg button.active.auto, .mode-seg button.hands-off.active {
     background: color-mix(in srgb, var(--mode-accent) 18%, transparent); color: var(--mode-accent); opacity: 1;
   }
   /* Light themes: a lighter tint keeps the label at 4.5:1 (fidelity quality check, docs/mockups.md). */
@@ -821,32 +827,32 @@
   body.vscode-light .mode-seg { background: rgba(140, 101, 38, 0.12); }
   body.vscode-light .mode-seg button.active { background: rgba(140, 101, 38, 0.22); }
   body.vscode-light .mode-seg button.active.plan, body.vscode-light .mode-seg button.active.edit,
-  body.vscode-light .mode-seg button.active.auto, body.vscode-light .mode-seg button.worm.active {
+  body.vscode-light .mode-seg button.active.auto, body.vscode-light .mode-seg button.hands-off.active {
     background: var(--mode-accent); color: var(--m-on-accent);
   }
-  body.vscode-light .mode-seg button.worm.active svg { color: var(--m-on-accent); }
+  body.vscode-light .mode-seg button.hands-off.active svg { color: var(--m-on-accent); }
   body.vscode-light .mode-seg button.active .preset.hot { color: var(--m-on-accent); }
   body.vscode-light :is(.ask-label, .ask-reply-btn) { color: var(--mode-ink); }
   .mode-seg button .preset { font-size: 9.5px; opacity: 0.85; }
   .mode-seg button .preset.hot { color: var(--m-ember); font-weight: 600; }
   body:not(.vscode-light) .mode-seg button .preset.hot { color: var(--m-hot); }
-  /* Shai-Hulud: the blue-within-blue of Fremen eyes, so it never reads as another mode. */
-  /* The worm stirs: a slow band of Ibad blue runs round the composer border. It is an overlay on the
+  /* Hands-off: the blue-within-blue of Fremen eyes, so it never reads as another mode. */
+  /* The border stirs: a slow band of Ibad blue runs round the composer border. It is an overlay on the
      existing 1px border, so nothing moves; with reduced motion only the ring stays. */
-  .composer-card.worm-mode { position: relative; }
-  .composer-card.worm-mode::after {
+  .composer-card.hands-off-mode { position: relative; }
+  .composer-card.hands-off-mode::after {
     content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
     background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--m-ibad) 95%, white) 50%, transparent 65%)
       0 0 / 300% 100%;
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor; mask-composite: exclude;
-    animation: worm-shimmer 5s linear infinite; opacity: 0.75;
+    animation: hands-off-shimmer 5s linear infinite; opacity: 0.75;
   }
-  .composer-card.worm-mode { border-color: var(--mode-accent); box-shadow: 0 0 0 1px var(--mode-accent); }  /* twice as thick, moves nothing */
-  .composer-card.ghost.worm-mode { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 40%, transparent); }  /* keeps the dashes in sight */
-  @keyframes worm-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+  .composer-card.hands-off-mode { border-color: var(--mode-accent); box-shadow: 0 0 0 1px var(--mode-accent); }  /* twice as thick, moves nothing */
+  .composer-card.ghost.hands-off-mode { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-accent) 40%, transparent); }  /* keeps the dashes in sight */
+  @keyframes hands-off-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
   @media (prefers-reduced-motion: reduce) {
-    .composer-card.worm-mode::after { animation: none; background: none; }
+    .composer-card.hands-off-mode::after { animation: none; background: none; }
   }
   .mode-note {
     display: flex; align-items: center; gap: 6px; margin: 2px 0; padding: 3px 8px;
@@ -854,10 +860,10 @@
   }
   .mode-note svg { width: 13px; height: 13px; flex-shrink: 0; }
   .mode-note span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; }
-  .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }
-  .mode-seg button.worm:hover { opacity: 1; color: var(--m-ibad); }
-  body .mode-seg button.worm.active { background: var(--mode-accent); color: var(--m-on-accent); }  /* solid in dark too: it asks for nothing */
+  .mode-seg button.hands-off { padding: 1px 7px; display: inline-flex; align-items: center; }
+  .mode-seg button.hands-off svg { width: 14px; height: 14px; display: block; }
+  .mode-seg button.hands-off:hover { opacity: 1; color: var(--m-ibad); }
+  body .mode-seg button.hands-off.active { background: var(--mode-accent); color: var(--m-on-accent); }  /* solid in dark too: it asks for nothing */
   .done-foot {
     display: block; flex-shrink: 0; font-size: 10.5px; opacity: 0.65; padding: 2px 0 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1000,6 +1006,16 @@
   .msg.user.re-flash { animation: re-flash 1.8s ease-out; }
   @keyframes re-flash { 0%, 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mode-soft) 70%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; } }
   @media (prefers-reduced-motion: reduce) { .msg.user.re-flash { animation: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--mode-soft) 70%, transparent); } }
+  /* The "New" line (fresh.ts), right before the first thing that came unseen. The waves are a mask, so they take the ink's
+     colour. Sent by hand or caught up, only its ink goes. */
+  .new-line { flex-shrink: 0; display: flex; align-items: center; gap: 10px; height: 16px; margin: 8px 0 6px; white-space: normal; user-select: none;
+    font-size: 11px; line-height: 16px; color: var(--mode-ink); }
+  .new-line::before, .new-line::after { content: ""; flex: 1; height: 5px; background: var(--mode-ink); opacity: 0.75;
+    --w: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='5'%3E%3Cpath d='M0 2.5Q3 -.5 6 2.5T12 2.5' fill='none' stroke='%23000'/%3E%3C/svg%3E");
+    -webkit-mask: var(--w) 0 50% / 12px 5px repeat-x; mask: var(--w) 0 50% / 12px 5px repeat-x; }
+  body.vscode-light .new-line::before, body.vscode-light .new-line::after { opacity: 1; }  /* 3:1 on linen too */
+  #log > .new-line { margin: 0; }  /* between messages the log's own gap is enough */
+  .new-line.seen { visibility: hidden; }
   /* Quiet like the Done line under it, not a bright underlined link (issue 306). */
   .full-report { display: flex; width: fit-content; align-items: center; gap: 3px; margin-top: 4px; background: none; border: 0; padding: 0; font: inherit;
     font-size: 10.5px; cursor: pointer; color: var(--vscode-descriptionForeground); }

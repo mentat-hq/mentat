@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 610" width="970" height="610" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif">
+<title id="t">How mentat is built</title>
+<desc id="d">The VS Code extension and the CLI start one Python process, the mentat agent. It holds the orchestrator, the worker, the tools and the approvals, and talks to a llama.cpp server on the same computer.</desc>
+<rect width="970" height="610" rx="16" fill="#1f1e1c"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#e6e1d8" text-anchor="start">How mentat is built</text>
+<rect x="12" y="44" width="946" height="444" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round"/>
+<rect x="12" y="504" width="946" height="94" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round" stroke-dasharray="2 6"/>
+<rect x="26" y="172" width="164" height="186" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round"/>
+<rect x="276" y="172" width="394" height="298" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M108 256L108 290" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M108 287L111 281.5L105 281.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M108 259L105 264.5L111 264.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M180 318L276 318" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M273 318L267.5 315L267.5 321Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M183 318L188.5 321L188.5 315Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M108 346L108 408" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M108 405L111 399.5L105 399.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M180 439L276 439" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M273 439L267.5 436L267.5 442Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M183 439L188.5 442L188.5 436Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M108 470L108 530" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M108 527L111 521.5L105 521.5Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M302 172L302 114Q302 104 292 104L202 104" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M205 104L210.5 107L210.5 101Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M354 206L354 134" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M354 137L351 142.5L357 142.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M354 203L357 197.5L351 197.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M588 206L588 134" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M588 137L585 142.5L591 142.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M588 203L591 197.5L585 197.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M620 104L772 104" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M769 104L763.5 101L763.5 107Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M418 245L520 245" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M517 245L511.5 242L511.5 248Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M421 245L426.5 248L426.5 242Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M588 284L588 362" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M588 359L591 353.5L585 353.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M588 287L585 292.5L591 292.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M520 408L418 408" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M421 408L426.5 411L426.5 405Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M517 408L511.5 405L511.5 411Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M656 384L684 384Q694 384 694 374L694 236Q694 226 704 226L772 226" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M769 226L763.5 223L763.5 229Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M656 404L698 404Q708 404 708 394L708 332Q708 322 718 322L772 322" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M769 322L763.5 319L763.5 325Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M656 424L772 424" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M769 424L763.5 421L763.5 427Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M588 454L588 530" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M588 527L591 521.5L585 521.5Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M852 454L852 530" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M852 527L855 521.5L849 521.5Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M932 322L938.5 322Q945 322 945 328.5L945 551.5Q945 558 938.5 558L932 558" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M935 558L940.5 561L940.5 555Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<text x="26" y="63" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">your computer</text>
+<text x="26" y="523" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">outside</text>
+<text x="40" y="191" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">VS Code</text>
+<text x="471" y="193" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="middle">mentat agent, one Python process</text>
+<text x="118" y="277" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">messages</text>
+<text x="233" y="309" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">JSON lines</text>
+<text x="118" y="380" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">update, downloads</text>
+<text x="228" y="430" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">chat</text>
+<text x="252" y="95" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">saves</text>
+<text x="471" y="157" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">requests, answers</text>
+<text x="696" y="95" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">loads</text>
+<text x="469" y="235" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">job, steer</text>
+<text x="469" y="263" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">report</text>
+<text x="578" y="328" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="end" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">call, result</text>
+<text x="469" y="398" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">may I?</text>
+<text x="469" y="426" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">yes, no</text>
+<text x="733" y="202" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">reads,</text>
+<text x="733" y="217" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">edits</text>
+<text x="740" y="313" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">runs</text>
+<text x="722" y="443" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">starts, calls</text>
+<rect x="26" y="74" width="176" height="60" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="114" y="93.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">chats and settings</text>
+<text x="114" y="110" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">~/.local/share/mentat,</text>
+<text x="114" y="125.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">~/.config/mentat</text>
+<rect x="330" y="74" width="290" height="60" rx="10" fill="#2b2926" stroke="#4ec9b0" stroke-width="2"/>
+<text x="475" y="101.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">llama.cpp server</text>
+<text x="475" y="117.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">runs the model, only on 127.0.0.1</text>
+<rect x="772" y="74" width="160" height="60" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="852" y="101.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">model files</text>
+<text x="852" y="117.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">on disk</text>
+<rect x="36" y="200" width="144" height="56" rx="10" fill="#2b2926" stroke="#e8913a" stroke-width="2"/>
+<text x="108" y="225.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">chat panel</text>
+<text x="108" y="241.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">no network access</text>
+<rect x="36" y="290" width="144" height="56" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="108" y="315.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">extension host</text>
+<text x="108" y="331.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">starts the agent</text>
+<rect x="36" y="408" width="144" height="62" rx="10" fill="#2b2926" stroke="#e8913a" stroke-width="2"/>
+<text x="108" y="428.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">mentat CLI</text>
+<text x="108" y="445" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">terminal chat,</text>
+<text x="108" y="460.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">setup, update</text>
+<rect x="290" y="206" width="128" height="78" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="354" y="234.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">orchestrator</text>
+<text x="354" y="251" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">answers, or</text>
+<text x="354" y="266.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">hands work on</text>
+<rect x="520" y="206" width="136" height="78" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="588" y="234.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">worker</text>
+<text x="588" y="251" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">fresh context</text>
+<text x="588" y="266.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">for each job</text>
+<rect x="290" y="362" width="128" height="92" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="354" y="397.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">approvals</text>
+<text x="354" y="414" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">modes, allow-list,</text>
+<text x="354" y="429.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">secrets, sandbox</text>
+<rect x="520" y="362" width="136" height="92" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="588" y="389.75" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">tools</text>
+<text x="588" y="406.25" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">files, search,</text>
+<text x="588" y="421.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">commands, SSH,</text>
+<text x="588" y="437.25" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">MCP</text>
+<rect x="772" y="196" width="160" height="60" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="852" y="215.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">project files</text>
+<text x="852" y="232" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">your folder or</text>
+<text x="852" y="247.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">a git worktree</text>
+<rect x="772" y="292" width="160" height="60" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="852" y="311.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">shell commands</text>
+<text x="852" y="328" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">unasked ones: write</text>
+<text x="852" y="343.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">sandbox on Linux</text>
+<rect x="772" y="394" width="160" height="60" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="852" y="413.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">MCP servers</text>
+<text x="852" y="430" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">local programs from</text>
+<text x="852" y="445.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">your config files</text>
+<rect x="26" y="530" width="164" height="56" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="108" y="555.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">GitHub, Docker Hub</text>
+<text x="108" y="571.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">downloads, PR lists</text>
+<rect x="500" y="530" width="176" height="56" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="588" y="555.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">SSH hosts</text>
+<text x="588" y="571.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">from ~/.ssh/config</text>
+<rect x="772" y="530" width="160" height="56" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="852" y="555.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">the internet</text>
+<text x="852" y="571.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">whatever they reach</text>
+</svg>

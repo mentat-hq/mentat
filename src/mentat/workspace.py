@@ -21,7 +21,7 @@ from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import difftext, edittx, main_guard
+from . import difftext, edittx, lineends, links, main_guard
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -430,6 +430,14 @@ def drop_cd_here(command: str, root: Path) -> str:
         return command
     return command[m.end():]
 
+def cd_by_name(command: str, root: Path) -> str:
+    """`cd /home/me/etl && pytest` as `cd etl && pytest`, where root links to that project: the rules for `cd etl` hold."""
+    m = _CD_FIRST.match(command)
+    path = Path(next(filter(None, m.groups()))) if m else None
+    if path is None or ".." in path.parts or (named := links.back(root, path)) == path or named == root:
+        return command
+    return f"cd {shlex.quote(named.relative_to(root).as_posix())} && {command[m.end():]}"
+
 _NESTED_RUN = re.compile(r"(?:^|[\s;&|(/])bench/selfhost/run\.py\b|(?:^|&&|\|\||[;|(])\s*(?:uv run\s+)?mentat"
                          r"(?=\s|$)(?!\s+(?:--version|-V|--help|-h|update|gpu)\b)")
 
@@ -474,6 +482,10 @@ class Workspace:
     root: Path
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
+    # undo's index -> the text before and after that edit, as on disk (None: no file)
+    undo_raw: dict[int, tuple[str | None, bytes | None]] = field(default_factory=dict)
+    branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
+    unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
@@ -578,29 +590,33 @@ class Workspace:
             return 1, str(e)
         return r.returncode, (r.stdout or r.stderr).strip()
 
-    def ensure_branch(self) -> tuple[bool, str]:
+    def ensure_branch(self, folder: Path | None = None) -> tuple[bool, str]:
         """Rule 1 enforced by the harness, not left to the model: never edit on main/master or the default
-        branch. Moves the work (with any uncommitted changes) onto a new branch first. (ok, note)."""
+        branch. Moves the work (with any uncommitted changes) onto a new branch first.
+        `folder` is a repository in mentat's folder, for a folder of projects. (ok, note)."""
         if not self.branch_guard:
             return True, ""
-        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
+        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD", cwd=folder)
         if code != 0 or not branch or branch == "HEAD":
             return True, ""  # not a git repo, no commits yet, or detached: nothing to protect
-        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD", cwd=folder)
         default = head.split("/", 1)[1] if head.startswith("origin/") else ""
         if branch not in ("main", "master") and branch != default:
             return True, ""
+        where = f" of {folder.name}" if folder else ""
+        if folder and self.target_branch not in ("", "main", "master", default) and self._git("switch", self.target_branch, cwd=folder)[0] == 0:
+            return True, f"\nnote: Working on {folder.name}'s branch {self.target_branch}."
         hint = GHOST if self.ghost else re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
         words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
         base = "mentat/" + "-".join(words)[:40].strip("-")
         name, n = base, 2
-        while self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")[0] == 0:
+        while self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}", cwd=folder)[0] == 0:
             name, n = f"{base}-{n}", n + 1
-        code, out = self._git("switch", "-c", name)
+        code, out = self._git("switch", "-c", name, cwd=folder)
         if code != 0:
-            return False, (f"error: not editing on {branch}: the rules say never to work on {branch}, and mentat "
+            return False, (f"error: not editing on {branch}{where}: the rules say never to work on {branch}, and mentat "
                            f"couldn't create a branch ({out[:200]}). Tell the person and ask how to continue.")
-        note = (f"Moved this work off {branch} onto a new branch, {name} (rule: never work on {branch}). "
+        note = (f"Moved this work off {branch}{where} onto a new branch, {name} (rule: never work on {branch}). "
                 "Uncommitted changes came along.")
         self.ui.info(note)
         return True, "\nnote: " + note
@@ -619,7 +635,16 @@ class Workspace:
         return re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)", lambda m: str(self.root), command)
 
     def raw_path(self, rel: str, new: bool = False) -> Path:
-        return scratch_path(self.ui, self._from_home((self.root / Path(rel or ".").expanduser()).resolve()), new)
+        name = Path(rel or ".").expanduser()
+        p = (self.root / name).resolve()
+        if self.worktree is not None and self.home is not None and not name.is_absolute():
+            # `../frontend` leaves the worktree and lands beside it, in the project's .mentat: the person's folder beside
+            # the project is meant, as it was before the move. Further up both readings can hold: the one that exists.
+            top, before = self.worktree.path.resolve(), (self.home / name).resolve()
+            if not p.is_relative_to(top) and (p.is_relative_to(top.parents[1])
+                                              or not p.parent.exists() and before.parent.exists()):
+                p = before
+        return scratch_path(self.ui, links.back(self.root, self._from_home(p)), new)
 
     def path(self, rel: str, write: bool = False, new: bool = False) -> Path:
         if write and CALL_TAGS.search(rel or ""):
@@ -640,6 +665,14 @@ class Workspace:
             return str(p)
 
     def walk(self, start: Path):
+        for top in (start, *self._linked(start)):
+            yield from self._walk(top)
+
+    def _linked(self, start: Path) -> list[Path]:
+        """The projects linked in start, which a walk through it has to be given: it follows no links."""
+        return [start / name for name in links.of(start)] if start == self.root else []
+
+    def _walk(self, start: Path):
         for dirpath, dirs, files in os.walk(start):
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") or d == ".github")
             for f in sorted(files):
@@ -649,17 +682,24 @@ class Workspace:
         start = self.path(path)
         if start.is_file():
             return self.rel(start)
-        out = [self.rel(p) for p in self.walk(start)]
-        if len(out) > 400:
-            out = out[:400] + [f"... and {len(out) - 400} more files (list a subfolder)"]
+        out, tops = [], [start, *self._linked(start)]
+        for top in tops:
+            found, most = [self.rel(p) for p in self._walk(top)], 400 // max(1, len(tops) - 1)
+            out += found[:most]
+            if len(found) > most:
+                out.append(f"... and {len(found) - most} more files" + (f" in {top.name}" if len(tops) > 1 else "") + " (list a subfolder)")
         return "\n".join(out) or "(no files)"
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
-        lines = self.path(path).read_text(errors="replace").splitlines()
+        p = self.path(path)
+        lines = p.read_text(errors="replace").splitlines()
         if not lines:
+            self.unread.discard(p)
             return "(empty file)"
         s = max(1, int(start or 1))
         default_end = min(len(lines), s + 299) if end is None else min(len(lines), int(end))
+        if s == 1 and default_end == len(lines):
+            self.unread.discard(p)
         body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
         if end is None and default_end < len(lines):
             body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
@@ -675,7 +715,7 @@ class Workspace:
         start = self.path(path)
         rg = shutil.which("rg")
         if rg:
-            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, str(start)]
+            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
@@ -746,12 +786,21 @@ class Workspace:
             return
         was, now = (x.removesuffix("\n").split("\n") if x else [] for x in (old, new))   # only \n ends a line, as in an editor
         diff = list(difflib.unified_diff(was, now, lineterm="", n=0))[2:]   # without the ---/+++ lines
-        emit({"type": "edit", "path": self.rel(p), "file": str(p), "old": old or "", "created": old is None, "undone": undone,
+        emit({"type": "edit", "path": self.rel(p), "file": str(p.resolve()), "old": old or "", "created": old is None, "undone": undone,
               "line": next((n for n, (a, b) in enumerate(zip(was, now), 1) if a != b), min(len(was), len(now)) + 1),
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
     def _write(self, p: Path, new: str) -> str:
-        old = p.read_text() if p.exists() else None
+        from . import projects   # late: it imports this module
+        started = self.root
+        raw = lineends.read(p) if p.exists() else None
+        old = None if raw is None else lineends.plain(raw)
+        if raw is not None:
+            new = lineends.plain(new)   # an existing file keeps its own endings, whatever the model sends
+        linked = links.of(self.root)
+        if linked and self.root in p.parents and (p.parent == self.root or p.relative_to(self.root).parts[0] not in linked):
+            return (f"error: [fix-arg] nothing written. This folder only links the projects {', '.join(linked)}: "
+                    "put the file in one of them.")
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         saved_auto = getattr(self.ui, "auto_edit", False)
@@ -764,24 +813,46 @@ class Workspace:
                 self.ui.auto_edit = saved_auto
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
-        branch_note = ""
         if not outside:
-            before = self.root
-            moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
+            project = projects.of(self.root, p)   # not root: a repository in it, whose branch is the one that counts
+            moved, branch_note = (self.ensure_branch(project) if project != self.root else
+                                  self.ensure_worktree() if self.use_worktree else self.ensure_branch())
             if not moved:
                 return branch_note
-            if self.root != before and (p == before or before in p.parents):
-                p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
+            if branch_note not in self.branch_note:
+                self.branch_note += branch_note   # said once, so it waits for the first edit that stays
+            if self.root != started and (p == started or started in p.parents):
+                p = (self.root / p.relative_to(started)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
             return "STOPPED by the person, nothing was written."
+        # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
+        # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
+        now = lineends.read(p) if p.exists() else None
+        there = None if now is None else lineends.plain(now)
+        if there != old and not (there is None and self.root != started):
+            self.unread.add(p)
+            return (f"error: nothing written. {self.rel(p)} is not the text this edit was made on: it was changed meanwhile, or "
+                    "this branch has another version of it. Read it again with read_file and make the edit on that text.")
+        if old is not None:
+            raw = raw if now is None else now
+        written = new if old is None else lineends.keep(raw, new)
+        before = None if old is None else lineends.keep(raw, old)
         self.undo.append((p, old))
-        p.write_text(new)
+        lineends.write(p, written)
+        self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
+        if old is None:
+            self.unread.discard(p)
+        changed = ""
         if tx is not None:
             broke = tx.after(p, new, state)
-            if broke:
+            if not (p.exists() and lineends.read(p) == written):
+                self.unread.add(p)
+                changed = (f"\nwarning: {self.rel(p)} was changed during the check of this edit and may not hold it any more. "
+                           "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
+            elif broke:
                 self.undo_last()   # the file is back as it was (a new file is removed)
                 msg = tx.note(self.rel(p), broke)
                 self.edit_reverts.append(tx.reverted[-1])
@@ -789,7 +860,7 @@ class Workspace:
                 self._tell_edit(p, old, new, undone=True)
                 return msg
         self._tell_edit(p, old, new)
-        note = self._syntax_note(p, new)
+        note = changed + self._syntax_note(p, new)
         if tx is not None and tx.last_warning:
             note += tx.last_warning
         if tx is not None and self._stopped():
@@ -807,6 +878,7 @@ class Workspace:
             dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
                 diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
+        branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
@@ -833,7 +905,7 @@ class Workspace:
                 matched = "".join(matched_lines)
                 repl = _reindent_replacement(matched_lines, old_lines, new)
                 if matched.endswith("\n") and repl and not repl.endswith("\n"):
-                    repl += "\r\n" if matched.endswith("\r\n") else "\n"
+                    repl += "\n"
                 return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
@@ -883,7 +955,7 @@ class Workspace:
         new, dropped = drop_line_numbers(new, text)
         repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
-            repl += "\r\n" if lines[start - 1].endswith("\r\n") else "\n"
+            repl += "\n"
         result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
         if not result.startswith(("created", "updated")):
             return result
@@ -916,6 +988,8 @@ class Workspace:
 
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True, new=True)
+        if p in self.unread and p.is_file():
+            return f"error: nothing written. {self.rel(p)} was changed by someone else. Read it with read_file first."
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
@@ -947,6 +1021,7 @@ class Workspace:
         # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
         for folder in dict.fromkeys((self.root, self.home or self.root)):
             command = drop_cd_here(command, folder)
+        command = cd_by_name(command, self.root)
         parts = each_command(command)
         for part, piped in parts:
             tgt = ssh_target(part)
@@ -1095,6 +1170,7 @@ class Workspace:
                     argv = approved_argv(command, self.root)
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
+                mine = self._as_mentat_left()
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1155,6 +1231,9 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
+                if i in self.undo_raw:
+                    self.undo_raw[i] = (self.undo_raw[i][0], _on_disk(p))
             if why == "retry":
                 tail = "".join(chunks).strip()[-1500:]
                 return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
@@ -1256,8 +1335,9 @@ class Workspace:
 
     def _secrets_in(self, command: str) -> str:
         """'' or a NOT RUN message: `command` would commit or push a secret (#373). The value is never repeated."""
+        from . import projects   # late: it imports this module
         try:
-            found = secretscan.scan_command(command, self.root, self.home)
+            found = secretscan.scan_command(command, self.root, self.home, projects.inside(self.root))
         except secretscan.PushApart:
             return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
                     "for secrets first. Nothing happened. Run the push as its own command.")
@@ -1279,7 +1359,8 @@ class Workspace:
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
-        found = []
+        from . import projects   # late: it imports this module
+        found, project = [], projects.command_of(command)[0]
         for part in re.split(r"&&|\|\||;|\|", command):
             try:
                 args = shlex.split(part)
@@ -1293,7 +1374,7 @@ class Workspace:
                 if a.startswith("-"):
                     continue
                 try:
-                    p = self.path(a)
+                    p = self.path(os.path.join(project, a))
                 except (ValueError, PermissionError, OSError):
                     continue
                 if p.is_file() and a not in found:
@@ -1327,24 +1408,55 @@ class Workspace:
         """The edit transaction for a file in the project (None when off or the file is outside it)."""
         if not edittx.enabled() or not (self.root in p.parents):
             return None
-        if self.edit_check is None or self.edit_check.root != self.root:
-            self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
+        from . import projects   # late: it imports this module
+        root = projects.of(self.root, p)
+        if self.edit_check is None or self.edit_check.root != root:
+            self.edit_check = edittx.EditCheck(root, info=self.ui.info, top=self.root)
         self.edit_check.cancel = self.cancel
         return self.edit_check
 
     def rules_for(self, rules: str) -> str:
         return worktree_mod.strip_git_rules(rules, self.asked, self.target_branch) if self.use_worktree else rules
 
-    def undo_last(self) -> str | None:
-        if not self.undo:
-            return None
+    def _undo_one(self) -> tuple[str, bool]:
+        """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
         p, old = self.undo.pop()
         self._forget_checks_of_undone_code()
-        if old is None:
+        before, after = self.undo_raw.pop(len(self.undo), (old, ...))
+        if after is not ... and _on_disk(p) != after:
+            self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
+            self.checks_epoch.clear()
+            self.checks_seen.clear()
+            return self.rel(p), False
+        if before is None:
             p.unlink(missing_ok=True)
         else:
-            p.write_text(old)
-        return self.rel(p)
+            lineends.write(p, before)
+        return self.rel(p), True
+
+    def undo_last(self) -> str | None:
+        return self._undo_one()[0] if self.undo else None
+
+    def undo_to(self, n: int) -> tuple[list[str], str]:
+        """Take back every edit after the first n: the files put back, and a note on those left alone."""
+        files: dict[str, bool] = {}   # the earliest edit of a file says how it ended
+        while len(self.undo) > n:
+            rel, done = self._undo_one()
+            files[rel] = done
+        left = [f for f, done in files.items() if not done]
+        return [f for f, done in files.items() if done], f"kept {', '.join(left)}, changed after mentat's edit" if left else ""
+
+    def undo_step(self) -> str:
+        """/undo, and what to say about it."""
+        if not self.undo:
+            return "nothing to undo"
+        done, note = self.undo_to(len(self.undo) - 1)
+        return note or f"reverted {done[0]}"
+
+    def _as_mentat_left(self) -> dict[int, Path]:
+        """The last edit of each file that nobody changed since: its index in undo."""
+        last = {p: i for i, (p, _) in enumerate(self.undo) if i in self.undo_raw}
+        return {i: p for p, i in last.items() if _on_disk(p) == self.undo_raw[i][1]}
 
     def _forget_checks_of_undone_code(self) -> None:
         """A check of an edit that is now undone says nothing about the next edit, which gets the same len(undo)."""
@@ -1356,6 +1468,13 @@ class Workspace:
         for name in [n for n, at in self.checks_epoch.items() if at > now]:
             del self.checks_epoch[name]
             self.checks_seen.pop(name, None)
+
+def _on_disk(p: Path) -> bytes | None:
+    try:
+        return p.read_bytes()
+    except OSError:
+        return None
+
 
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 
@@ -1370,7 +1489,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
     mentat or ran with the parent's switches (e.g. MENTAT_SLIM_TOOLS=0 changing what a tested agent is told)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
-           if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k != "OLDPWD"}  # a folder mentat was in once
+           if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k not in ("OLDPWD", "CDPATH")}  # where mentat was once; another `cd etl`
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
     keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
     if len(keep) != len(parts):

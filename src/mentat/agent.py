@@ -37,7 +37,8 @@ from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, 
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
 from . import rewind as rewind_mod
-from .repomap import repo_map
+from .projects import context as project_context
+from .repomap import repo_map  # noqa: F401 (re-exported)
 from . import trace as trace_mod, guards
 from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
 from .approvals import (
@@ -65,7 +66,6 @@ from .workspace import (
     HEARTBEAT_SECONDS,
     Identity,
     MAX_TOOL_OUTPUT,
-    SKIP_DIRS,
     Workspace,
     _OWN_SRC,
     add_commit_trailer,
@@ -721,34 +721,6 @@ class TerminalUI:
 
 # ---------- the agent loop ----------
 
-def project_context(root: Path) -> str:
-    """What the model sees about the project up front: its own notes, top files, symbols, and git status."""
-    parts = []
-    mrules = root / ".mentat" / "rules.md"
-    if mrules.is_file():
-        parts.append(f"\n.mentat/rules.md:\n{mrules.read_text(errors='replace')[:3000]}")
-    for name in ("AGENTS.md", "CLAUDE.md", "README.md"):
-        f = root / name
-        if f.is_file():
-            parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")
-            break
-    for extra_dir in (root / ".kiro" / "steering", root / ".agent" / "rules"):
-        if extra_dir.is_dir():
-            rel_base = extra_dir.relative_to(root).as_posix()
-            for kf in sorted(extra_dir.glob("*.md"))[:3]:
-                parts.append(f"\n{rel_base}/{kf.name}:\n{kf.read_text(errors='replace')[:1500]}")
-    top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
-                 if p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
-    parts.append("\nTop of the project folder: " + ", ".join(top))
-    smap = repo_map(root)
-    if smap:
-        parts.append(smap)
-    block = context_mod.model_block(root)
-    if block:
-        parts.append(block)
-    return "\n".join(parts)
-
-
 def _rules_info(path: Path, label: str, sub: str) -> dict | None:
     try:
         text = path.read_text(errors="replace")
@@ -1376,14 +1348,8 @@ class Agent:
         self._system()
 
     def _approve_mcp(self, name: str, description: str) -> bool:
-        return self._ask_mcp(f"start MCP server '{name}' (asked once): {description}")
-
-    def _ask_mcp(self, text: str) -> bool:
-        self.ui.ask_kind = "mcp"
-        try:
-            return self.ui.approve_command(text)
-        finally:
-            self.ui.ask_kind = "command"
+        return mcp.ask(self.ui, f"start MCP server {name!r} (asked once): {description}",
+                       "It starts a program outside the sandbox", start=True)
 
     def _remote(self, name: str, args: dict) -> str:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
@@ -1703,7 +1669,7 @@ class Agent:
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
-            if not self._ask_mcp(f"mcp:{name} {json.dumps(args)[:120]}"):
+            if not mcp.ask(self.ui, f"mcp:{name} {json.dumps(args)}", "MCP tools work outside the sandbox"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)
@@ -1888,16 +1854,13 @@ class Agent:
         if not self.checkpoints:
             return "no checkpoint to restore"
         msg_idx, undo_idx = self.checkpoints.pop()
-        reverted: list[str] = []
-        while len(self.ws.undo) > undo_idx:
-            rel = self.ws.undo_last()
-            if rel:
-                reverted.append(rel)
+        reverted, note = self.ws.undo_to(undo_idx)
+        note = f"; {note}" if note else ""
         self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
         self.save_session()
         if reverted:
-            return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
-        return "rolled back last turn (no file edits to revert)"
+            return f"rolled back turn (reverted {', '.join(reverted)}{note})"
+        return f"rolled back last turn (no file edits to revert{note})"
 
     @staticmethod
     def _chat_tokens(msgs) -> int:
@@ -2396,7 +2359,7 @@ def _status(agent: "Agent") -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · {modes_mod.shown(modes_mod.current(agent))} mode\n"
+    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2439,7 +2402,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{modes_mod.shown(switch.mode)}> ", fresh=False).strip()
+                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2452,8 +2415,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
         if cmd == "/mode" or cmd.startswith("/mode "):
             ui.info(switch.command(task, piped=not sys.stdin.isatty()))
         elif cmd == "/undo":
-            undone = agent.ws.undo_last()
-            ui.info(f"reverted {undone}" if undone else "nothing to undo")
+            ui.info(agent.ws.undo_step())
         elif cmd == "/rollback":
             ui.info(agent.rollback_turn())
         elif cmd.startswith("/add-folder "):
@@ -2939,8 +2901,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.emit({"type": "access", "read_folders": folders, "env_trusted": agent.access.env_trusted(),
                      "env_read_allowed": agent.access.env_allowed()})
         elif kind == "undo":
-            undone = agent.ws.undo_last()
-            ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
+            ui.emit({"type": "info", "text": agent.ws.undo_step()})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
         elif kind == "edit_message":

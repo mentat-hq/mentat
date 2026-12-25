@@ -21,7 +21,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import prtext
+from . import links, prtext
 from .cmdrules import GIT
 from .replytext import sentences
 
@@ -147,7 +147,7 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         add = sum(1 for ln in diff if ln.startswith("+") and not ln.startswith("+++"))
         rem = sum(1 for ln in diff if ln.startswith("-") and not ln.startswith("---"))
         try:
-            rel = p.resolve().relative_to(root.resolve()).as_posix()
+            rel = links.back(root.resolve(), p.resolve()).relative_to(root.resolve()).as_posix()
         except ValueError:
             rel = str(p)
         files.append({"path": rel, "added": add, "removed": rem, "created": old is None, "deleted": now is None})

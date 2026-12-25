@@ -25,6 +25,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import links
 from . import outline as outline_mod
 from . import worktree as worktree_mod
 
@@ -96,7 +97,7 @@ class Store:
         p = Path(path).expanduser()
         if not p.is_absolute():
             p = self.root / p
-        p = p.resolve()
+        p = links.back(self.root, p.resolve())
         try:
             return p.relative_to(self.root).as_posix() or "."
         except ValueError:

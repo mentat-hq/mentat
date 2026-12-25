@@ -34,7 +34,8 @@ The bench runner, rentals and triage move in a separate lane (issue 706) and use
   The default lets any website open in a browser call the server.
 - Start it without the caller's `LLAMA_ARG_*` variables: they can change the address or turn on its own file and shell tools.
 - Never pass `--tools`, `--agent`, `--mcp-*`, `--props`, `--media-path` or `--slot-save-path`.
-- The router's child servers listen on free local ports without a key, so doctor checks those too.
+- The router's child servers listen on free local ports. They get the key through `LLAMA_API_KEY` in the server's environment,
+  and doctor checks that each loaded model refuses a call without it.
 - Every preset pins `c`, `parallel = 1`, `n-gpu-layers`, `fit = off` and `cache-ram`. Left alone, the server shrinks the
   context to fit, opens four slots and takes up to 8 GB of RAM.
 - Every preset has `alias = <mentat's name>`: the server rewrites `qwen3.5:0.8b` to `qwen3.5:8B`, reading it as a quantization.

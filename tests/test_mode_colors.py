@@ -21,8 +21,8 @@ def accents(theme: str) -> dict:
     t = tokens("body")
     if theme == "light":
         t.update(tokens("body.vscode-light"))
-    modes = dict(re.findall(r"body\.m-(\w+) :is\([^)]*\)\s*\{\s*--mode-accent:\s*var\((--m-[a-z]+)\)", PALETTE))
-    assert set(modes) == {"ask", "edit", "auto", "worm"}
+    modes = dict(re.findall(r"body\.m-([\w-]+) :is\([^)]*\)\s*\{\s*--mode-accent:\s*var\((--m-[a-z]+)\)", PALETTE))
+    assert set(modes) == {"ask", "edit", "auto", "hands-off"}
     return {m: t[v] for m, v in modes.items()}
 
 
@@ -65,7 +65,7 @@ def test_auto_is_not_the_colour_of_your_move():
 
 def test_mode_colour_stays_on_the_switch_and_the_input():
     """The person's choice, Dec 24 and 25 2026: nothing else has a mode's colour, the mode popovers and notices neither."""
-    where = set(re.findall(r"body\.m-\w+(?::not\([^)]*\))? ?([^{]*)\{\s*--mode-", PALETTE))
+    where = set(re.findall(r"body\.m-[\w-]+(?::not\([^)]*\))? ?([^{]*)\{\s*--mode-", PALETTE))
     assert {w.strip() for w in where} == {":is(.mode-seg, .composer-card)"}
     for rule in re.findall(r"(?m)^ *([^{}\n]*)\{[^{}]*var\(--m-(?:ibad|oasis|bene|sand)\)", CSS):
         assert ".mode-seg" in rule or ".composer-card" in rule, f"a mode's colour outside the switch and the input: {rule}"

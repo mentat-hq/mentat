@@ -13,6 +13,7 @@ import { log } from "./Log";
 import { fitModel } from "./ModelMenu";
 import { setMode } from "./ModeStrip";
 import { postSteer, RemoveIcon, unsteer } from "./QueueBar";
+import { sentByHand } from "../fresh";
 
 // The input: sending and stopping, slash commands, the quote above it, recall with Up and Down, and its size.
 
@@ -165,7 +166,7 @@ function slashCommand(text: string): boolean {
   switch (cmd) {
     case "/plan": case "/act":
       setInput("");
-      setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Shai-Hulud and Auto
+      setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Hands-off and Auto
       return true;
     case "/init": input.value = INIT; sendTask("", true); return true;
   }
@@ -190,6 +191,7 @@ export function sendTask(ctx = "", expanded = false): void {
   if (!text && !imgs.length) return;
   if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
   if (text && !imgs.length && slashCommand(text)) return;
+  sentByHand();
   const out = takeQuote(text);
   put((x) => { x.pendingImages = []; });
   setInput("");
@@ -212,7 +214,7 @@ export function stopRun(): void {
 
 // ---- keys and paste ----
 
-const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "shai-hulud": "ask" };
+const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "hands-off": "ask" };
 function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(NEXT[s.curMode]); return; }
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
