@@ -8,6 +8,7 @@ import time
 import pytest
 
 from mentat.agent import TerminalUI
+from mentat.working import WorkingUI
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="no pty on Windows")
 
@@ -36,10 +37,11 @@ def asked(ui, question, keyboard, monkeypatch, answer: bytes, sign: str):
     return out
 
 
+@pytest.mark.parametrize("ui_class", [TerminalUI, WorkingUI])
 @pytest.mark.parametrize("ahead, answer, allowed", [(b"y\n", b"n\n", False), (b"also add a test\n", b"y\n", True),
                                                     (b"y", b"\n", False)])
-def test_an_approval_waits_for_an_answer_typed_after_it(keyboard, monkeypatch, ahead, answer, allowed):
-    ui = TerminalUI(color=False)
+def test_an_approval_waits_for_an_answer_typed_after_it(keyboard, monkeypatch, ui_class, ahead, answer, allowed):
+    ui = ui_class(color=False)
     keyboard(ahead)
     assert asked(ui, lambda: ui._yes("Allow this command?"), keyboard, monkeypatch, answer, "[y/N]") == [allowed]
 
