@@ -101,6 +101,11 @@ def of(root: Path) -> dict[str, Path]:
     return _seen[root]
 
 
+def workspace(root: Path) -> Path:
+    """The workspace's folder of links for a chat's own (`<key>-...`, worktrees.py). Any other folder as it is."""
+    return root.with_name(root.name.partition("-")[0]) if root.parent == home() else root
+
+
 def projects(root: Path) -> list[Path]:
     """The real folders mentat works in from root: the linked ones, or root itself."""
     return list(of(root).values()) or [root]
