@@ -252,7 +252,7 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
         assert rc == 0
         passed_agent = fake_repl.call_args.args[0]
         assert passed_agent.model == "qwen3.8:27b-q3"
-        assert passed_agent.context == 32768
+        assert passed_agent.context == 26624  # 32k less the conductor's own slot
         assert passed_agent.plan is True
 
 

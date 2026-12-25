@@ -1,7 +1,7 @@
 """Hardware tiers: what mentat runs on this machine's GPU (or CPU), picked from VRAM.
 
 | tier  | VRAM     | model           | context | jobs                                  |
-| full  | 16 GB+   | qwen3.8:27b-q3  | 32k     | as today                              |
+| full  | 16 GB+   | qwen3.8:27b-q3  | 32k     | as today; 6k of it is the conductor's own slot |
 | full  | 12-15 GB | gemma4:12b      | 32k     | as today; the 16 GB model doesn't fit |
 | small | 10-11 GB | qwen3.5:9b      | 16k     | as today; the checks are the safety net |
 | small | 6-9 GB   | qwen3.5:4b      | 16k     | as today; the checks are the safety net |
@@ -80,10 +80,10 @@ CONDUCTOR_CTX = 6144  # what the conductor gets of the context while a worker ru
 
 
 def second_slot(tier: HwTier) -> bool:
-    """Does the conductor get a slot of its own, so it answers while the worker writes? Off unless MENTAT_SECOND_SLOT=1, and
-    only for the 16 GB model, the one it was measured with (Dec 25 2026: 7 to 9 s an answer, not 15).
-    bench/ladder/second-slot-score.py decides by Dec 31 2026: on by default, or deleted."""
-    return os.environ.get("MENTAT_SECOND_SLOT") == "1" and tier.name == "full" and (tier.vram_gb or 0) >= TIERS["large"].min_vram_gb
+    """Does the conductor get a slot of its own, so it answers while the worker writes? On every card of 16 GB or more,
+    whichever model runs. Measured with qwen3.8:27b-q3 (Dec 25 2026: 7 to 9 s an answer, not 15; 10 of 12 tasks solved).
+    A server from before this has one slot: it runs a call for the second one there, after the worker's."""
+    return tier.name == "full" and (tier.vram_gb or 0) >= TIERS["large"].min_vram_gb
 
 
 def conductor_ctx() -> int:
