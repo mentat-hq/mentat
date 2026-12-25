@@ -163,6 +163,7 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
                     raise Silent(f"the model sent nothing for {limit:.0f} s") from None
                 continue
             if kind == "err":
+                abort(conn, socks)  # a reply given up here mustn't go on in the engine
                 raise val
             if kind == "end":
                 raise ConnectionResetError("the engine closed the stream before the reply finished")
@@ -209,7 +210,8 @@ def _send(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list)
     resp = conn.getresponse()
     if resp.status != 200:
         raise RuntimeError(f"llama-server returned HTTP {resp.status}: {resp.read()[:300]!r}")
-    yield from llamacpp.chunks(resp)
+    # a quote inside a message is escaped, so this only finds the request's own field
+    yield from llamacpp.chunks(resp, raw_thought=b'"reasoning_format": "none"' in data)
 
 
 def abort(conn: http.client.HTTPConnection, socks: list) -> None:

@@ -27,9 +27,8 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llm, skipped, sources
+from . import badcalls, ctxguard, llm, skipped, sources
 from .checks import deadline_low
-from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
 
@@ -46,9 +45,10 @@ def _dirty_stop(summary: str, worker) -> bool:
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
-                  num_ctx: int = llm.DEFAULT_NUM_CTX, stopped: Callable[[], bool] = lambda: False, beside: bool = False) -> dict:
+                  num_ctx: int = llm.DEFAULT_NUM_CTX, stopped: Callable[[], bool] = lambda: False, beside: bool = False,
+                  think_off: bool = False) -> dict:
     """beside: a worker is running, so with a second slot this call takes that one and doesn't wait for the worker's."""
-    opts, slot = llm.chat_options(num_ctx), {}
+    opts, slot, thinks = llm.chat_options(num_ctx), {}, {"think": False} if think_off else {}
     if beside and (small := hardware.conductor_ctx()):
         opts, slot = opts | {"num_ctx": small, "num_predict": small // 4}, {"slot": 1}
     num_ctx = opts["num_ctx"]
@@ -63,8 +63,8 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     except ctxguard.ContextOverflow:
         if not slot:
             raise
-        return _default_chat(model, whole, tools, stopped=stopped)  # too long for the small slot: wait for the big one
-    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, **slot)
+        return _default_chat(model, whole, tools, stopped=stopped, think_off=think_off)  # too long for the small slot: wait for the big one
+    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, **slot, **thinks)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
                                                        silence.gpu_idle(agent_mod._gpu_util), stopped))
@@ -805,24 +805,21 @@ class Orchestrator:
     def _front_chat(self, messages: list[dict]) -> dict:
         """The front model's reply. A tool call the engine couldn't read is asked for again, as the worker does (#734);
         the note about it stays out of the conductor's memory."""
-        asked = 0
+        bad = badcalls.BadCalls(MAX_FRONT_BAD_CALLS)
         while True:
             try:
-                return self._front_call(messages)
+                return self._front_call(messages, bad.think_off)
             except RuntimeError as e:
-                if asked == MAX_FRONT_BAD_CALLS or not _bad_tool_call(e):
+                note = bad.note(e, self.ui, self._conductor_trace)
+                if note is None:
                     raise
-                asked += 1
-                if self._conductor_trace:
-                    self._conductor_trace.guard("bad_call")
-                self.ui.info("(the model's tool call was broken; asking it again)")
-                messages = [*messages, {"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])}]
+                messages = [*messages, note]
 
-    def _front_call(self, messages: list[dict]) -> dict:
+    def _front_call(self, messages: list[dict], think_off: bool = False) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
         box: dict = {}
         gone = threading.Event()  # nobody waits for the reply any more
-        more = {"stopped": gone.is_set, "beside": self.active_worker is not None} if self._chat_fn is _default_chat else {}
+        more = {"stopped": gone.is_set, "beside": self.active_worker is not None, "think_off": think_off} if self._chat_fn is _default_chat else {}
 
         def call() -> None:
             try:

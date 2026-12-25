@@ -1,5 +1,5 @@
 {
-  "_comment": "Where mentat downloads each model it uses. Every model installs under its Ollama name whatever the source. docker = Docker Hub model pinned by manifest digest (tag@sha256:...): Docker's official ai/ copy, or reshdesu/<model> re-hosted by scripts/publish_docker_model.py when ai/ lacks it (README in the image names the source); hf = Hugging Face GGUF; modelfile = src/mentat/modelfiles/<name>.Modelfile, Ollama's own renderer/template, applied to docker and hf copies so tool calls parse. ollama: false = not in the Ollama library; drafter = llama.cpp only, a second pinned image with the model's drafter (mtp-*.gguf); drafter_built_in = the drafter is inside the weights; vision_cpu = pictures are read on the processor, because the GPU has no room left for it (qwen3.8:27b-q3 crashed on its first picture on 16 GB); worker_effort = the thinking level sent for a worker's calls (docs/decisions/2026-12-24-worker-thinks-at-medium.md). Checked weekly by scripts/model_sources.py (.github/workflows/model-sources.yml).",
+  "_comment": "Where mentat downloads each model it uses. Every model installs under its Ollama name whatever the source. docker = Docker Hub model pinned by manifest digest (tag@sha256:...): Docker's official ai/ copy, or reshdesu/<model> re-hosted by scripts/publish_docker_model.py when ai/ lacks it (README in the image names the source); hf = Hugging Face GGUF; modelfile = src/mentat/modelfiles/<name>.Modelfile, Ollama's own renderer/template, applied to docker and hf copies so tool calls parse. ollama: false = not in the Ollama library; drafter = llama.cpp only, a second pinned image with the model's drafter (mtp-*.gguf); drafter_built_in = the drafter is inside the weights; vision_cpu = pictures are read on the processor, because the GPU has no room left for it (qwen3.8:27b-q3 crashed on its first picture on 16 GB); worker_effort = the thinking level sent for a worker's calls (docs/decisions/2026-12-24-worker-thinks-at-medium.md). think_tags = the model writes <think>...</think> and <tool_call>, so mentat checks that a thought was finished before a call (llamacpp.Thought). Checked weekly by scripts/model_sources.py (.github/workflows/model-sources.yml).",
   "models": {
     "qwen3:8b": {
       "uses": "not a default; `mentat use` only",
@@ -24,12 +24,14 @@
       "uses": "10-11 GB GPUs, vision",
       "docker": "ai/qwen3.5:9b-q4_K_M@sha256:3493c33b5d9cffd4abedb10f22578831443197ff2aaa10924d8ac1ad345a232b",
       "hf": "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+      "think_tags": true,
       "modelfile": "qwen3.5"
     },
     "qwen3.5:4b": {
       "uses": "no GPU, and GPUs under 10 GB, vision",
       "docker": "ai/qwen3.5:4b-q4_K_M@sha256:2777f639865cf7f8f582ca9e56e669d91040c48b8d6d5443d350f182ce960f3a",
       "hf": "hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
+      "think_tags": true,
       "modelfile": "qwen3.5"
     },
     "ornith:9b": {
@@ -53,6 +55,7 @@
       "drafter_built_in": true,
       "vision_cpu": true,
       "worker_effort": "medium",
+      "think_tags": true,
       "modelfile": "qwen3.8"
     }
   }
