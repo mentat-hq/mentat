@@ -68,7 +68,7 @@ function Section(p: { id: SecId; name: string; rows: CxRow[]; empty: string; add
   return <section class={["ov-sec", { shut: isShut() }]} id={p.id}>
     <div class="ov-sh cx-sh">
       <button class="cx-shb" data-sec={p.id} aria-expanded={isShut() ? "false" : "true"} onClick={() => setShut((x) => (x.includes(p.id) ? x.filter((y) => y !== p.id) : [...x, p.id]))}>
-        <Icon name="chev" w={1.6} /><span>{p.name}</span><span class="ov-n">{"· " + p.rows.length}</span></button>
+        <span>{p.name}</span><span class="ov-n">{"· " + p.rows.length}</span><Icon name="more" w={2} /></button>
       <Show when={p.add}>{(add) => <button class="cx-add" data-add={p.id} data-tip={add().tip} aria-label={add().tip} onClick={() => add().go()}><Icon name="plus" w={1.6} /></button>}</Show>
     </div>
     <ul class="ov-rows">{p.first}<For each={p.rows} keyed={(r) => r.key}>{(r) => <Row row={r()} />}</For></ul>

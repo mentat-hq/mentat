@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { LineIcon, RIGHT } from "../../shared/chat/icons";
 import { since } from "../chat";
 import { isOpen, jobSteps, openSplit, stepsDone } from "../jobs";
 import type { Job } from "../store";
@@ -37,7 +38,7 @@ export const JobLine = (p: { job: Job }) => {
           {ended(p.job)}<ActsParts acts={p.job.acts} lead={!!ended(p.job)} />
           <span class="wc-took">{(ended(p.job) || p.job.acts?.parts.length ? " · " : "") + since(p.job.start, p.job.end)}</span></span>
       </Show>
-      <span class="wc-more"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4" /></svg></span>
+      <span class="wc-more"><LineIcon d={RIGHT} w={1.2} /></span>
     </div>
   );
 };

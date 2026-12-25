@@ -2,6 +2,12 @@ import { Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 type IconProps = { d: string; w: number };
+/** A folded group: three dots say that more is in it. An open one shows nothing in their place. */
+export const MORE = "M4 8h.01M8 8h.01M12 8h.01";
+/** An arrow takes you somewhere. Its head is curved and thin, never a chevron. */
+export const DOWN = "M8 3v9.6M4.7 9.2c1.7.7 2.8 1.8 3.3 3.4.5-1.6 1.6-2.7 3.3-3.4";
+export const RIGHT = "M3.4 8h9.2M9.2 4.7c.7 1.7 1.8 2.8 3.4 3.3-1.6.5-2.7 1.6-3.4 3.3";
+export const LEFT = "M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3";
 /** One 16 px line icon: a path and its stroke width. */
 export const LineIcon = (p: IconProps): JSX.Element =>
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width={p.w} stroke-linecap="round" stroke-linejoin="round"><path d={p.d} /></svg>;

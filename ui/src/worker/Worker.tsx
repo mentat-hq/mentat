@@ -4,6 +4,7 @@
 import { createEffect, createMemo, createStore, flush, For, Match, Show, Switch } from "solid-js";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
+import { LEFT } from "../shared/chat/icons";
 import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, Rail, Ring, scroller } from "../shared/chat";
 import type { ComposerHandle } from "../shared/chat";
 import { apply, curRow, emptyLog } from "./model";
@@ -108,7 +109,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     });
     return <>
       <header class="wk-head">
-        <Show when={opts.onBack}><button class="wk-back" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" onClick={() => opts.onBack?.()}><LineIcon d="M10 3.5 5.5 8l4.5 4.5" w={1.8} /></button></Show>
+        <Show when={opts.onBack}><button class="wk-back" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" onClick={() => opts.onBack?.()}><LineIcon d={LEFT} w={1.4} /></button></Show>
         <span class="wk-title" data-tip={s.meta ? title() : undefined}>{s.meta ? title() || "Worker" : ""}</span>
         <Show when={opts.onPopOut}><button class="wk-pop" data-tip="Open in an editor tab" aria-label="Open in an editor tab" onClick={() => opts.onPopOut?.(jobId)}>
           <LineIcon d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5" w={1.5} /></button></Show>
