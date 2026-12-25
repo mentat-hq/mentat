@@ -1,19 +1,36 @@
 """Hands-off doesn't start another AI agent (claude, codex, ...): the step is rejected at once and listed at the end.
 
 Such an agent reads the project by itself, sends what it picks to its maker and uses up the person's plan, and none of
-that can be undone (the person, Dec 25 2026). This finds the program a command starts, not a word in it, because
+that can be undone (the person, Dec 25 2026). The setting mentat.otherAgents (terminal: --other-agents) can make it ask
+or allow instead. This finds the program a command starts, not a word in it, because
 `uv run pytest tests/gemini` is ordinary work. A name hidden in a variable or a script isn't seen.
 """
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 
-from .approvals import _ASSIGN, _BLIND, _SHELL_KEYWORDS, _SHELL_PROGS, _UV_RUN_VALUE_OPTS, _tokenize, each_command
+from .approvals import (
+    _ASSIGN,
+    _BLIND,
+    _ONLY_READS,
+    _SHELL_KEYWORDS,
+    _SHELL_PROGS,
+    _UV_RUN_VALUE_OPTS,
+    _tokenize,
+    each_command,
+    hands_off_why,
+    in_hands_off,
+)
 
-AGENTS = {"claude", "agy", "kiro-cli", "codex", "gemini", "copilot", "cursor-agent", "opencode", "aider", "qwen"}
+CHOICES = ("reject", "ask", "allow")
+AGENTS = {"claude", "agy", "kiro-cli", "codex", "gemini", "copilot", "cursor-agent", "opencode", "aider", "qwen",
+          "amp", "crush", "droid", "cline"}
 _PACKAGES = {"claude-code": "claude", "gemini-cli": "gemini", "opencode-ai": "opencode", "aider-chat": "aider", "qwen-code": "qwen"}
-_ONLY_ASKS = {"--version", "-v", "-V", "--help", "-h"}  # starts nothing
+_ONLY_ASKS = {"--version", "-V", "--help", "-h"}  # starts nothing (aider's -v is "verbose")
+# Options that switch an agent's own rules off or load others from a file
+_UNCHECKED = re.compile(r"\s-\S*(dangerous|bypass|yolo|full-auto|mcp-config|settings|allow-all|trust-all|yes-always)", re.I)
 _WRAPPERS = _BLIND - {"cd", "pushd", "popd", "source", ".", "eval", "function", "alias", "trap",
                       # another computer, container or user: the next word is a host, a file or an image
                       "ssh", "slogin", "mosh", "sshfs", "ssh-copy-id", "scp", "rsync", "sftp", "docker", "docker-compose", "podman",
@@ -86,3 +103,34 @@ def _after_options(prog: str, words: list[str]) -> list[str]:
     while words and words[0].startswith("-"):
         words = words[2 if words[0] in takes else 1:]
     return words
+
+
+def choice(ui) -> str:
+    """What Hands-off does with another AI agent: reject, ask or allow. Only the person's own settings say so."""
+    told = getattr(ui, "other_agents", None)
+    return told if told in CHOICES else CHOICES[0]
+
+
+def allowed(ui, command: str) -> bool:
+    """Runs without a card and outside the write sandbox, because an agent keeps its sign-in and chats in the home folder.
+    So nothing else may ride along: only the installed agent by its bare name, with its own rules on, and commands that
+    just read. For the check of files and redirects the agent counts as an echo. The rest goes the usual way."""
+    if choice(ui) != "allow" or not getattr(ui, "hands_off", None) or _UNCHECKED.search(command):
+        return False
+    agents = 0
+    for text, _ in each_command(command):
+        if not (words := text.split()):
+            continue
+        if words[0] in AGENTS and _installed(ui, words[0]):
+            agents, text = agents + 1, text.replace(words[0], "echo", 1)
+        elif words[0] not in _ONLY_READS:
+            return False
+        if hands_off_why(ui, text):
+            return False
+    return agents > 0
+
+
+def _installed(ui, name: str) -> bool:
+    """The program is the person's own, not one that lies in the project."""
+    path = shutil.which(name)
+    return bool(path) and not in_hands_off(ui, path) and not in_hands_off(ui, str(Path(path).resolve()))

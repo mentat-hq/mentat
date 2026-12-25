@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, switches, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, other_agents, switches, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -484,7 +484,7 @@ def _doctor_mcp(root: Path) -> None:
         line = f"{e['name']} [{e['source']}]"
         if e["state"] == "ready":
             cmd = " ".join([e["command"], *e["args"]])[:90]
-            approved = approvals.has(mcp.server_key(e["name"], e["command"], e["args"]))
+            approved = approvals.has(mcp.server_key(e, root))
             line += f": {cmd}" + ("" if approved else " (will ask before first start)")
             if e["online_risk"]:
                 warn(line + " — may download packages or go online")
@@ -492,6 +492,13 @@ def _doctor_mcp(root: Path) -> None:
                 ok(line)
         else:
             print(f"  [info] {line}: {e['state']}" + (f" ({e['error']})" if e["error"] else ""))
+
+
+def _doctor_key() -> bool:
+    """Says so when part of the engine answers programs that lack mentat's key."""
+    if where := engine.without_key():
+        bad(f"{where} answers without mentat's key. When no chat runs: mentat engine stop, then mentat engine start")
+    return bool(where)
 
 
 def _doctor_engine(args: argparse.Namespace) -> int:
@@ -505,13 +512,15 @@ def _doctor_engine(args: argparse.Namespace) -> int:
         return 1
     try:
         ok(engine.start())
+        problem = _doctor_key()
         if args.speed:
             model = models_in_use()[0]   # the panel's, else this machine's default
             model = model if model in [m["name"] for m in have] else have[0]["name"]
             res = engine.check(model)
             ok(f"{model}: {res['tok_s']} tokens/sec")
             (ok if res["tools"] else bad)("tool calling: " + ("calls tools correctly" if res["tools"] else "no valid tool call"))
-            return 0 if res["tools"] else 1
+            return 0 if res["tools"] and not (_doctor_key() or problem) else 1
+        return int(problem)
     except (OSError, RuntimeError, ValueError) as e:
         bad(str(e))
         return 1
@@ -752,6 +761,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     sfile = agent.session_path(root)
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
+        ui.other_agents = getattr(args, "other_agents", None)
         a = agent.Agent(root=root, model=model, ui=ui, context=ctx, plan=plan, profile=profile, session_file=sfile,
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
@@ -772,6 +782,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         return agent.json_repl(a, orchestrator=orch)
     still = _still_terminal(args, last, name)
     ui = (agent.JsonUI if still else WorkingUI)(allow=allow, auto_edit=args.auto_edit)
+    ui.other_agents = getattr(args, "other_agents", None)
     if getattr(args, "orchestrator", False):
         intro.done()
         from .orchestrator import Orchestrator
@@ -1127,6 +1138,8 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
     ag.add_argument("--hands-off", action="append", default=[], metavar="PATH",
                     help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
+    ag.add_argument("--other-agents", choices=other_agents.CHOICES, default=other_agents.CHOICES[0],
+                    help="what Hands-off does when mentat wants to start claude, codex or another AI agent (default: reject)")
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",

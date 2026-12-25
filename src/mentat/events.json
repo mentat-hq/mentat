@@ -151,6 +151,10 @@
   "diagnostics": [
    "extension"
   ],
+  "diff_shown": [
+   "extension",
+   "panel"
+  ],
   "done": [
    "agent",
    "extension",
@@ -266,6 +270,10 @@
   ],
   "job_start": [
    "agent",
+   "panel"
+  ],
+  "keyboard": [
+   "extension",
    "panel"
   ],
   "left_side": [

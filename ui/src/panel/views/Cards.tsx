@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Match, onSettled, Show, Switch } from "solid-js";
+import { createMemo, createSignal, flush, For, Match, onSettled, Show, Switch } from "solid-js";
 import { nodes } from "../../shared/dom";
 import { cancelEdit, submitEdit, type EditCode } from "../edit";
 import type { Ev } from "../events";
@@ -7,9 +7,9 @@ import { post } from "../host";
 import { finishWork, resetAssistant } from "../run";
 import type { CardEvent, Item, Waits } from "../store";
 import { add, drop, itemEl, putItem, s } from "../store";
-import { nextDiff, showDiff } from "./FilePage";
+import { nextDiff, showDiff, shownFile } from "./FilePage";
 import { personAnswered, waitingOnPerson } from "./LiveLine";
-import { scroll } from "./Log";
+import { chat, scroll } from "./Log";
 import { clearWelcome } from "./Welcome";
 
 // The cards that wait on the person: an edit, a command, access outside the project, a question, an ssh prompt.
@@ -98,7 +98,7 @@ export function diffLines(diff: string): { text: string; cls: string }[] {
 
 /** The person's yes or no to an edit, from its card or from the file beside the chat. */
 export function answerEdit(id: number, req: string, approved: boolean): void {
-  putItem(id, "card", (c) => { c.state = approved ? "accepted" : "rejected"; });
+  chat.still(() => { putItem(id, "card", (c) => { c.state = approved ? "accepted" : "rejected"; }); flush(); });
   personAnswered();
   post({ type: "approval", id: req, approved });
 }
@@ -132,21 +132,35 @@ function cardDiff(all: { text: string; cls: string }[]): CardDiff {
 const wrapAt = (text: string) => { const n = Math.min(text.search(/[^-+\s]|$/) + 2, 16) + "ch"; return { "padding-left": n, "text-indent": "-" + n }; };
 /** A long call breaks after a bracket or comma, or before a dot, not inside a name. */
 const pieces = (text: string) => text.split(/(?<=[([{,])(?![)\]}])|(?=\.[a-z_])/i);
+/** How an answered change ended: a small mark beside the file, its word on hover and for a screen reader. */
+const Verdict = (p: { state: Card["state"] }) => {
+  const word = () => (p.state === "accepted" ? "Accepted" : p.state === "rejected" ? "Rejected" : "Cancelled by Stop");
+  return <span class={["verdict", p.state]} role="img" aria-label={word()} data-tip={word()}>
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d={p.state === "accepted" ? CODICON.check : p.state === "rejected" ? CODICON.close : "M3 7.5h10v1H3z"} /></svg></span>;
+};
 const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   const lines = createMemo(() => diffLines(p.ev.diff || ""));
   const shown = createMemo(() => cardDiff(lines()));
   const count = (cls: string) => lines().filter((l) => l.cls === cls).length;
   const resolve = (approved: boolean) => answerEdit(p.item.id, p.ev.id, approved);
+  // Once answered it folds to its first line, which stays where it was; a click there opens it again.
+  const [open, setOpen] = createSignal(false);
+  const waits = () => p.item.state === "open";
+  const head = () => <>
+    <strong>{p.ev.path}</strong><Show when={!waits()}><Verdict state={p.item.state} /></Show>
+    <span class="stats"><Show when={count("diff-add")}><span class="stat-add">{"+" + count("diff-add")}</span></Show>{" "}<Show when={count("diff-del")}><span class="stat-del">{"-" + count("diff-del")}</span></Show></span></>;
   return (
     <div class="card" ref={(e) => { itemEl.set(p.item.id, e); }}>
-      <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><Show when={count("diff-add")}><span class="stat-add">{"+" + count("diff-add")}</span></Show>{" "}<Show when={count("diff-del")}><span class="stat-del">{"-" + count("diff-del")}</span></Show></span></div>
-      <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><For each={pieces(l().text || " ")} keyed={false}>{(part) => <>{part()}<wbr /></>}</For></span>}</For></pre>
-      <Show when={shown().more}><button type="button" class="more-lines" disabled={p.item.state !== "open"} onClick={() => showDiff(p.item.id, p.ev)}>{shown().more}</button></Show>
-      <Buttons item={p.item}>
+      <Show when={waits()} fallback={<button type="button" class="card-head" aria-expanded={open() ? "true" : "false"} onClick={() => chat.still(() => { setOpen(!open()); flush(); })}>{head()}</button>}><div class="card-head">{head()}</div></Show>
+      <Show when={waits() || open()}>
+        <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><For each={pieces(l().text || " ")} keyed={false}>{(part) => <>{part()}<wbr /></>}</For></span>}</For></pre>
+        <Show when={shown().more}><button type="button" class="more-lines" disabled={!waits()} onClick={() => showDiff(p.item.id, p.ev)}>{shown().more}</button></Show>
+      </Show>
+      <Show when={waits()}><div class="card-actions">
         <IconButton kind="primary" name="Accept" path={CODICON.check} onPress={() => resolve(true)} />
         <IconButton kind="outline" name="Reject" path={CODICON.close} onPress={() => resolve(false)} />
-        <IconButton kind="outline" name="Open diff" path={CODICON.diff} onPress={() => showDiff(p.item.id, p.ev)} />
-      </Buttons>
+        <Show when={s.shownDiff !== p.ev.id && shownFile() !== p.item.id}><IconButton kind="outline" name="Open diff" path={CODICON.diff} onPress={() => showDiff(p.item.id, p.ev)} /></Show>
+      </div></Show>
     </div>
   );
 };
