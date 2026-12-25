@@ -38,6 +38,7 @@ HOME = Path(os.environ.get("TESTBED_HOME") or "/root/testbed")
 NODE = "v22.21.1"
 SRC = Path.cwd()
 LIMIT = {"stack": 600, "edit": 600}
+MORE = {}  # workspace-code.py: more of mentat's arguments, per arm
 ASK = {
     "open": "which projects do I have open here?",
     "where": "where do the discounts get taken off?",
@@ -246,7 +247,7 @@ def drive(arm, task, env, folder):
     if (left := up()) != "none":
         raise RuntimeError(f"servers of an earlier run still answer: {left}")
     limit = LIMIT.get(task, 300)
-    cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(root), "--model", MODEL, "--orchestrator", "--worktrees", "--incognito"]
+    cmd = [sys.executable, "-m", "mentat", "--json", "--dir", str(root), "--model", MODEL, "--orchestrator", "--worktrees", "--incognito", *MORE.get(arm, [])]
     log = (folder / "stderr.log").open("w")
     p = subprocess.Popen(cmd, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, bufsize=1, start_new_session=True,
                          env=env_for({**env, "PYTHONPATH": str(SRC / "src"), "MENTAT_ENGINE": "llamacpp"}))
