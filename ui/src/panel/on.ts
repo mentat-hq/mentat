@@ -162,6 +162,7 @@ export function on(ev: Msg): void {
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();
+      putJob(s.curJob, (j) => { j.waited = ev.waited ?? 0; });
       endJob("failed", "Error", ev.text);
       setBusy(false);
       resetAssistant();
@@ -289,13 +290,12 @@ function onCancelled(ev: Ev<"cancelled">): void {
       if (i.k === "confirm") i.cancelled = true;
     }
   });
-  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
-  putJob(s.curJob, (j) => { j.acts = acts; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
+  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;
+  putJob(s.curJob, (j) => { j.acts = acts; j.waited = waited; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
   const ran = endJob("stopped", "Stopped", ev.text);
   setBusy(false);
   resetAssistant();
-  if (ran) scroll();  // no "Done" line under a worker's answer, so bring its end into view here
-  else if (hadWork || ev.text) addFoot("Stopped", ev.actions);
+  if (ran || hadWork || ev.text) addFoot("Stopped", start && start + waited, ran ? undefined : ev.actions);
   put((x) => { x.queuePaused = x.queuedTasks.length > 0; });
 }
 function onDone(ev: Ev<"done">): void {
@@ -324,12 +324,11 @@ function onDone(ev: Ev<"done">): void {
   } else if (text) addReply(reportHtml(text, job), text);
 
   const left = ev.unfinished ?? [], unfinished = left.length > 0 || /^(\*\*)?not finished/i.test(text);
-  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
-  putJob(s.curJob, (j) => { j.acts = acts; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
+  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;
+  putJob(s.curJob, (j) => { j.acts = acts; j.waited = waited; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
   closeDone(endJob(unfinished ? "unfinished" : "done", unfinished ? "Not finished" : "Done", text));
   setBusy(false);
   resetAssistant();
-  if (job) scroll();
-  else if (hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", ev.actions);
+  if (job || hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", start && start + waited, job ? undefined : ev.actions);
   nextInQueue();
 }

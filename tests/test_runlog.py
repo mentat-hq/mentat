@@ -122,3 +122,29 @@ def test_a_card_is_asked_again_until_it_is_answered(tmp_path):
     t.join(5)
     pipe.close()
     assert got == {"ok": True}
+
+
+def test_the_end_says_how_long_the_run_waited_for_the_person(monkeypatch):
+    now = [1000]
+    monkeypatch.setattr("mentat.runlog._now", lambda: now[0])
+    log = runlog.RunLog()
+
+    def at(ms, do):
+        now[0] = ms
+        do()
+
+    log.begin([])
+    at(2000, lambda: log.add({"type": "approve_edit", "id": 1}))
+    at(3000, lambda: log.add({"type": "ask", "id": 2}))  # both open: counted once
+    at(5000, lambda: log.answered(1))
+    at(6000, lambda: log.answered(2))
+    at(6500, lambda: log.answered(2))  # the agent says it again after the panel
+    at(8000, lambda: log.add({"type": "approve_command", "id": 3}))  # still open when Stop ends the run
+    stop = {"type": "cancelled"}
+    at(9000, lambda: log.add(stop))
+    assert stop["waited"] == 5000
+    log.answered(3)
+    log.begin([])
+    done = {"type": "done"}
+    at(20000, lambda: log.add(done))
+    assert "waited" not in done  # the next run starts from nothing

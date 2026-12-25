@@ -88,7 +88,7 @@ export function startJob(title: string, ack: string, n = 0, now = Date.now()): v
     x.now = now;
     x.jobs.push({ id, n, title, status: "working", kind, model: x.hasOrchestrator ? "" : x.modelName, now: "", ask: ask?.id ?? 0, askMid: ask?.mid ?? "",
       home, live: true, steps: [], done: 0, flags: { edit: false, check: false, checking: false, read: false, report: false },
-      start: now, end: 0, stepAt: now, stepTools: 0, tools: 0, toolAt: 0, ctx: null, acts: null, branch: "", base: "", cps: [], files: [], pr: "" });
+      start: now, end: 0, waited: 0, stepAt: now, stepTools: 0, tools: 0, toolAt: 0, ctx: null, acts: null, branch: "", base: "", cps: [], files: [], old: false, pr: "" });
     x.curJob = id;
   });
   if (v.pendingThink) { jobEvent(id, { type: "think", text: v.pendingThink }); v.pendingThink = ""; }
