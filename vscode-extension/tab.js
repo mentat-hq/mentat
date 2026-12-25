@@ -7,7 +7,7 @@
 
 const vscode = require("vscode");
 
-const CHAT = "mentat.chat", DETAILS = "mentat.details";
+const CHAT = "mentat.chat", DETAILS = "mentat.details", OURS = [CHAT, DETAILS, "mentat.worker"];
 // What Details draws from. A run's own events stay with the chat, which sends its rows as "details".
 const TOLD = new Set(["ready", "mode", "settings", "rail_style", "context", "context_changed", "hosts", "ssh_activity", "details", "details_show"]);
 const quiet = (command, ...args) => vscode.commands.executeCommand(command, ...args).then(undefined, () => {});
@@ -115,11 +115,17 @@ class Tab {
     this.told = key;
   }
 
-  async open() {
+  open() { return this._open(() => this._build()); }
+
+  /** VS Code starts extensions again without a reload when a second folder is added or the first one changes. It leaves our
+   *  tabs on screen then, but hands them to nobody: a new chat takes the old one's place. Without one it stays closed. */
+  replace() { return this._open(() => this._rebuild()); }
+
+  async _open(build) {
     if (this.on) { this._keyboard(this.chat); return; }
     if (this.opening) return;
     this.opening = true;
-    try { await this._build(); } finally { this.opening = false; }
+    try { await build(); } finally { this.opening = false; }
   }
 
   /** VS Code is bringing the tab back after a reload: it is in view, so it is handed over by itself. */
@@ -138,19 +144,36 @@ class Tab {
     if (column(1) && column(1).tabs.length) throw new Error("a click came in between: this group isn't ours to lock");
     const chat = this._panel(CHAT, "mentat", { viewColumn: vscode.ViewColumn.One });
     this._adoptChat(chat);
-    // These act on the editor in use. The chat's page takes the keyboard once it has loaded, so ours is brought back to
-    // the front first, for up to 3 s in a slow window; another editor than ours is never pinned or locked. A closed
-    // panel throws when asked whether it is active.
-    const open = () => this.chat === chat;
-    const run = async (...command) => {
-      for (let i = 0; i < 10 && open() && !chat.active; i++) { chat.reveal(); await until(() => !open() || chat.active); }
-      if (open() && chat.active) await quiet(...command);
-    };
+    const open = () => this.chat === chat, run = this._runner(chat);
     await run("workbench.action.pinEditor");
     await run("workbench.action.lockEditorGroup");
     if (this.split) await run("vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
     if (open() && this.split && this.swapped.get() && this.own === 1) await this.swap();
     if (open()) this._keyboard(chat);
+  }
+
+  /** The new tab opens in the old one's column before that one closes, so columns, sizes and sides stay as they are. */
+  async _rebuild() {
+    const { all } = vscode.window.tabGroups, at = all.find((g) => g.tabs.some((t) => isOf(t, CHAT)));
+    if (!at) return;
+    const dead = all.flatMap((g) => g.tabs).filter((t) => OURS.some((type) => isOf(t, type)));
+    const chat = this._panel(CHAT, "mentat", { viewColumn: at.viewColumn });
+    this._adoptChat(chat);
+    await vscode.window.tabGroups.close(dead, true).then(undefined, () => {});
+    await this._runner(chat)("workbench.action.pinEditor");
+    if (this.chat === chat) this._keyboard(chat);
+  }
+
+  /** Runs commands on this panel only. */
+  _runner(chat) {
+    // These act on the editor in use. The chat's page takes the keyboard once it has loaded, so ours is brought back to
+    // the front first, for up to 3 s in a slow window; another editor than ours is never pinned or locked. A closed
+    // panel throws when asked whether it is active.
+    const open = () => this.chat === chat;
+    return async (...command) => {
+      for (let i = 0; i < 10 && open() && !chat.active; i++) { chat.reveal(); await until(() => !open() || chat.active); }
+      if (open() && chat.active) await quiet(...command);
+    };
   }
 
   /** After a reload VS Code brings a tab back only once it is looked at. Until then it is in nobody's hands: a new one takes its place. */

@@ -175,7 +175,15 @@ class MentatViewProvider {
    *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
   start() {
     if (process.env.MENTAT_START === "side" || Tab.loose()) this._chats.wait().then(() => showOnce(this._context));
-    else (Tab.returns() ? Promise.resolve() : this._startBig()).then(() => this._chats.place()).then((moved) => { if (moved && this._tab.on) this._tab.open(); });
+    else (this._again() ? this._openTab("replace") : Tab.returns() ? Promise.resolve() : this._startBig()).then(() => this._chats.place()).then((moved) => { if (moved && this._tab.on) this._tab.open(); });
+  }
+  /** Did this window already start mentat? VS Code keeps a window's id when it only starts the extensions again, and gives a
+   *  new one with every reload. Kept for all windows: a window's own storage starts empty once a folder is added. */
+  _again() {
+    const id = vscode.env.sessionId, state = this._context.globalState, seen = state.get("mentat.windows", []);
+    if (seen.includes(id)) return true;
+    state.update("mentat.windows", [...seen, id].slice(-50));
+    return false;
   }
   _startBig() {
     // VS Code opens its right side bar by itself in a folder it doesn't know, often with nothing in it. Closed once per
@@ -204,8 +212,8 @@ class MentatViewProvider {
   }
 
   /** If the tab can't be made, mentat shows in the side bar. */
-  async _openTab() {
-    try { await this._tab.open(); } catch {
+  async _openTab(how = "open") {
+    try { await this._tab[how](); } catch {
       if (this._tab.on) return;
       if (this._side && this._view !== this._side) this._show(this._side);  // a page in use keeps its text
       vscode.commands.executeCommand("mentat.chatView.focus", { preserveFocus: true }).then(undefined, () => {});
