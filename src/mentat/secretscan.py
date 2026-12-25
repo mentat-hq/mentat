@@ -245,14 +245,16 @@ class PushApart(Exception):
     """The command commits and pushes at once, so the push can't be looked at first."""
 
 
-def scan_command(command: str, root: Path, home: Path | None = None) -> list[Finding]:
-    """The secrets a command would commit or send. Raises OSError when git can't say. git only runs in the project (and
-    `home`, a worktree's checkout): another repo's config can name programs, and nobody approved the command yet."""
+def scan_command(command: str, root: Path, home: Path | None = None, inside: list[str] | tuple[str, ...] = ()) -> list[Finding]:
+    """The secrets a command would commit or send. Raises OSError when git can't say. git only runs in the project (with
+    `home`, a worktree's checkout, and `inside`, the repositories in a folder of projects): another repo's config can name
+    programs, and nobody approved the command yet."""
     steps = git_steps(command, root)
     commits, pushes = (any(sub == want for _, sub, _ in steps) for want in ("commit", "push"))
     if not commits and not pushes:
         return []
-    if any(_repo(cwd) not in {_repo(top) for top in (root, home) if top} for cwd, _, _ in steps):
+    ours = {_repo(top) for top in (root, home, *(root / name for name in inside)) if top}
+    if any(_repo(cwd) not in ours for cwd, _, _ in steps):
         raise OSError("it works in another git project")
     if commits and pushes:
         raise PushApart

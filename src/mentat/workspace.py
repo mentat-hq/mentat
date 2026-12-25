@@ -596,6 +596,8 @@ class Workspace:
         if branch not in ("main", "master") and branch != default:
             return True, ""
         where = f" of {folder.name}" if folder else ""
+        if folder and self.target_branch and self._git("switch", self.target_branch, cwd=folder)[0] == 0:
+            return True, f"\nnote: Working on {folder.name}'s branch {self.target_branch}."
         hint = GHOST if self.ghost else re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
         words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
         base = "mentat/" + "-".join(words)[:40].strip("-")
@@ -789,12 +791,13 @@ class Workspace:
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
-            moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
-            if moved and (project := projects.of(self.root, p)) != self.root:   # mentat's folder is no repository, this one is
-                moved, branch_note = self.ensure_branch(project)
+            project = projects.of(self.root, p)   # not root: a repository in it, whose branch is the one that counts
+            moved, branch_note = (self.ensure_branch(project) if project != self.root else
+                                  self.ensure_worktree() if self.use_worktree else self.ensure_branch())
             if not moved:
                 return branch_note
-            self.branch_note = branch_note or self.branch_note   # said once, so it waits for the first edit that stays
+            if branch_note not in self.branch_note:
+                self.branch_note += branch_note   # said once, so it waits for the first edit that stays
             if self.root != started and (p == started or started in p.parents):
                 p = (self.root / p.relative_to(started)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -1308,8 +1311,9 @@ class Workspace:
 
     def _secrets_in(self, command: str) -> str:
         """'' or a NOT RUN message: `command` would commit or push a secret (#373). The value is never repeated."""
+        from . import projects   # late: it imports this module
         try:
-            found = secretscan.scan_command(command, self.root, self.home)
+            found = secretscan.scan_command(command, self.root, self.home, projects.inside(self.root))
         except secretscan.PushApart:
             return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
                     "for secrets first. Nothing happened. Run the push as its own command.")
@@ -1331,7 +1335,8 @@ class Workspace:
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
-        found = []
+        from . import projects   # late: it imports this module
+        found, project = [], projects.command_of(command)[0]
         for part in re.split(r"&&|\|\||;|\|", command):
             try:
                 args = shlex.split(part)
@@ -1345,7 +1350,7 @@ class Workspace:
                 if a.startswith("-"):
                     continue
                 try:
-                    p = self.path(a)
+                    p = self.path(os.path.join(project, a))
                 except (ValueError, PermissionError, OSError):
                     continue
                 if p.is_file() and a not in found:

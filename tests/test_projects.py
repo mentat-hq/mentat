@@ -162,17 +162,57 @@ def test_cd_goes_to_the_project_also_with_a_cdpath(two: Path, monkeypatch):
     assert str(two / "etl") in a.ws.run_command("cd etl && pwd")
 
 
+def _git(folder: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+
 def test_an_edit_goes_to_a_branch_of_its_own_project(two: Path):
-    branch = lambda name: subprocess.run(["git", "branch", "--show-current"], cwd=two / name, capture_output=True, text=True).stdout.strip()
-    start = branch("frontend")
-    subprocess.run(["git", "branch", "-m", "main"], cwd=two / "etl", check=True)
+    start = _git(two / "frontend", "branch", "--show-current")
+    _git(two / "etl", "branch", "-m", "main")
     for use_worktree in (False, True):
-        subprocess.run(["git", "switch", "-q", "main"], cwd=two / "etl", check=True)
+        _git(two / "etl", "switch", "-q", "main")
         ws = _agent(two).ws
         ws.use_worktree, ws.task_hint = use_worktree, "add notes"
         said = ws.write_file("etl/notes.md", f"one {use_worktree}\n")
-        assert branch("etl").startswith("mentat/add-notes") and "off main of etl" in said, said
-        first = branch("etl")
+        first = _git(two / "etl", "branch", "--show-current")
+        assert first.startswith("mentat/add-notes") and "off main of etl" in said, said
         ws.write_file("etl/notes.md", "two\n")
         ws.write_file("loose.md", "in no project\n")
-        assert branch("etl") == first and branch("frontend") == start
+        assert _git(two / "etl", "branch", "--show-current") == first
+        assert _git(two / "frontend", "branch", "--show-current") == start
+
+
+def test_only_the_edited_project_changes_its_branch_and_a_named_branch_is_used(tmp_path: Path):
+    """mentat's folder is a plain one in a repository (a home folder under git), etl is a repository in it."""
+    _repo(tmp_path, {"a": ""})
+    _git(tmp_path, "branch", "-m", "main")
+    etl = _repo(tmp_path / "dev" / "etl", {"a": ""})
+    _git(etl, "branch", "-m", "main")
+    _git(etl, "branch", "fix/x")
+    for use_worktree, target in ((True, "fix/x"), (False, "")):
+        ws = _agent(tmp_path / "dev").ws
+        ws.use_worktree, ws.target_branch = use_worktree, target
+        _git(etl, "switch", "-q", "main")
+        ws.write_file("etl/a", f"{target}\n")
+        now = _git(etl, "branch", "--show-current")
+        assert now == target if target else now.startswith("mentat/")
+        assert _git(tmp_path, "branch", "--show-current") == "main"
+        _git(etl, "commit", "-qam", "x")
+
+
+def test_nothing_is_written_when_the_branch_cannot_be_made(two: Path):
+    _git(two / "etl", "branch", "-m", "main")
+    _git(two / "etl", "branch", "mentat")   # so mentat/<name> can't exist
+    said = _agent(two).ws.write_file("etl/notes.md", "one\n")
+    assert said.startswith("error: not editing on main of etl") and not (two / "etl" / "notes.md").exists()
+
+
+def test_commands_in_a_project_are_looked_at_as_in_the_project_alone(two: Path):
+    from mentat import secretscan
+    ws = _agent(two).ws
+    assert ws._inplace_files("cd etl && sed -i 1d pkg/total.py") == ["pkg/total.py"]
+    (two / "etl" / "new.py").write_text("x = 1\n")
+    commit = "cd etl && git add new.py && git commit -m x"
+    assert secretscan.scan_command(commit, two, inside=projects.inside(two)) == []
+    with pytest.raises(OSError):
+        secretscan.scan_command(commit, two)
