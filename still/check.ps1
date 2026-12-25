@@ -33,13 +33,13 @@ function Log { (wsl -d Ubuntu-24.04 -- cat /tmp/still.err | Out-String) }
 Start-Sleep 14
 
 function Keys($k, $what) { Focus; [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 1500; Watch $what 4 }
-function Copy($what) { Focus; [Windows.Forms.SendKeys]::SendWait("^+a"); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait("^+c"); Start-Sleep 1
+function CopyAll($what) { Focus; [Windows.Forms.SendKeys]::SendWait("^+a"); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait("^+c"); Start-Sleep 1
   $t = [Windows.Forms.Clipboard]::GetText() -split "\r?\n"; Write-Host "--- $what`n$($t[-34..-1] -join "`n")" }
 Focus; Watch "idle" 5
 [Windows.Forms.SendKeys]::SendWait("go~"); Start-Sleep -Milliseconds 700; [Windows.Forms.SendKeys]::SendWait("half a draft")
 Watch "running" 5; Start-Sleep 5; Watch "command question" 5
 Keys "{RIGHT}{RIGHT}" "yes picked"; Keys "~" "edit question"; Keys "{RIGHT}{RIGHT}~" "open question"
-Keys "{TAB}blue" "answer typed"; Keys "~" "done"; Copy "after the run"
+Keys "{TAB}blue" "answer typed"; Keys "~" "done"; CopyAll "after the run"
 Keys "^u" "row emptied"; Keys "/clear~" "cleared"; Keys "/resume~" "list"; Keys "~" "resumed"; Keys "/mode~" "mode menu"; Keys "{ESC}" "menu closed"
-Copy "after resume"; Keys "/exit~" "exit"
+CopyAll "after resume"; Keys "/exit~" "exit"
 Write-Host (wsl -d Ubuntu-24.04 -- bash -c "ls /tmp/w/proj; head -c 800 /tmp/still.err" | Out-String)
