@@ -1210,7 +1210,8 @@ AUTO_PRESETS = {
     "aggressive": {"name": "aggressive", "label": "Aggressive", "aggressive": True,
                    "about": "Also runs any command that stays inside the project, without asking. Still asks for: "
                             "deleting files (rm -r/-f), force-push, history rewrites, discarding changes, sudo, "
-                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, and inline code (bash -c).",
+                            "secrets, paths outside the project, $VARS, cd, xargs, ssh, inline code (bash -c), "
+                            "and starting another AI agent (claude, codex).",
                    "short": "any command inside the project runs; asks for risky ones",
                    "tip": "Runs project commands without asking"},
 }
@@ -1338,9 +1339,12 @@ def preset_runs(ui, command: str) -> bool:
     acc = getattr(ui, "access", None)
     if always_ask_reason(cmd, acc):
         return False
+    from . import other_agents
+    ai = other_agents.started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
     if p.get("allow") and all(_auto_allowed(ui, x) or _auto_allowed(ui, x, p["allow"]) for x in parts):
-        return True
-    if p.get("aggressive") and acc is not None:
+        if not ai or any(other_agents.started(a) == ai for a in p["allow"]):
+            return True
+    if p.get("aggressive") and acc is not None and not ai:
         return hands_off_ok(ui, cmd, [acc.root])
     return False
 

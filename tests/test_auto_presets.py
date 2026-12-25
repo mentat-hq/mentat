@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from mentat import access as access_mod
-from mentat import agent, cli, modes, presets
+from mentat import agent, approvals, cli, modes, presets
 
 
 # How programs take a file to read that isn't a word of its own.
@@ -48,6 +48,26 @@ def test_aggressive_keeps_its_guardrails(tmp_path: Path):
                 "cp a.txt /etc/", "touch ~/x", "echo $HOME", "cd .. && ls", "cat list | xargs touch",
                 "ssh odin uptime", "bash -c 'touch x'", "git checkout -- a.py"]:
         assert not agent.preset_runs(ui, cmd), cmd
+
+
+def test_aggressive_asks_before_another_ai_agent(tmp_path: Path):
+    """It sends code out and uses the person's plan, as in Hands-off, but here somebody can answer."""
+    ui = _ui(tmp_path, "aggressive")
+    for cmd in ["claude -p 'review this'", "npx @openai/codex@latest exec fix", "npm test && gemini -p x", "timeout 60 aider --yes",
+                "uvx --from aider-chat aider", "touch a; codex exec fix &", "echo fix | aider -v"]:
+        assert not agent.preset_runs(ui, cmd) and not approvals.runs_unasked(ui, cmd), cmd
+    for cmd in ["claude --version", "pytest tests/gemini", "mkdir claude", "git commit -m 'ask claude'"]:
+        assert agent.preset_runs(ui, cmd), cmd
+    # what the person allowed by name still runs: in their own preset, or with "always" on a card
+    own = _ui(tmp_path, {"name": "mine", "base": "aggressive", "allow": ["claude -p"]})
+    assert agent.preset_runs(own, "claude -p 'review this'") and not agent.preset_runs(own, "codex exec fix")
+    for base in ("default", "aggressive"):  # a program that starts others doesn't name one
+        runner = _ui(tmp_path, {"name": "run", "base": base, "allow": ["uv run", "npx"]})
+        assert agent.preset_runs(runner, "uv run ruff check") and agent.preset_runs(runner, "npx prettier --check a.ts")
+        assert not agent.preset_runs(runner, "uv run aider --yes") and not agent.preset_runs(runner, "npx claude -p x")
+    ui = _ui(tmp_path, "aggressive")
+    ui.chat_rules = [{"kind": "exact", "rule": "claude -p 'review this'"}]
+    assert approvals.runs_unasked(ui, "claude -p 'review this'") == "list" and not approvals.runs_unasked(ui, "claude -p x")
 
 
 @pytest.mark.parametrize("allow", [[], ["curl", "wget", "http", "dd", "tar"]])
