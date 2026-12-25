@@ -1,6 +1,6 @@
 """How does today's mentat do on the 21 tasks, and why does it fail? (rule written Dec 24 2026, before any run)
 
-    python3 bench/remote/vast.py run --approve PLAN --run full-score-a --ladder bench/ladder/full-score-a.py ...    (b and c side by side)
+    GitHub, Actions, "evals": decision-test, plan bench/ladder/full-score-a.py, tier 4060ti, cap 1, pr N    (b and c at the same time)
 
 qwen3.8:27b-q3, seed 42, once per task, 30 minutes each, nothing switched on. Three cards with 7 tasks each, $1 a card, $5 at most with
 repeats. What the codes in the verdict mean: bench/selfhost/full_score.py.
