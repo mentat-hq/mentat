@@ -12,7 +12,7 @@
   {"wait": "document.activeElement.id === 'input'", "timeout": 15000},
   {"send": "Fix the two shop bugs"},
   {"wait": "!s.busy", "timeout": 30000},
-  {"assert": "['fsPane', 'fsFiles', 'ghostSwitch', 'ovBtn'].every((i) => !document.getElementById(i).getClientRects().length)", "msg": "the tab has no list and no icons of its own"},
+  {"assert": "['fsPane', 'ghostSwitch', 'ovBtn'].every((i) => !document.getElementById(i).getClientRects().length)", "msg": "the tab has no list and no icons of its own"},
   {"sleep": 1000},
   {"frame": "chats"},
   {"js": "document.querySelector('[data-act=overview]').click()"},

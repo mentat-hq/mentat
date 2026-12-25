@@ -5,7 +5,7 @@
   "sidebar": 1500,
   "size": "1700x900",
   "orchestrator": true,
-  "fixed": ["#fsLeft", "#fsFiles", "#fsRight", "#fsWide"],
+  "fixed": ["#fsLeft", "#fsRight", "#fsWide"],
   "files": {"calc.py": "def add(a, b):\n    return a - b\n\n\ndef average(xs):\n    return sum(xs) / len(xs)\n", "test_calc.py": "import unittest\n\nimport calc\n\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(calc.add(2, 3), 5)\n\n    def test_average_empty(self):\n        self.assertEqual(calc.average([]), 0)\n"},
   "model": {"model": "gemma4:12b", "default": "OK.", "turns": [
       {"when": "^Delete the old", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "old-notes", "title": "Delete the old folder"}}}]}, {"when": "old-notes", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "rm -r old"}}}]},
@@ -28,7 +28,7 @@
   "steps": [
     {"js": "window.__mentat.pin()"},
     {"js": "window.__chats = (extra) => { const n = Math.floor(Date.now() / 1000), d = 86400; window.postMessage({type: 'sessions', current: extra, sessions: [['Explain calc.py', n - 60], ['Fix empty average', n - 90], ['Test shop cart', n - d], ['Rename prices to price_list', n - d - 60], ['Review my last commit', n - d - 90], ['Summarize this project', n - 5 * d], ['Set up the pre-commit hook', n - 6 * d]].map((c, i) => ({id: String(i + 1), title: c[0], ts: c[1], turns: 2}))}, '*'); }"},
-    {"js": "window.__pos = () => JSON.stringify(['fsLeft', 'fsFiles', 'fsRight', 'fsWide'].map((i) => { const r = document.getElementById(i).getBoundingClientRect(); return [r.left, r.top, r.width]; }))"},
+    {"js": "window.__pos = () => JSON.stringify(['fsLeft', 'fsRight', 'fsWide'].map((i) => { const r = document.getElementById(i).getBoundingClientRect(); return [r.left, r.top, r.width]; }))"},
     {"js": "window.__clash = () => { const out = new Set(), tap = (id) => document.getElementById(id).click(); const look = (state) => { const b = [...document.querySelectorAll('button, [role=button]')].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && r.top < 36 && r.bottom > 0 && e.checkVisibility({visibilityProperty: true})); b.forEach(([e, r], i) => { for (const [f, q] of b.slice(i + 1)) if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) out.add(state + ': ' + (e.id || e.className) + ' on ' + (f.id || f.className)); }); }; for (const left of [0, 1]) { const has = document.getElementById('fsRight').getAttribute('aria-disabled') === 'false', at = 'left ' + (document.body.classList.contains('fs-noleft') ? 'hidden' : 'shown'); look(at); if (has) { tap('fsRight'); look(at + ', right put away'); tap('fsRight'); tap('fsWide'); look(at + ', full width'); tap('fsWide'); } tap('fsLeft'); } return [...out].join(', '); }"},
     {"js": "window.__mid = () => { const l = document.getElementById('log').getBoundingClientRect(), c = document.getElementById('composerCard').getBoundingClientRect(); return Math.abs((l.left + l.right) / 2 - (c.left + c.right) / 2) <= 1; }"},
     {"assert": "document.getElementById('fsRight').getAttribute('aria-disabled') === 'true' && getComputedStyle(document.getElementById('ovBtn')).display === 'none'", "msg": "nothing on the right: its button is dim; the left side has the Overview"},
@@ -58,7 +58,7 @@
     {"shot": "full-width"},
     {"assert": "document.getElementById('workerView').contains(document.activeElement) && getComputedStyle(document.getElementById('input')).visibility === 'hidden'", "msg": "at full width the keyboard is in the worker, not in the covered chat"},
     {"click": "#fsLeft"},
-    {"assert": "document.querySelector('.wk-back').getBoundingClientRect().left >= document.getElementById('fsFiles').getBoundingClientRect().right", "msg": "the left buttons do not cover Back"},
+    {"assert": "document.querySelector('.wk-back').getBoundingClientRect().left >= document.getElementById('fsLeft').getBoundingClientRect().right", "msg": "the left buttons do not cover Back"},
     {"click": "#fsLeft"},
     {"click": "#fsWide"},
     {"click": "#fsRight"},

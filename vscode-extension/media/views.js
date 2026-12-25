@@ -24,8 +24,8 @@
 (() => {
   var __defProp = Object.defineProperty;
   var __export = (target, all2) => {
-    for (var name3 in all2)
-      __defProp(target, name3, { get: all2[name3], enumerable: true });
+    for (var name2 in all2)
+      __defProp(target, name2, { get: all2[name2], enumerable: true });
   };
 
   // src/panel/main.tsx
@@ -4209,11 +4209,11 @@
   var createRoot2 = createRoot;
   var createRenderEffect2 = createRenderEffect;
   var createEffect2 = (...args) => (_createEffect || createEffect)(...args);
-  function createComponent(Comp, props, name3, loc) {
+  function createComponent(Comp, props, name2, loc) {
     return untrack(() => Comp(props || {}));
   }
-  var narrowedError = (name3) => {
-    throw `Stale read from <${name3}>.`;
+  var narrowedError = (name2) => {
+    throw `Stale read from <${name2}>.`;
   };
   function For(props) {
     const options = "fallback" in props ? {
@@ -4600,7 +4600,7 @@
       handlers: /* @__PURE__ */ new Map()
     });
     state2.owners.set(owner, (state2.owners.get(owner) || 0) + 1);
-    delegatedEvents.forEach((name3) => attachDelegatedEvent(name3, container, state2));
+    delegatedEvents.forEach((name2) => attachDelegatedEvent(name2, container, state2));
   }
   function unregisterDelegatedContainer(container, owner = container) {
     const state2 = delegatedContainers.get(container);
@@ -4609,21 +4609,21 @@
     if (count > 1) state2.owners.set(owner, count - 1);
     else state2.owners.delete(owner);
     if (state2.owners.size) return;
-    state2.handlers.forEach((handler, name3) => {
-      container.removeEventListener(name3, resetDelegatedEvent, true);
-      container.removeEventListener(name3, handler);
+    state2.handlers.forEach((handler, name2) => {
+      container.removeEventListener(name2, resetDelegatedEvent, true);
+      container.removeEventListener(name2, handler);
     });
     delegatedContainers.delete(container);
   }
   function resetDelegatedEvent(e) {
     delete e[$$EVENT_OWNER];
   }
-  function attachDelegatedEvent(name3, container, state2) {
-    if (state2.handlers.has(name3)) return;
+  function attachDelegatedEvent(name2, container, state2) {
+    if (state2.handlers.has(name2)) return;
     const handler = (e) => eventHandler(e, container, state2);
-    state2.handlers.set(name3, handler);
-    container.addEventListener(name3, resetDelegatedEvent, true);
-    container.addEventListener(name3, handler);
+    state2.handlers.set(name2, handler);
+    container.addEventListener(name2, resetDelegatedEvent, true);
+    container.addEventListener(name2, handler);
   }
   var shadowHost = (node) => node.nodeType === 11 ? node.host : void 0;
   var parentOf = (node) => node._$host || node.parentNode || shadowHost(node);
@@ -4643,8 +4643,8 @@
   function runClaimHandlers(handlers, node) {
     for (let i = 0; i < handlers.length; i++) handlers[i](node);
   }
-  function reclaimAttribute(node, name3) {
-    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set5) => set5.includes(name3.slice(name3.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
+  function reclaimAttribute(node, name2) {
+    if (claimHandlers !== null && node._$claimed && claimAttributeSets.some((set5) => set5.includes(name2.slice(name2.indexOf(":") + 1)))) runClaimHandlers(claimHandlers, node);
   }
   function claimElement(node, owner) {
     if (claimHandlers !== null && !node._$claimed) {
@@ -4654,12 +4654,12 @@
     }
     return node;
   }
-  function setAttribute(node, name3, value) {
+  function setAttribute(node, name2, value) {
     if (isHydrating(node)) return;
-    const selectMultiple = name3 === "multiple" && node.localName === "select";
-    if (value == null || value === false) node.removeAttribute(name3);
+    const selectMultiple = name2 === "multiple" && node.localName === "select";
+    if (value == null || value === false) node.removeAttribute(name2);
     else {
-      node.setAttribute(name3, value === true ? "" : value);
+      node.setAttribute(name2, value === true ? "" : value);
       if (selectMultiple && !node._$multiple) {
         const options = node.options;
         for (let i = 0; i < options.length; i++) {
@@ -4668,7 +4668,7 @@
       }
     }
     if (selectMultiple) node._$multiple = true;
-    reclaimAttribute(node, name3);
+    reclaimAttribute(node, name2);
   }
   function className(node, value, prev) {
     if (typeof value === "number") value = "" + value;
@@ -4762,9 +4762,9 @@
     }
     return out;
   }
-  function setStyleProperty(node, name3, value) {
+  function setStyleProperty(node, name2, value) {
     if (isHydrating(node)) return;
-    value != null ? node.style.setProperty(name3, value) : node.style.removeProperty(name3);
+    value != null ? node.style.setProperty(name2, value) : node.style.removeProperty(name2);
   }
   function applyRef(r, element) {
     Array.isArray(r) ? r.flat(Infinity).forEach((f) => f && f(element)) : r(element);
@@ -4873,7 +4873,7 @@
     e[$$EVENT_OWNER] = owner;
     let node = resumeNode || e.target;
     const key = EVENT_KEY + e.type;
-    const define = (name3, value) => Object.defineProperty(e, name3, {
+    const define = (name2, value) => Object.defineProperty(e, name2, {
       configurable: true,
       value
     });
@@ -5171,8 +5171,8 @@
   var Qwen = () => _tmpl$5();
   var Gpt = () => _tmpl$6();
   var Other = () => _tmpl$7();
-  function family(name3) {
-    const low3 = name3.toLowerCase();
+  function family(name2) {
+    const low3 = name2.toLowerCase();
     if (low3.includes("gemma") || low3.includes("gemini")) return "gemma";
     if (low3.includes("qwen")) return "qwen";
     return low3.includes("gpt") ? "gpt" : "";
@@ -5584,7 +5584,7 @@
   var TAIL_LINES = 3;
   var THINK_MAX = 2e4;
   var str = (v3) => String(v3 || "");
-  var verbOf = (name3) => STEP_VERB[name3] || (name3.startsWith("mcp__") ? "MCP" : name3.replace(/_/g, " "));
+  var verbOf = (name2) => STEP_VERB[name2] || (name2.startsWith("mcp__") ? "MCP" : name2.replace(/_/g, " "));
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
@@ -5597,8 +5597,8 @@
     return cur ? groupById(log2, cur.group)?.rows.find((r) => r.kind === "call" && r.id === cur.row) : void 0;
   }
   function openGroup(log2) {
-    const open4 = groupById(log2, log2.last);
-    if (open4) return open4;
+    const open3 = groupById(log2, log2.last);
+    if (open3) return open3;
     const id = ++log2.seq;
     log2.items.push({ kind: "group", id, open: false, rows: [] });
     log2.last = log2.lastGroup = id;
@@ -5643,9 +5643,9 @@
         return;
       }
       case "say": {
-        const open4 = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
-        if (open4) {
-          open4.raw += str(ev.text);
+        const open3 = log2.items.findLast((x) => x.kind === "say" && x.id === log2.last);
+        if (open3) {
+          open3.raw += str(ev.text);
           return;
         }
         log2.last = ++log2.seq;
@@ -5659,8 +5659,8 @@
         return;
       }
       case "tool_start": {
-        const name3 = str(ev.name);
-        if (name3 === "checklist") return;
+        const name2 = str(ev.name);
+        if (name2 === "checklist") return;
         closeStep(log2, "ok", "", at2);
         const group2 = openGroup(log2);
         if (!group2) return;
@@ -5669,14 +5669,14 @@
         group2.rows.push({
           kind: "call",
           id,
-          verb: verbOf(name3),
+          verb: verbOf(name2),
           target: tip.split("\n")[0] ?? "",
           tip,
           mark: "●",
           look: "live",
           cur: true,
           time: "",
-          ...name3 === "run_command" || name3 === "remote_exec" ? { tail: [] } : {}
+          ...name2 === "run_command" || name2 === "remote_exec" ? { tail: [] } : {}
         });
         log2.cur = { group: group2.id, row: id, start: at2, think: at2 && log2.lastEnd ? Math.max(0, at2 - log2.lastEnd) : 0 };
         return;
@@ -5729,9 +5729,9 @@
       }
     }
   }
-  function groupLine(rows2) {
+  function groupLine(rows) {
     const kinds = /* @__PURE__ */ new Map();
-    for (const r of rows2) {
+    for (const r of rows) {
       if (r.kind !== "call") continue;
       const [now2, did, noun] = DID[r.verb] || OTHER;
       const k = kinds.get(did) || { now: now2, did, noun, n: 0, bad: 0, live: false, files: /* @__PURE__ */ new Set() };
@@ -6617,7 +6617,7 @@
     terminal: () => [_tmpl$50(), _tmpl$51()],
     halt: () => _tmpl$522()
   };
-  var isIcon = (name3) => Object.hasOwn(ICON, name3);
+  var isIcon = (name2) => Object.hasOwn(ICON, name2);
   var Icon = (p) => (() => {
     var _el$59 = _tmpl$532();
     insert(_el$59, () => {
@@ -6628,9 +6628,9 @@
     });
     return _el$59;
   })();
-  function named(rows2) {
+  function named(rows) {
     const seen = /* @__PURE__ */ new Map();
-    return rows2.map((r) => {
+    return rows.map((r) => {
       const n = seen.get(r.key) || 0;
       seen.set(r.key, n + 1);
       return n ? {
@@ -6898,7 +6898,7 @@
   var calls = (n) => n + (n === 1 ? " call" : " calls");
   var spent = (j, _now) => j.steps.length ? calls(j.stepTools) + " · " + since2(j.stepAt) : calls(j.tools) + " · " + since2(j.start);
   var Checkpoints = (p) => {
-    const rows2 = () => [...p.job.base ? [{
+    const rows = () => [...p.job.base ? [{
       sha: p.job.base,
       label: "Before the worker started",
       n: 0
@@ -6922,7 +6922,7 @@
       return _el$;
     })(), createComponent(For, {
       get each() {
-        return rows2();
+        return rows();
       },
       keyed: false,
       children: (c, i) => (() => {
@@ -6937,7 +6937,7 @@
         });
         insert(_el$4, (() => {
           var _c$ = memo(() => {
-            return i < rows2().length - 1;
+            return i < rows().length - 1;
           });
           return () => {
             return _c$() ? (() => {
@@ -8782,8 +8782,8 @@
   var _tmpl$316 = /* @__PURE__ */ template(`<div class="card secret-card"><div class=secret-title><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><circle cx=5 cy=11 r=2.8></circle><path d="M7 9 13.2 2.8M9.4 6.6l1.8 1.8M11.6 4.4l1.6 1.6"></path></svg></div><!><!>`);
   var _tmpl$416 = /* @__PURE__ */ template(`<div class=secret-rule>`);
   function onSecret(ev) {
-    const turn3 = s.log.slice(s.log.findLastIndex((i) => i.k === "user") + 1);
-    const last2 = turn3.findLast((i) => i.k === "secret");
+    const turn2 = s.log.slice(s.log.findLastIndex((i) => i.k === "user") + 1);
+    const last2 = turn2.findLast((i) => i.k === "secret");
     if (last2 && JSON.stringify(last2.found) === JSON.stringify(ev.found)) return;
     add({
       k: "secret",
@@ -9573,8 +9573,8 @@
   var COLS = 40;
   var LONGEST = COLS * 8;
   function cardDiff(all2) {
-    const rows2 = (t) => Math.ceil(Math.min(t.length || 1, LONGEST) / COLS);
-    const body4 = all2.slice(all2.findIndex((l) => l.cls !== "diff-ctx" || !/^(---|\+\+\+) /.test(l.text))).filter((l, i) => !(i === 0 && l.cls === "diff-hunk") && !l.text.startsWith("\\")).map((l) => l.cls === "diff-hunk" ? {
+    const rows = (t) => Math.ceil(Math.min(t.length || 1, LONGEST) / COLS);
+    const body3 = all2.slice(all2.findIndex((l) => l.cls !== "diff-ctx" || !/^(---|\+\+\+) /.test(l.text))).filter((l, i) => !(i === 0 && l.cls === "diff-hunk") && !l.text.startsWith("\\")).map((l) => l.cls === "diff-hunk" ? {
       ...l,
       text: "⋯"
     } : {
@@ -9582,17 +9582,17 @@
       text: l.text.replace(/\t/g, "    ")
     });
     const blank = (l) => !!l && !l.text.trim();
-    const last2 = body4.findLastIndex((l) => /diff-(add|del)/.test(l.cls)), tail = last2 < 0 ? -1 : body4.findIndex((l, i) => i > last2 && blank(l));
-    if (tail > 0) body4.length = tail;
-    while (blank(body4.at(-1))) body4.pop();
-    while (blank(body4[0])) body4.shift();
-    let used = 0, end2 = body4.findIndex((l) => (used += rows2(l.text)) > ROWS);
-    if (end2 < 0) end2 = body4.length;
-    if (body4.length - end2 <= 3 && body4.slice(end2).every((l) => rows2(l.text) === 1)) end2 = body4.length;
-    end2 = Math.min(body4.length, Math.max(end2, 1));
-    const gap = body4.slice(0, end2).findLastIndex((l) => l.cls === "diff-hunk");
-    if (end2 < body4.length && gap > 0 && body4.slice(gap + 1, end2).every((l) => l.cls === "diff-ctx")) end2 = gap;
-    const lines = body4.slice(0, end2), rest = body4.length - end2, long = lines.some((l) => l.text.length > LONGEST);
+    const last2 = body3.findLastIndex((l) => /diff-(add|del)/.test(l.cls)), tail = last2 < 0 ? -1 : body3.findIndex((l, i) => i > last2 && blank(l));
+    if (tail > 0) body3.length = tail;
+    while (blank(body3.at(-1))) body3.pop();
+    while (blank(body3[0])) body3.shift();
+    let used = 0, end2 = body3.findIndex((l) => (used += rows(l.text)) > ROWS);
+    if (end2 < 0) end2 = body3.length;
+    if (body3.length - end2 <= 3 && body3.slice(end2).every((l) => rows(l.text) === 1)) end2 = body3.length;
+    end2 = Math.min(body3.length, Math.max(end2, 1));
+    const gap = body3.slice(0, end2).findLastIndex((l) => l.cls === "diff-hunk");
+    if (end2 < body3.length && gap > 0 && body3.slice(gap + 1, end2).every((l) => l.cls === "diff-ctx")) end2 = gap;
+    const lines = body3.slice(0, end2), rest = body3.length - end2, long = lines.some((l) => l.text.length > LONGEST);
     return {
       lines: lines.map((l) => l.text.length > LONGEST ? {
         ...l,
@@ -9634,7 +9634,7 @@
     const shown4 = createMemo2(() => cardDiff(lines()));
     const count = (cls) => lines().filter((l) => l.cls === cls).length;
     const resolve2 = (approved) => answerEdit(p.item.id, p.ev.id, approved);
-    const [open4, setOpen5] = createSignal2(false);
+    const [open3, setOpen4] = createSignal2(false);
     const waits2 = () => p.item.state === "open";
     const head = () => [
       (() => {
@@ -9707,11 +9707,11 @@
         })() : (() => {
           var _el$24 = _tmpl$153();
           _el$24.addEventListener("click", () => chat.still(() => {
-            setOpen5(!open4());
+            setOpen4(!open3());
             flush();
           }));
           insert(_el$24, head);
-          effect2(() => open4() ? "true" : "false", (_v$, _$p) => {
+          effect2(() => open3() ? "true" : "false", (_v$, _$p) => {
             _v$ !== _$p && setAttribute(_el$24, "aria-expanded", _v$);
           });
           return _el$24;
@@ -9720,7 +9720,7 @@
     })(), _el$20);
     insert(_el$19, (() => {
       var _c$4 = memo(() => {
-        return !!(waits2() || open4());
+        return !!(waits2() || open3());
       });
       return () => {
         return _c$4() ? [(() => {
@@ -10456,9 +10456,9 @@
       setLayout(m2.sections.map((sec) => {
         const cards = [];
         for (const r of sec.rows) {
-          const name3 = r.card || sec.title;
-          let c = cards.find((x) => x.name === name3);
-          if (!c) cards.push(c = { name: name3, keys: [], graph: false });
+          const name2 = r.card || sec.title;
+          let c = cards.find((x) => x.name === name2);
+          if (!c) cards.push(c = { name: name2, keys: [], graph: false });
           c.keys.push(r.key);
           if (r.control === "prs") c.graph = true;
         }
@@ -11189,13 +11189,13 @@
   }
   var Combo = (p) => {
     let wrap3, input2, box2;
-    const [open4, setOpen5] = createSignal2(false);
+    const [open3, setOpen4] = createSignal2(false);
     const opts = () => {
       const fixed = p.spec.fixed || [];
       return [...fixed, ...s2.models.filter((m2) => !fixed.includes(m2))];
     };
     const show4 = (on2) => {
-      setOpen5(on2);
+      setOpen4(on2);
       flush();
     };
     const items2 = () => Array.from(box2.querySelectorAll(".combo-opt"));
@@ -11224,7 +11224,7 @@
       }
     };
     const esc = (e) => {
-      if (e.key === "Escape" && open4()) {
+      if (e.key === "Escape" && open3()) {
         e.preventDefault();
         show4(false);
         input2.focus();
@@ -11257,7 +11257,7 @@
     }), _el$4);
     _el$4.addEventListener("click", (e) => {
       e.stopPropagation();
-      show4(!open4());
+      show4(!open3());
     });
     insert(_el$4, createComponent(ComboArrow, {}));
     _el$5.addEventListener("keydown", onListKey);
@@ -11268,7 +11268,7 @@
     }, _el$5);
     insert(_el$5, (() => {
       var _c$ = memo(() => {
-        return !!open4();
+        return !!open3();
       });
       return () => {
         return _c$() ? createComponent(For, {
@@ -11292,7 +11292,7 @@
     })());
     effect2(() => {
       return {
-        e: !!open4(),
+        e: !!open3(),
         t: "Choose " + p.spec.label
       };
     }, ({ e, t }, _p$) => {
@@ -12259,8 +12259,8 @@
       width: 700,
       height: 560
     }, size);
-    for (const [name3, v3] of [["--box-x", at2?.x], ["--box-y", at2?.y]]) if (v3 === void 0) page.style.removeProperty(name3);
-    else page.style.setProperty(name3, v3 + "px");
+    for (const [name2, v3] of [["--box-x", at2?.x], ["--box-y", at2?.y]]) if (v3 === void 0) page.style.removeProperty(name2);
+    else page.style.setProperty(name2, v3 + "px");
   }
   function openSettings(key = "") {
     row = key;
@@ -12796,7 +12796,7 @@
             get each() {
               return models();
             },
-            keyed: ([name3]) => name3,
+            keyed: ([name2]) => name2,
             children: (x) => (() => {
               var _el$60 = _tmpl$185();
               var _el$61 = _el$60.firstChild;
@@ -12926,7 +12926,7 @@
   }
   var firstChange = (lines) => lines.findIndex((l) => l.cls) + 1;
   function show2(v3) {
-    const body4 = byId("flBody"), had = document.activeElement, again = view()?.at === v3.at && shownFile() === (v3.card || v3.file);
+    const body3 = byId("flBody"), had = document.activeElement, again = view()?.at === v3.at && shownFile() === (v3.card || v3.file);
     closeSettings();
     hidePop();
     closeUsage();
@@ -12939,13 +12939,13 @@
     showRight("fl-open");
     sideSync();
     flush();
-    body4.scrollTop = body4.scrollLeft = 0;
-    if (v3.at) body4.children[v3.at - 1]?.scrollIntoView({ block: "center" });
-    if (!had || !(byId("fsTree").contains(had) || had === input)) byId("flBack").focus();
+    body3.scrollTop = body3.scrollLeft = 0;
+    if (v3.at) body3.children[v3.at - 1]?.scrollIntoView({ block: "center" });
+    if (had !== input) byId("flBack").focus();
   }
   function onFile(ev) {
     if (ev.again && ev.file !== view()?.file) return;
-    const line2 = ev.line || 0, lines = ev.diff ? wholeDiff(ev.diff, ev.text) : ev.text.split("\n").map((text2, i) => ({
+    const line2 = ev.line || 0, lines = ev.text.split("\n").map((text2, i) => ({
       n: i + 1,
       text: text2,
       cls: i + 1 === line2 ? "at" : ""
@@ -12954,7 +12954,7 @@
       title: ev.path,
       file: ev.file,
       lines,
-      at: ev.diff ? firstChange(lines) : line2,
+      at: line2,
       card: 0,
       edit: () => post({
         type: "open_file",
@@ -13131,7 +13131,7 @@
     });
     window.addEventListener("focus", again);
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !fileOpen() || !document.body.classList.contains("side-open") || !(escFor("filePage", e) || e.target === input || e.target instanceof Node && byId("fsTree").contains(e.target))) return;
+      if (e.key !== "Escape" || !fileOpen() || !document.body.classList.contains("side-open") || !(escFor("filePage", e) || e.target === input)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       fileClose();
@@ -13519,7 +13519,7 @@
     const items2 = ofLog((log2) => new Set(log2.map((i) => i.id)));
     return s.jobs.filter((j) => isOpen2(j) || items2.has(j.home) || items2.has(j.ask));
   }
-  function hang(branch2, files, pr) {
+  function hang(branch, files, pr) {
     const n = /\/pull\/(\d+)/.exec(pr)?.[1];
     if (n) return {
       ico: "pr",
@@ -13527,16 +13527,16 @@
       s: "",
       url: pr
     };
-    return branch2 ? {
+    return branch ? {
       ico: "branch",
       t: "",
-      s: branch2 + (files ? " · " + files + (files === 1 ? " file" : " files") : ""),
+      s: branch + (files ? " · " + files + (files === 1 ? " file" : " files") : ""),
       url: ""
     } : void 0;
   }
   function nowRows(jobs, hosts2) {
     const cards = ovPending();
-    const rows2 = jobs.filter(isOpen2).map((j) => {
+    const rows = jobs.filter(isOpen2).map((j) => {
       const at2 = cards.findIndex((c) => c.waits.job === j.title), card2 = at2 < 0 ? void 0 : cards.splice(at2, 1)[0];
       const steps = j.steps.length ? " · " + Math.min(j.done, j.steps.length) + "/" + j.steps.length : "", needs2 = !!card2 || j.status === "needs";
       return {
@@ -13554,7 +13554,7 @@
         }
       };
     });
-    for (const { id, waits: w2 } of cards) rows2.push({
+    for (const { id, waits: w2 } of cards) rows.push({
       key: "card:" + id,
       k: "wait",
       ico: "wait",
@@ -13564,7 +13564,7 @@
       act: "card:" + id,
       open: () => openCard(id)
     });
-    if (s.busy && !s.curJob) rows2.push({
+    if (s.busy && !s.curJob) rows.push({
       key: "reply",
       k: "work",
       ico: "work",
@@ -13573,7 +13573,7 @@
       at: v.workStart,
       act: ""
     });
-    for (const r of hosts2.flatMap((h) => h.runs).filter((x) => x.kind === "job" || !s.busy)) rows2.push({
+    for (const r of hosts2.flatMap((h) => h.runs).filter((x) => x.kind === "job" || !s.busy)) rows.push({
       key: "host:" + r.id,
       k: "work",
       ico: "work",
@@ -13583,7 +13583,7 @@
       act: "host:" + r.id,
       open: () => ovOpen("hosts")
     });
-    return rows2;
+    return rows;
   }
   function doneRows(jobs) {
     const row2 = (key, how, title, steps, end2, under2, go) => ({
@@ -13600,24 +13600,24 @@
         open: go
       }
     });
-    const rows2 = jobs.filter((j) => HOW2[j.status]).map((j) => row2("job:" + j.id, j.status, j.title, j.tools, j.end, hang(j.branch, j.files.length, j.pr), () => openJob(j.id)));
+    const rows = jobs.filter((j) => HOW2[j.status]).map((j) => row2("job:" + j.id, j.status, j.title, j.tools, j.end, hang(j.branch, j.files.length, j.pr), () => openJob(j.id)));
     const asks = ofLog(() => new Map(all("user").map((u) => [u.mid, u.id])));
     for (const j of s.pastJobs) {
       if (!HOW2[j.state] || jobs.some((x) => x.n === j.n)) continue;
-      const ask2 = j.mid ? asks.get(j.mid) : 0;
-      rows2.push(row2("past:" + j.n, j.state, j.title, 0, j.ended * 1e3, hang(j.branch, 0, j.pr), ask2 ? () => {
+      const ask = j.mid ? asks.get(j.mid) : 0;
+      rows.push(row2("past:" + j.n, j.state, j.title, 0, j.ended * 1e3, hang(j.branch, 0, j.pr), ask ? () => {
         ovClose();
-        jumpToAsk(ask2);
+        jumpToAsk(ask);
       } : void 0));
     }
-    return rows2.sort((a, b) => b.end - a.end).map((x) => x.row);
+    return rows.sort((a, b) => b.end - a.end).map((x) => x.row);
   }
   var waits = (now2) => now2.filter((r) => r.k === "wait").length;
   function ovModel() {
-    const hosts2 = hostRows(), rows2 = isDetails ? sent() : ovRows(hosts2);
+    const hosts2 = hostRows(), rows = isDetails ? sent() : ovRows(hosts2);
     return {
-      ...rows2,
-      waits: waits(rows2.now),
+      ...rows,
+      waits: waits(rows.now),
       hosts: hosts2,
       hostError: hostError()
     };
@@ -13644,7 +13644,7 @@
     };
   }
   function onDetails(ev) {
-    const mine = (rows2) => rows2.map((r) => ({
+    const mine = (rows) => rows.map((r) => ({
       ...r,
       open: r.act ? () => post({
         type: "details_act",
@@ -13842,15 +13842,15 @@
   var [showAll, setShowAll] = createSignal2(false);
   var [left2, setLeft] = createSignal2(0);
   function fitDone() {
-    const body4 = byId("ovBody"), rows2 = [...body4.querySelectorAll("#ovDone .ov-row")];
-    for (const r of rows2) r.hidden = false;
-    const end2 = body4.getBoundingClientRect().top + body4.clientHeight - body4.scrollTop - PAD, last2 = rows2.at(-1);
-    let n = rows2.length;
-    if (last2 && !untrack(showAll) && last2.getBoundingClientRect().bottom > end2) n = rows2.filter((r) => r.getBoundingClientRect().bottom + MORE_H <= end2).length;
-    rows2.forEach((r, i) => {
+    const body3 = byId("ovBody"), rows = [...body3.querySelectorAll("#ovDone .ov-row")];
+    for (const r of rows) r.hidden = false;
+    const end2 = body3.getBoundingClientRect().top + body3.clientHeight - body3.scrollTop - PAD, last2 = rows.at(-1);
+    let n = rows.length;
+    if (last2 && !untrack(showAll) && last2.getBoundingClientRect().bottom > end2) n = rows.filter((r) => r.getBoundingClientRect().bottom + MORE_H <= end2).length;
+    rows.forEach((r, i) => {
       r.hidden = i >= n;
     });
-    setLeft(rows2.length - n);
+    setLeft(rows.length - n);
   }
   var MORE_H = 26;
   var PAD = 14;
@@ -14020,10 +14020,10 @@
       ovBtn.dataset.tip = tip;
     });
     if (inTab) watch(() => JSON.stringify(ovRows()), (text2) => {
-      const rows2 = JSON.parse(text2);
+      const rows = JSON.parse(text2);
       post({
         type: "details",
-        rows: rows2
+        rows
       });
     });
     if (isDetails) {
@@ -14604,7 +14604,7 @@
     day.setDate(day.getDate() - 1);
     const yesterday = day.getTime() / 1e3;
     const group2 = (t) => t >= today ? "Today" : t >= yesterday ? "Yesterday" : "Earlier";
-    const rows2 = [...now2 ? [{
+    const rows = [...now2 ? [{
       id: "",
       title: now2.title,
       ts: now2.ts,
@@ -14616,7 +14616,7 @@
       on: false
     }))].sort((a, b) => b.ts - a.ts);
     let last2 = "";
-    setChats(rows2.map((x) => {
+    setChats(rows.map((x) => {
       const g2 = group2(x.ts), head = g2 === last2 ? "" : g2;
       last2 = g2;
       return {
@@ -14997,7 +14997,7 @@
       jobEvent(id2, { type: "end", how: "Done" });
     }
     ensureWork();
-    const home2 = ensureReply(), id = ++jobSeq, ask2 = all("user").pop();
+    const home2 = ensureReply(), id = ++jobSeq, ask = all("user").pop();
     putItem(home2, "reply", (i) => {
       if (ack) i.ack = ack;
       i.chips = true;
@@ -15014,8 +15014,8 @@
         kind,
         model: x.hasOrchestrator ? "" : x.modelName,
         now: "",
-        ask: ask2?.id ?? 0,
-        askMid: ask2?.mid ?? "",
+        ask: ask?.id ?? 0,
+        askMid: ask?.mid ?? "",
         home: home2,
         live: true,
         steps: [],
@@ -15239,28 +15239,28 @@
 
   // src/panel/views/ModelMenu.tsx
   var badge = byId("modelBadge");
-  function setModel(name3) {
+  function setModel(name2) {
     put2((x) => {
-      x.modelName = name3;
+      x.modelName = name2;
     });
     fitModel();
   }
   function fitModel() {
-    const name3 = s.modelName, at2 = name3.lastIndexOf(":"), cut = at2 > name3.lastIndexOf("/") ? at2 : name3.length;
+    const name2 = s.modelName, at2 = name2.lastIndexOf(":"), cut = at2 > name2.lastIndexOf("/") ? at2 : name2.length;
     const part4 = (cls, text3) => {
       const e = document.createElement("span");
       e.className = cls;
       e.textContent = text3;
       return e;
     };
-    const stem = part4("mn-stem", name3.slice(0, cut));
-    badge.replaceChildren(stem, part4("mn-tag", name3.slice(cut)));
+    const stem = part4("mn-stem", name2.slice(0, cut));
+    badge.replaceChildren(stem, part4("mn-tag", name2.slice(cut)));
     const text2 = document.createRange();
     const over = () => {
       text2.selectNodeContents(stem);
       return text2.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05;
     };
-    if (over()) stem.textContent = name3.slice(name3.lastIndexOf("/", cut) + 1, cut);
+    if (over()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut) + 1, cut);
     for (let t = stem.textContent; t.length > 1 && over(); ) {
       t = t.slice(0, -1);
       stem.textContent = t + "…";
@@ -15275,8 +15275,8 @@
         return s.modelName;
       } }) : void 0;
     }), byId("modelIconEl"));
-    watch(() => s.modelName, (name3) => {
-      pill.dataset.tip = name3;
+    watch(() => s.modelName, (name2) => {
+      pill.dataset.tip = name2;
     });
     setModel(saved().model || "");
   }
@@ -15813,7 +15813,7 @@
   }
   function actionsSummary(acts) {
     if (!acts?.length) return null;
-    const cmds = acts.filter((a) => a.kind !== "edit"), edits2 = acts.filter((a) => a.kind === "edit");
+    const cmds = acts.filter((a) => a.kind !== "edit"), edits = acts.filter((a) => a.kind === "edit");
     const bad = (xs, st2) => xs.filter((a) => a.status === st2).length;
     const parts3 = [];
     if (cmds.length) {
@@ -15823,9 +15823,9 @@
       if (d) t += ", " + d + " not run";
       parts3.push({ t, bad: f + d > 0 });
     }
-    if (edits2.length) {
-      const ok = edits2.filter((a) => a.status === "ok").length;
-      parts3.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits2.length ? ", " + (edits2.length - ok) + " rejected" : ""), bad: ok < edits2.length });
+    if (edits.length) {
+      const ok = edits.filter((a) => a.status === "ok").length;
+      parts3.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits.length ? ", " + (edits.length - ok) + " rejected" : ""), bad: ok < edits.length });
     }
     const mark2 = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
     const title = acts.map((a) => (mark2[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
@@ -15850,15 +15850,15 @@
   }
   var flashing = /* @__PURE__ */ new WeakMap();
   function jumpToAsk(id) {
-    const ask2 = itemEl.get(id);
-    if (!ask2?.isConnected) return;
+    const ask = itemEl.get(id);
+    if (!ask?.isConnected) return;
     chat.unpin();
-    ask2.scrollIntoView({ behavior: "smooth", block: "center" });
-    ask2.classList.remove("re-flash");
-    void ask2.offsetWidth;
-    ask2.classList.add("re-flash");
-    clearTimeout(flashing.get(ask2));
-    flashing.set(ask2, window.setTimeout(() => ask2.classList.remove("re-flash"), 1800));
+    ask.scrollIntoView({ behavior: "smooth", block: "center" });
+    ask.classList.remove("re-flash");
+    void ask.offsetWidth;
+    ask.classList.add("re-flash");
+    clearTimeout(flashing.get(ask));
+    flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
   }
   function clearLog() {
     setLog([]);
@@ -15870,22 +15870,22 @@
     forgetPrompts();
     const log2 = [], homes = /* @__PURE__ */ new Map();
     const users = () => log2.filter((i) => is(i, "user"));
-    const homeJobs = (ask3, reply2) => {
-      if (!ask3?.mid || !s.jobs.some((j) => j.askMid === ask3.mid)) return;
+    const homeJobs = (ask2, reply2) => {
+      if (!ask2?.mid || !s.jobs.some((j) => j.askMid === ask2.mid)) return;
       const home2 = reply2 ?? replyItem("", "", 0);
       if (!reply2) log2.push(home2);
       home2.chips = true;
-      homes.set(ask3.mid, { ask: ask3.id, home: home2.id });
+      homes.set(ask2.mid, { ask: ask2.id, home: home2.id });
     };
-    let ask2;
+    let ask;
     for (const m2 of messages) {
       const content = String(m2.content || "");
       if (m2.role === "user" && /^Summary of earlier work\b/i.test(content)) {
         log2.push({ k: "summary", id: newId(), html: renderMarkdown5(content.replace(/^Summary of earlier work[^:\n]*:\s*/i, ""), false) });
       } else if (m2.role === "user") {
-        homeJobs(ask2);
-        ask2 = userItem(content, m2.images ?? [], m2.mid ?? "", 0, m2.reaction);
-        log2.push(ask2);
+        homeJobs(ask);
+        ask = userItem(content, m2.images ?? [], m2.mid ?? "", 0, m2.reaction);
+        log2.push(ask);
         const typed = content.replace(/^\(From the person, typed while you work:\) /, "");
         if (!(m2.images && typed === "Inspect this image.")) remember(typed);
       } else if (m2.note) {
@@ -15897,11 +15897,11 @@
         }
         const reply2 = replyItem(renderMarkdown5(content, false), content, 0);
         log2.push(reply2);
-        homeJobs(ask2, reply2);
-        ask2 = void 0;
+        homeJobs(ask, reply2);
+        ask = void 0;
       }
     }
-    homeJobs(ask2);
+    homeJobs(ask);
     const estimate = Math.round(messages.reduce((n, m2) => n + String(m2.content || "").length, 0) / 4);
     setLog(log2);
     chat.release();
@@ -16038,253 +16038,6 @@
     });
   }
 
-  // src/panel/views/FileList.tsx
-  var _tmpl$147 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path>`);
-  var _tmpl$241 = /* @__PURE__ */ template(`<button class=fs-row><span></span><!>`);
-  var _tmpl$334 = /* @__PURE__ */ template(`<i>`);
-  var _tmpl$431 = /* @__PURE__ */ template(`<div class=fs-h>Waiting for you`);
-  var _tmpl$523 = /* @__PURE__ */ template(`<div class=fs-h>Changed`);
-  var _tmpl$621 = /* @__PURE__ */ template(`<div class=fs-h>Project`);
-  var _tmpl$721 = /* @__PURE__ */ template(`<div class=fs-in>`);
-  var _tmpl$818 = /* @__PURE__ */ template(`<button class=fs-row><span>`);
-  var body3 = document.body.classList;
-  var [got, setGot] = createSignal2(null);
-  var [open3, setOpen4] = createSignal2([]);
-  var name = (path) => path.slice(path.lastIndexOf("/") + 1);
-  var edits = () => ovPending().flatMap((c) => c.ev.type === "approve_edit" ? [{
-    id: c.id,
-    ev: c.ev
-  }] : []);
-  var isOn = () => body3.contains("fs-files");
-  var branch = () => jobOf(s.splitJob)?.branch || "";
-  function ask(of = branch(), dirs = open3()) {
-    if (isOn() && fullScreen()) post({
-      type: "files",
-      op: "list",
-      dirs,
-      branch: of
-    });
-  }
-  function press() {
-    closeSettings();
-    const hidden = leftHidden();
-    if (hidden) fsToggle("left");
-    turn2(hidden || !isOn());
-  }
-  function turn2(on2) {
-    body3.toggle("fs-files", on2);
-    byId("fsFiles").setAttribute("aria-pressed", String(on2));
-    ask();
-  }
-  function onFiles(ev) {
-    if (ev.reveal !== void 0) {
-      const parts3 = ev.reveal.split("/");
-      setOpen4((x) => [.../* @__PURE__ */ new Set([...x, ...parts3.map((_, i) => parts3.slice(0, i + 1).join("/"))])]);
-      flush();
-      if (leftHidden()) fsToggle("left");
-      turn2(true);
-      return;
-    }
-    setGot(ev);
-    flush();
-  }
-  function rows() {
-    const out = [];
-    const add3 = (dir, deep2) => {
-      for (const r of got()?.dirs[dir] ?? []) {
-        const isOpen3 = r.dir && open3().includes(r.path);
-        out.push({
-          ...r,
-          deep: deep2,
-          open: isOpen3
-        });
-        if (isOpen3) add3(r.path, deep2 + 1);
-      }
-    };
-    add3("", 0);
-    return out;
-  }
-  function flip3(dir) {
-    setOpen4((x) => x.includes(dir) ? x.filter((d) => d !== dir) : [...x, dir]);
-    flush();
-  }
-  var FILE = "M9 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.6zM9 1.8v3.8h3.8";
-  var FOLDER3 = "M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z";
-  var OPEN = "M1.8 12.2V4.2a1 1 0 0 1 1-1h3l1.4 1.6h5a1 1 0 0 1 1 1v1.4M1.8 12.2l1.7-4.3a1 1 0 0 1 .9-.7h9.3a.6.6 0 0 1 .6.8l-1.5 4.2a1 1 0 0 1-.9.6H2.6a.8.8 0 0 1-.8-.6z";
-  var Svg2 = (p) => (() => {
-    var _el$ = _tmpl$147();
-    var _el$2 = _el$.firstChild;
-    effect2(() => p.d, (_v$, _$p) => {
-      _v$ !== _$p && setAttribute(_el$2, "d", _v$);
-    });
-    return _el$;
-  })();
-  var FileRow = (p) => (() => {
-    var _el$3 = _tmpl$241();
-    var _el$4 = _el$3.firstChild;
-    var _el$5 = _el$4.nextSibling;
-    _el$3.addEventListener("click", () => p.go());
-    insert(_el$3, createComponent(Svg2, { d: FILE }), _el$4);
-    insert(_el$4, () => {
-      return p.text;
-    });
-    insert(_el$3, (() => {
-      var _c$ = memo(() => {
-        return !!p.dot;
-      });
-      return () => {
-        return _c$() ? (() => {
-          var _el$6 = _tmpl$334();
-          effect2(() => readShallow(["fs-dot", p.dot]), (_v$, _$p) => {
-            className(_el$6, _v$, _$p);
-          });
-          return _el$6;
-        })() : void 0;
-      };
-    })(), _el$5);
-    effect2(() => {
-      return {
-        e: !!p.on,
-        t: p.path,
-        a: p.text === p.path ? void 0 : p.path,
-        o: p.on ? "true" : void 0,
-        i: p.text + (p.dot === "wait" ? ", waiting for you" : p.dot ? ", changed" : "")
-      };
-    }, ({ e, t, a, o, i }, _p$) => {
-      e !== _p$?.e && _el$3.classList.toggle("on", e);
-      t !== _p$?.t && setAttribute(_el$3, "data-file", t);
-      a !== _p$?.a && setAttribute(_el$3, "data-tip", a);
-      o !== _p$?.o && setAttribute(_el$3, "aria-current", o);
-      i !== _p$?.i && setAttribute(_el$3, "aria-label", i);
-    });
-    return _el$3;
-  })();
-  function List2() {
-    const read2 = (path, op) => post({
-      type: "files",
-      op,
-      path
-    });
-    const at2 = (path) => shownFile() === got()?.root + "/" + path;
-    return [
-      memo(() => {
-        return memo(() => {
-          return !!edits().length;
-        })() ? _tmpl$431() : void 0;
-      }),
-      createComponent(For, {
-        get each() {
-          return edits();
-        },
-        keyed: (e) => e.id,
-        children: (e) => createComponent(FileRow, {
-          get path() {
-            return e().ev.path;
-          },
-          get text() {
-            return name(e().ev.path);
-          },
-          dot: "wait",
-          get on() {
-            return shownFile() === e().id;
-          },
-          go: () => showDiff(e().id, e().ev)
-        })
-      }),
-      memo(() => {
-        return memo(() => {
-          return !!got()?.changed.length;
-        })() ? _tmpl$523() : void 0;
-      }),
-      createComponent(For, {
-        get each() {
-          return got()?.changed ?? [];
-        },
-        children: (f) => createComponent(FileRow, {
-          path: f,
-          get text() {
-            return name(f);
-          },
-          dot: "done",
-          get on() {
-            return at2(f);
-          },
-          go: () => read2(f, "diff")
-        })
-      }),
-      memo(() => {
-        return memo(() => {
-          return !!got();
-        })() ? _tmpl$621() : void 0;
-      }),
-      createComponent(For, {
-        get each() {
-          return rows();
-        },
-        keyed: (r) => r.path,
-        children: (r) => (() => {
-          var _el$10 = _tmpl$721();
-          insert(_el$10, (() => {
-            var _c$2 = memo(() => {
-              return !!r().dir;
-            });
-            return () => {
-              return _c$2() ? (() => {
-                var _el$11 = _tmpl$818();
-                var _el$12 = _el$11.firstChild;
-                _el$11.addEventListener("click", () => flip3(r().path));
-                insert(_el$11, createComponent(Svg2, { get d() {
-                  return r().open ? OPEN : FOLDER3;
-                } }), _el$12);
-                insert(_el$12, () => {
-                  return name(r().path);
-                });
-                effect2(() => {
-                  return {
-                    e: r().path,
-                    t: r().open ? "true" : "false"
-                  };
-                }, ({ e, t }, _p$) => {
-                  e !== _p$?.e && setAttribute(_el$11, "data-dir", e);
-                  t !== _p$?.t && setAttribute(_el$11, "aria-expanded", t);
-                });
-                return _el$11;
-              })() : createComponent(FileRow, {
-                get path() {
-                  return r().path;
-                },
-                get text() {
-                  return name(r().path);
-                },
-                get on() {
-                  return at2(r().path);
-                },
-                go: () => read2(r().path, "read")
-              });
-            };
-          })());
-          effect2(() => String(r().deep), (_v$) => {
-            setStyleProperty(_el$10, "--deep", _v$);
-          });
-          return _el$10;
-        })()
-      })
-    ];
-  }
-  function mountFileList() {
-    render(() => createComponent(List2, {}), byId("fsTree"));
-    const btn = byId("fsFiles");
-    btn.onclick = press;
-    watch(() => edits().length > 0, (on2) => btn.classList.toggle("needs", on2));
-    watch(() => [
-      branch(),
-      open3(),
-      s.busy,
-      edits().length
-    ], ([of, dirs]) => ask(of, dirs));
-    window.addEventListener("focus", () => ask());
-  }
-
   // src/panel/views/Report.ts
   var { renderMarkdown: renderMarkdown6 } = window.mentatMd;
   var REPORT_SHOW = 450;
@@ -16357,9 +16110,6 @@
         return;
       case "file":
         onFile(ev);
-        return;
-      case "files":
-        onFiles(ev);
         return;
       case "details":
         onDetails(ev);
@@ -16861,7 +16611,7 @@
     return r && t.endsWith(r) ? t.slice(0, -r.length) : t;
   };
   var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
-  var name2 = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
+  var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
   var place4 = (e) => {
     const r = e.getBoundingClientRect();
@@ -16881,7 +16631,7 @@
       paused: s.queuePaused,
       live: shown3(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
       stall: shown3(byId("stallBar")),
-      cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button:not(.card-head)").filter(enabled).map(name2) })),
+      cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button:not(.card-head)").filter(enabled).map(name) })),
       jobs: s.jobs.map((j) => {
         const chip = chipOf(j.id);
         return {
@@ -16993,7 +16743,7 @@
         post({ type: "load_session", id: s.pastChats[i]?.id });
       },
       clickCard(label) {
-        const b = each(log, ".card button").reverse().find((x) => enabled(x) && name2(x).startsWith(label));
+        const b = each(log, ".card button").reverse().find((x) => enabled(x) && name(x).startsWith(label));
         b?.click();
         return !!b;
       }
@@ -17018,7 +16768,6 @@
     mountOverview,
     mountFullScreen,
     mountFilePage,
-    mountFileList,
     mountContext,
     mountSettings,
     mountWelcome,
@@ -17036,12 +16785,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$148 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$147 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box2 = document.createElement("div"), shown4 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$148();
+      var _el$ = _tmpl$147();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

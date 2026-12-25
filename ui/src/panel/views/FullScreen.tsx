@@ -28,8 +28,8 @@ const [faded, setFaded] = createSignal(false);  // behind Settings, as this page
 const [chats, setChats] = createSignal<ChatRow[] | null>(null);  // null: the agent hasn't said yet
 
 export const fullScreen = (): boolean => fsMq.matches;
-/** Is the list of chats or files away? mentat's tab has none: its chats are a section of VS Code's Explorer. */
-export const leftHidden = (): boolean => !fsMq.matches || body.contains("fs-noleft");
+/** Is the list of chats away? mentat's tab has none: its chats are a section of VS Code's Explorer. */
+const leftHidden = (): boolean => !fsMq.matches || body.contains("fs-noleft");
 const rightHas = (): boolean => RIGHT.some((c) => body.contains(c)) || fileOpen();
 /** Opens the right column on a page. Call sideSync() when the page is ready. */
 export function showRight(page: RightPage): void { v.rightHidden = false; if (page !== "fl-open") fileHide(); body.add(page); }

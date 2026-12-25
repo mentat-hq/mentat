@@ -18,7 +18,7 @@
   {"wait": "s.cards.some((c) => c.buttons.includes('Accept'))", "timeout": 30000},
   {"click": "#fsOv"},
   {"wait": "document.body.classList.contains('ov-open')"},
-  {"js": "window.__R = (e) => e.getBoundingClientRect(); window.__corner = () => ['fsLeft','fsFiles','fsWide','fsRight'].map((i) => { const r = __R(document.getElementById(i)); return r.left + ',' + r.top; }).join(' '); window.__at = __corner(); window.__fl = () => document.body.classList.contains('fl-open'); 1"},
+  {"js": "window.__R = (e) => e.getBoundingClientRect(); window.__corner = () => ['fsLeft','fsWide','fsRight'].map((i) => { const r = __R(document.getElementById(i)); return r.left + ',' + r.top; }).join(' '); window.__at = __corner(); window.__fl = () => document.body.classList.contains('fl-open'); 1"},
   {"clickCard": "Open diff"},
   {"wait": "__fl()"},
   {"assert": "(() => { const l = [...document.querySelectorAll('#flBody .fl-l')]; return l.length === 163 && l[1].matches('.diff-del') && l[2].matches('.diff-add') && l.at(-1).textContent.includes('return x - 1') && document.querySelector('#flHead').innerText.replace(/\\s+/g, ' ').includes('calc.py +1 -1'); })()", "msg": "the whole file, with the change marked"},
