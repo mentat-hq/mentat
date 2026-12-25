@@ -1,0 +1,166 @@
+{
+ "name": "live-edits-worktree",
+ "about": "Real VS Code only: in a worktree that mentat just made, an editor shows a file as it is after each edit, not only after the first. On Linux VS Code notices changes only in folders that it saw empty.",
+ "git": true,
+ "orchestrator": true,
+ "size": "1366x768",
+ "files": {
+  "src/deep/er/calc.py": "n = 1\n"
+ },
+ "userSettings": {
+  "mentat.autoEdit": false
+ },
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^go$",
+    "steps": [
+     {
+      "tool": {
+       "name": "dispatch_worker",
+       "arguments": {
+        "notes": "edit-notes",
+        "title": "Edit"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "edit-notes",
+    "steps": [
+     {
+      "tool": {
+       "name": "replace_in_file",
+       "arguments": {
+        "path": "src/deep/er/calc.py",
+        "old": "= 1",
+        "new": "= 22"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "edit-notes",
+    "steps": [
+     {
+      "hold": "second"
+     },
+     {
+      "tool": {
+       "name": "replace_in_file",
+       "arguments": {
+        "path": "src/deep/er/calc.py",
+        "old": "= 22",
+        "new": "= 333"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "edit-notes",
+    "steps": [
+     {
+      "hold": "new"
+     },
+     {
+      "tool": {
+       "name": "write_file",
+       "arguments": {
+        "path": "new/dir/made.py",
+        "content": "m = 1\n"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "edit-notes",
+    "steps": [
+     {
+      "hold": "last"
+     },
+     {
+      "tool": {
+       "name": "replace_in_file",
+       "arguments": {
+        "path": "new/dir/made.py",
+        "old": "= 1",
+        "new": "= 4444"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "when": "edit-notes",
+    "steps": [
+     {
+      "say": "Edited."
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "click": "#autoModeBtn"
+  },
+  {
+   "wait": "s.mode === 'auto'",
+   "timeout": 8000
+  },
+  {
+   "send": "go"
+  },
+  {
+   "wait": "document.querySelector('#followEye .eye')?.classList.contains('open')",
+   "timeout": 30000
+  },
+  {
+   "sleep": 1500
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ') === 'n = 22')",
+   "msg": "the first edit"
+  },
+  {
+   "release": "second"
+  },
+  {
+   "sleep": 2500
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ') === 'n = 333')",
+   "msg": "the second edit of the same file"
+  },
+  {
+   "release": "new"
+  },
+  {
+   "sleep": 2500
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ') === 'm = 1')",
+   "msg": "a new file in a new folder"
+  },
+  {
+   "release": "last"
+  },
+  {
+   "sleep": 2500
+  },
+  {
+   "workbenchAssert": "[...document.querySelectorAll('.view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ') === 'm = 4444')",
+   "msg": "the edit of the new file"
+  },
+  {
+   "wait": "!s.busy",
+   "timeout": 20000
+  }
+ ]
+}
