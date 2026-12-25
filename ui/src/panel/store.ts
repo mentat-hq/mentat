@@ -79,6 +79,7 @@ export interface State {
   live: { action: string; label: string; detail: boolean; time: string; needs: boolean; play: string };
   curAction: string; stall: string;
   queuedTasks: Queued[]; queuePaused: boolean;
+  shownDiff: string;  // the waiting change that is open beside the chat
   quote: string; pendingImages: string[];
   modelName: string; ctxTotal: number; ctxEstimate: number; ctxUsed: number;
   pastChats: PastChat[]; chatNow: { ts: number; title: string } | null;
@@ -94,7 +95,7 @@ export const [s, set] = createStore<State>({
   pop: null,
   live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
   curAction: "Thinking", stall: "",
-  queuedTasks: [], queuePaused: false,
+  queuedTasks: [], queuePaused: false, shownDiff: "",
   quote: "", pendingImages: [],
   modelName: "", ctxTotal: 32768, ctxEstimate: 0, ctxUsed: 0,
   pastChats: [], chatNow: null,

@@ -35,7 +35,7 @@ function state() {
     paused: s.queuePaused,
     live: shown(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
     stall: shown(byId("stallBar")),
-    cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button").filter(enabled).map(name) })),
+    cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button:not(.card-head)").filter(enabled).map(name) })),
     jobs: s.jobs.map((j) => {
       const chip = chipOf(j.id);
       return { id: j.id, title: j.title, status: j.status, chip: flat(chip), h: Math.round(chip?.getBoundingClientRect().height ?? 0),
