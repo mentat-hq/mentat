@@ -182,6 +182,8 @@ def test_a_card_stays_while_the_person_is_there(run, monkeypatch):
     assert not skipped.over(ui, 84.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, 30, "diagnostics") is False
     now[0] = 116.0
     assert skipped.over(ui, 84.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, 30, "diagnostics")
+    ui.hands_off = []       # left while the card waits: it waits for the answer now
+    assert not skipped.over(ui, 84.0, skipped.WAIT_S, "answer")
 
 
 def test_another_ai_agent_is_rejected_at_once(run):

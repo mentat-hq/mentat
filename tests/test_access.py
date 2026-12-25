@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import access, agent, approvals
+from mentat import access, agent, approvals, modes
 
 
 class UI(agent.TerminalUI):
@@ -30,7 +30,7 @@ class UI(agent.TerminalUI):
         return self.answers.pop(0) if self.answers else "no"
 
     def approve_edit(self, path, diff, old=None, new=None):
-        if self.auto_edit:
+        if self.auto_edit and not self.edit_outside:
             return True
         self.edits_asked.append(path)
         return self.approve_edits
@@ -137,6 +137,15 @@ def test_add_read_folder_from_the_panel(dirs):
     assert a.access.where(etl / "load.sql") == "extra"
 
 
+def test_a_mode_picked_while_an_outside_edit_waits_stays(dirs):
+    home, proj, etl = dirs
+    ui = UI(auto_edit=True)
+    a = _agent(proj, ui, read_dirs=[str(etl)])
+    ask, ui.approve_edit = ui.approve_edit, lambda *x, **k: bool(modes.apply_mode(a, "edit")) and ask(*x, **k)
+    a.call("write_file", {"path": str(etl / "new.sql"), "content": "x"})
+    assert modes.current(a) == "edit"
+
+
 def test_writes_outside_always_ask_even_in_auto_mode(dirs):
     home, proj, etl = dirs
     ui = UI(auto_edit=True, approve_edits=False)
@@ -144,7 +153,7 @@ def test_writes_outside_always_ask_even_in_auto_mode(dirs):
     out = a.call("write_file", {"path": str(etl / "new.sql"), "content": "x"})
     assert "rejected" in out and not (etl / "new.sql").exists()
     assert ui.edits_asked == [str(etl / "new.sql")]
-    assert ui.auto_edit is True  # restored afterwards
+    assert ui.auto_edit is True and not ui.edit_outside
     assert "created" in a.call("write_file", {"path": "inside.txt", "content": "x"})  # inside: auto
 
 
