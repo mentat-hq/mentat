@@ -1,7 +1,7 @@
 """The terminal's /mode and /resume menus: one row in place of the input line, so the box keeps its height and nothing moves.
 
 State and drawing only: the input box (tui.py) feeds it key names and shows its rows. A list that doesn't fit slides
-(‹ › show there is more), and typing letters jumps to the first entry that has them.
+(… at an end shows there is more), and typing letters jumps to the first entry that has them.
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ class Item(NamedTuple):
 
 MODES = [Item("ask", "Ask", "Reads only, changes nothing", COLORS["ask"]),
          Item("edit", "Edit", "Asks before every change", COLORS["edit"]),
-         Item("auto", "Auto", "Edits and safe commands run without asking", COLORS["auto"], True),
-         Item("shai-hulud", "Hands-off", "Works without asking inside the folders you pick. Paths outside them still ask.",
+         Item("auto", "Auto", "No asking for edits and safe commands", COLORS["auto"], True),
+         Item("shai-hulud", "Hands-off", "No asking in the folders you pick. Writing outside them still asks.",
               COLORS["shai-hulud"], True, "Asks outside your folders, or if unsure")]
 
 
@@ -42,7 +42,7 @@ def cut(text: str, width: int) -> str:
     return text + "…" if width > 0 else ""
 
 
-TITLES = {"auto": "Auto ›", "hands-off": "Hands-off ›", "path": "Hands-off ›"}
+TITLES = {"auto": "Auto:", "hands-off": "Hands-off:", "path": "Hands-off:"}
 ADD = Item("+", "+ folder", "Add another folder", COLORS["shai-hulud"])
 
 
@@ -141,7 +141,7 @@ class Menu:
         return TITLES.get(self.level, "") if width >= 40 else ""
 
     def _room(self, width: int) -> int:
-        return width - 3 - len(self._title(width))  # "❯ ", the title and the last column
+        return width - 3 - len(self._title(width))  # "┃ ", the title and the last column
 
     def _window(self, room: int) -> tuple[int, int]:
         """First and last + 1 of the entries that fit, moved as little as it takes to show the current one."""
@@ -161,15 +161,15 @@ class Menu:
     def _name(self, i: int, room: int) -> str:
         it = self.items[i]
         tick = "" if self.level != "hands-off" or it is ADD else "■ " if it.value in self.on else "□ "
-        return f" {tick}{cut(it.label, max(1, min(24, room - 7 - len(tick))))}{' ›' if it.opens else ''} "
+        return f" {tick}{cut(it.label, max(1, min(24, room - 7 - len(tick))))}{'…' if it.opens else ''} "
 
     def rule(self, width: int) -> list[tuple[str, str]]:
         """The line above the menu. It names every ticked folder, also the ones the row has slid past."""
         if self.level not in ("hands-off", "path"):
             return [("class:rule", "─" * width)]
         on = [i.label for i in self.items if i.value in self.on]
-        says = "works without asking in: " + (" · ".join(on) or "nothing ticked yet")
-        for less in (f"works without asking in {len(on)} folders", f"{len(on)} ticked"):
+        says = "no asking in: " + (" · ".join(on) or "nothing ticked yet")
+        for less in (f"no asking in {len(on)} folders", f"{len(on)} ticked"):
             if wide(says) > width - 6:
                 says = less
         return [("class:rule", "── "), (f"fg:{COLORS['shai-hulud' if on else 'auto']}", says),
@@ -177,16 +177,16 @@ class Menu:
 
     def row(self, width: int) -> list[tuple[str, str]]:
         """The menu line; it leaves the last column free, where the terminal's cursor waits."""
-        out = [("bold", "❯ "), (f"fg:{self.items[0].color} bold", self._title(width))]
+        out = [("bold", "┃ "), (f"fg:{self.items[0].color} bold", self._title(width))]
         if self.level == "path":
             return out + [("class:hint", " add folder: ")]
         room = self._room(width)
         first, last = self._window(room)
-        out += [("class:hint", " ‹ ")] if first else []
+        out += [("class:hint", " … ")] if first else []
         for i in range(first, last):
             color = "" if self.level == "hands-off" and i != self.cur and self.items[i].value not in self.on else f"fg:{self.items[i].color}"
             out += [(color + (" reverse bold" if i == self.cur else ""), self._name(i, room)), ("", " ")]
-        return out + ([("class:hint", "›")] if last < len(self.items) else [])
+        return out + ([("class:hint", "…")] if last < len(self.items) else [])
 
     def status(self, width: int, note: str = "") -> list[tuple[str, str]]:
         """What the current entry does, and the keys. A narrow window cuts the first, then drops the second."""
@@ -194,11 +194,11 @@ class Menu:
         first, last = self._window(self._room(width))
         slides, where, about = first or last < len(self.items), "", self.warn or it.about
         go = "space tick · enter " + ("update" if self.switch.mode == "shai-hulud" else "start") if folders else "enter pick"
-        keys = f"←→ move · {go} · esc " + ("close" if self.level in ("modes", "chats") else "back")
+        keys = f"arrows move · {go} · esc " + ("close" if self.level in ("modes", "chats") else "back")
         if folders:
             keys = "enter type a path · esc back" if it is ADD else f"{go} · esc back"
         if self.level == "path":
-            about, keys = note or self.warn or "Works without asking in this folder too", "tab complete · enter add · esc back"
+            about, keys = note or self.warn or "Type a folder to add", "tab complete · enter add · esc back"
         elif self.find:
             where = f"find: {cut(self.find, 20)} · "
             if hits:
@@ -208,7 +208,7 @@ class Menu:
                 about, keys = "no match", "backspace · esc clear"
         elif slides:
             where = f"{self.cur + 1} of {len(self.items)} · "
-            keys = keys.replace("←→ move", "a-z find") if not folders else keys if it is ADD else f"a-z find · {go}"
+            keys = keys.replace("arrows move", "a-z find") if not folders else keys if it is ADD else f"a-z find · {go}"
         if self.level == "chats" and wide(where) + wide(it.about) + len(keys) + 3 > width:
             keys = keys.split(" · ", 1)[-1]  # the title matters more than the first hint
         where = cut(where, width - 2)

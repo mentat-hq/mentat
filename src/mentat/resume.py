@@ -69,7 +69,7 @@ class Chats:
         if at == len(said):
             return ""
         reply = str(said[-1]["content"]).strip().splitlines() if at < len(said) - 1 else []
-        return f"\n\n❯ {_title(said[at]['content'])}" + "".join(f"\n{line}" for line in (["…"] if len(reply) > 12 else []) + reply[-12:])
+        return f"\n\n┃ {_title(said[at]['content'])}" + "".join(f"\n{line}" for line in (["…"] if len(reply) > 12 else []) + reply[-12:])
 
     def command(self, words: str = "", sid: str | None = None, box=None) -> str:
         """`/resume [words]`: the chat picked in the menu, else the first in the list whose title has the words."""

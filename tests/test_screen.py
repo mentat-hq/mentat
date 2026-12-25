@@ -124,7 +124,7 @@ class Bench:
 
     def box(self):
         rule = "─" * self.term.w
-        rows = ["live", rule, "❯ typed", rule, "mode"]
+        rows = ["live", rule, "┃ typed", rule, "mode"]
         self.term.write("".join(f"\033[{self.term.h - BOX + 1 + i};1H{r}" for i, r in enumerate(rows)))
         self.renderer._cursor_pos, self.screen.live = Point(2, 2), 4
         self.term.write(f"\033[{self.term.h - 2};3H")
@@ -153,7 +153,7 @@ class Bench:
 
     def box_is_whole(self):
         rule = "─" * self.term.w
-        return self.term.lines()[-BOX:] == ["live", rule, "❯ typed", rule, "mode"]
+        return self.term.lines()[-BOX:] == ["live", rule, "┃ typed", rule, "mode"]
 
 
 @pytest.mark.parametrize("answers", [True, False])

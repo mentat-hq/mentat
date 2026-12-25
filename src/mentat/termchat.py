@@ -87,7 +87,7 @@ class Chat:
 
     def _sent(self, text: str) -> None:
         # the colour ends on each row: a row that scrolls in would be filled with it
-        rows = "\n".join(f"\033[38;5;255;48;5;238m{' ' if i else '❯'} {line}\033[0m" for i, line in enumerate(text.split("\n")))
+        rows = "\n".join(f"\033[38;5;255;48;5;238m┃ {line}\033[0m" for line in text.split("\n"))
         self.screen.write("\n" * max(0, 2 - self.screen.breaks) + rows + "\n\n")
 
     def _info(self, text: str) -> None:
@@ -234,7 +234,7 @@ class Chat:
         self.agent.mark_inflight = self.agent.clear_inflight = lambda *a, **k: None
         self.session.wrap_lines = False                         # one row: a long message slides
         self.session.layout.current_window.height = 1           # of several lines, the one with the cursor
-        self.session.prompt_continuation = FormattedText([("bold", "❯ ")])
+        self.session.prompt_continuation = FormattedText([("bold", "┃ ")])
         self.session.default_buffer.accept_handler = self.accept
         app.erase_when_done = True
         app.cpr_not_supported_callback = lambda: None           # its warning would be printed into the chat
