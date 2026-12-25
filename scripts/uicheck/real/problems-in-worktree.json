@@ -1,0 +1,32 @@
+{
+ "name": "problems-in-worktree",
+ "about": "mentat edits TypeScript files in its worktree, none of them open: it is told the type errors that VS Code finds, also after a second edit and in a file that imports the edited one. In a folder whose packages aren't installed (web) types aren't checked. No tab opens for it.",
+ "git": true,
+ "orchestrator": true,
+ "files": {"src/a.ts": "export const n: number = 1;\n", "src/b.ts": "import { n } from \"./a\";\nexport const m: number = n;\n", "web/package.json": "{}\n", "web/c.ts": "import { x } from \"not-installed\";\nexport const k: number = 1;\n", "tsconfig.json": "{\"compilerOptions\":{\"strict\":true}}\n"},
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {"when": "^go$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "edit-notes", "title": "Edit"}}}]},
+   {"when": "edit-notes", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "src/a.ts", "old": "= 1", "new": "= \"text\""}}}]},
+   {"when": "edit-notes", "after": "VS Code diagnostics:\\s+- line 1: Type 'string' is not assignable", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "src/a.ts", "old": "= \"text\"", "new": "= 2;\nexport const more = 3"}}}]},
+   {"when": "edit-notes", "after": "^updated src/a\\.ts(?!.*VS Code)", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "src/b.ts", "old": "{ n } from \"./a\";\nexport const m: number = n", "new": "{ more, n } from \"./a\";\nexport const m: number = n + more"}}}]},
+   {"when": "edit-notes", "after": "^updated src/b\\.ts(?!.*VS Code)", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "src/b.ts", "old": "m: number", "new": "m: string"}}}]},
+   {"when": "edit-notes", "after": "VS Code diagnostics:\\s+- line 2: Type 'number' is not assignable", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "web/c.ts", "old": "number = 1", "new": "number = \"text\""}}}]},
+   {"when": "edit-notes", "after": "^updated web/c\\.ts(?!.*VS Code)", "steps": [{"say": "Told right."}]}
+  ],
+  "default": "Told wrong."
+ },
+ "steps": [
+  {"send": "go"},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"wait": "!s.busy && document.body.textContent.includes('Told ')", "timeout": 40000},
+  {"assert": "document.body.textContent.includes('Told right.')", "msg": "mentat got the errors of its own copy, and only real ones"},
+  {"workbenchAssert": "![...document.querySelectorAll('.tab')].some((t) => t.textContent.includes('.ts'))", "msg": "asking opened no tab"}
+ ],
+ "userSettings": {"mentat.autoEdit": false}
+}

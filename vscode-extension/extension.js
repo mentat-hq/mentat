@@ -16,6 +16,7 @@ const folders = require("./folders");
 const { setting } = require("./own");
 const { Follow } = require("./follow");
 const { Tab } = require("./tab");
+const problems = require("./problems");
 const unsaved = require("./unsaved");
 const { Chats } = require("./chats");
 const { buildPanelHtml, buildWorkerHtml, buildChatsHtml } = require("./webview");
@@ -1128,23 +1129,9 @@ class MentatViewProvider {
     );
   }
 
-  _replyDiagnostics(reqId, relPath) {
-    const absPath = this._real(path.resolve(this._root(), relPath));
-    const uri = vscode.Uri.file(absPath);
-    // Give VS Code language servers (TS/Pyright/ESLint) a brief moment to refresh diagnostics
-    setTimeout(() => {
-      let errors = [];
-      try {
-        if (vscode.languages && vscode.languages.getDiagnostics) {
-          const diags = vscode.languages.getDiagnostics(uri) || [];
-          errors = diags
-            .filter((d) => d.severity === 0)
-            .slice(0, 10)
-            .map((d) => `line ${d.range.start.line + 1}: ${d.message}`);
-        }
-      } catch {}
-      this._send({ type: "diagnostics", id: reqId, errors });
-    }, 450);
+  async _replyDiagnostics(reqId, relPath) {
+    const errors = await problems.errors(this._real(path.resolve(this._root(), relPath)));
+    this._send({ type: "diagnostics", id: reqId, errors });
   }
 
   async _pickSession(sessions) {

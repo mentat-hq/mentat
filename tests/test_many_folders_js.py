@@ -37,11 +37,10 @@ def test_every_folder_goes_to_mentat_and_names_lead_both_ways(two, tmp_path: Pat
     dirs, root = two
     out = node(dirs, root, """
       const seen = []; vscode.workspace.openTextDocument = async (u) => seen.push(u.fsPath); vscode.window.showTextDocument = async () => {};
-      vscode.Position = vscode.Range = class {};
-      vscode.languages = { getDiagnostics: (u) => { seen.push(u.fsPath); return []; } };
+      vscode.Position = vscode.Range = class {}; vscode.languages = { onDidChangeDiagnostics: () => ({ dispose() {} }) };
       const [etl, front] = JSON.parse(process.argv[2]);
       await provider._openFile("frontend/src/main.js"); await provider._openFile(etl + "/lib/b.py");
-      provider._replyDiagnostics(1, "etl/run.py"); await new Promise((r) => setTimeout(r, 600));
+      provider._replyDiagnostics(1, "etl/run.py"); await new Promise((r) => setTimeout(r, 100));
       const names = [etl + "/lib/b.py", front + "/new.js", ROOT + "/etl/run.py", "/elsewhere/x.py"].map((f) => provider._named(f));
       console.log(JSON.stringify({ args: spawned.slice(0, 6), seen, names }));""")
     etl, front = map(str, dirs)

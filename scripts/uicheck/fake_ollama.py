@@ -15,7 +15,7 @@ SCRIPT.json:
   "default": "OK."
 }
 Each chat request uses the first unused turn whose "when" matches the last user message (turns
-without "when" match anything, in order). "think"/"say" text is streamed word by word, "ms" apart.
+without "when" match anything, in order). "after", a regex on the last tool result, has to match too. "think"/"say" text is streamed word by word, "ms" apart.
 "hold" waits until POST /release/name (a recipe's {"release": "name"} step), so a slow machine can't race the reply;
 after HOLD_MAX_S it goes on by itself. "cold": true reports the model as not loaded until it writes its first word. When no turn is left, the reply is "default". With --log, every request is appended there so a test
 can check what the agent sent.
@@ -55,13 +55,15 @@ def load(path: Path) -> dict:
     return data
 
 
-def pick(script: dict, last_user: str) -> list:
+def pick(script: dict, last_user: str, result: str = "") -> list:
     with LOCK:
         for t in script.get("turns", []):
             if t["used"]:
                 continue
             when = t.get("when")
             if when and not re.search(when, last_user, re.I | re.S):
+                continue
+            if t.get("after") and not re.search(t["after"], result, re.S):
                 continue
             t["used"] = True
             return t.get("steps", [])
@@ -103,8 +105,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         said = next((m.get("content", "") for m in reversed(req.get("messages", [])) if m.get("role") == "user"), "")
         if isinstance(said, list):  # text and pictures
             said = " ".join(p.get("text", "") for p in said)
+        result = next((str(m.get("content", "")) for m in reversed(req.get("messages", [])) if m.get("role") == "tool"), "")
         # a recipe's "when" is about the person's words, and mentat adds this under them while a worker runs
-        return pick(self.script, str(said).split("\n\n(Live worker status")[0])
+        return pick(self.script, str(said).split("\n\n(Live worker status")[0], result)
 
     def _openai(self, req: dict) -> None:
         """The reply as llama-server streams it: events, then the counts, then [DONE]."""
