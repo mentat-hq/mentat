@@ -163,14 +163,14 @@ def test_the_chat_list_fits_on_the_line(folder, width):
     assert m.key("esc") == "close"
 
 
-def _start(folder, monkeypatch, capsys, *argv, tty=True, notify=None):
+def _start(folder, monkeypatch, capsys, *argv, tty=True):
     """`mentat ARGS` in the folder: (exit code, what the chat was started with, what was printed)."""
-    got, told = [], [] if notify is None else notify
+    got = []
     real = agent.Agent
     a = _agent(folder)
     monkeypatch.setattr(agent, "Agent", lambda **kw: a)
     monkeypatch.setattr(tui, "InputBox", mock.MagicMock())
-    monkeypatch.setattr(termchat, "Chat", lambda *a: told.append(a[-1]) or SimpleNamespace(
+    monkeypatch.setattr(termchat, "Chat", lambda *a: SimpleNamespace(
         run=lambda task, last, name, said, once: got.append((last, name, task)) or 0))
     monkeypatch.setattr(cli, "_has_box", lambda args: tty)
     monkeypatch.setattr(cli.engine, "start", lambda *a, **k: None)
@@ -182,13 +182,6 @@ def _start(folder, monkeypatch, capsys, *argv, tty=True, notify=None):
     rc = cli.cmd_agent(args)
     monkeypatch.setattr(agent, "Agent", real)
     return rc, got, "".join(capsys.readouterr())
-
-
-def test_no_notify_reaches_the_chat(folder, monkeypatch, capsys):
-    told = []
-    for argv in ([], ["--no-notify"]):
-        _start(folder, monkeypatch, capsys, *argv, notify=told)
-    assert told == [True, False]
 
 
 @pytest.mark.parametrize("argv, last, name, task", [

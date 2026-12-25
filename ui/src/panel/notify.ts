@@ -4,6 +4,9 @@ import { s } from "./store";
 // The desktop's own notification, silent, while the person is in another program. The extension decides that; the page shows
 // it, because the page always runs on the person's computer, also when mentat works over SSH or in WSL.
 
+// On Windows nothing shows (VS Code 1.151.1): Electron names the notification after the page's address, which is longer than
+// the 64 characters Windows allows, and the page isn't told.
+
 let shown: Notification | null = null;
 
 /** ended: it says that a run is over, which is no news when a queued message goes on with the next one. */

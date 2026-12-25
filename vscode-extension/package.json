@@ -233,7 +233,7 @@
         "mentat.notify": {
           "type": "boolean",
           "default": true,
-          "description": "Silent desktop notification when mentat needs you or finishes, while you're in another app"
+          "description": "Silent desktop notification when mentat needs you or finishes, while you're in another app. VS Code on Windows can't show it yet."
         },
         "mentat.railStyle": {
           "type": "string",

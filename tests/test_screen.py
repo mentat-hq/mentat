@@ -10,7 +10,7 @@ from prompt_toolkit.utils import get_cwidth
 
 from mentat.screen import BOX, Screen
 
-CODE = re.compile(r"\033\].*?\033\\|\033\[([?\d;]*)([A-Za-z])|\033[()].|[^\033]", re.S)
+CODE = re.compile(r"\033\[([?\d;]*)([A-Za-z])|\033[()].|[^\033]", re.S)
 
 
 class Row(list):

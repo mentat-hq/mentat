@@ -714,15 +714,3 @@ def test_watchdog_restart_and_fresh_briefs_include_where_stopped(tmp_path: Path,
     assert "Where it stopped (accepted plan, [x] done):" in fresh_brief
     assert "[x] 2. add y" in fresh_brief and "[ ] 3. test it" in fresh_brief
     assert "Changed so far: a.py (+2 −1), b.py (+2 −0)" in fresh_brief
-
-
-def test_the_chat_hears_who_stopped_a_run():
-    """A stop the person asked for is no news to them, the conductor's own is (the desktop notification)."""
-    from types import SimpleNamespace
-
-    from mentat import requestchat
-    for why, cancelled, by in (("", True, None), ("asked in chat", True, None), ("it got stuck", True, "mentat"), ("it got stuck", False, None)):
-        sent = []
-        agent = SimpleNamespace(messages=[], save_session=lambda: None, clear_inflight=lambda: None, ui=SimpleNamespace(emit=sent.append))
-        requestchat.RequestInChat(agent, SimpleNamespace(stop_reason=why, finished=False), {"content": "go"}).done("over", cancelled, [])
-        assert sent[-1].get("by") == by
