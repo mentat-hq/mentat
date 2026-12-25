@@ -368,6 +368,7 @@ def test_input_box_mode_cycles_with_shift_tab(fake, proj, term):
     t.wait("ask mode: read-only")
     t.type("say hello")
     t.wait("Hi from the box.")
+    t.wait("✓ ")      # the run is over: /quit waits for that
     t.type("/quit")
     assert t.close() == 0
 
@@ -449,6 +450,7 @@ def test_hands_off_works_in_a_second_project_and_offers_it_again(fake, proj, ter
     t.wait("shift+tab leaves")
     t.type("add the cart")
     t.wait("Both projects are fine.")     # a question would hold the run here
+    t.wait("✓ ")      # the run is over: /quit waits for that
     assert (web / "out.txt").read_text() == "42\n"
     assert "Add the cart" in subprocess.run([*git, "log", "--oneline"], capture_output=True, text=True).stdout
     t.type("/quit")
@@ -493,6 +495,7 @@ def test_standard_commands_and_keys(fake, proj, term):
     t.wait("nope:1b isn't installed")
     t.key(b"line one\x1b\rtwo\r")          # Alt+Enter adds a line, Enter sends both
     t.wait("Got two lines.")
+    t.wait("✓ ")
     t.key(b"say again\r")
     t.wait("Again.")
     t.key(b"\x1b[A\x1b[A\x1b[A\x1b[A")      # Up walks back through history
@@ -606,6 +609,15 @@ def test_ctrl_c_stops_a_run_and_the_chat_goes_on(fake, proj, term):
     t.wait("context 0 of")
     assert "Pong." not in t.shown.all()
     t.type("/quit")
+    assert t.close() == 0
+
+
+@pytest.mark.parametrize("task, says", [("ping", "Pong."), (" /status", "context 0 of"), ("  ", "")])
+def test_once_in_a_terminal_ends_by_itself(fake, proj, term, task, says):
+    env = _xterm(fake({"turns": [{"when": "ping", "steps": [{"say": "Pong."}]}]}))
+    _trust(env, proj)
+    t = term([*AGENT, "--once", task], env, proj)
+    t.wait(says)
     assert t.close() == 0
 
 

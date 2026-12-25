@@ -4,55 +4,35 @@ import sys
 
 import pytest
 
-from mentat import agent, guards, msgcmds, tui
+from mentat import agent, guards, msgcmds
 
 
 @pytest.fixture
 def chat(tmp_path, monkeypatch):
-    """The terminal chat with its box and its model replaced: chat(lines) types them, answers are "answer N"."""
+    """chat(tasks) runs them with the model replaced: answers are "answer N"."""
     ui = agent.TerminalUI(allow=[], auto_edit=True, color=False)
     a = agent.Agent(tmp_path, "m", ui, enable_mcp=False, incognito=True)
-    a.sent, a.offered, a.infos, a.printed = [], [], [], []
+    a.sent, a.printed = [], []
 
-    def run(task, images=None):
-        a.checkpoints.append((len(a.messages), len(a.ws.undo)))
-        a.sent.append(task)
-        a.messages += [{"role": "user", "content": task}]
-        a.ws.write_file("a.txt", f"{len(a.sent)}\n")
-        a.messages += [{"role": "assistant", "content": f"answer {len(a.sent)}\nmore"}]
-
-    class Box:
-        def __init__(self, *args, **kw):
-            self.typed = ""
-            self.pictures = type("P", (), {"of": lambda self, text: None})()
-
-        def read(self):
-            a.offered.append(self.typed)
-            self.typed = ""
-            if not a.lines:
-                raise EOFError
-            return a.lines.pop(0)
-
-    def go(*lines):
-        a.lines = list(lines)
-        agent.repl(a)
+    def go(*tasks):
+        for task in tasks:
+            a.checkpoints.append((len(a.messages), len(a.ws.undo)))
+            a.sent.append(task)
+            a.messages += [{"role": "user", "content": task}]
+            a.ws.write_file("a.txt", f"{len(a.sent)}\n")
+            a.messages += [{"role": "assistant", "content": f"answer {len(a.sent)}\nmore"}]
         return a
-    monkeypatch.setattr(a, "run", run)
-    monkeypatch.setattr(ui, "info", a.infos.append)
-    monkeypatch.setattr(tui, "InputBox", Box)
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
-    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
     monkeypatch.setattr(msgcmds.shutil, "which", lambda name: None)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
     monkeypatch.setattr(msgcmds, "print", lambda text, **kw: a.printed.append(text), raising=False)
-    monkeypatch.setenv("TERM", "xterm")
     return go
 
 
 def test_copy_takes_the_last_answer(chat):
-    a = chat("/copy", "one", "/copy")
+    assert msgcmds.copy(chat()) == "no answer to copy yet"
+    a = chat("one")
     want = base64.b64encode(a.messages[-1]["content"].encode()).decode()
-    assert a.infos[0] == "no answer to copy yet" and "your terminal's clipboard" in a.infos[1]
-    assert f"\033]52;c;{want}\a" in "".join(a.printed) and len(a.sent) == 1
+    assert "your terminal's clipboard" in msgcmds.copy(a) and f"\033]52;c;{want}\a" in "".join(a.printed)
 
 
 def test_the_desktops_own_tool_comes_first(monkeypatch):
@@ -69,9 +49,8 @@ def test_the_desktops_own_tool_comes_first(monkeypatch):
 
 
 def test_quote_starts_the_next_message(chat):
-    a = chat("/quote", "one", "/quote", "/quote why?")
-    assert a.offered[3] == "> answer 1\n> more\n\n"
-    assert a.sent == ["one", "> answer 1\n> more\n\nwhy?"] and a.infos == ["no answer to quote yet"]
+    assert msgcmds.quote(chat()) == ""
+    assert msgcmds.quote(chat("one")) == "> answer 1\n> more\n\n"
 
 
 def test_a_long_quote_is_cut(chat):
@@ -81,12 +60,13 @@ def test_a_long_quote_is_cut(chat):
 
 
 def test_edit_takes_the_last_turn_back(chat, tmp_path):
-    a = chat("one", "two", "/edit")
-    assert a.offered[-1] == "two" and (tmp_path / "a.txt").read_text() == "1\n"
-    assert [m["content"] for m in a.messages if m["role"] == "user"] == ["one"] and "a.txt" in a.infos[-1]
+    a = chat("one", "two")
+    typed, note = msgcmds.edit(a)
+    assert typed == "two" and "a.txt" in note and (tmp_path / "a.txt").read_text() == "1\n"
+    assert [m["content"] for m in a.messages if m["role"] == "user"] == ["one"]
     a.checkpoints.clear()
-    a = chat("/edit")
-    assert a.offered[-1] == "" and "press Up" in a.infos[-1] and len(a.messages) == 3
+    typed, note = msgcmds.edit(a)
+    assert typed == "" and "press Up" in note and len(a.messages) == 3
 
 
 def test_edit_gives_the_persons_own_message(chat):

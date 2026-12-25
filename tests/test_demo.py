@@ -148,23 +148,15 @@ def test_demo_without_vs_code(home, monkeypatch, capsys):
     assert chats == [[str(demo.DEFAULT_PATH)]]
 
 
-def test_terminal_types_the_message_once_and_never_sends_it(home, monkeypatch):
-    from mentat import tui
-    demo.create(home / "d")
-    shown = []
-    replies = iter(["/help", "my own words", "more"])
-
-    def ask(*_a, default="", **_k):
-        shown.append(default)
-        return next(replies)
-
-    for want in ("/help", "my own words"):
-        box = tui.InputBox(None, "", None, root=home / "d")
-        monkeypatch.setattr(box.session, "prompt", ask)
-        assert box.read() == want
-    assert box.read() == "more"
-    assert shown == [demo.PROMPT, demo.PROMPT, ""]  # a slash command doesn't use it up, a real message does
-    assert tui.InputBox(None, "", None, root=home / "d").typed == demo.PROMPT  # that run never ended
+def test_terminal_types_the_message_until_a_real_one_is_sent(home):
+    from mentat import tour, tui
+    root = home / "d"
+    demo.create(root)
+    assert tui.InputBox(None, "", None, root=root).typed == demo.PROMPT
+    tour.sent(root, "/help")
+    assert demo.prefill(root) == demo.PROMPT  # a slash command doesn't use it up
+    tour.sent(root, "my own words")
+    assert demo.prefill(root) == ""
 
 
 FAKE_AGENT = """

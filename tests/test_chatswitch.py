@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli, rewind, worktree
+from mentat import agent, cli, plain, rewind, worktree
 from mentat.orchestrator import Orchestrator
 from test_edit_message import Harness, repo  # noqa: F401 (fixture)
 
@@ -302,7 +302,7 @@ def test_starting_with_incognito_keeps_the_saved_chat(tmp_path, monkeypatch, whe
     a = agent.Agent(tmp_path, "m", ui=ui, session_file=f, enable_mcp=False, incognito=True)
     if where == "terminal":
         monkeypatch.setattr("sys.stdin", io.StringIO("/clear\n"))
-        agent.repl(a)
+        plain.repl(a)
         assert a.incognito and "my saved chat" in f.read_text()
         return
     agent.json_repl(a, inp=io.StringIO('{"type":"set_incognito","on":true}\n'))
@@ -322,7 +322,7 @@ def test_terminal_clear_and_resume(tmp_path, monkeypatch):
         seen.clear()
         _allow(a)
         monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines) + "\n"))
-        agent.repl(a)
+        plain.repl(a)
         return seen
 
     # nothing saved to resume: still the same chat, with what it allowed

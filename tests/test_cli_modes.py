@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import access, agent, cli, modes
+from mentat import access, agent, cli, modes, plain
 
 
 def _agent(tmp_path: Path) -> agent.Agent:
@@ -53,57 +53,30 @@ def test_no_flags_leave_the_mode_alone(tmp_path: Path):
     assert cli._start_mode(a, argparse.Namespace(hands_off=[], auto_preset=None)) is None
 
 
-def _terminal_chat(tmp_path: Path, monkeypatch, start: list[str], play) -> agent.Agent:
-    """The terminal chat with its input box replaced: `play(box)` presses the keys, then the chat ends."""
-    import sys
-
-    from mentat import tui
-    ui = agent.TerminalUI(allow=[], color=False)
-    ui._yes = lambda question, kind="": False  # anything that asks is refused
-    (tmp_path / "proj").mkdir()
-    a = agent.Agent(tmp_path / "proj", "m", ui, enable_mcp=False, incognito=True)
-    cli._start_mode(a, _chat(start))
-
-    class Box:
-        def __init__(self, switch, right, **kw):
-            self.switch, self.right, self.typed = switch, right, []
-
-        def read(self) -> str:
-            if self.typed is not None:
-                self.typed, lines = None, play(self) or []
-                self.lines = iter(lines)
-            try:
-                return next(self.lines)
-            except StopIteration:
-                raise EOFError from None
-    monkeypatch.setattr(tui, "InputBox", Box)
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
-    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
-    monkeypatch.setenv("TERM", "xterm")
-    agent.repl(a)
+def _started(tmp_path: Path, *flags: str) -> agent.Agent:
+    a = agent.Agent(tmp_path, "m", agent.TerminalUI(color=False), enable_mcp=False)
+    a.ui._yes = lambda question, kind="": False  # anything that asks is refused
+    cli._start_mode(a, _chat([*flags]))
     return a
 
 
-@pytest.mark.parametrize("play", [lambda box: [box.switch(m) for m in ("ask", "edit")] and None,
-                                  lambda box: ["/mode edit"]], ids=["shift+tab", "/mode edit"])
-def test_leaving_hands_off_in_the_terminal_asks_again(tmp_path: Path, monkeypatch, play):
+@pytest.mark.parametrize("leave", [lambda switch: [switch(m) for m in ("ask", "edit")], lambda switch: switch.command("/mode edit")],
+                         ids=["shift+tab", "/mode edit"])
+def test_leaving_hands_off_asks_again(tmp_path: Path, leave):
     zone = tmp_path / "zone"
     zone.mkdir()
-    seen = []
-    a = _terminal_chat(tmp_path, monkeypatch, ["--hands-off", str(zone)], lambda box: (seen.append(box.switch.mode), play(box))[1])
+    a = _started(tmp_path, "--hands-off", str(zone))
+    assert modes.Switch(a).mode == "hands-off"  # the status line names it, not "auto"
+    leave(modes.Switch(a))
     assert not a.ui.approve_edit(str(zone / "x.py"), "+x")
     assert a.ws.ui.hands_off == [] and str(zone) not in a.messages[0]["content"]
-    assert seen == ["hands-off"]  # the status line names it, not "auto"
 
 
-def test_mode_edit_leaves_auto_too(tmp_path: Path, monkeypatch):
-    a = _terminal_chat(tmp_path, monkeypatch, ["--auto-preset", "default"], lambda box: ["/mode edit"])
-    assert not a.ui.approve_edit("x.py", "+x")
-
-
-def test_shift_tab_back_to_auto_keeps_the_preset(tmp_path: Path, monkeypatch):
-    a = _terminal_chat(tmp_path, monkeypatch, ["--auto-preset", "aggressive"],
-                       lambda box: [box.switch(m) for m in ("ask", "edit", "auto")] and None)
+def test_shift_tab_back_to_auto_keeps_the_preset(tmp_path: Path):
+    a = _started(tmp_path, "--auto-preset", "aggressive")
+    switch = modes.Switch(a)
+    for m in ("ask", "edit", "auto"):
+        switch(m)
     assert a.ws.ui.auto_edit and a.ws.ui.auto_preset["name"] == "aggressive"
 
 
@@ -135,10 +108,10 @@ def test_piped_text_never_loosens_approvals(tmp_path: Path, monkeypatch):
     a = _agent(tmp_path)
     for line in ("/mode auto", "/mode auto aggressive", f"/mode hands-off '{a.access.root}'"):
         monkeypatch.setattr("sys.stdin", io.StringIO(line + "\n"))  # a file is no terminal
-        agent.repl(a)
+        plain.repl(a)
         assert modes.current(a) == "edit", line
     monkeypatch.setattr("sys.stdin", io.StringIO("/mode ask\n"))
-    agent.repl(a)
+    plain.repl(a)
     assert modes.current(a) == "ask"
 
 

@@ -247,7 +247,7 @@ def test_cli_agent_parser_and_defaults(tmp_path: Path):
 
     with mock.patch.object(cli.engine, "start"), \
          mock.patch.object(cli, "detect", return_value=mock.Mock(vram_gb=16.0)), \
-         mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
+         mock.patch.object(cli.plain, "repl", return_value=0) as fake_repl:
         rc = cli.cmd_agent(args)
         assert rc == 0
         passed_agent = fake_repl.call_args.args[0]
@@ -497,7 +497,7 @@ def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
 def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):
     args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--sysops"])
     with mock.patch.object(cli.engine, "start"), \
-         mock.patch.object(cli.agent, "repl", return_value=0) as fake_repl:
+         mock.patch.object(cli.plain, "repl", return_value=0) as fake_repl:
         assert cli.cmd_agent(args) == 0
         passed = fake_repl.call_args.args[0]
         assert passed.plan is True
@@ -607,9 +607,9 @@ def test_run_command_streams_output_and_images_attached(tmp_path: Path):
     assert a.run("check this", images=["AAAA"]) == "I see the screenshot."
     assert a.messages[1]["images"] == ["AAAA"]
 
-    # Test /paste command in repl()
+    from mentat import plain
     with mock.patch("mentat.pictures.from_clipboard", return_value=("BBBB", "")):
-        assert agent.repl(a, first_task="/paste fix alignment", once=True) == 0
+        assert plain.repl(a, first_task="/paste fix alignment", once=True) == 0
     assert a.messages[-2]["content"] == "fix alignment"
     assert a.messages[-2]["images"] == ["BBBB"]
 
