@@ -532,6 +532,10 @@ def verify_exports(
 
     user_req = _extract_user_request(request)
     refs = _extract_affirmative_refs(user_req)
+    if not refs:
+        _record_export_action(agent, [])
+        return []
+
     wt = getattr(getattr(agent, "ws", None), "worktree", None) if agent is not None else None
     if links.of(Path(root)):
         trees = wt.trees if isinstance(wt, worktrees.Trees) else {}

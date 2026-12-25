@@ -1397,6 +1397,9 @@ class Workspace:
                     self.tests_ok_in[project] = self._last_edit(project) if rc == 0 else -1
                 elif not project and re.search(r"test", check, re.I):
                     self.tests_ok_at = len(self.undo) if rc == 0 else None
+                if project and rc == 0 and "prepush.sh" in check:   # it may have failed under another spelling
+                    self.checks_seen = {k: v for k, v in self.checks_seen.items()
+                                        if v[0] or "prepush.sh" not in k or self._checked(k)[0] != project}
                 if not project and re.search(r"prepush\.sh\b", check, re.I):
                     self.prepush_failed_at = None if rc == 0 else len(self.undo)
                     if rc == 0:

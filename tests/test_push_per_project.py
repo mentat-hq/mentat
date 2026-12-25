@@ -101,6 +101,9 @@ def test_a_failed_prepush_holds_up_its_own_project(two):
         script.write_text("exit 1\n" if n == "etl" else "exit 0\n")
         two.run_command(f"cd {n} && sh scripts/prepush.sh")
     assert "prepush.sh failed" in two.run_command("cd etl && gh pr merge 3")
+    (two.root / "etl/scripts/prepush.sh").write_text("exit 0\n")
+    two.run_command("cd etl && bash scripts/prepush.sh")
+    assert "error" not in two.run_command("cd etl && gh pr merge 3")
     assert "error" not in two.run_command("cd frontend && gh pr merge 3")
 
 
@@ -141,6 +144,11 @@ def test_named_code_is_found_in_each_project(tmp_path: Path, monkeypatch):
     assert "- frontend/src/App.jsx (1 lines)" in said and "- related test files: etl/tests/test_run.py" in said
     assert len(localise.locate(root, "`add_up` and `showDay`", max_lines=3).splitlines()) == 3
     assert localise.locate(root, "make it nicer") == ""
+    (etl / "src").mkdir()
+    for f in ("index.js", "src/index.js", "notes.md"):
+        (etl / f).write_text("let y\n")
+    assert localise.locate(root, "change etl/index.js").splitlines() == ["- etl/index.js (1 lines)"]
+    assert "- etl/notes.md" in localise.locate(root, "change etl/notes.md")
 
 
 def test_an_export_in_the_wrong_place_is_seen_in_its_project(ws):   # noqa: F811

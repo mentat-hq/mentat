@@ -260,7 +260,7 @@ def resolve_module_file(
 
 def locate(root: Path, request: str, max_lines: int = 60) -> str:
     """Resolve named files, symbols, and nearest test files into a compact pre-Turn-1 reference block."""
-    found = [_locate(folder, re.sub(rf"(?<![\w/.-]){re.escape(name)}/", "", request or ""), max_lines, f"{name}/")
+    found = [_locate(folder, re.sub(rf"(?<![\w/.-]){re.escape(name)}/", "./", request or ""), max_lines, f"{name}/")
              for name, folder in links.of(Path(root)).items()] if root else []   # a folder of links: each project's own
     return "\n".join("\n".join(filter(None, found)).splitlines()[:max_lines]) if found else _locate(root, request, max_lines)
 
