@@ -5,14 +5,13 @@ Enter. The state is one small file outside the project (demo._prefill_file), so 
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
-from . import daemons, demo, llm
+from . import daemons, demo
 from .demo_files import FEATURE, REPORTS
 
 MARKS = {"Report1Price": "price", "Report2Shipping": "shipping", "Report3Carts": "cart"}
@@ -92,21 +91,6 @@ def ended(root: Path, finished: bool) -> dict | None:
         text = text or FEATURE
     _save({**s, "sent": False, "text": text})
     return {**out, "text": text}
-
-
-@contextlib.contextmanager
-def run(agent, box) -> Iterator[None]:
-    """One message in the terminal chat. An error or Ctrl-C ends the run, never the chat."""
-    finished = False
-    try:
-        yield
-        finished = not agent.was_cancelled
-    except KeyboardInterrupt:
-        agent.ui.info("\n(stopped)")
-    except (OSError, RuntimeError) as e:
-        agent.ui.info(f"error talking to {llm.engine_name()}: {e}. Is it running? (mentat doctor)")
-    if box:
-        in_terminal(agent.ws.root, box, finished, agent.ui.info)
 
 
 def in_terminal(root: Path, box, finished: bool, say: Callable[[str], None]) -> None:

@@ -24,3 +24,10 @@ def test_an_error_or_a_stop_ends_the_run_not_the_chat(tmp_path, monkeypatch, err
     assert sent == ["one", "two", "> It is done.\n\nwhy?", "compact"]
     assert said[0] == "no answer to quote yet" and says in said[1]
     assert said[2:] == ["write your message after /quote", "conversation compacted"]
+
+
+def test_a_terminal_without_codes_gets_no_colour(monkeypatch):
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
+    monkeypatch.setenv("TERM", "dumb")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert not agent.TerminalUI().color

@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from mentat.answer import Markdown
+from mentat.answer import Answer, Markdown, ran
 
 ANSWER = """## Cause
 
@@ -111,3 +111,24 @@ def test_a_long_line_with_an_open_mark_is_not_slow():
     text = "**open " + "word `code` " * 5000
     assert plain(draw(text, lambda: 4)) == text.replace("`", "")
     assert time.monotonic() - start < 5
+
+
+def test_how_long_a_run_took_reads_like_in_the_panel():
+    assert [re.sub(r"\033\[[\d;]*m", "", ran(s)) for s in (0.2, 59, 61, 3700)] == ["✓ 1s", "✓ 59s", "✓ 1m 01s", "✓ 1h 01m"]
+
+
+def test_a_thought_leaves_one_row_above_its_text():
+    def plain(text):
+        return re.sub(r"\033\[[\d;]*m", "", text)
+    a = Answer()
+    assert a.think("Let me see.\n" * 200)
+    a.end()                                         # it ended in a tool call: no row
+    assert a.think("Now I know.") and not a.think(" Yes.")
+    assert a.say("\n\n", 12, 80) == ""
+    assert plain(a.say("It is so.\n", 12.7, 80)) == "thought for 12s · /thoughts shows it\n\nIt is so.\n"
+    a.think("more, in the same reply")
+    assert plain(a.say("Really.\n", 5, 80)) == "Really.\n"
+    assert a.thoughts().count("Let me see.") == 200 and "Now I know. Yes." in a.thoughts()
+    a.end()
+    a.think("hm")
+    assert plain(a.say("Yes.\n", 41, 30)).startswith("thought for 41s\n\n"), "a narrow terminal drops the hint"

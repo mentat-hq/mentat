@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat.answer import ran
 from mentat.working import WorkingUI, during
 
 
@@ -130,38 +129,6 @@ def _step(ui, thinking: str, text: str) -> None:
     (ui.say if text else ui.think)("\n")
 
 
-def test_a_long_thought_leaves_one_line_and_can_be_opened(monkeypatch):
-    ui, out = _run(monkeypatch)
-    with ui.working():
-        _step(ui, "Let me see.\n" * 200, "")          # a thought that only ends in a tool call
-        ui.info("→ read_file(cart.py)")
-        ui._since -= 30                                # the tool took 30 s: that was no thinking
-        _step(ui, "Now I know.", "\n\nIt is **total()**.")
-        ui.info("→ run_command(pytest -q)")
-        _step(ui, "", "Done.")
-    assert _shown(out) == ("→ read_file(cart.py)\nthought for 1s · /thoughts shows it\n\nIt is total().\n"
-                           "→ run_command(pytest -q)\nDone.\n")
-    size = len(out.getvalue())
-    ui.show_thoughts()
-    assert out.getvalue()[size:].count("Let me see.") == 200 and "Now I know." in out.getvalue()[size:]
-    with ui.working():
-        _step(ui, "", "Hello.")
-    ui.show_thoughts()
-    assert _shown(out).endswith("Hello.\nno thinking in the last run\n")
-
-
-def test_the_row_counts_the_same_seconds_as_the_live_line(monkeypatch):
-    ui, out = _run(monkeypatch, columns="30")
-    with ui.working():
-        ui.think("hm")
-        ui._since -= 41
-        ui.think(" yes")
-        _step(ui, "", "Yes.")
-        ui.think("more, in the same reply")            # no second row
-        ui.say("Really.")
-    assert _shown(out) == "thought for 41s\n\nYes.\nReally.", "a narrow terminal drops the hint"
-
-
 def test_interrupted_text_is_printed_as_written(monkeypatch):
     ui, out = _run(monkeypatch)
     try:
@@ -220,7 +187,3 @@ def test_a_run_ends_with_its_time_without_the_wait_for_the_person(monkeypatch):
     assert _shown(out).endswith("Fixed.\n6m 40s\n")
     during(ui, lambda: ui.info("copied"))
     assert _shown(out).endswith("copied\n"), "only a run has a time"
-
-
-def test_how_long_a_run_took_reads_like_in_the_panel():
-    assert [re.sub(r"\033\[[\d;]*m", "", ran(s)) for s in (0.2, 59, 61, 3700)] == ["✓ 1s", "✓ 59s", "✓ 1m 01s", "✓ 1h 01m"]

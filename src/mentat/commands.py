@@ -1,7 +1,7 @@
 """The terminal chat's slash commands: their names, /help, and those that only answer with a line.
 
-The rest (/clear, /resume, /edit, /paste, ...) touch the screen or the input box, so each chat does them itself: `repl` in
-agent.py, and termchat.py.
+The rest (/clear, /resume, /edit, /paste, ...) touch the screen or the input box, so each chat does them itself: termchat.py,
+and plain.py for pipes.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _model(agent, name: str) -> str:
 
 
 def _profile(agent, name: str) -> str:
-    from .agent import PROFILES  # here: agent.py imports this module
+    from .agent import PROFILES  # here: only this command needs it
     return f"profile: {name}" if agent.set_profile(name) else f"unknown profile {name!r}; choose: {', '.join(PROFILES)}"
 
 

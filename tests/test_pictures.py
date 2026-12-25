@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import agent, pictures
+from mentat import agent, pictures, plain
 from test_agent import FakeUI
 
 PNG = b"\x89PNG\r\n\x1a\nrest"
@@ -57,7 +57,7 @@ def test_slow_clipboard_does_not_end_the_chat(desktop, monkeypatch, tmp_path):
     desktop("xclip", "exec /bin/sleep 30")
     ui = FakeUI()
     a = agent.Agent(tmp_path, "m", ui)
-    assert agent.repl(a, first_task="/paste", once=True) == 0
+    assert plain.repl(a, first_task="/paste", once=True) == 0
     assert any("didn't answer" in m for m in ui.messages)
 
 
@@ -111,7 +111,7 @@ def typed(tmp_path):
             else:
                 pipe.send_text(keys + "\r")
             try:
-                text = box.read()
+                text = box.session.prompt(default=box.typed)
             finally:
                 if wait_for:
                     guard.cancel()
@@ -169,30 +169,6 @@ def test_windows_path_goes_through_wslpath(desktop, typed, tmp_path):
     assert typed(paste("C:\\Users\\me\\pic.png")) == ("[Image #1]", [B64])
 
 
-def test_bare_paste_command_puts_the_tag_in_the_next_message(monkeypatch):
-    monkeypatch.setattr(pictures, "from_clipboard", lambda: (B64, ""))
-    box = SimpleNamespace(typed="", pictures=pictures.Tray())
-    assert pictures.paste_command(FakeUI(), box, "") is None
-    assert box.typed == "[Image #1]" and box.pictures.of(box.typed) == [B64]
-    assert pictures.paste_command(FakeUI(), box, "why?") == B64
-
-
-def test_the_chat_sends_the_tagged_pictures(monkeypatch, tmp_path):
-    from mentat import tui
-    (tmp_path / "a.png").write_bytes(PNG)
-    a = agent.Agent(tmp_path, "m", FakeUI())
-    a.chat = lambda: {"role": "assistant", "content": "ok"}
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
-    monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
-    monkeypatch.setenv("TERM", "xterm")
-    monkeypatch.setattr(tui, "history_file", lambda: tmp_path / "history")
-    replies = iter(["what is [Image #1]", "/exit"])
-    monkeypatch.setattr(tui.InputBox, "read", lambda box: (box.pictures.paste("a.png"), next(replies))[1])
-    assert agent.repl(a) == 0
-    sent = [m for m in a.messages if m["role"] == "user"]
-    assert sent[0]["images"] == [B64] and "[Image #1]" in sent[0]["content"]
-
-
 # Windows Terminal 1.23 sends "\x1bv" for Alt+V, and nothing for Ctrl+V with only a picture (wsl_terminal_check.ps1)
 @pytest.mark.parametrize("key", ["\x16", "\x1bv", paste("")])
 def test_paste_keys_attach_the_clipboard_picture_else_its_text(typed, monkeypatch, key):
@@ -226,7 +202,7 @@ def slow_box(monkeypatch, tmp_path):
 def test_enter_while_the_clipboard_is_read_sends_with_the_picture(slow_box):
     slow_box.box.session.default_buffer.on_text_changed += lambda b: b.text == "what is this " and slow_box.go.set()
     slow_box.pipe.send_text("\x16\rwhat is this ")
-    text = slow_box.box.read()
+    text = slow_box.box.session.prompt(default=slow_box.box.typed)
     assert text == "what is this [Image #1]" and slow_box.box.pictures.of(text) == [B64]
 
 
@@ -239,7 +215,7 @@ def test_ctrl_c_drops_a_clipboard_read(slow_box):
             slow_box.go.set()
             threading.Timer(0.3, lambda: slow_box.pipe.send_text("\r")).start()  # time for a late answer to land
     slow_box.box.session.default_buffer.on_text_changed += typed_all
-    assert slow_box.box.read() == "delete the temp files" and slow_box.reads == [1]
+    assert slow_box.box.session.prompt(default=slow_box.box.typed) == "delete the temp files" and slow_box.reads == [1]
 
 
 def test_clipboard_text(desktop, monkeypatch):

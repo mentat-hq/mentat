@@ -573,7 +573,7 @@ def test_sampling_flags_reject_bad_values(bad, fake, proj):
 # ---------- the thinking line (#536) ----------
 
 def _slow(fake, proj) -> dict:
-    env = _xterm(fake({"turns": [{"when": "slow", "steps": [{"pause": 2500}, {"say": "Pong."}]}]}))
+    env = _xterm(fake({"turns": [{"when": "slow", "steps": [{"pause": 2500}, {"say": "Pong."}]}] * 2}))     # a turn answers once
     env["NO_COLOR"] = "1"
     _trust(env, proj)
     return env
@@ -600,9 +600,10 @@ def test_ctrl_c_stops_a_run_and_the_chat_goes_on(fake, proj, term):
     t.key(b"\x03")
     t.wait("stopped")
     t.type("slow two")
-    t.wait("thinking · ")
-    os.kill(t.pid, signal.SIGINT)
-    end = time.time() + 20
+    end = time.time() + 30
+    while "thinking · " not in t.shown.all() and time.time() < end:     # wait() would find the first run's
+        t._read(0.1)
+    os.kill(t.pid, signal.SIGINT)       # with nothing to stop it ends the chat
     while t.shown.all().count("stopped") < 2 and time.time() < end:
         t._read(0.1)
     t.type("/status")

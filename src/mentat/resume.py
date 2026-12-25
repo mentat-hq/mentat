@@ -1,7 +1,6 @@
 """The terminal's /resume: the same past chats as VS Code's Chat History, newest first, and what the open chat holds."""
 from __future__ import annotations
 
-import shutil
 import time
 
 from . import chatdates, chatswitch, context
@@ -71,7 +70,7 @@ class Chats:
         reply = str(said[-1]["content"]).strip().splitlines() if at < len(said) - 1 else []
         return f"\n\n┃ {_title(said[at]['content'])}" + "".join(f"\n{line}" for line in (["…"] if len(reply) > 12 else []) + reply[-12:])
 
-    def command(self, words: str = "", sid: str | None = None, box=None) -> str:
+    def command(self, words: str = "", sid: str | None = None) -> str:
         """`/resume [words]`: the chat picked in the menu, else the first in the list whose title has the words."""
         rows = self.rows()
         hits = [c for c in rows if c["id"] == sid] if sid else self.find(words, rows)
@@ -80,8 +79,6 @@ class Chats:
         ghost = "The ghost chat is over: this chat is saved.\n" if self.agent.incognito else ""
         if not self.open(hits[0]["id"]):
             return ghost + "that chat could not be opened"
-        if box:  # the other chat's text goes; the input box stays at the bottom
-            print(f"\033[2J\033[{shutil.get_terminal_size((80, 24)).lines};1H", end="", flush=True)
         return f"{ghost}resumed: {hits[0]['title']} ({hits[0]['when']}){self._end()}\n"
 
     def holds(self) -> str:
