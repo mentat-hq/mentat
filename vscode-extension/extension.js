@@ -15,6 +15,7 @@ const files = require("./files");
 const folders = require("./folders");
 const { setting } = require("./own");
 const { Follow } = require("./follow");
+const { Incoming } = require("./incoming");
 const { Tab } = require("./tab");
 const problems = require("./problems");
 const unsaved = require("./unsaved");
@@ -1803,7 +1804,10 @@ function activate(context) {
   reloadOnNewBuild(context);
   const diffProvider = new DiffContentProvider();
   const viewProvider = new MentatViewProvider(context, diffProvider);
+  const incoming = new Incoming();
+  incoming.start();
   context.subscriptions.push(
+    incoming,
     { dispose: () => viewProvider._stopProcess() },  // it no longer ends with its view
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
