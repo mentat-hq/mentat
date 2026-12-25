@@ -21,7 +21,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 from .cmdrules import covers
@@ -76,8 +75,6 @@ def hands_off_folders(root: Path, saved: list[str] | None = None, home: Path | N
     for folder, kind, why, on in [
             (root, "git" if git else "folder", "This project. Git keeps what's committed" if git else "This project. No git, no undo", git),
             (home / "Downloads", "download", "Deletes here can't be undone", False),
-            *((x, "temp", "Temp folder", False) for x in (tempfile.gettempdir(), "/tmp", "/var/tmp")),
-            (home / ".cache", "cache", "App caches, shared with other apps", False),
             *((x, "folder", "Picked last time", True) for x in picked)]:
         if not hands_off_folder_refusal(folder, home) and str(path := Path(folder).resolve()) not in out:
             out[str(path)] = {"path": str(path), "kind": kind, "why": why, "on": str(path) in picked if picked else on}
