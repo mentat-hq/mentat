@@ -36,7 +36,7 @@ whose point is that edit: shared lines are what made PRs conflict. Read the note
 Any agent can run out of usage mid-task, and the next one starts cold. So:
 - Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
   `good-for-mentat` = small enough for qwen3.8:27b-q3). Comment on the issue that you started it.
-- Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (open PRs: agy and mentat 1 each; Claude 3, 1 per area; size limits in docs/decisions/2026-12-19-small-prs.md).
+- Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (open PRs: agy and mentat 1 each; Claude 3 that change mentat, 1 per area, plus 2 for docs and `bench/`, see CLAUDE.md; size limits in docs/decisions/2026-12-19-small-prs.md).
 - Pre-verify locally (`scripts/prepush.sh` + `python3 scripts/ci_guards.py --pr-body "$BODY"`) before opening a PR.
 - Open a ready PR with `Closes #N` (or `Refs #N` + `Left on #N: ...`) and arm `gh pr merge <n> --auto --squash` in the same step.
 - **10-minute PR SLA:** If a PR is draft, un-armed (without `needs-review`), conflicting, or red >10 min after open, fix it in one verified push or close it (`gh pr close <n>`) and record leftovers on the issue. Armed PRs with active green CI / merge-queue runs wait normally.
