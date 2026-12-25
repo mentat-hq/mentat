@@ -1,4 +1,4 @@
-// Settings (docs/full-screen-dedicated.md): a box over the faded panel, at every size. What is in it is ui/src/settings; the
+// Settings (docs/settings-box.md): a box over the faded panel, at every size. What is in it is ui/src/settings; the
 // extension answers it.
 import { byId, watch } from "../../shared/dom";
 import { corner, Place } from "../../shared/place";

@@ -113,7 +113,7 @@ def test_an_edit_in_edit_mode_only_keeps_the_first_text(tmp_path):
     assert got == [[], {}, ["a.py +2 −0"]]
 
 
-def test_full_screen_and_undone_edits_open_nothing(tmp_path):
+def test_a_big_mentat_and_undone_edits_open_nothing(tmp_path):
     got = run(tmp_path, """
       full = true; await edit("a.py", "1\\n", "2\\n"); const out = [tabs(), eye()];
       full = false; f.reset(); await edit("a.py", "2\\n", "2\\n", 1, { undone: true }); out.push(tabs(), eye());

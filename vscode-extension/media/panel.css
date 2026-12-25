@@ -538,7 +538,7 @@
   .st-btn:focus-visible, .ctx-usage:focus-visible { opacity: 1; box-shadow: 0 0 0 1px var(--mode-accent) inset; }
   .st-btn svg { width: 14px; height: 14px; display: block; }
   /* The eye: lit while the editor follows the edits, a dot when one waits. Neutral, because it says nothing about the
-     mode. Where mentat fills the window an editor would shrink it, so there is no eye (900 px, as in FullScreen.tsx). */
+     mode. Where mentat fills the window an editor would shrink it, so there is no eye (900 px, as in Side.ts). */
   #followEye { display: contents; }
   .eye.eye { padding: 0; border: 0; color: var(--vscode-descriptionForeground); }
   .eye.eye:not(.open, :hover) { background: none; }

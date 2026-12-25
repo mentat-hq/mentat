@@ -146,6 +146,10 @@
       "timeout": 15000
     },
     {
+      "assert": "!s.split",
+      "msg": "a new worker does not open beside the chat by itself"
+    },
+    {
       "click": ".wc-title",
       "allowShift": true
     },

@@ -1,6 +1,6 @@
 # Plan: mentat beside VS Code's own editor, showing its edits live
 
-**Next issue:** slice 1, the `edit` event. Approved from pictures by the person on Dec 24 2026.
+**Built:** all but 2b, the edit rows in the worker's output (no issue filed). Approved from pictures by the person on Dec 24 2026.
 
 **Goal:** people see each change as mentat makes it, in the real editor, without giving up the chat.
 
@@ -34,7 +34,8 @@
    With nothing open mentat has the whole width. Only a click of the person opens the right side, in one step at VS Code's
    half; an edit of mentat then waits with a dot on the eye. Once the right side is open, edits show there by themselves.
    Overview opens a tab called "Details" there, with mentat's row (Overview, Context, Hosts).
-5. S: remove the read-only file pane, "Open in editor", the two corner buttons, Alt+Shift+B and Alt+M.
+5. The maximized side bar is only a wide side bar: its file list, read-only file pane, chat list, corner buttons, Alt+Shift+B
+   and Alt+M are gone. Alt+B opens mentat's section in VS Code's Explorer.
 6. S/M: the list of chats is a section of VS Code's Explorer ("mentat", `chats.js`), above the files: New chat, Search,
    Ghost chat, Overview, Settings, then the chats by day. The tab has no list and no icons of its own; with the section out
    of view one icon there brings it back. mentat puts it on top once, on its first start, and VS Code draws that order from
@@ -54,4 +55,4 @@
   1.2 to 1.6 s on a first start, until extensions run. Later starts bring the tabs back at once.
 - Open: mid-run, the tab's X, Ctrl+W, Close All and a window reload. The run goes on and the side bar shows it.
 
-If either fails, mentat stays in the side bar with the real editor next to it (slices 1 and 2). The read-only pane still goes.
+If either fails, mentat stays in the side bar with the real editor next to it (slices 1 and 2).
