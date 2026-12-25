@@ -623,7 +623,16 @@ class Workspace:
         return re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)", lambda m: str(self.root), command)
 
     def raw_path(self, rel: str, new: bool = False) -> Path:
-        return scratch_path(self.ui, self._from_home((self.root / Path(rel or ".").expanduser()).resolve()), new)
+        name = Path(rel or ".").expanduser()
+        p = (self.root / name).resolve()
+        if self.worktree is not None and self.home is not None and not name.is_absolute():
+            # `../frontend` leaves the worktree and lands beside it, in the project's .mentat: the person's folder beside
+            # the project is meant, as it was before the move. Further up both readings can hold: the one that exists.
+            top, before = self.worktree.path.resolve(), (self.home / name).resolve()
+            if not p.is_relative_to(top) and (p.is_relative_to(top.parents[1])
+                                              or not p.parent.exists() and before.parent.exists()):
+                p = before
+        return scratch_path(self.ui, self._from_home(p), new)
 
     def path(self, rel: str, write: bool = False, new: bool = False) -> Path:
         if write and CALL_TAGS.search(rel or ""):
