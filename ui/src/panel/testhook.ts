@@ -9,6 +9,7 @@ import { chat, log } from "./views/Log";
 import { ovBadge } from "./views/Overview";
 import { popEl, showPop } from "./views/StepPop";
 import { logoPlaying, logoPlays, pinWelcome } from "./views/Welcome";
+import { pinLook } from "./fresh";
 
 // Test hook for scripts/uicheck: read-only panel state plus a few actions. Nothing calls it in normal use.
 
@@ -69,8 +70,10 @@ export function mountTestHook(): void {
     if (muts.some((m) => !live?.contains(m.target))) lastChange = Date.now();
   }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
   window.__mentat = {
-    /** Always show the first quote, so a screenshot is the same every run (scripts/mockups). */
-    pin() { v.quotePin = 0; save({ quotePin: 0 }); pinWelcome(); return true; },
+    /** Always show the first quote and count as looked at, so a screenshot is the same every run (scripts/mockups). */
+    pin() { v.quotePin = 0; save({ quotePin: 0 }); pinWelcome(); pinLook(true); return true; },
+    /** Is the person looking at the chat? null: VS Code says it. */
+    look(on: boolean | null) { pinLook(on); return true; },
     /** True once the panel has been still for ms, the logo is at rest and the Overview badge matches the cards. */
     quiet(ms = 400) { ovBadge(); return !logoPlaying() && Date.now() - lastChange >= ms; },
     state,

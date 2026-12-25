@@ -28,8 +28,9 @@ function part(rail: HTMLElement, selector: string): HTMLElement {
   return el;
 }
 
-/** opts.turns: selector of the elements the rail marks as turns (default: the person's messages). */
-export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: string }): Scroller {
+/** opts.turns: selector of the elements the rail marks as turns (default: the person's messages).
+ *  opts.keep: an element that sticking to the end must not push out at the top. It stops there instead. */
+export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: string; keep?: () => HTMLElement | null }): Scroller {
   const rail = opts.rail;
   log.classList.add("chat-log");
   const dots = part(rail, ".turn-dots"), jump = part(rail, ".jump-latest");
@@ -128,7 +129,7 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
   log.addEventListener("scroll", () => {
     const resized = log.clientHeight !== lastH;
     lastH = log.clientHeight;
-    if (!resized) auto = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
+    if (!resized) { auto = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40; if (Math.abs(log.scrollTop - keptAt) > 1) keptAt = -1; }
     syncSoon();
     syncJump();
   }, { passive: true });
@@ -155,7 +156,17 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
     fitRoom();
     syncJump();
   }
-  function scroll(force?: boolean) { fitRoom(); if (force || auto) log.scrollTop = log.scrollHeight; syncJump(); }
+  let keptAt = -1;  // where opts.keep stopped it, until the person scrolls
+  function scroll(force?: boolean) {
+    fitRoom();
+    if (force || auto) {
+      log.scrollTop = log.scrollHeight;
+      const keep = log.clientHeight ? opts.keep?.() : null;  // hidden, nothing has a place yet: the observer below comes back
+      const out = keep ? log.getBoundingClientRect().top + 10 - keep.getBoundingClientRect().top : 0;
+      if (out > 0) { log.scrollTop -= out; auto = false; keptAt = log.scrollTop; }
+    }
+    syncJump();
+  }
   function toLatestSoon() {
     auto = true;
     scroll(true);
@@ -163,7 +174,7 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
     setTimeout(() => scroll(), 120);
     setTimeout(() => scroll(), 500);
   }
-  new ResizeObserver(() => { lastH = log.clientHeight; if (auto) scroll(true); syncSoon(); }).observe(log);
+  new ResizeObserver(() => { lastH = log.clientHeight; if (auto || (keptAt >= 0 && opts.keep?.())) scroll(true); syncSoon(); }).observe(log);
   window.addEventListener("resize", syncSoon);
   return {
     log, rail, dots, sync, syncSoon, scroll, toLatestSoon, still, release, syncJump,
