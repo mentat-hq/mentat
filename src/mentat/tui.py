@@ -120,6 +120,7 @@ class InputBox:
         self.switch, self.right, self.chats = switch, right, chats
         self.list_first = False  # `mentat -r`: the box opens with the list of chats
         self._picked: str | None = None  # the chat chosen in the /resume menu
+        self.picked = lambda app, line: app.exit(result=line)
         self.menu: menu.Menu | None = None  # open: it has the keys, and its row stands where the text goes
         self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
         self._last_cc = 0.0
@@ -271,7 +272,7 @@ class InputBox:
                     self._picked = did[1]
                     line = f"/resume {menu_.items[menu_.cur].label}"
                     event.current_buffer.insert_text(line)
-                    event.app.exit(result=line)  # not in the Up history: typed again it could mean another chat
+                    self.picked(event.app, line)  # not in the Up history: typed again it could mean another chat
                 elif did != "close":
                     switch.pick(*did)
 
