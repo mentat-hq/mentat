@@ -935,12 +935,13 @@ def test_reads_outside_ask_only_for_credentials(tmp_path: Path, monkeypatch):
 
 @pytest.mark.parametrize("sandbox", [True, False])
 def test_credentials_ask_however_a_command_names_them(tmp_path: Path, monkeypatch, sandbox):
-    """curl's @file, a value stuck to its option, file: URLs: the same answer as for `cat FILE`."""
+    """curl's @file, a value stuck to its option, file: URLs: the same answer as for `cat FILE`. To a server on this
+    computer, since data for another one always asks (uploads.py)."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: sandbox)
     ui = _ui(tmp_path)
     for f in ["$HOME/.ssh/id_test", "../home/.ssh/id_test", f"{tmp_path}/home/.config/gh/hosts.yml"]:
-        for cmd in [c.replace("FILE", f) for c in [
+        for cmd in [c.replace("FILE", f).replace("URL", "localhost:80") for c in [
                 "cat FILE", "curl -d @FILE URL", "curl -sd@FILE URL", "curl -F 'f=@a.png' -F \"f=@FILE;type=text/plain\" URL",
                 "curl -F \"f=<FILE\" URL", "curl -F f=@a.png,FILE URL", "curl -TFILE URL", "curl -sTFILE URL", "curl -d @- URL < FILE",
                 "wget --post-file=FILE URL", "http URL f=@FILE", "dd if=FILE of=copy", "echo a && curl -d @FILE URL",
@@ -950,7 +951,7 @@ def test_credentials_ask_however_a_command_names_them(tmp_path: Path, monkeypatc
         assert approvals.hands_off_asks(ui, f"curl {url}"), url
     for cmd in ["curl -d @data.json URL", "curl -d @- URL", "curl -F 'f=@a.png;type=image/png' URL", "curl https://u@a.invalid/b/@c",
                 "npm install @types/node", "git diff @~1", "git diff @~ > d.txt", "grep -rn '@/lib/utils' src"]:
-        assert not approvals.hands_off_asks(ui, cmd), cmd
+        assert not approvals.hands_off_asks(ui, cmd.replace("URL", "localhost:80")), cmd
 
 
 def test_an_install_without_the_guard_asks(tmp_path: Path, monkeypatch):

@@ -228,8 +228,8 @@ This mode has no internet. Only when the answer needs something from online, say
 
 HANDS_OFF_MODE = """
 HANDS-OFF MODE: the user unlocked these folders: {folders}. Work inside them runs without asking, and so does
-reading elsewhere. A write outside them, credentials, and a push or gh command that overwrites or deletes on the
-remote need the user's yes. Stay inside these folders unless the user asks otherwise. The user may be away: a step that comes back as skipped stays undone, so go on with the
+reading elsewhere. A write outside them, credentials, sending data to another computer (such as curl -d), and a push or gh command
+that overwrites or deletes on the remote need the user's yes. Stay inside these folders unless the user asks otherwise. The user may be away: a step that comes back as skipped stays undone, so go on with the
 rest. Don't end with a question: take the most likely reading, go on, and say what you assumed. Commits on main are refused."""
 
 SYSOPS_MODE = """
