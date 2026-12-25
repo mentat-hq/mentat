@@ -77,7 +77,8 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
         if "draft" in f:
             out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
         elif entry.get("drafter_built_in"):
-            out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 3"]
+            # 6 wrote 17-18% faster than 3 on a 16 GB card; 8 was no faster than 6 (Dec 24 2026).
+            out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 6"]
     return "\n".join(out) + "\n"
 
 
