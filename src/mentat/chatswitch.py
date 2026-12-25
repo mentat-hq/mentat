@@ -19,6 +19,7 @@ def forget(agent, orchestrator=None) -> None:
         agent.ui.chat_rules.clear()
     agent.ssh.clear_session()
     agent.access.session_ok.clear()
+    agent.ws.forget_edits()     # /undo in the next chat must not take back this one's
     agent.checkpoints = []
     if orchestrator is not None:
         orchestrator.clear()
@@ -66,9 +67,23 @@ def attach(agent, orchestrator, info: dict | None) -> None:
     if orchestrator is None:
         return
     orchestrator.record = record = agent.chat_record
+    orchestrator.chat_ws = agent.ws
     orchestrator.jobs = max([getattr(orchestrator, "jobs", 0), *(j.get("n", 0) for j in record.data["jobs"])])
     if getattr(orchestrator, "worktrees", False):
         orchestrator._remember_worktree(_marked(info))
+
+
+def _show(agent) -> None:
+    """The panel draws the chat again as it is now."""
+    agent.ui.emit({"type": "cleared"})
+    agent.ui.emit({"type": "restored", "messages": agent._visible_messages(), "chat": agent.chat_record.view()})
+
+
+def rolled_back(agent, said: str) -> None:
+    """The panel's /rollback, and what it did."""
+    if said.startswith("rolled back"):
+        _show(agent)
+    agent.ui.emit({"type": "info", "text": said})
 
 
 def _stop(agent, orchestrator) -> bool:
@@ -79,8 +94,7 @@ def _stop(agent, orchestrator) -> bool:
             agent.cancel.clear()
             _mark(agent, orchestrator)
         return True
-    agent.ui.emit({"type": "cleared"})
-    agent.ui.emit({"type": "restored", "messages": agent._visible_messages(), "chat": agent.chat_record.view()})
+    _show(agent)
     agent.ui.emit({"type": "error", "text": "Couldn't stop the running work, so this chat stays open. Try again."})
     return False
 

@@ -6,7 +6,7 @@ and plain.py for pipes.
 
 from __future__ import annotations
 
-from . import llm, modes
+from . import llm, modes, rewind
 
 # One name each (shown by /help, completed with Tab).
 COMMANDS = [
@@ -63,7 +63,7 @@ def _profile(agent, name: str) -> str:
     return f"profile: {name}" if agent.set_profile(name) else f"unknown profile {name!r}; choose: {', '.join(PROFILES)}"
 
 
-def answer(agent, line: str, switch, chats, piped: bool = False) -> str:
+def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None) -> str:
     """Do a command and return what it says. /help for one that isn't known, or that lacks what goes after it."""
     name, _, rest = line.strip().partition(" ")
     name, rest = name.lower(), rest.strip()
@@ -78,9 +78,9 @@ def answer(agent, line: str, switch, chats, piped: bool = False) -> str:
     if name == "/trust-env" and rest.lower() in ("on", "off"):
         return agent.access.set_env_trusted(rest.lower() == "on")
     if name == "/undo" and not rest:
-        return agent.ws.undo_step()
+        return rewind.undo(agent, conductor)
     if name == "/rollback" and not rest:
-        return agent.rollback_turn()
+        return rewind.rollback(agent, conductor)
     if name == "/status" and not rest:
         return _status(agent) + chats.holds()
     return HELP

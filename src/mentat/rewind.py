@@ -137,8 +137,8 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
             if callable(emit) and cps:
                 emit({"type": "checkpoint", "branch": orchestrator.worktree.branch, **cps[-1],
                       "restored": p["target"]})
-        elif orchestrator is None:
-            note = _undo_in_place(agent, i)
+        elif orchestrator is None or orchestrator.worktree is None:
+            note = _undo_in_place(agent, i) or note
     else:
         note = "files kept"
     if hasattr(agent, "chat_record"):
@@ -161,9 +161,66 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
 
 
 def _undo_in_place(agent, i: int) -> str:
-    """Single-agent mode: undo the file edits of every turn from message i on (kept in memory for this session)."""
+    """Without a worktree: undo the file edits of every turn from message i on (kept in memory for this session)."""
     undo_idx = len(agent.ws.undo)
     while getattr(agent, "checkpoints", None) and agent.checkpoints[-1][0] >= i:
-        _, undo_idx = agent.checkpoints.pop()
+        undo_idx = min(undo_idx, agent.checkpoints.pop()[1])     # an /undo may have gone below a later turn's start
     done, kept = agent.ws.undo_to(undo_idx)
     return "; ".join(filter(None, ["files rolled back" if done else "", kept]))
+
+
+RUNS = "a worker is running: stop it first"
+
+
+def running(orchestrator) -> bool:
+    """A worker is at it. One that has just ended files its report first."""
+    if orchestrator is None:
+        return False
+    if not orchestrator.live and orchestrator.bg_thread is not None:
+        orchestrator.bg_thread.join(5)
+    return orchestrator.live or orchestrator.bg_thread is not None and orchestrator.bg_thread.is_alive()
+
+
+def drop_failed(agent) -> None:
+    """A message that could not be sent left the chat again: it began no turn."""
+    agent.checkpoints = [c for c in agent.checkpoints if c[0] < len(agent.messages)]
+
+
+def undo(agent, orchestrator=None) -> str:
+    """/undo: take the last change to the files back, and say so. With a conductor the chat keeps it, for its memory."""
+    if orchestrator is None:
+        return agent.ws.undo_step()
+    if running(orchestrator):
+        return RUNS
+    if orchestrator.worktree is not None:
+        said = orchestrator.undo_step()
+    else:
+        said = agent.ws.undo_step()
+        if said.startswith("reverted"):
+            with orchestrator.lock:
+                orchestrator.messages.append({"role": "assistant", "content": f"(the person undid the last edit: {said})"})
+    if said.startswith(("reverted", "files are back")):
+        agent.messages.append({**orchestrator.messages[-1], "undone": True})
+        agent.save_session()
+    return said
+
+
+def rollback(agent, orchestrator=None) -> str:
+    """/rollback: take back the last request, with what was said while it ran. In a worktree every state stays on its
+    branch, so nothing has to be asked first."""
+    if orchestrator is None:
+        return agent.rollback_turn()
+    if running(orchestrator):
+        return RUNS
+    drop_failed(agent)
+    if not agent.checkpoints:
+        return "no checkpoint to restore"
+    i = agent.checkpoints[-1][0]
+    if not i:
+        return "that turn is only a summary now: /undo takes its changes back one by one"
+    risks = plan(orchestrator, agent.messages[i])["risks"]
+    ok, note = rewind(agent, orchestrator, i)
+    if not ok:
+        return f"nothing changed: {note}"
+    note = "" if note.startswith("files kept") else note        # that there was no worktree says nothing here
+    return " ".join([f"rolled back last turn ({note or 'no file edits to revert'})" if note or not risks else "rolled back last turn.", *risks])
