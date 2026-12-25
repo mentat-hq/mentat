@@ -15,33 +15,46 @@ def home() -> Path:
     return (Path.home() / ".local" / "share" / "mentat" / "workspaces").resolve()
 
 
+# {folder of links: its projects}, read once: a link that turns up while mentat runs is not one the person opened.
+_seen: dict[Path, dict[str, Path]] = {}
+
+
 def folder(dirs: list[Path]) -> Path:
     """The folder for these projects: always the same one for the same set, whatever their order. With one left, after
-    leaving out folders inside another, that folder itself."""
+    leaving out folders inside another, that folder itself. ValueError for one that holds mentat's own folders."""
     real = sorted({d.expanduser().resolve() for d in dirs})
     real = [d for d in real if not any(other in d.parents for other in real)]
     if len(real) == 1:
         return real[0]
+    if outer := next((d for d in real if d in home().parents), None):
+        raise ValueError(f"{outer} holds mentat's own files, so it can't be opened together with other folders")
     root = home() / hashlib.sha256("\n".join(map(str, real)).encode()).hexdigest()[:16]
     root.mkdir(parents=True, exist_ok=True)
-    want = dict(zip(_names(real), real))
+    want = dict(sorted(zip(_names(real), real)))
     for p in root.iterdir():
-        if p.is_symlink() and want.get(p.name) != Path(os.readlink(p)):
-            p.unlink()
+        if p.is_symlink() and want.get(p.name) != _target(p):
+            p.unlink(missing_ok=True)
     for name, target in want.items():
-        if not (root / name).is_symlink():
+        try:
             (root / name).symlink_to(target, target_is_directory=True)
+        except FileExistsError:   # from last time, or another mentat makes the same folder right now
+            pass
+    _seen[root] = want
     return root
+
+
+def _target(link: Path) -> Path:
+    return Path(os.readlink(link).removeprefix("\\\\?\\"))   # as Windows writes it
 
 
 def _names(real: list[Path]) -> list[str]:
     """Each folder's name, with its parent's in front where two are the same: a-app and b-app."""
-    same = Counter(d.name for d in real)
+    same = Counter(d.name.casefold() for d in real)   # App and app are one name on macOS and Windows
     names: list[str] = []
     for d in real:
-        name = (f"{d.parent.name}-{d.name}" if same[d.name] > 1 else d.name).lstrip(".-") or "folder"   # `cd -x` is an option
+        name = (f"{d.parent.name}-{d.name}" if same[d.name.casefold()] > 1 else d.name).lstrip(".-") or "folder"   # `cd -x` is an option
         n, first = 2, name
-        while name in names:
+        while name.casefold() in (x.casefold() for x in names):
             name, n = f"{first}-{n}", n + 1
         names.append(name)
     return names
@@ -49,9 +62,12 @@ def _names(real: list[Path]) -> list[str]:
 
 def of(root: Path) -> dict[str, Path]:
     """{name: real folder} of the projects linked in root, {} for any other folder."""
-    if home() not in root.parents:
+    if root in _seen:
+        return _seen[root]
+    if "workspaces" not in root.parts or home() not in root.parents or not root.is_dir():
         return {}
-    return {p.name: p.resolve() for p in sorted(root.iterdir()) if p.is_symlink() and p.is_dir()} if root.is_dir() else {}
+    _seen[root] = {p.name: _target(p) for p in sorted(root.iterdir()) if p.is_symlink()}
+    return _seen[root]
 
 
 def back(root: Path, p: Path) -> Path:

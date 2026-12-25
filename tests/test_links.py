@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -30,16 +32,47 @@ def test_the_same_projects_always_get_the_same_folder(linked: Path, tmp_path: Pa
     assert links.folder([etl]) == links.folder([etl, etl / "pkg"]) == etl and links.of(etl) == {}
     assert links.folder([etl, front, tmp_path]) == tmp_path
     (linked / "etl").unlink()
-    assert links.of(links.folder([etl, front])) == {"etl": etl, "frontend": front}
+    links.folder([etl, front])
+    assert (linked / "etl" / "pkg").is_dir()
+    with pytest.raises(ValueError):
+        links.folder([etl, tmp_path / "home"])   # it holds the folder of links
+
+
+def test_two_mentats_can_start_on_the_same_projects_at_once(linked: Path, tmp_path: Path):
+    dirs = [tmp_path / "work", tmp_path / "play"]
+    with ThreadPoolExecutor(8) as pool:
+        for _ in range(20):
+            roots = set(pool.map(lambda _: links.folder(dirs), range(8)))
+            assert len(roots) == 1 and len(links.of(*roots)) == 2
+            shutil.rmtree(*roots)
+
+
+def test_only_the_projects_that_were_opened_count(linked: Path, tmp_path: Path):
+    ws, other = _agent(linked).ws, tmp_path / "other"
+    other.mkdir()
+    (linked / "x").symlink_to(other)
+    assert ws.access.where(other / "f") == "outside" and other not in ws.access.folders
+    for name in ("work/etl", "play/frontend"):
+        (tmp_path / name).rename(tmp_path / name.replace("/", "-"))
+    links._seen.clear()
+    assert linked not in ws.access.folders   # links that lead nowhere don't open the folder itself
+    assert ws.write_file("notes.md", "x\n").startswith("error:")
+
+
+def test_a_big_project_leaves_room_in_the_file_list(linked: Path):
+    for i in range(401):
+        (linked / "etl" / f"f{i}.txt").write_text("")
+    listed = _agent(linked).ws.list_files()
+    assert "more files in etl (list a subfolder)" in listed and "frontend/src/format.js" in listed
 
 
 def test_names_that_are_the_same_or_look_like_an_option(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    dirs = [tmp_path / x for x in ("a/app", "b/app", "-P", ".dotfiles", "build")]
+    dirs = [tmp_path / x for x in ("a/app", "b/App", "-P", ".dotfiles", "build")]
     for d in dirs:
         d.mkdir(parents=True)
     root = links.folder(dirs)
-    assert sorted(links.of(root)) == ["P", "a-app", "b-app", "build", "dotfiles"] == sorted(projects.inside(root))
+    assert sorted(links.of(root)) == ["P", "a-app", "b-App", "build", "dotfiles"] == sorted(projects.inside(root))
 
 
 def test_files_are_named_through_the_links(linked: Path, tmp_path: Path):

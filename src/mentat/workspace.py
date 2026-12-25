@@ -674,9 +674,12 @@ class Workspace:
         start = self.path(path)
         if start.is_file():
             return self.rel(start)
-        out = [self.rel(p) for p in self.walk(start)]
-        if len(out) > 400:
-            out = out[:400] + [f"... and {len(out) - 400} more files (list a subfolder)"]
+        out, tops = [], [start, *self._linked(start)]
+        for top in tops:
+            found, most = [self.rel(p) for p in self._walk(top)], 400 // max(1, len(tops) - 1)
+            out += found[:most]
+            if len(found) > most:
+                out.append(f"... and {len(found) - most} more files" + (f" in {top.name}" if len(tops) > 1 else "") + " (list a subfolder)")
         return "\n".join(out) or "(no files)"
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:

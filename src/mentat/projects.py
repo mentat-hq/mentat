@@ -111,7 +111,7 @@ def context(root: Path) -> str:
                 parts.append(f"\n{name}/{file}:\n{text[:left]}")
                 left -= len(text)
     top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
-                 if p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
+                 if p.name in names or p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
     parts.append("\nTop of the project folder: " + ", ".join(top))
     smap = repo_map(root, projects=names if len(names) <= SHOWN else [])
     if smap:
