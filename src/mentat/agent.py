@@ -41,7 +41,7 @@ from . import rewind as rewind_mod
 from .projects import context as project_context
 from .repomap import repo_map  # noqa: F401 (re-exported)
 from . import trace as trace_mod, guards
-from . import access as access_mod, badcalls, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
+from . import access as access_mod, badcalls, ctxguard, daemons, edittx, llm, silence, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -545,9 +545,6 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         ok = first.startswith(("created", "updated"))
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
         return {"kind": "edit", "what": str(args.get("path", "")), "status": status, "detail": first[:80]}
-    if name.startswith("mcp__"):
-        status = "declined" if first.startswith("NOT RUN") else ("failed" if first.startswith("error") else "ok")
-        return {"kind": "mcp", "what": name, "status": status, "detail": first[:80]}
     return None
 
 
@@ -582,7 +579,6 @@ class TerminalUI:
     # Told what the person answered on each approval prompt. Agent.run points it at the run's trace (#509),
     # and the next run points it on. Both lines count on one run asking at a time, as the orchestrator does.
     answered = staticmethod(lambda kind, decision: None)
-    ask_kind = "command"  # "mcp" while approve_command asks for an MCP server or tool
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
@@ -652,7 +648,7 @@ class TerminalUI:
             print(self._c("2", forced), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
-                self.answered(self.ask_kind, "deny")
+                self.answered("command", "deny")
             return False
         opts = remember_options(self, command)
         rule = opts.get("project")
@@ -660,7 +656,7 @@ class TerminalUI:
             f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?")
         if always:
             self.info(remember(self, "project", rule))
-        self.answered(self.ask_kind, "always" if always else "once")
+        self.answered("command", "always" if always else "once")
         return True
 
     def ssh_prompt(self, kind: str, host: str, info: dict):
@@ -898,7 +894,7 @@ def compact_at() -> float:
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
-                   session_file: Path | None = None, enable_mcp: bool = True,
+                   session_file: Path | None = None, enable_mcp: bool = False,  # does nothing: mentat has no MCP
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
                    auto_checks: bool = True):
         self.ws = Workspace(root.resolve(), ui)
@@ -917,7 +913,6 @@ class Agent:
         self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
         self.sysops = self.profile == "sysops"
         self.session_file = session_file
-        self.mcp = mcp.MCPHub(self.ws.root, approve=self._approve_mcp) if enable_mcp else None
         ident = local_identity()
         self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs)
         if callable(getattr(ui, "emit", None)) and not getattr(ui, "_ssh_activity_on", False):
@@ -926,7 +921,6 @@ class Agent:
             ssh_mod.ACTIVITY.listen(lambda active, seq, ui=ui: ui.emit({"type": "ssh_activity", "active": active, "seq": seq}))
             ssh_mod.ACTIVITY.on_job_end = lambda job, st, ui=ui: ui.emit(
                 {"type": "ssh_job_end", "host": job["host"], "what": job["what"], "state": st["state"], "exit": st["exit"]})
-        self._mcp_announced = False
         self.last_prompt_tokens = 0
         self.stats = {
             "turns": 0, "tool_calls": 0, "last_tok_s": 0.0,
@@ -1346,10 +1340,6 @@ class Agent:
         self.plan = plan
         self._system()
 
-    def _approve_mcp(self, name: str, description: str) -> bool:
-        return mcp.ask(self.ui, f"start MCP server {name!r} (asked once): {description}",
-                       "It starts a program outside the sandbox", start=True)
-
     def _remote(self, name: str, args: dict) -> str:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
         credentials and dangerous commands ask every time, read-only hosts refuse writes."""
@@ -1411,14 +1401,8 @@ class Agent:
 
     def tools(self) -> list[dict]:
         plan = self.plan or self.condensing  # a summary changes nothing; the mode stays, somebody may change it meanwhile
-        extra = self.mcp.load() if (self.mcp and not plan) else []
-        if self.mcp and not plan and not self._mcp_announced:
-            self._mcp_announced = True
-            note = self.mcp.summary()
-            if note:
-                self.ui.info(note)
         ssh_tools = (SSH_READ_TOOLS + ([] if plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        all_tools = READ_TOOLS + ([] if plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
+        all_tools = READ_TOOLS + ([] if plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
             ([] if (plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
@@ -1669,13 +1653,6 @@ class Agent:
             return f"opened preview at {url}"
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
-        if self.mcp and self.mcp.has_tool(name):
-            if not mcp.ask(self.ui, f"mcp:{name} {json.dumps(args)}", "MCP tools work outside the sandbox"):
-                return "NOT RUN: the person declined this MCP tool. Nothing happened."
-            try:
-                return self.mcp.call(name, args)
-            except Exception as e:
-                return f"error: [retry] {e}"
         try:
             return str(getattr(self.ws, name)(**args))
         except TypeError as e:
@@ -1890,12 +1867,6 @@ class Agent:
     def get_stats(self) -> dict:
         gpu_info = llm.memory_line(self.model)
         pct = round(100 * self.last_prompt_tokens / max(1, self.context), 1)
-        if not self.mcp:
-            mcp_names = ["off"]
-        elif self.plan and not self.mcp.entries:
-            mcp_names = ["not loaded in Ask mode"]
-        else:
-            mcp_names = self.mcp.status_lines()
         try:
             hist = json.loads(stats_path().read_text()) if stats_path().is_file() else {}
         except (OSError, json.JSONDecodeError):
@@ -1916,7 +1887,6 @@ class Agent:
             "tool_calls": self.stats["tool_calls"],
             "files_edited": len(self.ws.undo),
             "gpu": gpu_info,
-            "mcp_servers": mcp_names,
             "top_chats": self.top_chats(),
             "historic": {
                 "turns": int(hist.get("turns", 0)),
@@ -2581,7 +2551,7 @@ class JsonUI(TerminalUI):
         elif isinstance(forced, str) and forced:
             opts.setdefault("why", forced)
         msg = self._card({"type": "approve_command", "command": command, "remember": opts}, f"approve the command: {command}")
-        approved = self._answer(self.ask_kind, msg)
+        approved = self._answer("command", msg)
         if approved and msg.get("remember") in ("chat", "project"):
             note = remember(self, str(msg["remember"]), opts.get("project"))
             if note:

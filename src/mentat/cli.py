@@ -471,29 +471,6 @@ def wait_for_vscode_closed(r: Runner, os_name: str, args: argparse.Namespace) ->
 
 # ---------- doctor ----------
 
-def _doctor_mcp(root: Path) -> None:
-    """List the MCP servers mentat would see for this folder, without starting any."""
-    from . import mcp
-    entries = mcp.scan(root)
-    approvals = mcp._Approvals(None)
-    print(f"\nMCP servers for {root}:")
-    if not entries:
-        print("  [info] none configured (mentat reads mentat, Kiro, KiroCrew, Claude Code and Antigravity configs)")
-        return
-    for e in entries:
-        line = f"{e['name']} [{e['source']}]"
-        if e["state"] == "ready":
-            cmd = " ".join([e["command"], *e["args"]])[:90]
-            approved = approvals.has(mcp.server_key(e, root))
-            line += f": {cmd}" + ("" if approved else " (will ask before first start)")
-            if e["online_risk"]:
-                warn(line + " — may download packages or go online")
-            else:
-                ok(line)
-        else:
-            print(f"  [info] {line}: {e['state']}" + (f" ({e['error']})" if e["error"] else ""))
-
-
 def _doctor_key() -> bool:
     """Says so when part of the engine answers programs that lack mentat's key."""
     if where := engine.without_key():
@@ -563,7 +540,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         warn("VS Code command 'code' not found")
 
     print(f"  [info] offline mode: {'on' if offline.is_on() else 'off'}")
-    _doctor_mcp(Path.cwd())
     print("\nAll good." if problems == 0 else f"\n{problems} problem(s) found.")
     return 0 if problems == 0 else 1
 

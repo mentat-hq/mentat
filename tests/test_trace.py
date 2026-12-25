@@ -271,7 +271,7 @@ def test_terminal_prompts_say_what_the_person_answered(monkeypatch):
 
 
 def test_a_run_saves_its_approvals_without_any_text(tmp_path, monkeypatch):
-    from mentat import agent as agent_mod, mcp
+    from mentat import agent as agent_mod
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     events: list[dict] = []
     ui = agent_mod.JsonUI()
@@ -279,17 +279,17 @@ def test_a_run_saves_its_approvals_without_any_text(tmp_path, monkeypatch):
     ui._wait = lambda *a, **k: {"type": "approval", "approved": False}
     a = agent_mod.Agent(tmp_path, "m", ui, incognito=True)
     a.auto_checks = False
-    assert not mcp.ask(ui, "start MCP server 's'", "why", start=True) and ui.ask_kind == "command"
+    assert not ui.approve_command("make x")
     replies = iter([{"role": "assistant", "content": "", "tool_calls": [
         {"function": {"name": "write_file", "arguments": {"path": "secret-name.txt", "content": "x"}}}]},
         {"role": "assistant", "content": "You said no."}])
 
     def fake_chat():
-        mcp.ask(ui, "start MCP server 's'", "why", start=True)
+        ui.approve_command("make x")
         a.trace.model_call({"prompt_eval_count": 1, "eval_count": 1})
         return next(replies)
 
     monkeypatch.setattr(a, "chat", fake_chat)
     a.run("write secret-name.txt")
     rec = [e["trace"] for e in events if e.get("type") == "trace"][-1]
-    assert rec["approvals"] == [{"kind": k, "decision": "deny"} for k in ("mcp", "edit", "mcp")]
+    assert rec["approvals"] == [{"kind": k, "decision": "deny"} for k in ("command", "edit", "command")]

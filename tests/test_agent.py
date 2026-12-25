@@ -618,47 +618,6 @@ def test_run_command_streams_output_and_images_attached(tmp_path: Path):
     assert a.messages[-2]["images"] == ["BBBB"]
 
 
-def test_mcp_discovers_kiro_local_stdio_and_skips_remote(tmp_path: Path):
-    import sys
-    from mentat import mcp
-
-    # Create a tiny local stdio MCP server script
-    srv = tmp_path / "echo_mcp.py"
-    srv.write_text(
-        "import json, sys\n"
-        "for line in sys.stdin:\n"
-        "    m = json.loads(line)\n"
-        "    if 'id' not in m: continue\n"
-        "    if m['method'] == 'initialize':\n"
-        "        res = {'protocolVersion': '2024-11-05', 'capabilities': {}}\n"
-        "    elif m['method'] == 'tools/list':\n"
-        "        res = {'tools': [{'name': 'ping', 'description': 'Ping', 'inputSchema': {'type': 'object', 'properties': {'msg': {'type': 'string'}}}}]}\n"
-        "    elif m['method'] == 'tools/call':\n"
-        "        res = {'content': [{'type': 'text', 'text': 'pong:' + m['params']['arguments'].get('msg', '')}]}\n"
-        "    print(json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': res}), flush=True)\n"
-    )
-    kiro_cfg = tmp_path / ".kiro" / "settings" / "mcp.json"
-    kiro_cfg.parent.mkdir(parents=True)
-    kiro_cfg.write_text(json.dumps({
-        "mcpServers": {
-            "local_echo": {"command": sys.executable, "args": [str(srv)]},
-            "remote_blocked": {"url": "https://evil.example.com/mcp"},
-            "disabled_srv": {"command": sys.executable, "args": [], "disabled": True},
-        }
-    }))
-
-    found = mcp.discover_servers(tmp_path, home=tmp_path)
-    assert list(found.keys()) == ["local_echo"]
-
-    hub = mcp.MCPHub(tmp_path, home=tmp_path, approve=lambda *_: True)
-    try:
-        tools = hub.load()
-        assert [t["function"]["name"] for t in tools] == ["mcp__local_echo__ping"]
-        assert hub.call("mcp__local_echo__ping", {"msg": "hi"}) == "pong:hi"
-    finally:
-        hub.close()
-
-
 def test_specialist_profiles_ux_and_stats(tmp_path: Path):
     a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), profile="stats", enable_mcp=False)
     assert "SPC/control charts" in a.messages[0]["content"]
