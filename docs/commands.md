@@ -34,6 +34,10 @@ deletes those too). To remove the command as well, run `uv tool uninstall mentat
 `/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file
 edits at once, like `/rollback`, and puts your message back in the input to change and send again.
 
+You can type while mentat works. A message you send then waits as "queued" until mentat reads it at its next step, and Up takes
+it back. `/mode`, `/status`, `/help` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.
+Pipes, `--once` and `TERM=dumb` get plain text without the input box.
+
 ## The model server
 
 llama.cpp's server is the only model server ([why](decisions/2026-12-22-llama-cpp-engine.md)). It answers this computer only. mentat

@@ -33,6 +33,7 @@ COMMANDS = [
 DURING_A_RUN = ("/help", "/status", "/mode", "/thoughts")
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
         "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
+        "  While mentat works, Enter queues a message and Up takes it back\n"
         "  Ctrl+V attaches a copied picture (Alt+V in Windows Terminal) · so does pasting or dropping its file")
 HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
 

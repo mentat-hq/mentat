@@ -7,6 +7,7 @@ terminal (pty), the way a person (or someone over SSH) types into `mentat`.
 
 from __future__ import annotations
 
+import codecs
 import json
 import os
 import select
@@ -18,6 +19,7 @@ import time
 from pathlib import Path
 
 import pytest
+from test_screen import Terminal
 
 from mentat import cli
 from mentat.approvals import sandbox_argv
@@ -85,7 +87,9 @@ class Term:
     def __init__(self, args: list[str], env: dict, cwd: Path):
         import pty
 
-        self.buf = b""
+        self.buf, self.shown = b"", Terminal(100, 24)
+        self.shown.answer = lambda text: os.write(self.fd, text.encode())    # where the cursor is, as real terminals do
+        self._decode = codecs.getincrementaldecoder("utf-8")(errors="replace").decode
         self.pid, self.fd = pty.fork()
         if self.pid == 0:  # child
             signal.signal(signal.SIGINT, signal.SIG_DFL)  # the pre-push hook runs us in the background, where Ctrl+C is ignored
@@ -108,14 +112,13 @@ class Term:
                 if not data:
                     return
                 self.buf += data
-                if b"\x1b[6n" in data:  # the input box asks where the cursor is, as real terminals answer
-                    os.write(self.fd, b"\x1b[24;1R")
+                self.shown.write(self._decode(data))
 
     def wait(self, text: str, timeout: float = 30) -> str:
         start = len(self.buf)
         end = time.time() + timeout
         while time.time() < end:
-            if text.encode() in self.buf:
+            if text in self.text or text in self.shown.all():     # an answer is sent in pieces
                 return self.text
             self._read(0.1)
         raise AssertionError(f"never saw {text!r}; output so far:\n{self.buf[start - 2000 if start > 2000 else 0:].decode(errors='replace')}")
@@ -385,10 +388,9 @@ def test_mode_menu_picks_an_auto_preset(fake, proj, term):
     t.type("/mode")
     t.wait("edits and safe commands")
     t.key(b"\x1b")
-    before = t.text.count("Auto · Aggressive")
     t.type("/status")
     t.wait("auto mode")
-    assert t.text.count("Auto · Aggressive") > before
+    assert "Auto · Aggressive" in t.shown.lines()[-1]
     t.type("/quit")
     assert t.close() == 0
 
@@ -464,8 +466,10 @@ def test_shift_tab_leaves_hands_off(fake, proj, term, tmp_path):
     _trust(env, proj)
     zone = tmp_path / "zone"
     zone.mkdir()
-    t = term([*AGENT, "--hands-off", str(zone)], env, proj)
+    t = term([*AGENT, "--hands-off", str(zone), "--hands-off", "/"], env, proj)
     t.wait("Hands-off in ")
+    t.wait("Hands-off won't take /")
+    assert "Hands-off won't take /" in t.shown.all(), "still there once the box is open"
     t.type("/status")
     t.wait("hands-off mode")
     t.key(b"\x1b[Z")
@@ -572,33 +576,46 @@ def _slow(fake, proj) -> dict:
     return env
 
 
-def test_thinking_line_shows_while_the_model_is_quiet_and_goes_before_the_reply(fake, proj, term):
+def test_the_status_row_says_what_mentat_does(fake, proj, term):
     t = term(AGENT, _slow(fake, proj), proj)
     t.wait("shift+tab to cycle")
     t.type("slow one")
-    t.wait("thinking · ")
-    assert "Pong." not in t.text, "the line is up before the reply"
+    t.wait("thinking · 1s")
+    assert "Pong." not in t.shown.all()
     t.wait("Pong.")
-    assert "slow one" in t.text and "thinking · 1s" in t.text
-    assert t.buf[:t.buf.index(b"Pong.")].endswith(b"\r\x1b[K"), "cleared right before the reply"
+    t.wait("✓ ")
+    assert "slow one" in t.shown.all() and "thinking" not in t.shown.all()
     t.type("/quit")
     assert t.close() == 0
-    assert "\r\033[K" in t.text.rsplit("thinking · ", 1)[1], "and no frame is left behind"
 
 
-def test_thinking_line_is_gone_after_ctrl_c(fake, proj, term):
+def test_ctrl_c_stops_a_run_and_the_chat_goes_on(fake, proj, term):
     t = term(AGENT, _slow(fake, proj), proj)
     t.wait("shift+tab to cycle")
     t.type("slow one")
     t.wait("thinking · ")
-    mark = len(t.buf)
     t.key(b"\x03")
-    end = time.time() + 30
-    while b"shift+tab to cycle" not in t.buf[mark:].partition(b"(stopped)")[2] and time.time() < end:
+    t.wait("stopped")
+    t.type("slow two")
+    t.wait("thinking · ")
+    os.kill(t.pid, signal.SIGINT)
+    end = time.time() + 20
+    while t.shown.all().count("stopped") < 2 and time.time() < end:
         t._read(0.1)
-    before, stopped, after = t.buf[mark:].partition(b"(stopped)")
-    assert stopped and b"shift+tab to cycle" in after, "back at the input box"
-    assert before.rfind(b"\r\x1b[K") > before.rfind("thinking · ".encode()) and "thinking · ".encode() not in after
+    t.type("/status")
+    t.wait("context 0 of")
+    assert "Pong." not in t.shown.all()
+    t.type("/quit")
+    assert t.close() == 0
+
+
+def test_a_terminal_that_cannot_show_the_box_gets_a_plain_chat(fake, proj, term):
+    env = {**_xterm(fake({"turns": [{"when": "ping", "steps": [{"say": "Pong."}]}]})), "TERM": "dumb"}
+    _trust(env, proj)
+    t = term(AGENT, env, proj)
+    t.wait("edit> ")
+    t.type("ping")
+    t.wait("Pong.")
     t.type("/quit")
     assert t.close() == 0
 

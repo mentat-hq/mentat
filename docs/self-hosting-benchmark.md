@@ -315,7 +315,6 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 | switch | what it does | aimed at |
 | --- | --- | --- |
 | `SLIM_TOOLS` | trims worker Turn-0 tool schemas to core coding tools (`read_file`, `outline`, `search`, `replace_in_file`, `replace_lines`, `write_file`, `append_file`, `run_command`, `ask_user`, `submit_plan`), loading SSH and `gpu_status` tools only when the task mentions them. On by default: `--switch NO_SLIM_TOOLS` turns it off for an A/B | Turn-0 prompt bloat on 8k–16k contexts and diluted 12B attention (#483) |
-| `STILL_TERMINAL` | not for the benchmark, which never opens a terminal chat: the terminal runs the panel's session and keeps its input box open during a run (`src/mentat/termchat.py`) | typing while mentat works. On for good once it does all that today's terminal does; deleted if it still lacks something after the pull request that adds questions and commands |
 
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
