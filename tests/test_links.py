@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -140,9 +141,25 @@ def test_dir_twice_opens_one_chat_for_both_projects(linked: Path, tmp_path: Path
     monkeypatch.chdir(front)
     assert run() == 0 and roots == [linked, etl, front]
     assert run("--dir", str(etl), "--dir", str(tmp_path / "gone")) == run("--dir", str(etl), "--dir", str(tmp_path / "home")) == 1
+    assert run("--dir", str(linked)) == 1   # a link planted there isn't a project the person opened
     said = capsys.readouterr()
     assert "not a folder" in said.out + said.err and "holds mentat's own files" in said.out + said.err
+    assert "is mentat's own folder" in said.out + said.err
     assert "etl + " in banner.banner("1", "m", "http://127.0.0.1:1", linked, color=False)
+
+
+@pytest.mark.parametrize("trusted, started", [(["etl", "frontend"], 1), (["etl"], 0)])
+def test_each_project_is_trusted_on_its_own(linked: Path, tmp_path: Path, monkeypatch, trusted, started):
+    from mentat import cli, tui
+    asked, opened = [], []
+    monkeypatch.setattr(tui, "trust_check", lambda d: asked.append(d) or d.name in trusted)
+    monkeypatch.setattr(cli.engine, "start", lambda: opened.append(1) or (_ for _ in ()).throw(OSError("stop here")))
+    for f in (sys.stdin, sys.stdout):
+        monkeypatch.setattr(f, "isatty", lambda: True, raising=False)
+    dirs = [tmp_path / "work" / "etl", tmp_path / "play" / "frontend"]
+    argv = [cli.CHAT, "--model", "m", *(x for d in dirs for x in ("--dir", str(d)))]
+    assert cli.cmd_agent(cli.build_parser().parse_args(argv)) == started   # 1: the engine's own error, 0: a "No"
+    assert sorted(asked) == sorted(dirs) and len(opened) == started
 
 
 def test_hands_off_lists_the_projects_not_the_folder_of_links(linked: Path, tmp_path: Path):
@@ -150,7 +167,7 @@ def test_hands_off_lists_the_projects_not_the_folder_of_links(linked: Path, tmp_
     front = tmp_path / "play" / "frontend"
     (front / ".git").rename(front / "git")
     rows = {r["path"]: r["on"] for r in hands_off_folders(linked, home=tmp_path / "home") if r["kind"] != "download"}
-    assert rows == {str(tmp_path / "work" / "etl"): True, str(front): False}
+    assert rows == {str(tmp_path / "work" / "etl"): False, str(front): False}
 
 
 def test_a_cd_to_a_projects_own_path_is_one_to_its_name(linked: Path, tmp_path: Path):

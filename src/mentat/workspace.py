@@ -434,7 +434,7 @@ def cd_by_name(command: str, root: Path) -> str:
     """`cd /home/me/etl && pytest` as `cd etl && pytest`, where root links to that project: the rules for `cd etl` hold."""
     m = _CD_FIRST.match(command)
     path = Path(next(filter(None, m.groups()))) if m else None
-    if path is None or ".." in path.parts or (named := links.back(root, path)) == path or named == root:
+    if path is None or ".." in path.parts or (named := links.back(root, path)) == path:
         return command
     return f"cd {shlex.quote(named.relative_to(root).as_posix())} && {command[m.end():]}"
 
