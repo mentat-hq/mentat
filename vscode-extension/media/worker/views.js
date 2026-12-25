@@ -4785,6 +4785,9 @@
   var _tmpl$5 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><path d="M12 2.5L19.8 7V17L12 21.5L4.2 17V7L12 2.5Z"stroke=currentColor stroke-width=2 fill=none></path><path d="M12 7L16.2 12L12 17L7.8 12L12 7Z"fill=currentColor>`);
   var _tmpl$6 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none stroke=var(--m-teal) stroke-width=1.9><circle cx=12 cy=12 r=8.5></circle><path d="M12 3.5v17M4.6 7.8l14.8 8.4M19.4 7.8L4.6 16.2"opacity=0.85></path><circle cx=12 cy=12 r=2.6 fill=var(--vscode-editor-background)>`);
   var _tmpl$7 = /* @__PURE__ */ template(`<svg class=m-ico viewBox="0 0 24 24"fill=none><circle cx=12 cy=12 r=6 fill=currentColor opacity=0.6>`);
+  var MORE = "M4 8h.01M8 8h.01M12 8h.01";
+  var DOWN = "M8 3v9.6M4.7 9.2c1.7.7 2.8 1.8 3.3 3.4.5-1.6 1.6-2.7 3.3-3.4";
+  var LEFT = "M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3";
   var LineIcon = (p) => (() => {
     var _el$ = _tmpl$();
     var _el$2 = _el$.firstChild;
@@ -4945,7 +4948,7 @@
 
   // src/shared/chat/Live.tsx
   var _tmpl$10 = /* @__PURE__ */ template(`<svg class="work-icon active"viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=butt>`);
-  var _tmpl$23 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time></span><svg class=live-caret viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="M4 10l4-4 4 4">`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<div class=live-status><div class=live-lines><span class=live-act></span><span class=live-quote></span></div><span class=live-time>`);
   var Sigil = (p) => (() => {
     var _el$ = _tmpl$10();
     insert(_el$, createComponent(LogoShapes, {}));
@@ -5014,8 +5017,8 @@
       return (el) => p.ref(el);
     }, _el$);
     insert(_el$3, createComponent(LineIcon, {
-      d: "M3.5 6 8 10.5 12.5 6",
-      w: 2
+      d: DOWN,
+      w: 1.4
     }));
     return _el$;
   })();
@@ -5381,7 +5384,7 @@
   var _tmpl$72 = /* @__PURE__ */ template(`<span class=bad>`);
   var _tmpl$82 = /* @__PURE__ */ template(`<pre class=wk-think>`);
   var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
-  var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you → worker`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you to worker`);
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
   var _tmpl$122 = /* @__PURE__ */ template(`<div>`);
   var Tail = (p) => (() => {
@@ -5492,8 +5495,8 @@
       })]
     }));
     insert(_el$13, createComponent(LineIcon, {
-      d: "m6 4 4 4-4 4",
-      w: 1.6
+      d: MORE,
+      w: 2
     }), null);
     insert(_el$15, createComponent(For, {
       get each() {
@@ -5834,8 +5837,8 @@
                 var _el$20 = _tmpl$123();
                 _el$20.addEventListener("click", () => opts.onBack?.());
                 insert(_el$20, createComponent(LineIcon, {
-                  d: "M10 3.5 5.5 8l4.5 4.5",
-                  w: 1.8
+                  d: LEFT,
+                  w: 1.4
                 }));
                 return _el$20;
               })() : void 0;

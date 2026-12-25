@@ -158,6 +158,16 @@ function answered(id: number, m: { id: string; approved: boolean; [field: string
   post({ type: "approval", ...m });
 }
 
+// Hands-off waits 15 s for a card, counted from the last sign of the person: reading one or typing an answer takes longer.
+let hereAt = 0;
+const here = () => {
+  if (Date.now() - hereAt < 2000 || !s.log.some((i) => i.k === "card" && i.state === "open")) return;
+  hereAt = Date.now();
+  post({ type: "here" });
+};
+for (const what of ["pointerdown", "keydown", "wheel"]) window.addEventListener(what, here, { passive: true });
+window.addEventListener("pointermove", (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) here(); });  // not a mouse at rest
+
 /** Hands-off went on without an answer: the step is in the list under the report. */
 export function skipCard(req: string): void {
   const card = s.log.find((i) => i.k === "card" && i.ev.id === req);

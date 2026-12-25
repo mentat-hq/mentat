@@ -1,0 +1,74 @@
+{
+ "name": "folder-popover",
+ "about": "The Hands-off popover with 19 folders and very long paths: its size stays capped, a long path is cut before the folder's own name, further folders are a page away and nothing scrolls. Also run it narrow: node scripts/vscode-real-check.mjs scripts/uicheck/real/folder-popover.json --sidebar 170,300",
+ "git": true,
+ "model": {
+  "model": "fake:1b",
+  "turns": [],
+  "default": "OK."
+ },
+ "steps": [
+  {
+   "click": "#wormModeBtn"
+  },
+  {
+   "wait": "document.querySelector('#modePop.open .mp-go')",
+   "timeout": 8000
+  },
+  {
+   "js": "window.postMessage({\"type\": \"worm_menu\", \"home\": \"/home/me\", \"items\": [{\"path\": \"/home/me/development/clients/acme-corporation/data-platform/services/shop-frontend\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}, {\"path\": \"/home/me/development/clients/acme-corporation/data-platform/services/shop-etl\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}, {\"path\": \"/home/me/a-single-folder-whose-own-name-is-really-far-too-long-for-any-menu\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/Downloads\", \"kind\": \"download\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-1\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-2\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-3\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-4\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-5\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-6\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-7\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-8\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-9\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-10\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-11\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-12\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-13\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-14\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-15\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}]}, '*'); 1"
+  },
+  {
+   "wait": "[...document.querySelectorAll('#modePop .mp-row')].length > 2",
+   "timeout": 5000
+  },
+  {
+   "sleep": 200
+  },
+  {
+   "assert": "(() => { const p = document.querySelector('#modePop').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth && p.top >= 0 && p.width <= 262 && [...document.querySelectorAll('#modePop *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= p.left && r.right <= p.right + 0.5 && r.top >= p.top && r.bottom <= p.bottom); }) && ![...document.querySelectorAll('#modePop, #modePop .mp-list')].some((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible'); })()",
+   "msg": "many folders and long paths should stay inside a popover of the usual width, with nothing to scroll"
+  },
+  {
+   "assert": "[...document.querySelectorAll('#modePop .mp-row')].slice(0, 2).every((r) => { const b = r.querySelector('.mp-path b'); return /^\\/shop-(frontend|etl)$/.test(b.textContent) && (innerWidth < 250 || b.scrollWidth <= b.clientWidth + 1) && r.dataset.tip.startsWith('/home/me/development/'); })",
+   "msg": "a long path gives way before the folder's own name, and the hover text has all of it"
+  },
+  {
+   "shot": "many"
+  },
+  {
+   "js": "window.__h = document.querySelector('#modePop').getBoundingClientRect().height; window.__n = [...document.querySelectorAll('#modePop .mp-row')].length; window.__pages = Math.ceil(19 / window.__n); 1"
+  },
+  {
+   "assert": "window.__n <= 8 && document.querySelector('.mp-page').textContent === '1 / ' + window.__pages",
+   "msg": "the rest of the folders should be a page away"
+  },
+  {
+   "js": "for (let i = 1; i < window.__pages; i++) document.querySelector('.mp-page').click(); 1"
+  },
+  {
+   "sleep": 100
+  },
+  {
+   "assert": "[...document.querySelectorAll('#modePop .mp-row')].at(-1).dataset.path.endsWith('/project-15') && document.querySelector('#modePop').getBoundingClientRect().height === window.__h",
+   "msg": "the last page should show the last folder in a popover of the same height"
+  },
+  {
+   "click": ".mp-page"
+  },
+  {
+   "js": "window.postMessage({\"type\": \"worm_added\", \"home\": \"/home/me\", \"items\": [{\"path\": \"/home/me/new/added\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}], \"refused\": [\"/home/me/development/clients/acme-corporation/data-platform: it is your home folder or contains it\"]}, '*'); 1"
+  },
+  {
+   "sleep": 200
+  },
+  {
+   "assert": "[...document.querySelectorAll('#modePop .mp-row')].some((r) => r.dataset.path.endsWith('/new/added') && r.getAttribute('aria-checked') === 'true')",
+   "msg": "an added folder should be in sight, ticked"
+  },
+  {
+   "assert": "(() => { const p = document.querySelector('#modePop').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth && p.top >= 0 && p.width <= 262 && [...document.querySelectorAll('#modePop *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= p.left && r.right <= p.right + 0.5 && r.top >= p.top && r.bottom <= p.bottom); }) && ![...document.querySelectorAll('#modePop, #modePop .mp-list')].some((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== 'visible'); })()",
+   "msg": "a refusal says why, its long path is only in the hover text"
+  }
+ ]
+}

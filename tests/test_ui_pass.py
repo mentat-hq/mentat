@@ -53,6 +53,14 @@ def test_anything_else_draws_again(api):
     assert ui_pass.find(api, REF, HASH) is None
 
 
+def test_the_queue_takes_the_mockups_of_the_prs_own_passed_run_whatever_main_changed():
+    assert ui_pass.mockups(Api(artifact="mockups"), REF, HASH) == 9
+    for api in (Api(), Api(artifact="mockups", expired=True), Api(artifact="mockups", conclusion="failure"), Api(artifact="mockups", head_sha="c" * 40),
+                Api(artifact="mockups", head_repository={"full_name": "fork/r"})):
+        assert ui_pass.mockups(api, REF, HASH) is None
+    assert ui_pass.mockups(Api(artifact="mockups"), "refs/heads/main", HASH) is None and ui_pass.mockups(Api(artifact="mockups"), REF, "") is None
+
+
 def test_odd_branches_and_unknown_versions_draw_again():
     assert ui_pass.find(Api(), "refs/heads/main", HASH) is None and ui_pass.find(Api(), REF, "") is None
     assert ui_pass.input_hash("unknown", ROOT) == ""
@@ -108,8 +116,9 @@ def test_an_api_error_gives_no_answer(monkeypatch, capsys):
     def boom(*a):
         raise OSError("down")
     monkeypatch.setattr(ui_pass, "find", boom)
+    monkeypatch.setattr(ui_pass, "mockups", boom)
     monkeypatch.setattr(ui_pass, "merged", boom)
-    for argv in (["find", REF], ["merged", MAIN]):
+    for argv in (["find", REF], ["mockups", REF], ["merged", MAIN]):
         assert ui_pass.main(argv) == 1 and capsys.readouterr().out.strip() == ""
     monkeypatch.setattr(ui_pass, "merged", lambda api, sha, want: 7)
     assert ui_pass.main(["merged", MAIN]) == 0 and capsys.readouterr().out.strip() == "7"
@@ -159,3 +168,12 @@ def test_a_reused_run_draws_nothing_and_only_main_scores_its_pictures():
     assert "if: needs.changes.outputs.score == 'true' && needs.changes.outputs.reuse\n" in wf
     assert "run-id: ${{ needs.changes.outputs.reuse }}" in wf and "merge_group/skipped|push/skipped) ;;" in wf
     assert f"shard: [{', '.join(str(i + 1) for i in range(ui_pass.SHARDS))}]" in wf
+
+
+def test_mockups_go_from_a_passed_pr_run_to_the_queue_only():
+    wf = (ROOT / ui_pass.WORKFLOW).read_text(encoding="utf-8")
+    take, leave = (next(s for s in re.split(r"\n      (?=- |# )", wf) if s.startswith(f"- uses: actions/{k}-artifact") and "name: mockups\n" in s) for k in ("download", "upload"))
+    assert "run-id: ${{ needs.changes.outputs.mockups }}" in take and wf.index(take) < wf.index("--draw-only")
+    assert "steps.fidelity.outcome == 'success' && github.event_name == 'pull_request'" in leave and "overwrite: true" in leave
+    assert all("continue-on-error: true" in s and "path: ~/.cache/mentat-mockups\n" in s for s in (take, leave))
+    assert '[ "$GITHUB_EVENT_NAME" = merge_group ] || exit 0\n' in wf

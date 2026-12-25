@@ -14,14 +14,13 @@ const Module = require("module"), ran = [], sent = [], acts = [], shown = [], ke
 let broken = "", provider;
 const vscode = { Uri: { joinPath: (...p) => p.join("/") },
   window: { registerWebviewViewProvider: (id, p) => { provider = p; return { dispose() {} }; } },
-  commands: { executeCommand: async (...c) => { ran.push(c.join(" ")); if (c[0] === broken) throw new Error("no such command"); } } };
+  commands: { executeCommand: async (...c) => { ran.push(c.map((x) => (x.preserveFocus ? "quietly" : x)).join(" ")); if (c[0] === broken) throw new Error("no such command"); } } };
 const load = Module._load;
 Module._load = (name, ...rest) => (name === "vscode" ? vscode : load(name, ...rest));
 const { Chats } = require(process.argv[1]);
 const context = { extensionUri: "ext", subscriptions: [], globalState: { get: (k) => kept[k], update: async (k, v) => { kept[k] = v; } } };
 context.workspaceState = context.globalState;
 const chats = new Chats({ context, html: () => "page", onAct: (...a) => acts.push(a), onShown: (x) => shown.push(x) });
-const { up } = chats; chats.up = Promise.resolve();  // the section's page has loaded, unless a test puts this back
 const view = { visible: true, webview: { postMessage: (m) => sent.push(m), onDidReceiveMessage: (f) => { on.say = f; } },
   onDidChangeVisibility: (f) => { on.eye = f; }, onDidDispose: (f) => { on.gone = f; } };
 """
@@ -36,8 +35,8 @@ def run(body):
 
 def test_it_goes_to_the_top_once_and_then_stays_where_the_person_puts_it():
     first, again = run("await chats.place(); const n = ran.splice(0); await chats.place(); await chats.wait(); return [n, ran];")
-    assert first[1:3] == ["mentat.list.focus", "setContext focusedView mentat.list"] and set(first[3:-3]) == {"views.moveViewUp"}
-    assert first[-3:] == ["workbench.view.search", "setContext focusedView ", "mentat.list.focus"] and again == []  # VS Code saves the heights as the Explorer comes back
+    assert first[1:3] == ["mentat.list.focus quietly", "setContext focusedView mentat.list"] and set(first[3:-3]) == {"views.moveViewUp"}
+    assert first[-3:] == ["workbench.view.search", "setContext focusedView ", "mentat.list.focus quietly"] and again == []  # VS Code saves the heights as the Explorer comes back
 
 
 def test_it_takes_its_wish_for_height_from_mentats_own_container_into_the_explorer():
@@ -51,15 +50,14 @@ def test_with_the_chat_in_the_side_bar_it_waits_until_it_has_its_place():
     assert run("await chats.wait(); return ran;") == ["setContext mentat.listAway true"]
 
 
-def test_the_chat_gets_the_keyboard_back_only_once_the_section_has_loaded():
-    out = run("""chats.up = up; let done = false; provider.resolveWebviewView(view); const placed = chats.place().then(() => { done = true; });
-      await new Promise((ok) => setTimeout(ok, 50)); const early = done; on.say({ type: "webview_ready" }); await placed; return [early, done];""")
-    assert out == [False, True]
+def test_only_a_click_gives_the_section_the_keyboard():
+    placed, clicked = run("await chats.place(); const n = ran.splice(0); await chats.show(); return [n, ran];")
+    assert "mentat.list.focus" not in placed and clicked == ["mentat.list.focus"]
 
 
 def test_a_vs_code_without_that_command_still_starts():
     for command in ("vscode.moveViews", "views.moveViewUp"):  # then it stands where VS Code has it, and opens there
-        assert run(f'broken = "{command}"; await chats.place(); return ran.slice(-2);') == ["setContext focusedView ", "mentat.list.focus"]
+        assert run(f'broken = "{command}"; await chats.place(); return ran.slice(-2);') == ["setContext focusedView ", "mentat.list.focus quietly"]
 
 
 def test_rows_from_before_the_section_was_opened_are_there_and_clicks_go_out():

@@ -26,7 +26,7 @@ export function writePrefill(home, root, text) {
 }
 export function homeEnv(home, real) {
   const mine = path.join(os.homedir(), ".local", "share", "mentat"), cache = path.join(os.homedir(), ".cache", "mentat");
-  for (const d of [".config", ".cache", path.join(".local", "share")]) fs.mkdirSync(path.join(home, d), { recursive: true });
+  for (const d of [".config", ".cache", "Downloads", path.join(".local", "share")]) fs.mkdirSync(path.join(home, d), { recursive: true });
   return { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_CACHE_HOME: path.join(home, ".cache"),
     XDG_DATA_HOME: path.join(home, ".local", "share"),
     // The real model needs its key, its files and its turn on the GPU. The fake one must never wait for the GPU.

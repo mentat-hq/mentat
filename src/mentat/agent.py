@@ -713,7 +713,7 @@ class TerminalUI:
     def ask(self, question: str) -> str:
         print(self._c("35", f"? {question}"), file=self._side())
         skipped.of(self).silent = not sys.stdin.isatty()
-        return self._input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
+        return skipped.answer(self, self._input) if sys.stdin.isatty() else "(no answer: not a terminal)"
 
 
 # ---------- tools ----------
@@ -2591,8 +2591,8 @@ class JsonUI(TerminalUI):
                 kind = msg.get("type")
                 if self.run_log.heard(msg, self, agent):
                     continue
-                if kind in ("task", "steer", "approval", "answer"):
-                    skipped.here(self, wrote=kind in ("task", "steer"))
+                if skipped.heard(self, msg):
+                    continue
                 if kind == "cancel":
                     if stopping.press(agent, orchestrator):
                         q.put({"type": "_wake"})
@@ -2715,7 +2715,7 @@ class JsonUI(TerminalUI):
                             return {}
                         self._reply_cv.wait(0.25)
                         now = time.monotonic()
-                        if limit is not None and now - start > limit:
+                        if skipped.over(self, start, limit, expected_type):
                             return {}
                         if expected_type != "diagnostics" and now >= next_beat:
                             next_beat = now + HEARTBEAT_SECONDS
