@@ -19,6 +19,7 @@
 //   {"reload": true}            reload the webview page and wait for it to reconnect
 //   {"host": {...}}             deliver a message to the webview as if the extension host sent it
 //   {"key": "ArrowUp"}          a real key press on the focused element (ArrowUp, ArrowDown; "shift": true holds Shift)
+//   {"mouse": "#sel"}           a real mouse click; "times": 2 double-clicks, "to": "#b" drags there
 //   {"type": ["#sel", "text"]}  set an input's value (then use click/press to submit)
 // Recipe "width": 900 makes the panel that wide (a maximized sidebar); the default is a 300 px sidebar.
 // Recipe "widths": [300, 640] runs it at each of these widths, unless --width says otherwise.
@@ -36,6 +37,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./engine_env.mjs";
+import { mouseStep } from "./mouse.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -405,6 +407,10 @@ async function runOne(recipe, theme, browser, width = 0) {
       // A real mouse press hides mentat's tooltip and leaves no keyboard focus ring; .click() does neither, so focus
       // moved by the click (e.g. Overview's back button) armed its tip, which the settle wait then caught on screen.
       else if ("click" in step) await evaluate(`${QS}(${JSON.stringify(step.click)}).click(); window.__mTip && window.__mTip.hide()`);
+      else if ("mouse" in step) {
+        const [from, to] = await evaluate(`${JSON.stringify([step.mouse, step.to || step.mouse])}.map((q) => { const r = ${QS}(q)?.getBoundingClientRect(); return r && { left: r.left, top: r.top, width: r.width, height: r.height }; })`);
+        if (!from || !to) failures.push(`${label}: nothing matches`); else await mouseStep(cdp, from, step.to ? to : from, step.times);
+      }
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         const r = step.hover ? await evaluate(`(() => { const e = ${QS}(${JSON.stringify(step.hover)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`) : [1, 1];

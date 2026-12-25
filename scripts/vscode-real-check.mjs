@@ -27,7 +27,8 @@
 // Recipes use the scripts/uicheck step format (send, stop, click, press, clickCard, type, host, wait, assert,
 // js, sleep, release, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
-// {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
+// {"mouse": "#sel"} (a real mouse click through VS Code, not element.click(); "times": 2 double-clicks, "to": "#b" drags there),
+// {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Step {"command": "View: Split Editor Down"} runs a command from the Command Palette by its title.
@@ -43,6 +44,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./uicheck/engine_env.mjs";
+import { mouseStep } from "./uicheck/mouse.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -523,7 +525,7 @@ async function runOne(recipe, theme) {
       // A real mouse press hides mentat's tooltip and leaves no keyboard focus ring; .click() does neither, so focus
       // moved by the click (e.g. Overview's back button) armed its tip, which the settle wait then caught on screen.
       else if ("click" in step) await c.inPanel(`${QS}(${JSON.stringify(step.click)}).click(); window.__mTip && window.__mTip.hide()`);
-      else if ("mouse" in step) { const [r] = await measure(c, step.mouse); if (!r) failures.push(`${label}: nothing matches`); else await c.mouse(r.left + r.width / 2, r.top + r.height / 2); }
+      else if ("mouse" in step) { const [r] = await measure(c, step.mouse); const [to] = step.to ? await measure(c, step.to) : [r]; if (!r || !to) failures.push(`${label}: nothing matches`); else await mouseStep(c.cdp, r, to, step.times); }
       else if ("hover" in step) {
         // A real mouse move (no click), so :hover styles apply. {"hover": null} moves the mouse away.
         if (!step.hover) await c.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
