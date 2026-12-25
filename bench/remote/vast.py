@@ -43,6 +43,7 @@ import contextlib
 import fcntl
 import functools
 import json
+import math
 import os
 import random
 import re
@@ -65,7 +66,9 @@ REPO_URL = "https://github.com/mentat-hq/mentat.git"
 LAUNCHER = os.environ.get("MENTAT_LAUNCHER", "")
 LABEL = f"mentat-{LAUNCHER}" if LAUNCHER else "mentat-bench"
 BASE_IMAGE = "ubuntu:24.04"  # python 3.12, which mentat needs; mentat's llama.cpp build brings its own CUDA runtime
-DISK_GB = 60  # a decision test may fetch a second model: with 40, one box had 27 GB left for a 37 GB one (Dec 24 2026)
+MIN_DISK_GB = 40  # the least a box is rented with; disk_gb() asks for more when the run downloads more
+SYSTEM_GB = 13  # engine, checkout, venvs and system on a real card (Dec 24 2026: 40 rented, 27.0 free with no model)
+RUN_GB = 7  # room for the runs themselves
 
 
 PACKAGES_GB = 1  # apt, uv and the wheels, on top of the model files (Dec 24 2026 bills: 15.0 GB for a 14.07 GB model)
@@ -88,7 +91,7 @@ def limits(cap: float, started: float, deadline: float) -> dict:
     span = deadline - started
     return {"soft_cost": cap * WIND_DOWN, "hard_cost": cap * HARD,
             "soft_time": started + span * WIND_DOWN, "hard_time": deadline - min(HARD_SECS, span * (1 - HARD))}
-COMMON = "num_gpus=1 reliability>0.99 disk_space>=60 inet_down>=200 rentable=true"
+COMMON = "num_gpus=1 reliability>0.99 inet_down>=200 rentable=true"
 TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name in [RTX_4090,RTX_5090] gpu_ram>=23.5",  # a 5090 wins when its cost per run is lower
     "5090": "gpu_name=RTX_5090 gpu_ram>=31",  # 32 GB: room for a ~20 GB model at 32k
@@ -340,6 +343,8 @@ def spent(inst: dict | None, started: float, dph: float, credit0: float, dl_cost
 @functools.lru_cache(maxsize=None)
 def model_gb(model: str) -> float:
     """The size of a model's files, from mentat's pinned manifests. Never stops or crashes a launch."""
+    if model == "none":  # a test plan that brings its own model, or needs none
+        return 0
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
         from mentat import engine
@@ -361,6 +366,11 @@ def download_gb(a: argparse.Namespace) -> float:
     return setup_gb(a) + (says if type(says) in (int, float) and says > 0 else 0)
 
 
+def disk_gb(a: argparse.Namespace) -> int:
+    """Disk to rent: the downloads, the system and room for the runs (Dec 24 2026: 27 GB were free for a 37 GB model)."""
+    return max(MIN_DISK_GB, math.ceil(download_gb(a) + SYSTEM_GB + RUN_GB))
+
+
 def ready_within(a: argparse.Namespace) -> float:
     """--ready-within, or else READY_WITHIN plus the time for a setup download beyond the usual size."""
     if (given := getattr(a, "ready_within", None)) is not None:
@@ -372,8 +382,8 @@ def ready_within(a: argparse.Namespace) -> float:
 # ---------------------------------------------------------------- offers
 
 def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8,
-           avoid: tuple = (), gb: float = guards.USUAL_GB) -> list[dict]:
-    got = vast("search", "offers", f"{TIERS[tier]} {COMMON}", "-t", "bid" if interruptible else "on-demand",
+           avoid: tuple = (), gb: float = guards.USUAL_GB, disk: int = MIN_DISK_GB) -> list[dict]:
+    got = vast("search", "offers", f"{TIERS[tier]} {COMMON} disk_space>={disk}", "-t", "bid" if interruptible else "on-demand",
                "-o", "dph_total", "--limit", "40")
     got = [o for o in (got if isinstance(got, list) else [])
            if (allow_cn or not str(o.get("geolocation") or "").endswith(", CN"))  # GitHub and Docker Hub pulls crawl there
@@ -381,7 +391,7 @@ def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False,
     # And their places, if others have one: on Dec 24 four machines in one place lost their network on and off.
     got = [o for o in got if not o.get("geolocation") or o["geolocation"] not in [place for _, place in avoid]] or got
     for o in got:
-        o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * DISK_GB / 730) if interruptible else o["dph_total"]
+        o["_price"] = (o["min_bid"] * 1.2 + o.get("storage_cost", 0) * disk / 730) if interruptible else o["dph_total"]
         # Cost per run, not per hour: a faster card finishes the same tasks sooner (person's call, Dec 18), and a
         # host with slow downloads spends paid minutes pulling the model first (guards.expected_cost).
         o["_speed"] = SPEED.get(str(o.get("gpu_name")), 1.0)
@@ -519,6 +529,8 @@ CHECK = r"""
 echo PHASE check
 bad() {{ echo "CHECK FAILED: $*"; exit 76; }}
 timeout 30 nvidia-smi >/dev/null || bad "the graphics card does not answer"
+free=$(df -Pk /root 2>/dev/null | awk 'NR==2 && $4 ~ /^[0-9]+$/ {{print int($4 * 1024 / 1e9)}}')  # empty if df says nothing clear
+[ -z "$free" ] || [ "$free" -ge {need_gb} ] || bad "only $free GB of disk are free, this run needs {need_gb}"
 for _ in 1 2 3 4 5 6; do
   for h in github.com astral.sh pypi.org files.pythonhosted.org registry-1.docker.io huggingface.co; do
     timeout 10 getent hosts $h >/dev/null || bad "$h can not be looked up"
@@ -556,6 +568,7 @@ for b in $(python3 -c "import sys; sys.path.insert(0, 'bench/selfhost'); import 
 done
 echo PHASE load
 {engine_load}
+{engine_probe}
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
 {{ nvidia-smi --query-gpu=pcie.link.gen.max,pcie.link.width.current --format=csv,noheader; grep -m1 'model name' /proc/cpuinfo; nproc; }} >/root/host.txt 2>&1 || true  # host specs: speed numbers are per host
 echo PHASE ready
@@ -601,9 +614,10 @@ echo PHASE pull
 for m in {model} {extra}; do [ -n "$m" ] || continue; again uv run -q mentat engine get $m >>/root/pull.log 2>&1 || pulled; done
 uv run -q mentat engine models --json >/root/models.txt  # every file's sha256, kept with the results""",
         "load": """export MENTAT_ENGINE=llamacpp
-uv run -q mentat engine start
+{start}
 echo "ready: $(git rev-parse --short HEAD), python $(python3 -V | cut -d' ' -f2), node $(node -v), $(uv run -q mentat engine status | tr '\\n' ' ')"
-uv run -q python bench/remote/engine_probe.py {model} >/root/probe-toks.txt 2>&1 || {{ cat /root/probe-toks.txt; exit 1; }}  # loads it; tok/s
+""",
+        "probe": """uv run -q python bench/remote/engine_probe.py {model} >/root/probe-toks.txt 2>&1 || {{ cat /root/probe-toks.txt; exit 1; }}  # loads it; tok/s
 cat /root/probe-toks.txt
 # A server that fell back to the CPU would pass every check and burn the cap at a tenth of the speed
 nvidia-smi --query-compute-apps=used_memory --format=csv,noheader | grep -q . ||
@@ -627,12 +641,17 @@ def engine_missing(commit: str) -> str:
 
 def setup_script(a: argparse.Namespace, commit: str) -> str:
     """SETUP filled in for the run's engine."""
+    need_gb = math.ceil(download_gb(a) + SYSTEM_GB)  # free at the start, checked before anything big is downloaded
     if getattr(a, "install_test", False):
-        return INSTALL_SETUP.format(repo=REPO_URL, commit=commit)
+        return INSTALL_SETUP.format(repo=REPO_URL, commit=commit, need_gb=need_gb)
     extra = " ".join(shlex.quote(m) for m in (getattr(a, "pull", "") or "").split(",") if m) or "''"
-    fill = {"model": shlex.quote(a.model), "extra": extra}
-    return SETUP.format(repo=REPO_URL, commit=commit, model=fill["model"],
-                        **{f"engine_{k}": v.format(**fill) for k, v in ENGINE_SETUP["llamacpp"].items()})
+    none = a.model == "none"
+    start = "uv run -q mentat engine start" if not none or extra != "''" else ": # llama-server needs a model to start"
+    fill = {"model": "''" if none else shlex.quote(a.model), "extra": extra, "start": start}
+    steps = {f"engine_{k}": v.format(**fill) for k, v in ENGINE_SETUP["llamacpp"].items()}
+    if none:  # the probe and the GPU check need a loaded model
+        steps["engine_probe"] = ""
+    return SETUP.format(repo=REPO_URL, commit=commit, model=fill["model"], need_gb=need_gb, **steps)
 
 
 # ---------------------------------------------------------------- run
@@ -758,6 +777,10 @@ def run(a: argparse.Namespace) -> int:
     if (test := getattr(a, "ladder", None)) and (wants := ladder_says(test, "MODEL")) != a.model:
         log(f"refusing to rent: {test} tests {wants}, but --model is {a.model}")
         return 2
+    if a.model == "none" and not (test and any(isinstance(n, ast.FunctionDef) and n.name == "run"
+                                               for n in ast.parse(Path(test).read_text()).body)):
+        log("refusing to rent: --model none needs --ladder with a plan that has its own run(); tasks need a model")
+        return 2
     # Past WIND_DOWN of the hours the test is stopped without a verdict, and the box needs about 15 minutes to be ready.
     if test and a.hours * WIND_DOWN < float(ladder_says(test, "HOURS") or 1e9) + 0.25:
         log(f"refusing to rent: {test} may take {ladder_says(test, 'HOURS')} h plus 15 minutes of setup; --hours {a.hours} is too short")
@@ -779,7 +802,7 @@ def run(a: argparse.Namespace) -> int:
     deadline = time.time() + a.hours * 3600
     a._deadline = deadline  # the on-box watchdog's deadline (plus WATCHDOG_MARGIN)
     gb = download_gb(a)
-    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, avoid=getattr(a, "_avoid", ()), gb=gb)
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, avoid=getattr(a, "_avoid", ()), gb=gb, disk=disk_gb(a))
     if not rows:
         log("no matching offer right now")
         return 3
@@ -809,7 +832,7 @@ def run(a: argparse.Namespace) -> int:
                 log(f"offer {o['id']} at ${o['_price']:.3f}/h could exceed the ${a.cap} cap in {a.hours} h; skipped")
                 continue
             args = ["create", "instance", str(o["id"]), "--image",
-                    getattr(a, "image", None) or BASE_IMAGE, "--disk", str(DISK_GB), "--ssh", "--direct",
+                    getattr(a, "image", None) or BASE_IMAGE, "--disk", str(disk_gb(a)), "--ssh", "--direct",
                     "--label", f"{LABEL}-{a.run}-{plan['id']}-until{time.strftime('%H%MZ', time.gmtime(deadline))}",
                     "--onstart-cmd", watchdog_start(deadline), "--cancel-unavail"]
             if a.interruptible:
@@ -1171,7 +1194,7 @@ def make_plan(a: argparse.Namespace) -> int:
     commit = subprocess.run(["git", "rev-parse", a.commit or "origin/main"], capture_output=True, text=True,
                             check=True).stdout.strip()  # a sha, so the plan says exactly what runs
     gb = download_gb(a)
-    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, gb=gb)
+    rows = offers(a.tier, a.interruptible, a.hours, a.allow_cn, gb=gb, disk=disk_gb(a))
     price = rows[0]["_price"] if rows else None
     dl = float(rows[0].get("inet_down_cost") or 0) * gb if rows else 0.0
     fit = None
