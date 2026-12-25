@@ -336,6 +336,10 @@
   "open_worker_log": [
    "extension"
   ],
+  "notify": [
+   "extension",
+   "panel"
+  ],
   "note": [
    "agent",
    "panel"
@@ -520,6 +524,10 @@
    "panel"
   ],
   "show_diff": [
+   "extension",
+   "panel"
+  ],
+  "show_chat": [
    "extension",
    "panel"
   ],

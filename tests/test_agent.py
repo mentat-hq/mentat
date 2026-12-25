@@ -405,6 +405,26 @@ def test_extension_js_badge_behavior():
     provider._onAgentEvent({{ type: "cancelled", text: "Stopped by the conductor" }});
     provider._onAgentEvent({{ type: "cancelled", idle: true }});
     assert.deepStrictEqual(notices, ["mentat is waiting for your answer.", "mentat stopped with an error.", "mentat has finished.", "mentat stopped."]);
+    // another program in front: the desktop says it once, but no short run and no Stop
+    vscode.window.state = {{ focused: false }};
+    provider.resolveWebviewView(view);
+    const told = (ago, ...evs) => {{
+      posted.length = 0; provider._taskRunning = true; provider._began = Date.now() - ago * 1000;
+      evs.forEach((ev) => provider._onAgentEvent(ev));
+      return posted.filter((m) => m.type === "notify").map((m) => [m.text, m.ended]);
+    }};
+    assert.deepStrictEqual(told(1, {{ type: "ask", id: 9 }}, {{ type: "done" }}), [["mentat is waiting for your answer.", false]]);
+    assert.deepStrictEqual(told(31, {{ type: "done" }}), [["mentat has finished.", true]]);
+    assert.deepStrictEqual(told(31, {{ type: "error" }}), [["mentat stopped with an error.", true]]);
+    assert.strictEqual(view.badge.tooltip, "Mentat stopped with an error");
+    assert.deepStrictEqual(told(31, {{ type: "cancelled" }}, {{ type: "error" }}), []);
+    const conf = vscode.workspace.getConfiguration;
+    vscode.workspace.getConfiguration = () => ({{ get: (k, d) => (k === "notify" ? false : d), inspect: () => ({{}}) }});
+    assert.deepStrictEqual(told(31, {{ type: "done" }}), []);
+    vscode.workspace.getConfiguration = conf;
+    vscode.window.state = {{ focused: true }};
+    assert.deepStrictEqual(told(31, {{ type: "ask", id: 9 }}, {{ type: "done" }}), []);
+    dispose();
     const sent = [];  // the next view attaches to the agent, once that has said it is ready
     provider._send = (m) => sent.push(m.type);
     provider.resolveWebviewView(view);

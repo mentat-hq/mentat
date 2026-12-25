@@ -1,0 +1,49 @@
+name: notify-try
+on:
+  push:
+    branches: [claude/project-thread-2cessd]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - name: Install VS Code with its Start menu entry
+        run: |
+          curl.exe -sL -o code.exe "https://update.code.visualstudio.com/1.151.1/win32-x64-user/stable"
+          Start-Process -Wait .\code.exe -ArgumentList '/VERYSILENT','/NORESTART','/MERGETASKS=!runcode'
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *Code* | Select-Object FullName
+      - name: A page in VS Code shows a silent notification while another program is in front
+        run: |
+          mkdir ext | Out-Null
+          @'
+          {"name":"try","publisher":"t","version":"0.0.1","engines":{"vscode":"^1.90.0"},"main":"./x.js","activationEvents":["onStartupFinished"]}
+          '@ | Set-Content ext\package.json
+          @'
+          const vscode = require("vscode"), fs = require("fs"), cp = require("child_process");
+          const log = (...a) => fs.appendFileSync(process.env.TRY_LOG, a.join(" ") + "\n");
+          exports.activate = () => {
+            const p = vscode.window.createWebviewPanel("t", "t", 1, { enableScripts: true, retainContextWhenHidden: true });
+            p.webview.onDidReceiveMessage((m) => log(JSON.stringify(m), "focused:", vscode.window.state.focused));
+            p.webview.html = `<script>const v = acquireVsCodeApi(); v.postMessage("permission " + Notification.permission);
+              addEventListener("message", (e) => { const n = new Notification("mentat", { body: e.data, silent: true });
+              for (const k of ["show","error","click","close"]) n["on" + k] = () => v.postMessage(k); window.n = n; });</` + `script>`;
+            setTimeout(() => { log("focused before:", vscode.window.state.focused); cp.exec("start notepad"); }, 5000);
+            setTimeout(() => { log("focused then:", vscode.window.state.focused); p.webview.postMessage("mentat has finished."); }, 12000);
+          };
+          '@ | Set-Content ext\x.js
+          $env:TRY_LOG = "$pwd\try.log"
+          $code = "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe"
+          Start-Process $code -ArgumentList "--extensionDevelopmentPath=$pwd\ext","--disable-workspace-trust","--skip-welcome","--skip-release-notes","--user-data-dir=$pwd\ud"
+          Start-Sleep 40
+          Get-Content try.log
+      - name: What Windows has in its notification list
+        if: always()
+        shell: powershell
+        run: |
+          Get-Service Wpn* | Format-Table Name, Status
+          [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+          Get-StartApps | Where-Object Name -like "*Code*" | Format-Table
+          foreach ($id in (Get-StartApps | Where-Object Name -like "*Code*").AppID) { try { foreach ($t in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($id)) { "$id : " + $t.Content.GetXml() } } catch { "$id : $_" } }

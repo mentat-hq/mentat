@@ -230,6 +230,11 @@
           ],
           "description": "Keep chats"
         },
+        "mentat.notify": {
+          "type": "boolean",
+          "default": true,
+          "description": "Silent desktop notification when mentat needs you or finishes, while you're in another app"
+        },
         "mentat.railStyle": {
           "type": "string",
           "enum": [
