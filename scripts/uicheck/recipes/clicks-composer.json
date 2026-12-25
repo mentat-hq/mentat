@@ -67,7 +67,7 @@
   {"wait": "s.queue.length === 1 && s.queue[0].text === 'third'", "timeout": 8000, "allowShift": true},
   {"stop": true, "allowShift": true},
   {"wait": "!s.busy && s.paused", "timeout": 15000, "allowShift": true},
-  {"assert": "One(() => C([...document.querySelectorAll('#queueBar .q-ctl')].find((b) => b.textContent === 'Resume')), { type: 'task', text: 'third' })", "msg": "Resume sends the next one, once", "allowShift": true},
+  {"assert": "One(() => C([...document.querySelectorAll('#queueBar .q-ctl')].find((b) => b.textContent === 'Resume')), { type: 'task', text: 'third', queued: false })", "msg": "Resume sends the next one, once", "allowShift": true},
   {"wait": "!s.busy && !s.paused && !s.queue.length && s.messages.some((m) => m.text === 'Third done.')", "timeout": 15000, "allowShift": true},
   {"click": "#autoModeBtn", "allowShift": true},
   {"wait": "s.mode === 'auto'", "timeout": 8000, "allowShift": true},

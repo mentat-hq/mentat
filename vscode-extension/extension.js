@@ -1214,6 +1214,7 @@ class MentatViewProvider {
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
+    if (ev.type === "steered") this._taskRunning = true;  // sent at the very end of a run, it began the next one
     if (ev.type === "cancelled" || ev.type === "skipped") {
       for (const [id, d] of this._pendingDiffs) {
         if (ev.type === "skipped" && id !== ev.id) continue;
@@ -1329,7 +1330,7 @@ class MentatViewProvider {
     }
     this._post(ev);
     // The person stopped it: they know. A short run is over before they are gone.
-    if (waits || (news && ev.type !== "cancelled" && Date.now() - this._began >= 30000)) this._notify(news, !waits);
+    if (waits || (news && !(ev.type === "cancelled" && ev.by !== "mentat") && Date.now() - this._began >= 30000)) this._notify(news, !waits);
   }
 
   /** With another program in front, the desktop says it too, once and without a sound. Only a page can do that, so not while mentat is closed. */
@@ -1394,7 +1395,8 @@ class MentatViewProvider {
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
       const idle = !this._taskRunning;  // a save during a run could go under an edit whose card waits
-      if (idle) { this._follow.reset(); this._began = Date.now(); }
+      if (idle) this._follow.reset();
+      if (idle && !msg.queued) this._began = Date.now();  // a queued one goes on where the last run ended
       this._taskRunning = true;
       if (idle) this._sendSaved(payload); else this._send(payload);
     } else if (msg.type === "approval") {

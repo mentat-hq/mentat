@@ -161,7 +161,7 @@ export function on(ev: Msg): void {
       break;
 
     case "approve_edit": case "approve_command": case "approve_access": case "ask": case "ssh_prompt": addCard(ev); break;
-    case "skipped": skipCard(ev.id); break;
+    case "skipped": skipCard(ev.id); seen(); break;
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();

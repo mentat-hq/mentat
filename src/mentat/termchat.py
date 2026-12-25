@@ -116,6 +116,7 @@ class Chat:
         self.failed: BaseException | None = None
         self._steers = 0
         self.once = False                   # leave after the first task
+        self.away_from = 0.0                # when the first of several runs in a row began
         self.notify = notify                # say on the desktop what happens while the person is in another program
         self._keys()
 
@@ -348,8 +349,11 @@ class Chat:
                 self.doing, self.began, self.local = "", 0.0, False
             if began and not ev.get("idle"):
                 self.screen.line(ran(time.monotonic() - began - (ev.get("waited") or 0) / 1000, kind == "done"))
-                if kind != "cancelled" and time.monotonic() - began >= 30 and not self.queued and not self.asked:
-                    self._notify("mentat has finished." if kind == "done" else "mentat stopped with an error.")
+                self.away_from = self.away_from or began
+                if not self.queued and not self.asked:
+                    if time.monotonic() - self.away_from >= 30 and (kind != "cancelled" or ev.get("by") == "mentat"):
+                        self._notify({"done": "mentat has finished.", "error": "mentat stopped with an error."}.get(kind, "mentat stopped."))
+                    self.away_from = 0.0
                 if self.asked:
                     self.tour_due = kind == "done"
                 elif not self.queued:

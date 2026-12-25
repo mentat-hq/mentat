@@ -14869,7 +14869,7 @@
     });
     queueChanged();
   }
-  function sendNextQueued() {
+  function sendNextQueued(byHand = false) {
     const next = s.queuedTasks[0];
     if (!next) return;
     const text2 = next.text, images = [...next.images], mid = newMid();
@@ -14886,7 +14886,8 @@
       type: "task",
       text: text2,
       images,
-      mid
+      mid,
+      queued: !byHand
     });
   }
   function queueChanged() {
@@ -14939,7 +14940,7 @@
             var _el$8 = _tmpl$618();
             _el$8.addEventListener("click", () => {
               sentByHand();
-              sendNextQueued();
+              sendNextQueued(true);
             });
             return _el$8;
           })(),
@@ -14950,7 +14951,7 @@
                 x.queuePaused = false;
               });
               sentByHand();
-              sendNextQueued();
+              sendNextQueued(true);
             });
             return _el$9;
           })()
@@ -15605,7 +15606,7 @@
   // src/panel/notify.ts
   var shown3 = null;
   function notify(title, body3, ended2) {
-    if (ended2 && s.busy) return;
+    if (ended2 && (s.busy || s.queuedTasks.some((t) => t.sent))) return;
     seen();
     try {
       if (Notification.permission !== "granted") return;
@@ -15928,6 +15929,7 @@
         break;
       case "skipped":
         skipCard(ev.id);
+        seen();
         break;
       case "cancelled":
         onCancelled(ev);

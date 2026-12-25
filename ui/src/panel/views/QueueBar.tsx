@@ -30,7 +30,8 @@ function takeOut(id: number): void {
   put((x) => { x.queuedTasks = x.queuedTasks.filter((t) => t.id !== id); });
   queueChanged();
 }
-export function sendNextQueued(): void {
+/** byHand: the person clicked, else it goes out by itself when a run ends. */
+export function sendNextQueued(byHand = false): void {
   const next = s.queuedTasks[0];
   if (!next) return;
   const text = next.text, images = [...next.images], mid = newMid();
@@ -41,7 +42,7 @@ export function sendNextQueued(): void {
   addUserMsg(text, images, mid);
   setBusy(true);
   ensureWork();
-  post({ type: "task", text, images, mid });
+  post({ type: "task", text, images, mid, queued: !byHand });
 }
 /** An empty queue is never paused. */
 export function queueChanged(): void { if (!s.queuedTasks.length && s.queuePaused) put((x) => { x.queuePaused = false; }); }
@@ -69,8 +70,8 @@ const Head = () => {
   return <div class="queue-head"><ClockIcon /><span>{s.queuePaused ? "Paused · " + n() + " queued" : n() === 1 ? "Queued" : n() + " queued"}</span>
     <Show when={s.queuePaused && !s.busy}>
       <span class="q-spacer" />
-      <button class="q-ctl" data-tip="Send the next queued message" onClick={() => { sentByHand(); sendNextQueued(); }}>Send next</button>
-      <button class="q-ctl" data-tip="Resume the queue" onClick={() => { put((x) => { x.queuePaused = false; }); sentByHand(); sendNextQueued(); }}>Resume</button>
+      <button class="q-ctl" data-tip="Send the next queued message" onClick={() => { sentByHand(); sendNextQueued(true); }}>Send next</button>
+      <button class="q-ctl" data-tip="Resume the queue" onClick={() => { put((x) => { x.queuePaused = false; }); sentByHand(); sendNextQueued(true); }}>Resume</button>
     </Show>
   </div>;
 };

@@ -418,6 +418,8 @@ def test_extension_js_badge_behavior():
     assert.deepStrictEqual(told(31, {{ type: "error" }}), [["mentat stopped with an error.", true]]);
     assert.strictEqual(view.badge.tooltip, "Mentat stopped with an error");
     assert.deepStrictEqual(told(31, {{ type: "cancelled" }}, {{ type: "error" }}), []);
+    assert.deepStrictEqual(told(31, {{ type: "cancelled", by: "mentat" }}), [["mentat stopped.", true]]);
+    assert.deepStrictEqual(told(31, {{ type: "done" }}, {{ type: "steered" }}, {{ type: "error" }}).map((m) => m[0]), ["mentat has finished.", "mentat stopped with an error."]);
     const conf = vscode.workspace.getConfiguration;
     vscode.workspace.getConfiguration = () => ({{ get: (k, d) => (k === "notify" ? false : d), inspect: () => ({{}}) }});
     assert.deepStrictEqual(told(31, {{ type: "done" }}), []);

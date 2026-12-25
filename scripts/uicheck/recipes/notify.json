@@ -1,0 +1,48 @@
+{
+ "name": "notify",
+ "realSkip": "replaces the page's Notification and reads what it sent (window.__sent)",
+ "fixed": [],
+ "about": "The desktop notification: silent, a click opens the chat, it goes when the person is back or the question went by, and a run's end is no news while another message runs or waits.",
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "hold on",
+    "steps": [
+     {
+      "think": "Let me look.",
+      "ms": 10
+     },
+     {
+      "hold": "never"
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {"js": "window.N = []; window.Notification = class { static permission = 'granted'; constructor(title, o) { Object.assign(this, o, { title, open: true }); N.push(this); } close() { this.open = false; } }; window.Up = () => N.map((n) => n.open ? n.body : '-').join(' '); 1", "allowShift": true},
+  {"host": {"type": "notify", "title": "mentat · etl", "text": "done", "ended": true}, "allowShift": true},
+  {"wait": "Up() === 'done'", "allowShift": true},
+  {"assert": "N[0].silent && N[0].title === 'mentat · etl'", "msg": "silent, with the project's name", "allowShift": true},
+  {"js": "window.__sent.length = 0; N[0].onclick()", "allowShift": true},
+  {"assert": "window.__sent.some((m) => m.type === 'show_chat')", "msg": "a click opens the chat", "allowShift": true},
+  {"host": {"type": "looking", "on": true}, "allowShift": true},
+  {"wait": "Up() === '-'", "allowShift": true},
+  {"send": "hold on", "allowShift": true},
+  {"wait": "s.busy", "allowShift": true},
+  {"host": {"type": "notify", "title": "mentat", "text": "over", "ended": true}, "allowShift": true},
+  {"host": {"type": "notify", "title": "mentat", "text": "asks", "ended": false}, "allowShift": true},
+  {"wait": "Up() === '- asks'", "allowShift": true},
+  {"host": {"type": "skipped", "id": "x"}, "allowShift": true},
+  {"wait": "Up() === '- -'", "allowShift": true},
+  {"send": "and this", "allowShift": true},
+  {"wait": "s.queue.length === 1", "allowShift": true},
+  {"host": {"type": "error", "text": "broken"}, "allowShift": true},
+  {"wait": "!s.busy && s.queue.length === 1", "allowShift": true},
+  {"host": {"type": "notify", "title": "mentat", "text": "over", "ended": true}, "allowShift": true},
+  {"host": {"type": "notify", "title": "mentat", "text": "asks", "ended": false}, "allowShift": true},
+  {"wait": "Up() === '- - asks'", "allowShift": true}
+ ]
+}
