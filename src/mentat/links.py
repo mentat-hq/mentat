@@ -29,8 +29,13 @@ def folder(dirs: list[Path]) -> Path:
     if outer := next((d for d in real if d in home().parents), None):
         raise ValueError(f"{outer} holds mentat's own files, so it can't be opened together with other folders")
     root = home() / hashlib.sha256("\n".join(map(str, real)).encode()).hexdigest()[:16]
+    sweep(root)
+    return fill(root, dict(sorted(zip(_names(real), real))))
+
+
+def fill(root: Path, want: dict[str, Path]) -> Path:
+    """Make root the folder with these links and no others."""
     root.mkdir(parents=True, exist_ok=True)
-    want = dict(sorted(zip(_names(real), real)))
     for p in root.iterdir():
         if p.is_symlink() and want.get(p.name) != _target(p):
             p.unlink(missing_ok=True)
@@ -41,6 +46,30 @@ def folder(dirs: list[Path]) -> Path:
             pass
     _seen[root] = want
     return root
+
+
+def clear(root: Path) -> None:
+    """Take a folder of links away, never what they lead to."""
+    _seen.pop(root, None)
+    for p in root.iterdir() if root.is_dir() else []:
+        if p.is_symlink():
+            p.unlink(missing_ok=True)
+    try:
+        root.rmdir()
+    except OSError:   # gone already, or it holds something that isn't mentat's
+        pass
+
+
+def sweep(root: Path) -> None:
+    """Clear the chats' folders (worktrees.py) beside root whose worktrees are all gone."""
+    for d in list(root.parent.glob(f"{root.name}-*")):
+        try:
+            to = [_target(p) for p in d.iterdir() if p.is_symlink()]
+        except OSError:   # a file, or another mentat clears it right now
+            continue
+        trees = [t for t in to if "/.mentat/worktrees/" in t.as_posix()]
+        if trees and not any(t.is_dir() for t in trees):
+            clear(d)
 
 
 def _target(link: Path) -> Path:
