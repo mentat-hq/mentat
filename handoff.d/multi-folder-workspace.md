@@ -8,4 +8,6 @@ The person's idea, tested on Dec 25 (6 of 6 questions, 6 of 6 changes): with two
 - The first edit in a project moves its checkout to a `mentat/` branch. Commands that write there do not yet: that comes with the worktrees.
 - Two projects' test runs still share one entry in `Workspace.checks_seen`. The PR gate per folder has to split them.
 - `localise.locate` and `checks.verify_exports` find nothing through the links yet.
-- Next, one pull request each: a worktree per folder, undo over all, push and PR per folder, and VS Code last.
+- `src/mentat/worktrees.py`: one chat's worktrees over the projects, with undo points over all. Nothing uses it yet: next.
+- `mentat --dir etl --dir frontend` did 6 of 6 changes right with qwen3.8:27b-q3 (evals run 51783063040, plan on branch `claude/project-thread-a9ki2e`).
+- Next, one pull request each: the worktrees in use, undo over all, push and PR per folder, and VS Code last.

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, links, worktree
+from mentat import agent, approvals, links, worktree
 from mentat.worktrees import Trees, adopt
 from test_projects import _git, _repo
 
@@ -189,6 +189,9 @@ def test_the_persons_own_paths_mean_the_worktree(ws, tmp_path: Path):
     assert ws.raw_path(str(front / "src")) == ws.root / "frontend" / "src"
     assert ws._in_worktree(f"cat {etl}/run.py '{front}'") == f"cat {ws.root}/etl/run.py '{ws.root}/frontend'"
     assert "x = 2" in ws.run_command(f"cd {etl} && cat run.py")
+    assert "etl" in ws.list_files(".") and "x = 2" in ws.search("x = ", ".")
+    ws.ui.allow = agent.split_allow(None)
+    assert ws.ui.access.where(ws.root / "etl") == "project" and approvals._auto_allowed(ws.ui, "ls")
 
 
 def test_a_command_moves_the_projects_it_may_change(ws, tmp_path: Path):
@@ -199,6 +202,8 @@ def test_a_command_moves_the_projects_it_may_change(ws, tmp_path: Path):
     assert "NOT RUN" in ws.run_command("cd etl && git switch -c mine")
     ws.run_command("cd etl && echo 'x = 5' > run.py")
     assert (etl / "run.py").read_text() == "x = 1\n" and set(ws.worktree.trees) == {"etl"}
+    ws.run_command("cd etl && echo 'x = 6' > run.py")
+    assert set(ws.worktree.trees) == {"etl"}   # it names no other
     ws.run_command("for d in */; do touch $d/made; done")
     assert set(ws.worktree.trees) == {"etl", "frontend"} and not (front / "made").exists() and (ws.root / "frontend" / "made").exists()
     assert "main only changes" in ws.run_command(f"cd {etl}/.mentat/worktrees/../.. && git commit -am x")
@@ -221,3 +226,31 @@ def test_a_worktree_beside_its_project_counts_as_the_project(ws, tmp_path: Path)
     path = ws.worktree.trees["api"].path
     assert (path / "api" / "a.py").read_text() == "a = 2\n" and path.parent.parent.parent == mono
     assert path in ws.access.folders and ws.access.where(path / "api" / "a.py") == "project" and ws.access.where(mono / "x") == "outside"
+
+
+def test_a_project_named_by_its_real_path_moves_too(ws, tmp_path: Path):
+    dots = _repo(tmp_path / ".dots", {"rc": "a\n"})
+    ws.root = links.folder([*links.of(ws.root).values(), dots])
+    ws.run_command(f"touch etl/z && echo b > {dots}/rc")
+    assert (dots / "rc").read_text() == "a\n" and (ws.root / "dots" / "rc").read_text() == "b\n"
+    assert set(ws.worktree.trees) == {"etl", "dots"}
+
+
+def test_a_second_worker_goes_on_and_an_edit_can_be_undone(ws, made: Trees):
+    from test_projects import _agent
+    ws.write_file("etl/run.py", "x = 2\n")
+    two = _agent(made.home).ws
+    two.use_worktree = two.many_worktrees = True
+    two.adopt_worktree(ws.worktree)
+    two.write_file("etl/run.py", "x = 3\n")
+    two.write_file("frontend/src/main.js", "let x = 3\n")
+    assert _text(ws.worktree) == ("x = 3\n", "let x = 3\n") and set(ws.worktree.trees) == {"etl", "frontend"}
+    two.undo_last()
+    two.undo_last()
+    assert _text(ws.worktree) == ("x = 2\n", "let x = 1\n")
+
+
+def test_a_folder_without_links_keeps_its_commands(tmp_path: Path):
+    from mentat.workspace import cd_by_name
+    (tmp_path / "sub").mkdir()
+    assert cd_by_name(f"cd {tmp_path}/sub && ls", tmp_path) == f"cd {tmp_path}/sub && ls"

@@ -434,7 +434,7 @@ def cd_by_name(command: str, root: Path) -> str:
     """`cd /home/me/etl && pytest` as `cd etl && pytest`, where root links to that project: the rules for `cd etl` hold."""
     m = _CD_FIRST.match(command)
     path = Path(next(filter(None, m.groups()))) if m else None
-    if path is None or ".." in path.parts or root not in (named := links.back(root, path)).parents:
+    if path is None or ".." in path.parts or not links.of(root) or root not in (named := links.back(root, path)).parents:
         return command
     return f"cd {shlex.quote(named.relative_to(root).as_posix())} && {command[m.end():]}"
 
@@ -533,7 +533,7 @@ class Workspace:
         self.worktree = wt
         self.root = wt.root
         if self.access is not None and isinstance(wt, worktrees.Trees):
-            self.access.trees = [t.path for t in wt.each().values()]
+            self.access.trees = [wt.root, *(t.path for t in wt.each().values())]
         if callable(self.on_reroot):
             self.on_reroot()
 
@@ -574,8 +574,9 @@ class Workspace:
 
     def _to_move(self, command: str) -> list[str]:
         """The projects a command may change: those it names, else all. Without those that moved."""
-        every = [n for n in links.of(self.root) if n not in self.no_worktree and not (self.worktree and n in self.worktree.trees)]
-        return [n for n in every if re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-])", command)] or every
+        every = links.of(self.home or self.root)
+        named = [n for n, real in every.items() if str(real) in command or re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-])", command)]
+        return [n for n in named or every if n not in self.no_worktree and not (self.worktree and n in self.worktree.trees)]
 
     def ensure_worktree(self) -> tuple[bool, str]:
         """Before the first change: move the work into a new worktree. Not a git repo (or it can't be made):
@@ -626,14 +627,11 @@ class Workspace:
         if self.home is None or self.worktree is None:
             return p
         if isinstance(self.worktree, worktrees.Trees):
-            return p if worktree_mod.inside_worktree_dir(p) else self._in_chat(links.back(self.home, p))
+            was = p if worktree_mod.inside_worktree_dir(p) else links.back(self.home, p)
+            return self.root / was.relative_to(self.home) if was == self.home or self.home in was.parents else was
         if (p == self.home or self.home in p.parents) and not worktree_mod.inside_worktree_dir(p):
             return (self.root / p.relative_to(self.home)).resolve()
         return p
-
-    def _in_chat(self, p: Path) -> Path:
-        """A path in the workspace's folder of links as one in the chat's own."""
-        return self.root / p.relative_to(self.home) if p == self.home or self.home in p.parents else p
 
     def _git(self, *args: str, cwd: Path | None = None) -> tuple[int, str]:
         try:
@@ -861,6 +859,7 @@ class Workspace:
                     "put the file in one of them.")
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
+        was = p.resolve()
         saved_auto = getattr(self.ui, "auto_edit", False)
         if outside:
             self.ui.auto_edit = False  # edits outside the project always ask, even in Auto mode
@@ -873,7 +872,6 @@ class Workspace:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
             project = projects.of(self.root, p)   # not root: a repository in it, whose branch is the one that counts
-            was = p.resolve()
             moved, branch_note = (self.ensure_worktrees([project.name]) if linked and self.use_worktree and self.many_worktrees else
                                   self.ensure_branch(project) if project != self.root else
                                   self.ensure_worktree() if self.use_worktree else self.ensure_branch())
@@ -884,8 +882,6 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
-        else:
-            was = p.resolve()
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
@@ -1084,7 +1080,7 @@ class Workspace:
         # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
         for folder in dict.fromkeys((self.root, self.home or self.root)):
             command = drop_cd_here(command, folder)
-        command = cd_by_name(self._in_worktree(command) if links.of(self.root) else command, self.root)
+        command = cd_by_name(self._in_worktree(command), self.root) if links.of(self.root) else command
         parts = each_command(command)
         for part, piped in parts:
             tgt = ssh_target(part)
