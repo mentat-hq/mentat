@@ -18,7 +18,7 @@ def fake_run(out, rc=0):
 
 
 def test_reads_the_done_event(monkeypatch):
-    ans = {"Type": "Bug", "Priority": "P2", "Effort": "S", "Agent": "mentat", "why": "w"}
+    ans = {"Type": "Bug", "Priority": "P2", "Effort": "S", "Agent": "claude", "why": "w"}
     out = '{"type": "think", "text": "x"}\n' + json.dumps({"type": "done", "text": "```json\n" + json.dumps(ans) + "\n```"})
     monkeypatch.setattr(triage.subprocess, "run", fake_run(out))
     assert triage.ask(ISSUE, "m")["Effort"] == "S"
@@ -33,6 +33,14 @@ def test_bad_value_is_retried_once_then_raised(monkeypatch):
     with pytest.raises(ValueError):
         triage.ask(ISSUE, "m")
     assert len(calls) == 2
+
+
+def test_mentat_is_no_longer_a_choice():
+    """Small issues go to Claude since the self-fix trial ended (docs/self-hosting-benchmark.md, Dec 24 2026)."""
+    pick = {"Type": "Bug", "Priority": "P2", "Effort": "S", "Agent": "mentat"}
+    with pytest.raises(ValueError, match="bad Agent"):
+        triage.check_pick(pick)
+    assert triage.check_pick({**pick, "Agent": "claude"})["Agent"] == "claude"
 
 
 def test_cli_error_is_raised(monkeypatch):
