@@ -59,6 +59,14 @@ def test_silent_warm_model_with_idle_gpu_is_aborted(base):
     assert _Fake.closed.wait(7)  # the connection was dropped, so the engine stops generating
 
 
+def test_a_stopped_call_ends_at_once_and_frees_the_engine(base):
+    _Fake.pause, t0 = 5, time.monotonic()
+    with pytest.raises(ConnectionAbortedError):
+        llm.chat_streamed(_body(), 10, stopped=lambda: time.monotonic() - t0 > 0.5)
+    assert time.monotonic() - t0 < 1.5
+    assert _Fake.closed.wait(7)
+
+
 def test_busy_gpu_is_not_silence(base):
     _Fake.pause = 1.2  # e.g. a tool call being drafted
     data = llm.chat_streamed(_body(), 10, silent=True, idle=lambda: False)
@@ -126,7 +134,7 @@ def test_worker_asks_once_more_then_gives_up(tmp_path):
 def test_orchestrator_asks_once_more(monkeypatch):
     calls = []
 
-    def fake(payload, timeout, silent=False, idle=None):
+    def fake(payload, timeout, silent=False, idle=None, stopped=None):
         calls.append(payload["stream"])
         if len(calls) == 1:
             raise llm.Silent("the model sent nothing for 60 s")

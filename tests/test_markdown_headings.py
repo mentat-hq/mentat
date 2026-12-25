@@ -1,4 +1,4 @@
-"""Hidden test for `self-bullets`: a list right under a heading has all its bullets."""
+"""media/markdown.js: a list right under a heading has all its bullets or numbers."""
 import json
 import subprocess
 from pathlib import Path

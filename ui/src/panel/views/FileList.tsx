@@ -8,7 +8,7 @@ import type { Ev } from "../events";
 import { post } from "../host";
 import { jobOf, ovPending, s } from "../store";
 import { showDiff, shownFile } from "./FilePage";
-import { fsToggle, fullScreen } from "./FullScreen";
+import { fsToggle, fullScreen, leftHidden } from "./FullScreen";
 import { closeSettings } from "./Settings";
 
 type Listing = Ev<"files">;
@@ -28,7 +28,7 @@ function ask(of: string = branch(), dirs: readonly string[] = open()): void {
 }
 function press(): void {
   closeSettings();
-  const hidden = body.contains("fs-noleft");
+  const hidden = leftHidden();
   if (hidden) fsToggle("left");
   turn(hidden || !isOn());
 }
@@ -42,7 +42,7 @@ export function onFiles(ev: Listing): void {
     const parts = ev.reveal.split("/");
     setOpen((x) => [...new Set([...x, ...parts.map((_, i) => parts.slice(0, i + 1).join("/"))])]);
     flush();
-    if (body.contains("fs-noleft")) fsToggle("left");
+    if (leftHidden()) fsToggle("left");
     turn(true);
     return;
   }

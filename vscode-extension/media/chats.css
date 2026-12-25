@@ -1,0 +1,30 @@
+/* mentat's section in VS Code's Explorer, in the Explorer's own colours: read on html, before palette.css warms them on body. */
+html { --side: var(--vscode-sideBar-background); --ink: var(--vscode-sideBar-foreground, var(--vscode-foreground)); height: 100%; }
+body { display: flex; flex-direction: column; box-sizing: border-box; height: 100%; margin: 0; padding: 4px 8px 8px; overflow: hidden;
+  background: var(--side); color: var(--ink); font: 13px/1 var(--vscode-font-family); user-select: none; }
+button { margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.row { position: relative; display: flex; align-items: center; gap: 10px; flex-shrink: 0; box-sizing: border-box; width: 100%; height: 30px; padding: 0 8px;
+  border-radius: 7px; cursor: pointer; }
+.row > span { min-width: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.row svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .8; }
+.row:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+.row.on, body.ghost [data-act="ghost"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
+body.vscode-high-contrast .row.on { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
+button:focus-visible, .row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+body.busy :is(.chat:not(.on), [data-act="ghost"]) { opacity: .5; cursor: default; }  /* not during a run */
+.day { height: 30px; padding-left: 8px; font-size: 11px; line-height: 38px; color: var(--vscode-descriptionForeground); }
+.row i { flex-shrink: 0; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--mode-accent); }
+#list { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.r-del { position: absolute; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 4px; visibility: hidden; }
+.chat:is(:hover, :focus-within) .r-del { visibility: visible; }
+.chat:not(.on):is(:hover, :focus-within) > span { margin-right: 20px; }
+.r-del:is(:hover, :focus-visible) { color: var(--m-danger); }
+.r-del svg { width: 11px; height: 11px; }
+/* Behind the Settings box, like mentat's own page (settings.css). */
+body.faded::after { content: ""; position: fixed; inset: 0; background: color-mix(in srgb, var(--side) 62%, transparent); backdrop-filter: blur(2px); pointer-events: none; }
+/* On VS Code's first start the section has some 120 px: the five rows become one and the days go, so that a chat fits too. */
+@media (max-height: 300px) {
+  .acts { display: flex; gap: 2px; }
+  .acts .row { justify-content: center; width: auto; flex: 0 1 34px; padding: 0; }
+  .acts span, .day { display: none; }
+}

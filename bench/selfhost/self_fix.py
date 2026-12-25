@@ -1,10 +1,10 @@
-"""The self-fix pilot's tasks (issue 297): three of mentat's own open bugs, each from the same commit of main.
+"""The two bugs that mentat's first self-fix trial left open (issue 297), from a commit that still has them.
 
-Rule, tries and ending: bench/ladder/self-fix.py. Run by id only, never in a scored suite."""
+Rule, tries and ending: bench/ladder/self-fix-check.py. Run by id only, never in a scored suite."""
 from pathlib import Path
 
 HIDDEN = Path(__file__).with_name("hidden")
-BASE = "19842588d3f39b00dbd4ac35166018893a9897a9"  # main, Dec 24 2026, before any of these was fixed
+BASE = "19842588d3f39b00dbd4ac35166018893a9897a9"  # main, Dec 24 2026, before either was fixed
 
 
 def task(name: str, scope: list[str], prompt: str, reference: list[tuple[str, str, str]]) -> dict:
@@ -59,13 +59,4 @@ SELF_FIX = [
          "worker back as any other failure does, and an old failure alone is still left out. Add a test.",
          [("src/mentat/focused.py", '[x for t in sorted(skip) for x in ("--deselect", t)]', "[]"),
           ("src/mentat/focused.py", "            if rest.ok is True:", "            if rest.ok is True or (rest.failed and skip.issuperset(rest.failed)):")]),
-    task("bullets", ["vscode-extension/media/markdown.js", "tests/test_agent.py"],
-         "In the panel, the first item of a list right under a heading shows as `- a` instead of a bullet. The other items are "
-         "fine. It happens with and without an empty line between them, and with numbered lists too:\n\n"
-         "```\n## Plan\n- a\n- b\n```\n\n"
-         "The text is turned into HTML in vscode-extension/media/markdown.js. Done when every item under a heading has its "
-         "bullet or number, and no empty line appears between a heading and what follows it. Add a test.",
-         [("vscode-extension/media/markdown.js", '        .replace(/<\\/h([1-6])>\\n+/g, "</h$1>")\n', ""),
-          ("vscode-extension/media/markdown.js", '        .replace(/\\n*\\x00HR',
-           '        .replace(/<\\/h([1-6])>\\n+/g, "</h$1>")\n        .replace(/\\n*\\x00HR')]),
 ]

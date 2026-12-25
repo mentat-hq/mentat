@@ -84,6 +84,18 @@
    "extension",
    "panel"
   ],
+  "chats": [
+   "extension",
+   "panel"
+  ],
+  "chats_act": [
+   "extension",
+   "panel"
+  ],
+  "chats_shown": [
+   "extension",
+   "panel"
+  ],
   "check_diagnostics": [
    "agent",
    "extension"
@@ -127,11 +139,27 @@
   "delete_sessions": [
    "extension"
   ],
+  "details": [
+   "extension",
+   "panel"
+  ],
+  "details_act": [
+   "extension",
+   "panel"
+  ],
+  "details_show": [
+   "extension",
+   "panel"
+  ],
   "diagnostics": [
    "extension"
   ],
   "done": [
    "agent",
+   "extension",
+   "panel"
+  ],
+  "draft": [
    "extension",
    "panel"
   ],
@@ -479,6 +507,14 @@
    "extension",
    "panel"
   ],
+  "show_chats": [
+   "extension",
+   "panel"
+  ],
+  "sides": [
+   "extension",
+   "panel"
+  ],
   "show_diff": [
    "extension",
    "panel"
@@ -488,6 +524,11 @@
   ],
   "show_rules": [
    "extension"
+  ],
+  "skipped": [
+   "agent",
+   "extension",
+   "panel"
   ],
   "split_closed": [
    "extension",
@@ -536,6 +577,10 @@
    "panel"
   ],
   "stop": [
+   "extension",
+   "panel"
+  ],
+  "swap_sides": [
    "extension",
    "panel"
   ],

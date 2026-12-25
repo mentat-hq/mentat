@@ -3,18 +3,18 @@ import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addU
 import { cancelEdit, editConfirm } from "./edit";
 import type { ChatRecord, Ev, Msg } from "./events";
 import { post, save } from "./host";
-import { closeDone, closeSplit, ensureJob, finishJob, jobChanged, jobEvent, startJob, stepWaiting } from "./jobs";
+import { closeDone, closeSplit, ensureJob, finishJob, jobChanged, jobEvent, startJob, stepWaiting, workerView } from "./jobs";
 import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy, settleReply, submitTask } from "./run";
 import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
 import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
-import { addCard } from "./views/Cards";
+import { addCard, skipCard } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
-import { onContext } from "./views/Context";
-import { ovNewChat } from "./views/Overview";
+import { cxOpen, onContext } from "./views/Context";
+import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
 import { onFiles } from "./views/FileList";
 import { onFile } from "./views/FilePage";
-import { fsToggle, onSessions } from "./views/FullScreen";
+import { chatsAct, fsToggle, onSessions } from "./views/FullScreen";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
@@ -38,7 +38,7 @@ const { renderMarkdown } = window.mentatMd;
 // agent reads the next message only after "cleared".
 const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "note", "orch_reply", "steered", "think", "say",
   "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
-  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt",
+  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped",
   "cancelled", "error", "done"]);
 
 export function on(ev: Msg): void {
@@ -51,6 +51,9 @@ export function on(ev: Msg): void {
     case "settings": onSettings(ev.msg); return;
     case "file": onFile(ev); return;
     case "files": onFiles(ev); return;
+    case "details": onDetails(ev); return;
+    case "details_act": onDetailsAct(ev.key); return;
+    case "details_show": if (ev.tab === "cx") cxOpen(); else ovOpen(ev.tab); return;
     case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
@@ -78,6 +81,9 @@ export function on(ev: Msg): void {
       } else { setFirst(ev.first ?? ""); emptyChat(!!ev.fresh); if (ev.fresh) closeSettings(); }
       break;
     case "toggle_side": fsToggle(ev.side); break;
+    case "chats_act": chatsAct(ev.act, ev.id); return;
+    case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
+    case "chats_shown": document.body.classList.toggle("chats-away", !ev.on); return;
     case "rail_style": onRailStyle(ev.value); break;
 
     case "starters": onStarters(ev); break;
@@ -153,6 +159,7 @@ export function on(ev: Msg): void {
       break;
 
     case "approve_edit": case "approve_command": case "approve_access": case "ask": case "ssh_prompt": addCard(ev); break;
+    case "skipped": skipCard(ev.id); break;
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();
@@ -187,13 +194,9 @@ function onMode(ev: Ev<"mode">): void {
   updatePlanBtn();
 }
 function onRailStyle(value: string | undefined): void {
-  const worm = value === "sandworm", dots = value === "dots", b = document.body.classList;
-  b.toggle("rail-line", !worm && !dots);
-  b.toggle("rail-worm", worm);
-  b.toggle("rail-dots", dots);
-  b.toggle("rail-head", worm);
-  for (const d of document.querySelectorAll<HTMLElement>("#turnDots > *")) for (const x of ["--w", "--o", "--dx", "--dw", "--dh"]) d.style.removeProperty(x);
+  for (const x of ["line", "dots", "stars", "resonance", "stitch"]) document.body.classList.toggle("rail-" + x, x === value);
   chat.sync();
+  workerView.sync();
 }
 function onUsage(ev: Ev<"usage">): void {
   const used = Number(ev.prompt_tokens) || 0;

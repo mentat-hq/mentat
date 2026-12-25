@@ -1,0 +1,23 @@
+{
+  "name": "skipped-cards",
+  "about": "Hands-off went on without an answer: the card nobody answered leaves the chat, another one stays, and the Overview's mark goes with the last.",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "Done."
+  },
+  "steps": [
+    {"host": {"type": "approve_command", "id": 7, "command": "git push --force origin topic", "remember": {"why": "Asks every time: force-pushes"}}},
+    {"wait": "s.cards.some((c) => c.buttons.includes('Once'))", "timeout": 5000},
+    {"host": {"type": "approve_edit", "id": 8, "path": "../out.txt", "diff": "@@ -0,0 +1 @@\n+x\n"}},
+    {"wait": "s.cards.length === 2", "timeout": 5000},
+    {"host": {"type": "skipped", "id": 7}},
+    {"sleep": 400},
+    {"assert": "s.cards.length === 1", "msg": "card 7 not removed, or both removed"},
+    {"assert": "document.getElementById('ovBtn').classList.contains('needs')", "msg": "needs mark gone though card 8 still waits"},
+    {"host": {"type": "skipped", "id": 8}},
+    {"sleep": 400},
+    {"assert": "s.cards.length === 0", "msg": "card 8 still there"},
+    {"assert": "!document.getElementById('ovBtn').classList.contains('needs')", "msg": "needs mark stays after all cards were skipped"}
+  ]
+}

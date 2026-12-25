@@ -28,10 +28,10 @@ from . import modes as modes_mod
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog, tour
 from . import steer as steer_mod
-from .requestchat import RequestInChat
+from .requestchat import RequestInChat, saved_message
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, pictures, resume, switches
+from . import gpuqueue, hardware, msgcmds, pictures, resume, skipped, stopping, switches
 from . import version as version_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -47,7 +47,8 @@ from .approvals import (
     always_ask_reason,
     auto_preset,  # noqa: F401 (re-exported: agent.auto_preset)
     command_prefix,
-    in_worm,
+    free_read,
+    in_hands_off,
     preset_asks,  # noqa: F401 (re-exported)
     preset_runs,  # noqa: F401 (re-exported)
     remember,
@@ -56,9 +57,9 @@ from .approvals import (
     runs_unasked,
     sandbox_argv,
     split_chain,
-    worm_card_why,
-    worm_command_ok,  # noqa: F401 (re-exported)
-    worm_why,
+    hands_off_card_why,
+    hands_off_ok,  # noqa: F401 (re-exported)
+    hands_off_why,
 )
 from .workspace import (
     HEARTBEAT_SECONDS,
@@ -224,10 +225,11 @@ PLAN_MODE = """
 PLAN MODE: you can only read and search. Investigate, then reply with a numbered plan of the changes
 you would make (files, what changes, how to test). Don't try to edit anything."""
 
-WORM_MODE = """
-SHAI-HULUD MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
-stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked
-before it runs again). Anything that touches another path asks first. Commits on main are still refused. Stay inside these folders unless the user asks otherwise."""
+HANDS_OFF_MODE = """
+HANDS-OFF MODE: the user unlocked these folders: {folders}. Work inside them runs without asking, and so does
+reading elsewhere. A write outside them, credentials, and a push or gh command that overwrites or deletes on the
+remote need the user's yes. Stay inside these folders unless the user asks otherwise. The user may be away: a step that comes back as skipped stays undone, so go on with the
+rest. Don't end with a question: take the most likely reading, go on, and say what you assumed. Commits on main are refused."""
 
 SYSOPS_MODE = """
 SYSOPS MODE: you are assisting with Linux server administration and diagnostics. Prefer read-only
@@ -585,7 +587,7 @@ class TerminalUI:
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
         self.allow = allow or []
         self.auto_edit = auto_edit
-        self.worm: list[Path] = []  # Shai-Hulud mode: folders where nothing asks (empty = mode off)
+        self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
         self.color = (sys.stdout.isatty() and not os.environ.get("NO_COLOR")) if color is None else color
 
@@ -599,7 +601,7 @@ class TerminalUI:
         if fresh:  # a question: what was typed before it was shown is no answer to it
             drop_typed_ahead()
         print(prompt, end="", flush=True, file=self._side())
-        return input()
+        return input() if skipped.typed(self) else ""
 
     def say(self, text: str) -> None:
         print(text, end="", flush=True)
@@ -625,6 +627,7 @@ class TerminalUI:
 
     def _yes(self, question: str, kind: str = "") -> bool:
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
         yes = self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
@@ -637,7 +640,7 @@ class TerminalUI:
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
             print(self._c(code, line), file=self._side())
-        return self.auto_edit or in_worm(self, path) or self._yes(f"Apply this change to {path}?", "edit")
+        return self.auto_edit or in_hands_off(self, path) or self._yes(f"Apply this change to {path}?", "edit")
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"), file=self._side())
@@ -645,8 +648,10 @@ class TerminalUI:
         forced = getattr(self, "force_card", False)
         if not forced and runs_unasked(self, command):
             return True
-        if getattr(self, "worm", None) and not forced:
-            print(self._c("2", worm_card_why(self, command)), file=self._side())
+        if getattr(self, "hands_off", None) and not forced:
+            print(self._c("2", hands_off_card_why(self, command)), file=self._side())
+        elif isinstance(forced, str) and forced:
+            print(self._c("2", forced), file=self._side())
         if not self._yes("Allow this command?"):
             if sys.stdin.isatty():  # else nobody was asked
                 self.answered(self.ask_kind, "deny")
@@ -668,10 +673,11 @@ class TerminalUI:
                 print("  " + f, file=self._side())
             return self._yes(f"Trust {host}?", "ssh")
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: no password)")
             return None
         label = "sudo password" if kind == "sudo" else "password"
-        return getpass.getpass(f"{label} for {info.get('user') or ''}@{host}: ") or None
+        return skipped.password(self, f"{label} for {info.get('user') or ''}@{host}: ", getpass.getpass)
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         """A card for a command or file on another host: (approved, None | "chat" | "project")."""
@@ -690,10 +696,11 @@ class TerminalUI:
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
-        if kind != "credentials" and in_worm(self, path):
+        if free_read(self, path, kind):
             return "once"
         print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: refused)")
             return "no"
         opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
@@ -705,6 +712,7 @@ class TerminalUI:
 
     def ask(self, question: str) -> str:
         print(self._c("35", f"? {question}"), file=self._side())
+        skipped.of(self).silent = not sys.stdin.isatty()
         return self._input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
 
 
@@ -1319,9 +1327,9 @@ class Agent:
         if not hasattr(self, "role_note"):
             self.role_note = ""  # WORKER_ROLE for an orchestrator's worker
         mode = (PLAN_MODE if self.plan else "") + PROFILES.get(self.profile, "")
-        worm = getattr(getattr(getattr(self, "ws", None), "ui", None), "worm", None)
-        if worm:
-            mode += WORM_MODE.format(folders=", ".join(str(z) for z in worm))
+        unlocked = getattr(getattr(getattr(self, "ws", None), "ui", None), "hands_off", None)
+        if unlocked:
+            mode += HANDS_OFF_MODE.format(folders=", ".join(str(z) for z in unlocked))
         self.messages[0]["content"] = SYSTEM.format(root=self.ws.root, mode=mode, sums=sums_note(self.model),
                                                     host=os.uname().nodename if hasattr(os, "uname") else "this PC",
                                                     os_name=_os_name(), identity=local_identity().describe() + ssh_mod.format_ssh_users(),
@@ -1381,7 +1389,7 @@ class Agent:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
         credentials and dangerous commands ask every time, read-only hosts refuse writes."""
         host = str(args.get("host") or "").strip()
-        self.ssh.prompt = self.ui.ssh_prompt  # host-key, password and sudo prompts become cards
+        self.ssh.prompt, self.ssh.cancel = self.ui.ssh_prompt, self.cancel  # host-key, password and sudo prompts become cards
         if name == "remote_job_status":
             if self.ssh.host(host) is None:
                 return f"NOT RUN: {host!r} isn't a host in ~/.ssh/config."
@@ -2010,6 +2018,7 @@ class Agent:
         if self.owns_cancel:
             self.cancel.clear()
         self.retry.clear()
+        skipped.starts(self)
         self.was_cancelled = False
         with self.steer_lock:
             self.busy = True
@@ -2020,7 +2029,7 @@ class Agent:
         try:
             out = self._run(task, images)
             end = trace_mod.end_of(out)
-            return out
+            return skipped.ends(self, out)
         except Cancelled:
             self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
@@ -2281,7 +2290,7 @@ class Agent:
                     trip("fat_target")
                 else:
                     ran = True
-                    result = self.call(name, safe_args)
+                    result = skipped.call(self.ui, self.call, name, safe_args, str(reply.get("content") or ""))
                     bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2326,7 +2335,7 @@ class Agent:
                                                     keep_paths=set(unfinished_edits(self.actions, self.ws.root)))
                 if self.cancel.is_set():
                     raise Cancelled()
-            stuck = loops.check()
+            stuck = skipped.stuck(self.ui, loops) or loops.check()
             if not stuck:
                 churned = searches.verdict()
                 if churned == "nudge":
@@ -2361,7 +2370,7 @@ COMMANDS = [
     ("/help", "", "show commands and keys"),
     ("/status", "", "model, mode, folder, context used"),
     ("/model", "[name]", "show or switch the model"),
-    ("/mode", "[name]", "pick ask, edit or auto"),
+    ("/mode", "[name]", "pick ask, edit, auto or hands-off"),
     ("/thoughts", "", "print the model's thinking of the last run"),
     ("/copy", "", "copy the last answer"),
     ("/quote", "[message]", "quote the last answer in your next message"),
@@ -2387,7 +2396,7 @@ def _status(agent: "Agent") -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
+    return (f"model {agent.model} · {modes_mod.shown(modes_mod.current(agent))} mode\n"
             f"folder {agent.ws.root}\n"
             f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
 
@@ -2430,7 +2439,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if box:
                     task = box.read().strip()
                 else:
-                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
+                    task = agent.ui._input(f"\n{modes_mod.shown(switch.mode)}> ", fresh=False).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 0
@@ -2552,9 +2561,7 @@ class JsonUI(TerminalUI):
         q = self._q
 
         def queue_task(msg: dict) -> None:
-            if orchestrator is not None and orchestrator.typed_stop(msg):  # here: the queue may wait for the front model
-                msg["_stopped"] = True
-            if orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
+            if not stopping.typed(msg, self, agent, orchestrator) and orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
                 msg["_counted"] = True
                 with agent.steer_lock:
                     agent.runs_pending += 1  # agent.run takes it; steers typed until then join that run (#282)
@@ -2562,19 +2569,15 @@ class JsonUI(TerminalUI):
 
         def spill(item: dict) -> None:
             q.put({"type": "task", "text": item.get("text") or "", "images": item.get("images"),
-                   "steer_id": item.get("id")})
+                   "steer_id": item.get("id"), "_stops": item.get("_stops")})
 
         agent.steer_spill = spill
         if orchestrator is not None:
             orchestrator.cancel = agent.cancel  # one Stop event for the front call, the worker and _wait
             orchestrator.steer_spill = spill
 
-        def busy() -> bool:
-            return agent.busy or bool(orchestrator is not None and orchestrator.busy)
-
-        def retry_target():
-            w = orchestrator.active_worker if orchestrator is not None else None
-            return w if w is not None else agent
+        def retry_target():  # None: no step to redo, as while the conductor still decides
+            return orchestrator.active_worker if orchestrator is not None else agent if agent.busy else None
 
         def read() -> None:
             for raw in src:
@@ -2588,20 +2591,24 @@ class JsonUI(TerminalUI):
                 kind = msg.get("type")
                 if self.run_log.heard(msg, self, agent):
                     continue
+                if kind in ("task", "steer", "approval", "answer"):
+                    skipped.here(self, wrote=kind in ("task", "steer"))
                 if kind == "cancel":
-                    if busy():
-                        (orchestrator.stop_pressed if orchestrator is not None else agent.cancel.set)()
+                    if stopping.press(agent, orchestrator):
                         q.put({"type": "_wake"})
                     else:
                         self.emit({"type": "cancelled", "idle": True})
                 elif kind == "retry":
-                    if busy() and not self.waiting:   # a card waits for the person: nothing is stuck
-                        retry_target().retry.set()
+                    if (at := retry_target()) is not None and not self.waiting:  # a card waits for the person: nothing is stuck
+                        at.retry.set()
                 elif kind == "steer":
-                    item = {"id": msg.get("id"), "text": str(msg.get("text") or ""),
+                    item = {"type": "steer", "id": msg.get("id"), "text": str(msg.get("text") or ""),
                             "images": msg.get("images") if isinstance(msg.get("images"), list) else None,
                             "via": "worker" if msg.get("via") == "worker" else "chat"}
-                    if orchestrator is None or not orchestrator.add_steer(item):
+                    if stopping.typed(item, self, agent, orchestrator):
+                        if item["via"] == "chat":
+                            q.put({"type": "task", "text": item["text"], "_stopped": True})  # kept in the chat
+                    elif orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
@@ -2615,8 +2622,7 @@ class JsonUI(TerminalUI):
                     if not taken:
                         self._unsteered.add(sid)  # it may already sit in the queue as a task: don't run it
                 elif kind == "edit_message":
-                    if busy():
-                        agent.cancel.set()  # editing a sent message stops the work at once
+                    if stopping.press(agent, orchestrator):  # editing a sent message stops the work at once
                         q.put({"type": "_wake"})
                     q.put(msg)
                 elif kind in REPLY_TYPES:
@@ -2730,6 +2736,10 @@ class JsonUI(TerminalUI):
                 return msg
         return {}
 
+    def _card(self, card: dict, what: str, expected_type: str = "approval") -> dict:
+        """Ask the person, and wait. {}: the run stopped, or in Hands-off nobody answered in time (skipped.py)."""
+        return skipped.ask(self, card, what, expected_type)
+
     def say(self, text: str) -> None:
         self.emit({"type": "say", "text": text})
 
@@ -2743,16 +2753,14 @@ class JsonUI(TerminalUI):
         self.emit({"type": "info", "text": text})
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
-        if in_worm(self, path):
-            self.emit({"type": "info", "text": f"Shai-Hulud: edited {path} without asking"})
+        if in_hands_off(self, path):
+            self.emit({"type": "info", "text": f"Hands-off: edited {path} without asking"})
             return True
         if self.auto_edit:
             self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
             return True
-        req_id = self._next_id()
-        self.emit({"type": "approve_edit", "id": req_id, "path": path, "diff": diff,
-                   "old": old or "", "new": new or ""})
-        return self._answer("edit", self._wait(req_id, "approval", f"approve the edit to {path}"))
+        return self._answer("edit", self._card({"type": "approve_edit", "path": path, "diff": diff, "old": old or "", "new": new or ""},
+                                               f"approve the edit to {path}"))
 
     def _answer(self, kind: str, msg: dict) -> bool:
         """The card's answer. An empty reply means the run stopped while the card waited: nobody answered."""
@@ -2766,15 +2774,15 @@ class JsonUI(TerminalUI):
         self.sandbox = None
         forced = getattr(self, "force_card", False)
         if not forced and (why := runs_unasked(self, command)):
-            who = {"worm": "Shai-Hulud: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
+            who = {"hands-off": "Hands-off: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
-        req_id = self._next_id()
         opts = remember_options(self, command)
-        if getattr(self, "worm", None) and not forced and not opts.get("why"):
-            opts["why"] = worm_card_why(self, command)
-        self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
-        msg = self._wait(req_id, "approval", f"approve the command: {command}")
+        if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
+            opts["why"] = hands_off_card_why(self, command)
+        elif isinstance(forced, str) and forced:
+            opts.setdefault("why", forced)
+        msg = self._card({"type": "approve_command", "command": command, "remember": opts}, f"approve the command: {command}")
         approved = self._answer(self.ask_kind, msg)
         if approved and msg.get("remember") in ("chat", "project"):
             note = remember(self, str(msg["remember"]), opts.get("project"))
@@ -2783,45 +2791,36 @@ class JsonUI(TerminalUI):
         return approved
 
     def ssh_prompt(self, kind: str, host: str, info: dict):
-        req_id = self._next_id()
-        ev = {"type": "ssh_prompt", "id": req_id, "kind": kind, "host": host,
+        ev = {"type": "ssh_prompt", "kind": kind, "host": host,
               "user": str(info.get("user") or ""), "address": str(info.get("address") or "")}
         if kind == "hostkey":
             ev["fingerprints"] = [str(f) for f in info.get("fingerprints") or []][:6]
         if kind == "sudo":
             ev["command"] = str(info.get("command") or "")[:300]
-        self.emit(ev)
         what = f"trust the host key of {host}" if kind == "hostkey" else f"type the {kind} password for {host}"
-        msg = self._wait(req_id, "approval", what)
+        msg = self._card(ev, what)
         if kind == "hostkey":
             return self._answer("ssh", msg)
         secret = msg.get("secret") if msg.get("approved") else None
         return secret if isinstance(secret, str) and secret else None
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
-        req_id = self._next_id()
-        self.emit({"type": "approve_command", "id": req_id, "command": text, "host": host, "remember": remember})
-        msg = self._wait(req_id, "approval", f"approve on {host}: {text}")
+        msg = self._card({"type": "approve_command", "command": text, "host": host, "remember": remember}, f"approve on {host}: {text}")
         scope = msg.get("remember") if msg.get("remember") in ("chat", "project") else None
         return self._answer("ssh", msg), scope
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
-        if kind != "credentials" and in_worm(self, path):
+        if free_read(self, path, kind):
             return "once"
-        req_id = self._next_id()
-        self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
-                   "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
-        msg = self._wait(req_id, "approval", f"allow access to {path}")
-        choice = str(msg.get("choice") or "no")
-        choice = choice if choice in choices else "no"
+        msg = self._card({"type": "approve_access", "path": path, "kind": kind, "choices": choices,
+                          "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)}, f"allow access to {path}")
+        choice = str(msg["choice"]) if msg.get("choice") in choices else "no"
         if msg:
             self.answered("outside_folder", "deny" if choice == "no" else choice)
         return choice
 
     def ask(self, question: str) -> str:
-        req_id = self._next_id()
-        self.emit({"type": "ask", "id": req_id, "question": question})
-        return str(self._wait(req_id, "answer", f"answer: {question}").get("text", ""))
+        return str(self._card({"type": "ask", "question": question}, f"answer: {question}", "answer").get("text", ""))
 
     def check_diagnostics(self, path: str) -> list[str]:
         req_id = self._next_id()
@@ -2887,15 +2886,15 @@ def edit_message(agent: Agent, orchestrator, msg: dict) -> None:
              "images": entry.get("images") or [], "note": note, "chat": agent.chat_record.view()})
 
 
-def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
+def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:  # terminal: termchat.py runs it, always a new chat
     ui = agent.ui
     assert isinstance(ui, JsonUI)
     ui.emit({"type": "ready", "model": agent.model, "root": str(agent.ws.root), "plan": agent.plan,
              "incognito": agent.incognito, "orchestrator": orchestrator is not None, "hardware": getattr(agent, "hardware", None),
              **version_mod.versions()})
-    if not agent.incognito:  # a ghost chat shows no other chat
+    if not agent.incognito and not terminal:  # a ghost chat shows no other chat
         agent.load_session()
-    interrupted = agent.recover_inflight()
+    interrupted = None if terminal else agent.recover_inflight()
     visible = agent._visible_messages() if len(agent.messages) > 1 else []
     if visible:
         ui.emit({"type": "restored", "messages": visible, "chat": agent.chat_record.view()})
@@ -2905,8 +2904,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
-    my_build, poll_s = daemons.current_build(), daemons.poll_interval()
-    daemons.register(agent.ws.root, my_build)
+    my_build, poll_s = daemons.current_build(), None if terminal else daemons.poll_interval()
+    terminal or daemons.register(agent.ws.root, my_build)
     while (msg := ui.next_message(timeout=poll_s)) is not None:
         if msg is daemons.IDLE:
             if daemons.should_exit_for_update(my_build, agent, ui, orchestrator):
@@ -3019,19 +3018,15 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
             images = msg.get("images") if isinstance(msg.get("images"), list) else None
             if not text and not images:
                 continue
+            if stopping.overtaken(msg, agent, orchestrator) and msg.get("steer_id") is not None:
+                continue  # sent to a run that a Stop ended: it stays in the panel's queue
             demo.received(agent.ws.root, msg)
             ui.run_log.started(msg, ui, agent)
             try:
                 if orchestrator is not None:
                     orchestrator.plan_only = agent.plan
                     req_text = text or "Inspect this image."
-                    user_entry: dict = {"role": "user", "content": req_text}
-                    if images:
-                        user_entry["images"] = images
-                    if isinstance(msg.get("mid"), str) and msg["mid"]:
-                        user_entry["mid"] = msg["mid"][:64]
-                    if (cp := rewind_mod.code_mark(orchestrator)) is not None:
-                        user_entry["cp"] = cp  # the code as it was: editing this message rolls back to here
+                    user_entry = saved_message(msg, req_text, images, orchestrator)
                     agent.messages.append(user_entry)
                     if msg.get("_stopped"):
                         agent.save_session()
@@ -3043,7 +3038,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                     said = RequestInChat(agent, orchestrator, user_entry)
                     try:
                         reply, worker_running = orchestrator.submit(req_text, images=images, on_done=said.done,
-                                                                   on_start=said.react, on_note=said.note)
+                                                                   on_start=said.react, on_note=said.note,
+                                                                   stops=msg.get("_stops"))
+                    except Cancelled as e:
+                        said.stopped(str(e))
+                        continue
                     except Exception:
                         agent.messages[:] = [m for m in agent.messages if m is not user_entry]
                         if not orchestrator.busy:
@@ -3068,8 +3067,11 @@ def json_repl(agent: Agent, inp=None, orchestrator=None) -> int:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue
                 else:
-                    if isinstance(msg.get("mid"), str) and msg["mid"]:
-                        agent.next_mid = msg["mid"][:64]
+                    said_now = saved_message(msg, text, images)
+                    if msg.get("_stopped"):
+                        stopping.unanswered(msg, said_now, agent)
+                        continue
+                    agent.next_mid = said_now.get("mid", agent.next_mid)
                     agent.claims_pending = bool(msg.get("_counted"))
                     agent.mark_inflight(text or "Inspect this image.")
                     try:
@@ -3122,4 +3124,4 @@ def split_allow(text: str | None, sysops: bool = False) -> list[str]:
     return [a.strip() for a in text.split(",") if a.strip()]
 
 
-__all__ = ["sandbox_argv", "Identity", "_OWN_SRC", "add_commit_trailer", "command_env", "nested_run_reason", "ssh_target", "strip_line_numbers", "uv_python", "warning_note", "AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "worm_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]
+__all__ = ["sandbox_argv", "Identity", "_OWN_SRC", "add_commit_trailer", "command_env", "nested_run_reason", "ssh_target", "strip_line_numbers", "uv_python", "warning_note", "AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "hands_off_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]

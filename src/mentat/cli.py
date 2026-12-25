@@ -13,7 +13,7 @@ import warnings
 from dataclasses import replace
 from pathlib import Path
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, switches, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -769,7 +769,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 worktrees=getattr(args, "worktrees", False))
             orch.ghost = a.incognito
         return agent.json_repl(a, orchestrator=orch)
-    ui = WorkingUI(allow=allow, auto_edit=args.auto_edit)
+    still = _still_terminal(args, last, name)
+    ui = (agent.JsonUI if still else WorkingUI)(allow=allow, auto_edit=args.auto_edit)
     if getattr(args, "orchestrator", False):
         intro.done()
         from .orchestrator import Orchestrator
@@ -805,7 +806,22 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if why := _cannot_resume(a, name, last, bool(args.task)):
         bad(why)
         return 1
+    if still:
+        from . import modes, termchat, tui
+        box = tui.InputBox(modes.Switch(a), model, commands=["/exit", "/quit", "/mode", "/thoughts"], root=root,
+                           history=None if a.incognito else tui.history_file())
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task)
     return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
+
+
+def _still_terminal(args, last: bool, name: str | None) -> bool:
+    """The chat whose input box stays open (switch STILL_TERMINAL), where the terminal can show it."""
+    if not switches.on("STILL_TERMINAL") or args.once or getattr(args, "orchestrator", False) or last or name is not None:
+        return False
+    if not (sys.stdin.isatty() and sys.stdout.isatty() and banner.use_color()):
+        return False
+    from . import termchat
+    return termchat.fits()
 
 
 def _cannot_start_with(args, last: bool, name: str | None) -> str:
@@ -841,16 +857,16 @@ def _cannot_resume(a, name: str | None, last: bool, task: bool) -> str:
 
 
 def _start_mode(a, args: argparse.Namespace) -> str | None:
-    """--shai-hulud / --auto-preset: the panel's mode switch from the command line. None when neither is given."""
+    """--hands-off / --auto-preset: the panel's mode switch from the command line. None when neither is given."""
     from . import modes as modes_mod
-    folders, preset = getattr(args, "shai_hulud", None) or [], getattr(args, "auto_preset", None)
+    folders, preset = getattr(args, "hands_off", None) or [], getattr(args, "auto_preset", None)
     if not folders and not preset:
         return None
     m, zones, refused, _p = modes_mod.apply_mode(a, "shai-hulud" if folders else "auto", folders, preset)
     for r in refused:
-        print(f"Shai-Hulud won't take {r}", file=sys.stderr)
+        print(f"Hands-off won't take {r}", file=sys.stderr)
     if folders and not zones:
-        print("No Shai-Hulud folder left: starting in edit mode", file=sys.stderr)
+        print("No Hands-off folder left: starting in edit mode", file=sys.stderr)
     return m
 
 
@@ -1106,8 +1122,8 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
     ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
-    ag.add_argument("--shai-hulud", action="append", default=[], metavar="PATH",
-                    help="start in Shai-Hulud mode, free to edit and delete inside PATH (repeatable)")
+    ag.add_argument("--hands-off", action="append", default=[], metavar="PATH",
+                    help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",

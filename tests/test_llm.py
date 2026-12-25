@@ -20,7 +20,7 @@ def test_local_only_is_the_same_function_everywhere():
 def test_orchestrator_sends_through_llm(monkeypatch):
     sent = []
 
-    def fake(payload, timeout, silent=False, idle=None):
+    def fake(payload, timeout, silent=False, idle=None, stopped=None):
         sent.append(payload)
         return {"message": {"content": "ok"}}
 

@@ -24,10 +24,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
+
+from . import stopping
 
 IMPORT_TIMEOUT = 60
 TEST_TIMEOUT = 180
@@ -477,14 +480,14 @@ def _env(extra_path: Path | None = None) -> dict[str, str]:
     return env
 
 
-def import_check(root: Path, path: Path) -> Result:
+def import_check(root: Path, path: Path, cancel: threading.Event | None = None) -> Result:
     mod = module_name(root, path)
     if mod is None:
         return Result(ok=None)
     name, syspath = mod
     try:
-        r = subprocess.run([*python_cmd(root), "-c", f"import {name}"], cwd=root, capture_output=True, text=True,
-                           timeout=IMPORT_TIMEOUT, env=_env(syspath))
+        r = stopping.run([*python_cmd(root), "-c", f"import {name}"], cwd=root, timeout=IMPORT_TIMEOUT, cancel=cancel,
+                         env=_env(syspath))
     except (OSError, subprocess.SubprocessError):
         return Result(ok=None)
     if r.returncode == 0:
@@ -516,15 +519,14 @@ def pytest_cmd(root: Path) -> list[str]:
     return [*python_cmd(root), "-m", "pytest"]
 
 
-def run_tests(root: Path, test_file: Path) -> Result:
+def run_tests(root: Path, test_file: Path, cancel: threading.Event | None = None) -> Result:
     """Run one test file; which tests passed and which failed, from pytest's junit XML."""
     fd, xml = tempfile.mkstemp(prefix="mentat-tx-", suffix=".xml")
     os.close(fd)
     try:
         try:
-            r = subprocess.run([*pytest_cmd(root), "-q", "-p", "no:cacheprovider", f"--junitxml={xml}",
-                                str(test_file.relative_to(root))], cwd=root, capture_output=True, text=True,
-                               timeout=TEST_TIMEOUT, env=_env())
+            r = stopping.run([*pytest_cmd(root), "-q", "-p", "no:cacheprovider", f"--junitxml={xml}",
+                              str(test_file.relative_to(root))], cwd=root, timeout=TEST_TIMEOUT, cancel=cancel, env=_env())
         except (OSError, subprocess.SubprocessError):
             return Result(ok=None)
         if r.returncode not in (0, 1, 2):   # 5 = no tests, 3/4 = pytest itself failed: no signal
@@ -588,6 +590,7 @@ class EditCheck:
     def __init__(self, root: Path, info: Callable[[str], None] | None = None):
         self.root = root
         self.info = info or (lambda _t: None)
+        self.cancel: threading.Event | None = None  # Stop
         self.generation = 0
         self._tests: dict[Path, tuple[int, Result]] = {}
         self.reverted: list[dict] = []   # {path, why} for the summary's facts
@@ -599,20 +602,21 @@ class EditCheck:
         if hit and hit[0] == self.generation:
             return hit[1]
         self.info(f"→ edit check: baseline {tf.relative_to(self.root).as_posix()}")
-        res = run_tests(self.root, tf)
-        self._tests[tf] = (self.generation, res)
+        res = run_tests(self.root, tf, self.cancel)
+        if self.cancel is None or not self.cancel.is_set():  # a stopped run says nothing about the file
+            self._tests[tf] = (self.generation, res)
         return res
 
     def _new_module(self, path: Path) -> Result:
         """A new module must import if its package does (so `import ssh_mod` in a new file is caught too)."""
         if module_name(self.root, path) is None:
             return Result(ok=None)
-        return import_check(self.root, path.parent / "__init__.py")
+        return import_check(self.root, path.parent / "__init__.py", self.cancel)
 
     def before(self, path: Path, old: str | None) -> dict:
         """Measure the file as it is now, before the write."""
         state: dict = {"compile": compile_error(path, old) if old is not None else "",
-                       "import": import_check(self.root, path) if old is not None else self._new_module(path),
+                       "import": import_check(self.root, path, self.cancel) if old is not None else self._new_module(path),
                        "asserts": _count_asserts(old) if (old is not None and is_test_file(path)) else None,
                        "ruff": {(c, m) for c, m, _ in ruff_findings(self.root, path, old)} if old is not None else set(),
                        "exports": missing_exports(path, old) if old is not None else set(),
@@ -639,7 +643,7 @@ class EditCheck:
                 return (f"{rel} dropped {dropped} existing assertion{'s' if dropped > 1 else ''} "
                         f"({state['asserts']} -> {now_asserts}); keep existing test coverage intact")
         if state["import"].ok and not err:
-            now = import_check(self.root, path)
+            now = import_check(self.root, path, self.cancel)
             if now.ok is False:
                 return f"`import {module_name(self.root, path)[0]}` worked before and fails now:\n{now.error}"
         if not err and not state["compile"] and path.suffix == ".py":
@@ -662,7 +666,7 @@ class EditCheck:
         if tf is not None and not err:
             before = state["tests"] or Result(ok=None)
             self.info(f"→ edit check: {tf.relative_to(self.root).as_posix()}")
-            now = run_tests(self.root, tf)
+            now = run_tests(self.root, tf, self.cancel)
             trel = tf.relative_to(self.root).as_posix()
             if now.ok is not None:
                 if now.collect_error and not before.collect_error:

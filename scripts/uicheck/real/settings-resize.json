@@ -1,0 +1,21 @@
+{
+ "name": "settings-resize",
+ "about": "Settings stays open when mentat gets bigger or smaller: the same box over the faded panel, its names in a row on top where it is narrow and at the left where it is wide, on the same section, and the chat behind it works again after either is closed.",
+ "size": "1700x900",
+ "model": {"model": "fake:1b", "default": "OK.", "turns": []},
+ "steps": [
+  {"js": "window.__is = (wide) => { const w = document.querySelector('#settingsPage .wrap').getBoundingClientRect(), t = [...document.querySelectorAll('#secNav .tab')].map((e) => e.getBoundingClientRect()), log = document.getElementById('log'); return document.body.classList.contains('set-open') && log.inert && getComputedStyle(log).visibility === 'visible' && !document.getElementById('sec-access').hidden && Math.abs(w.left + w.right - innerWidth) < 2 && Math.abs(w.top + w.bottom - innerHeight) < 2 && Math.round(w.width) === Math.min(700, innerWidth - 16) && document.getElementById('secNav').getAttribute('aria-orientation') === (wide ? 'vertical' : 'horizontal') && (wide ? t[4].top > t[0].bottom : t[4].top === t[0].top && t[4].right < w.right); }; window.__order = () => [...document.querySelectorAll('#sec-access .row')].map((e) => e.id).join()"},
+  {"workbench": ".mentat-part .action-label.codicon-settings"},
+  {"wait": "document.querySelectorAll('#secNav .tab').length === 5", "timeout": 8000},
+  {"click": "#secNav [data-sec=sec-access]"},
+  {"assert": "__is(false) && __order().endsWith('set-allowCommands')", "msg": "a small box in the side bar"},
+  {"workbench": ".part.auxiliarybar .action-label[aria-label^=\"Maximize\"]"},
+  {"wait": "innerWidth >= 1200", "timeout": 8000},
+  {"wait": "__is(true) && __order().endsWith('set-allowCommands') && document.getElementById('settingsPage').contains(document.activeElement)", "timeout": 3000, "msg": "the box in its full size in full screen, with the keyboard in it"},
+  {"workbench": ".part.auxiliarybar .action-label:is([aria-label^=\"Restore\"], [aria-label^=\"Maximize\"])"},
+  {"wait": "innerWidth < 760", "timeout": 8000},
+  {"wait": "__is(false) && __order().endsWith('set-allowCommands')", "timeout": 3000, "msg": "the small box again"},
+  {"click": "#setBack"},
+  {"assert": "!document.getElementById('log').inert && getComputedStyle(document.getElementById('log')).visibility === 'visible' && document.activeElement.id === 'input'", "msg": "back in the chat"}
+ ]
+}

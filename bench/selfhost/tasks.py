@@ -351,7 +351,7 @@ for _t in PR_TASKS:  # the PR's test files as merged, read from git when needed
         ["git", "show", f"{c}:{p}"], cwd=_PR_FILE.parent, capture_output=True, text=True, check=True).stdout)
         for p in _t["hidden_tests"]}
 
-ALL_TASKS = TASKS + EXTRA_TASKS + PR_TASKS + SELF_FIX  # the self-fix pilot (#297): by id only
+ALL_TASKS = TASKS + EXTRA_TASKS + PR_TASKS + SELF_FIX  # the self-fix check: by id only
 
 # Quick old-vs-new set for harness changes: the tasks mentat failed in the Dec 17 runs plus the replay.
 SMOKE = ["reviewer-family", "env-local", "checks-bash", "always-allow"]

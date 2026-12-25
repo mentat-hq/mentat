@@ -225,7 +225,13 @@ def test_the_same_failure_with_another_temporary_folder():
     a = f"OSError: [Errno 22] lchown {tempfile.gettempdir()}/tmp.a1B2/tmp: invalid argument"   # mentat's sandbox has its own
     assert focused.same_failure(a, a.replace("a1B2", "Zz9")) and not focused.same_failure(None, a)
     assert focused.same_failure("AssertionError: the restore of the newest ru...", "AssertionError: the restore of the newest run fa...")
-    for x, y in (("assert 3 == 5", "assert 4 == 5"), ("", a), ("assert 'api/v1' == 1", "assert 'api/v3' == 1"),
+    clock = "assert (348.387029838 - 348.376811757) < 0.002"   # differs in every run
+    assert focused.same_failure(clock, "assert (12.34448686 - 9.334273756) < 0.002")
+    assert focused.same_failure("assert (348.387029838 - 348.3...", "assert (12.34448686 - 9.334273756) < ...")
+    assert not focused.same_failure(clock, clock.replace("0.002", "2")) and not focused.same_failure("assert 1.5 == 2", "assert 1.7 == 2")
+    for x, y in (("AssertionError: wrong total here: 12...", "AssertionError: wrong total here: 15..."),
+                 ("assert 100.12345678901 == 2...", "assert 0.500000 == 'something else entirely'"),
+                 ("assert 3 == 5", "assert 4 == 5"), ("", a), ("assert 'api/v1' == 1", "assert 'api/v3' == 1"),
                  ("No such file: 'src/a/prompt.md'", "No such file: 'node_modules/x.js'")):
         assert not focused.same_failure(x, y), (x, y)
 
@@ -334,3 +340,44 @@ def test_a_failure_the_summary_does_not_name_is_not_ignored(tmp_path: Path):
 def test_what_fails_beside_the_old_failure_is_seen_with_the_projects_own_options(tmp_path: Path, addopts, more):
     out, sent_back = _fix_add(tmp_path, "", addopts, more)
     assert sent_back and not out.startswith("Note:")
+
+
+SLOW = "import time\n\n\ndef test_fast():\n    start = time.monotonic()\n    time.sleep(.01)\n    assert time.monotonic() - start < 0.002\n"
+
+
+def test_one_old_failure_does_not_keep_another_from_being_left_out(tmp_path, monkeypatch):
+    monkeypatch.setenv("CI", "1")   # pytest doesn't cut the message
+    asked = []
+    on_base = focused.on_base
+    monkeypatch.setattr(focused, "on_base", lambda root, args, *a: asked.append(args) or on_base(root, args, *a))
+    out, sent_back = _fix_add(tmp_path, "", "", SLOW)
+    assert not sent_back and out.startswith("Note: the full test suite passes apart from 2 test(s)")
+    assert sorted(t for args in asked for t in args) == ["tests/test_other.py::test_old", "tests/test_zlast.py::test_fast"]
+
+
+def test_a_new_failure_is_sent_back_without_the_old_one(tmp_path, monkeypatch):
+    _repo(tmp_path)
+    (tmp_path / "tests/test_zlast.py").write_text("from mod import add\n\n\ndef test_new():\n    assert add(3, 3) == 0\n")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "tests"], cwd=tmp_path, check=True)
+    a = _agent(tmp_path)
+    done = {"role": "assistant", "content": "Fixed add."}
+    replies = iter([_edit("mod.py", "return a - b", "return a + b"), done, _edit("mod.py", "return a + b", "return b + a")] + [done] * 6)
+    a.chat = lambda: next(replies)
+    asked = []
+    on_base = focused.on_base
+    monkeypatch.setattr(focused, "on_base", lambda root, args, *b: asked.append(args) or on_base(root, args, *b))
+    a.run("change it")
+    notes = [str(m["content"]) for m in a.messages if m.get("role") == "user" and "ran the project's checks" in str(m["content"])]
+    assert len(notes) == 2 and all("FAILED tests/test_zlast.py::test_new - assert 6 == 0" in n for n in notes)
+    assert all("Leave these alone, they failed the same way before your change: tests/test_other.py::test_old" in n for n in notes)
+    assert not any("FAILED tests/test_other.py" in n for n in notes)
+    assert sum("tests/test_other.py::test_old" in args for args in asked) == 1   # base is asked once a task
+
+
+def test_a_full_run_without_a_result_does_not_blame_the_old_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(focused, "pytest", lambda *a, **k: focused.Run(ok=None))   # out of time
+    monkeypatch.setattr(focused, "on_base", lambda *a: focused.Run(ok=False, failed={"tests/test_old.py::test_x": "boom"}))
+    _repo(tmp_path)
+    [(label, said)] = focused.Focused("t").gate(_agent(tmp_path), [("pytest", "FAILED tests/test_old.py::test_x - boom")], lambda _: None)
+    assert "no clear result" in said and "FAILED" not in said and said.endswith("before your change: tests/test_old.py::test_x")

@@ -532,7 +532,7 @@
   {
    "id": "shai-hulud-mode",
    "cli": [
-    "chat --shai-hulud"
+    "chat --hands-off"
    ],
    "ui": [
     "event:worm_menu"
@@ -559,6 +559,9 @@
     "command:mentat.toggleWide",
     "event:full_screen",
     "event:left_side",
+    "event:show_chats",
+    "command:mentat.swapSides",
+    "event:swap_sides",
     "event:files"
    ],
    "exempt": "ui-only",

@@ -392,7 +392,7 @@ def test_mode_menu_picks_an_auto_preset(fake, proj, term):
     assert t.close() == 0
 
 
-def test_mode_menu_starts_shai_hulud_in_a_typed_folder(fake, proj, term, tmp_path):
+def test_mode_menu_starts_hands_off_in_a_typed_folder(fake, proj, term, tmp_path):
     env = _xterm(fake({}))
     _trust(env, proj)
     (tmp_path / "raw photos").mkdir()
@@ -400,31 +400,31 @@ def test_mode_menu_starts_shai_hulud_in_a_typed_folder(fake, proj, term, tmp_pat
     t.wait("shift+tab to cycle")
     t.type("/mode")
     t.wait("Asks before every change")
-    t.key(b"\x1b[C\x1b[C\r")              # to Shai-Hulud, Enter opens its folders: the git project is ticked
-    t.wait("acts without asking in: ")
+    t.key(b"\x1b[C\x1b[C\r")              # to Hands-off, Enter opens its folders: the git project is ticked
+    t.wait("works without asking in: ")
     t.key(b"+\r")
     t.wait("add folder: ")
     t.key(f"{tmp_path}/raw\t".encode())   # Tab completes, a space in the name and all
-    t.wait("Nothing will")
+    t.wait("Works without")               # no more of it: a letter that already stood there (tmp path) is not drawn again
     t.key(b"\r")
     t.wait("■ …/raw photos")
     t.key(b"\r")
     t.wait("shift+tab leaves")
     t.type("/status")
-    t.wait("shai-hulud mode")
+    t.wait("hands-off mode")
     t.type("/quit")
     assert t.close() == 0
 
 
-def test_shift_tab_leaves_shai_hulud(fake, proj, term, tmp_path):
+def test_shift_tab_leaves_hands_off(fake, proj, term, tmp_path):
     env = _xterm(fake({}))
     _trust(env, proj)
     zone = tmp_path / "zone"
     zone.mkdir()
-    t = term([*AGENT, "--shai-hulud", str(zone)], env, proj)
-    t.wait("Shai-Hulud in ")
+    t = term([*AGENT, "--hands-off", str(zone)], env, proj)
+    t.wait("Hands-off in ")
     t.type("/status")
-    t.wait("shai-hulud mode")
+    t.wait("hands-off mode")
     t.key(b"\x1b[Z")
     t.wait("ask mode: read-only")
     t.type("/quit")

@@ -56,7 +56,7 @@ def steady(folder):
                 row = {"error": f"{type(e).__name__}: {e}"[:200]}
             answers.append({"at": round(sent - began, 1), "s": round(time.monotonic() - sent, 1), **row})
 
-    try:  # main sends the status as a system message in mid-chat: does this model take it?
+    try:  # until Dec 24 mentat sent the status as a system message in mid-chat: does this model take it?
         orchestrator._default_chat(MODEL, [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hi."},
                                            {"role": "system", "content": "Live worker status: fine"}, {"role": "user", "content": "How is it going?"}])
         shipped = "answered"

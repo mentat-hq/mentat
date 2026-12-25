@@ -1,3 +1,4 @@
+import { inTab } from "./place";
 import { mountWorker } from "../worker";
 import type { JobEvent } from "./events";
 import { firstLine, shortTitle } from "../shared/format";
@@ -193,18 +194,19 @@ export const workerView = mountWorker(workerViewEl.appendChild(document.createEl
     card.scrollIntoView({ block: "center" });
     card.querySelector<HTMLElement>(".card-actions button, .card-actions input")?.focus({ preventScroll: true });
   },
-  onPopOut: (id) => {
-    const j = jobOf(id);
-    if (!j) return;
-    closeSplit();
-    put((x) => { x.editorJob = id; });
-    post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
-  },
+  onPopOut: (id) => { if (jobOf(id)) { closeSplit(); popOut(id); } },
 });
+function popOut(id: number): void {
+  const j = jobOf(id);
+  if (!j) return;
+  put((x) => { x.editorJob = id; });
+  post({ type: "open_worker", job: { meta: jobMeta(j), events: jobEvents.get(id) } });
+}
 export function openSplit(id: number): void {
   const job = jobOf(id);
   if (!job) return;
   hidePop();
+  if (inTab) { popOut(id); return; }  // beside the chat, in the editor: the chat keeps its size
   ovClose(); cxClose();
   v.ovFrom = false;
   showRight("wv-open");  // shown first: a hidden list of steps can't scroll to the current one

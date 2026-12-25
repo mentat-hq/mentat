@@ -28,6 +28,16 @@ def _load(name):
 
 guards = _load("guards")
 vast = _load("vast")
+
+
+@pytest.fixture(autouse=True)
+def _no_manifests(monkeypatch):
+    """Model sizes come from Docker Hub manifests: here every model is 8 GB, unless a test says otherwise."""
+    from mentat import engine
+    monkeypatch.setattr(engine, "_wanted", lambda model: {"m.gguf": ("repo", {"size": 8 * 10**9})})
+    vast.model_gb.cache_clear()
+    yield
+    vast.model_gb.cache_clear()
 plans = vast.plans
 
 
@@ -91,17 +101,129 @@ def test_plan_text_shows_measured_cost_and_flags_a_partial_cap():
 
 def test_slow_download_host_ranks_below_a_slightly_cheaper_slow_one():
     fast = {"_price": 0.40, "inet_down": 2000, "reliability2": 0.995}
-    slow = {"_price": 0.37, "inet_down": 210, "reliability2": 0.995}
+    slow = {"_price": 0.39, "inet_down": 210, "reliability2": 0.995}
     assert guards.expected_cost(fast, 1.0) < guards.expected_cost(slow, 1.0)
     flaky = {"_price": 0.40, "inet_down": 2000, "reliability2": 0.9}
     assert guards.expected_cost(fast, 1.0) < guards.expected_cost(flaky, 1.0)
 
 
 def test_offers_are_sorted_by_whole_run_cost(monkeypatch):
-    rows = [{"id": 1, "gpu_name": "RTX 4090", "dph_total": 0.37, "inet_down": 210, "reliability2": 0.995},
+    rows = [{"id": 1, "gpu_name": "RTX 4090", "dph_total": 0.39, "inet_down": 210, "reliability2": 0.995},
             {"id": 2, "gpu_name": "RTX 4090", "dph_total": 0.40, "inet_down": 3000, "reliability2": 0.995}]
     monkeypatch.setattr(vast, "vast", lambda *a, **k: [dict(r) for r in rows])
     assert [o["id"] for o in vast.offers("high", False, 1.0)] == [2, 1]
+
+
+def _sizes(monkeypatch, sizes):
+    """Manifests without a network: model name to GB; a name that is not in `sizes` can't be read."""
+    from mentat import engine
+    asked, logs = [], []
+
+    def wanted(model):
+        asked.append(model)
+        return {"m.gguf": ("repo", {"size": int(sizes[model] * 1e9)})}
+
+    monkeypatch.setattr(engine, "_wanted", wanted)
+    monkeypatch.setattr(vast, "log", logs.append)
+    vast.model_gb.cache_clear()
+    return asked, logs
+
+
+def test_the_download_is_what_the_run_fetches(monkeypatch, tmp_path):
+    asked, _ = _sizes(monkeypatch, {"q": 14.07, "g": 8})
+    assert vast.download_gb(argparse.Namespace(model="q")) == pytest.approx(15.07)
+    assert vast.download_gb(argparse.Namespace(model="q", pull="g,q")) == pytest.approx(23.07)
+    assert asked == ["q", "g"]  # each read once, a repeated model counted once
+    plan = tmp_path / "plan.py"
+    plan.write_text("DOWNLOAD_GB = 37.3\n")
+    a = argparse.Namespace(model="q", ladder=str(plan), ready_within=None)
+    assert vast.download_gb(a) == pytest.approx(52.37)
+    assert vast.ready_within(a) == pytest.approx(720, abs=2)  # the plan's own files come after the setup
+    a.pull = "g"
+    assert vast.ready_within(a) == pytest.approx(720 + 8.07 * 1000 / 44)
+    a.ready_within = 600
+    assert vast.ready_within(a) == 600
+    plan.write_text('DOWNLOAD_GB = "big"\n')
+    assert vast.download_gb(a) == pytest.approx(23.07)
+
+
+def test_an_unreadable_manifest_counts_the_fallback(monkeypatch):
+    _, logs = _sizes(monkeypatch, {})
+    for _ in range(2):
+        assert vast.download_gb(argparse.Namespace(model="nope")) == vast.FALLBACK_GB + vast.PACKAGES_GB
+    assert len(logs) == 1 and "nope" in logs[0]
+
+
+def test_a_big_download_counts_the_fee_per_gb_and_the_real_speed():
+    cheap = {"_price": 0.30, "inet_down": 2000, "inet_down_cost": 0.0195}
+    dear = {"_price": 0.40, "inet_down": 2000, "inet_down_cost": 0.0026}
+    assert guards.expected_cost(dear, 1.0, gb=52) < guards.expected_cost(cheap, 1.0, gb=52)
+    at = {mb: guards.expected_cost({"_price": 0.4, "inet_down": mb}, 1.0, gb=52) for mb in (200, 700, 2000, 5000)}
+    assert at[200] > at[2000] and at[700] == at[2000] == at[5000]
+
+
+@pytest.mark.parametrize("model, extra, disk, need", [("q", 0, 40, 29), ("none", 37.3, 59, 52), ("q", 37.3, 73, 66)])
+def test_the_disk_follows_the_download(monkeypatch, tmp_path, model, extra, disk, need):
+    _sizes(monkeypatch, {"q": 14.07, "gemma4:12b": 14.07})
+    plan = tmp_path / "plan.py"
+    plan.write_text(f"MODEL = 'gemma4:12b'\nHOURS = 1\nDOWNLOAD_GB = {extra}\n")
+    a = argparse.Namespace(model=model, ladder=str(plan))
+    assert vast.disk_gb(a) == disk
+    for install in (False, True):
+        a.install_test = install
+        assert f'-ge {need} ] || bad' in vast.setup_script(a, "c" * 40)
+    if model == "q":  # the real run() asks the search and the rent for the same disk
+        asked = []
+        _boot(monkeypatch, tmp_path, lambda iid: None, ladder=str(plan),
+              create=lambda *args, **k: asked.append(args) or {"success": False})
+        assert asked[0][asked[0].index("--disk") + 1] == str(disk)
+
+
+def test_offers_ask_for_the_disk(monkeypatch):
+    asked = []
+    monkeypatch.setattr(vast, "vast", lambda *a, **k: asked.append(a) or [])
+    vast.offers("high", False, 1.0)
+    vast.offers("high", False, 1.0, disk=73)
+    assert [a[2].split("disk_space>=")[1] for a in asked] == [str(vast.MIN_DISK_GB), "73"]
+
+
+@pytest.mark.parametrize("df, free", [("echo H; echo /dev/x 9 9 90000000 9% /", None),
+                                      ("echo H; echo /dev/x 9 9 26400000 9% /", 27),
+                                      (":", None), ("echo 'df: 12 garbage'", None), ("echo H; echo a b c d e f", None),
+                                      ("return 1", None)])
+def test_a_box_with_too_little_disk_goes_back_before_any_download(monkeypatch, df, free):
+    _sizes(monkeypatch, {"gemma4:12b": 37.3})
+    for install in (False, True):
+        s = vast.setup_script(argparse.Namespace(model="gemma4:12b", install_test=install), "c" * 40)
+        check = s[s.index("echo PHASE check"):s.index("touch ~/.no_auto_tmux")]
+        fakes = "set -eu; nvidia-smi() { :; }; getent() { :; }; sleep() { :; }; timeout() { shift; \"$@\"; }\n"
+        r = subprocess.run(["bash", "-c", fakes + f"df() {{ {df}; }}\n" + check], capture_output=True, text=True, check=False)
+        assert r.returncode == (76 if free else 0), r.stderr
+        assert (f"CHECK FAILED: only {free} GB of disk are free, this run needs 52" in r.stdout) == bool(free)
+
+
+@pytest.mark.parametrize("pull, starts", [("", False), ("qwen3.5:4b", True)])
+def test_a_box_for_no_model_downloads_and_probes_none(pull, starts):
+    s = vast.setup_script(argparse.Namespace(model="none", pull=pull), "c" * 40)
+    assert f"for m in '' {pull or chr(39) * 2}; do" in s and "engine get none" not in s
+    assert "engine_probe" not in s and "model is not on the GPU" not in s
+    assert "mentat engine install" in s and ("mentat engine start" in s) == starts
+    assert subprocess.run(["bash", "-n"], input=s, text=True, check=False).returncode == 0
+    assert vast.model_gb("none") == 0
+
+
+@pytest.mark.parametrize("body", [None, "MODEL = 'none'\nHOURS = 1\n"])
+def test_no_model_needs_a_plan_with_its_own_run(monkeypatch, tmp_path, body):
+    monkeypatch.setattr(vast, "gate", lambda a: ({"id": "x"}, ""))
+    monkeypatch.setattr(vast, "credit", lambda: pytest.fail("must refuse before touching Vast"))
+    if body:
+        (tmp_path / "plan.py").write_text(body)
+    a = argparse.Namespace(model="none", ladder=str(tmp_path / "plan.py") if body else None, hours=2.0)
+    assert vast.run(a) == 2
+    if body:  # with a run() of its own it gets as far as the account
+        (tmp_path / "plan.py").write_text(body + "def run(arm, task, seed, env, folder):\n    pass\n")
+        with pytest.raises(pytest.fail.Exception):
+            vast.run(a)
 
 
 def _probe(phase, gb, rc=None):
@@ -232,29 +354,29 @@ def test_extra_models_reach_the_setup(monkeypatch, tmp_path):
     assert "uv run -q mentat engine get $m" in sent[0]  # the same install path as users
 
 
-def test_a_box_that_never_came_up_gets_one_more_try_elsewhere(monkeypatch, tmp_path):
+def test_a_box_that_never_came_up_is_replaced_twice_elsewhere(monkeypatch, tmp_path):
     import argparse
     calls = []
 
     def fake_run(a):
-        calls.append(getattr(a, "_avoid", None))
-        if len(calls) == 1:
-            a._start_failed = 777, "Kentucky, US"
-            return 1
-        return 0
+        calls.append((a._avoid, a.cap))
+        a._start_failed = [(777, "Kentucky, US"), (8, None), (9, None)][len(calls) - 1]
+        a._first = (0.1 * len(calls), True)  # what all boxes cost so far
+        return 1
 
     monkeypatch.setattr(vast, "run", fake_run)
     monkeypatch.setattr(vast, "log", lambda m: None)
     monkeypatch.setattr(vast, "RESULTS", tmp_path)
-    assert vast.run_with_retry(argparse.Namespace(cap=1.0, hours=1.0, run="x", tier="high")) == 0 and calls == [None, (777, "Kentucky, US")]
+    assert vast.run_with_retry(argparse.Namespace(cap=1.0, hours=1.0, run="x", tier="high")) == 1
+    assert calls == [((), 1.0), (((777, "Kentucky, US"),), 0.9), (((777, "Kentucky, US"), (8, None)), 0.8)]
     found = [{"id": i, "machine_id": m, "geolocation": g, "dph_total": 0.1} for i, (m, g) in enumerate(
         [(777, "Kentucky, US"), (5, "Kentucky, US"), (6, "Quebec, CA"), (7, None)])]
     monkeypatch.setattr(vast, "vast", lambda *a, **k: found)
     monkeypatch.setattr(vast.guards, "expected_cost", lambda *a: 0)
-    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1])] == [2, 3]
-    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=(777, None))] == [1, 2, 3]
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1][0])] == [2, 3]
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=((777, None), (6, None)))] == [1, 3]
     del found[2:]
-    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1])] == [1]  # nowhere else: another machine there
+    assert [o["id"] for o in vast.offers("high", False, 1.0, avoid=calls[1][0])] == [1]  # nowhere else: another machine there
 
 
 def test_rate_limits_are_waited_out(monkeypatch):
@@ -490,9 +612,9 @@ def _boot(monkeypatch, tmp_path, instance, ssh_target=lambda iid: None, cap=5.0,
     return rc, json.loads((tmp_path / "results" / "x-vast-high" / "vast.json").read_text())
 
 
-@pytest.mark.parametrize("stop_at, rents", [("boot", 1), ("cleanup", 1), (None, 2)])
-def test_a_stopped_launcher_rents_no_second_box(monkeypatch, tmp_path, stop_at, rents):
-    """#825, with real signals: only a box that never came up on its own gets another try."""
+@pytest.mark.parametrize("stop_at, rents", [("boot", 1), ("cleanup", 1), (None, 3)])
+def test_a_stopped_launcher_rents_no_other_box(monkeypatch, tmp_path, stop_at, rents):
+    """#825, with real signals: only a box that never came up on its own gets other tries."""
     rented, gone, survived = [], [], []
     before = {s: signal.getsignal(s) for s in vast.STOPS}
 
@@ -523,7 +645,7 @@ def test_a_stopped_launcher_rents_no_second_box(monkeypatch, tmp_path, stop_at, 
 
 
 @pytest.mark.parametrize("why", [vast.NO_SUDO, "setup failed (exit 1); see setup.log"])
-def test_a_machine_that_breaks_in_setup_is_swapped_once(monkeypatch, tmp_path, why):
+def test_a_machine_that_breaks_in_setup_is_swapped_twice(monkeypatch, tmp_path, why):
     """Dec 24 2026: the first install test from GitHub met a host with "no new privileges", where no new user can install.
     Later that day a decision test's box failed its setup before anything ran."""
     rented = []
@@ -537,7 +659,7 @@ def test_a_machine_that_breaks_in_setup_is_swapped_once(monkeypatch, tmp_path, w
     rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), cap=2.0,
                      plan={"id": "p1", "boxes": 1, "ceiling": 2.0},  # GitHub's plan: the ceiling is one cap
                      create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
-    assert rc == 1 and len(rented) == 2 and why in meta["end"]
+    assert rc == 1 and len(rented) == 3 and why in meta["end"]
     assert meta["first_try_cost"] > 0 and meta["cap"] == round(2.0 - meta["first_try_cost"], 4)
     rented.clear()
     monkeypatch.setattr(vast, "run", lambda a: setattr(a, "_start_failed", (1, None)) or setattr(a, "_first", (0.1, False)) or rented.append(1) or 1)
@@ -796,6 +918,69 @@ def test_no_second_machine_when_the_test_no_longer_fits(monkeypatch, tmp_path):
     rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), ladder=str(test),
                      create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
     assert rc == 2 and len(rented) == 1 and "setup failed" in meta["end"] and clock
+
+
+@pytest.mark.parametrize("rows, boxes", [(None, 3), ("", 3), ('{"n": 1}\n', 1)])  # the last copy may bring the first row
+def test_a_box_that_goes_offline_is_replaced_until_a_run_is_finished(monkeypatch, tmp_path, rows, boxes):
+    rented, polls = [], []
+    (test := tmp_path / "plan.py").write_text('MODEL = "gemma4:12b"\nHOURS = 1\n')
+
+    def instance(iid):
+        polls.append(iid)
+        return {**BOX, "actual_status": "running" if len(polls) % 5 else "offline"}
+
+    def pull(*a):
+        if rows is not None and len(polls) % 5 == 0:
+            (tmp_path / "results/x-vast-high/rows.jsonl").write_text(rows)
+    _clock(monkeypatch)
+    monkeypatch.setattr(vast, "setup", lambda *a: "")
+    monkeypatch.setattr(vast, "ssh", lambda _t, cmd, **k: (0, "7"))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    monkeypatch.setattr(vast, "pull", pull)
+    rc, meta = _boot(monkeypatch, tmp_path, instance, lambda iid: ("h", 1), ladder=str(test),
+                     create=lambda *a, **k: rented.append(1) or {"new_contract": 42}, entry="run_with_retry")
+    assert rc == 1 and len(rented) == boxes and "instance is offline" in meta["end"]
+
+
+def test_a_box_that_refuses_our_login_goes_back(monkeypatch, tmp_path):
+    _clock(monkeypatch)
+    monkeypatch.setattr(vast, "ssh", lambda *a, **k: (255, "Permission denied (publickey)."))
+    monkeypatch.setattr(vast, "attach_key", lambda iid: True)
+    rc, meta = _boot(monkeypatch, tmp_path, lambda iid: {**BOX, "actual_status": "running"}, lambda iid: ("h", 1), cap=2.0)
+    assert rc == 1 and "no ssh login" in meta["end"]
+
+
+def test_a_box_whose_card_cannot_start_goes_back_after_a_minute(monkeypatch, tmp_path):
+    clock, seen = _clock(monkeypatch), []
+
+    def instance(iid):
+        seen.append(1)
+        if len(seen) == 5:
+            raise vast.RateLimited("slow down")  # the last known state, once more: not another error
+        return {**BOX, "actual_status": "created", "status_msg": "Error: GPU error, unable to start instance." if len(seen) != 2 else "pulling"}
+    rc, meta = _boot(monkeypatch, tmp_path, instance, boot=600)
+    assert rc == 1 and "GPU error" in meta["end"] and len(seen) == 9 and clock  # one other word starts the count again
+
+
+def test_the_first_check_names_what_is_broken_before_any_download(monkeypatch, tmp_path):
+    import subprocess
+    for install in (False, True):
+        s = vast.setup_script(argparse.Namespace(model="gemma4:12b", install_test=install), "c" * 40)
+        assert s.index("PHASE check") < s.index("again get_tools") and "\n(apt-get" not in s
+        check = "set -eu; sleep() { :; }; timeout() { shift; \"$@\"; }\n" + s[s.index("echo PHASE check"):s.index("echo PHASE install" if not install else "touch")]
+        for fake, code, says in (("", 0, ""), ("nvidia-smi() { return 1; }", 76, "the graphics card does not answer"),
+                                 # the fourth round's lookup fails: it comes and goes
+                                 ('n=0; getent() { n=$((n+1)); [ $n != 24 ]; }', 76, "huggingface.co can not be looked up")):
+            fakes = "nvidia-smi() { :; }; getent() { :; }; df() { :; }; " + fake + "\n"
+            r = subprocess.run(["bash", "-c", fakes + check], capture_output=True, text=True, check=False)
+            assert r.returncode == code and (f"CHECK FAILED: {says}" in r.stdout.splitlines() if says else "FAILED" not in r.stdout)
+    monkeypatch.setattr(vast, "watchdog_start", lambda d: "")
+    monkeypatch.setattr(vast.time, "sleep", lambda s: None)
+    monkeypatch.setattr(vast.guards, "parse_probe", lambda out: {"rc": 76, "phase": "check", "bytes": 0})
+    monkeypatch.setattr(vast, "ssh", lambda t, cmd, **k: (0, "+ bad\nCHECK FAILED: pypi.org can not be looked up\n" if "setup.log" in cmd and "launched" not in cmd
+                                                          else "launched key=yes id=7"))
+    with pytest.raises(vast.Stop, match=r"^first check: pypi.org can not be looked up$"):
+        vast.setup(("h", 1), _args(), "a" * 40, 0.0, {}, lambda where: None, tmp_path)
 
 
 def test_the_setup_scripts_try_the_network_again(tmp_path):

@@ -2,30 +2,34 @@
 // person's, for every window (the extension keeps it); the right side comes back when they open something in it.
 import { createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
+import type { ChatRow } from "../../shared/chats";
 import { byId, closest, watch } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { closeSplit, workerView } from "../jobs";
 import { emptyChat } from "../run";
+import { inTab, isDetails } from "../place";
 import { all, put, s, v } from "../store";
 import { input } from "./Composer";
 import { cxClose } from "./Context";
 import { fileHide, fileOpen } from "./FilePage";
 import { chat } from "./Log";
-import { ovClose, ovPress, tabsOpen } from "./Overview";
+import { ovClose, ovPress, tabsOpen, waiting } from "./Overview";
 import { closeSettings, openSettings, settingsOpen } from "./Settings";
 
-interface ChatRow { id: string; title: string; on: boolean; head: string }
 type RightPage = "wv-open" | "ov-open" | "cx-open" | "fl-open";
 
 const NARROW = 600;
 const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];  // and a file over them, in full screen only
-const fsMq = matchMedia("(min-width: 1200px)");
+const fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");  // the width full.css starts at
 const body = document.body.classList;
 let leaving = false;
-const [chats, setChats] = createSignal<ChatRow[]>([]);
+const [faded, setFaded] = createSignal(false);  // behind Settings, as this page is
+const [chats, setChats] = createSignal<ChatRow[] | null>(null);  // null: the agent hasn't said yet
 
 export const fullScreen = (): boolean => fsMq.matches;
+/** Is the list of chats or files away? mentat's tab has none: its chats are a section of VS Code's Explorer. */
+export const leftHidden = (): boolean => !fsMq.matches || body.contains("fs-noleft");
 const rightHas = (): boolean => RIGHT.some((c) => body.contains(c)) || fileOpen();
 /** Opens the right column on a page. Call sideSync() when the page is ready. */
 export function showRight(page: RightPage): void { v.rightHidden = false; if (page !== "fl-open") fileHide(); body.add(page); }
@@ -36,6 +40,7 @@ export const escFor = (id: string, e: KeyboardEvent): boolean =>
 // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
 export function sideSync(): void {
   fsSync();
+  setFaded(settingsOpen());
   body.toggle("side-open", rightHas() && !(v.rightHidden && fsMq.matches));
   chat.syncSoon();
 }
@@ -57,16 +62,16 @@ function fsSync(): void {
     b.setAttribute("aria-label", tip);
     b.setAttribute("aria-disabled", String(!on));
   };
-  btn("fsLeft", (body.contains("fs-noleft") ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
-  const covered = settingsOpen();  // the right side is under it
-  btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has && !covered);
-  btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden && !covered);
+  btn("fsLeft", inTab ? "Show chats" : (leftHidden() ? "Show" : "Hide") + " left side", mac ? "⌃⌘B" : "Alt+B", true);
+  btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has);
+  btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden);
   byId("ovBtn").classList.toggle("open", tabsOpen());
   byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
-  byId("fsSet").classList.toggle("on", covered);
 }
 export function fsToggle(what: string): void {
-  if (!fsMq.matches || (settingsOpen() && what !== "left")) return;
+  if (inTab && what === "left") { post({ type: "show_chats" }); return; }
+  if (settingsOpen()) return;
+  if (!fsMq.matches) return;
   const has = rightHas(), on = document.activeElement;
   if (what === "left") post({ type: "left_side", hidden: body.toggle("fs-noleft") });
   else if (what === "right" && has) v.rightHidden = !v.rightHidden;
@@ -107,15 +112,27 @@ export function onSessions(ev: Ev<"sessions">): void {
 // A message moves the chat to the top of the list at once; when the answer is in, the agent's own list replaces it.
 export function fsTurn(on: boolean): void {
   if (on) put((x) => { if (x.chatNow) x.chatNow.ts = Date.now() / 1000; });
-  if (on) fsChats(); else if (fsMq.matches) fsAsk();
+  if (on) fsChats(); else if (!isDetails) fsAsk();
 }
 const fsAsk = (): void => post({ type: "list_sessions" });
 
-function openChat(e: Event, id: string): void {
+const newChat = (): void => { closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
+const findChat = (): void => post({ type: "show_history" });
+const ghostChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "set_incognito", on: true }); input.focus(); };
+function overview(): void {
+  const back = settingsOpen();
+  closeSettings();
+  if (tabsOpen() && v.rightHidden && !fileOpen()) fsToggle("right"); else if (!back || !tabsOpen()) ovPress();
+}
+function openChat(id: string, del: boolean): void {
   if (!id) { closeSettings(); return; }  // the open chat
   if (s.busy) return;  // the agent would only do it when the run ends
-  if (closest(e, ".r-del")) post({ type: "delete_sessions", ids: [id] });
+  if (del) post({ type: "delete_sessions", ids: [id] });
   else { closeSettings(); post({ type: "load_session", id }); input.focus(); }
+}
+/** A click in mentat's section of VS Code's Explorer. */
+export function chatsAct(act: string, id: string): void {
+  if (act === "new") newChat(); else if (act === "find") findChat(); else if (act === "ghost") ghostChat(); else if (act === "overview") overview(); else if (act === "open") openChat(id, false);
 }
 function chatKey(e: KeyboardEvent & { currentTarget: HTMLElement }, id: string): void {
   if (e.target !== e.currentTarget) return;
@@ -125,28 +142,34 @@ function chatKey(e: KeyboardEvent & { currentTarget: HTMLElement }, id: string):
 
 export function mountFullScreen(): void {
   watch(() => s.incognito, (on) => byId("fsGhost").classList.toggle("on", on));
-  render(() => <For each={chats()} keyed={(c) => c.id}>{(c) => <>
+  if (!isDetails) watch(() => ({ rows: chats(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all) => { if (all.rows) post({ type: "chats", ...all }); });
+  render(() => <For each={chats() ?? []} keyed={(c) => c.id}>{(c) => <>
     <Show when={c().head}><div class="fs-h">{c().head}</div></Show>
     <div class={["fs-row", "fs-chat", { on: c().on }]} aria-current={c().on ? "true" : undefined} data-sid={c().on ? undefined : c().id} role="button" tabindex="0"
-      onClick={(e) => openChat(e, c().id)} onKeyDown={(e) => chatKey(e, c().id)}>
+      onClick={(e) => openChat(c().id, !!closest(e, ".r-del"))} onKeyDown={(e) => chatKey(e, c().id)}>
       <span>{c().title}</span>
       <Show when={!c().on}><button class="r-del" data-tip="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></Show>
     </div></>}</For>, byId("fsList"));
-  byId("fsNew").onclick = () => { closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
-  byId("fsFind").onclick = () => post({ type: "show_history" });
-  byId("fsGhost").onclick = () => { if (s.busy) return; closeSettings(); post({ type: "set_incognito", on: true }); input.focus(); };
-  byId("fsOv").onclick = () => {
-    const back = settingsOpen();
-    closeSettings();
-    if (tabsOpen() && v.rightHidden && !fileOpen()) fsToggle("right"); else if (!back || !tabsOpen()) ovPress();
-  };
+  byId("fsNew").onclick = newChat;
+  byId("fsFind").onclick = findChat;
+  byId("fsGhost").onclick = ghostChat;
+  byId("fsOv").onclick = overview;
   byId("fsSet").onclick = () => { if (settingsOpen()) closeSettings(); else openSettings(); };
+  byId("swapSides").onclick = () => post({ type: "swap_sides" });
   byId("fsLeft").onclick = () => fsToggle("left");
   byId("fsRight").onclick = () => fsToggle("right");
   byId("fsWide").onclick = () => fsToggle("wide");
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
   if (document.hasFocus()) post({ type: "panel_focus", on: true });
+  if (inTab) {  // a tab that gets the keyboard hands it to the message box, unless a click brought it
+    let clicked = 0;
+    window.addEventListener("pointerdown", () => { clicked = Date.now(); }, true);
+    const free = () => document.hasFocus() && document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
+    const take = () => setTimeout(() => { if (free() && Date.now() - clicked > 200) input.focus(); }, 60);
+    window.addEventListener("focus", take);
+    take();
+  }
   // big: mentat most likely fills the window. In a small or zoomed one that is under 1200 px, too narrow for the full screen layout.
   const bigMq = matchMedia("(min-width: 900px)");
   const tellHost = () => post({ type: "full_screen", on: fsMq.matches, big: bigMq.matches });

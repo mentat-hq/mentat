@@ -19,6 +19,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import stopping
 from .cmdrules import command_prefix, stays_with_more_words
 
 DEFAULT_SSH_USERS_PATH = Path.home() / ".config" / "mentat" / "ssh_users.json"
@@ -438,6 +439,12 @@ def classify(stderr: str) -> str:
     return ""
 
 
+def kill_run(run_id: str, sudo: str = "") -> str:
+    """The command that ends a remote command and what it started, on its host. sudo: its root part too."""
+    ends = [f"{who}kill -TERM -- -$p 2>/dev/null || {who}kill -TERM $p 2>/dev/null" for who in ("", sudo)[:2 if sudo else 1]]
+    return f"p=$(cat ~/.cache/mentat-jobs/run-{run_id}.pid 2>/dev/null) && {{ {'; '.join(ends)}; }}; true"
+
+
 class Activity:
     """What mentat runs over ssh right now, across every SSHManager in the process (the orchestrator and its
     workers each have one): commands while they run, tmux jobs until a watcher sees them end. The Hosts view
@@ -517,7 +524,7 @@ class Activity:
             cmd = (f"tmux kill-session -t mentat-{item_id} 2>/dev/null; p=$(cat {d}/{item_id}.pid 2>/dev/null) && "
                    f"kill -TERM -- -$p 2>/dev/null || kill -TERM $p 2>/dev/null; echo 143 > {d}/{item_id}.exit; true")
         else:
-            cmd = f"p=$(cat {d}/run-{item_id}.pid 2>/dev/null) && kill -TERM -- -$p 2>/dev/null || kill -TERM $p 2>/dev/null; true"
+            cmd = kill_run(item_id)
         mgr.remote_exec(item["host"], cmd, timeout=15, track=False)
         if item["kind"] == "job":
             self.remove(item_id)
@@ -546,6 +553,7 @@ class SSHManager:
         self.known_hosts_path = known_hosts_path or DEFAULT_KNOWN_HOSTS_PATH
         # The panel's cards: prompt(kind, host, info) -> True/False (hostkey) or the typed secret / None.
         self.prompt = None
+        self.cancel: threading.Event | None = None  # Stop, from the agent
         self._g: dict[str, dict[str, str]] = {}
         self.rules_path = rules_path or DEFAULT_HOST_RULES_PATH
         self.local_hosts = {h.lower() for h in (local_hosts or set())}
@@ -752,11 +760,8 @@ class SSHManager:
 
     # ----- tools -----
 
-    def _run(self, host: str, command: str, timeout: int, stdin: str | None = None):
-        cmd = self.build_ssh_cmd(host, command)
-        kw = {"capture_output": True, "text": True, "timeout": timeout}
-        kw["input" if stdin is not None else "stdin"] = stdin if stdin is not None else subprocess.DEVNULL
-        return subprocess.run(cmd, **kw)
+    def _run(self, host: str, command: str, timeout: int, stdin: str | None = None, cancel=None):
+        return stopping.run(self.build_ssh_cmd(host, command), timeout=timeout, input=stdin, cancel=cancel)
 
     def _ask(self, kind: str, host: str, info: dict):
         return self.prompt(kind, host, info) if self.prompt is not None else None
@@ -818,30 +823,49 @@ class SSHManager:
         return ("IFS= read -r MENTAT_SUDO_PW; sudo() { printf '%s\\n' \"$MENTAT_SUDO_PW\" | command sudo -S -p '' \"$@\"; }; "
                 + command)
 
-    def remote_exec(self, host: str, command: str, timeout: int = 60, track: bool = True) -> str:
+    def remote_exec(self, host: str, command: str, timeout: int = 60, track: bool = True, stoppable: bool = True) -> str:
         """Run a command; a host-key, password or sudo prompt becomes a card (self.prompt) instead of a failure.
-        While it runs it is listed in ACTIVITY (the Hosts view), and its remote pid is kept so Stop can end it."""
+        While it runs it is listed in ACTIVITY (the Hosts view), and its remote pid is kept so Stop can end it.
+        stoppable=False: the main Stop waits for it."""
         if not track:
             return self._exec(host, command, timeout, None)
         run_id = secrets.token_hex(4)
         ACTIVITY.add({"id": run_id, "host": host, "what": " ".join(command.split())[:160], "kind": "cmd",
                       "since": int(time.time())}, self)
         try:
-            out = self._exec(host, command, timeout, run_id)
+            out = self._exec(host, command, timeout, run_id, self.cancel if stoppable else None)
             if ACTIVITY.was_stopped(run_id):
                 return f"STOPPED by the person on {host} before it finished: {command}"
             return out
+        except stopping.Stopped as e:
+            # Only our ssh is gone: the command on the host goes on until it is killed there.
+            root = "sudo" in command
+            threading.Thread(target=self._kill_there, args=(host, run_id, root, e.stdin), daemon=True).start()
+            return (f"STOPPED by the person on {host} before it finished: {command}"
+                    + ("\nIt used sudo. mentat asked the host to end the root part too, but has not checked that it did."
+                       if root else ""))
         finally:
             ACTIVITY.remove(run_id)
 
-    def _exec(self, host: str, command: str, timeout: int, run_id: str | None) -> str:
+    def _kill_there(self, host: str, run_id: str, root: bool, stdin: str | None) -> None:
+        """A user may not end what runs as root, so with sudo the kill goes through sudo too, with the same password."""
+        cmd = kill_run(run_id, ("sudo " if stdin else "sudo -n ") if root else "")
+        try:
+            self._run(host, self.sudo_wrap(cmd) if stdin else cmd, 15, stdin)
+        except (OSError, subprocess.SubprocessError):
+            pass  # the host is gone: nothing more to do from here
+
+    def _exec(self, host: str, command: str, timeout: int, run_id: str | None, cancel=None) -> str:
         stdin = None
         mark = (f"mkdir -p ~/.cache/mentat-jobs && echo $$ > ~/.cache/mentat-jobs/run-{run_id}.pid; ") if run_id else ""
         sent = mark + command
         handled: set[str] = set()
         while True:
             try:
-                res = self._run(host, sent, timeout, stdin)
+                res = self._run(host, sent, timeout, stdin, cancel)
+            except stopping.Stopped as e:
+                e.stdin = stdin
+                raise
             except subprocess.TimeoutExpired:
                 return f"TIMED OUT after {timeout}s on {host}: {command}"
             out = (res.stdout or "") + (res.stderr or "")
@@ -952,4 +976,4 @@ class SSHManager:
         b64 = base64.b64encode(content.encode("utf-8")).decode("ascii")
         qpath = shlex.quote(path)
         cmd = f"mkdir -p $(dirname {qpath}) && printf '%s' {shlex.quote(b64)} | base64 -d > {qpath}"
-        return self.remote_exec(host, cmd)
+        return self.remote_exec(host, cmd, stoppable=False)  # a write cut in the middle would leave half a file

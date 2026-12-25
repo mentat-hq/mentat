@@ -1,3 +1,4 @@
+import type { OvRows } from "./views/Overview";
 import type names from "../../../src/mentat/events.json";
 import type { HostMsg } from "../settings/messages";
 
@@ -62,6 +63,9 @@ export interface Shapes {
   error: { text?: string; gone?: boolean };
   file: { path: string; file: string; line?: number; text: string; diff?: string; again?: boolean };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
+  details: { rows: OvRows };
+  details_act: { key: string };
+  details_show: { tab: "ov" | "cx" | "hosts" };
   /** The eye: is the editor following the edits, and did one wait? No "on": nothing was edited yet. */
   follow: { on?: boolean; dot?: boolean };
   heartbeat: { what?: string };
@@ -99,9 +103,14 @@ export interface Shapes {
   starters: { items?: Starter[]; hidden?: string[]; pinned?: string[] };
   starters_menu_request: object;
   stats: { stats?: Stats };
+  /** Nobody answered this card, and Hands-off went on. */
+  skipped: { id: string };
   steered: { ids?: number[] };
   think: { text?: string };
   toggle_side: { side: string };
+  chats_act: { act: string; id: string };
+  chats_shown: { on: boolean };
+  sides: { split: boolean; swapped: boolean };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };
   tool_start: { name?: string; detail?: string };

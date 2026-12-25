@@ -202,7 +202,7 @@ def test_nothing_to_open(folder, tmp_path_factory, monkeypatch, capsys):
     assert (rc, started) == (1, []) and "no saved chat" in out
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args([cli.CHAT, "-c", "-r"])
-    args = cli.build_parser().parse_args([cli.CHAT, "--json", "--resume"])  # as bench/selfhost/drive.py starts it
+    args = cli.build_parser().parse_args([cli.CHAT, "--json", "--resume"])
     assert cli._cannot_start_with(args, args.last, args.resume) == ""
 
 

@@ -86,12 +86,12 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 ## You stay in control
 
-mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Shai-Hulud has its own button in VS Code, which asks for the folders; in the terminal you start it with `mentat --shai-hulud PATH`.
+mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Hands-off has its own button in VS Code, which asks for the folders; in the terminal you pick it with `/mode` or start with `mentat --hands-off PATH`.
 
 - **Ask**: reads and explains. Changes nothing.
 - **Edit** (the default): asks before it edits a file or runs a command. A built-in list runs without asking: test, lint and type-check commands (such as `pytest` or `npm test`), read-only git commands (such as `git status`) and read-only shell commands (such as `grep` and `ls`), and only inside your project. The list grows when you choose "always allow" for a command. Note that `npm test` and similar run whatever your project defines for them.
 - **Auto**: edits project files without asking and runs the same list; it asks before other commands. An optional preset lets it run any command inside the project.
-- **Shai-Hulud**: acts without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks for anything that reaches outside the picked folders or that it can't check. Writes outside those folders are blocked by a sandbox only on Linux, when `bwrap` is installed.
+- **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, and before deleting a repository, a release or a branch on GitHub. On Linux with `bwrap` installed, commands run in a sandbox that blocks writes outside those folders. Without it, mentat also asks for any command it can't check.
 
 On Linux with `bwrap` installed, commands that run without asking can write only in your project, the folders you picked and a few cache folders. They can still read other files and use the network. `docker` and `ssh` are the exception: if you allow them, they work outside this sandbox.
 

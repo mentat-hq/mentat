@@ -117,7 +117,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |  # this log is public: the launcher's own goes into the encrypted results
           out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; mkdir -p "$out"
-          env -u VAST_API_KEY -u GH_TOKEN python3 bench/remote/public_result.py "$out" --live &  # all that shows while it runs
+          env -u VAST_API_KEY -u GH_TOKEN python3 bench/remote/public_result.py "$out" --live > >(tee "$RUNNER_TEMP/live.txt") &  # all that shows while it runs
+          env -u VAST_API_KEY scripts/live_comment.sh "$RUNNER_TEMP/live.txt" $$ >/dev/null 2>&1 &  # the same, where Claude can read it
           exec >"$out/launcher.log" 2>&1
           python3 bench/remote/vast.py sweep --github  # what a crashed run left
           args=(--tier "$TIER" --run "$NAME" --cap "$CAP" --commit "$COMMIT" --model "$MODEL")
@@ -146,6 +147,7 @@ jobs:
       - name: What Claude reads
         if: always()
         run: |
+          for _ in {1..90}; do pgrep -f '[l]ive_comment.sh' >/dev/null || break; sleep 1; done  # its last lines, before the job ends it
           out="$HOME/.cache/mentat-bench/results/$NAME-vast-$TIER"; said=$(python3 bench/remote/public_result.py "$out")
           echo "$said"; printf '```\n%s\n```\n' "$said" >>"$GITHUB_STEP_SUMMARY"
           case $WHAT in  # nothing to show for it: red, so that nobody has to watch

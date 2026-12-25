@@ -2,6 +2,20 @@
 and the worker's report. The conductor calls these from its own threads."""
 from __future__ import annotations
 
+from . import rewind
+
+
+def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=None) -> dict:
+    """The person's message as the chat keeps it."""
+    entry: dict = {"role": "user", "content": text}
+    if images:
+        entry["images"] = images
+    if isinstance(msg.get("mid"), str) and msg["mid"]:
+        entry["mid"] = msg["mid"][:64]
+    if (cp := rewind.code_mark(orchestrator)) is not None:
+        entry["cp"] = cp  # the code as it was: editing this message rolls back to here
+    return entry
+
 
 class RequestInChat:
     def __init__(self, agent, orchestrator, entry: dict) -> None:
@@ -25,6 +39,16 @@ class RequestInChat:
         self.agent.ui.emit({"type": "note", "id": nid, "text": text})
         if keep:
             self.agent.save_session()
+
+    def stopped(self, text: str) -> None:
+        """The person stopped the message before a worker had it. text: empty when it was one to a run, which says its
+        own end."""
+        if text:
+            self.agent.messages.append({"role": "assistant", "content": text})
+            self.agent.clear_inflight()
+        self.agent.save_session()
+        if text:
+            self.agent.ui.emit({"type": "cancelled", "text": text, "actions": []})
 
     def done(self, summary: str, was_cancelled: bool, actions: list[dict]) -> None:
         # re/re_ask: what this report answers, so a reload still shows its "replying to" header

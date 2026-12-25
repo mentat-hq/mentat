@@ -3,10 +3,10 @@
 From the Sonnet-vs-mentat bench (#366): one unrelated pytest failure sent the worker reading unrelated files until
 the time limit. Haiku instead checked that the failing test already failed on base. So does the done-gate:
 
-A failing test is left alone only when it fails on base with the same message, is not in the changed files' test
-files and the task doesn't name it: a test the task is about must pass. The full pytest is re-run and may fail in those
-tests only, and the final reply names them. pytest's own --deselect would also leave out every test whose name starts
-the same (test_old, test_older). Base = where the worker started (its own commits count as the change),
+A failing test is left alone, whatever else fails, only when it fails on base with the same message, is not in the
+changed files' test files and the task doesn't name it: a test the task is about must pass. The full pytest is re-run and
+may fail in those tests only, and the final reply names them. pytest's own --deselect would also leave out every test
+whose name starts the same (test_old, test_older). Base = where the worker started (its own commits count as the change),
 checked out in a throwaway detached worktree (the working tree is never touched, so a kill or a second worker can't
 lose edits). Both runs get the write sandbox the failing check had: some tests fail only in there (#311).
 
@@ -23,11 +23,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import edittx
+from . import edittx, stopping
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
@@ -103,7 +104,7 @@ def _positional_targets(args: list[str]) -> list[str]:
 
 
 def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_non_tty: bool = True,
-           zones: list | None = None) -> Run:
+           zones: list | None = None, cancel: threading.Event | None = None) -> Run:
     """pytest with the project's python, in code_root (default root), in the write sandbox when it has zones."""
     from . import checks as checks_mod
     env = edittx._env()
@@ -138,8 +139,7 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
         line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
         cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root) or cmd
     try:
-        r = subprocess.run(cmd, cwd=code_root or root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=TIMEOUT, env=env)
+        r = stopping.run(cmd, cwd=code_root or root, timeout=TIMEOUT, cancel=cancel, env=env)
     except (OSError, subprocess.SubprocessError):
         return Run(ok=None)
     run = parse(f"exit code {r.returncode}\n{r.stdout}{r.stderr}")
@@ -152,7 +152,8 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
     return run
 
 
-def on_base(root: Path, args: list[str], base: str = "", zones: list | None = None) -> Run:
+def on_base(root: Path, args: list[str], base: str = "", zones: list | None = None,
+            cancel: threading.Event | None = None) -> Run:
     """Run these tests on base (default HEAD) in a throwaway detached worktree. Run(ok=None) when that isn't possible."""
     if not (root / ".git").exists():
         return Run(ok=None)
@@ -163,7 +164,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             return Run(ok=None)
-        run = pytest(root, args, code_root=wt, zones=zones)
+        run = pytest(root, args, code_root=wt, zones=zones, cancel=cancel)
         run.failed = {t: m.replace(str(wt), str(root)) for t, m in run.failed.items()}
         return run
     except (OSError, subprocess.SubprocessError):
@@ -185,14 +186,27 @@ def _head(root: Path) -> str:
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+CLOCK = re.compile(r"\d+\.\d{5,}")   # a clock reading in a message, different in every run
+
+
 def same_failure(a: str | None, b: str) -> bool:
-    """The same short message, apart from temporary folders (random names) and pytest's cut at the end."""
+    """The same short message, apart from temporary folders (random names), clock readings and pytest's cut at the end."""
     if a is None:
         return False
     tmp = re.escape(tempfile.gettempdir()) + r"/[^\s'\"]*"
-    x, y = (re.sub(tmp, "TMP", m.removesuffix("...")).rstrip() for m in (a, b))
     cut = a.endswith("...") or b.endswith("...")
-    return x == y or (cut and min(len(x), len(y)) >= 20 and (x.startswith(y) or y.startswith(x)))
+    x, y = (m.removesuffix("...").rstrip() for m in (a, b))
+    long = min(len(x), len(y)) >= 20
+    if a.endswith("..."):   # the cut can go through a clock reading
+        x = re.sub(r"\d+\.\d+$", "N", x)
+    if b.endswith("..."):
+        y = re.sub(r"\d+\.\d+$", "N", y)
+    x, y = (CLOCK.sub("N", re.sub(tmp, "TMP", m)).rstrip() for m in (x, y))
+    return x == y or (cut and long and (x.startswith(y) or y.startswith(x)))
+
+
+def _summary(failed: dict[str, str]) -> str:
+    return "\n".join(["exit code 1", *(f"FAILED {t}{' - ' + m if m else ''}" for t, m in failed.items())])
 
 
 class Focused:
@@ -202,47 +216,58 @@ class Focused:
         self.task = task
         self.start = _head(root) if root is not None else ""   # the base when there is no worktree
         self.skipped: list[str] = []     # node ids the done-gate left out
+        self.before: dict[str, str] = {}   # what failed on base and how; base stays the same for the whole task
 
     def gate(self, agent, fails: list[tuple[str, str]], trip: Callable[[str], None]) -> list[tuple[str, str]]:
-        """Done-gate: a pytest failure made only of exempt tests (module doc) is dropped once nothing
-        else fails in the full suite. Anything else is returned unchanged."""
-        return [(label, result) for label, result in fails
-                if label != "pytest" or not self._only_pre_existing(agent, result, trip)]
+        """Done-gate: a pytest failure made only of exempt tests (module doc) is dropped once nothing else fails in the
+        full suite. With others beside them, the model is told about those others only."""
+        left = [(label, self._without_old(agent, result, trip) if label == "pytest" else result) for label, result in fails]
+        return [(label, result) for label, result in left if label != "pytest" or result]
 
-    def _only_pre_existing(self, agent, result: str, trip: Callable[[str], None]) -> bool:
+    def _without_old(self, agent, result: str, trip: Callable[[str], None]) -> str:
+        """"" when only exempt tests fail, the result as it is when none does, else a result with the others."""
+        self.skipped = []
         now = parse(result)
         if not now.failed or agent.cancel.is_set():
-            return False
+            return result
         wt = agent.ws.worktree
         start, zones = wt.base if wt is not None else self.start, agent.ws.check_zones
         diff = diff_files(agent.ws.root, start)
         mine = set(test_files(agent.ws.root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
-        skip = set(self.skipped)
-        new_fails = dict(now.failed)
+        old: set[str] = set()
+        new_fails, said = dict(now.failed), result
         for _ in range(3):   # -x in _run_checks stops at the first failure; the full run may show more
-            if any(t.partition("::")[0] in mine or t.split("::")[-1].split("[")[0] in self.task for t in new_fails):
-                return False
-            agent.ui.info(f"→ check on base: {len(new_fails)} failing test(s)")
-            base = on_base(agent.ws.root, list(new_fails), start, zones)
-            if not all(same_failure(base.failed.get(t), m) for t, m in new_fails.items()):
-                return False   # passes on base, or fails differently: the change touched it
-            skip |= set(new_fails)
-            agent.ui.info(f"→ check: pytest without {len(skip)} pre-existing failure(s)")
+            others = {t: m for t, m in new_fails.items()
+                      if t.partition("::")[0] not in mine and t.split("::")[-1].split("[")[0] not in self.task}
+            if ask := [t for t, m in others.items() if not same_failure(self.before.get(t), m)]:
+                agent.ui.info(f"→ check on base: {len(ask)} failing test(s)")
+                self.before |= on_base(agent.ws.root, ask, start, zones, agent.cancel).failed
+            old |= {t for t, m in others.items() if same_failure(self.before.get(t), m)}
+            if left := {t: m for t, m in new_fails.items() if t not in old}:   # the change's own, or it touched them
+                return self._without(said or _summary(left), old) if old else result
+            agent.ui.info(f"→ check: pytest without {len(old)} pre-existing failure(s)")
             skip_non_tty = (
                 _NON_TTY_DESELECT not in self.task
                 and not any(Path(f).name in ("test_cli.py", "test_cli_e2e.py") for f in mine)
             )
-            rest = pytest(agent.ws.root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones)
-            if rest.ok is True or (rest.failed and not rest.unseen and skip.issuperset(rest.failed)):
-                self.skipped = sorted(skip)
+            rest = pytest(agent.ws.root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones,
+                          cancel=agent.cancel)
+            if rest.ok is True or (rest.failed and not rest.unseen and old.issuperset(rest.failed)):
+                self.skipped = sorted(old)
                 trip("pre_existing_skipped")
                 agent.actions.append({"kind": "command", "what": "check: pytest", "status": "ok",
                                       "detail": f"all but {len(self.skipped)} that failed before the change"})
-                return True
-            new_fails = {t: m for t, m in rest.failed.items() if t not in skip}
+                return ""
+            new_fails = {t: m for t, m in rest.failed.items() if t not in old}
             if rest.ok is None or not new_fails:
-                return False
-        return False
+                return self._without("exit code 1\nThe full run gave no clear result: it ran out of time, could not start, "
+                                     "or more tests failed than it names.", old)
+            said = ""
+        return self._without(_summary(new_fails), old)
+
+    @staticmethod
+    def _without(said: str, old: set[str]) -> str:
+        return f"{said}\nLeave these alone, they failed the same way before your change: {', '.join(sorted(old))}"
 
     def disclosure(self) -> str:
         if not self.skipped:
