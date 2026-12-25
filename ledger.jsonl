@@ -2362,3 +2362,4 @@
 {"attempt": 1, "event": "pull_request", "pr": [1202], "result": "pass", "run": 51855362769, "sha": "5e74e8ed279f798966bea585616d70a6543a0755", "ts": "2026-12-25T22:10:25Z", "workflow": "real-vscode"}
 {"attempt": 1, "event": "pull_request", "pr": [1201], "result": "pass", "run": 51855099952, "sha": "d1be377ab1a42533fe7c471c0df0bbbb9d50434f", "ts": "2026-12-25T22:12:03Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1202], "result": "pass", "run": 51855362805, "sha": "5e74e8ed279f798966bea585616d70a6543a0755", "ts": "2026-12-25T22:12:17Z", "workflow": "CI"}
+{"attempt": 1, "error": "FAIL vscode-shortcuts (dark)", "event": "merge_group", "job": "draw 5/12", "kind": "test-fail", "pr": [], "result": "fail", "run": 51854877527, "sha": "b17728ecb7d6948d24076cd93deb5b52ab5590ac", "sig": "test-fail:fail vscode-shortcuts (dark)", "step": "Shard result", "ts": "2026-12-25T22:12:36Z", "workflow": "real-vscode"}
