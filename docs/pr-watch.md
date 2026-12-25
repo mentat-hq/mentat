@@ -43,8 +43,9 @@ finished CI and real-vscode run on the `flake-ledger` branch; its
 
 ## Auto-close
 The conflict poll (next section) also closes one of the owner's agents' PRs open 15 minutes that is a draft, has no auto-merge armed,
-conflicts with main, or has a check that failed over 10 minutes ago. The branch is kept. The `needs-review` label
-exempts a PR. A PR is an agent's when its branch is in this repo and is named `claude/*`, `agy/*` or `mentat/*`, or its body starts with the
+conflicts with main, or has a check that failed over 10 minutes ago. A PR that the merge queue
+drops comes back un-armed, so its 15 minutes start again when it left the queue (at every drop, no cap). The branch is kept. The
+`needs-review` label exempts a PR. A PR is an agent's when its branch is in this repo and is named `claude/*`, `agy/*` or `mentat/*`, or its body starts with the
 attribution line (the author is the owner's login, so it cannot tell). A fork is never an agent's, whatever it says.
 Anyone else's PR is never closed: if it conflicts or a check failed, it gets one friendly comment, once.
 

@@ -186,16 +186,23 @@ def test_green_render_says_so():
 
 # ---------- pr_watch: flow against a fake GitHub ----------
 
+def _queue(state="OPEN", queued=False, left=None) -> dict:
+    """GitHub's answer about the merge queue; `left` is when the PR last left it."""
+    return {"data": {"repository": {"pullRequest": {"state": state, "isInMergeQueue": queued,
+                                                    "timelineItems": {"nodes": [{"createdAt": left}] if left else []}}}}}
+
+
 class FakeApi(pw.Api):
     def __init__(self, data: dict, logs: dict | None = None):
         self.repo, self.token = "o/r", "t"
         self.data, self.logs, self.calls = data, logs or {}, []
         self.comments: dict[int, list[dict]] = {}
         self._next = 100
-        self.graphql = {"data": {"repository": {"pullRequest": {"state": "OPEN", "isInMergeQueue": False}}}}
+        self.graphql = _queue()
 
     def call(self, method, path, body=None):
         if path == "/graphql":  # a read, so not in calls
+            assert "timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT])" in body["query"]  # the newest drop
             return self.graphql
         self.calls.append((method, path, body))
         if method == "GET":
@@ -527,14 +534,31 @@ def test_sla_never_closes_a_pr_in_the_merge_queue_or_on_a_guess(monkeypatch):
     api.data["/repos/o/r/pulls"], api.data["/repos/o/r/pulls/5"] = [pr], pr
     monkeypatch.setattr(pw, "NOW", lambda: now)
     for state, queued in (("OPEN", True), ("MERGED", False)):  # merged since the list was read
-        api.graphql = {"data": {"repository": {"pullRequest": {"state": state, "isInMergeQueue": queued}}}}
+        api.graphql = _queue(state, queued)
         pw.conflict_scan(api, False)
     for unclear in (None, {"errors": [{"message": "no"}]}, {"data": {"repository": {"pullRequest": None}}},
-                    {"data": {"repository": {"pullRequest": {"state": "OPEN", "isInMergeQueue": None}}}}):
+                    _queue(queued=None), _queue(left="soon"),
+                    {"data": {"repository": {"pullRequest": {"state": "OPEN", "isInMergeQueue": False}}}}):
         api.graphql = unclear
         with pytest.raises(SystemExit):  # a red run, so a blind watcher is visible
             pw.conflict_scan(api, False)
     assert not [c for c in api.calls if c[0] in ("POST", "PATCH")]
+
+
+def test_sla_starts_again_when_the_merge_queue_drops_a_pr(monkeypatch):
+    """A dropped PR comes back un-armed: PR 1078 was closed 25 seconds after the drop, PR 1141 after 13 (Dec 24-25)."""
+    from datetime import timedelta
+    for reason in ({"auto_merge": None}, {"auto_merge": None, "mergeable": False}):
+        for mins_ago, closed in ((0.4, False), (14, False), (16, True)):
+            api = _fake()
+            pr, now = _sla_pr(80, **reason)
+            api.data["/repos/o/r/pulls"], api.data["/repos/o/r/pulls/5"] = [pr], pr
+            api.graphql = _queue(left=(now - timedelta(minutes=mins_ago)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+            monkeypatch.setattr(pw, "NOW", lambda now=now: now)
+            pw.conflict_scan(api, False)
+            assert (("PATCH", "/repos/o/r/pulls/5", {"state": "closed"}) in api.calls) is closed
+            told = any(path.endswith("/issues/5/labels") for _, path, _ in api.calls)
+            assert told is (pr["mergeable"] is False and not closed)  # a kept PR still hears about its conflict
 
 
 def test_sla_dry_run_does_not_post_or_patch():
