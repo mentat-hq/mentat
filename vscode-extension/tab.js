@@ -46,9 +46,9 @@ async function until(test) {
 
 class Tab {
   /** html(webview, page): the page to show. onChat(view or null): the chat moved into the tab or out of it. onDetails: its
-   *  messages. onSides(sides): something opened beside the chat, went, or changed sides. swapped: get and set the person's side. */
-  constructor({ extensionUri, html, onChat, onDetails, onSides, swapped }) {
-    Object.assign(this, { extensionUri, html, onChat, onDetails, onSides, swapped });
+   *  messages. onSides(sides): something opened beside the chat, went, or changed sides. onVisible(): the chat came into view or went behind another tab. swapped: get and set the person's side. */
+  constructor({ extensionUri, html, onChat, onDetails, onSides, onVisible, swapped }) {
+    Object.assign(this, { extensionUri, html, onChat, onDetails, onSides, onVisible, swapped });
     this.chat = this.details = null;
     // VS Code brings the chat back after a reload, in its place, and hands it over here. Details has nobody to take it back,
     // so VS Code doesn't save it: the right side opens only on a click, and mentat comes back over the whole width.
@@ -230,6 +230,7 @@ class Tab {
     this.alone = vscode.window.tabGroups.all.length === 1;
     const { onDidChangeTabGroups, onDidChangeTabs } = vscode.window.tabGroups;
     const subs = [onDidChangeTabGroups, onDidChangeTabs].map((on) => on(() => this._moved()));
+    subs.push(panel.onDidChangeViewState(() => this.onVisible()));
     panel.onDidDispose(() => {
       for (const s of subs) s.dispose();
       this.chat = this.rows = null;

@@ -8,6 +8,7 @@ import type { Queued } from "../store";
 import { put, s } from "../store";
 import { input, setInput } from "./Composer";
 import { chat } from "./Log";
+import { sentByHand } from "../fresh";
 
 // The messages typed while mentat works. "Steer" items go to the model at its next step (after the current tool or
 // reply); "After" items wait until the run ends. Stop pauses the queue instead of clearing it.
@@ -68,8 +69,8 @@ const Head = () => {
   return <div class="queue-head"><ClockIcon /><span>{s.queuePaused ? "Paused · " + n() + " queued" : n() === 1 ? "Queued" : n() + " queued"}</span>
     <Show when={s.queuePaused && !s.busy}>
       <span class="q-spacer" />
-      <button class="q-ctl" data-tip="Send the next queued message" onClick={() => sendNextQueued()}>Send next</button>
-      <button class="q-ctl" data-tip="Resume the queue" onClick={() => { put((x) => { x.queuePaused = false; }); sendNextQueued(); }}>Resume</button>
+      <button class="q-ctl" data-tip="Send the next queued message" onClick={() => { sentByHand(); sendNextQueued(); }}>Send next</button>
+      <button class="q-ctl" data-tip="Resume the queue" onClick={() => { put((x) => { x.queuePaused = false; }); sentByHand(); sendNextQueued(); }}>Resume</button>
     </Show>
   </div>;
 };
