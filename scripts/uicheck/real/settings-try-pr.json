@@ -1,6 +1,6 @@
 {
   "name": "settings-try-pr",
-  "about": "Real VS Code check: Settings > Build > Try a PR is a git graph, open by itself when the tab shows (no Pick, no quick pick): main is the trunk at the bottom, each green PR a lane with a dashed merge arrow back to main, the draft lane dashed, the current one filled. Clicking a PR shows an installing state, then marks it running. Injected states cover new commits (update), a merged running PR (Back to main highlighted), main running inside the dev window, offline mode (quiet note) and a failed list (Retry). The tab bar ends with an Update icon. `mentat try` is a stub (stubs/mentat-try.sh) that never installs. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-try-pr.json --theme dark,light",
+  "about": "Real VS Code check: Passes at any panel width (heights are read before the box is drawn smaller, under 290 px). Settings > Build > Try a PR is a git graph, open by itself when the tab shows (no Pick, no quick pick): main is the trunk at the bottom, each green PR a lane with a dashed merge arrow back to main, the draft lane dashed, the current one filled. Clicking a PR shows an installing state, then marks it running. Injected states cover new commits (update), a merged running PR (Back to main highlighted), main running inside the dev window, offline mode (quiet note) and a failed list (Retry). The tab bar ends with an Update icon. `mentat try` is a stub (stubs/mentat-try.sh) that never installs. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-try-pr.json --theme dark,light",
   "tryStub": "scripts/uicheck/real/stubs/mentat-try.sh",
   "model": {
     "model": "fake:1b",
@@ -27,7 +27,7 @@
       "timeout": 8000
     },
     {
-      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), t = document.getElementById('setTitle').getBoundingClientRect(); return u.closest('.bar-end') && b.width >= 24 && b.height === 26 && b.left > t.left && b.top < t.bottom && u.dataset.tip === 'Update mentat'; })()",
+      "assert": "(() => { const u = document.getElementById('navUpdate'), b = u.getBoundingClientRect(), t = document.getElementById('setTitle').getBoundingClientRect(); return u.closest('.bar-end') && b.width >= 24 && u.offsetHeight === 26 && b.left > t.left && b.top < t.bottom && u.dataset.tip === 'Update mentat'; })()",
       "msg": "Update sits beside the title in a narrow box"
     },
     {
@@ -45,7 +45,7 @@
       "msg": "no quick pick opens at the top of the window"
     },
     {
-      "assert": "(() => { const r = document.getElementById('set-action:try_pr'), o = [...r.querySelectorAll('.pr-opt')], g = r.querySelector('svg.graph'), card = r.closest('.card'); return !r.querySelector('.act') && card.querySelector('h2 .pr-refresh') && g && g.querySelectorAll('.lane:not(.merge):not(.head-arrow)').length === 3 && g.querySelectorAll('.lane.merge').length === 3 && g.querySelectorAll('.trunk-node').length === 3 && g.querySelectorAll('.trunk').length === 2 && g.querySelectorAll('.lane.draft:not(.merge):not(.head-arrow)').length === 1 && o.map((x) => x.dataset.ref).join() === '482,479,470,main' && o[3].querySelector('.pr-ico svg') && !o[3].classList.contains('on') && g.querySelector('.node.base') && !g.querySelector('.node.base.on') && !r.querySelector('.pr-opt.on') && ((a) => a.textContent.includes('uses GitHub') && a.scrollWidth <= a.clientWidth)(r.querySelector('.pr-about')) && o.every((x) => x.getBoundingClientRect().height === 40) && o[0].querySelector('.pr-num').getBoundingClientRect().left >= g.getBoundingClientRect().right && o[0].querySelector('.pr-age').textContent === '2h' && o[0].querySelector('.pr-ci svg'); })()",
+      "assert": "(() => { const r = document.getElementById('set-action:try_pr'), o = [...r.querySelectorAll('.pr-opt')], g = r.querySelector('svg.graph'), card = r.closest('.card'); return !r.querySelector('.act') && card.querySelector('h2 .pr-refresh') && g && g.querySelectorAll('.lane:not(.merge):not(.head-arrow)').length === 3 && g.querySelectorAll('.lane.merge').length === 3 && g.querySelectorAll('.trunk-node').length === 3 && g.querySelectorAll('.trunk').length === 2 && g.querySelectorAll('.lane.draft:not(.merge):not(.head-arrow)').length === 1 && o.map((x) => x.dataset.ref).join() === '482,479,470,main' && o[3].querySelector('.pr-ico svg') && !o[3].classList.contains('on') && g.querySelector('.node.base') && !g.querySelector('.node.base.on') && !r.querySelector('.pr-opt.on') && ((a) => a.textContent.includes('uses GitHub') && a.scrollWidth <= a.clientWidth)(r.querySelector('.pr-about')) && o.every((x) => x.offsetHeight === 40) && o[0].querySelector('.pr-num').getBoundingClientRect().left >= g.getBoundingClientRect().right && o[0].querySelector('.pr-age').textContent === '2h' && o[0].querySelector('.pr-ci svg'); })()",
       "msg": "git graph: main trunk at the bottom (not running in a prod window), three PR lanes with dashed merge arrows back to main, the draft lane dashed; rows 40 px with number, title, CI check and age right of the graph"
     },
     {
