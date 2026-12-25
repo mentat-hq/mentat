@@ -1,5 +1,5 @@
 // mentat Settings, the extension's side: every mentat.* setting, for the page the chat panel shows (ui/src/settings).
-// Values still live in VS Code configuration (User, or the Workspace when it overrides), so Settings
+// Values still live in VS Code configuration (User, or the Workspace when it overrides, except for ../own.js), so Settings
 // Sync, per-project overrides and hand-edited settings.json keep working. Local only: the one external
 // process is the engine's own command, for its models and state (../engine.js).
 "use strict";
@@ -7,6 +7,7 @@ const vscode = require("vscode");
 const fs = require("fs");
 const path = require("path");
 const engine = require("../engine");
+const { OWN, setting } = require("../own");
 
 // Layout of the panel. Types, defaults and enum values come from package.json, so this only adds labels,
 // grouping and plain descriptions ("description" here wins over package.json's, "" means none). Every
@@ -43,8 +44,7 @@ const SECTIONS = [
     { card: "Ollama", action: "remove_model", label: "Remove model", description: "Delete a model to free disk", button: "Remove", icon: "trash", danger: true },
   ] },
   { id: "build", title: "Build", rows: [
-    { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Installs into a separate mentat dev window. Contacts GitHub." },
-    { card: "mentat", action: "update", label: "Update mentat", description: "", button: "Update", icon: "download" },
+    { card: "Try a PR", action: "try_pr", label: "Try a PR", control: "prs", description: "Own window, uses GitHub" },
     { card: "mentat", key: "command", label: "mentat CLI", control: "text", placeholder: "mentat", mono: true, description: "" },
     { card: "mentat", info: "version", label: "Version" },
   ] },
@@ -118,10 +118,10 @@ class Settings {
         control: spec.control || controlFor(s),
         description: "description" in spec ? spec.description : plainText(s.markdownDescription || s.description || ""),
         options: Array.isArray(s.enum) ? s.enum.map((v, i) => ({ value: v, about: (s.enumDescriptions || [])[i] || "" })) : undefined,
-        value: cfg.get(spec.key),
+        value: setting(spec.key),
         defaultValue: info.defaultValue !== undefined ? info.defaultValue : s.default,
         userSet: info.globalValue !== undefined,
-        workspaceSet: info.workspaceValue !== undefined,
+        workspaceSet: info.workspaceValue !== undefined && !OWN.includes(spec.key),
       };
     };
     const sections = SECTIONS.map((sec) => ({ id: sec.id, title: sec.title, rows: sec.rows.map(row).filter(Boolean) }));
@@ -160,7 +160,7 @@ class Settings {
     } else if (m.type === "set" && typeof m.key === "string") {
       // Edit where the value currently comes from: the workspace when it overrides, else the user.
       const info = cfg.inspect(m.key) || {};
-      const target = info.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      const target = info.workspaceValue !== undefined && !OWN.includes(m.key) ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
       let value = m.value;
       if (info.defaultValue !== undefined && JSON.stringify(value) === JSON.stringify(info.defaultValue) && target === vscode.ConfigurationTarget.Global) {
         value = undefined; // back to default: drop the line from settings.json

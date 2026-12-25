@@ -26,15 +26,15 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"edit\"] = c[0]; return c.every((x) => x === fg); })()",
-      "msg": "edit: a switch that is on, the open tab and Add should be the text colour"
+      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"edit\"] = c[0]; const tint = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return c.every((x) => x === fg) && tint('.tab[aria-selected=\"true\"]') !== tint('.tab[aria-selected=\"false\"]'); })()",
+      "msg": "edit: a switch that is on, the open tab and Add should be the text colour, and only the open tab has a tint"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"edit\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
-      "msg": "edit: the open tab needs 3:1 contrast on the page"
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color), b = L(getComputedStyle(document.querySelector('#settingsPage .wrap')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "msg": "edit: the open tab's name needs 3:1 contrast on the page"
     },
     {
       "js": "'edit accent ' + window.__acc.edit + ', contrast ' + window.__cr.toFixed(2)"
@@ -70,15 +70,15 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"auto\"] = c[0]; return c.every((x) => x === fg); })()",
-      "msg": "auto: a switch that is on, the open tab and Add should be the text colour"
+      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"auto\"] = c[0]; const tint = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return c.every((x) => x === fg) && tint('.tab[aria-selected=\"true\"]') !== tint('.tab[aria-selected=\"false\"]'); })()",
+      "msg": "auto: a switch that is on, the open tab and Add should be the text colour, and only the open tab has a tint"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"auto\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
-      "msg": "auto: the open tab needs 3:1 contrast on the page"
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color), b = L(getComputedStyle(document.querySelector('#settingsPage .wrap')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "msg": "auto: the open tab's name needs 3:1 contrast on the page"
     },
     {
       "js": "'auto accent ' + window.__acc['auto'] + ', contrast ' + window.__cr.toFixed(2)"
@@ -114,15 +114,15 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"ask\"] = c[0]; return c.every((x) => x === fg); })()",
-      "msg": "ask: a switch that is on, the open tab and Add should be the text colour"
+      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"ask\"] = c[0]; const tint = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return c.every((x) => x === fg) && tint('.tab[aria-selected=\"true\"]') !== tint('.tab[aria-selected=\"false\"]'); })()",
+      "msg": "ask: a switch that is on, the open tab and Add should be the text colour, and only the open tab has a tint"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"ask\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
-      "msg": "ask: the open tab needs 3:1 contrast on the page"
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color), b = L(getComputedStyle(document.querySelector('#settingsPage .wrap')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "msg": "ask: the open tab's name needs 3:1 contrast on the page"
     },
     {
       "js": "'ask accent ' + window.__acc['ask'] + ', contrast ' + window.__cr.toFixed(2)"
@@ -141,11 +141,11 @@
       "click": "#wormModeBtn"
     },
     {
-      "wait": "document.querySelector('#modePop.open .mp-row[data-path=\"/var/tmp\"]')",
+      "wait": "document.querySelector('#modePop.open .mp-row[data-path$=\"/Downloads\"]')",
       "timeout": 5000
     },
     {
-      "click": "#modePop .mp-row[data-path='/var/tmp']"
+      "click": "#modePop .mp-row[data-path$='/Downloads']"
     },
     {
       "wait": "document.querySelector('#modePop.open .mp-go:not(:disabled)')",
@@ -172,15 +172,15 @@
       "sleep": 300
     },
     {
-      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"shai-hulud\"] = c[0]; return c.every((x) => x === fg); })()",
-      "msg": "shai-hulud: a switch that is on, the open tab and Add should be the text colour"
+      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"shai-hulud\"] = c[0]; const tint = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return c.every((x) => x === fg) && tint('.tab[aria-selected=\"true\"]') !== tint('.tab[aria-selected=\"false\"]'); })()",
+      "msg": "shai-hulud: a switch that is on, the open tab and Add should be the text colour, and only the open tab has a tint"
     },
     {
       "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"shai-hulud\"] = v; return true; })()"
     },
     {
-      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]'), '::after').backgroundColor), b = L(getComputedStyle(document.getElementById('settingsPage')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
-      "msg": "shai-hulud: the open tab needs 3:1 contrast on the page"
+      "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color), b = L(getComputedStyle(document.querySelector('#settingsPage .wrap')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
+      "msg": "shai-hulud: the open tab's name needs 3:1 contrast on the page"
     },
     {
       "js": "'shai-hulud accent ' + window.__acc['shai-hulud'] + ', contrast ' + window.__cr.toFixed(2)"

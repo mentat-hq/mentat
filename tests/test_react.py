@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, orchestrator
-from mentat.orchestrator import (ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, PERSON_STOP, REACTIONS, STOP_WORDS,
+from mentat import agent, orchestrator, stopping
+from mentat.orchestrator import (ORCHESTRATOR_SYSTEM, ORCHESTRATOR_TOOLS, PERSON_STOP, REACTIONS,
                                  Orchestrator, reaction_emoji, take_reaction)
 from mentat.trace import classify_error
 from test_worker_chips import EmitUI
@@ -327,7 +327,7 @@ def _panel_run(tmp_path, monkeypatch, report, messages, front=None):
         yield json.dumps({"type": "set_mode", "mode": "ask"}) + "\n"
 
     agent.json_repl(a, lines(), orchestrator=orch)
-    assert len(asked) == sum(not STOP_WORDS.match(m) for m in messages)
+    assert len(asked) == sum(not stopping.WORDS.match(m) for m in messages)
     go.set()
     orch.bg_thread.join(5)
     assert not orch.bg_thread.is_alive()
@@ -398,12 +398,22 @@ def test_a_typed_stop_is_the_stop_button(tmp_path: Path, monkeypatch):
     assert [(e["type"], e["text"]) for e in end] == [("cancelled", PERSON_STOP)] and orch.was_cancelled
 
 
-@pytest.mark.parametrize("text, stops", [
-    ("stop", True), ("Stop.", True), ("please stop", True), ("ok, stop it now", True), ("stop the worker", True),
-    ("cancel that", False), ("abort!", False), ("stop working on this", False), ("stop the dev server", False),
-    ("stop?", False), ("don't stop", False), ("stop it from flickering", False), ("cancel button is broken", False), ("no", False)])
-def test_only_a_bare_stop_is_caught(text, stops):
-    assert bool(STOP_WORDS.match(text)) is stops
+@pytest.mark.parametrize("text", [
+    "stop", "Stop.", "please stop", "ok, stop it now", "stop the worker", "STOP STOP", "stopp", "cancel that", "abort!", "wait",
+    "hold on", "no, stop", "just stop", "stop working on this", "stop doing that", "stop...",
+    "stop, you are deleting the wrong files", "stop - wrong file", "wait\nthat is the wrong branch",
+    "stop immediately", "stop what you're doing", "wait a sec", "stop (wrong repo)", "stop, why are you deleting that?",
+    "wait, stop! what are you doing?", "wait wait stop!! are you deleting my files?", "hold on, stop. Is that the wrong folder?"])
+def test_a_stop_word_up_to_a_break_stops(text):
+    assert stopping.WORDS.match(text)
+
+
+@pytest.mark.parametrize("text", [
+    "stop the dev server", "stop using tabs", "stop?", "stop now?", "don't stop", "can you stop?", "stop it from flickering",
+    "wait for the tests", "cancel button is broken", "stop.py is broken", "stop-gap fix please", "stopwatch is off",
+    "wait, which branch are you on?", "hold on, did the tests run?", "wait wait, is it done?", "no"])
+def test_more_words_without_a_break_go_to_the_model(text):
+    assert not stopping.WORDS.match(text)
 
 
 def test_stop_with_nothing_running_goes_to_the_model(tmp_path: Path):

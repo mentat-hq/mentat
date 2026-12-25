@@ -1,3 +1,4 @@
+import { LEFT, LineIcon, RIGHT } from "../shared/chat/icons";
 // 16px line icons (stroke = currentColor) for buttons and the section strip.
 const FOLDER = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
 const BRANCH = '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>';
@@ -13,6 +14,7 @@ const P: Record<string, string> = {
   key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
   edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
   out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
+  away: '<path d="M5 11l6-6M6 5h5v5"/>',
   person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
   spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
   eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
@@ -27,6 +29,6 @@ const P: Record<string, string> = {
 
 export const Icon = (p: { name: string }) => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" innerHTML={P[p.name] || ""} />;
 export const XIcon = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>;
-export const Chevron = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6" /></svg>;
-export const ComboArrow = () => <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3" /></svg>;
+export const Turn = (p: { back: boolean }) => <LineIcon d={p.back ? LEFT : RIGHT} w={1.2} />;
+export const ComboArrow = () => <svg viewBox="0 0 12 12" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4.2 5h3.6L6 7.2z" /></svg>;
 export const Check = () => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>;

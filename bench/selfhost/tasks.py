@@ -6,6 +6,7 @@ runner's repo. Every task also gets the regression check (full pytest minus test
 that the check fails on the setup state and passes once fixed.
 """
 
+from self_fix import SELF_FIX
 
 BASE = "157cbb6a777c1fd461914f9330aae40f03a8faf2"  # main, Dec 17 2026 (0.1.195)
 
@@ -350,7 +351,7 @@ for _t in PR_TASKS:  # the PR's test files as merged, read from git when needed
         ["git", "show", f"{c}:{p}"], cwd=_PR_FILE.parent, capture_output=True, text=True, check=True).stdout)
         for p in _t["hidden_tests"]}
 
-ALL_TASKS = TASKS + EXTRA_TASKS + PR_TASKS
+ALL_TASKS = TASKS + EXTRA_TASKS + PR_TASKS + SELF_FIX  # the self-fix check: by id only
 
 # Quick old-vs-new set for harness changes: the tasks mentat failed in the Dec 17 runs plus the replay.
 SMOKE = ["reviewer-family", "env-local", "checks-bash", "always-allow"]

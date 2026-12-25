@@ -27,3 +27,10 @@ def test_the_shards_together_run_everything_once_and_take_about_as_long():
     times = json.loads((ROOT / "scripts/uicheck/durations.json").read_text(encoding="utf-8"))
     load = [sum(times.get(Path(w.split(" ", 1)[1]).stem, 20) for w in s) for s in shards]
     assert max(load) < 1.15 * max(sum(load) / n, *times.values()), load  # one recipe can't be split
+
+
+def test_a_rerun_job_replaces_its_failed_trys_pictures():
+    # Of two artifacts with one name, download-artifact takes the highest id, and GitHub's ids are not in time order:
+    # the scoring job may get the failed try's pictures, and every state in them scores 0.
+    upload = WORKFLOW[WORKFLOW.index("name: shard-${{ matrix.shard }}"):].split("- name:", 1)[0]
+    assert "overwrite: true" in upload

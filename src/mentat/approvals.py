@@ -10,6 +10,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
+import uuid
 from pathlib import Path
 from . import access as access_mod
 from .cmdrules import GIT, command_prefix, covers
@@ -86,7 +89,7 @@ _CD_HOME, _CD_AWAY = (re.compile(r"(?:^|[\s;&|({!='\"]|^-\w*c)cd(?:['\"]|\s*(?:$
 
 def _inline_code(words: list[str]) -> bool:
     """True when an interpreter in the command is given code on the command line (bash -c, python3 -c, node -e)."""
-    return any(_code_flag_follows(Path(w).name, words[i + 1:]) for i, w in enumerate(words) if _is_worm_inline(Path(w).name))
+    return any(_code_flag_follows(Path(w).name, words[i + 1:]) for i, w in enumerate(words) if _is_inline(Path(w).name))
 
 
 def _code_flag_follows(prog: str, args: list[str]) -> bool:
@@ -94,7 +97,7 @@ def _code_flag_follows(prog: str, args: list[str]) -> bool:
     for w in args:
         if value:
             value = False
-        elif _is_worm_inline_code_flag(prog, w):
+        elif _is_inline_code_flag(prog, w):
             return True
         elif not w.startswith(("-", "+")) or (prog.startswith("python") and w.startswith("-m")):
             return False  # a script or a module: the rest are its own arguments
@@ -112,11 +115,11 @@ def _code_words_ok(ui, command: str, zones: list[Path]) -> bool:
     except ValueError:
         return False
     progs = {Path(w).name for w in words}
-    inline = any(_is_worm_inline(x) for x in progs)
+    inline = any(_is_inline(x) for x in progs)
     git_c = "git" in progs and any(w.startswith("-c") for w in words[1:])
     if not (inline or git_c or progs & {"awk", "gawk", "mawk", "nawk"}):
         return True
-    shell = git_c or bool(progs & set(_WORM_SHELLS))
+    shell = git_c or bool(progs & set(_SHELL_PROGS))
     if sandbox_ready():
         return all(ui.access.code_paths_ok(_fill_text(ui, w), shell, zones, False)
                    and (w == "cd" or not _CD_HOME.search(w)) for w in words[1:])
@@ -199,6 +202,19 @@ _PUSH_OVERWRITES = [
     (re.compile(GIT + rf"\s+(?:push|send-pack)\b{_REST}\s(?:--de\w*|--m\w*|--pru\w*|-\w*d|:\S)"), "deletes a branch on the remote"),
 ]
 
+# Deleting a repository, a release or a branch on GitHub asks in every mode too (the person, Dec 24 2026). Not
+# `gh pr merge --delete-branch`: that is the clean-up after a merge.
+_GH_GONE = r"/?repos/(?:[^/\s]+/[^/\s?]+|\$[^/\s]+)(?:/releases/\d+|/git/refs/heads/\S+)?/?(?=\s|$)"
+_GITHUB_DELETES = [
+    (re.compile(r"\bgh\s+repo\s+delete(?=\s|$)"), "deletes a repository on GitHub"),
+    (re.compile(r"\bgh\s+release\s+delete(?=\s|$)"), "deletes a release on GitHub"),
+    (re.compile(r"\bgh\s+pr\s+close\b[^\n;]*\s(?:-\w*d\w*|--delete-branch)(?=\s|$)"), "deletes a branch on GitHub"),
+    (re.compile(rf"\bgh\s+api\b(?=[^\n;]*\s(?:-X|--method)[\s=]*DELETE\b)[^\n;]*\s(?:https:/{{2}}api\.github\.com)?{_GH_GONE}"
+                rf"|\bcurl\b(?=[^\n;]*\s(?:-\w*X|--request)[\s=]*DELETE\b)[^\n;]*\shttps:/{{2}}api\.github\.com{_GH_GONE}"
+                r"|\bgh\s+api\b[^\n;]*\bgraphql\b[^\n;]*delete(?:Ref|Repository)\b", re.I),
+     "deletes a repository, release or branch on GitHub"),
+]
+
 # Commands that ask every time, even with a remembered approval. (pattern, why)
 _ALWAYS_ASK = [
     (re.compile(r"\brm\s+(?:-\S+\s+)*-\w*[rRf]"), "deletes files"),
@@ -240,11 +256,11 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
     with -b, -t or --orphan, where they are a new branch and its start."""
     for text, _ in each_command(command):
         try:
-            tokens = _worm_tokenize(re.sub(r"\$\([^()]*\)|`[^`]*`", "X", text))
+            tokens = _tokenize(re.sub(r"\$\([^()]*\)|`[^`]*`", "X", text))
         except ValueError:
             continue
         words = [w for i, (w, op) in enumerate(tokens) if not op and not (i and tokens[i - 1][1])]  # no redirects
-        if depth < 2 and any(Path(w).name in _WORM_INLINE | {"eval", "foreach"} for w in words) and any(
+        if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w in words) and any(
                 _checkout_puts_files_back(w, depth + 1) for w in words if "checkout" in w and " " in w):
             return True
         for at in (i + 1 for i, w in enumerate(words) if Path(w).name == "git"):
@@ -259,26 +275,28 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
 def push_overwrites(command: str, depth: int = 0) -> str:
-    """Why this push loses something on the remote, or "". Reads the words as the shell does, so quotes, `X=1 git` and
-    `if ...; then git` hide nothing. Not seen: a git alias or a script that does the push."""
+    """Why this push (or gh command) loses something on the remote, or "". Reads the words as the shell does, so quotes,
+    `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
+    sandbox guard/git and guard/gh see those."""
     try:
-        tokens = _worm_tokenize(command.replace("\\\n", ""))
+        tokens = _tokenize(command.replace("\\\n", ""))
     except ValueError:
         return ""
     # Spaces, quotes and ; & | inside a word (a folder's name, a message) don't end it.
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in _PUSH_OVERWRITES if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES) if rx.search(text)), ""):
         return why
-    if depth < 2 and any(Path(w).name in _WORM_INLINE | {"eval", "foreach"} for w, op in tokens if not op):
+    if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
-    return ""
+    # git -c alias.x='!git push -f': git runs what follows the !
+    return next((why for w, op in tokens if not op and "=!" in w and depth < 2 and (why := push_overwrites(w.split("=!", 1)[1], depth + 1))), "")
 
 def always_ask_reason(command: str, access=None) -> str:
     """Why a command must be approved every time ("" when it can be remembered)."""
     try:
-        tokens = _worm_tokenize(command)
+        tokens = _tokenize(command)
     except ValueError:
         tokens = []
     saw_wsl = False
@@ -416,18 +434,18 @@ def remember_options(ui, command: str) -> dict:
         return {"chat": True, "project": {"kind": "prefix", "rule": ", ".join(need), "parts": need}}
     return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
 
-_WORM_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
-               "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
-               "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
-               "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
-               "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec",
-               "wsl", "wsl.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
-               "sshpass", "autossh", "slogin", "mosh", "sshfs", "ssh-copy-id", "pssh", "pdsh", "parallel-ssh",
-               "torsocks", "proxychains", "proxychains4", "caffeinate", "faketime", "entr", "dbus-run-session",
-               "tmux", "screen", "function", "coproc", "time", "ssh-agent", "rsh", "dbclient", "podman", "docker-compose"}
+_BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
+          "env", "nohup", "timeout", "nice", "watch", "ssh", "scp", "rsync", "sftp", "docker", "kubectl",
+          "chroot", "command", "builtin", "trap", "alias", "setsid", "stdbuf", "ionice", "chrt", "taskset",
+          "flock", "unbuffer", "script", "strace", "ltrace", "gdb", "busybox", "fakeroot", "unshare",
+          "nsenter", "systemd-run", "at", "batch", "crontab", "bwrap", "firejail", "runuser", "pkexec",
+          "wsl", "wsl.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
+          "sshpass", "autossh", "slogin", "mosh", "sshfs", "ssh-copy-id", "pssh", "pdsh", "parallel-ssh",
+          "torsocks", "proxychains", "proxychains4", "caffeinate", "faketime", "entr", "dbus-run-session",
+          "tmux", "screen", "function", "coproc", "time", "ssh-agent", "rsh", "dbclient", "podman", "docker-compose"}
 
-_WORM_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
-                "deno", "bun", "pwsh", "powershell"}
+_INLINE = {"bash", "sh", "zsh", "dash", "fish", "ksh", "python", "python3", "node", "perl", "ruby", "php",
+           "deno", "bun", "pwsh", "powershell"}
 
 # Shell words after which a new command starts (`if cd; then ...`, `! cd`, `{ cd; }`).
 _SHELL_KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "time", "{", "}", "fi",
@@ -449,9 +467,10 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
         p = (root / Path(str(path)).expanduser()).resolve()
     except (OSError, RuntimeError):
         return False
-    return any(p == z or z in p.parents for z in zones)
+    return any(p == z or z in p.parents for z in zones) or (
+        zones == getattr(ui, "hands_off", None) and _in_scratch(ui, scratch_path(ui, p)))
 
-def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
+def _text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
     """A quoted string with spaces may be code something else runs (`trap '...'`, `find -exec sh -c '...'`,
     `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command."""
     if depth > 2:
@@ -471,9 +490,9 @@ def _worm_text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
 # The few expansions Hands-off can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
 # command runs in. `NAME=$NAME:...` (also with export) only extends a search path the agent already has, so
 # that self-reference is dropped before the check; every other `$` still goes to the card.
-_WORM_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
+_PWD = re.compile(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD(?![A-Za-z0-9_])")
 
-_WORM_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(\n])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
+_SELF_REF = re.compile(r"(?P<pre>(?:^|[;&|(\n])\s*(?:export\s+)?)(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
                             r"(?P<q>\"?)(?P<val>[^\s;&|()<>'\"`]*)(?P=q)(?=[\s;&|)]|$)")
 
 # `uv run` options that take a value. --directory and --project move where it runs: checked as paths.
@@ -482,10 +501,10 @@ _UV_RUN_VALUE_OPTS = {"--with", "--with-editable", "--with-requirements", "--pyt
                       "--directory", "--project", "--script", "-w"}
 
 def hands_off_expand(ui, command: str) -> str:
-    """The command with the expansions Hands-off understands written out (see _WORM_PWD, _WORM_SELF_REF)."""
+    """The command with the expansions Hands-off understands written out (see _PWD, _SELF_REF)."""
     acc = getattr(ui, "access", None)
     root = str(acc.root if acc is not None else Path.cwd())
-    out = _WORM_PWD.sub(lambda m: shlex.quote(root), command)
+    out = _PWD.sub(lambda m: shlex.quote(root), command)
 
     def drop_self(m: re.Match) -> str:
         name, val = m.group("name"), m.group("val")
@@ -495,7 +514,7 @@ def hands_off_expand(ui, command: str) -> str:
             return m.group(0)
         rest = ":".join(x for x in keep if x)
         return f"{m.group('pre')}{name}={m.group('q')}{rest}{m.group('q')}"
-    return _WORM_SELF_REF.sub(drop_self, out)
+    return _SELF_REF.sub(drop_self, out)
 
 def hands_off_ok(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> bool:
     """Hands-off runs a command without asking only when every argument that could be a path stays in the
@@ -509,12 +528,97 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
         return ""
     for part in val.split(":"):
         if part and ("/" in part or part.startswith(("~", "."))) and not in_hands_off(ui, part, zones):
-            return f"{part} is outside the Hands-off folders"
+            return f"{part} is outside your folders"
     return ""
 
 def hands_off_card_why(ui, command: str) -> str:
-    """The line on a Hands-off approval card that says why this command still asks (#302)."""
-    return "Hands-off asks: " + hands_off_why(ui, command)
+    """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
+    why = hands_off_asks(ui, command)
+    return "I" + why[1:] if why.startswith("it") else why
+
+# Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
+_LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
+                   "mosh", "sshfs", "ssh-copy-id", "pssh", "pdsh", "parallel-ssh", "rsh", "dbclient", "sudo", "su", "doas",
+                   "pkexec", "runuser", "systemd-run", "nsenter", "at", "batch", "crontab", "tmux", "screen", "wsl"}
+_RUNS_ARGUMENTS = _BLIND - {"cd", "pushd", "popd", "source", "."} | {"find", "uv"}  # another command stands in them
+_ONLY_READS = _FILTERS - {"sort"} | {"ls", "stat", "file", "du", "echo", "diff"}
+_PLAIN_PROGRAMS = _ONLY_READS | {"sort", "sed", "git", "gh", "pytest", "rm", "cp", "mv", "make", "npm"}  # what follows is no command
+
+def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
+    """Why this command needs a card in Hands-off, or "". Where the write sandbox works, a command that can't be read
+    ($VARS, heredocs, node -e) runs in it: a write outside the folders is stopped there and asks, and so does a push that
+    overwrites. What still asks first is what the sandbox can't hold."""
+    zones = getattr(ui, "hands_off", None) or []
+    if not zones:
+        return "Hands-off is off"
+    if why := push_overwrites(command):
+        return f"it {why}"
+    why = hands_off_why(ui, command)
+    if not why or not sandbox_ready() or not _guard_ready():
+        return why
+    for text, _ in each_command(command):
+        try:
+            tokens = _tokenize(text)
+        except ValueError:
+            tokens = [(w, False) for w in text.split()]
+        files = [i for i in range(1, len(tokens)) if tokens[i - 1][1] and set(tokens[i - 1][0]) & set("<>")]
+        words = [w for i, (w, op) in enumerate(tokens) if not op and i not in files]
+        prog = Path(words[0]).name if words else ""
+        passes_on = prog in _RUNS_ARGUMENTS or "&>" in text  # one sh reads `x &>f cmd` as two commands
+        for name in (Path(w).name for w in (words if passes_on else words[:1])):
+            if name.lower() in _LEAVES_SANDBOX or name.lower().endswith(".exe"):
+                return f"it uses {name}, which works outside the sandbox"
+            if (name in _PLAIN_PROGRAMS or _is_inline(name)) and "&>" not in text:
+                break
+        if prog == "rsync" and any(re.match(r"rsync://|[\w.@-]+:", w) for w in words[1:]):
+            return "it copies to or from another machine"
+        if prog in ("code", "code-insiders") and any("install-extension" in w for w in words):
+            return "it installs or removes a VS Code extension"
+        if why := _reaches_private(ui, [w for w, op in tokens if not op], zones, prog in _ONLY_READS and not files):
+            return why
+        if _depth < 2 and (prog in _SHELL_PROGS or prog in ("eval", "trap")):  # bash -c 'docker ps'
+            if why := next((y for w in words[1:] if " " in w and (y := hands_off_asks(ui, w, _depth + 1))), ""):
+                return why
+    return ""
+
+def free_read(ui, path: str, kind: str) -> bool:
+    """Hands-off shows no card to read this: it is in the folders, or it is a plain file elsewhere and commands could
+    read it too (they run in the write sandbox). Credentials always ask, and a .env outside the folders."""
+    return kind != "credentials" and (in_hands_off(ui, path) or (
+        kind == "outside" and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
+
+def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> str:
+    """Why these words of a command ask although it runs in the sandbox: they name credentials, or (unless it only `reads`)
+    a folder the sandbox leaves writable for npm, uv and pip, or one that holds such a folder, like `rm -rf ~`."""
+    acc = getattr(ui, "access", None)
+    if acc is None:
+        return ""
+    if words == ["cd"]:
+        return "it goes to your home folder"
+    open_to_all = [(acc.home / c).resolve() for c in _HOME_CACHES]
+    shell = bool(words) and Path(words[0]).name in (*_SHELL_PROGS, "eval", "trap")
+    for at, word in enumerate(words):  # the first one, the program itself, may live in ~/.cache
+        word = _fill_text(ui, word)
+        code = any(c.isspace() for c in word) or words[0] in ("sed", "awk", "gawk", "mawk")
+        if code and shell and _CD_HOME.search(word):
+            return "it goes to your home folder"
+        for piece in re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code else [word, *word.split("=")[1:]]:
+            bare = re.split(r"[*?\[]", piece, maxsplit=1)[0]
+            if bare != piece:
+                bare = bare[:bare.rfind("/") + 1]  # ~/.c* may be ~/.cache
+            if not ("/" in bare or bare.startswith(("~", ".."))) or (code and not shell and not bare.strip("/~")):
+                continue  # a lone / or ~ in code is an operator
+            try:
+                p = (acc.root / Path(bare).expanduser()).resolve()
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if in_hands_off(ui, p, zones):
+                continue
+            if acc.is_secret(p):
+                return f"{piece} holds credentials"
+            if not reads and not (at == 0 and "/.cache/" in str(p)) and any(p == c or p in c.parents or c in p.parents for c in open_to_all):
+                return f"{piece} is outside your folders"
+    return ""
 
 # Per-interpreter options taking a separate non-script value (so the next token must NOT satisfy inline_file).
 _INLINE_VALUE_OPTS: dict[str, set[str]] = {
@@ -527,13 +631,13 @@ _INLINE_VALUE_OPTS: dict[str, set[str]] = {
 }
 
 
-_WORM_SHELLS = ("bash", "sh", "zsh", "dash", "fish", "ksh")
+_SHELL_PROGS = ("bash", "sh", "zsh", "dash", "fish", "ksh")
 
 
 def _inline_value_opts(prog: str) -> set[str]:
     if prog.startswith("python"):
         return _INLINE_VALUE_OPTS["python"]
-    if prog in _WORM_SHELLS:
+    if prog in _SHELL_PROGS:
         return _INLINE_VALUE_OPTS["shell"]
     return _INLINE_VALUE_OPTS.get(prog, set())
 
@@ -550,23 +654,23 @@ def _takes_inline_value(prog: str, w: str) -> bool:
     return False
 
 
-def _is_worm_inline(prog: str) -> bool:
-    return prog in _WORM_INLINE or bool(re.match(r"^python\d+(?:\.\d+)*$", prog))
+def _is_inline(prog: str) -> bool:
+    return prog in _INLINE or bool(re.match(r"^python\d+(?:\.\d+)*$", prog))
 
 
-def _is_worm_inline_code_flag(prog: str, w: str) -> bool:
-    if not _is_worm_inline(prog):
+def _is_inline_code_flag(prog: str, w: str) -> bool:
+    if not _is_inline(prog):
         return False
     if prog in ("deno", "bun") and w == "eval":
         return True
-    if prog in _WORM_SHELLS and len(w) > 1 and w[0] in "-+" and w[1] != w[0] and ("c" in w[1:] or "s" in w[1:]):
+    if prog in _SHELL_PROGS and len(w) > 1 and w[0] in "-+" and w[1] != w[0] and ("c" in w[1:] or "s" in w[1:]):
         return True
     if not w.startswith("-") or w == "-":
         return False
     opt = w.split("=", 1)[0]
     if prog in ("pwsh", "powershell"):
         return opt.lower() in ("-c", "-command", "-e", "-ec", "-enc", "-encodedcommand")
-    if prog in _WORM_SHELLS and opt == "--stdin":
+    if prog in _SHELL_PROGS and opt == "--stdin":
         return True
     if opt in ("-c", "-e", "--eval", "--command"):
         return True
@@ -593,7 +697,7 @@ def _is_worm_inline_code_flag(prog: str, w: str) -> bool:
     return False
 
 
-def _worm_tokenize(command: str) -> list[tuple[str, bool]]:
+def _tokenize(command: str) -> list[tuple[str, bool]]:
     """POSIX-style shell tokenizer returning (token, is_op) pairs, where is_op=True ONLY for unquoted
     shell operators/separators (;&|<>()\\n). Raises ValueError on unclosed quotes or dangling backslash."""
     tokens: list[tuple[str, bool]] = []
@@ -699,7 +803,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
     if "$" in command or "`" in command:
         return "it uses $VARS or $(...), which can't be checked"
     try:
-        tokens = _worm_tokenize(command)
+        tokens = _tokenize(command)
     except ValueError:
         return "its quoting can't be read"
     if why := push_overwrites(command):
@@ -713,7 +817,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
     stdin_code = "it runs code from stdin or inline, which can't be checked"
 
     def end_of_command() -> bool:
-        return not (_is_worm_inline(prog) and (not inline_file or saw_herestring))
+        return not (_is_inline(prog) and (not inline_file or saw_herestring))
 
     redir = ""
     both_ways = False  # after `&>file`: one sh reads the next word as an argument, another as a new command
@@ -735,29 +839,29 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             here, redir = "<<<" in redir, ""
             if here:
                 saw_herestring = True
-                if not first and _is_worm_inline(prog):
+                if not first and _is_inline(prog):
                     return stdin_code
                 continue
             if w != "/dev/null" and not in_hands_off(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
-                return f"it writes or reads {w}, outside the Hands-off folders"
+                return f"it writes or reads {w}, outside your folders"
             continue
         if both_ways:
             return "its redirect syntax can't be checked"
         if "{" in w and ("," in w or ".." in w):
             return "it uses {a,b} braces, which can't be checked"  # {..,x} or {/tmp,.} expand to unseen paths
-        if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _worm_text_ok(ui, w, zones, _depth):
+        if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _text_ok(ui, w, zones, _depth):
             return "it has quoted text that may run as code"
         if uv_run:  # `uv run [options] prog ...`: the program after the options is what runs
             if uv_run == "opt":
                 uv_run = "run"
                 if ("/" in w or w.startswith(("~", "."))) and not in_hands_off(ui, w, zones):
-                    return f"{w} is outside the Hands-off folders"
+                    return f"{w} is outside your folders"
                 continue
             if w.startswith("-"):
                 if w.split("=", 1)[0] in ("--directory", "--project") and "=" in w:
                     v = w.split("=", 1)[1]
                     if not in_hands_off(ui, v, zones):
-                        return f"{v} is outside the Hands-off folders"
+                        return f"{v} is outside your folders"
                 elif w in _UV_RUN_VALUE_OPTS:
                     uv_run = "opt"
                 continue
@@ -774,13 +878,13 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
                 continue
             first = False
             prog = Path(w).name
-            inline_file = not _is_worm_inline(prog)
-            if _is_worm_inline(prog) and saw_herestring:
+            inline_file = not _is_inline(prog)
+            if _is_inline(prog) and saw_herestring:
                 return stdin_code
-            if prog.lower() in _WORM_BLIND or prog.lower().endswith(".exe"):
+            if prog.lower() in _BLIND or prog.lower().endswith(".exe"):
                 return f"it uses {prog}, which changes where or how it runs"
             if ("/" in w or w.startswith(("~", ".."))) and not w.startswith(_SYSTEM_BIN) and not in_hands_off(ui, w, zones):
-                return f"it runs {w}, a program outside the Hands-off folders"
+                return f"it runs {w}, a program outside your folders"
             continue
         if prog == "uv" and w == "run" and not uv_run:
             uv_run = "run"
@@ -800,19 +904,19 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             return "it installs or removes a VS Code extension"
         if prog == "find" and w in ("-exec", "-execdir", "-ok", "-okdir"):
             return "find runs a command, which can't be checked"
-        if _is_worm_inline_code_flag(prog, w):
+        if _is_inline_code_flag(prog, w):
             return stdin_code
-        if _is_worm_inline(prog) and not inline_file and _takes_inline_value(prog, w):
+        if _is_inline(prog) and not inline_file and _takes_inline_value(prog, w):
             inline_opt_val = True
             continue
-        is_opt = w.startswith("-") or (prog in _WORM_SHELLS and w.startswith("+"))
+        is_opt = w.startswith("-") or (prog in _SHELL_PROGS and w.startswith("+"))
         if is_opt and "=" not in w:
-            if w == "-" and _is_worm_inline(prog):
+            if w == "-" and _is_inline(prog):
                 return stdin_code  # python3 - : code from stdin
             # an option with its value attached: -C/tmp, -t/tmp, -C..
             val = w[2:] if not w.startswith(("--", "++")) else ("" if not ("/" in w or "~" in w) else w)
             if val and ("/" in val or val.startswith(("~", "."))) and not in_hands_off(ui, val, zones):
-                return f"{val} is outside the Hands-off folders"
+                return f"{val} is outside your folders"
             continue
         val = w.split("=", 1)[1] if is_opt and "=" in w else w
         if val.startswith("-") or not val:
@@ -823,17 +927,40 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
                 continue
         if inline_opt_val:
             inline_opt_val = False
-        elif not is_opt and _is_worm_inline(prog):
+        elif not is_opt and _is_inline(prog):
             inline_file = True
         path_part = val.split("::", 1)[0] if "::" in val else val
         base = re.split(r"[*?\[]", path_part, maxsplit=1)[0] or "."
         if not in_hands_off(ui, base, zones):
-            return f"{val} is outside the Hands-off folders"
+            return f"{val} is outside your folders"
     if redir:
         return "its redirect syntax can't be checked"
     return "" if end_of_command() else stdin_code
 
-def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:
+# Writable in the sandbox, since npm, uv and pip keep their downloads there.
+_HOME_CACHES = (".cache", ".npm")
+
+# `git` and `gh` for commands in the sandbox: they stop a push or delete that must ask, however it was written.
+_GUARD = Path(__file__).parent / "guard"
+
+def _guard_ready() -> bool:
+    """False when the install lost the files' execute bit: then Hands-off asks for what it can't read."""
+    return all(os.access(_GUARD / x, os.X_OK) for x in ("git", "gh"))
+
+def guard_log() -> str:
+    """A new file name in the sandbox's own folder, for $MENTAT_GUARD_LOG: the guard writes there what it stopped."""
+    tmp = _sandbox_tmp()
+    return os.path.join(tmp, f"guard-{uuid.uuid4().hex}") if tmp else ""
+
+def read_guard_log(path: str) -> str:
+    try:
+        text = Path(path).read_text(errors="replace").strip() if path else ""
+        os.unlink(path)
+        return text.splitlines()[0] if text else ""
+    except OSError:
+        return ""
+
+def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
     script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
@@ -848,10 +975,11 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
-    tmp = _sandbox_tmp()  # TMPDIR is writable; /tmp itself is read-only like the rest, so a write there asks
+    tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
     if tmp:
+        argv += _scratch_binds() if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
-    extra = [home / c for c in (".cache", ".npm")]
+    extra = [home / c for c in _HOME_CACHES]
     for z in zones:  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
         dotgit = Path(z) / ".git"
         if dotgit.is_file():
@@ -862,7 +990,8 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     for z in [*zones, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    return argv + ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
+    argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
 
 # A private /dev hides the graphics card, which training and model scripts need.
 _GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")
@@ -877,17 +1006,92 @@ _BWRAP_OK: dict[str, bool] = {}
 _SANDBOX_TMP: list[str] = []
 
 def _sandbox_tmp() -> str:
+    """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
+    because /tmp is memory on many machines and filled up. It goes when mentat ends."""
     if _SANDBOX_TMP and not os.path.isdir(_SANDBOX_TMP[0]):
         _SANDBOX_TMP.clear()
     if not _SANDBOX_TMP:
         try:
-            import tempfile
-            path = tempfile.mkdtemp(prefix="mentat-sandbox-")
-            _SANDBOX_TMP.append(path)
-            atexit.register(shutil.rmtree, path, True)
-        except OSError:
-            return ""
+            home = Path.home() / ".cache" / "mentat" / "scratch"
+            home.mkdir(parents=True, exist_ok=True)
+            path = tempfile.mkdtemp(prefix="run-", dir=home.resolve())
+            _hold(path)
+            for old in home.glob("run-*"):  # a killed mentat couldn't clean up; one that runs holds its folder
+                if time.time() - old.stat().st_mtime > 60 and _hold(old, keep=False):
+                    shutil.rmtree(old, True)
+        except (OSError, RuntimeError):
+            try:
+                path = tempfile.mkdtemp(prefix="mentat-sandbox-")
+            except OSError:
+                return ""
+        _SANDBOX_TMP.append(path)
+        atexit.register(shutil.rmtree, path, True)
     return _SANDBOX_TMP[0]
+
+def _hold(folder: str | Path, keep: bool = True) -> bool:
+    """Lock the folder for as long as this process lives, or (not `keep`) only see whether nobody else holds it."""
+    if os.name == "nt":
+        return keep
+    import fcntl
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return False
+    if not keep:
+        os.close(fd)
+    return True
+
+_TMP = Path("/tmp")
+
+def scratch_on(ui) -> bool:
+    """Whether /tmp is mentat's scratch folder: in Hands-off, where commands run in the sandbox. Not when the person
+    ticked /tmp or works on a project in it: then they want the real one."""
+    zones = getattr(ui, "hands_off", None) or []
+    acc = getattr(ui, "access", None)
+    real = any(z == _TMP or _TMP in z.parents for z in [*zones, *([acc.root] if acc is not None else [])])
+    return bool(zones) and not real and sandbox_ready() and bool(_sandbox_tmp())
+
+def scratch_path(ui, p: Path, new: bool = False) -> Path:
+    """/tmp/x as mentat's file tools and checks see it: in the scratch folder, unless only the real /tmp has it
+    (or the folder in /tmp that holds it). A `new` whole file always goes to the scratch folder, and then that one counts."""
+    if not (p == _TMP or _TMP in p.parents) or not scratch_on(ui):
+        return p
+    inner = p.relative_to(_TMP)
+    mine = Path(_sandbox_tmp()) / inner
+    return p if not new and inner.parts and (_TMP / inner.parts[0]).exists() and not mine.exists() else mine
+
+def _in_scratch(ui, p: Path) -> bool:
+    tmp = Path(_sandbox_tmp()) if scratch_on(ui) else None
+    return tmp is not None and (p == tmp or tmp in p.parents)
+
+def scratch_for(ui, command: str) -> bool:
+    """Whether /tmp is the scratch folder for this command: not when it names a file that only the real /tmp has."""
+    return scratch_on(ui) and all(scratch_path(ui, Path(m).resolve()) != Path(m).resolve()
+                                  for m in re.findall(r"(?<![\w.~-])/tmp/[^\s'\"(){};|&<>,=`$*?\[\]]+", command))
+
+def scratch_note(ui, command: str) -> str:
+    """For a failed command that names /tmp: which folder it saw, since a file can be in the other one."""
+    if "/tmp" not in command or not scratch_on(ui):
+        return ""
+    return (f"\nnote: /tmp was the computer's own here. Files you made in /tmp are in {_sandbox_tmp()}." if not scratch_for(ui, command)
+            else f"\nnote: /tmp was your scratch folder {_sandbox_tmp()} here. For a file in the computer's own /tmp, give its full path.")
+
+def _scratch_binds() -> list[str]:
+    """The scratch folder as /tmp, with what commands need from the real one: services' sockets (the display's, a
+    database's) and what the environment names there (an ssh agent's)."""
+    named = sorted({v for k, v in os.environ.items() if v.startswith("/tmp/") and k != "TMPDIR" and os.path.exists(v)}
+                   | {str(f) for f in _TMP.glob("*") if f.is_socket()})
+    return ["--bind", _sandbox_tmp(), "/tmp", *(x for v in [*named, "/tmp/.X11-unix"] for x in ("--ro-bind-try", v, v))]
+
+def approved_argv(command: str, cwd: Path) -> list[str] | None:
+    """An approved command may write anywhere, but it still has to find the scripts that mentat put in "/tmp". None: run
+    it as is (no /tmp in it, or sudo, which bwrap doesn't allow)."""
+    if "/tmp" not in command or re.search(r"\bsudo\b", command):
+        return None
+    return [shutil.which("bwrap") or "bwrap", "--bind", "/", "/", "--dev-bind", "/dev", "/dev", *_scratch_binds(),
+            "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
 
 def _bwrap_works(exe: str) -> bool:
     if exe not in _BWRAP_OK:
@@ -1141,7 +1345,7 @@ def runs_unasked(ui, command: str) -> str:
             if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
                 ui.sandbox = list_zones(ui) or None
             return "list"
-    why = "hands-off" if hands_off_ok(ui, command) else "preset" if preset_runs(ui, command) else ""
+    why = "hands-off" if not hands_off_asks(ui, command) else "preset" if preset_runs(ui, command) else ""
     if why:
         ui.sandbox = auto_zones(ui)
     elif not preset_asks(ui, command) and is_calculation(ui, command):

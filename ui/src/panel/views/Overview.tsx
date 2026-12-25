@@ -131,7 +131,7 @@ function List(p: { id: SecId; name: string; count?: number; rows: OvRow[]; more?
   const isShut = () => shut().includes(p.id);
   return <Show when={p.rows.length}><section class={["ov-sec", { shut: isShut() }]} id={p.id}>
     <button class="ov-sh" data-sec={p.id} aria-expanded={isShut() ? "false" : "true"} onClick={() => toggle(p.id)}>
-      <span>{p.name}</span><span class="ov-n">{"· " + (p.count || p.rows.length)}</span><Icon name="chev" w={1.6} /></button>
+      <span>{p.name}</span><span class="ov-n">{"· " + (p.count || p.rows.length)}</span><Icon name="more" w={2} /></button>
     <Rows rows={p.rows} />{p.more}
   </section></Show>;
 }

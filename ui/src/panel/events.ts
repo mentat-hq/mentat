@@ -103,9 +103,14 @@ export interface Shapes {
   starters: { items?: Starter[]; hidden?: string[]; pinned?: string[] };
   starters_menu_request: object;
   stats: { stats?: Stats };
+  /** Nobody answered this card, and Hands-off went on. */
+  skipped: { id: string };
   steered: { ids?: number[] };
   think: { text?: string };
   toggle_side: { side: string };
+  chats_act: { act: string; id: string };
+  chats_shown: { on: boolean };
+  sides: { split: boolean; swapped: boolean };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };
   tool_start: { name?: string; detail?: string };

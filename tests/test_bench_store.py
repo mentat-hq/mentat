@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import textwrap
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -192,15 +193,19 @@ def test_what_is_public_is_short_and_plain(tmp_path):
             {"n": 2, "arm": "medium", "task": "pr230", "seed": 42, "end": "done", "pass": True, "wall_s": 900}, {"voids": [2]}]
     (tmp_path / "rows.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n{cut off")
     text = mod.public(tmp_path).splitlines()
-    assert text[0] == "Run: stopped: root 1.2.3.4 said no, $0.21"
+    assert text[0] == "Run: stopped: root ... said no, $0.21"
     assert text[1].startswith("Verdict: low is out") and not re.search(r"[\[\]@/]|::|k{9}", text[1])
     assert text[2:] == ["- low pr230 42: fail, timeout, 1800 s", "- medium pr230 42: pass, done, 900 s (void)"]
     (tmp_path / "verdict.json").unlink()
     (tmp_path / "rows.jsonl").write_text('{"voids": 7}')
     assert mod.public(tmp_path).splitlines()[1:] == ["Verdict: none, it was stopped before the rule settled", "The rows can't be read."]
+    assert [mod.clean(x) for x in ("a@c-73-12-5-9.net", "[2001:db8::1:2]:22", "0.5 GB at 12:30:05, b1", "x::warning::y")] == [
+        "a c-....net", "... :22", "0.5 GB at 12:30:05, b1", "x:warning:y"]
     (tmp_path / "vast.json").unlink()
     (tmp_path / "status.json").write_text('{"phase": "bench", "cost": 0.1}')
-    assert mod.public(tmp_path).startswith("Run: cut off during bench, see vast.ai for the cost, $0.1")
+    assert mod.public(tmp_path).splitlines()[0] == "Run: cut off during bench, see vast.ai for the cost, $0.1"
+    (tmp_path / "vast.json").write_text('{"end": "stopped: no lookup", "cost": 0.05, "instance": 7}')  # the card before this one
+    assert mod.public(tmp_path).splitlines()[0] == "Run: cut off during bench, see vast.ai for the cost, $0.1, and $0.05 for machines that were no use"
     (tmp_path / "install").mkdir()
     (tmp_path / "install/vast.json").write_text('{"end": "install test FAILED", "cost": 0.0045}')
     (tmp_path / "install/summary.md").write_text("Install test: x.whl\n\n- pass: no-uv (0 s)\n- FAIL: setup (exit 1, 3 s)\n    ::error::no [room](http://e.vil)\nother\n")
@@ -212,17 +217,52 @@ def test_what_is_public_is_short_and_plain(tmp_path):
 
 def test_each_finished_run_shows_while_the_rest_still_goes(tmp_path):
     text = (ROOT / ".github/workflows/evals.yml").read_text()
-    line = next(x.strip() for x in text.splitlines() if "--live &" in x)
+    line = next(x.strip() for x in text.splitlines() if "--live >" in x)
     assert line.startswith("env -u VAST_API_KEY -u GH_TOKEN python3 ") and text.index(line) < text.index('exec >"$out/launcher.log"')
     log, go = tmp_path / "rows.jsonl", tmp_path / "go"
-    env = {"PATH": os.environ["PATH"], "out": str(tmp_path), "VAST_API_KEY": "k", "GH_TOKEN": "t"}
+    env = {"PATH": os.environ["PATH"], "out": str(tmp_path), "RUNNER_TEMP": str(tmp_path), "VAST_API_KEY": "k", "GH_TOKEN": "t"}
     # As in the step: the shell turns into the launcher, whose own output stays private.
     p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", f'{line}\nexec >"$out/launcher.log" 2>&1\necho PRIVATE\nexec timeout 30 sh -c "while [ ! -e {go} ]; do sleep 0.1; done"'],
                          cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True)
     first = {"n": 1, "arm": "qwen", "task": "speed", "seed": 42, "end": "done", "pass": True, "wall_s": 90, "speed": 31.2, "why": "SECRET"}
+    (tmp_path / "vast.json").write_text('{"end": "stopped: ```no", "cost": 0.05, "instance": 7}')
+    (tmp_path / "status.json").write_text('{"phase": "setup", "instance": 8}')
+    assert [p.stdout.readline() for _ in "ab"] == ["- card 7: stopped:    no, $0.05\n", "- card 8: setting up\n"]
     log.write_text(json.dumps(first) + "\n" + "[" * 200_000 + '\n{"n": 2, "arm": "cut')
     assert p.stdout.readline() == "- qwen speed 42: pass, done, 90 s, 31.2 tokens/s\n" and p.poll() is None
     log.write_text("".join(json.dumps(r) + "\n" for r in (first, {**first, "n": 2, "arm": "x\n::error::", "tok_s": 9, "speed": "9" * 50}, {"voids": [1]})))
     go.touch()  # the launcher ends right after its last row
     rest, _ = p.communicate(timeout=30)
     assert rest.splitlines() == ["- qwen speed 42: pass, done, 90 s, 31.2 tokens/s (void)", "- x :error: speed 42: pass, done, 90 s"]
+    assert (tmp_path / "live.txt").read_text().splitlines()[2:] == ["- qwen speed 42: pass, done, 90 s, 31.2 tokens/s", *rest.splitlines()]
+
+
+def test_a_running_eval_keeps_one_comment(tmp_path):
+    """The first call fails, the second makes the comment, the later ones change it, also after the launcher has ended."""
+    text = (ROOT / ".github/workflows/evals.yml").read_text()
+    assert "env -u VAST_API_KEY scripts/live_comment.sh" in text and text.index("live_comment.sh") < text.index('exec >"$out/launcher.log"')
+    (tmp_path / "gh").write_text(f"""#!/bin/sh
+echo "$*" >>{tmp_path}/calls; cat >{tmp_path}/body
+[ "$(wc -l <{tmp_path}/calls)" -gt 1 ] && echo 77
+""")
+    (tmp_path / "gh").chmod(0o755)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "NAME": "gh-x", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "5", "LIVE_EVERY": "0.1", "LIVE_LAST": "0.5"}
+    launcher = subprocess.Popen(["sleep", "30"])
+    p = subprocess.Popen([ROOT / "scripts/live_comment.sh", tmp_path / "live.txt", str(launcher.pid)], env=env)
+
+    def wait(n):
+        for _ in range(100):
+            if (tmp_path / "calls").exists() and len((tmp_path / "calls").read_text().splitlines()) >= n:
+                return
+            time.sleep(0.1)
+        raise AssertionError((tmp_path / "calls").read_text())
+    (tmp_path / "live.txt").write_text("- card 7: running\n")
+    wait(2)
+    launcher.kill()
+    launcher.wait()
+    (tmp_path / "live.txt").write_text("- card 7: running\n- qwen4 pr1 42: pass\n")
+    assert p.wait(timeout=30) == 0
+    new = "api repos/o/r/issues/345/comments --input - --jq .id"
+    assert (tmp_path / "calls").read_text().splitlines() == [new, new, "api -X PATCH repos/o/r/issues/comments/77 --input -"]
+    said = json.loads((tmp_path / "body").read_text())["body"]
+    assert said.endswith("```\n- card 7: running\n- qwen4 pr1 42: pass\n```\n") and "actions/runs/5)" in said

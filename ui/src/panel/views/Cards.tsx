@@ -139,7 +139,7 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   const resolve = (approved: boolean) => answerEdit(p.item.id, p.ev.id, approved);
   return (
     <div class="card" ref={(e) => { itemEl.set(p.item.id, e); }}>
-      <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><span class="stat-add">{"+" + count("diff-add")}</span>{" "}<span class="stat-del">{"-" + count("diff-del")}</span></span></div>
+      <div class="card-head"><strong>{p.ev.path}</strong><span class="stats"><Show when={count("diff-add")}><span class="stat-add">{"+" + count("diff-add")}</span></Show>{" "}<Show when={count("diff-del")}><span class="stat-del">{"-" + count("diff-del")}</span></Show></span></div>
       <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><For each={pieces(l().text || " ")} keyed={false}>{(part) => <>{part()}<wbr /></>}</For></span>}</For></pre>
       <Show when={shown().more}><button type="button" class="more-lines" disabled={p.item.state !== "open"} onClick={() => showDiff(p.item.id, p.ev)}>{shown().more}</button></Show>
       <Buttons item={p.item}>
@@ -156,6 +156,23 @@ function answered(id: number, m: { id: string; approved: boolean; [field: string
   drop(id);
   personAnswered();
   post({ type: "approval", ...m });
+}
+
+// Hands-off waits 15 s for a card, counted from the last sign of the person: reading one or typing an answer takes longer.
+let hereAt = 0;
+const here = () => {
+  if (Date.now() - hereAt < 2000 || !s.log.some((i) => i.k === "card" && i.state === "open")) return;
+  hereAt = Date.now();
+  post({ type: "here" });
+};
+for (const what of ["pointerdown", "keydown", "wheel"]) window.addEventListener(what, here, { passive: true });
+window.addEventListener("pointermove", (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) here(); });  // not a mouse at rest
+
+/** Hands-off went on without an answer: the step is in the list under the report. */
+export function skipCard(req: string): void {
+  const card = s.log.find((i) => i.k === "card" && i.ev.id === req);
+  if (card) drop(card.id);
+  personAnswered();
 }
 
 // ---- A command: once, for this chat, always, or not.

@@ -26,6 +26,9 @@ The person's choice (Dec 22, docs/decisions/2026-12-22-rental-five-dollars-each.
 - **Over $5:** post the plan and wait for the person's yes. Never split a bigger plan to get under the limit.
 - **No weekly cap.** Prepaid Vast credit is the ceiling, so Vast auto top-up stays OFF (switched off by the person Dec 22). Every run
   leaves $1 of credit. `MENTAT_VAST_WEEKLY=N` puts a weekly cap back.
+- Cost estimates and the host ranking count what a run downloads: its models' files plus 1 GB, and a test plan's `DOWNLOAD_GB`.
+- The disk rented is that download plus 20 GB (at least 40), and a box with less than the download plus 13 GB free is
+  given back in its first minute, so a test plan that downloads anything big must say so in `DOWNLOAD_GB`.
 - Every run is posted, with the week so far, to the open "Rental spend ledger" issue. `vast.py week` prints it. Weeks
   start Monday 00:00 America/New_York (the first ran from Dec 18 2026, 22:15 ET to Monday Dec 28).
 - `vast.py watch` runs with every tick, or by hand. Nothing runs it by itself. It samples the credit (`~/.cache/mentat-bench/credit.jsonl`) and flags on the ledger
@@ -81,7 +84,8 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   Until a next run starts, nothing else does: odin leaves them alone.
 - **Red** means a refusal, a failed install test, tasks without a result, or a decision test without a verdict. A verdict is green, also when it says no.
 - **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). Each
-  finished run's line shows in the step that rents within a minute or two, for a person who looks: GitHub hands a log to Claude only once the job ends.
+  finished run's line shows in the step that rents within a minute or two. GitHub hands a log to Claude only once the job ends, so
+  `scripts/live_comment.sh` keeps the same lines, and each card's state, in one comment per run on the spend ledger issue (#345).
   That is what Claude reads, as data: a rented machine's owner could have changed it. Everything else, the launcher's log too, is in the encrypted results.
 - **Read a result:** `scripts/bench_store.sh list`, then `get NAME`, on a computer that has the private key.
 

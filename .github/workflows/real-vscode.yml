@@ -8,7 +8,8 @@ name: real-vscode
 # required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
 # exactly as one job would, and fails if any shard failed or did not finish.
 # The merge queue doesn't draw again what the PR already passed: if the queue commit has exactly the inputs of a run
-# that passed for that PR (scripts/ui_pass.py), that pass counts. If main changed any input since, it draws everything.
+# that passed for that PR (scripts/ui_pass.py), that pass counts. If main changed any input since, it draws everything,
+# but takes the approved mockups that the PR's run already drew.
 # The push to main after it doesn't draw again either: it scores the pictures of the run that passed on the same inputs,
 # for the fidelity-history branch and the mockup cache that every PR starts from.
 
@@ -40,6 +41,7 @@ jobs:
       ui: ${{ steps.ui.outputs.ui }}
       vscode: ${{ steps.vsc.outputs.version }}
       reuse: ${{ steps.reuse.outputs.run }}
+      mockups: ${{ steps.reuse.outputs.mockups }}
       # Score in this run? Not when the queue only takes over the PR's pass.
       score: ${{ steps.ui.outputs.ui == 'true' && (!steps.reuse.outputs.run || github.event_name == 'push') }}
     steps:
@@ -102,13 +104,21 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ]; then what=merged ref="$GITHUB_SHA"; else what=find ref="$GITHUB_REF"; fi
           run=$(timeout 60 python3 scripts/ui_pass.py "$what" "$ref") || echo "::warning::could not look for an earlier pass, see this step's log"
           if [[ "$run" =~ ^[0-9]+$ ]]; then echo "Same inputs as run $run, which passed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"; echo "run=$run" >> "$GITHUB_OUTPUT"
-          else echo "No earlier pass on exactly this code: drawing everything."; fi
+          else
+            echo "No earlier pass on exactly this code: drawing everything."
+            [ "$GITHUB_EVENT_NAME" = merge_group ] || exit 0
+            m=$(timeout 60 python3 scripts/ui_pass.py mockups "$ref") || echo "::warning::could not look for the PR's mockups, see this step's log"
+            if [[ "$m" =~ ^[0-9]+$ ]]; then echo "The PR's mockups are in run $m"; echo "mockups=$m" >> "$GITHUB_OUTPUT"; fi
+          fi
 
   draw:
     name: draw ${{ matrix.shard }}/12
     needs: changes
     if: needs.changes.outputs.ui == 'true' && !needs.changes.outputs.reuse
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # in the queue, the mockups of the PR's own run
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -166,6 +176,15 @@ jobs:
           path: ~/.cache/mentat-mockups
           key: mockups-v2-${{ needs.changes.outputs.vscode }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: mockups-v2-${{ needs.changes.outputs.vscode }}-
+      # The queue can't read a PR's cache, so it takes what the PR's own run drew as well (checked the same way).
+      - uses: actions/download-artifact@v4
+        if: steps.real.outcome == 'success' && needs.changes.outputs.mockups
+        continue-on-error: true
+        with:
+          name: mockups
+          path: ~/.cache/mentat-mockups
+          run-id: ${{ needs.changes.outputs.mockups }}
+          github-token: ${{ github.token }}
       # The approved mockup of every state this shard drew (docs/mockups.md); real-vscode scores them all.
       # Fail fast: if the real check failed, the run is red anyway, so don't spend minutes drawing mockups.
       # The upload below still keeps that shard's screenshots and report.json.
@@ -187,6 +206,7 @@ jobs:
           path: ${{ runner.temp }}/real-vscode
           if-no-files-found: ignore
           retention-days: 3
+          overwrite: true  # a re-run job replaces its failed try, or the score may use those pictures
       - name: Shard result
         run: |
           echo "real check: ${{ steps.real.outcome }}, mockups: ${{ steps.mock.outcome }}"
@@ -264,6 +284,14 @@ jobs:
         with:
           path: ~/.cache/mentat-mockups
           key: mockups-v2-${{ needs.changes.outputs.vscode }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: steps.fidelity.outcome == 'success' && github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          name: mockups
+          path: ~/.cache/mentat-mockups
+          retention-days: 3
+          overwrite: true
       # Only after the gate passed on a full run. The merge queue and main look for it (scripts/ui_pass.py).
       - name: Leave a pass for the merge queue and main
         id: pass
@@ -325,3 +353,4 @@ jobs:
           path: ${{ runner.temp }}/real-vscode
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true

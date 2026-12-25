@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llm, sources
+from . import ctxguard, llm, skipped, sources
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
@@ -46,7 +46,7 @@ def _dirty_stop(summary: str, worker) -> bool:
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
-                  num_ctx: int = llm.DEFAULT_NUM_CTX) -> dict:
+                  num_ctx: int = llm.DEFAULT_NUM_CTX, stopped: Callable[[], bool] = lambda: False) -> dict:
     opts = llm.chat_options(num_ctx)
     num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
@@ -59,7 +59,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     payload = llm.body(model, messages, num_ctx, tools=tools, options=opts)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
-                                                       silence.gpu_idle(agent_mod._gpu_util)))
+                                                       silence.gpu_idle(agent_mod._gpu_util), stopped))
     ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
                           lambda w: agent_mod._log_overflow("orchestrator: " + w))
     ctxguard.note_sent(data, sent_chars, fitted)
@@ -76,7 +76,8 @@ Your tools:
 - stop_worker(): stop the running worker for good.
 Your workers are called fedaykin. A worker's final report reaches you as "fedaykin's report: ...". The person can
 also type straight into a running worker's chat; you get a copy of those as "(The person wrote to fedaykin ...)",
-so you know when they changed the plan.
+so you know when they changed the plan. While one runs, mentat adds "(Live worker status, added by mentat: ...)" under
+the person's message. Those facts are not the person's words.
 
 Rules:
 - When no words are needed (thanks, ok, got it, a note for the running worker), call react with no reply text. Only these four: 👀 seen it, looking into it; 👍 got it, working on it; ✅ done, nothing more needed; ✋ stopped, as you asked. Never react instead of answering a question or doing a task.
@@ -143,6 +144,7 @@ MAX_RESTARTS = 2     # restarts for one kind of trouble (edit tripwire, stall, a
 # After a cap: one fresh worker from the original request, with budgets of its own (#314), then a clean stop.
 FRESH_NOTE = "\x00fresh"
 PERSON_STOP = "(Stopped by the person before finishing.)"
+TO_WORKER = "(The person wrote to fedaykin, the running worker:) "
 STUCK_EDITS = 10     # edits to one file with no passing check in between = going round in circles (#87, #122)
 
 
@@ -177,9 +179,6 @@ def stuck_on_file(actions: list[dict]) -> tuple[str, int, str] | None:
     return None
 RETRY_WORDS = re.compile(r"^\s*(?:please\s+)?(?:retry|try again|redo|do (?:the |that )?(?:last )?step again|"
                          r"do (?:it|that) again|you(?:'re| are) (?:stuck|hung))\b", re.I)
-# The whole message, so "stop the dev server first" still reaches the model. So does "cancel", which can mean one card.
-STOP_WORDS = re.compile(r"^\s*(?:(?:ok|okay|no|hey|mentat|please|pls)[\s,]+)*stop"
-                        r"(?:\s+(?:it|this|that|now|please|working|(?:the\s+)?(?:worker|run|task|job)))*[\s.!]*$", re.I)
 
 # #136: the front model must not report work as done when no worker did it, and a worker's summary must not
 # claim git/GitHub actions that no successful command in this task backs up.
@@ -434,6 +433,9 @@ class Orchestrator:
         # the front model call, and the worker (which shares this event for its whole run).
         self.cancel = threading.Event()
         self.busy = False
+        self.starting = False  # submit has a message and no worker runs yet: Stop must reach that too
+        self.stops = 0  # how often the person pressed Stop (stopping.py)
+        self._sent_at: int | None = None  # `stops` when the message submit is answering was sent
         self.run_started = 0.0  # time.time() when the current request's worker run began (status line)
         self.pending_steer: list[dict] = []  # steer typed before a worker exists; handed to the next worker
         self.lock = threading.Lock()
@@ -548,8 +550,7 @@ class Orchestrator:
             if item.get("via") == "worker":
                 # Typed in the worker's own chat: the conductor gets a copy, so it stays in the loop (it would
                 # otherwise report or redo the old plan).
-                self.messages.append({"role": "user", "content": "(The person wrote to fedaykin, the running worker:) "
-                                      + str(item.get("text") or "")})
+                self.messages.append({"role": "user", "content": TO_WORKER + str(item.get("text") or "")})
             worker = self.active_worker
             if worker is None:
                 self.pending_steer.append(item)
@@ -605,18 +606,46 @@ class Orchestrator:
         self.cancel.set()
         return "Stopping the worker" + (f": {why}." if why else ".")
 
-    def stop_pressed(self) -> None:
-        """The person's Stop. It ends the run also when a fresh worker was about to take over."""
-        self._restart_note = None
-        self.cancel.set()
+    @property
+    def live(self) -> bool:
+        return self.busy or self.starting
+
+    def stop_pressed(self) -> bool:
+        """The person's Stop. It ends the run also when a fresh worker was about to take over, or before the first one
+        started. False when nothing was running."""
+        with self.lock:
+            self.stops += 1
+            self._restart_note = None
+            self.pending_steer = []
+            if live := self.live:
+                self.cancel.set()
+        return live
+
+    def wind_down(self, stops: int) -> None:
+        """A message sent after a Stop waits until the stopped run is over: it is a new request, not a note for a worker
+        that is ending. Another Stop ends the wait, and so does a minute."""
+        t, until = self.bg_thread, time.monotonic() + 60
+        while t is not None and t.is_alive() and self.stops == stops and time.monotonic() < until:
+            with self.lock:
+                if self.busy and (not self.cancel.is_set() or self._restart_note is not None):
+                    return  # it runs, nobody stopped it
+            t.join(0.05)
+
+    def _stop_seen(self) -> bool:
+        """Did the person stop the message the front model is answering? In submit the count says it: a run's end clears
+        `cancel`, and a restart of the worker sets it."""
+        return self.cancel.is_set() if self._sent_at is None else self.stops != self._sent_at
+
+    def remember(self, text: str, images: list[str] | None = None) -> None:
+        """A message nobody answers still belongs to the chat."""
+        with self.lock:
+            self.messages.append({"role": "user", "content": text, **({"images": images} if images else {})})
 
     def typed_stop(self, msg: dict) -> bool:
-        """A bare "stop" typed during a run is the Stop button: at once, without asking the model."""
-        if not self.busy or msg.get("images") or not STOP_WORDS.match(str(msg.get("text") or "")):
+        """A "stop" typed during a run (stopping.WORDS) is the Stop button: at once, without asking the model."""
+        if not self.stop_pressed():  # the run's own end says it, in the Stop button's words
             return False
-        self.stop_pressed()  # the run's own end says it, in the Stop button's words
-        with self.lock:
-            self.messages.append({"role": "user", "content": str(msg["text"])})
+        self.remember((TO_WORKER if msg.get("via") == "worker" else "") + str(msg["text"]))
         return True
 
     def _stop_line(self) -> str:
@@ -755,7 +784,7 @@ class Orchestrator:
         progress = getattr(self.ui, "progress", None)
         start = next_beat = time.monotonic()
         while th.is_alive():
-            if self.cancel.is_set():
+            if self._stop_seen():
                 raise agent_mod.Cancelled()
             th.join(0.2)
             now = time.monotonic()
@@ -784,18 +813,23 @@ class Orchestrator:
     def _front_call(self, messages: list[dict]) -> dict:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
         box: dict = {}
+        gone = threading.Event()  # nobody waits for the reply any more
+        more = {"stopped": gone.is_set} if self._chat_fn is _default_chat else {}
 
         def call() -> None:
             try:
-                box["resp"] = self._chat_fn(self.front_model, messages, ORCHESTRATOR_TOOLS)
+                box["resp"] = self._chat_fn(self.front_model, messages, ORCHESTRATOR_TOOLS, **more)
             except Exception as e:  # noqa: BLE001 - re-raised on the caller's thread
                 box["err"] = e
 
         th = threading.Thread(target=call, daemon=True)
         th.start()
-        self._wait_reading(th, sum(map(ctxguard.message_chars, messages)) // 3)
-        if self.cancel.is_set():
-            raise agent_mod.Cancelled()
+        try:
+            self._wait_reading(th, sum(map(ctxguard.message_chars, messages)) // 3)
+            if self._stop_seen():
+                raise agent_mod.Cancelled()
+        finally:
+            gone.set()
         if "err" in box:
             raise box["err"]
         resp = box.get("resp") or {}
@@ -1036,11 +1070,37 @@ class Orchestrator:
     def submit(self, user_text: str, images: list[str] | None = None,
                on_done: Callable[[str, bool, list[dict]], None] | None = None,
                on_start: Callable[[str], None] | None = None,
-               on_note: Callable[[str, str, bool], None] | None = None) -> tuple[str | None, bool]:
+               on_note: Callable[[str, str, bool], None] | None = None,
+               stops: int | None = None) -> tuple[str | None, bool]:
         """Async entry point (#62): replies directly or steers immediately; dispatches workers on a background thread.
         on_start gets the message's reaction just before its worker starts, so it can't land after the worker's end.
         on_note(id, text, keep) shows a trouble note in the chat, or rewrites the one with that id.
-        Returns (immediate_reply_or_None, worker_is_running)."""
+        stops: the count of `stops` when the person sent the message.
+        Returns (immediate_reply_or_None, worker_is_running). Raises Cancelled when the person stopped it: with
+        PERSON_STOP when that ended this request, bare when it was a message to a run that Stop ended."""
+        with self.lock:
+            worker_active = self.busy
+            if not worker_active:
+                self.cancel.clear()  # here, not when the worker starts: a Stop in between must hold
+                self.starting = True
+            self._sent_at = self.stops if stops is None else stops
+        try:
+            return self._submit(user_text, images, on_done, on_start, on_note, worker_active)
+        except agent_mod.Cancelled:
+            if worker_active:
+                raise
+            with self.lock:
+                self.was_cancelled, self.actions = True, []
+                self.messages.append({"role": "assistant", "content": PERSON_STOP})
+            raise agent_mod.Cancelled(PERSON_STOP) from None
+        finally:
+            with self.lock:
+                self.starting, self._sent_at = False, None
+                if not self.busy:
+                    self.cancel.clear()  # a Stop after the front model's last word: nothing is left to stop
+
+    def _submit(self, user_text: str, images: list[str] | None, on_done, on_start, on_note,
+                worker_active: bool) -> tuple[str | None, bool]:
         msg: dict = {"role": "user", "content": user_text}
         if images:
             msg["images"] = images
@@ -1048,7 +1108,6 @@ class Orchestrator:
         with self.lock:
             self.messages.append(msg)
             snapshot = list(self.messages)
-            worker_active = self.busy
         status = self.status_line() if worker_active else ""
         if worker_active and RETRY_WORDS.match(user_text):
             reply = self.retry_step("asked in chat") + (f" {status}" if status and not getattr(self.ui, "waiting", None) else "")
@@ -1057,7 +1116,8 @@ class Orchestrator:
             return reply, True
         if status:
             # The front model can only answer "what's going on?" from what it is told.
-            snapshot.insert(len(snapshot) - 1, {"role": "system", "content": f"Live worker status: {status}"})
+            # Part of the message itself: Qwen's template refuses a system message that isn't the first one.
+            snapshot[-1] = {**msg, "content": f"{user_text}\n\n(Live worker status, added by mentat: {status})".lstrip()}
 
         if not worker_active:
             self.trace_id = uuid.uuid4().hex[:16]
@@ -1153,7 +1213,6 @@ class Orchestrator:
 
         def _bg() -> None:
             self.finished = False
-            self.cancel.clear()
             self.was_cancelled = False
             self.actions = []
             self.last_plan = None
@@ -1195,7 +1254,7 @@ class Orchestrator:
                     summary, _ = self._run_restartable(dirty_brief, dirty_brief, images=images, kind="retry", title=user_text)
                 clean = (not self.was_cancelled and not self.plan_only and trace_mod.end_of(summary) == "done"
                          and not str(summary).startswith(("error:", "**Not finished"))
-                         and not str(summary).rstrip().endswith("?")
+                         and not str(summary).rstrip().endswith("?") and not skipped.of(self.ui).steps
                          and not agent_mod.unfinished_edits(self.actions, self._work_root()))
                 summary = self._factual(summary)
                 self.finished = clean
@@ -1211,8 +1270,8 @@ class Orchestrator:
                     failed = _stopped(summary) or summary.startswith(("error:", "NOT finished", "**Not finished"))
                     self.record.job_end("stopped" if self.was_cancelled else "failed" if failed else "done",
                                         self.worktree.branch if self.worktree is not None else "", self.actions)
-                self.cancel.clear()
                 with self.lock:
+                    self.cancel.clear()
                     self.busy = False
                     self.active_worker = None
                     self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
@@ -1221,6 +1280,7 @@ class Orchestrator:
 
         t = threading.Thread(target=_bg, daemon=True)
         self.bg_thread = t  # editing a sent message waits for a stopped run to wind down (rewind.stop)
+        self.busy = True  # before `starting` ends, so there is no moment in which Stop finds nothing to stop
         t.start()
         return None, True
 
@@ -1261,7 +1321,7 @@ class Orchestrator:
         """The summary, then what a stopped run had already opened (no report says it, #311) and where the work is."""
         urls = [a["url"] for a in self.actions if a.get("url") and a["url"] not in summary] if self.was_cancelled else []
         opened = f"Opened before the stop: {', '.join(dict.fromkeys(urls))}" if urls else ""
-        return "\n\n".join(x for x in (summary, opened, self.worktree_line()) if x)
+        return "\n\n".join(x for x in (skipped.report(self.ui, summary), opened, self.worktree_line()) if x)
 
     def worktree_line(self) -> str:
         """Where the changes are, added to the report, so neither the person nor the next worker looks for them in

@@ -19,7 +19,6 @@
   "activationEvents": [
     "onView:mentat.chatView",
     "onWebviewPanel:mentat.chat",
-    "onWebviewPanel:mentat.details",
     "onStartupFinished"
   ],
   "main": "./extension.js",
@@ -39,6 +38,15 @@
           "type": "webview",
           "id": "mentat.chatView",
           "name": "mentat"
+        },
+        {
+          "type": "webview",
+          "id": "mentat.list",
+          "name": "mentat",
+          "initialSize": 1000,
+          "when": "!mentat.listAway",
+          "contextualTitle": "mentat",
+          "icon": "media/icon.svg"
         }
       ]
     },
@@ -47,6 +55,7 @@
       { "command": "mentat.fullScreen", "title": "mentat in Full Screen", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
       { "command": "mentat.toggleLeft", "title": "Show or Hide Left Side (Full Screen)", "category": "mentat" },
       { "command": "mentat.toggleRight", "title": "Show or Hide Right Side (Full Screen)", "category": "mentat" },
+      { "command": "mentat.swapSides", "title": "Swap Sides", "category": "mentat", "enablement": "mentat.split" },
       { "command": "mentat.toggleWide", "title": "Right Side Full Width (Full Screen)", "category": "mentat" },
       {
         "command": "mentat.newChat",
@@ -153,7 +162,7 @@
         "mentat.command": {
           "type": "string",
           "default": "mentat",
-          "description": "CLI path"
+          "description": "CLI path, user settings only"
         },
         "mentat.model": {
           "type": "string",
@@ -163,7 +172,7 @@
         "mentat.autoEdit": {
           "type": "boolean",
           "default": false,
-          "description": "Skip diff prompts"
+          "description": "Skip diff prompts, user settings only"
         },
         "mentat.autoChecks": {
           "type": "boolean",
@@ -191,7 +200,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Run without asking. [Edit as chips](command:mentat.openSettings?%5B%22allowCommands%22%5D)."
+          "markdownDescription": "Run without asking, user settings only. [Edit as chips](command:mentat.openSettings?%5B%22allowCommands%22%5D)."
         },
         "mentat.historyKeep": {
           "type": "string",
@@ -214,14 +223,18 @@
           "type": "string",
           "enum": [
             "line",
-            "sandworm",
-            "dots"
+            "dots",
+            "stars",
+            "resonance",
+            "stitch"
           ],
           "default": "line",
           "enumDescriptions": [
-            "Thin line",
-            "Pulsing worm",
-            "Minimal dots"
+            "Thin line, older parts fade",
+            "Dots, older ones stretch tall",
+            "Threaded stars that grow toward now",
+            "Echoing bars, older ones fade",
+            "Slanted stitches, older ones fade"
           ],
           "description": "Chat turn rail"
         }

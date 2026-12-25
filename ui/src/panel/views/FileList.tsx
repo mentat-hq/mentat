@@ -8,7 +8,6 @@ import type { Ev } from "../events";
 import { post } from "../host";
 import { jobOf, ovPending, s } from "../store";
 import { showDiff, shownFile } from "./FilePage";
-import { inTab } from "../place";
 import { fsToggle, fullScreen, leftHidden } from "./FullScreen";
 import { closeSettings } from "./Settings";
 
@@ -25,7 +24,7 @@ const isOn = (): boolean => body.contains("fs-files");
 /** The files of the worker open beside the chat, else the project's own. */
 const branch = (): string => jobOf(s.splitJob)?.branch || "";
 function ask(of: string = branch(), dirs: readonly string[] = open()): void {
-  if (isOn() && (inTab || fullScreen())) post({ type: "files", op: "list", dirs, branch: of });
+  if (isOn() && fullScreen()) post({ type: "files", op: "list", dirs, branch: of });
 }
 function press(): void {
   closeSettings();
@@ -67,9 +66,10 @@ function flip(dir: string): void {
   flush();
 }
 
-const FILE = "M9 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.6zM9 1.8v3.8h3.8", FOLDER = "M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z";
-const Svg = (p: { d: string; cls?: string }): JSX.Element =>
-  <svg class={p.cls} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d={p.d} /></svg>;
+const FILE = "M9 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.6zM9 1.8v3.8h3.8", FOLDER = "M1.8 4.2h4.3l1.5 1.5h6.6v7.5H1.8z",
+  OPEN = "M1.8 12.2V4.2a1 1 0 0 1 1-1h3l1.4 1.6h5a1 1 0 0 1 1 1v1.4M1.8 12.2l1.7-4.3a1 1 0 0 1 .9-.7h9.3a.6.6 0 0 1 .6.8l-1.5 4.2a1 1 0 0 1-.9.6H2.6a.8.8 0 0 1-.8-.6z";
+const Svg = (p: { d: string }): JSX.Element =>
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d={p.d} /></svg>;
 const FileRow = (p: { path: string; text: string; on: boolean; dot?: "wait" | "done"; go: () => void }): JSX.Element =>
   <button class={["fs-row", { on: p.on }]} data-file={p.path} data-tip={p.text === p.path ? undefined : p.path} aria-current={p.on ? "true" : undefined}
     aria-label={p.text + (p.dot === "wait" ? ", waiting for you" : p.dot ? ", changed" : "")} onClick={() => p.go()}>
@@ -87,7 +87,7 @@ function List(): JSX.Element {
     <For each={rows()} keyed={(r) => r.path}>{(r) => <div class="fs-in" style={{ "--deep": String(r().deep) }}>
       <Show when={r().dir} fallback={<FileRow path={r().path} text={name(r().path)} on={at(r().path)} go={() => read(r().path, "read")} />}>
         <button class="fs-row" data-dir={r().path} aria-expanded={r().open ? "true" : "false"} onClick={() => flip(r().path)}>
-          <Svg cls="fs-chev" d={r().open ? "M3.5 6 8 10.5 12.5 6" : "M6 3.5 10.5 8 6 12.5"} /><Svg d={FOLDER} /><span>{name(r().path)}</span></button>
+          <Svg d={r().open ? OPEN : FOLDER} /><span>{name(r().path)}</span></button>
       </Show></div>}</For>
   </>;
 }

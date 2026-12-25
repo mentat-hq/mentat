@@ -81,6 +81,18 @@
    "extension",
    "panel"
   ],
+  "chats": [
+   "extension",
+   "panel"
+  ],
+  "chats_act": [
+   "extension",
+   "panel"
+  ],
+  "chats_shown": [
+   "extension",
+   "panel"
+  ],
   "check_diagnostics": [
    "agent",
    "extension"
@@ -203,6 +215,10 @@
   ],
   "heartbeat": [
    "agent",
+   "panel"
+  ],
+  "here": [
+   "extension",
    "panel"
   ],
   "hide_starter": [
@@ -492,6 +508,14 @@
    "extension",
    "panel"
   ],
+  "show_chats": [
+   "extension",
+   "panel"
+  ],
+  "sides": [
+   "extension",
+   "panel"
+  ],
   "show_diff": [
    "extension",
    "panel"
@@ -501,6 +525,11 @@
   ],
   "show_rules": [
    "extension"
+  ],
+  "skipped": [
+   "agent",
+   "extension",
+   "panel"
   ],
   "split_closed": [
    "extension",
@@ -549,6 +578,10 @@
    "panel"
   ],
   "stop": [
+   "extension",
+   "panel"
+  ],
+  "swap_sides": [
    "extension",
    "panel"
   ],

@@ -21,8 +21,9 @@ from prompt_toolkit.input import DummyInput
 from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
 
-from .answer import Answer
+from .answer import Answer, ran
 from .banner import DIM, _c
+from . import stopping
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
 
 
@@ -43,6 +44,7 @@ class Chat:
         self.answer = Answer()
         self.inbox: queue.Queue = queue.Queue()
         self.doing, self.since = "", 0.0    # "" when nothing runs
+        self.began = 0.0                    # when the run began
         self.stopping, self.stopped = False, 0.0    # when Stop was pressed last
         self.taken_back: list[int] = []     # queued messages that Stop gives back
         self.said = False                   # text since the last tool call
@@ -134,6 +136,9 @@ class Chat:
                 self._info("stopped" if kind == "cancelled" else text) if not ev.get("idle") else None
             elif not self.said and text:        # the session wrote this one itself: a run that was cut short, for one
                 self.screen.line(text)
+            if self.began and not ev.get("idle"):
+                self.screen.line(ran(time.monotonic() - self.began - (ev.get("waited") or 0) / 1000, kind == "done"))
+                self.began = 0.0
             self.doing, self.stopping, self.said = "", False, False
         self.app.invalidate()
 
@@ -144,7 +149,11 @@ class Chat:
         self.box.note = ""
         if not text:
             return False
-        if self.doing:
+        if self.doing and not images and stopping.WORDS.match(text):
+            self._sent(text)
+            self.send(type="task", text=text)
+            self.stop()     # also gives back what the run hasn't read
+        elif self.doing:
             self._steers += 1
             self.queued[self._steers] = text
             self.send(type="steer", id=self._steers, text=text, images=images)
@@ -163,6 +172,7 @@ class Chat:
         self.answer, self.said = Answer(), False
         self._sent(text)
         self._do("thinking")
+        self.began = self.since
         self.send(type="task", text=text, images=images)
 
     def stop(self) -> None:

@@ -21,7 +21,7 @@ from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import difftext, edittx
+from . import difftext, edittx, main_guard
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import ReadOnly, _auto_allowed, each_command, runs_unasked, sandbox_argv
+from .approvals import (ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, read_guard_log, runs_unasked,
+                        sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -570,9 +571,9 @@ class Workspace:
             return (self.root / p.relative_to(self.home)).resolve()
         return p
 
-    def _git(self, *args: str) -> tuple[int, str]:
+    def _git(self, *args: str, cwd: Path | None = None) -> tuple[int, str]:
         try:
-            r = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, timeout=10)
+            r = subprocess.run(["git", *args], cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
         return r.returncode, (r.stdout or r.stderr).strip()
@@ -604,55 +605,26 @@ class Workspace:
         self.ui.info(note)
         return True, "\nnote: " + note
 
-    # #137: git subcommands that write history on the current branch. On main they make local main diverge
-    # from origin (main is PR-only), so the harness refuses them instead of trusting the model.
-    _MAIN_WRITE_GIT = ("commit", "merge", "cherry-pick", "revert", "am")
-
     def main_git_guard(self, command: str) -> str:
         """'' when the command is fine, else a NOT RUN message: no commits or merges on main/master or the default
-        branch, and no push to it (also via `git switch main && git merge x`). MENTAT_ALLOW_MAIN=1 turns it off."""
+        branch, and no push to it, in whichever repository its git runs. MENTAT_ALLOW_MAIN=1 turns it off."""
         if not self.branch_guard or "git" not in command:
             return ""
-        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
-        if code != 0:
-            return ""
-        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-        protected = {"main", "master"} | ({head.split("/", 1)[1]} if head.startswith("origin/") else set())
-        why = ("main only changes through a pull request: commit on a branch (git switch -c mentat/<topic>), "
-               "push the branch, and open a PR for review")
-        for seg in re.split(r"&&|\|\||;|\||\n", command):
-            try:
-                words = shlex.split(seg)
-            except ValueError:
-                words = seg.split()
-            sub, rest = worktree_mod._git_subcommand(words)
-            if not sub:
-                continue
-            args = [sub, *(w for w in rest if not w.startswith("-"))]
-            opts = words[words.index("git") + 1:len(words) - len(rest) - 1]
-            code, there = self._git(*opts, "rev-parse", "--abbrev-ref", "HEAD") if opts else (1, "")
-            on = there if code == 0 else branch   # `git -C DIR commit`: what counts is the branch in DIR
-            if sub in ("checkout", "switch") and len(args) >= 2:
-                branch = args[-1]
-            elif sub in self._MAIN_WRITE_GIT and on in protected:
-                return f"NOT RUN: `git {sub}` on {on}. Nothing happened. {why}."
-            elif sub == "pull" and on in protected and "--no-ff" in words:
-                return f"NOT RUN: `git pull --no-ff` on {on} makes a merge commit. Use `git pull --ff-only`."
-            elif sub == "push":
-                refs = args[2:] if len(args) >= 3 else []
-                targets = {r.lstrip("+").split(":")[-1] for r in refs}
-                if (not refs and on in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
-                        or ("HEAD" in targets and on in protected):
-                    return f"NOT RUN: pushing to main is not allowed (it is protected). Nothing happened. {why}."
-        return ""
+        return main_guard.Guard(self.root, self._git, self.home).check(self._in_worktree(command))
 
-    def raw_path(self, rel: str) -> Path:
-        return self._from_home((self.root / Path(rel or ".").expanduser()).resolve())
+    def _in_worktree(self, command: str) -> str:
+        """The command as it will run: a path into the person's checkout, seen before the move, is one in the worktree."""
+        if self.worktree is None or self.home is None:
+            return command
+        return re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)", lambda m: str(self.root), command)
 
-    def path(self, rel: str, write: bool = False) -> Path:
+    def raw_path(self, rel: str, new: bool = False) -> Path:
+        return scratch_path(self.ui, self._from_home((self.root / Path(rel or ".").expanduser()).resolve()), new)
+
+    def path(self, rel: str, write: bool = False, new: bool = False) -> Path:
         if write and CALL_TAGS.search(rel or ""):
             raise PermissionError(f"{rel[:80]!r} is not a file name: it holds tool-call tags")
-        p = self.raw_path(rel)
+        p = self.raw_path(rel, new)
         inside = p == self.root or self.root in p.parents
         if self.access is None:
             if not inside:
@@ -803,6 +775,8 @@ class Workspace:
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
+        if self._stopped():
+            return "STOPPED by the person, nothing was written."
         self.undo.append((p, old))
         p.write_text(new)
         if tx is not None:
@@ -818,9 +792,11 @@ class Workspace:
         note = self._syntax_note(p, new)
         if tx is not None and tx.last_warning:
             note += tx.last_warning
+        if tx is not None and self._stopped():
+            note += "\nThe person pressed Stop: the edit is in the file, but its check did not finish."
         note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
         from .agent import JsonUI  # agent imports this module, so import it here, not at the top
-        if isinstance(self.ui, JsonUI):
+        if isinstance(self.ui, JsonUI) and not self._stopped():
             # VS Code resolves the path against the person's folder, which holds the worktree too.
             home = self.home if self.worktree is not None and self.home is not None else self.root
             diag = self.ui.check_diagnostics(os.path.relpath(p, home))
@@ -939,7 +915,7 @@ class Workspace:
     EXISTING_WRITE_MAX_LINES_TX = 200   # higher threshold when edittx.enabled() guards against broken rewrites
 
     def write_file(self, path: str, content: str | None = None) -> str:
-        p = self.path(path, write=True)
+        p = self.path(path, write=True, new=True)
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
@@ -964,8 +940,8 @@ class Workspace:
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
-    def run_command(self, command: str, timeout: int | None = None, _ask: bool = False) -> str:
-        """Run a shell command after approval. `_ask` forces the approval card (used after a command that ran
+    def run_command(self, command: str, timeout: int | None = None, _ask: str = "") -> str:
+        """Run a shell command after approval. `_ask`, the reason, forces the approval card (after a command that ran
         without one, in the write-sandbox, tried to write outside the allowed folders)."""
         orig, command = command, command.strip()
         # First, so every check below sees the command itself. home, the person's checkout, means the worktree too.
@@ -1014,7 +990,7 @@ class Workspace:
             return leaks
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
-            if why:
+            if why and (self.worktree or self._git("rev-parse", "--git-dir")[0] == 0):  # a folder of projects has no worktree
                 return why
         prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
                        "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
@@ -1076,10 +1052,7 @@ class Workspace:
             self.ui.sandbox = None  # approve_command decides it again, for the command as it will run
             if self.use_worktree and self.worktree is None and not calc and not _auto_allowed(self.ui, command):
                 _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
-            if self.worktree is not None and self.home is not None:
-                # A path into the person's checkout, seen before the move, runs in the worktree instead.
-                command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
-                                 lambda m: str(self.root), command)
+            command = self._in_worktree(command)
             command = ssh_batch_mode(command)
             uv_cmd = command if calc else uv_python(command, self.root)  # a calculation needs no packages
             uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
@@ -1111,8 +1084,15 @@ class Workspace:
                 for k, dirs in self.check_env.items():
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
-                argv = sandbox_argv(command, zones, self.root) if zones else None
+                scratch = scratch_for(self.ui, command)
+                argv = sandbox_argv(command, zones, self.root, scratch=scratch) if zones else None
+                stopped = guard_log() if argv else ""
+                if stopped:
+                    env["MENTAT_GUARD_LOG"] = stopped
                 self.ran_in = zones if argv else None
+                boxed = argv is not None
+                if argv is None and scratch:
+                    argv = approved_argv(command, self.root)
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
                 proc = subprocess.Popen(
@@ -1189,16 +1169,21 @@ class Workspace:
                             "(e.g. /tmp) and copying it after, or pass a larger timeout." if disk else
                             "Likely causes: it is waiting for input (add -y or pipe input), it is a server or "
                             "watcher (don't run it in the foreground), or it is just slow (pass a larger timeout).")
-                if argv:
+                if boxed:
                     why_hint += " It ran in a sandbox that writes only to this project, which can also make it wait."
                 return (f"TIMED OUT after {limit} seconds: mentat killed the command and every process it started. "
                         f"It may not have finished. {why_hint} Don't rerun it unchanged."
                         + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
             out = "".join(chunks).strip()
-            if argv and rc != 0 and "read-only file system" in out.lower():
+            if held := read_guard_log(stopped):  # guard/git or guard/gh: a push or delete the words didn't show
+                self.ui.info(f"mentat stopped part of this command: {held}. Asking before running it again.")
+                again = self.run_command(orig, timeout, _ask=held[:1].upper() + held[1:])
+                return (f"mentat stopped part of it, since {held}, which needs the person's yes, and asked them "
+                        f"before running the whole command again.\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
+            if boxed and rc != 0 and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
-                again = self.run_command(orig, timeout, _ask=True)
+                again = self.run_command(orig, timeout, _ask="It tried to write outside your folders")
                 return (f"The command tried to write where it may not without asking, so the sandbox stopped that write "
                         f"(exit code {rc}) and mentat asked the person before running it again.\n"
                         f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
@@ -1220,7 +1205,7 @@ class Workspace:
             out += warning_note(out)
             out += worktree_note + uv_note
             if rc != 0:
-                if argv and isinstance(zones, ReadOnly):
+                if boxed and isinstance(zones, ReadOnly):
                     out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "
                             "system's programs, no network and no environment variables.")
                 if "is already checked out at" in out or "is already used by worktree" in out:
@@ -1229,7 +1214,7 @@ class Workspace:
                           or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
                     out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
                             f"Commit here and push with `git push origin HEAD:{br}`.")
-                return f"FAILED (exit code {rc})\n{out}"
+                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}"
             if is_create:
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
                 if br_code == 0 and br.startswith("mentat/"):
@@ -1335,12 +1320,16 @@ class Workspace:
     def ask_user(self, question: str) -> str:
         return self.ui.ask(question)
 
+    def _stopped(self) -> bool:
+        return self.cancel is not None and self.cancel.is_set()
+
     def _edit_check(self, p: Path) -> "edittx.EditCheck | None":
         """The edit transaction for a file in the project (None when off or the file is outside it)."""
         if not edittx.enabled() or not (self.root in p.parents):
             return None
         if self.edit_check is None or self.edit_check.root != self.root:
             self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
+        self.edit_check.cancel = self.cancel
         return self.edit_check
 
     def rules_for(self, rules: str) -> str:

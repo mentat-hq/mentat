@@ -3,16 +3,16 @@
    warmed toward sand so the panel reads as desert, not stock grey, and nothing is glaring pure white; accents keep at least 4.5:1 on them. */
 body { --m-spice: #e8913a; --m-sand: #c8c088; --m-ember: #d46b2e; --m-teal: #4ec9b0; --m-ibad: #4a8cff; --m-oasis: #6bbfb0; --m-bene: #c39bd3; }
 body.vscode-light { --m-spice: #b0500c; --m-sand: #756c2e; --m-ember: #a63d16; --m-teal: #0f7462; --m-ibad: #2250c8; --m-oasis: #1c6d5f; --m-bene: #8a3d8f; }
-/* What a colour says: the mode's colour is what the next message may do, so only the mode switch, its popover and the input
+/* What a colour says: the mode's colour is what the next message may do, so only the mode switch and the input
    boxes have it (MODE COLOURS below: Ask Bene Gesserit violet, Edit oasis teal, Auto sand, Shai-Hulud Fremen blue). Spice is
    "your move": what waits on the person, the main button, focus. Red is failed. The rest is neutral, also switches that are on.
    UI rules use these three, never --m-spice or --m-sand directly (.mentat/theme.json):
-   --mode-accent  spice; the mode's colour inside the switch, the popover and the input boxes
+   --mode-accent  spice; the mode's colour inside the switch and the input boxes
    --mode-soft    quiet grey for icons, labels, borders and hovers; the mode's colour in those same places
    --mode-ink     accent text on its own tint (darkened on light themes to keep 4.5:1) */
 /* Meaning colours, the same in every mode: warn (amber), danger (red: errors, Stop, rejected), hot (a risky preset),
    on-accent (text on a solid accent fill), diff-del (the light theme's count of removed lines). */
-body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; }
+body { --m-warn: #e8b85a; --m-danger: #f48771; --m-hot: #f59e0b; --m-on-accent: #fffbf4; --m-shadow: rgba(0, 0, 0, 0.35); }
 body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-diff-del: #9a2f15; }
 /* Registered as colours so a mode change cross-fades them once, here: border, tint and icon mixed from them move in
    lockstep. A rule that also transitions such a colour lags behind this fade, so don't add one. */
@@ -23,17 +23,15 @@ body.vscode-light { --m-warn: #8a5a00; --m-danger: #b3261e; --m-diff-del: #9a2f1
 @media (prefers-reduced-motion: reduce) { :is(.mode-seg, .composer-card) { transition: none; } }
 body { --m-ink: #3d2810; --mode-accent: var(--m-spice); --mode-soft: var(--vscode-descriptionForeground); --mode-ink: var(--mode-accent); }
 body.vscode-light { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
-/* MODE COLOURS: only here. The worker's own tab has no mode, so its input box is neutral. */
+/* MODE COLOURS: only here, only on the switch and the input box. The worker's own tab has no mode, so its input box is neutral. */
 body.worker-page .composer-card { --mode-accent: var(--vscode-descriptionForeground); }
-body.m-ask :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-bene); }
-body.m-edit :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-oasis); }
-body.m-auto :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-sand); }
-body.m-worm :is(.mode-seg, .mode-pop, .composer-card) { --mode-accent: var(--m-ibad); }
-body .mode-pop.auto { --mode-accent: var(--m-sand); }  /* a popover has the colour of the mode it is about, also before the switch */
-body .mode-pop.worm { --mode-accent: var(--m-ibad); }
-:is(.mode-seg, .mode-pop, .composer-card) { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); --mode-ink: var(--mode-accent); }
-body.vscode-light :is(.mode-seg, .mode-pop, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
-body.m-worm:not(.vscode-light) :is(.mode-seg, .mode-pop, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
+body.m-ask :is(.mode-seg, .composer-card) { --mode-accent: var(--m-bene); }
+body.m-edit :is(.mode-seg, .composer-card) { --mode-accent: var(--m-oasis); }
+body.m-auto :is(.mode-seg, .composer-card) { --mode-accent: var(--m-sand); }
+body.m-worm :is(.mode-seg, .composer-card) { --mode-accent: var(--m-ibad); }
+:is(.mode-seg, .composer-card) { --mode-soft: color-mix(in srgb, var(--mode-accent) 70%, var(--vscode-foreground)); --mode-ink: var(--mode-accent); }
+body.vscode-light :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 65%, var(--m-ink)); }
+body.m-worm:not(.vscode-light) :is(.mode-seg, .composer-card) { --mode-ink: color-mix(in srgb, var(--mode-accent) 70%, #fff); }
 
 /* The theme's values, read on <html> (where VS Code sets them) so body can mix them without a cycle. */
 html {

@@ -1,6 +1,6 @@
 {
  "name": "shai-hulud-sticks",
- "about": "Issue #299: Shai-Hulud picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here an allowed command), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the worm button's tooltip names the folders) while the reply streams and after it ends. Then typing /act ends it like the Edit button: a delete in the same folder asks again (#900). The popover starts with only the git project ticked, opens during a run too, and then shows the last pick (#918).",
+ "about": "Issue #299: Hands-off picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here an allowed command), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the worm button's tooltip names the folders) while the reply streams and after it ends. Then typing /act ends it like the Edit button: a delete in the same folder asks again (#900). The popover starts with only the git project ticked, opens during a run too, and then shows the last pick (#918).",
  "git": true,
  "model": {
   "model": "fake:1b",
@@ -67,7 +67,7 @@
    "msg": "only the git project should start ticked"
   },
   {
-   "click": "#modePop .mp-row[data-path='/var/tmp']"
+   "click": "#modePop .mp-row[data-path$='/Downloads']"
   },
   {
    "click": "#modePop .mp-go"
@@ -96,7 +96,7 @@
   },
   {
    "assert": "s.mode === 'shai-hulud'",
-   "msg": "mode left Shai-Hulud when the first message was sent"
+   "msg": "mode left Hands-off when the first message was sent"
   },
   {
    "wait": "!s.busy && s.messages.some((m) => m.text.includes('reply-one'))",
@@ -104,15 +104,15 @@
   },
   {
    "assert": "s.mode === 'shai-hulud'",
-   "msg": "mode left Shai-Hulud after the first reply"
+   "msg": "mode left Hands-off after the first reply"
   },
   {
-   "assert": "/Shai-Hulud loose in/.test(document.getElementById('wormModeBtn').dataset.tip || '')",
-   "msg": "the restarted agent did not report Shai-Hulud with its folders"
+   "assert": "/Hands-off in/.test(document.getElementById('wormModeBtn').dataset.tip || '')",
+   "msg": "the restarted agent did not report Hands-off with its folders"
   },
   {
    "assert": "document.querySelectorAll('.mode-note.worm').length <= 1",
-   "msg": "the restart added a second 'loose in' line"
+   "msg": "the restart added a second Hands-off line"
   },
   {
    "shot": "after-first"
@@ -133,7 +133,7 @@
   },
   {
    "assert": "s.mode === 'shai-hulud'",
-   "msg": "mode left Shai-Hulud in the second new chat"
+   "msg": "mode left Hands-off in the second new chat"
   },
   {
    "shot": "after-second"
@@ -144,7 +144,7 @@
   {
    "wait": "s.mode === 'edit'",
    "timeout": 5000,
-   "msg": "/act should leave Shai-Hulud"
+   "msg": "/act should leave Hands-off"
   },
   {
    "send": "third"
@@ -163,7 +163,7 @@
    "msg": "the folder list should open while a run is going"
   },
   {
-   "assert": "s.busy && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).length === 2 && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).includes('/var/tmp')",
+   "assert": "s.busy && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).length === 2 && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).some((p) => p.endsWith('/Downloads'))",
    "msg": "the last pick should come back ticked"
   },
   {

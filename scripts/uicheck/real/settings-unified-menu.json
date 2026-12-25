@@ -26,7 +26,7 @@
       "msg": "five tabs, no Other card"
     },
     {
-      "assert": "(() => { const rows = [...document.querySelectorAll('.row, .card h2')].map((r) => r.textContent); const need = ['Starters', 'Update mentat', 'Try a PR', 'Model', 'Free the GPU', 'Remove model', 'llama.cpp', 'Auto presets', 'Worker worktrees', 'Orchestrator']; const gone = ['Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))).concat(gone.filter((n) => rows.some((r) => r.includes(n)))); return !window.__missing.length; })()",
+      "assert": "(() => { const rows = [...document.querySelectorAll('.row, .card h2')].map((r) => r.textContent); const need = ['Starters', 'Try a PR', 'Model', 'Free the GPU', 'Remove model', 'llama.cpp', 'Auto presets', 'Worker worktrees', 'Orchestrator']; const gone = ['Ghost chat', 'Rollback', 'Stats for nerds', 'Worker log']; window.__missing = need.filter((n) => !rows.some((r) => r.includes(n))).concat(gone.filter((n) => rows.some((r) => r.includes(n)))); return !window.__missing.length; })()",
       "msg": "Settings keeps values and tools; one-shot chat actions live in the chat"
     },
     {

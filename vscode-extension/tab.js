@@ -1,7 +1,7 @@
 "use strict";
 
 // mentat as a pinned editor tab (docs/plans/editor-beside.md). Its group is locked, so files, diffs, terminals and Details
-// (Overview, Context, Hosts) open to its right. With nothing there it has the whole width, and only a click of the person
+// (Overview, Context, Hosts) open to its right, or to its left once the person has swapped the sides. With nothing there it has the whole width, and only a click of the person
 // opens the right side: VS Code halves the space in one step (a share of our own came 90 ms later, as a second jump). Once
 // it is open the chat keeps its size. The chat page keeps all state: Details only draws what it is sent.
 
@@ -19,6 +19,9 @@ const isWelcome = (t) => !t.input && /^Welcome/.test(t.label);
 
 /** The person's own columns and rows, as VS Code describes them. */
 const layout = () => vscode.commands.executeCommand("vscode.getEditorLayout").then((l) => l, () => null);
+/** Only columns side by side? */
+const flat = (l) => Boolean(l && (l.groups.length < 2 || !l.orientation) && !l.groups.some((g) => g.groups && g.groups.length > 1));
+const MOVE = "workbench.action.moveActiveEditorGroup";
 const sum = (groups) => groups.reduce((n, g) => n + (g.size || 1), 0);
 /** The editor area's width: that of its columns, else of the columns in its first row. */
 const widthOf = (l) => (!l || !l.groups.length ? Infinity : l.orientation ? sum(l.groups[0].groups || [{ size: Infinity }]) : sum(l.groups));
@@ -42,15 +45,14 @@ async function until(test) {
 }
 
 class Tab {
-  /** html(webview, page): the page to show. onChat(view or null): the chat moved into the tab or out of it. onDetails: its messages. */
-  constructor({ extensionUri, html, onChat, onDetails }) {
-    Object.assign(this, { extensionUri, html, onChat, onDetails });
+  /** html(webview, page): the page to show. onChat(view or null): the chat moved into the tab or out of it. onDetails: its
+   *  messages. onSides(sides): something opened beside the chat, went, or changed sides. swapped: get and set the person's side. */
+  constructor({ extensionUri, html, onChat, onDetails, onSides, swapped }) {
+    Object.assign(this, { extensionUri, html, onChat, onDetails, onSides, swapped });
     this.chat = this.details = null;
-    // VS Code brings both tabs back after a reload, in their places, and hands them over here.
-    this.subs = [
-      vscode.window.registerWebviewPanelSerializer(CHAT, { deserializeWebviewPanel: async (p) => this._adoptChat(p) }),
-      vscode.window.registerWebviewPanelSerializer(DETAILS, { deserializeWebviewPanel: async (p) => this._adoptDetails(p) }),
-    ];
+    // VS Code brings the chat back after a reload, in its place, and hands it over here. Details has nobody to take it back,
+    // so VS Code doesn't save it: the right side opens only on a click, and mentat comes back over the whole width.
+    this.subs = [vscode.window.registerWebviewPanelSerializer(CHAT, { deserializeWebviewPanel: async (p) => { this._adoptChat(p); await this._closeEmpty(); } })];
   }
 
   dispose() { for (const s of this.subs) s.dispose(); }
@@ -58,16 +60,60 @@ class Tab {
   get on() { return !!this.chat; }
   /** The tab is there, or being made: the side bar stays out of it. */
   get taken() { return this.on || Boolean(this.opening); }
+  /** The chat's own column, 0 without it. The panel's own viewColumn comes later than VS Code's word that the groups changed. */
+  get own() {
+    const g = this.chat && vscode.window.tabGroups.all.find((x) => x.tabs.some((t) => isOf(t, CHAT)));
+    return g ? g.viewColumn : this.chat ? this.chat.viewColumn || 1 : 0;
+  }
   /** The column beside the chat, never the chat's own; for whatever opens there. */
   get beside() {
-    const own = this.chat ? this.chat.viewColumn || 1 : 0, at = this.details && this.details.viewColumn;
-    return at && at !== own ? at : own + 1;
+    const own = this.own, at = this.details && this.details.viewColumn;
+    return at && at !== own ? at : own > 1 ? own - 1 : own + 1;  // the chat stands to the right once swapped
   }
   /** The editor group in that column; an empty one when it isn't there yet. */
   group() { return this.on ? column(this.beside) || { viewColumn: this.beside, tabs: [] } : undefined; }
 
-  /** Is something open to the right of the chat? */
+  /** Is something open beside the chat? */
   get split() { const g = this.on && column(this.beside); return Boolean(g && g.tabs.length); }
+
+  /** What the page's swap button needs. Not offered with files stacked in rows: VS Code would move the chat into a row. */
+  get sides() { return { split: this.split && !this.stacked, swapped: this.own > 1 }; }
+
+  /** The code to the other side of the chat, with every column its width. The person's pick, so it stays. */
+  async swap() {
+    if (this.moving || !this.split || !flat(await layout()) || !this.on) return;
+    this.moving = true;
+    try {
+      const to = this.own === 1;
+      this.chat.reveal();
+      if (!(await until(() => this.on && this.chat.active))) return;
+      for (let n = vscode.window.tabGroups.all.length; n > 1 && this.on && this.chat.active; n--) await quiet(MOVE + (to ? "Right" : "Left"));
+      this.swapped.set(to);
+    } finally { this.moving = false; }
+  }
+  /** VS Code opens the first file always to the right: with the sides swapped it goes to the left at once. */
+  async _moved() {
+    const g = vscode.window.tabGroups, first = !this.opening && this.alone && g.all.length === 2;
+    this.alone = g.all.length === 1;
+    if (first) this._follow();
+    this.tellSides();
+    const stacked = !flat(await layout());
+    if (stacked !== this.stacked) { this.stacked = stacked; this.tellSides(); }
+  }
+  /** The command moves the group in use, which can change while VS Code opens the file: so again until it took. */
+  async _follow() {
+    const g = vscode.window.tabGroups, wrong = () => this.own === 1 && g.all.length === 2 && this.swapped.get();
+    for (let i = 0; i < 5 && wrong() && flat(await layout()); i++) {
+      await quiet(MOVE + (g.activeTabGroup.viewColumn === 1 ? "Right" : "Left"));
+      await until(() => !wrong());
+    }
+  }
+  /** again: the page has just loaded and knows nothing. */
+  tellSides(again) {
+    const now = this.sides, key = JSON.stringify(now);
+    if (again || key !== this.told) this.onSides(now);
+    this.told = key;
+  }
 
   async open() {
     if (this.on) { this.chat.reveal(); return; }
@@ -103,6 +149,7 @@ class Tab {
     await run("workbench.action.pinEditor");
     await run("workbench.action.lockEditorGroup");
     if (this.split) await run("vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
+    if (open() && this.split && this.swapped.get() && this.own === 1) await this.swap();
     if (open()) chat.reveal();
   }
 
@@ -110,6 +157,14 @@ class Tab {
   async _clear(type) {
     const old = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => isOf(t, type));
     if (old.length) await vscode.window.tabGroups.close(old, true);
+  }
+
+  /** VS Code saves the columns apart from their tabs, so the one Details stood in comes back empty. */
+  async _closeEmpty() {
+    const g = this.on && column(this.beside);
+    if (!g || g.tabs.length) return;
+    await vscode.window.tabGroups.close(g, true).then(undefined, () => {});
+    this.chat?.reveal();
   }
 
   async showDetails(tab) {
@@ -144,12 +199,18 @@ class Tab {
   _adoptChat(panel) {
     if (this.chat) { panel.dispose(); return; }  // one mentat at a time
     this.chat = panel;
+    this._clear(DETAILS).catch(() => {});  // saved by a version before this one
     quiet("setContext", "mentat.tab", true);
+    this.alone = vscode.window.tabGroups.all.length === 1;
+    const { onDidChangeTabGroups, onDidChangeTabs } = vscode.window.tabGroups;
+    const subs = [onDidChangeTabGroups, onDidChangeTabs].map((on) => on(() => this._moved()));
     panel.onDidDispose(() => {
+      for (const s of subs) s.dispose();
       this.chat = this.rows = null;
       quiet("setContext", "mentat.tab", false);
       if (this.details) this.details.dispose(); else this._clear(DETAILS);
       this.onChat(null);
+      this.tellSides();
     });
     this.onChat({ webview: panel.webview, get visible() { return panel.visible; }, show: () => panel.reveal() });
     // A page that is still loading can't take the keyboard, so it is handed over again once it is up.
@@ -158,7 +219,6 @@ class Tab {
   }
 
   _adoptDetails(panel) {
-    if (this.details) { panel.dispose(); return; }
     this.details = panel;
     panel.onDidDispose(() => { if (this.details === panel) this.details = null; });
     panel.webview.onDidReceiveMessage((msg) => {

@@ -28,16 +28,16 @@ export const ReplyHead = (p: { item: Of<"head"> }) => (
   </button>
 );
 
-export const WormIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M.8 15h1.4M6.2 15h9" stroke-width="1.3" /><path d="M3.5 15C3.5 8 6 4 10 3.2" stroke-width="3" />
-    <path d="M10 3.2 14.6 1.4M10 3.2l3.8 3" stroke-width="2.2" /></svg>
+/** A rocket, picked by the person. The mode switch has the same one (panel.html). */
+export const HandsOffIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z" /><path d="M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4" /><circle cx="10.2" cy="5.8" r=".8" fill="currentColor" stroke="none" /></svg>
 );
 
 // A mode change is a status line in the chat, not something the assistant said.
 export const ModeNote = (p: { item: Of<"mode"> }) => (
   <div class={["mode-note", { worm: p.item.worm }]} role="status" data-tip={p.item.folders.length ? p.item.folders.join("\n") : undefined}>
-    <Show when={p.item.worm}><WormIcon /></Show><span>{p.item.text}</span></div>
+    <Show when={p.item.worm}><HandsOffIcon /></Show><span>{p.item.text}</span></div>
 );
 
 // The MCP status line stays visible above the reply.

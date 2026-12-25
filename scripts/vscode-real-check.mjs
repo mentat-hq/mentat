@@ -30,7 +30,9 @@
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click()), {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
-// Not supported here: "reload", "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
+// Step {"command": "View: Split Editor Down"} runs a command from the Command Palette by its title.
+// Step {"reloadWindow": true} reloads the whole window; name the frame again after it.
+// Not supported here: "reload" (the headless runner's, skipped), "attachImage", recipe "width" (use --sidebar, or recipe "sidebar"), layout-shift checks.
 //
 // --regions: at every full shot also save the panel alone (OUT/<tag>-<shot>.panel.png) and its named regions
 // (OUT/<tag>-<shot>.regions.json, scripts/mockups/regions.mjs), for the fidelity score (scripts/mockups/fidelity.mjs).
@@ -203,8 +205,8 @@ async function connect(port) {
   let panel = null; // { sid, id } of the frame that steps run in: the chat panel (window.__mentat), or another webview
   // Recipe step {"frame": "settings"} waits for the Settings page over the chat, {"frame": "worker"} into the editor tab
   // with a worker's transcript (window.__worker), {"frame": "tab"} into mentat's own editor tab, {"frame": "details"} into
-  // the Details tab beside it; {"frame": "panel"} moves them back.
-  const FRAMES = { panel: "typeof window.__mentat === 'object' && !document.body.classList.contains('details')", tab: "typeof window.__mentat === 'object' && document.body.classList.contains('in-tab')", details: "typeof window.__mentat === 'object' && document.body.classList.contains('details')", settings: "document.body.classList.contains('set-open') && !!document.querySelector('#sections .row')", worker: "typeof window.__worker === 'object'" };
+  // the Details tab beside it, {"frame": "chats"} into mentat's section in the Explorer; {"frame": "panel"} moves them back.
+  const FRAMES = { panel: "typeof window.__mentat === 'object' && !document.body.classList.contains('details')", tab: "typeof window.__mentat === 'object' && document.body.classList.contains('in-tab')", details: "typeof window.__mentat === 'object' && document.body.classList.contains('details')", settings: "document.body.classList.contains('set-open') && !!document.querySelector('#sections .row')", worker: "typeof window.__worker === 'object'", chats: "document.body.classList.contains('chats-page') && !!document.querySelector('.acts')" };
   let frame = "panel";
   const findPanel = async (ms = 30000) => {
     const t = Date.now() + ms;
@@ -480,6 +482,25 @@ const UI_LIMITS = `(() => {
 })()`;
 
 // ---------- one recipe in one theme ----------
+/** Runs a command by its title, through the Command Palette. */
+async function palette(c, title) {
+  const key = async (name, windowsVirtualKeyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await c.cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode }); };
+  // Right after a start or a swap a key can still go to a page that is loading: F1 again until the palette is there.
+  const until = async (test, what, again) => {
+    for (let i = 1; !(await c.top(test)); i++) {
+      if (i > 100) throw new Error(`Command Palette, "${title}": ${what}; keyboard on ${await c.top("document.activeElement.tagName + '.' + document.activeElement.className")}`);
+      if (again && i % 10 === 0) await again();
+      await sleep(100);
+    }
+  };
+  const open = () => key("F1", 112);
+  await open();
+  await until("document.activeElement.closest('.quick-input-widget') && document.activeElement.value === '>'", "it did not open", open);
+  await c.cdp("Input.insertText", { text: title });
+  await until(`(document.querySelector(".quick-input-widget .monaco-list-row.focused")?.getAttribute("aria-label") || "").startsWith(${JSON.stringify(title)})`, "the command is not on top");
+  await key("Enter", 13);
+}
+
 async function runOne(recipe, theme) {
   const tag = `${recipe.name}-${theme}` + (sidebars.length > 1 ? `-w${sidebar || "default"}` : "");
   const failures = [], shots = [], measures = {}, skipped = [];
@@ -552,6 +573,10 @@ async function runOne(recipe, theme) {
       else if ("wait" in step) { if (!(await waitFor(step.wait, ms))) failures.push(`${label}: timed out after ${ms} ms; state ${JSON.stringify(await c.inPanel("window.__mentat ? window.__mentat.state() : null")).slice(0, 400)}`); }
       else if ("assert" in step) { if (!(await c.inPanel(state(step.assert)))) failures.push(`${label}: ${step.msg || "assert failed"}`); }
       else if ("sleep" in step) await sleep(step.sleep);
+      else if ("reloadWindow" in step) {  // by VS Code's own command: after a reload from outside, new webviews stay blank
+        await palette(c, "Developer: Reload Window"); await sleep(2000);
+      }
+      else if ("command" in step) { await palette(c, step.command); await sleep(500); }
       else if ("measure" in step) { const name = step.as || step.measure; measures[name] = await measure(c, step.measure); log(`   measure ${name}: ${JSON.stringify(measures[name].map((r) => [r.left, r.top, r.right, r.bottom]))}`); }
       else if ("shot" in step) {
         // The turn rail is placed by a queued sync; on a slow machine a picture taken right after a card or a

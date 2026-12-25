@@ -30,14 +30,20 @@
    and run terminals and the log. 4c the start: every window opens with mentat big on the left over the full height (62% of
    the editor area, half with several columns of files), and files that are open stand to its right in the columns and rows
    they had. Only a window without a folder that shows a loose file, such as a commit message, is left alone. A tab the
-   person closes stays closed until the next start; a window reload brings both tabs back. No VS Code setting is written.
+   person closes stays closed until the next start; a window reload brings the chat back, without Details. No VS Code setting is written.
    With nothing open mentat has the whole width. Only a click of the person opens the right side, in one step at VS Code's
    half; an edit of mentat then waits with a dot on the eye. Once the right side is open, edits show there by themselves.
    Overview opens a tab called "Details" there, with mentat's row (Overview, Context, Hosts).
 5. S: remove the read-only file pane, "Open in editor", the two corner buttons, Alt+Shift+B and Alt+M.
-6. S/M: the list of chats is a section of VS Code's Explorer, above the files, with new chat, search, ghost chat, Overview
-   and Settings in its title row. Deciding test: on top and open without a hand, also after a reload, and the message box
-   moves in 0 frames. Then the tab's own column of chats and its file list go. mentat never closes the Explorer.
+6. S/M: the list of chats is a section of VS Code's Explorer ("mentat", `chats.js`), above the files: New chat, Search,
+   Ghost chat, Overview, Settings, then the chats by day. The tab has no list and no icons of its own; with the section out
+   of view one icon there brings it back. mentat puts it on top once, on its first start, and VS Code draws that order from
+   the next start on. After that it stays where the person puts it. mentat never closes the Explorer.
+   VS Code shares the height by weight: `initialSize` counts only in a container of mentat's own, so the section is listed there
+   and moved once (`vscode.moveViews`). It then has most of the height in new folders and where the update arrives. In
+   another folder that VS Code knows it gets its least height until a drag, or a click on the files' header.
+7. S: a faint button in the corner of mentat's tab that touches the code swaps chat and code ("mentat: Swap Sides"). Each
+   keeps its width, new files open on the code's side, and the side stays. With files stacked in rows it isn't offered.
 
 ## Tests that decide slice 4
 - Passed on Dec 24 2026, VS Code 1.151.1, clean profile and the person's own on odin: the message box moved in 0 frames while

@@ -42,14 +42,14 @@ def cut(text: str, width: int) -> str:
     return text + "…" if width > 0 else ""
 
 
-TITLES = {"auto": "Auto ›", "worm": "Hands-off ›", "path": "Hands-off ›"}
+TITLES = {"auto": "Auto ›", "hands-off": "Hands-off ›", "path": "Hands-off ›"}
 ADD = Item("+", "+ folder", "Add another folder", COLORS["shai-hulud"])
 
 
 class Menu:
     """`key()` takes a key name or a typed letter and says what to do: None (stay), "close", or the arguments of
     modes.Switch.pick; with `chats` (resume.Chats.rows) "chat" and the id of the one picked. `level` is the list on
-    show: modes, auto (presets), worm (folders), path (typing a folder) or chats."""
+    show: modes, auto (presets), hands-off (folders), path (typing a folder) or chats."""
 
     def __init__(self, switch, chats: list[dict] | None = None):
         self.switch, self.warn, self.on, self.chats = switch, "", set(), chats or []
@@ -94,7 +94,7 @@ class Menu:
             return self._enter(it)
         elif k == "tab" and self.find and hits:
             self.cur = next((i for i in hits if i > self.cur), hits[0])
-        elif self.level == "worm" and k in (" ", "+"):  # never letters here
+        elif self.level == "hands-off" and k in (" ", "+"):  # never letters here
             if k == "+":
                 self.find, self.cur = "", len(self.items) - 1
             elif hits and it is not ADD:
@@ -112,7 +112,7 @@ class Menu:
         if self.level == "modes":
             if not it.opens:
                 return it.value, None
-            self._open(*(("auto", self.switch.preset["name"]) if it.value == "auto" else ("worm", "")))
+            self._open(*(("auto", self.switch.preset["name"]) if it.value == "auto" else ("hands-off", "")))
         elif self.find:  # ends the search only: letters and Enter pick a preset, and must not start this by habit
             self.find = ""
         elif it is ADD:
@@ -133,7 +133,7 @@ class Menu:
         if path not in [i.value for i in self.items]:
             self.items.insert(sum(i.value in self.on for i in self.items), self._folder(path, "Added. Deletes here can't be undone"))
         self.on.add(path)
-        self.level, self.warn = "worm", ""
+        self.level, self.warn = "hands-off", ""
         self.cur = [i.value for i in self.items].index(path)
         return True
 
@@ -160,12 +160,12 @@ class Menu:
 
     def _name(self, i: int, room: int) -> str:
         it = self.items[i]
-        tick = "" if self.level != "worm" or it is ADD else "■ " if it.value in self.on else "□ "
+        tick = "" if self.level != "hands-off" or it is ADD else "■ " if it.value in self.on else "□ "
         return f" {tick}{cut(it.label, max(1, min(24, room - 7 - len(tick))))}{' ›' if it.opens else ''} "
 
     def rule(self, width: int) -> list[tuple[str, str]]:
         """The line above the menu. It names every ticked folder, also the ones the row has slid past."""
-        if self.level not in ("worm", "path"):
+        if self.level not in ("hands-off", "path"):
             return [("class:rule", "─" * width)]
         on = [i.label for i in self.items if i.value in self.on]
         says = "works without asking in: " + (" · ".join(on) or "nothing ticked yet")
@@ -184,18 +184,18 @@ class Menu:
         first, last = self._window(room)
         out += [("class:hint", " ‹ ")] if first else []
         for i in range(first, last):
-            color = "" if self.level == "worm" and i != self.cur and self.items[i].value not in self.on else f"fg:{self.items[i].color}"
+            color = "" if self.level == "hands-off" and i != self.cur and self.items[i].value not in self.on else f"fg:{self.items[i].color}"
             out += [(color + (" reverse bold" if i == self.cur else ""), self._name(i, room)), ("", " ")]
         return out + ([("class:hint", "›")] if last < len(self.items) else [])
 
     def status(self, width: int, note: str = "") -> list[tuple[str, str]]:
         """What the current entry does, and the keys. A narrow window cuts the first, then drops the second."""
-        it, hits, worm = self.items[self.cur], self._hits(), self.level == "worm"
+        it, hits, folders = self.items[self.cur], self._hits(), self.level == "hands-off"
         first, last = self._window(self._room(width))
         slides, where, about = first or last < len(self.items), "", self.warn or it.about
-        go = "space tick · enter " + ("update" if self.switch.mode == "shai-hulud" else "start") if worm else "enter pick"
+        go = "space tick · enter " + ("update" if self.switch.mode == "shai-hulud" else "start") if folders else "enter pick"
         keys = f"←→ move · {go} · esc " + ("close" if self.level in ("modes", "chats") else "back")
-        if worm:
+        if folders:
             keys = "enter type a path · esc back" if it is ADD else f"{go} · esc back"
         if self.level == "path":
             about, keys = note or self.warn or "Works without asking in this folder too", "tab complete · enter add · esc back"
@@ -203,12 +203,12 @@ class Menu:
             where = f"find: {cut(self.find, 20)} · "
             if hits:
                 where += f"{hits.index(self.cur) + 1} of {len(hits)} · " if self.cur in hits else ""
-                keys = "tab next · space tick · enter ok · esc clear" if worm else "tab next match · enter pick · esc clear"
+                keys = "tab next · space tick · enter ok · esc clear" if folders else "tab next match · enter pick · esc clear"
             else:
                 about, keys = "no match", "backspace · esc clear"
         elif slides:
             where = f"{self.cur + 1} of {len(self.items)} · "
-            keys = keys.replace("←→ move", "a-z find") if not worm else keys if it is ADD else f"a-z find · {go}"
+            keys = keys.replace("←→ move", "a-z find") if not folders else keys if it is ADD else f"a-z find · {go}"
         if self.level == "chats" and wide(where) + wide(it.about) + len(keys) + 3 > width:
             keys = keys.split(" · ", 1)[-1]  # the title matters more than the first hint
         where = cut(where, width - 2)
