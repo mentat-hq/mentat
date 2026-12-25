@@ -31,6 +31,7 @@
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click(); "times": 2 double-clicks, "to": "#b" drags there),
 // {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
+// Recipe "behind" (with "git": true) lets the branch stand one commit behind origin/main: {"remote": {file: text}, "edited": {file: text}}.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Step {"command": "View: Split Editor Down"} runs a command from the Command Palette by its title.
 // Step {"reloadWindow": true} reloads the whole window; name the frame again after it.
@@ -303,6 +304,18 @@ async function startSandbox(theme, recipe = {}) {
     fs.writeFileSync(path.join(work, ".gitignore"), "__pycache__/\n");
     g("add", "-A");
     g("commit", "-q", "-m", "init");
+    // Recipe "behind": {"remote": files, "edited": files}: origin/main has one more commit, and the person changed something.
+    if (recipe.behind) {
+      const put = (files) => { for (const [rel, text] of Object.entries(files || {})) fs.writeFileSync(path.join(work, rel), text); };
+      put(recipe.behind.remote);
+      g("commit", "-qam", "remote");
+      g("clone", "-q", "--bare", work, path.join(tmp, "origin.git"));
+      g("reset", "-q", "--hard", "HEAD~1");
+      g("remote", "add", "origin", path.join(tmp, "origin.git"));
+      g("fetch", "-q", "origin");
+      g("branch", "-q", "-u", "origin/main");
+      put(recipe.behind.edited);
+    }
   }
   // The fake model (scripts/uicheck/fake_ollama.py), unless the recipe asks for this machine's real llama.cpp.
   let server = REAL_MODEL, modelProc = null;
