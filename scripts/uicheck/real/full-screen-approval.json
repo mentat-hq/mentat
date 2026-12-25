@@ -1,6 +1,6 @@
 {
  "name": "full-screen-approval",
- "about": "An edit that waits for a yes opens VS Code's diff beside a narrow mentat, but not when mentat fills the window, here one too small for the full screen layout: any editor that opens there would shrink it, and the card shows the change. The second message waits a second, as a person would: the extension hears of full screen a moment after the panel is wide, and this model answers within 20 ms.",
+ "about": "An edit that waits for a yes opens VS Code's diff beside a narrow mentat, but not when mentat fills the window: any editor that opens there would shrink it, and the card shows the change. The second message waits a second, as a person would: the extension hears of full screen a moment after the panel is wide, and this model answers within 20 ms.",
  "size": "1150x768",
  "files": {
   "calc.py": "def add(a, b):\n    return a - b\n"
@@ -132,7 +132,7 @@
   },
   {
    "workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width >= 1000 && ![...document.querySelectorAll('.editor-group-container .tab')].some((t) => /mentat proposed/.test(t.getAttribute('aria-label') || t.textContent))",
-   "msg": "in full screen no diff opens and mentat stays full"
+   "msg": "when mentat fills the window no diff opens and mentat stays as big"
   },
   {
    "assert": "innerWidth >= 1000"
