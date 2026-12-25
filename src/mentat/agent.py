@@ -29,6 +29,8 @@ from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog, tour
 from . import steer as steer_mod
 from .requestchat import RequestInChat, saved_message
+from . import commands
+from .commands import COMMANDS
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, pictures, resume, skipped, stopping, switches
@@ -2328,42 +2330,6 @@ class Agent:
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
 
 
-# The terminal chat's slash commands, one name each (shown by /help, completed with Tab).
-COMMANDS = [
-    ("/help", "", "show commands and keys"),
-    ("/status", "", "model, mode, folder, context used"),
-    ("/model", "[name]", "show or switch the model"),
-    ("/mode", "[name]", "pick ask, edit, auto or hands-off"),
-    ("/thoughts", "", "print the model's thinking of the last run"),
-    ("/copy", "", "copy the last answer"),
-    ("/quote", "[message]", "quote the last answer in your next message"),
-    ("/edit", "", "undo the last turn and its edits, retype it"),
-    ("/compact", "", "summarise the chat to free context"),
-    ("/clear", "", "start a new chat"),
-    ("/resume", "[words]", "pick an older chat of this folder"),
-    ("/undo", "", "revert the last edit"),
-    ("/rollback", "", "revert the last turn"),
-    ("/paste", "[prompt]", "attach the clipboard screenshot"),
-    ("/add-folder", "path", "let mentat read another folder"),
-    ("/trust-env", "on|off", "let mentat read .env values"),
-    ("/profile", "name", "coder, sysops, ux or stats"),
-    ("/exit", "", "leave (also /quit, Ctrl-D)"),
-]
-KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
-        "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
-        "  Ctrl+V attaches a copied picture (Alt+V in Windows Terminal) · so does pasting or dropping its file")
-HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
-
-
-def _status(agent: "Agent") -> str:
-    used = agent.last_prompt_tokens
-    pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
-    rate = agent.stats.get("last_tok_s") or 0
-    return (f"model {agent.model} · {modes_mod.current(agent)} mode\n"
-            f"folder {agent.ws.root}\n"
-            f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
-
-
 def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: bool = False, name: str | None = None) -> int:
     ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
     from .working import during  # here: working.py imports this module
@@ -2412,44 +2378,12 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
         cmd = task.lower()
         if cmd in ("/quit", "/exit"):
             return 0
-        if cmd == "/mode" or cmd.startswith("/mode "):
-            ui.info(switch.command(task, piped=not sys.stdin.isatty()))
-        elif cmd == "/undo":
-            ui.info(agent.ws.undo_step())
-        elif cmd == "/rollback":
-            ui.info(agent.rollback_turn())
-        elif cmd.startswith("/add-folder "):
-            ui.info(agent.access.add_read_folder(task.split(None, 1)[1].strip()))
-        elif cmd in ("/trust-env on", "/trust-env off"):
-            ui.info(agent.access.set_env_trusted(cmd.endswith("on")))
-        elif cmd.startswith("/profile "):
-            prof = cmd.split(None, 1)[1].strip()
-            if agent.set_profile(prof):
-                ui.info(f"profile: {prof}")
-            else:
-                ui.info(f"unknown profile {prof!r}; choose: {', '.join(PROFILES)}")
-        elif cmd == "/clear":
+        if cmd == "/clear":
             agent.reset()
             chatswitch.forget(agent)
             if box:
                 print("\033[2J\033[H", end="", flush=True)
             ui.info("new conversation")
-        elif cmd == "/help":
-            ui.info(HELP)
-        elif cmd == "/status":
-            ui.info(_status(agent) + chats.holds())
-        elif cmd == "/model" or cmd.startswith("/model "):
-            name = task.split(None, 1)[1].strip() if " " in task.strip() else ""
-            if not name:
-                ui.info(f"model {agent.model} · installed: {', '.join(llm.local_models()) or 'none found'}")
-            elif name not in llm.local_models():
-                ui.info(f"{name} isn't installed (mentat use {name} downloads it)")
-            else:
-                agent.model = name
-                agent._system()  # some lines are for one model only
-                if box:
-                    box.right = name
-                ui.info(f"model: {name}")
         elif cmd == "/resume" or cmd.startswith("/resume "):
             ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))
         elif cmd == "/thoughts":
@@ -2479,7 +2413,9 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
                 if b64:
                     during(ui, agent.run, task[6:].strip() or "Inspect this screenshot.", images=[b64])
         elif cmd.startswith("/"):
-            ui.info(HELP)
+            ui.info(commands.answer(agent, task, switch, chats, piped=not sys.stdin.isatty()))
+            if box:
+                box.right = agent.model
         else:
             with tour.run(agent, box):
                 during(ui, agent.run, task, images=box.pictures.of(task) if box else None)
