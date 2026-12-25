@@ -20,13 +20,13 @@ import time
 from contextlib import contextmanager, nullcontext
 
 from .agent import TerminalUI
-from .answer import Answer
+from .answer import Answer, ran
 from .banner import DIM, FRAMES, SPICE, _c, is_tty, use_color
 
 
 def during(ui, fn, *args, **kwargs):
-    """Call fn with the line showing, if this UI has one."""
-    with getattr(ui, "working", nullcontext)():
+    """Call fn with the line showing, if this UI has one. Under a run stands how long it took."""
+    with getattr(ui, "working", nullcontext)(getattr(fn, "__name__", "") == "run"):
         return fn(*args, **kwargs)
 
 
@@ -40,12 +40,16 @@ def _holding(method):
                 self._end_text()
                 self._clear()
                 self._holds += 1
+                if self._holds == 1:
+                    self._asked = time.monotonic()
             result = method(self, *args, **kwargs)
             done = True
             return result
         finally:
             with self._lock:
                 self._holds -= 1
+                if not self._holds:
+                    self._waited += time.monotonic() - self._asked
                 self._midline = not done   # an interrupted prompt is still on its line
                 self._since = time.monotonic()
     return call
@@ -62,6 +66,7 @@ class WorkingUI(TerminalUI):
         self._drawn = None               # the stream the line is on right now
         self._below = False              # it is on the row under a half-written line
         self._holds = 0                  # open prompts (they nest)
+        self._asked = self._waited = 0.0  # when the open prompt came, and the seconds this run waited on prompts
         self._midline = False
         self._since = 0.0
         self._live = False               # inside working(), on a terminal with colour
@@ -148,22 +153,27 @@ class WorkingUI(TerminalUI):
             stop.wait(self.TICK)
 
     @contextmanager
-    def working(self):
+    def working(self, timed: bool = False):
         stream = self._side()
         if not is_tty(stream):
             yield
             return
-        self._holds, self._midline, self._since = 0, False, time.monotonic()
+        self._holds, self._midline, self._since, self._waited = 0, False, time.monotonic(), 0.0
+        start, ok = self._since, False
         self._live, self._after_tool, self._answer = self.color, False, Answer()
         stop = threading.Event()
         thread = threading.Thread(target=self._animate, args=(stream, stop), daemon=True)
         thread.start()
         try:
             yield
+            ok = True
         finally:
             stop.set()   # first: a second Ctrl-C must not leave the thread drawing
             with self._lock:
                 self._end_text()
                 self._clear()
+                if timed and self._live and stream is sys.stdout:
+                    stream.write("\n" * self._midline + ran(time.monotonic() - start - self._waited, ok) + "\n")
+                    self._midline = False
                 self._live = False
             thread.join()

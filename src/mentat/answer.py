@@ -168,6 +168,13 @@ class Markdown:
         return -1 if whole or len(line) > far else None
 
 
+def ran(seconds: float, ok: bool = True) -> str:
+    """The line under a finished run: `✓ 6m 40s`, without the mark when it was stopped or failed."""
+    m, s = divmod(max(1, round(seconds)), 60)
+    h, m = divmod(m, 60)
+    return _c(DIM, ("✓ " if ok else "") + (f"{h}h {m:02}m" if h else f"{m}m {s:02}s" if m else f"{s}s"), True)
+
+
 class Answer:
     """The model's thinking is kept, not shown: `thought for 12s` stays above the text that follows, and `thoughts`
     has the rest. A thought that ends in a tool call leaves nothing."""

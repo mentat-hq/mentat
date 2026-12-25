@@ -3,8 +3,12 @@
 import io
 import re
 import time
+from types import SimpleNamespace
 
-from mentat.working import WorkingUI
+import pytest
+
+from mentat.answer import ran
+from mentat.working import WorkingUI, during
 
 
 class Tty(io.StringIO):
@@ -194,3 +198,29 @@ def test_a_mark_that_waits_moves_the_live_line_down(monkeypatch):
         ui.say(".\n")
     row = out.getvalue().rpartition("\033[0m\n\n")[2]
     assert re.sub(r"\033D\033M|\0337.*?\0338|\r\033\[K|\033\[[\d;]*m|\r", "", row, flags=re.S).startswith("• rest of it.\n"), repr(row)
+
+
+def test_a_run_ends_with_its_time_without_the_wait_for_the_person(monkeypatch):
+    ui, out = _run(monkeypatch)
+    now = [100.0]
+    monkeypatch.setattr("mentat.working.time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr("builtins.input", lambda *a: now.__setitem__(0, now[0] + 3000) or "y")
+
+    def run(fail=False):
+        now[0] += 400
+        assert ui._input("Allow? ") == "y"
+        ui.say("Fixed.")
+        if fail:
+            raise ValueError
+
+    during(ui, run)
+    assert _shown(out).endswith("Fixed.\n✓ 6m 40s\n"), _shown(out)
+    with pytest.raises(ValueError):
+        during(ui, run, fail=True)
+    assert _shown(out).endswith("Fixed.\n6m 40s\n")
+    during(ui, lambda: ui.info("copied"))
+    assert _shown(out).endswith("copied\n"), "only a run has a time"
+
+
+def test_how_long_a_run_took_reads_like_in_the_panel():
+    assert [re.sub(r"\033\[[\d;]*m", "", ran(s)) for s in (0.2, 59, 61, 3700)] == ["✓ 1s", "✓ 59s", "✓ 1m 01s", "✓ 1h 01m"]
