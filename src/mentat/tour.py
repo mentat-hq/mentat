@@ -55,6 +55,10 @@ def resume(root: Path) -> str:
     return demo.prefill(root)
 
 
+def on(root: Path) -> bool:
+    return _load(root) is not None
+
+
 def sent(root: Path, text: str) -> None:
     """A message goes out. Until its run ends, nothing is offered."""
     s = _load(root)
