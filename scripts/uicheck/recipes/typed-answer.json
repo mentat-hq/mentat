@@ -2,6 +2,7 @@
   "name": "typed-answer",
   "about": "A worker's card is answered by typing yes or no in the chat, and by nothing that was typed for something else.",
   "orchestrator": true,
+  "userSettings": {"mentat.autoEdit": false, "mentat.allowCommands": []},
   "files": {"a.txt": "one\n"},
   "model": {"model": "fake:1b", "default": "It wants to delete a file.", "turns": [
     {"when": "^Clean up", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "clean-notes", "title": "Clean up"}}}]},

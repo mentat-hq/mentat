@@ -1,6 +1,7 @@
 {
   "name": "typed-answer-limits",
   "about": "What the panel says a message is for: only the one open card, only when its first letter came after the card. Cards of a worker that is gone leave the chat.",
+  "realSkip": "reads what the panel sent from uicheck's stand-in host (window.__sent)",
   "orchestrator": true,
   "model": {"model": "fake:1b", "turns": [], "default": "Done."},
   "steps": [
