@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import edittx, projects, stopping
+from . import edittx, projects, stopping, worktree
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
@@ -240,8 +240,8 @@ class Focused:
         now = parse(result)
         if not now.failed or agent.cancel.is_set():
             return result
-        wt = agent.ws.worktree
-        start, zones = wt.base if wt is not None else self.start.get(project, ""), agent.ws.check_zones
+        bases = {name: base for name, _, base in worktree.parts(agent.ws.worktree, root)}
+        start, zones = bases.get(project) or self.start.get(project, ""), agent.ws.check_zones
         diff = diff_files(root, start)
         mine = set(test_files(root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
         old: set[str] = set()

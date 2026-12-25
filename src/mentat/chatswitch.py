@@ -32,14 +32,14 @@ def _mark(agent, orchestrator) -> None:
     if wt is None or worktree_mod.unused(wt):  # an unused one is removed, and a later chat may get its name
         agent.chat_record.worktree(None)
     else:
-        agent.chat_record.worktree({**wt.to_dict(), "head": worktree_mod.git(wt.path, "rev-parse", "HEAD")[1]})
+        agent.chat_record.worktree({**wt.to_dict(), "head": worktree_mod.head(wt)})
 
 
 def _marked(info: dict | None) -> worktree_mod.Worktree | None:
     """The worktree the chat was filed with, if it is still there and still holds the chat's work. A reloaded window's
     chat wasn't filed, so it has no "head" to compare."""
     wt = worktree_mod.adopt(info) if info else None
-    if wt is None or "head" not in info:
+    if not isinstance(wt, worktree_mod.Worktree) or "head" not in info:   # several projects': adopt looked at each head
         return wt
     on = worktree_mod.git(wt.path, "symbolic-ref", "--short", "-q", "HEAD")[1]
     if not wt.detached and on != wt.branch:

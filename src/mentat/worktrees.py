@@ -16,23 +16,30 @@ from .worktree import Worktree
 @dataclass
 class Trees:
     home: Path                                                  # the workspace's folder of links, to the person's checkouts
-    root: Path                                                  # the chat's own
+    path: Path                                                  # the chat's own
+    target: str = ""                                            # the branch the person named, "" for a new one
     trees: dict[str, Worktree] = field(default_factory=dict)    # {project: its worktree}; two in one repository share one
     points: list[dict] = field(default_factory=list)            # the undo points, each with "heads" {project: commit}
     own: list[str] = field(default_factory=list)                # projects whose branch was made here, not named by the person
 
     @classmethod
-    def start(cls, home: Path) -> "Trees":
-        return cls(home, home.parent / f"{home.name}-{uuid.uuid4().hex[:8]}")
+    def start(cls, home: Path, target: str = "") -> "Trees":
+        return cls(home, home.parent / f"{home.name}-{uuid.uuid4().hex[:8]}", target)
+
+    @property
+    def root(self) -> Path:
+        return self.path
 
     def to_dict(self) -> dict:
-        return {"root": str(self.root), "trees": {n: t.to_dict() for n, t in self.trees.items()}, "points": self.points, "own": self.own}
+        return {"path": str(self.path), "home": str(self.home), "branch": self.branch, "target": self.target, "trees": {n: t.to_dict() for n, t in self.trees.items()}, "points": self.points, "own": self.own}
 
-    def ensure(self, name: str, hint: str, branch: str = "") -> tuple[bool, str]:
-        """A worktree for this project, on `branch` where its repository has that one. (False, why) leaves the project as it is."""
+    def ensure(self, name: str, hint: str) -> tuple[bool, str]:
+        """A worktree for this project, on the target branch where its repository has that one. (False, why) leaves the project as it is."""
         if name in self.trees:
             return True, ""
         real = links.of(self.home)[name]
+        branch = "" if self.target in ("main", "master") else self.target
+        hint = next((t.path.name for t in self.trees.values()), hint)   # the projects' branches share a name where it is free
         wt, why = worktree.create(real, hint, branch or None)
         for _ in range(2):   # another mentat may take the same free name just then
             if wt is None and (branch and "not found" in why or "git worktree add failed" in why):
@@ -86,7 +93,7 @@ class Trees:
         first = next(iter(made.values()))
         cp = {"sha": first["sha"], "label": first["label"], "n": len(self.points) + 1}
         self.points.append({**cp, "heads": self.heads()})
-        return {**cp, "files": [self._named(n, f) for n, c in made.items() for f in c["files"]][:20]}
+        return {**cp, "files": [self.named(n, f) for n, c in made.items() for f in c["files"]][:20]}
 
     def mark(self) -> str:
         """The undo point that is where all projects stand now, made when the model committed since the last one. "": the start."""
@@ -97,17 +104,21 @@ class Trees:
                 break
         return self.points[-1]["sha"] if self.points else ""
 
-    def _named(self, name: str, file: str) -> str:
+    def named(self, name: str, file: str) -> str:
         """A file of a repository as mentat names it: through the project it is in."""
         for n, t in self.trees.items():
             if t.path == self.trees[name].path and (not t.prefix or file.startswith(t.prefix + "/")):
                 return f"{n}/{file[len(t.prefix) + 1:] if t.prefix else file}"
         return file
 
+    def at(self, sha: str) -> dict[str, str] | None:
+        """Where each project stood at an undo point, {} at the start (""). None: there is no such point."""
+        return {} if not sha else next((p["heads"] for p in reversed(self.points) if p["sha"].startswith(sha)), None)
+
     def restore(self, sha: str) -> tuple[bool, str]:
         """Put every project back to an undo point, or to the start (""), as a new undo point. First all are looked at, so that
         none moves when one can't. A project whose worktree is newer than the point goes to its own start."""
-        heads = {} if not sha else next((p["heads"] for p in reversed(self.points) if p["sha"].startswith(sha)), None)
+        heads = self.at(sha)
         if heads is None:
             return False, "that checkpoint is not one of this chat"
         each = {n: (t, heads.get(n) or t.base) for n, t in self.each().items()}
@@ -131,18 +142,27 @@ class Trees:
             self._point(made)
         return not failed, failed or said or "already there"
 
-    def remove(self, delete_branch: bool = False) -> None:
+    def line(self) -> str:
+        """Where the changes are, for the report."""
+        return "; ".join(f"{n} on branch {t.branch}" + (f" (detached: push with `git push origin HEAD:{t.branch}`)" if t.detached else "")
+                         for n, t in self.trees.items())
+
+    def remove(self, delete_branch: bool = False) -> tuple[bool, str]:
         for n, t in self.each().items():
             worktree.remove(t, delete_branch=delete_branch and n in self.own)
         links.clear(self.root)
+        return True, ""
 
 
-def adopt(info: dict, home: Path) -> Trees | None:
-    """The Trees of to_dict() for the workspace in `home`, None when no worktree is left. One that was deleted is made again on
-    its branch, or at its last undo point when it had none: the work is still there."""
+def adopt(info: dict) -> Trees | None:
+    """The Trees of to_dict(), None when no worktree is left. One that was deleted is made again on its branch, or at its last
+    undo point when it had none: the work is still there. "head" (worktree.head) is where the chat left them: one that isn't on
+    it any more is somebody else's now."""
     try:
-        got = Trees(home, Path(info["root"]), points=list(info.get("points") or []), own=list(info.get("own") or []))
-        if got.root.parent != home.parent or not got.root.name.startswith(f"{home.name}-"):
+        path = Path(info["path"])
+        home, heads = links.workspace(path), info.get("head") or {}
+        got = Trees(home, path, str(info.get("target") or ""), points=list(info.get("points") or []), own=list(info.get("own") or []))
+        if path == home:
             return None
         for name, t in info["trees"].items():
             if name not in links.of(home):
@@ -154,7 +174,9 @@ def adopt(info: dict, home: Path) -> Trees | None:
                 worktree.git(Path(t["home"]), "worktree", "add", "-q", *(["--detach", t["path"], last] if t.get("detached") else
                                                                          [t["path"], t["branch"]]), timeout=120)
                 wt = worktree.adopt(t)
-            if wt is not None:
+            if wt is not None and (name not in heads or (
+                    wt.detached or worktree.git(wt.path, "symbolic-ref", "--short", "-q", "HEAD")[1] == wt.branch)
+                    and worktree.git(wt.path, "merge-base", "--is-ancestor", heads[name], "HEAD")[0] == 0):
                 got.trees[name] = wt
     except (KeyError, TypeError, AttributeError):
         return None
