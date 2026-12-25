@@ -58,6 +58,9 @@ const StepLine = (p: { job: Job; ack: string }) => {
   return <div class="ack step" onPointerOver={cut}>{line()}</div>;
 };
 
+/** What stands below it came while the person was away (fresh.ts). */
+export const NewLine = (p: { is: "new" | "seen" }) => <div class={["new-line", { seen: p.is === "seen" }]} role="separator" aria-label="New">New</div>;
+
 export const Reply = (p: { item: ReplyItem }) => (
   <div class="msg assistant" ref={(e) => { itemEl.set(p.item.id, e); }}
     onPointerOver={(e) => stamp(e.currentTarget, p.item)} onFocusIn={(e) => stamp(e.currentTarget, p.item)}>
@@ -69,6 +72,7 @@ export const Reply = (p: { item: ReplyItem }) => (
     <Show when={p.item.chips}>
       <div class="wchips"><For each={s.jobs.filter((j) => j.home === p.item.id && !j.live)} keyed={(j) => j.id}>{(j) => <JobLine job={j()} />}</For></div>
     </Show>
+    <Show when={(p.item.chips || !!p.item.ack) && p.item.fresh}>{(f) => <NewLine is={f()} />}</Show>
     {nodes(p.item.html)}
     <Show when={p.item.body !== null}><div innerHTML={p.item.body ?? ""} /></Show>
     <Show when={p.item.settled && ownText(p.item)}>{(text) => <MessageBar id={p.item.id} text={text()} sent={false} />}</Show>

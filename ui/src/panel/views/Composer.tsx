@@ -13,6 +13,7 @@ import { log } from "./Log";
 import { fitModel } from "./ModelMenu";
 import { setMode } from "./ModeStrip";
 import { postSteer, RemoveIcon, unsteer } from "./QueueBar";
+import { sentByHand } from "../fresh";
 
 // The input: sending and stopping, slash commands, the quote above it, recall with Up and Down, and its size.
 
@@ -190,6 +191,7 @@ export function sendTask(ctx = "", expanded = false): void {
   if (!text && !imgs.length) return;
   if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
   if (text && !imgs.length && slashCommand(text)) return;
+  sentByHand();
   const out = takeQuote(text);
   put((x) => { x.pendingImages = []; });
   setInput("");

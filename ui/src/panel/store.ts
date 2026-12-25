@@ -41,7 +41,9 @@ export interface UserItem { k: "user"; id: number; text: string; mid: string; at
   html: string;          // the text, drawn
   said: string;          // what it says: the person's own words where it quotes
   quotes: boolean }
-export interface ReplyItem {
+/** It came unseen, so the "New" line stands right before it; "seen" once that line has done its work (fresh.ts). */
+export interface Fresh { fresh?: "new" | "seen" | undefined }
+export interface ReplyItem extends Fresh {
   k: "reply"; id: number; ack: string;
   chips: boolean;        // has a place for its workers' lines
   body: string | null;   // the streamed part, in its own box; null for a reply that came whole
@@ -51,7 +53,7 @@ export interface ReplyItem {
   at: number;
   note?: string;         // the id of a trouble note, which can be rewritten
 }
-export type Item = UserItem | ReplyItem
+export type Item = Fresh & (UserItem | ReplyItem
   | { k: "live"; id: number }  // the live area, while mentat works (views/LiveLine.tsx)
   | { k: "error"; id: number; text: string }
   | { k: "card"; id: number; ev: CardEvent; waits: Waits; state: CardState; answer: string }
@@ -62,7 +64,7 @@ export type Item = UserItem | ReplyItem
   | { k: "secret"; id: number; found: Secret[]; more: number }
   | { k: "mcp"; id: number; text: string }
   | { k: "rewound"; id: number; text: string }
-  | { k: "summary"; id: number; html: string };
+  | { k: "summary"; id: number; html: string });
 export type NewItem = Item extends infer I ? I extends Item ? Omit<I, "id"> : never : never;
 
 export interface Queued { id: number; text: string; images: string[]; mode: "steer" | "after"; sent: boolean }
@@ -107,7 +109,7 @@ export function put(change: (x: State) => void): void { set((x) => { change(x); 
 interface Remembered {
   isPlan: boolean; pickedMode: Mode | undefined; clearsDrawn: number; quotePin: number; lastEventAt: number; runStart: number; workStart: number;
   curPhase: string; toolName: string; toolCmd: string; cmdOpen: boolean; curReply: number; curRaw: string; curShown: number; pendingThink: string;
-  cpJob: number; ovFrom: boolean; rightHidden: boolean;
+  cpJob: number; ovFrom: boolean; rightHidden: boolean; pinnedLook: boolean | null;
 }
 export const v: Remembered = {
   isPlan: false,
@@ -123,6 +125,7 @@ export const v: Remembered = {
   cpJob: 0,                   // the last job with checkpoints: an undo made after its run still shows there
   ovFrom: false,              // the open worker was opened from the Overview, so Back returns there
   rightHidden: false,
+  pinnedLook: saved().quotePin === undefined ? null : true,  // pinned with the quote: a test window counts as looked at
 };
 
 /** Every worker event is kept here by job, because the transcript is rebuilt from them. */

@@ -10,6 +10,7 @@ import { hidePop } from "./views/StepPop";
 import { setRing } from "./views/Usage";
 import { leaveWelcome, showWelcome } from "./views/Welcome";
 import { focusFirst, offerFirst, setFirst } from "./first";
+import { newLine } from "./fresh";
 
 // One run, from the message that starts it to its end.
 
@@ -59,13 +60,17 @@ export function renderStable(): void {
   }
   const stable = cut > 0 ? v.curRaw.slice(0, cut).trim() : "";
   if (v.curShown === stable.length) return;
+  const fresh = firstText();
   v.curShown = stable.length;
-  putItem(v.curReply, "reply", (i) => { i.body = stable ? renderMarkdown(stable, false) : ""; });
+  putItem(v.curReply, "reply", (i) => { i.fresh ??= fresh; i.body = stable ? renderMarkdown(stable, false) : ""; });
   scroll();
 }
+/** A reply whose start they saw gets no "New" line. */
+const firstText = () => (v.curShown ? undefined : newLine());
 /** The streamed reply as it stands becomes the whole reply, with its bar. */
 export function settleReply(html: string, raw: string): void {
-  putItem(v.curReply, "reply", (i) => { i.body = html; i.raw = raw.trim(); i.settled = true; i.at = Date.now(); });
+  const fresh = html ? firstText() : undefined;
+  putItem(v.curReply, "reply", (i) => { i.fresh ??= fresh; i.body = html; i.raw = raw.trim(); i.settled = true; i.at = Date.now(); });
 }
 /** A run that ends early keeps what it said. */
 export function keepSaid(): void {

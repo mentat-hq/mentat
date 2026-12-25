@@ -30,6 +30,7 @@ import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
 import { dropFirst, offerFirst, setFirst } from "./first";
+import { newLine, replay } from "./fresh";
 
 // Every message from the extension host, by type.
 
@@ -113,7 +114,7 @@ export function on(ev: Msg): void {
     case "note": addNote(ev.id, ev.text); break;
     case "orch_reply":
       if (!ev.text) break;
-      addReply(renderMarkdown(ev.text, false), ev.text);
+      addReply(renderMarkdown(ev.text, false), ev.text, newLine());
       v.isPlan = s.curMode === "ask";
       updatePlanBtn();
       break;
@@ -226,7 +227,7 @@ function onRestored(ev: Ev<"restored">): void {
   if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); }
   setPastJobs(ev.chat);
   const off = ev.now ? Date.now() - ev.now : 0;  // the agent's clock can differ (Remote-SSH)
-  for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off }));
+  replay(() => { for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off })); });
 }
 /** The agent dropped the edited message and everything after it, and put the files back: redraw the chat as it now is,
  *  then send the edited text as a new message. */
@@ -322,13 +323,14 @@ function onDone(ev: Ev<"done">): void {
     // The report goes to the bottom, under what came meanwhile. When the person wrote again, a header ties it to its ask.
     const said = v.curRaw.trim();
     settleReply(said ? renderMarkdown(said, false) : "", said);
-    if (wrote) add({ k: "head", title: job.title, ask: job.ask });
-    addReply(reportHtml(text, job), text);
+    const fresh = newLine();
+    if (wrote) add({ k: "head", title: job.title, ask: job.ask, fresh });
+    addReply(reportHtml(text, job), text, wrote ? undefined : fresh);
   } else if (v.curReply) {
     let out = v.curRaw.trim();
     if (text && !out.endsWith(text)) out = (out ? out + "\n\n" : "") + text;
     settleReply(reportHtml(out, job), out);
-  } else if (text) addReply(reportHtml(text, job), text);
+  } else if (text) addReply(reportHtml(text, job), text, newLine());
 
   const left = ev.unfinished ?? [], unfinished = left.length > 0 || /^(\*\*)?not finished/i.test(text);
   const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;

@@ -5132,7 +5132,10 @@
     log.addEventListener("scroll", () => {
       const resized = log.clientHeight !== lastH;
       lastH = log.clientHeight;
-      if (!resized) auto = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      if (!resized) {
+        auto = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        if (Math.abs(log.scrollTop - keptAt) > 1) keptAt = -1;
+      }
       syncSoon();
       syncJump();
     }, { passive: true });
@@ -5168,9 +5171,19 @@
       fitRoom();
       syncJump();
     }
+    let keptAt = -1;
     function scroll(force) {
       fitRoom();
-      if (force || auto) log.scrollTop = log.scrollHeight;
+      if (force || auto) {
+        log.scrollTop = log.scrollHeight;
+        const keep = log.clientHeight ? opts.keep?.() : null;
+        const out = keep ? log.getBoundingClientRect().top + 10 - keep.getBoundingClientRect().top : 0;
+        if (out > 0) {
+          log.scrollTop -= out;
+          auto = false;
+          keptAt = log.scrollTop;
+        }
+      }
       syncJump();
     }
     function toLatestSoon() {
@@ -5182,7 +5195,7 @@
     }
     new ResizeObserver(() => {
       lastH = log.clientHeight;
-      if (auto) scroll(true);
+      if (auto || keptAt >= 0 && opts.keep?.()) scroll(true);
       syncSoon();
     }).observe(log);
     window.addEventListener("resize", syncSoon);
