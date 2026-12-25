@@ -347,8 +347,8 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
 
 def trace_counts(events_path: Path) -> dict:
     """How often the format fixes fired in one task (#366): tool calls read from text, empty-reply retries,
-    replies stopped for thinking too long, and the characters of thinking."""
-    out = {"think_chars": 0, "text_calls": 0, "empty_retries": 0, "think_capped": 0}
+    replies stopped for thinking too long, thoughts the engine ended, and the characters of thinking."""
+    out = {"think_chars": 0, "text_calls": 0, "empty_retries": 0, "think_capped": 0, "think_closed": 0}
     try:
         for ln in events_path.read_text().splitlines():
             e = json.loads(ln)
@@ -359,6 +359,7 @@ def trace_counts(events_path: Path) -> dict:
                 out["text_calls"] += "wrote as text" in t
                 out["empty_retries"] += t.startswith("(empty reply")
                 out["think_capped"] += t.startswith("(stopped a reply that only thought")
+                out["think_closed"] += t.startswith("(ended a thought of")
     except (OSError, ValueError):
         pass
     return out

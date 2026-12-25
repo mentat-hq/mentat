@@ -25,6 +25,7 @@ KEY_FILE = Path.home() / ".local" / "share" / "mentat" / "engine" / "key"  # rea
 # Ollama's defaults, sent in full: llama.cpp's own differ (min_p 0.05), and a GGUF can carry others.
 SAMPLING = {"temperature": 0.8, "top_k": 40, "top_p": 0.9, "min_p": 0.0, "repeat_penalty": 1.0, "repeat_last_n": 64,
             "presence_penalty": 0.0, "frequency_penalty": 0.0}
+CLOSE_ROOM, CLOSE_MIN = 3000, 1500  # tokens left for the action once a thought is ended, and the shortest limit worth setting
 
 
 # Never through a proxy: these calls stay on this machine and carry the server's key.
@@ -143,6 +144,9 @@ def request(payload: dict) -> dict:
            **{k: v for k, v in opts.items() if k in SAMPLING or k in ("seed", "stop")}}
     if int(opts.get("num_predict") or -1) > 0:
         out["max_tokens"] = int(opts["num_predict"])
+        if payload.get("close_thinking") and out["max_tokens"] >= CLOSE_ROOM + CLOSE_MIN:
+            out["thinking_budget_tokens"] = out["max_tokens"] - CLOSE_ROOM
+            out["reasoning_budget_message"] = payload["close_thinking"]
     if payload.get("tools"):
         out["tools"] = payload["tools"]
     if payload.get("format") == "json":
