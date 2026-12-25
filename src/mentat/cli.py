@@ -494,6 +494,13 @@ def _doctor_mcp(root: Path) -> None:
             print(f"  [info] {line}: {e['state']}" + (f" ({e['error']})" if e["error"] else ""))
 
 
+def _doctor_key() -> bool:
+    """Says so when part of the engine answers programs that lack mentat's key."""
+    if where := engine.without_key():
+        bad(f"{where} answers without mentat's key. When no chat runs: mentat engine stop, then mentat engine start")
+    return bool(where)
+
+
 def _doctor_engine(args: argparse.Namespace) -> int:
     server, have = engine.binary(), engine.models()
     (ok if server else bad)(f"llama.cpp: {server or 'not installed (run: mentat setup)'}")
@@ -505,13 +512,15 @@ def _doctor_engine(args: argparse.Namespace) -> int:
         return 1
     try:
         ok(engine.start())
+        problem = _doctor_key()
         if args.speed:
             model = models_in_use()[0]   # the panel's, else this machine's default
             model = model if model in [m["name"] for m in have] else have[0]["name"]
             res = engine.check(model)
             ok(f"{model}: {res['tok_s']} tokens/sec")
             (ok if res["tools"] else bad)("tool calling: " + ("calls tools correctly" if res["tools"] else "no valid tool call"))
-            return 0 if res["tools"] else 1
+            return 0 if res["tools"] and not (_doctor_key() or problem) else 1
+        return int(problem)
     except (OSError, RuntimeError, ValueError) as e:
         bad(str(e))
         return 1
