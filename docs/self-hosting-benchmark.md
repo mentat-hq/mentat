@@ -238,6 +238,16 @@ copy with up to three lines on how the one before ended. A try that ran out of t
 $0.64 in all, with $0.19 for four cards that failed in setup before any try. One model, one kind of
 card, one seed and three bugs: enough for the rule, not for a success rate. Whether more time would have fixed the other two is not known.
 
+## A second slot for the conductor (Dec 25 2026, on for 16 GB cards)
+
+The conductor answers in a slot of its own while a worker runs. The worker's context is 26k since then, not 32k, so a score
+from a 16 GB card before and after this change differs in that. qwen3.8:27b-q3, one rented 4060 Ti, seed 42.
+
+- Answers during fixed work: 6.7 s at the median with two slots, 15.2 s with one. During a coding task: 8.6 s and 15.1 s.
+- Coding (GitHub run 51754288936, commit 24d9d83a): the tasks that passed in the full score of Dec 25 with one slot, quickest
+  first. 10 of 12 pass with two slots. pr143 was lost (it hit the 30 minute limit), pr255 failed with one slot too.
+- The rule, written before the run: 4 lost tasks delete the slot, fewer keep it. So a big loss is ruled out, a small one isn't.
+
 ## Tasks from merged PRs (Dec 18)
 
 `bench/selfhost/from_prs.py` turns merged Claude (`claude/*`) and agy (`agy/*`) PRs into tasks, so the suite grows

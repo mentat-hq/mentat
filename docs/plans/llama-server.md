@@ -36,7 +36,8 @@ The bench runner, rentals and triage move in a separate lane (issue 706) and use
 - Never pass `--tools`, `--agent`, `--mcp-*`, `--props`, `--media-path` or `--slot-save-path`.
 - The router's child servers listen on free local ports. They get the key through `LLAMA_API_KEY` in the server's environment,
   and doctor checks that each loaded model refuses a call without it.
-- Every preset pins `c`, `parallel = 1`, `n-gpu-layers`, `fit = off` and `cache-ram`. Left alone, the server shrinks the
+- Every preset pins `c`, `parallel` (1, or 2 on 16 GB cards: the conductor has its own slot of 6k, which it uses only while a
+  worker runs, so it answers meanwhile), `n-gpu-layers`, `fit = off` and `cache-ram`. Left alone, the server shrinks the
   context to fit, opens four slots and takes up to 8 GB of RAM.
 - Every preset has `alias = <mentat's name>`: the server rewrites `qwen3.5:0.8b` to `qwen3.5:8B`, reading it as a quantization.
 - KV cache stays q8_0. `cache-type` can go in a preset later, and is not worth a slice now.
