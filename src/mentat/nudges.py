@@ -61,6 +61,8 @@ def empty_answer(reply: dict, asked: bool) -> str | None:
 BAD_CALL_NOTE = ("Your last tool call could not be read: it was not well formed ({err}). Nothing ran. "
                  "Make the call again, complete and with valid arguments; for a big change, use smaller edits.")
 
+OPEN_THOUGHT_NOTE = ("Your last reply started a tool call in the middle of your thinking, so nothing ran. Go on with the "
+                     "task: finish thinking, then make the call you mean. Never write a sample call in your thinking.")
 
 REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama stopped it ({err}). Nothing ran. "
                "Go on with your next tool call, and keep replies short.")
