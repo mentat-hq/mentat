@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from . import chatdates, chatswitch, context
+from . import chatdates, chatswitch, context, rewind
 from .chatrecord import _read
 
 
@@ -19,8 +19,8 @@ def _title(text) -> str:
 
 
 class Chats:
-    def __init__(self, agent):
-        self.agent = agent
+    def __init__(self, agent, conductor=None):
+        self.agent, self.conductor = agent, conductor
 
     def _last(self) -> dict | None:
         """The chat this folder was left in: it goes in the history only once another chat takes its place."""
@@ -47,9 +47,11 @@ class Chats:
 
     def open(self, sid: str) -> bool:
         """Leave the open chat, which is kept unless it is a ghost chat, for this one. False: it is gone."""
-        a, last = self.agent, self._last()
+        a, last, conductor = self.agent, self._last(), self.conductor
+        chatswitch.mark(a, conductor)
         if a.incognito:
-            a.set_incognito(False)  # this files the folder's last chat too
+            chatswitch.leave_ghost(a, conductor)  # this files the folder's last chat too
+            chatswitch.forget(a, conductor)
             last = None
         if last and last["id"] == sid:
             a.archive_session()  # a turn cut off before it was saved
@@ -57,8 +59,14 @@ class Chats:
         else:
             done = a.load_history_session(sid) is not None
         if done:
-            chatswitch.forget(a)
+            info = a.chat_record.data["worktree"]  # forget() clears it
+            chatswitch.forget(a, conductor)
             a._system()
+            if conductor is not None:
+                conductor.load_history(a._visible_messages())
+                chatswitch.attach(a, conductor, info)
+        elif conductor is not None:
+            conductor._save_worktree()  # as it was before mark()
         return done
 
     def _end(self) -> str:
@@ -76,6 +84,8 @@ class Chats:
         hits = [c for c in rows if c["id"] == sid] if sid else self.find(words, rows)
         if not hits:
             return f"no saved chat has {words!r} in its title" if rows and words else "no saved chat for this folder"
+        if rewind.running(self.conductor):
+            return rewind.RUNS
         ghost = "The ghost chat is over: this chat is saved.\n" if self.agent.incognito else ""
         if not self.open(hits[0]["id"]):
             return ghost + "that chat could not be opened"

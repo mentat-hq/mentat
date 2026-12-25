@@ -25,7 +25,7 @@ def forget(agent, orchestrator=None) -> None:
         orchestrator.clear()
 
 
-def _mark(agent, orchestrator) -> None:
+def mark(agent, orchestrator) -> None:
     """Note where the worktree stands in the chat's record before it is filed (None: it has none)."""
     if orchestrator is None or not getattr(orchestrator, "worktrees", False) or len(agent.messages) < 2:
         return
@@ -92,7 +92,7 @@ def _stop(agent, orchestrator) -> bool:
     if rewind.stop(orchestrator, agent):
         if orchestrator is not None:
             agent.cancel.clear()
-            _mark(agent, orchestrator)
+            mark(agent, orchestrator)
         return True
     _show(agent)
     agent.ui.emit({"type": "error", "text": "Couldn't stop the running work, so this chat stays open. Try again."})
@@ -113,7 +113,7 @@ def _ghost(agent, orchestrator, on: bool) -> None:
         or worker_log_dir(agent.session_file)
 
 
-def _leave_ghost(agent, orchestrator) -> bool:
+def leave_ghost(agent, orchestrator) -> bool:
     if not agent.set_incognito(False):
         return False
     _ghost(agent, orchestrator, False)
@@ -124,7 +124,7 @@ def new_chat(agent, orchestrator=None) -> None:
     """New chat is a normal chat; incognito is picked when a chat starts (New ghost chat)."""
     if not _stop(agent, orchestrator):
         return
-    was_ghost = _leave_ghost(agent, orchestrator)
+    was_ghost = leave_ghost(agent, orchestrator)
     if not was_ghost:
         agent.reset()
     forget(agent, orchestrator)
@@ -133,13 +133,23 @@ def new_chat(agent, orchestrator=None) -> None:
         agent.ui.emit({"type": "incognito", "on": False})
 
 
+def start_over(agent, orchestrator=None) -> str:
+    """The terminal's /clear, while nothing runs. A ghost chat stays one."""
+    if rewind.running(orchestrator):
+        return rewind.RUNS
+    mark(agent, orchestrator)
+    agent.reset()
+    forget(agent, orchestrator)
+    return "new conversation"
+
+
 def set_ghost(agent, orchestrator, on: bool) -> None:
     if on or agent.incognito:
         if not _stop(agent, orchestrator):
             agent.ui.emit({"type": "incognito", "on": agent.incognito})
             return
         if not on:
-            _leave_ghost(agent, orchestrator)
+            leave_ghost(agent, orchestrator)
             forget(agent, orchestrator)
         elif agent.incognito:
             agent.reset()  # New ghost chat while in one: a fresh ghost chat
@@ -155,7 +165,7 @@ def set_ghost(agent, orchestrator, on: bool) -> None:
 def open_chat(agent, orchestrator, sid: str) -> None:
     if not _stop(agent, orchestrator):
         return
-    if _leave_ghost(agent, orchestrator):  # the ghost chat is dropped, as on New chat
+    if leave_ghost(agent, orchestrator):  # the ghost chat is dropped, as on New chat
         forget(agent, orchestrator)
         agent.ui.emit({"type": "incognito", "on": False})
     visible = agent.load_history_session(sid)

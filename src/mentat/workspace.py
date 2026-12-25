@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from . import access as access_mod
 from . import outline as outline_mod
+from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
 from . import difftext, edittx, lineends, links, main_guard
@@ -711,7 +712,7 @@ class Workspace:
         where = f" of {folder.name}" if folder else ""
         if folder and self.target_branch not in ("", "main", "master", default) and self._git("switch", self.target_branch, cwd=folder)[0] == 0:
             return True, f"\nnote: Working on {folder.name}'s branch {self.target_branch}."
-        hint = GHOST if self.ghost else re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
+        hint = GHOST if self.ghost else re.sub(r"^\s*original request:\s*", "", plan_mod.request_of(self.task_hint), flags=re.I)
         words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
         base = "mentat/" + "-".join(words)[:40].strip("-")
         name, n = base, 2

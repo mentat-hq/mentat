@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 
-from . import guards
+from . import guards, rewind
 
 CONDENSED = "Understood. Ready to continue."  # what a condensed chat starts with (Agent.compact)
 MAX_QUOTE = 600  # as in the panel (Composer.tsx)
@@ -16,7 +16,7 @@ MAX_QUOTE = 600  # as in the panel (Composer.tsx)
 
 def _answer(agent) -> str:
     """mentat's last answer, "" when there is none."""
-    text = next((str(m["content"]) for m in reversed(agent.messages) if m.get("role") == "assistant" and m.get("content")), "")
+    text = next((str(m["content"]) for m in reversed(agent.messages) if m.get("role") == "assistant" and m.get("content") and not m.get("undone")), "")
     return "" if text == CONDENSED else text
 
 
@@ -59,10 +59,12 @@ def quote(agent) -> str:
     return "\n".join(f"> {ln}".rstrip() for ln in text.splitlines()) + "\n\n" if text else ""
 
 
-def edit(agent) -> tuple[str, str]:
+def edit(agent, conductor=None) -> tuple[str, str]:
     """(the last message, a note): takes the last turn back, its file edits too, so the message can be sent again."""
+    rewind.drop_failed(agent)
     at = agent.checkpoints[-1][0] if agent.checkpoints else 0
     asked = agent.messages[at] if 0 < at < len(agent.messages) else {}
     if asked.get("role") != "user":  # condensed, or from before this chat was opened again
         return "", "no message to edit: press Up to use an earlier one again"
-    return str(asked["content"]).split(guards.COMPACT_HEAD)[0].strip(), agent.rollback_turn()
+    told = rewind.rollback(agent, conductor)
+    return "" if told.startswith("nothing changed") else str(asked["content"]).split(guards.COMPACT_HEAD)[0].strip(), told
