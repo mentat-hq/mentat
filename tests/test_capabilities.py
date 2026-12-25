@@ -28,8 +28,8 @@ EMPTY_SIDE = {"cli-only": "ui", "ui-only": "cli"}
 
 
 def cli_surfaces() -> set[str]:
-    from mentat import agent, cli
-    out = {c for c, _a, _d in agent.COMMANDS}
+    from mentat import cli, commands
+    out = {c for c, _a, _d in commands.COMMANDS}
     parser = cli.build_parser()
     out |= {o for a in parser._actions for o in a.option_strings if o.startswith("--") and o != "--help"}
     for act in parser._actions:

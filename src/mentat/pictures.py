@@ -167,14 +167,3 @@ class Tray:
         """The pictures whose tags are in the message, in order, each once."""
         found = [self._items[n][0] for n in dict.fromkeys(int(x) for x in TAG.findall(text)) if n in self._items]
         return found or None
-
-
-def paste_command(ui, box, prompt: str) -> str | None:
-    """/paste: the picture to send with `prompt`. Without a prompt it goes into the next message as a tag."""
-    from .working import during
-    b64, why = during(ui, from_clipboard)
-    if b64 and box and not prompt:
-        box.typed = box.pictures.add(b64)
-        return None
-    ui.info("attached clipboard screenshot" if b64 else why)
-    return b64

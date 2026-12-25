@@ -228,20 +228,3 @@ def test_an_exact_title_wins(folder):
     assert [c["title"] for c in resume.Chats(_agent(folder)).find("Job 2 for the  shop")] == ["job 2 for the shop"]
     rows = [{"id": "1", "title": "Add cart tests"}, {"id": "2", "title": "Cart"}]
     assert resume.Chats(None).find("cart", rows)[0]["id"] == "2"
-
-
-@pytest.mark.parametrize("saved, keys, line", [(True, ["\r"], "/resume job 25 for the shop"), (True, ["\x1b", "hello\r"], "hello"),
-                                               (False, ["hello\r"], "hello")])
-def test_the_list_is_open_when_the_box_first_shows(folder, tmp_path_factory, saved, keys, line):
-    a = _agent(folder if saved else tmp_path_factory.mktemp("new"))
-
-    async def first():
-        with create_pipe_input() as inp, create_app_session(input=inp, output=DummyOutput()):
-            box = tui.InputBox(agent.modes_mod.Switch(a), "m", commands=["/resume"], chats=resume.Chats(a))
-            box.list_first = True
-            task = asyncio.get_running_loop().run_in_executor(None, box.read)
-            for k in keys:
-                await asyncio.sleep(0.7)
-                inp.send_text(k)
-            return await asyncio.wait_for(task, 5), bool(box.take_pick()), box.list_first
-    assert asyncio.run(first()) == (line, line.startswith("/"), False)

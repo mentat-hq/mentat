@@ -91,43 +91,6 @@ def test_a_shop_that_hangs_is_not_fixed(shop, monkeypatch):
     assert run(shop)["marks"] == {"price": False, "shipping": False, "cart": False}
 
 
-def test_the_terminal_shows_the_result_and_types_the_next_message(shop, monkeypatch):
-    from mentat import agent, tui, working
-    monkeypatch.setattr(agent.sys.stdin, "isatty", lambda: True, raising=False)
-    monkeypatch.setattr(agent.sys.stdout, "isatty", lambda: True, raising=False)
-    said, typed = [], []
-
-    class Box:
-        mode, right = "auto", ""
-        pictures = type("P", (), {"of": staticmethod(lambda _t: None)})()
-
-        def __init__(self, *_a, root=None, **_k):
-            self.root, self.typed = root, tour.resume(root)
-
-        def read(self):
-            typed.append(self.typed)
-            if len(typed) > 4:
-                raise EOFError
-            text = "/help" if len(typed) == 1 else typed[-1]
-            tour.sent(self.root, text)
-            self.typed = demo.prefill(self.root)
-            return text
-
-    monkeypatch.setattr(tui, "InputBox", Box)
-    ui = agent.TerminalUI(auto_edit=True)
-    ui.info = said.append
-    a = agent.Agent(shop, "fake:1b", ui)
-    fixes = iter([[FIXES["Report1Price"], FIXES["Report2Shipping"]], [FIXES["Report3Carts"]], [SHIP]])
-
-    def work(_task, images=None):
-        for f in next(fixes):
-            edit(shop, *f)
-    monkeypatch.setattr(working, "during", lambda _ui, fn, *args, **kw: work(*args, **kw))
-    assert agent.repl(a, None) == 0
-    assert typed[0] == PROMPT and typed[2].startswith("Still wrong: a new cart") and typed[3] == FEATURE and typed[4] == ""
-    assert "2 of 3 fixed  ✓ price  ✓ shipping  ✕ cart" in said and said[-1].startswith("That's the demo.")
-
-
 def test_another_chat_does_not_take_over_a_running_message(shop, monkeypatch):
     tour.sent(shop, PROMPT)
     monkeypatch.setattr(tour.os, "getpid", lambda: 1)  # a second terminal, while the first one (this process) runs
@@ -153,14 +116,9 @@ def test_a_check_that_cannot_run_never_ends_the_chat(shop, monkeypatch, error):
     assert box.typed == PROMPT and not said
 
 
-@pytest.mark.parametrize("error, says", [(KeyboardInterrupt, "stopped"), (OSError("no engine"), "no engine"), (None, "")])
-def test_a_run_that_did_not_finish_offers_the_same_message(shop, error, says):
-    said = []
-    agent = SimpleNamespace(was_cancelled=error is None, ws=SimpleNamespace(root=shop), ui=SimpleNamespace(info=said.append))
-    box = SimpleNamespace(typed="")
+def test_a_run_that_did_not_finish_offers_the_same_message(shop):
+    box, said = SimpleNamespace(typed=""), []
     tour.sent(shop, PROMPT)
-    with tour.run(agent, box):
-        edit(shop, *FIXES["Report1Price"])
-        if error:
-            raise error
-    assert box.typed == PROMPT and says in " ".join(said) and "fixed" not in " ".join(said)
+    edit(shop, *FIXES["Report1Price"])
+    tour.in_terminal(shop, box, False, said.append)
+    assert box.typed == PROMPT and not said

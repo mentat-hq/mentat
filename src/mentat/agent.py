@@ -26,14 +26,13 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog, tour
+from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, saved_message
-from . import commands
-from .commands import COMMANDS
+from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, pictures, resume, skipped, stopping, switches
+from . import gpuqueue, hardware, msgcmds, skipped, stopping, switches
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -591,7 +590,7 @@ class TerminalUI:
         self.auto_edit, self.edit_outside = auto_edit, False
         self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
-        self.color = (sys.stdout.isatty() and not os.environ.get("NO_COLOR")) if color is None else color
+        self.color = banner.use_color() if color is None else color
 
     def _c(self, code: str, text: str) -> str:
         return f"\033[{code}m{text}\033[0m" if self.color else text
@@ -610,9 +609,6 @@ class TerminalUI:
 
     def think(self, text: str) -> None:
         print(self._c("2", text), end="", flush=True, file=self._side())
-
-    def show_thoughts(self) -> None:
-        pass  # they are on the screen already; WorkingUI keeps them for this
 
     def info(self, text: str) -> None:
         print(self._c("36", text), flush=True, file=self._side())
@@ -2328,100 +2324,6 @@ class Agent:
         return f"Stopped after {turns} steps. Say 'continue' to keep going."
 
 
-def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: bool = False, name: str | None = None) -> int:
-    ui = agent.ui  # the banner (cli.cmd_agent) is already on screen
-    from .working import during  # here: working.py imports this module
-    task = first_task
-    box = None
-    switch, chats = modes_mod.Switch(agent), resume.Chats(agent)
-    if sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb":
-        try:
-            from . import tui
-        except ImportError:  # prompt_toolkit missing: plain prompt
-            tui = None
-        if tui:
-            box = tui.InputBox(switch, agent.model,
-                               commands=[n for n, _, _ in COMMANDS] + ["/quit"],
-                               history=None if agent.incognito else tui.history_file(), root=agent.ws.root, chats=chats)
-            rows = shutil.get_terminal_size((80, 24)).lines
-            from .banner import SIGIL
-            print("\n" * max(0, rows - len(SIGIL) - 4), end="")  # banner + 4-row box: the box starts at the bottom
-    if box and name == "":  # mentat -r
-        box.list_first = True
-    elif last or name is not None:
-        ui.info(chats.command(name or ""))
-        if task and len(agent.messages) < 2:  # it could not be opened: the message is not for a new chat
-            return 1
-    while True:
-        if task is None:
-            if once:
-                return 0
-            if not sys.stdin.isatty():  # piped tasks, one per line: `echo "fix the test" | mentat`
-                line = sys.stdin.readline()
-                if not line:
-                    return 0
-                task = line.strip()
-                continue
-            try:
-                if box:
-                    task = box.read().strip()
-                else:
-                    task = agent.ui._input(f"\n{switch.mode}> ", fresh=False).strip()
-            except (EOFError, KeyboardInterrupt):
-                print()
-                return 0
-        if not task:
-            task = None
-            continue
-        cmd = task.lower()
-        if cmd in ("/quit", "/exit"):
-            return 0
-        if cmd == "/clear":
-            agent.reset()
-            chatswitch.forget(agent)
-            if box:
-                print("\033[2J\033[H", end="", flush=True)
-            ui.info("new conversation")
-        elif cmd == "/resume" or cmd.startswith("/resume "):
-            ui.info(chats.command(task[8:].strip(), box and box.take_pick(), box))
-        elif cmd == "/thoughts":
-            ui.show_thoughts()
-        elif cmd == "/copy":
-            ui.info(during(ui, msgcmds.copy, agent))
-        elif cmd == "/edit":
-            typed, note = msgcmds.edit(agent) if box else ("", "/edit needs a terminal; /rollback undoes the last turn")
-            ui.info(note)
-            if typed:
-                box.typed = typed
-        elif cmd == "/quote" or cmd.startswith("/quote "):
-            quoted, words = msgcmds.quote(agent), task[6:].strip()
-            if quoted and words:
-                task = quoted + words
-                continue
-            if quoted and box:
-                box.typed = quoted
-            else:
-                ui.info("no answer to quote yet" if not quoted else "write your message after /quote")
-        elif cmd == "/compact":
-            during(ui, agent.compact)
-            ui.info("conversation compacted")
-        elif cmd == "/paste" or cmd.startswith("/paste "):
-            with tour.run(agent, box):
-                b64 = pictures.paste_command(ui, None if once else box, task[6:].strip())
-                if b64:
-                    during(ui, agent.run, task[6:].strip() or "Inspect this screenshot.", images=[b64])
-        elif cmd.startswith("/"):
-            ui.info(commands.answer(agent, task, switch, chats, piped=not sys.stdin.isatty()))
-            if box:
-                box.right = agent.model
-        else:
-            with tour.run(agent, box):
-                during(ui, agent.run, task, images=box.pictures.of(task) if box else None)
-        if once:
-            return 0
-        task = None
-
-
 class JsonUI(TerminalUI):
     """Line-delimited JSON protocol over stdin/stdout for the VS Code side panel."""
 
@@ -3018,4 +2920,4 @@ def split_allow(text: str | None, sysops: bool = False) -> list[str]:
     return [a.strip() for a in text.split(",") if a.strip()]
 
 
-__all__ = ["sandbox_argv", "Identity", "_OWN_SRC", "add_commit_trailer", "command_env", "nested_run_reason", "ssh_target", "strip_line_numbers", "uv_python", "warning_note", "AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "hands_off_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "repl", "session_path", "split_allow", "sysops_allow", "shlex"]
+__all__ = ["sandbox_argv", "Identity", "_OWN_SRC", "add_commit_trailer", "command_env", "nested_run_reason", "ssh_target", "strip_line_numbers", "uv_python", "warning_note", "AUTO_PRESETS", "_has_shell_chain", "always_ask_reason", "command_prefix", "split_chain", "hands_off_why", "Agent", "JsonUI", "PROFILES", "TerminalUI", "Workspace", "json_repl", "local_only", "session_path", "split_allow", "sysops_allow", "shlex"]

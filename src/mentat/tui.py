@@ -87,7 +87,7 @@ def history_file() -> Path:
 
 
 class InputBox:
-    """`read()` shows the box and returns the typed line. Shift+tab and the /mode menu change the mode through `switch`.
+    """The input box: its keys, menus and status line. termchat.py shows it. Shift+tab and the /mode menu change the mode through `switch`.
 
     Keys, as in most agent CLIs: Enter sends, Alt+Enter adds a line, Tab completes /commands and
     paths, Up/Down walk the history (kept across sessions unless incognito), Ctrl-L clears the screen,
@@ -118,9 +118,8 @@ class InputBox:
         from prompt_toolkit.styles import Style
 
         self.switch, self.right, self.chats = switch, right, chats
-        self.list_first = False  # `mentat -r`: the box opens with the list of chats
         self._picked: str | None = None  # the chat chosen in the /resume menu
-        self.picked = lambda app, line: app.exit(result=line)
+        self.picked = lambda app, line: app.exit(result=line)  # termchat.py sets its own
         self.menu: menu.Menu | None = None  # open: it has the keys, and its row stands where the text goes
         self.note = ""          # one-off hint in the status line ("press Ctrl-C again to exit")
         self._last_cc = 0.0
@@ -356,20 +355,3 @@ class InputBox:
         gap = max(1, w - len(left) - len(hint) - len(right))
         return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[mode]}", left),
                 ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
-
-    def read(self) -> str:
-        from . import demo, tour
-        from prompt_toolkit.formatted_text import FormattedText
-        self.note, self._reading, self.menu, self._picked = "", None, None, None
-        if self.list_first:
-            self.list_first = False
-            self.note = "" if self._list() else "no saved chat in this folder yet"
-        typed, self.typed = self.typed, ""
-        text = self.session.prompt(lambda: FormattedText(self._message()),
-                                   bottom_toolbar=lambda: FormattedText(self._toolbar()),
-                                   placeholder=lambda: FormattedText([("class:placeholder", "" if self.menu else 'Try "fix the failing test"')]),
-                                   reserve_space_for_menu=0, default=typed)
-        if self.root:
-            tour.sent(self.root, text)
-            self.typed = demo.prefill(self.root)  # a slash command leaves it for the next message
-        return text
