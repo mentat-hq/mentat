@@ -181,11 +181,11 @@
       "click": "#wormModeBtn"
     },
     {
-      "wait": "document.querySelector('#modePop.open .mp-row[data-path$=\"/.cache\"]')",
+      "wait": "document.querySelector('#modePop.open .mp-row[data-path$=\"/Downloads\"]')",
       "timeout": 5000
     },
     {
-      "click": "#modePop .mp-row[data-path$='/.cache']"
+      "click": "#modePop .mp-row[data-path$='/Downloads']"
     },
     {
       "wait": "document.querySelector('#modePop.open .mp-go:not(:disabled)')",
