@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import queue
 import re
 import threading
 import time
@@ -36,12 +37,12 @@ class Stream(Terminal):
 class Talk:
     """A chat on a thread, and the session's side of it: the messages it got, the events the test sends."""
 
-    def __init__(self, monkeypatch, tmp_path, term, inp):
+    def __init__(self, monkeypatch, tmp_path, term, inp, conductor=None):
         self.term, self.inp, self.got = term, inp, []
         self.ready = threading.Event()
         monkeypatch.setenv("COLUMNS", str(term.w))
 
-        def session(agent, lines, terminal):
+        def session(agent, lines, orchestrator, terminal):
             self.ready.set()
             for line in lines:
                 self.got.append(json.loads(line))
@@ -51,11 +52,22 @@ class Talk:
         self.agent = SimpleNamespace(ui=SimpleNamespace(), model="model", messages=[])
         switch = SimpleNamespace(mode="edit", label=lambda: "edit mode", root=tmp_path)
         self.box = tui.InputBox(switch, "model", root=tmp_path)
-        self.chat = termchat.Chat(self.agent, self.box, "\n".join(f"banner {i}" for i in range(3)))
+        self.chat = termchat.Chat(self.agent, self.box, "\n".join(f"banner {i}" for i in range(3)), conductor)
         term.answer = inp.send_text
 
     def event(self, kind, /, **more):
         self.agent.ui._out.write(json.dumps({"type": kind, **more}) + "\n")
+
+    def ask(self, *texts):
+        n = len(self.got) + len(texts)
+        for text in texts:
+            self.inp.send_text(f"{text}\r")
+        self.until(lambda: len(self.got) == n)
+
+    def start(self):
+        self.ask("go")
+        self.event("job_start", ack="On it.")
+        self.event("answered")
 
     def until(self, check):
         end = time.time() + 20
@@ -78,12 +90,12 @@ BOX = [-5, -4, -3, -2, -1]
 
 
 @pytest.fixture
-def talk(monkeypatch, tmp_path):
+def talk(request, monkeypatch, tmp_path):
     term = Stream()
     with create_pipe_input() as inp:
         out = Vt100_Output(term, lambda: Size(rows=term.h, columns=term.w), term="xterm", enable_bell=False)
         with create_app_session(input=inp, output=out):
-            t = Talk(monkeypatch, tmp_path, term, inp)
+            t = Talk(monkeypatch, tmp_path, term, inp, getattr(request, "param", None))
             failed = []
 
             def run():
@@ -599,3 +611,92 @@ def test_a_question_waits_for_the_keys_of_the_menu(running):
     running.until(lambda: running.chat.asks and not running.chat.asking and running.box.menu)
     running.until(lambda: running.chat.asking and not running.box.menu)
     assert not [m for m in running.got if m["type"] == "approval"]
+
+
+conducted = pytest.mark.parametrize("talk", [SimpleNamespace(live=False)], indirect=True)
+
+
+@conducted
+def test_a_question_during_a_run_is_answered_while_the_worker_goes_on(talk):
+    talk.start()
+    talk.event("say", text="Reading the ca")
+    talk.shows("Reading the ca")
+    talk.ask("how far?")
+    talk.shows("asked: how far?")
+    assert talk.got[1]["type"] == "task" and talk.got[1]["mid"] != talk.got[0]["mid"]
+    talk.inp.send_text("typed")
+    talk.until(lambda: talk.box_rows() == BOX)
+    seen = []
+    talk.term.drawn = lambda: seen.append(talk.box_rows())
+    talk.event("orch_reply", text="Nearly done.")
+    talk.event("answered")
+    talk.event("say", text="rt.\n\nIt works now.\n")
+    talk.shows("It works now.")
+    talk.event("done", text="It works now.\n\n- Changed: cart.py")
+    talk.shows("Changed: cart.py")
+    rows = [r for r in talk.term.all().split("\n") if r.strip()]
+    order = [next(i for i, r in enumerate(rows) if want in r) for want in ("On it.", "Reading the cart.", "┃ how far?", "Nearly done.", "It works now.", "Changed: cart.py")]
+    assert order == sorted(order) and talk.term.all().count("It works now.") == 1
+    assert talk.chat.doing == "" and not talk.chat.asked and {tuple(r) for r in seen[:-3]} == {tuple(BOX)}
+
+
+@conducted
+def test_two_messages_are_answered_one_after_the_other(talk):
+    talk.ask("one", "two")
+    talk.event("done", text="first answer", actions=[])
+    talk.event("answered")
+    talk.shows("first answer")
+    assert talk.chat.asked == ["two"] and talk.chat.doing == "thinking"
+    talk.event("reaction", emoji="👍", mid=talk.got[1]["mid"])
+    talk.event("done", text="", reacted=True)
+    talk.event("answered")
+    talk.until(lambda: talk.chat.doing == "" and "👍" in talk.term.all())
+
+
+@conducted
+def test_a_stopped_worker_says_where_its_work_is(talk):
+    talk.start()
+    talk.event("error", text="the engine is slow")
+    talk.shows("the engine is slow")
+    assert talk.chat.job and talk.chat.doing
+    talk.inp.send_text("stop\r")
+    talk.until(lambda: talk.got[-1]["type"] == "cancel")
+    talk.event("cancelled", text=termchat.PERSON_STOP + "\n\nThe changes are on branch b.")
+    talk.event("cancelled", text="", idle=True)
+    talk.event("answered")
+    talk.until(lambda: talk.chat.doing == "" and all(t in talk.term.all() for t in ("on branch b.", "stopped")))
+    assert termchat.PERSON_STOP not in talk.term.all()
+
+
+@conducted
+def test_stop_names_the_messages_that_get_no_answer(talk):
+    talk.ask("go", "how long will it take?")
+    talk.inp.send_text("\x03")
+    talk.shows("not answered: how long will it take?")
+    talk.event("cancelled", text="", idle=False)
+    talk.event("answered")
+    talk.event("answered")
+    talk.until(lambda: talk.chat.doing == "" and not talk.chat.asked)
+
+
+@conducted
+def test_a_job_that_ends_while_a_question_is_open(talk):
+    talk.start()
+    talk.event("say", text="Second try st")
+    talk.event("run_start")
+    talk.event("say", text="It adds, checks; and logs. All fine.\n")
+    talk.ask("done?")
+    talk.event("done", text="- It adds, checks\n- and logs.\n- Changed: cart.py")
+    talk.shows("Changed: cart.py")
+    assert talk.chat.asked == ["done?"] and talk.chat.doing == "thinking" and not talk.chat.job and "- and logs" not in talk.term.all() and "stIt" not in talk.term.all()
+    talk.event("orch_reply", text="Yes.")
+    talk.event("answered")
+    talk.until(lambda: talk.chat.doing == "" and "Yes." in talk.term.all())
+
+
+def test_the_session_says_when_it_is_done_with_a_message():
+    sent, ui = [], termchat.UI(out=SimpleNamespace(write=lambda t: sent.append(json.loads(t)["type"]), flush=lambda: None))
+    ui._q = queue.Queue()
+    for kind in ("stats", "task", "quit"):
+        ui._q.put({"type": kind})
+    assert [ui.next_message(5)["type"] for _ in range(3)] == ["stats", "task", "quit"] and sent == ["answered"]

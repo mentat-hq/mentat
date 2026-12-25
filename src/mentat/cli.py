@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import shutil
@@ -393,7 +394,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
         subprocess.Popen(vscode.code_cmd(code, str(path), str(path / "TRY.md")),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif not args.no_open and banner.is_tty() and sys.stdin.isatty():  # no VS Code: try it right here
-        return cmd_agent(build_parser().parse_args([CHAT, "--dir", str(path)]))
+        return cmd_agent(build_parser().parse_args([CHAT, "--no-worktrees", "--dir", str(path)]))
     print(f"  In a terminal: cd {path} && mentat")
     return 0
 
@@ -775,31 +776,16 @@ def cmd_agent(args: argparse.Namespace) -> int:
         a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
         a.prune_history()
         _start_mode(a, args)
-        orch = None
-        if getattr(args, "orchestrator", False):
-            from .orchestrator import Orchestrator
-            orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
-                                attribution=getattr(args, "attribution", True),
-                                transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
-                                auto_checks=getattr(args, "checks", True),
-                                worktrees=getattr(args, "worktrees", False))
-            orch.ghost = a.incognito
-        return agent.json_repl(a, orchestrator=orch)
+        return agent.json_repl(a, orchestrator=_conductor(args, root, model, ui, plan, profile, sfile) if args.orchestrator else None)
     args.task = (args.task or "").strip() or None
     boxed = _has_box(args)
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
     ui.other_agents = getattr(args, "other_agents", None)
-    if getattr(args, "orchestrator", False):
+    if args.orchestrator and not boxed:
         intro.done()
-        from .orchestrator import Orchestrator
-        orch = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile,
-                            attribution=getattr(args, "attribution", True),
-                            transcript_dir=None if getattr(args, "incognito", False) else agent.worker_log_dir(sfile),
-                            auto_checks=getattr(args, "checks", True),
-                            worktrees=getattr(args, "worktrees", False))
-        orch.ghost = getattr(args, "incognito", False)
+        orch = _conductor(args, root, model, ui, plan, profile, sfile)
         # The mode sits on the ui, which each worker shares.
         _start_mode(SimpleNamespace(plan=orch.plan_only, ws=SimpleNamespace(ui=ui), set_plan=lambda on: setattr(orch, "plan_only", on)), args)
         if args.task:
@@ -831,15 +817,30 @@ def cmd_agent(args: argparse.Namespace) -> int:
         return 1
     if boxed:
         from . import commands, modes, resume, termchat, tui
+        conductor = None
+        if args.orchestrator is not False:
+            args.worktrees = args.worktrees is not False
+            given = {"read_dirs": args.read_dir, **({"context": ctx} if args.context else {})}
+            conductor = _conductor(args, root, model, ui, plan, profile, sfile, worker_factory=functools.partial(agent.Agent, **given))
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
-                           history=None if a.incognito else tui.history_file(), chats=resume.Chats(a))
-        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task, last, name, said, once=args.once)
+                           history=None if a.incognito else tui.history_file(), chats=resume.Chats(a, conductor))
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan), conductor).run(args.task, last, name, said, once=args.once)
     return plain.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
+
+
+def _conductor(args, root, model: str, ui, plan: bool, profile: str, sfile, **more):
+    from .orchestrator import Orchestrator
+    ghost = getattr(args, "incognito", False)
+    it = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile, attribution=getattr(args, "attribution", True),
+                      transcript_dir=None if ghost else agent.worker_log_dir(sfile), auto_checks=getattr(args, "checks", True),
+                      worktrees=bool(args.worktrees), **more)
+    it.ghost = ghost
+    return it
 
 
 def _has_box(args) -> bool:
     """The chat with an input box (termchat.py). Not for a pipe, TERM=dumb or a tiny window: plain.py."""
-    if (args.once and not args.task) or getattr(args, "orchestrator", False) or not (sys.stdin.isatty() and banner.is_tty()):
+    if (args.once and not args.task) or not (sys.stdin.isatty() and banner.is_tty()):
         return False
     from . import termchat
     return termchat.fits()
@@ -851,8 +852,8 @@ def _cannot_start_with(args, last: bool, name: str | None) -> str:
         return ""
     if getattr(args, "incognito", False):
         return "a ghost chat starts empty: leave out --incognito to open a saved chat"
-    if getattr(args, "orchestrator", False):
-        return "-c and -r don't work with --orchestrator"
+    if args.orchestrator and not _has_box(args):
+        return "-c and -r need the input box with --orchestrator"
     if last or name:
         return ""
     if args.task or args.once:
@@ -1156,8 +1157,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--no-attribution", dest="attribution", action="store_false",
                     help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
-    ag.add_argument("--worktrees", action="store_true",
-                    help="workers change files in their own git worktree and branch, with a checkpoint per step")
+    ag.add_argument("--worktrees", action=argparse.BooleanOptionalAction, default=None,
+                    help="workers change files in their own git worktree and branch, with a checkpoint per step (on in the terminal chat)")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
                     help="don't run the project's checks (tests, syntax) after edits or repair failures")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
@@ -1169,8 +1170,8 @@ def build_parser() -> argparse.ArgumentParser:
     old.add_argument("-c", "--continue", dest="last", action="store_true", help="open the last chat of this folder")
     old.add_argument("-r", "--resume", nargs="?", const="", metavar="NAME",
                      help="pick a chat of this folder from a list, or open the one with NAME in its title")
-    ag.add_argument("--orchestrator", action="store_true",
-                    help="run in orchestrator + disposable worker mode (same model, two contexts)")
+    ag.add_argument("--orchestrator", action=argparse.BooleanOptionalAction, default=None,
+                    help="an orchestrator answers you while its workers do the work (same model, two contexts; on in the terminal chat)")
     ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],
                     help="hardware tier: model and limits for this machine (default: auto, from VRAM; "
                          "MENTAT_VRAM_GB=N simulates a smaller GPU)")

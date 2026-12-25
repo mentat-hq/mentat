@@ -117,7 +117,7 @@ In VS Code a proposed edit opens as a side-by-side comparison, and you can undo 
 All pages: [documentation](docs/README.md). Found a security problem? [Report it privately](SECURITY.md).
 
 **How it works.** A local model server runs an open-weight model on your GPU. mentat's agent, a VS
-Code extension and a CLI all talk to it on localhost only. In VS Code an orchestrator hands each task to a
+Code extension and a CLI all talk to it on localhost only. An orchestrator talks to you and hands each task to a
 worker, whose changes go through mentat's own checks. More in
 [ARCHITECTURE.md](ARCHITECTURE.md) and [design decisions](docs/decisions/README.md).
 

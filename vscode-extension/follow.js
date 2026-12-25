@@ -33,9 +33,10 @@ class Follow {
     this.on = true;    // the eye, as the person left it
     this.shows = 0;    // diffs opened so far
     this.opening = 0;  // our own opening closes tabs too
+    this.file = null;  // the new file we opened as it is, and whether as a preview: once the person keeps it, it is theirs
     this.reset();
     this.subs = [
-      vscode.window.tabGroups.onDidChangeTabs((e) => { if (!this.opening && e.closed.some((t) => this._ours(t))) this._hold(); }),
+      vscode.window.tabGroups.onDidChangeTabs((e) => { if (!this.opening && e.closed.some((t) => this._ours(t))) { this.file = null; this._hold(); } }),
       vscode.workspace.onDidChangeTextDocument(({ document: d, contentChanges }) => {
         if (this.last && contentChanges.length && d.isDirty && String(d.uri) === String(this.last.uri)) this._hold();
       }),
@@ -77,7 +78,11 @@ class Follow {
 
   tell() { this.post(this.last ? { type: "follow", on: this.on && !this.held && !this.dot, dot: this.dot } : { type: "follow" }); }
 
-  _ours(tab) { const o = tab && tab.input && tab.input.original; return !!o && o.scheme === this.scheme && o.path.startsWith(LIVE); }
+  _ours(tab) {
+    const { original: o, uri } = (tab && tab.input) || {};
+    if (uri) return !!this.file && String(uri) === this.file.uri && tab.isPreview === this.file.preview;
+    return !!o && o.scheme === this.scheme && o.path.startsWith(LIVE);
+  }
 
   /** The group with our diff, else the one beside mentat's tab, else the one in use. */
   _group() { const g = vscode.window.tabGroups; return g.all.find((x) => x.tabs.some((t) => this._ours(t))) || (this.home && this.home()) || g.activeTabGroup; }
@@ -90,19 +95,30 @@ class Follow {
     let now;
     try { now = Buffer.from(await vscode.workspace.fs.readFile(last.uri)).toString("utf8"); } catch { return; }  // gone again
     if (this.last !== last) return;  // a newer edit shows itself
-    const [added, removed] = counts(was, now);
-    // A new address each time: VS Code keeps the title, and so the counts, of a diff it knows.
-    const left = vscode.Uri.from({ scheme: this.scheme, path: `${LIVE}${++this.shows}${last.uri.path}` }), before = this.left;
-    this.provider.set(this.left = left, was);
     const at = new vscode.Position(Math.max(0, Math.min(last.line, now.split("\n").length) - 1), 0);
+    const before = this.left, mine = group.tabs.filter((t) => this._ours(t)), key = String(last.uri);
+    // As a preview tab it takes the place of our last one. The person's own preview tab is left alone.
+    const preview = !group.tabs.some((t) => t.isPreview && !mine.includes(t));
+    const options = { viewColumn: group.viewColumn, preserveFocus: true, preview, selection: new vscode.Range(at, at) };
     this.opening++;
     try {
-      // As a preview tab it takes the place of our last diff. The person's own preview tab is left alone.
-      const theirs = group.tabs.some((t) => t.isPreview && !this._ours(t));
-      await vscode.commands.executeCommand("vscode.diff", left, last.uri, `${path.basename(last.uri.fsPath)} +${added} −${removed}`,
-        { viewColumn: group.viewColumn, preserveFocus: true, preview: !theirs, selection: new vscode.Range(at, at) });
-      const spare = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => this._ours(t) && !t.isDirty && String(t.input.original) !== String(this.left));
+      if (was) {
+        const [added, removed] = counts(was, now);
+        // A new address each time: VS Code keeps the title, and so the counts, of a diff it knows.
+        this.left = vscode.Uri.from({ scheme: this.scheme, path: `${LIVE}${++this.shows}${last.uri.path}` });
+        this.provider.set(this.left, was);
+        await vscode.commands.executeCommand("vscode.diff", this.left, last.uri, `${path.basename(last.uri.fsPath)} +${added} −${removed}`, options);
+      } else {
+        // A new file opens as it is: against nothing VS Code's diff starts with an empty red line.
+        const open = group.tabs.find((t) => t.input && String(t.input.uri) === key);
+        this.left = null;
+        await vscode.commands.executeCommand("vscode.open", last.uri, options);
+        if (!mine.includes(open)) this.file = open ? null : { uri: key, preview };  // open already: the person's tab
+      }
+      const shown = (t) => (was ? String(t.input.original) === String(this.left) : String(t.input.uri) === key);
+      const spare = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (this._ours(t) || mine.includes(t)) && !t.isDirty && !shown(t));
       if (spare.length) await vscode.window.tabGroups.close(spare, true);
+      if (was) this.file = null;
       if (before) this.provider.delete(before);
     } finally { this.opening--; }
   }

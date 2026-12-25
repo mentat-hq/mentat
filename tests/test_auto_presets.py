@@ -2,7 +2,6 @@
 import io
 import json
 import re
-import sys
 import time
 from pathlib import Path
 
@@ -103,41 +102,23 @@ def test_a_file_behind_an_odd_name_is_checked(tmp_path: Path):
         assert not agent.runs_unasked(ui, cmd), cmd
 
 
-def _text_passed_on(run) -> int:
-    """The characters handed to Python functions while `run` works: the same number on any machine, however busy."""
-    total = 0
-
-    def on_event(frame, event, _arg):
-        nonlocal total
-        if event == "call":
-            code = frame.f_code
-            values = (frame.f_locals.get(name) for name in code.co_varnames[:code.co_argcount])
-            total += sum(len(v) for v in values if isinstance(v, str))
-
-    before = sys.getprofile()
-    sys.setprofile(on_event)
-    try:
-        run()
-    finally:
-        sys.setprofile(before)
-    return total
-
-
 def test_the_check_grows_evenly_with_the_command(tmp_path: Path):
-    """Four times the pieces hand on 4 times the text, 15 times if every piece is read with all that follows it."""
+    """Against a plain word of the same length, so a slow machine passes: about as long, over 20 times if it runs away."""
     ui = _ui(tmp_path, "aggressive")
 
-    def check(pieces: int) -> None:
-        agent.runs_unasked(ui, "git log --author=" + "a@b.c+" * pieces)
+    def cost(pieces: int, piece: str = "a@b.c+") -> float:
+        start = time.process_time()
+        agent.runs_unasked(ui, "git log --author=" + piece * pieces)
+        return time.process_time() - start
 
-    check(10)  # imports and caches first
-    short, long = (_text_passed_on(lambda n=n: check(n)) for n in (250, 1000))
-    assert long < 6 * short, f"{short:,} characters for 250 pieces, {long:,} for 1,000"
+    cost(10)  # imports and caches first
+    plain, marks = (min(cost(4000, piece) for _ in range(3)) for piece in ("aaaaaa", "a@b.c+"))
+    assert marks < 5 * plain, f"{plain:.2f} s for a plain word, {marks:.2f} s for one full of @"
 
 
 def test_no_pattern_in_the_check_runs_away(tmp_path: Path):
-    """A pattern that backtracks shows only in time. So the limit is far from both sides: 40 times the pieces take
-    about 30 times as long, over 700 with such a pattern."""
+    """The test above can't see a pattern that is slow on every long word. 40 times the pieces take about 30 times
+    as long, over 700 with such a pattern."""
     ui = _ui(tmp_path, "aggressive")
 
     def cost(pieces: int) -> float:

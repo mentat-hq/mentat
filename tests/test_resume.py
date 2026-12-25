@@ -195,7 +195,7 @@ def test_c_takes_a_message_and_r_a_name_first(folder, monkeypatch, capsys, argv,
 @pytest.mark.parametrize("argv, why", [
     (["-r", "check the tests too"], 'mentat -c "MESSAGE"'), (["-r", "job", "go on"], "26 chats have 'job'"),
     (["go on", "-r"], "shows a list"), (["-r", "--once"], "shows a list"),
-    (["-c", "--incognito"], "ghost chat"), (["-c", "go on", "--orchestrator"], "--orchestrator")])
+    (["-c", "--incognito"], "ghost chat")])
 def test_a_message_never_goes_to_another_chat(folder, monkeypatch, capsys, argv, why):
     rc, started, out = _start(folder, monkeypatch, capsys, *argv)
     assert (rc, started) == (1, []) and why in out
@@ -228,3 +228,12 @@ def test_an_exact_title_wins(folder):
     assert [c["title"] for c in resume.Chats(_agent(folder)).find("Job 2 for the  shop")] == ["job 2 for the shop"]
     rows = [{"id": "1", "title": "Add cart tests"}, {"id": "2", "title": "Cart"}]
     assert resume.Chats(None).find("cart", rows)[0]["id"] == "2"
+
+
+@pytest.mark.parametrize("argv, conductor, worktrees", [
+    ([], True, True), (["--no-worktrees"], True, False), (["--no-orchestrator"], False, None), (["--orchestrator", "--worktrees"], True, True)])
+def test_the_terminal_chat_has_the_conductor(folder, monkeypatch, capsys, argv, conductor, worktrees):
+    made, real = [], cli._conductor
+    monkeypatch.setattr(cli, "_conductor", lambda *a, **k: made.append(real(*a, **k)) or made[-1])
+    assert _start(folder, monkeypatch, capsys, *argv)[0] == 0
+    assert bool(made) == conductor and (not made or made[0].worktrees == worktrees)
