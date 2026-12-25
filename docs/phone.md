@@ -40,6 +40,9 @@ phone --(tailnet, HTTPS)--> Tailscale Serve :8765 --> auth gate 127.0.0.1:8766 -
   full VS Code (a shell on your machine) on the internet.
 - **The auth gate** (`scripts/phone/authproxy.mjs`) lets a request through only when Tailscale
   Serve says it comes from `MENTAT_PHONE_LOGIN`. Anything else gets 403, WebSockets included.
+  The connection must be opened by root, as Tailscale's are, and come from another device, so the page
+  doesn't open on the machine itself. A WebSocket must come from the page itself, not from another site.
+  After `git pull`, run `setup.sh install` again to get a newer gate.
 - **VS Code web listens on no port**, only on a socket in a folder only you can read, so it runs
   without a connection token.
 - If other people share your tailnet, they are refused by the gate. Tagged devices carry no

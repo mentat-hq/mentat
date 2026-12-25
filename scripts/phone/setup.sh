@@ -49,6 +49,7 @@ install() {
   need tailscale "install Tailscale and join your tailnet"
   need python3 "install Python 3"
   ts_json >/dev/null || die "Tailscale is not running or not logged in"
+  [ -e /sys/class/net/tailscale0 ] || die "Tailscale runs without its own network interface here, so the gate can't tell who asks"
   local login="${MENTAT_PHONE_LOGIN:-$(my_login)}"
   [ -n "$login" ] || die "could not read your tailnet login; set MENTAT_PHONE_LOGIN"
   local node_bin code_bin
@@ -107,7 +108,7 @@ EOF
   python3 "$REPO/scripts/build_vsix.py" >/dev/null  # built, never committed
   local vsix="$REPO/dist/mentat-agent.vsix" server=""
   for _ in $(seq 1 60); do
-    curl -s -o /dev/null -H "Tailscale-User-Login: $login" "http://127.0.0.1:$LOCAL_PORT/" || true
+    curl -s -o /dev/null --unix-socket "$DATA/sock/vscode.sock" http://localhost/ || true
     server="$(ls -td "$HOME"/.vscode/cli/serve-web/*/bin/code-server 2>/dev/null | head -1 || true)"
     [ -n "$server" ] && break; sleep 2
   done
