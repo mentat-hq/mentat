@@ -6,12 +6,13 @@ The chat goes above them in the normal screen, so the terminal's own scrollback,
 
 from __future__ import annotations
 
+import os
 import re
 
 from prompt_toolkit.utils import get_cwidth
 
 BOX = 5
-MIN_ROWS, MIN_COLS = 10, 24     # smaller windows keep the plain chat
+MIN_ROWS, MIN_COLS = BOX + 2, 24    # what a chat can start in
 WRITE_S = 1 / 30                # little text is on its way when the window changes
 KEPT = 200_000                  # characters kept to print the last screenful again
 SETTLE_S, SETTLE_TRIES = 0.06, 15
@@ -46,6 +47,7 @@ class Screen:
 
     def __init__(self, app):
         self.app, self.out = app, app.output
+        self.color = not os.environ.get("NO_COLOR")
         self.width, self.height = self._size()
         self.row = self.col = 1         # where the next character goes; col is width + 1 on a full row
         self.live = 0                   # columns used on the box's first row
@@ -120,7 +122,7 @@ class Screen:
         odd = False     # after a joined emoji or an accent, terminals disagree on the column
         for ch, w in _pieces(text):
             if w < 0:
-                buf += ch
+                buf += ch if self.color else ""
             elif ch == "\n":
                 buf += "\r\n"
                 self.row, self.col, odd = min(self.bottom, self.row + 1), 1, False
@@ -172,7 +174,7 @@ class Screen:
 
     def _settle(self, row: int) -> None:
         self._timer.cancel()
-        if self._size()[1] < BOX + 2:   # no room for text above the box: wait for a taller window
+        if self._size()[1] < MIN_ROWS:   # no room for text above the box: wait for a taller window
             return
         width, height, text_row = self._old
         self.width, self.height = self._size()

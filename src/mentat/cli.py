@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, switches, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -786,10 +786,10 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 worktrees=getattr(args, "worktrees", False))
             orch.ghost = a.incognito
         return agent.json_repl(a, orchestrator=orch)
-    still = _still_terminal(args)
-    if still:
+    boxed = _has_box(args)
+    if boxed:
         from .termchat import UI
-    ui = (UI if still else WorkingUI)(allow=allow, auto_edit=args.auto_edit)
+    ui = (UI if boxed else WorkingUI)(allow=allow, auto_edit=args.auto_edit)
     ui.other_agents = getattr(args, "other_agents", None)
     if getattr(args, "orchestrator", False):
         intro.done()
@@ -824,23 +824,22 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         auto_checks=getattr(args, "checks", True))
     finally:
         intro.done()
-    _start_mode(a, args)
+    said: list[str] = []    # the box clears the screen first
+    _start_mode(a, args, said.append if boxed else _to_stderr)
     if why := _cannot_resume(a, name, last, bool(args.task)):
         bad(why)
         return 1
-    if still:
+    if boxed:
         from . import commands, modes, resume, termchat, tui
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
                            history=None if a.incognito else tui.history_file(), chats=resume.Chats(a))
-        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task, last, name)
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task, last, name, said)
     return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 
-def _still_terminal(args) -> bool:
-    """The chat whose input box stays open (switch STILL_TERMINAL), where the terminal can show it."""
-    if not switches.on("STILL_TERMINAL") or args.once or getattr(args, "orchestrator", False):
-        return False
-    if not (sys.stdin.isatty() and sys.stdout.isatty() and banner.use_color()):
+def _has_box(args) -> bool:
+    """The chat with an input box (termchat.py). Not for a pipe, --once, TERM=dumb or a tiny window: agent.repl."""
+    if args.once or getattr(args, "orchestrator", False) or not (sys.stdin.isatty() and banner.is_tty()):
         return False
     from . import termchat
     return termchat.fits()
@@ -878,7 +877,11 @@ def _cannot_resume(a, name: str | None, last: bool, task: bool) -> str:
     return ""
 
 
-def _start_mode(a, args: argparse.Namespace) -> str | None:
+def _to_stderr(text: str) -> None:
+    print(text, file=sys.stderr)
+
+
+def _start_mode(a, args: argparse.Namespace, say=_to_stderr) -> str | None:
     """--hands-off / --auto-preset: the panel's mode switch from the command line. None when neither is given."""
     from . import modes as modes_mod
     folders, preset = getattr(args, "hands_off", None) or [], getattr(args, "auto_preset", None)
@@ -886,9 +889,9 @@ def _start_mode(a, args: argparse.Namespace) -> str | None:
         return None
     m, zones, refused, _p = modes_mod.apply_mode(a, "hands-off" if folders else "auto", folders, preset)
     for r in refused:
-        print(f"Hands-off won't take {r}", file=sys.stderr)
+        say(f"Hands-off won't take {r}")
     if folders and not zones:
-        print("No Hands-off folder left: starting in edit mode", file=sys.stderr)
+        say("No Hands-off folder left: starting in edit mode")
     return m
 
 

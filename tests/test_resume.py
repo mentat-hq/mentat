@@ -168,6 +168,7 @@ def _start(folder, monkeypatch, capsys, *argv, tty=True):
     a = _agent(folder)
     monkeypatch.setattr(agent, "Agent", lambda **kw: a)
     monkeypatch.setattr(cli.agent, "repl", lambda _a, **kw: got.append((kw["last"], kw["name"], kw["first_task"])) or 0)
+    monkeypatch.setattr(cli, "_has_box", lambda args: False)
     monkeypatch.setattr(cli.engine, "start", lambda *a, **k: None)
     monkeypatch.setattr(cli.llm, "local_models", lambda: [])
     monkeypatch.setattr(tui, "trust_check", lambda root: True)

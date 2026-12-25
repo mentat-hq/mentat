@@ -48,7 +48,7 @@ class Talk:
                 if self.got[-1]["type"] == "quit":
                     return
         monkeypatch.setattr(agent_mod, "json_repl", session)
-        self.agent = SimpleNamespace(ui=SimpleNamespace(), model="model")
+        self.agent = SimpleNamespace(ui=SimpleNamespace(), model="model", messages=[])
         switch = SimpleNamespace(mode="edit", label=lambda: "edit mode", root=tmp_path)
         self.box = tui.InputBox(switch, "model", root=tmp_path)
         self.chat = termchat.Chat(self.agent, self.box, "\n".join(f"banner {i}" for i in range(3)))
