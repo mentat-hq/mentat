@@ -30,7 +30,7 @@ from .cmdrules import covers
 MASK = "••••"
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 _SECRET_DIRS = (".ssh", ".aws", ".gnupg", ".azure", ".kube", ".config/gcloud", ".docker", ".password-store",
-                ".config/gh", ".config/vastai", ".oci")
+                ".config/gh", ".config/vastai", ".oci", ".config/mentat")  # the last: mentat's own settings and approvals
 _SECRET_FILES = (".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc")
 _SECRET_NAMES = re.compile(r"^(id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.*\.(pem|key|p12|pfx|kdbx|keystore|jks))$", re.I)
 _ENV_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
@@ -69,6 +69,15 @@ def file_args(word: str, at: bool = True) -> list[str]:
         out += [text[i:], *re.split(r"[;,]", text[i:])]
     out = [x.strip(" '\"\\") for x in out]
     return [x for x in dict.fromkeys(out) if x and not re.match(r"~\d*(?:$|[.^~:])", x)]  # git's @~1
+
+
+def write_json(path: Path, data: dict) -> None:
+    """In one step: a menu or a second mentat reading now must not see half a file and take it for empty."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    real = path.resolve()
+    new = real.with_name(f"{real.name}.{os.getpid()}.new")
+    new.write_text(json.dumps(data, indent=2))
+    os.replace(new, real)
 
 
 def _under(p: Path, folder: Path) -> bool:
@@ -124,10 +133,13 @@ class Access:
         self._secrets: list[str] | None = None
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
-        # Older builds saved "Always allow" prefixes for every project under allowed_commands.
-        self.allowed_commands = [x for x in self._load().get("allowed_commands", []) if isinstance(x, str)]
 
     # ---------- persisted settings ----------
+
+    @property
+    def allowed_commands(self) -> list[str]:
+        """Commands that run without asking in every project, as the file has them now: any window may change them."""
+        return [x for x in self._load().get("allowed_commands", []) if isinstance(x, str)]
 
     def _load(self) -> dict:
         try:
@@ -138,12 +150,7 @@ class Access:
 
     def _save(self, data: dict) -> None:
         try:
-            self.store.parent.mkdir(parents=True, exist_ok=True)
-            # In one step: a menu or a second mentat reading now must not see half a file and take it for empty.
-            real = self.store.resolve()
-            new = real.with_name(f"{real.name}.{os.getpid()}.new")
-            new.write_text(json.dumps(data, indent=2))
-            os.replace(new, real)
+            write_json(self.store, data)
         except OSError:
             pass
 
@@ -154,8 +161,6 @@ class Access:
             items.append(value)
         data[key] = items
         self._save(data)
-        if key == "allowed_commands":
-            self.allowed_commands = [x for x in data.get(key, []) if isinstance(x, str)]
 
     def _remove(self, key: str, value: str) -> None:
         data = self._load()
@@ -211,10 +216,9 @@ class Access:
         return len(new) < len(cur)
 
     def remove_global_command(self, rule: str) -> bool:
-        before = list(self.allowed_commands)
+        had = rule in self.allowed_commands
         self._remove("allowed_commands", rule)
-        self.allowed_commands = [x for x in before if x != rule]
-        return len(self.allowed_commands) < len(before)
+        return had
 
     def command_touches_secrets(self, command: str) -> bool:
         """Any path-like word (or a word inside a quoted remote command) that is credentials or .env."""

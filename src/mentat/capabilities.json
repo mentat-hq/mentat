@@ -157,8 +157,7 @@
     "setting:mentat.allowCommands",
     "command:mentat.allowedCommands",
     "event:get_allow",
-    "event:set_allow",
-    "event:add_allow"
+    "event:set_allow"
    ]
   },
   {

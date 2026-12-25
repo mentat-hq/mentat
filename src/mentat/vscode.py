@@ -270,7 +270,7 @@ def user_settings_path(os_name: str) -> Path | None:
     if os_name == "macos":
         return Path.home() / "Library/Application Support/Code/User/settings.json"
     if os_name == "linux":
-        return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "Code/User/settings.json"
+        return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "Code/User/settings.json"
     if os_name == "wsl":
         # The VS Code window runs on Windows; its user settings live there.
         try:

@@ -749,6 +749,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True))
         a.hardware = {**hw.to_dict(), "model": model}
+        ui.saved_allow = args.allow is None
         a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
         a.prune_history()
         _start_mode(a, args)
@@ -758,7 +759,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
-    ui.other_agents = getattr(args, "other_agents", None)
+    ui.other_agents, ui.saved_allow = getattr(args, "other_agents", None), args.allow is None
     if args.orchestrator and not boxed:
         intro.done()
         orch = _conductor(args, root, model, ui, plan, profile, sfile)
