@@ -1,4 +1,4 @@
-"""vscode-extension/extension.js: how a file is named to the agent when the window holds a second folder."""
+"""vscode-extension/extension.js: how a file is named to the agent when it is in the project, or outside it."""
 import json
 import shutil
 import subprocess
@@ -19,7 +19,8 @@ def named(root, ctx, files):
       const problem = {{ severity: 0, message: "bad", range: {{ start: {{ line: 2 }} }} }};
       const vscode = {{ DiagnosticSeverity: {{ Error: 0, Warning: 1 }}, window: {{ activeTextEditor: {{ document: {{ uri: uris[0] }} }} }},
         languages: {{ getDiagnostics: () => uris.map((u) => [u, [problem]]) }} }};
-      class P {{ _workspaceRoot() {{ return {json.dumps(root)}; }} {method} }} const p = new P();
+      const folders = {{ open: () => [{json.dumps(root)}], linked: () => ({{}}) }};
+      class P {{ {method} }} P.prototype._root = () => {json.dumps(root)}; P.prototype._projects = () => ({{}}); const p = new P();
       {starter} process.stdout.write(starterContext({json.dumps(ctx)}, "Go.", (uri) => p._named(uri.fsPath)));"""
     return subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30, check=True).stdout
 
@@ -30,5 +31,5 @@ def test_the_open_file_is_found_from_the_project(file, name):
     assert named("/w/etl", "file", [file]) == f"Go.\n\nActive file: {name}"
 
 
-def test_problems_name_the_file_of_a_second_folder_by_its_whole_path():
+def test_problems_name_a_file_outside_the_project_by_its_whole_path():
     assert named("/w/etl", "problems", ["/w/etl/a.py", "/w/frontend/b.js"]) == "Go.\n\nProblems:\na.py:3: error: bad\n/w/frontend/b.js:3: error: bad"

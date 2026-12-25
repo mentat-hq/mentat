@@ -28,13 +28,13 @@ def node(js: str):
     return json.loads(got.stdout)
 
 
-def test_only_unsaved_files_of_mentats_folder_are_saved():
+def test_only_unsaved_files_of_the_windows_folders_are_saved():
     assert node("""
       workspace.textDocuments = [doc("/project/a.py"), doc("/project/clean.py", undefined, { isDirty: false }), doc("/home/notes.txt"),
         doc("/second/a.py"), doc("/project/deleted.py"), doc("/project/x", undefined, { uri: { scheme: "untitled", path: "/project/x" } })];
       workspace.notebookDocuments = [doc("/project/n.ipynb")];
       const left = await unsaved.save();
-      show([saved, left]);""") == [["/project/a.py", "/project/n.ipynb"], []]
+      show([saved, left]);""") == [["/project/a.py", "/second/a.py", "/project/n.ipynb"], []]
 
 
 def test_nothing_unsaved_means_no_wait():

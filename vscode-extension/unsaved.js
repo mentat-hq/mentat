@@ -6,11 +6,11 @@ const vscode = require("vscode");
 
 const WAIT = 3000;  // ms: format on save, or a save that asks something, doesn't hold a message for longer
 
-/** Save the unsaved files of the folder mentat works in, but bring none back that was deleted on disk.
+/** Save the unsaved files of the window's folders, but bring none back that was deleted on disk.
  *  Undefined when there are none, else a promise of the names still unsaved. */
 function save(wait = WAIT) {
   const open = [...vscode.workspace.textDocuments, ...vscode.workspace.notebookDocuments];
-  const own = open.filter((d) => d.isDirty && d.uri.scheme === "file" && (vscode.workspace.getWorkspaceFolder(d.uri) || {}).index === 0
+  const own = open.filter((d) => d.isDirty && d.uri.scheme === "file" && vscode.workspace.getWorkspaceFolder(d.uri)
     && fs.existsSync(d.uri.fsPath));
   if (!own.length) return undefined;
   let timer;
