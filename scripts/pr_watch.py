@@ -444,21 +444,24 @@ def stale_sla_reason(api: Api, pr: dict, now: datetime | None = None,
     return None
 
 
-def merging(api: Api, n: int) -> bool:
-    """Is the PR in the merge queue, or no longer open? GitHub clears `auto_merge` when a PR enters it, so there "not armed" means "merging".
-    REST has no such field. No clear answer raises, so a PR is never closed on a guess."""
+def merge_queue(api: Api, n: int) -> tuple[bool, str | None]:
+    """(in the merge queue or no longer open, when it last left the queue). GitHub clears `auto_merge` when a PR enters
+    the queue, so there "not armed" means "merging", and a PR the queue drops comes back un-armed.
+    REST has no queue field. No clear answer raises, so a PR is never closed on a guess."""
     owner, name = api.repo.split("/")
     res = api.call("POST", "/graphql", {
-        "query": "query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { pullRequest(number: $n) { state isInMergeQueue } } }",
+        "query": "query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { pullRequest(number: $n) { state isInMergeQueue "
+                 "timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt } } } } } }",
         "variables": {"o": owner, "r": name, "n": n}})
     try:
         pr = res["data"]["repository"]["pullRequest"]
         state, queued = pr["state"], pr["isInMergeQueue"]
+        left = next((node["createdAt"] for node in pr["timelineItems"]["nodes"]), None)
     except (KeyError, TypeError):
-        state = queued = None
-    if not isinstance(state, str) or not isinstance(queued, bool):
+        state = queued = left = None
+    if not isinstance(state, str) or not isinstance(queued, bool) or (left is not None and _age_minutes(left) is None):
         raise OSError(f"merge queue state unknown, not closing: {str(res)[:200]}")
-    return queued or state != "OPEN"
+    return queued or state != "OPEN", left
 
 
 def note_outsider(api: Api, pr: dict, reason: str, dry: bool) -> None:
@@ -489,8 +492,13 @@ def enforce_sla(api: Api, pr: dict, dry: bool, now: datetime | None = None) -> b
     if not reason:
         return False
     n = pr["number"]
-    if merging(api, n):
+    busy, left = merge_queue(api, n)
+    if busy:
         print(f"PR #{n}: in the merge queue or already merged, left alone ({reason})")
+        return False
+    since = _age_minutes(left, now=now)
+    if since is not None and since < SLA_GRACE_MIN:  # its agent needs the same 15 minutes to fix and re-arm it
+        print(f"PR #{n}: left the merge queue {int(since)}m ago, not closed yet ({reason})")
         return False
     if not own:
         note_outsider(api, pr, reason, dry)

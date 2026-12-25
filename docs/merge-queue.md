@@ -7,6 +7,8 @@ that passes its own checks is tested again there before it merges.
 
 When a PR enters the queue GitHub clears its `auto_merge` field. `scripts/pr_watch.py` therefore asks GitHub whether a
 PR is queued before it closes one as "not armed" (on Dec 23 it closed PR 705 while it was merging).
+A PR the queue drops stays un-armed, so it gets 15 minutes from the drop before it is closed (PRs 1078 and 1141 were
+closed within 25 seconds of theirs).
 
 ## What the queue needs (GitHub docs, checked Dec 19)
 - Only **public repos owned by an organization** (or private ones on Enterprise Cloud). The repo moved from `reshdesu/mentat`
