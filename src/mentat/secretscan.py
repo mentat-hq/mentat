@@ -253,7 +253,7 @@ def scan_command(command: str, root: Path, home: Path | None = None, inside: lis
     commits, pushes = (any(sub == want for _, sub, _ in steps) for want in ("commit", "push"))
     if not commits and not pushes:
         return []
-    ours = {_repo(top) for top in (root, home, *(root / name for name in inside)) if top}
+    ours = {_repo(top) for top in (root, home, *((root / name).resolve() for name in inside)) if top}
     if any(_repo(cwd) not in ours for cwd, _, _ in steps):
         raise OSError("it works in another git project")
     if commits and pushes:

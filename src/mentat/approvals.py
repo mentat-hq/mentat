@@ -15,7 +15,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from . import access as access_mod
+from . import access as access_mod, links
 from .cmdrules import GIT, command_prefix, covers
 
 
@@ -169,7 +169,7 @@ def _in_project(ui, command: str) -> tuple | None:
         return None
     ui = copy.copy(ui)
     ui.access = copy.copy(acc)
-    ui.access.root = acc.root / name
+    ui.access.root = (acc.root / name).resolve()
     return ui, rest
 
 def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: int = 0) -> bool:
@@ -1091,7 +1091,7 @@ def scratch_on(ui) -> bool:
     ticked /tmp or works on a project in it: then they want the real one."""
     zones = getattr(ui, "hands_off", None) or []
     acc = getattr(ui, "access", None)
-    real = any(z == _TMP or _TMP in z.parents for z in [*zones, *([acc.root] if acc is not None else [])])
+    real = any(z == _TMP or _TMP in z.parents for z in [*zones, *(acc.folders if acc is not None else [])])
     return bool(zones) and not real and sandbox_ready() and bool(_sandbox_tmp())
 
 def scratch_path(ui, p: Path, new: bool = False) -> Path:
@@ -1191,7 +1191,7 @@ def _names_other_folder(acc, part: str) -> bool:
     for w in re.findall(r"[^\s'\"(),=]+", part):
         if w.startswith(("/", "~", "..")) and w.strip("/") and w != "/dev/null":
             p = (acc.root / Path(w).expanduser()).resolve()
-            if p.exists() and not p.is_relative_to(acc.root):
+            if p.exists() and not any(p.is_relative_to(f) for f in (acc.root, *acc.folders)):
                 return True
     return False
 
@@ -1362,19 +1362,19 @@ def preset_runs(ui, command: str) -> bool:
         if not ai or any(other_agents.started(a) == ai for a in p["allow"]):
             return True
     if p.get("aggressive") and acc is not None and not ai:
-        return hands_off_ok(ui, cmd, [acc.root])
+        return hands_off_ok(ui, cmd, acc.folders)
     return False
 
 def auto_zones(ui) -> list[Path]:
     """Where a command that ran without a card may write: the Hands-off folders, else the project."""
     zones = list(getattr(ui, "hands_off", None) or [])
     acc = getattr(ui, "access", None)
-    return zones or ([acc.root] if acc is not None else [])
+    return zones or (acc.folders if acc is not None else [])
 
 def list_zones(ui) -> list[Path]:
     """Where an allowed or remembered command may write: the project, and any Hands-off folders."""
     acc = getattr(ui, "access", None)
-    return list(dict.fromkeys(([acc.root] if acc is not None else []) + list(getattr(ui, "hands_off", None) or [])))
+    return list(dict.fromkeys((acc.folders if acc is not None else []) + list(getattr(ui, "hands_off", None) or [])))
 
 def runs_unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
@@ -1397,7 +1397,7 @@ def runs_unasked(ui, command: str) -> str:
     if why:
         ui.sandbox = auto_zones(ui)
     elif not preset_asks(ui, command) and is_calculation(ui, command):
-        ui.sandbox = ReadOnly([ui.access.root])
+        ui.sandbox = ReadOnly([ui.access.root, *links.of(ui.access.root).values()])
         why = "calc"
     return why
 

@@ -21,7 +21,7 @@ from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import difftext, edittx, lineends, main_guard
+from . import difftext, edittx, lineends, links, main_guard
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -636,7 +636,7 @@ class Workspace:
             if not p.is_relative_to(top) and (p.is_relative_to(top.parents[1])
                                               or not p.parent.exists() and before.parent.exists()):
                 p = before
-        return scratch_path(self.ui, self._from_home(p), new)
+        return scratch_path(self.ui, links.back(self.root, self._from_home(p)), new)
 
     def path(self, rel: str, write: bool = False, new: bool = False) -> Path:
         if write and CALL_TAGS.search(rel or ""):
@@ -657,6 +657,14 @@ class Workspace:
             return str(p)
 
     def walk(self, start: Path):
+        for top in (start, *self._linked(start)):
+            yield from self._walk(top)
+
+    def _linked(self, start: Path) -> list[Path]:
+        """The projects linked in start, which a walk through it has to be given: it follows no links."""
+        return [start / name for name in links.of(start)] if start == self.root else []
+
+    def _walk(self, start: Path):
         for dirpath, dirs, files in os.walk(start):
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") or d == ".github")
             for f in sorted(files):
@@ -666,9 +674,12 @@ class Workspace:
         start = self.path(path)
         if start.is_file():
             return self.rel(start)
-        out = [self.rel(p) for p in self.walk(start)]
-        if len(out) > 400:
-            out = out[:400] + [f"... and {len(out) - 400} more files (list a subfolder)"]
+        out, tops = [], [start, *self._linked(start)]
+        for top in tops:
+            found, most = [self.rel(p) for p in self._walk(top)], 400 // max(1, len(tops) - 1)
+            out += found[:most]
+            if len(found) > most:
+                out.append(f"... and {len(found) - most} more files" + (f" in {top.name}" if len(tops) > 1 else "") + " (list a subfolder)")
         return "\n".join(out) or "(no files)"
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
@@ -696,7 +707,7 @@ class Workspace:
         start = self.path(path)
         rg = shutil.which("rg")
         if rg:
-            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, str(start)]
+            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
@@ -767,7 +778,7 @@ class Workspace:
             return
         was, now = (x.removesuffix("\n").split("\n") if x else [] for x in (old, new))   # only \n ends a line, as in an editor
         diff = list(difflib.unified_diff(was, now, lineterm="", n=0))[2:]   # without the ---/+++ lines
-        emit({"type": "edit", "path": self.rel(p), "file": str(p), "old": old or "", "created": old is None, "undone": undone,
+        emit({"type": "edit", "path": self.rel(p), "file": str(p.resolve()), "old": old or "", "created": old is None, "undone": undone,
               "line": next((n for n, (a, b) in enumerate(zip(was, now), 1) if a != b), min(len(was), len(now)) + 1),
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
@@ -778,6 +789,10 @@ class Workspace:
         old = None if raw is None else lineends.plain(raw)
         if raw is not None:
             new = lineends.plain(new)   # an existing file keeps its own endings, whatever the model sends
+        linked = links.of(self.root)
+        if linked and self.root in p.parents and (p.parent == self.root or p.relative_to(self.root).parts[0] not in linked):
+            return (f"error: [fix-arg] nothing written. This folder only links the projects {', '.join(linked)}: "
+                    "put the file in one of them.")
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         saved_auto = getattr(self.ui, "auto_edit", False)
