@@ -800,7 +800,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
             conductor = _conductor(args, root, model, ui, plan, profile, sfile, worker_factory=functools.partial(agent.Agent, **given))
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
                            history=None if a.incognito else tui.history_file(), chats=resume.Chats(a, conductor))
-        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan), conductor).run(args.task, last, name, said, once=args.once)
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan), conductor, args.notify).run(args.task, last, name, said, once=args.once)
     return plain.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 
@@ -1137,6 +1137,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="workers change files in their own git worktree and branch, with a checkpoint per step (on in the terminal chat)")
     ag.add_argument("--no-checks", dest="checks", action="store_false",
                     help="don't run the project's checks (tests, syntax) after edits or repair failures")
+    ag.add_argument("--no-notify", dest="notify", action="store_false",
+                    help="no desktop notification when mentat needs you, or ends a run of 30 seconds or more, while you're in another app")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
     ag.add_argument("--temperature", type=_sampling(float), metavar="T",
                     help="sampling temperature for every model call, e.g. 0 for repeatable scripted runs "

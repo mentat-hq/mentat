@@ -700,3 +700,41 @@ def test_the_session_says_when_it_is_done_with_a_message():
     for kind in ("stats", "task", "quit"):
         ui._q.put({"type": kind})
     assert [ui.next_message(5)["type"] for _ in range(3)] == ["stats", "task", "quit"] and sent == ["answered"]
+
+
+def test_the_desktop_is_told_only_what_the_person_would_miss(talk, monkeypatch):
+    monkeypatch.setenv("TERM", "xterm")
+    told = lambda: re.findall(r"\x1b\]99;i=mentat:o=unfocused:s=c2lsZW50;(.*?)\x1b", "".join(talk.term.sent))  # noqa: E731
+
+    def run(seconds, kind, **more):
+        talk.ask("go")
+        talk.chat.began -= seconds
+        talk.event(kind, **more)
+        talk.until(lambda: not talk.chat.began)
+    run(5, "done")
+    run(31, "cancelled")
+    assert told() == []
+    run(31, "done")
+    run(31, "error")
+    run(31, "cancelled", by="mentat")
+    talk.ask("go")                      # a long run and a short one after it, sent meanwhile: told once, at the end
+    talk.chat.began -= 31
+    talk.ask("and this")
+    talk.event("done")
+    talk.until(lambda: talk.chat.handed)
+    assert len(told()) == 3
+    talk.event("steered", ids=[talk.got[-1].get("id")])
+    talk.event("done")
+    talk.until(lambda: len(told()) == 4)
+    monkeypatch.setenv("TERM", "linux")
+    run(31, "done")
+    monkeypatch.setenv("TERM", "xterm")
+    talk.ask("go")
+    talk.event("ask", id=1, question="Which one?")
+    want = ["mentat has finished.", "mentat stopped with an error.", "mentat stopped.", "mentat has finished.", "mentat is waiting for your answer."]
+    talk.until(lambda: len(talk.chat.asks) == 1)
+    assert told() == want
+    talk.chat.notify = False
+    talk.event("ask", id=2, question="And this?")
+    talk.until(lambda: len(talk.chat.asks) == 2)
+    assert told() == want
