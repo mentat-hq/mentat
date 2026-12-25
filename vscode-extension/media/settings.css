@@ -9,7 +9,7 @@ body.set-open #settingsPage { display: block; }
 /* faded into the panel's own colour, so no dark block stands out beside VS Code's own parts */
 display: none; position: fixed; inset: 0; z-index: 70; overflow: clip; container-type: size; font-size: 13px;
 background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px);
-& button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
+& button:not(:where(.turn-rail *)) { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }  /* the rail's preview looks as in the chat */
 
 --line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
 /* 700 x 560, or what the tab has room for: it flows with the tab, so a drag never makes a piece jump back. Sections on
@@ -335,7 +335,9 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   .chips-turn > span { min-width: 60px; font-size: 11px; }
   .chips-turn button { width: 20px; }
   .seg-wrap { flex-wrap: nowrap; gap: 0 8px; }
+  .seg-wrap > :has(.seg) { min-width: 0; }
   .seg-wrap .seg { flex-direction: column; align-items: stretch; }
+  .row.wide .seg-wrap .seg button { height: 22px; padding: 0 4px; }  /* five names fit, below each other or in a row */
   .seg-wrap .preview { width: 110px; margin: 4px 0 0 auto; }
   .row:has(.ver.off) :is(.desc, .act) { display: none; }  /* both versions fill the row; Update is in the bar */
   .ver.off { padding: 0 8px; }
@@ -348,7 +350,6 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   .preview { display: none; }
   .row.graph-row { height: 192px; }
   .seg-wrap .seg { flex-direction: row; }
-  .row.wide .seg-wrap .seg { position: absolute; right: 0; top: 0; margin: 0; }
 }
 @container (max-height: 519px) { .chips { height: 66px; } }  /* two lines: controls.tsx LINES */
 @container (max-width: 559px) and (max-height: 519px) {

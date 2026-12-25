@@ -5383,7 +5383,7 @@
       } else {
         rail.style.left = Math.round(lr.left + 5) + "px";
       }
-      const pitch = document.body.classList.contains("rail-dots") ? 10 : 9;
+      const cls = document.body.classList, pitch = cls.contains("rail-dots") ? 10 : cls.contains("rail-stars") ? 12 : cls.contains("rail-resonance") ? 8 : 9;
       const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
       const per = Math.ceil(n / maxDots);
       const key = n + ":" + per;
@@ -5403,6 +5403,7 @@
           };
           dots.appendChild(d);
         }
+        shapeMarks(dots.children);
       }
       const left3 = Math.max(0, log2.scrollHeight - log2.scrollTop - log2.clientHeight);
       const span = Math.max(1, log2.clientHeight);
@@ -5423,8 +5424,6 @@
         }
       }
       const activeDot = Math.floor(activeIdx / per);
-      if (document.body.classList.contains("rail-worm")) shapeWorm(dots.children);
-      else if (document.body.classList.contains("rail-dots")) shapeDots(dots.children);
       Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
       dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
     }
@@ -10935,12 +10934,10 @@
       },
       keyed: true,
       children: (v3) => {
-        const worm = v3 === "sandworm", isDots = v3 === "dots";
-        const n = isDots ? 8 : 7;
+        const n = v3 === "dots" ? 8 : 7;
         let dots;
         onSettled(() => {
-          if (worm) shapeWorm(dots.children);
-          else if (isDots) shapeDots(dots.children);
+          shapeMarks(dots.children);
         });
         var _el$14 = _tmpl$108();
         var _el$15 = _el$14.firstChild;
@@ -11000,7 +10997,7 @@
             return _el$20;
           })()
         }));
-        effect2(() => "pv " + (worm ? "rail-worm rail-head" : isDots ? "rail-dots" : "rail-line"), (_v$, _$p) => {
+        effect2(() => "pv rail-" + v3, (_v$, _$p) => {
           className(_el$14, _v$, _$p);
         });
         return _el$14;
@@ -16121,13 +16118,9 @@
     updatePlanBtn();
   }
   function onRailStyle(value) {
-    const worm = value === "sandworm", dots = value === "dots", b = document.body.classList;
-    b.toggle("rail-line", !worm && !dots);
-    b.toggle("rail-worm", worm);
-    b.toggle("rail-dots", dots);
-    b.toggle("rail-head", worm);
-    for (const d of document.querySelectorAll("#turnDots > *")) for (const x of ["--w", "--o", "--dx", "--dw", "--dh"]) d.style.removeProperty(x);
+    for (const x of ["line", "dots", "stars", "resonance", "stitch"]) document.body.classList.toggle("rail-" + x, x === value);
     chat.sync();
+    workerView.sync();
   }
   function onUsage(ev) {
     const used = Number(ev.prompt_tokens) || 0;
