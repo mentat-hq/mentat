@@ -58,7 +58,11 @@ def files(model: str) -> dict[str, Path]:
 def preset(names: list[str], tier: hardware.HwTier) -> str:
     """The server's preset file. Everything the server would otherwise pick from free memory is pinned."""
     cpu = tier.name == "cpu"
-    out = ["version = 1", "", "[*]", "parallel = 1", "fit = off", f"n-gpu-layers = {0 if cpu else 999}", "flash-attn = on",
+    # Two slots share the one context. No chat may use more than the worker's part: the server refuses it then, also for a
+    # mentat that doesn't know of the second slot. It must not empty the worker's slot while the conductor's is in use.
+    slots = ["parallel = 2", "kv-unified = true", f"kv-unified-per-slot = {tier.context - hardware.CONDUCTOR_CTX}",
+             "cache-idle-slots = false"] if hardware.second_slot(tier) else ["parallel = 1"]
+    out = ["version = 1", "", "[*]", *slots, "fit = off", f"n-gpu-layers = {0 if cpu else 999}", "flash-attn = on",
            "cache-type-k = q8_0", "cache-type-v = q8_0", f"cache-ram = {CACHE_MB_CPU if cpu else CACHE_MB}",
            "ctx-checkpoints = 8",  # default 32, each up to ~170 MB of RAM at 32k: they froze a 31 GB PC (Dec 18)
            f"ctx-size = {tier.context}"]
