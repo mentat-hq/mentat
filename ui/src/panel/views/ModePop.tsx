@@ -1,7 +1,7 @@
 import { render } from "@solidjs/web";
 import { createStore, flush, For, Match, Show, Switch } from "solid-js";
 import { byId } from "../../shared/dom";
-import type { AutoPreset, Ev, WormFolder } from "../events";
+import type { AutoPreset, Ev, HandsOffFolder } from "../events";
 import { post } from "../host";
 import { s } from "../store";
 import { ctxMenu } from "./Attach";
@@ -12,19 +12,19 @@ import { HandsOffIcon } from "./Notes";
 // The popover above a mode button (Hands-off folders, Auto presets). The host sends the items.
 
 const pop = byId("modePop");
-type Kind = "" | "worm" | "auto";
+type Kind = "" | "hands-off" | "auto";
 let asked: Kind = "";  // what a click opened, or is about to when its items come
 let home = "";
-const [m, setM] = createStore<{ kind: Kind; folders: WormFolder[]; refused: string[]; page: number; per: number; presets: AutoPreset[]; current: string }>(
+const [m, setM] = createStore<{ kind: Kind; folders: HandsOffFolder[]; refused: string[]; page: number; per: number; presets: AutoPreset[]; current: string }>(
   { kind: "", folders: [], refused: [], page: 0, per: 8, presets: [], current: "" });
 type State = typeof m;
 function put(change: (x: State) => void): void { setM((x) => { change(x); }); flush(); }
 
-function close(): void { pop.classList.remove("open", "worm", "auto"); asked = ""; }
-export function toggleModePop(kind: "worm" | "auto"): void {
+function close(): void { pop.classList.remove("open", "hands-off", "auto"); asked = ""; }
+export function toggleModePop(kind: "hands-off" | "auto"): void {
   if (asked === kind && pop.classList.contains("open")) { close(); return; }  // not open yet: ask again
   asked = kind;
-  post({ type: kind === "worm" ? "worm_menu" : "auto_menu" });
+  post({ type: kind === "hands-off" ? "hands_off_menu" : "auto_menu" });
 }
 function place(btn: HTMLElement): void {
   const wr = (pop.offsetParent ?? pop.parentElement ?? pop).getBoundingClientRect(), br = btn.getBoundingClientRect();
@@ -48,17 +48,17 @@ export function fitPop(p: HTMLElement): void {
   p.style.setProperty("--room", Math.max(90, room) + "px");
 }
 
-export function onWormMenu(ev: Ev<"worm_menu">): void {
+export function onHandsOffMenu(ev: Ev<"hands_off_menu">): void {
   if (ev.home) home = ev.home;
-  if (asked !== "worm") return;
+  if (asked !== "hands-off") return;
   // At most 8 folders at once, fewer in a low panel (a row is 24 px, the rest of the popover up to 110): the others are a page away.
   const room = (pop.parentElement ?? pop).getBoundingClientRect().top - 12;
-  put((x) => { x.kind = "worm"; x.folders = ev.items ?? []; x.refused = []; x.page = 0; x.per = Math.max(1, Math.min(8, Math.floor((room - 110) / 24))); });
-  pop.className = "mode-pop worm open";
-  place(modeBtn["shai-hulud"]);
+  put((x) => { x.kind = "hands-off"; x.folders = ev.items ?? []; x.refused = []; x.page = 0; x.per = Math.max(1, Math.min(8, Math.floor((room - 110) / 24))); });
+  pop.className = "mode-pop hands-off open";
+  place(modeBtn["hands-off"]);
 }
-export function onWormAdded(ev: Ev<"worm_added">): void {
-  if (asked !== "worm") return;
+export function onHandsOffAdded(ev: Ev<"hands_off_added">): void {
+  if (asked !== "hands-off") return;
   put((x) => {
     for (const it of ev.items ?? []) {
       const old = x.folders.find((f) => f.path === it.path);
@@ -101,20 +101,20 @@ function parts(p: string): [string, string] {
   return [t.slice(0, cut), t.slice(cut)];
 }
 const flip = (path: string) => put((x) => { for (const f of x.folders) if (f.path === path) f.on = !f.on; });
-const Folder = (p: { it: WormFolder }) => (
+const Folder = (p: { it: HandsOffFolder }) => (
   <div class="mp-row" role="checkbox" tabindex="0" data-path={p.it.path} aria-checked={p.it.on ? "true" : "false"} data-tip={p.it.path + (p.it.why ? "\n" + p.it.why : "")}
     onClick={() => flip(p.it.path)} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(p.it.path); } }}>
     <Ico name="check" cls="mp-check" /><Ico name={p.it.kind || "folder"} /><span class="mp-path"><span>{parts(p.it.path)[0]}</span><b>{parts(p.it.path)[1]}</b></span>
   </div>
 );
-const Worm = () => {
+const Folders = () => {
   const picked = () => m.folders.filter((f) => f.on).map((f) => f.path);
   const pages = () => Math.ceil(m.folders.length / m.per);
   const start = () => {
     const folders = picked();
     if (!folders.length) return;
     close();
-    post({ type: "set_mode", mode: "shai-hulud", folders });
+    post({ type: "set_mode", mode: "hands-off", folders });
   };
   return <>
     <div class="mp-title"><span class="mp-title-t">Hands-off</span>
@@ -122,7 +122,7 @@ const Worm = () => {
     <div class="mp-list" role="group" style={{ "min-height": pages() > 1 ? m.per * 24 - 1 + "px" : "" }}><For each={m.folders.slice(m.page * m.per, (m.page + 1) * m.per)} keyed={(f) => f.path}>{(f) => <Folder it={f()} />}</For></div>
     <div class="mp-warn" id="mpWarn" data-tip={m.refused.map((r) => r.split(": ")[0]).join("\n") || undefined}>{m.refused.map((r) => "Not allowed: " + r.split(": ").at(-1)).join(" · ")}</div>
     <div class="mp-foot">
-      <IconBtn icon="add" label="Add folder" onGo={() => post({ type: "worm_add_folder" })} />
+      <IconBtn icon="add" label="Add folder" onGo={() => post({ type: "hands_off_add_folder" })} />
       <Show when={pages() > 1}><button class="mp-page" data-tip="More folders" aria-label={`More folders, page ${m.page + 1} of ${pages()}`} onClick={() => put((x) => { x.page = (x.page + 1) % pages(); })}>{m.page + 1} / {pages()}</button></Show>
       <button class="mp-go" data-tip="Start Hands-off" aria-label="Start Hands-off" disabled={!picked().length} onClick={start}><HandsOffIcon /></button>
     </div>
@@ -145,7 +145,7 @@ const Presets = () => <div class="mp-strip">
 </div>;
 
 export function mountModePop(): void {
-  render(() => <Switch><Match when={m.kind === "worm"}><Worm /></Match><Match when={m.kind === "auto"}><Presets /></Match></Switch>, pop);
+  render(() => <Switch><Match when={m.kind === "hands-off"}><Folders /></Match><Match when={m.kind === "auto"}><Presets /></Match></Switch>, pop);
   pop.addEventListener("click", (e) => e.stopPropagation());
   document.addEventListener("click", () => { if (asked) close(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && asked) { close(); input.focus(); } });

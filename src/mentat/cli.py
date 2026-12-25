@@ -876,7 +876,7 @@ def _start_mode(a, args: argparse.Namespace) -> str | None:
     folders, preset = getattr(args, "hands_off", None) or [], getattr(args, "auto_preset", None)
     if not folders and not preset:
         return None
-    m, zones, refused, _p = modes_mod.apply_mode(a, "shai-hulud" if folders else "auto", folders, preset)
+    m, zones, refused, _p = modes_mod.apply_mode(a, "hands-off" if folders else "auto", folders, preset)
     for r in refused:
         print(f"Hands-off won't take {r}", file=sys.stderr)
     if folders and not zones:

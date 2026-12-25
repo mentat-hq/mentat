@@ -12,7 +12,7 @@ import { HandsOffIcon } from "./Notes";
 
 // The start screen: the logo, the ghost beside it, the line under the wordmark, and the slide on the first message.
 
-interface Note { text: string; worm: boolean; folders: string[] }
+interface Note { text: string; handsOff: boolean; folders: string[] }
 // ghost follows s.incognito, but only once the line's room is held (see hold).
 const [w, setW] = createStore<{ quote: string; ghost: boolean; note: Note | null; height: string; width: string }>({ quote: "", ghost: false, note: null, height: "", width: "" });
 type State = typeof w;
@@ -70,9 +70,9 @@ const Ghost = () => <svg class="w-ghost" aria-hidden="true" viewBox="0 0 16 16" 
 export const WelcomeBox = () => <div ref={(e) => { box = e; }} class={["welcome", { ghost: w.ghost }]}>
   <span class="w-sigil-slot" onPointerEnter={() => playLogo(true)}><Sigil /><Ghost /></span>
   <div class="welcome-title">mentat</div>
-  <div ref={(e) => { sub = e; }} class={["welcome-sub", { note: !!w.note, worm: !!w.note?.worm }]} role={w.note ? "status" : undefined} data-tip={w.note?.folders.join("\n") || undefined}
+  <div ref={(e) => { sub = e; }} class={["welcome-sub", { note: !!w.note, "hands-off": !!w.note?.handsOff }]} role={w.note ? "status" : undefined} data-tip={w.note?.folders.join("\n") || undefined}
     style={{ "min-height": w.height || undefined, "--sub-w": w.width || undefined }}>
-    <Show when={w.note} fallback={line()}>{(n) => <><Show when={n().worm}><HandsOffIcon /></Show><span>{n().text}</span></>}</Show>
+    <Show when={w.note} fallback={line()}>{(n) => <><Show when={n().handsOff}><HandsOffIcon /></Show><span>{n().text}</span></>}</Show>
   </div>
 </div>;
 
@@ -125,7 +125,7 @@ export function flashWelcomeNote(ev: Ev<"mode_note">): void {
   if (!s.welcome) return;
   clearTimeout(noteTimer);
   hold();
-  set((x) => { x.note = { text: ev.text || "", worm: ev.mode === "shai-hulud", folders: ev.folders ?? [] }; });
+  set((x) => { x.note = { text: ev.text || "", handsOff: ev.mode === "hands-off", folders: ev.folders ?? [] }; });
   noteTimer = window.setTimeout(() => set((x) => { x.note = null; }), 3500);
 }
 /** Incognito changed: the ghost beside the logo and the line under the wordmark. */

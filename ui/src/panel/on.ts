@@ -19,7 +19,7 @@ import { chatsAct, fsToggle, onSessions, takeKeyboard } from "./views/FullScreen
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
-import { onAutoMenu, onWormAdded, onWormMenu } from "./views/ModePop";
+import { onAutoMenu, onHandsOffAdded, onHandsOffMenu } from "./views/ModePop";
 import { setModel } from "./views/ModelMenu";
 import { setFollowing, setIncognito, updatePlanBtn } from "./views/ModeStrip";
 import { queueChanged, sendNextQueued } from "./views/QueueBar";
@@ -97,8 +97,8 @@ export function on(ev: Msg): void {
     case "run_init": setInput("/init"); sendTask(); break;
     case "open_allow": closeSettings(); openAllow(); break;
     case "allow_list": onAllowList(ev); break;
-    case "worm_menu": onWormMenu(ev); break;
-    case "worm_added": onWormAdded(ev); break;
+    case "hands_off_menu": onHandsOffMenu(ev); break;
+    case "hands_off_added": onHandsOffAdded(ev); break;
     case "auto_menu": onAutoMenu(ev); break;
     case "stats": if (ev.stats) onStats(ev.stats); break;
     case "usage": onUsage(ev); break;
@@ -192,7 +192,7 @@ function onMode(ev: Ev<"mode">): void {
   put((x) => {
     if (ev.mode) x.curMode = ev.mode;
     if (ev.preset) x.autoPreset = ev.preset;
-    x.wormFolders = x.curMode === "shai-hulud" && ev.folders ? ev.folders : null;
+    x.handsOffFolders = x.curMode === "hands-off" && ev.folders ? ev.folders : null;
   });
   v.isPlan = !!ev.plan;
   updatePlanBtn();
@@ -242,7 +242,7 @@ function onRewound(ev: Ev<"rewound">): void {
 function onModeNote(ev: Ev<"mode_note">): void {
   // On the new chat screen it must not start a chat: it shows for a moment in place of the tagline.
   if (s.welcome) { flashWelcomeNote(ev); return; }
-  add({ k: "mode", text: ev.text || "", worm: ev.mode === "shai-hulud", folders: ev.folders ?? [] });
+  add({ k: "mode", text: ev.text || "", handsOff: ev.mode === "hands-off", folders: ev.folders ?? [] });
   scroll();
 }
 /** Queued messages the agent took in: each starts a new turn in the same run. */

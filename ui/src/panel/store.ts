@@ -58,7 +58,7 @@ export type Item = UserItem | ReplyItem
   | { k: "confirm"; id: number; ev: Ev<"edit_confirm">; cancelled: boolean }
   | { k: "head"; id: number; title: string; ask: number }
   | { k: "foot"; id: number; text: string; cls: string; acts: ActsSummary | null }
-  | { k: "mode"; id: number; text: string; worm: boolean; folders: string[] }
+  | { k: "mode"; id: number; text: string; handsOff: boolean; folders: string[] }
   | { k: "secret"; id: number; found: Secret[]; more: number }
   | { k: "mcp"; id: number; text: string }
   | { k: "rewound"; id: number; text: string }
@@ -70,7 +70,7 @@ export interface Queued { id: number; text: string; images: string[]; mode: "ste
 export interface State {
   now: number;           // the clock that ticking times are drawn from
   busy: boolean; stopping: boolean; hasOrchestrator: boolean; incognito: boolean;
-  curMode: Mode; autoPreset: Preset | null; wormFolders: string[] | null;
+  curMode: Mode; autoPreset: Preset | null; handsOffFolders: string[] | null;
   log: Item[]; welcome: boolean;
   editing: { id: number; wait: boolean } | null;
   pastJobs: PastJob[];   // workers of this chat from before this panel: only what the chat's record says
@@ -88,7 +88,7 @@ export interface State {
 export const [s, set] = createStore<State>({
   now: Date.now(),
   busy: false, stopping: false, hasOrchestrator: false, incognito: false,
-  curMode: "edit", autoPreset: null, wormFolders: null,
+  curMode: "edit", autoPreset: null, handsOffFolders: null,
   log: [], welcome: false,
   editing: null,
   pastJobs: [], jobs: [], curJob: 0, splitJob: 0, editorJob: 0,

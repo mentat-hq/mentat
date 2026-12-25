@@ -5,10 +5,10 @@
  "steps": [
   {"wait": "document.getElementById('ovBtn')", "timeout": 8000},
   {"assert": "!document.querySelector('.eye')", "msg": "no eye before the first edit"},
-  {"js": "window.__x = JSON.stringify([...document.querySelectorAll('#ovBtn, #ctxUsage, #wormModeBtn')].map((e) => e.getBoundingClientRect().x)); 1"},
+  {"js": "window.__x = JSON.stringify([...document.querySelectorAll('#ovBtn, #ctxUsage, #handsOffModeBtn')].map((e) => e.getBoundingClientRect().x)); 1"},
   {"host": {"type": "follow", "on": true, "dot": false}},
   {"wait": "document.querySelector('#followEye .eye')?.classList.contains('open')", "timeout": 5000},
-  {"assert": "JSON.stringify([...document.querySelectorAll('#ovBtn, #ctxUsage, #wormModeBtn')].map((e) => e.getBoundingClientRect().x)) === window.__x", "msg": "the row stays where it was"},
+  {"assert": "JSON.stringify([...document.querySelectorAll('#ovBtn, #ctxUsage, #handsOffModeBtn')].map((e) => e.getBoundingClientRect().x)) === window.__x", "msg": "the row stays where it was"},
   {"assert": "document.querySelector('#followEye .eye').dataset.tip === 'Stop showing edits'", "msg": "tip"},
   {"shot": "on"},
   {"host": {"type": "follow", "on": false, "dot": true}},

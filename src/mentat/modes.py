@@ -1,6 +1,4 @@
-"""Chat modes: ask, edit, auto and hands-off, shared by the panel's set_mode, the CLI flags and the terminal's /mode.
-
-The messages between mentat and its panel still say "shai-hulud" and "worm" for Hands-off; the panel's change takes that out."""
+"""Chat modes: ask, edit, auto and hands-off, shared by the panel's set_mode, the CLI flags and the terminal's /mode."""
 import shlex
 from pathlib import Path
 
@@ -10,11 +8,11 @@ from .approvals import auto_preset
 
 
 def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path], list[str], dict | None]:
-    """Switch to ask, edit, auto or shai-hulud (the panel's set_mode and the --hands-off/--auto-preset flags).
+    """Switch to ask, edit, auto or hands-off (the panel's set_mode and the --hands-off/--auto-preset flags).
     Refused Hands-off folders come back with their reason; with none left, or no such preset, the mode falls back to edit."""
     m = str(mode or "edit").strip().lower()
     zones, refused = [], []
-    if m == "shai-hulud":
+    if m == "hands-off":
         for f in folders or []:
             why = access_mod.hands_off_folder_refusal(str(f))
             if why:
@@ -26,7 +24,7 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
     p = presets.find(preset or "default") if m == "auto" else None
     if m == "auto" and not p:  # deleted or misspelled since: Default could run what this one asked for
         m, refused = "edit", [f"no Auto preset named {preset}"]
-    agent.ws.ui.auto_edit = m in ("auto", "shai-hulud")
+    agent.ws.ui.auto_edit = m in ("auto", "hands-off")
     agent.ws.ui.hands_off = zones
     agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the unlocked folders
     agent.ws.ui.auto_preset = p
@@ -36,7 +34,7 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
 def current(agent) -> str:
     """The mode the agent is in now, by the name apply_mode takes."""
     ui = agent.ws.ui
-    return "ask" if agent.plan else "shai-hulud" if ui.hands_off else "auto" if ui.auto_edit else "edit"
+    return "ask" if agent.plan else "hands-off" if ui.hands_off else "auto" if ui.auto_edit else "edit"
 
 
 def short(folder: str | Path) -> str:
@@ -50,11 +48,6 @@ def short(folder: str | Path) -> str:
 
 NAMES = {"ask": "ask mode: read-only", "edit": "edit mode: asks before changes"}
 USAGE = "/mode ask · /mode edit · /mode auto [preset] · /mode hands-off FOLDER..."
-
-
-def shown(mode: str) -> str:
-    """A mode's name as people read and type it."""
-    return "hands-off" if mode == "shai-hulud" else mode
 
 
 class Switch:
@@ -123,7 +116,7 @@ class Switch:
             root = self.agent.access.root  # "." is the project, wherever mentat was started
             rest = [f if f.startswith("~") else str(root / f) for f in rest]
             refused = [f"{f} ({why})" for f in rest if (why := access_mod.hands_off_folder_refusal(f))]
-            return f"mode not changed. Hands-off won't take: {'; '.join(refused)}" if refused else self("shai-hulud", folders=rest)
+            return f"mode not changed. Hands-off won't take: {'; '.join(refused)}" if refused else self("hands-off", folders=rest)
         return f"{self.label()} · {USAGE}"
 
 
@@ -150,16 +143,16 @@ def set_mode_message(ui, agent, msg: dict) -> None:
         ui.emit({"type": "mode_note", "mode": m, "text": "Hands-off is off. Approvals as usual."})
 
 
-POPOVERS = ("worm_menu", "worm_add", "auto_menu", "edit_presets")
+POPOVERS = ("hands_off_menu", "hands_off_add", "auto_menu", "edit_presets")
 
 
 def popover_message(ui, agent, msg: dict) -> None:
-    folders_message(ui, agent, msg) if str(msg.get("type")).startswith("worm") else presets.message(ui, msg)
+    folders_message(ui, agent, msg) if str(msg.get("type")).startswith("hands_off") else presets.message(ui, msg)
 
 
 def folders_message(ui, agent, msg: dict) -> None:
     """The panel's Hands-off popover: the same folders and ticks as the terminal's menu, and folders to add to it."""
-    if msg.get("type") == "worm_add":
+    if msg.get("type") == "hands_off_add":
         items, refused = [], []
         for f in msg.get("folders") or []:
             why = access_mod.hands_off_folder_refusal(str(f))
@@ -167,6 +160,6 @@ def folders_message(ui, agent, msg: dict) -> None:
                 refused.append(f"{f}: {why}")
             else:
                 items.append({"path": str(Path(str(f)).expanduser().resolve()), "kind": "folder", "why": "Added", "on": True})
-        ui.emit({"type": "worm_added", "items": items, "refused": refused})
+        ui.emit({"type": "hands_off_added", "items": items, "refused": refused})
         return
-    ui.emit({"type": "worm_menu", "items": Switch(agent).folders(), "home": str(Path.home().resolve())})
+    ui.emit({"type": "hands_off_menu", "items": Switch(agent).folders(), "home": str(Path.home().resolve())})

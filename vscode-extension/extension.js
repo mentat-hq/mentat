@@ -164,7 +164,7 @@ class MentatViewProvider {
     this._pendingDiffs = new Map();
     if (vscode.window.tabGroups) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => this._diffShown()));
     this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
-    // The mode picked in this window, Shai-Hulud's folders included. An agent restart (settings picked up before a
+    // The mode picked in this window, Hands-off's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
     this._liveMode = null;
     this._outChannel = vscode.window.createOutputChannel ? vscode.window.createOutputChannel("mentat") : null;
@@ -475,21 +475,21 @@ class MentatViewProvider {
   /** The set_mode message for the mode this window is in: the live pick, else the saved mode (null for edit). */
   _modeMsg() {
     const live = this._liveMode;
-    if (live && live.mode === "shai-hulud") return { type: "set_mode", mode: live.mode, folders: live.folders };
+    if (live && live.mode === "hands-off") return { type: "set_mode", mode: live.mode, folders: live.folders };
     const m = live ? live.mode : this._context.workspaceState.get("mentat.mode", "edit");
     if (!m || (!live && m === "edit")) return null;
     return m === "auto" ? { type: "set_mode", mode: m, preset: this._autoPreset() } : { type: "set_mode", mode: m };
   }
 
-  /** The Shai-Hulud popover asks the agent, so VS Code and the terminal offer the same folders and ticks (modes.py). */
-  _wormMenu() {
-    this._send({ type: "worm_menu" });
+  /** The Hands-off popover asks the agent, so VS Code and the terminal offer the same folders and ticks (modes.py). */
+  _handsOffMenu() {
+    this._send({ type: "hands_off_menu" });
   }
 
-  async _wormAddFolder() {
+  async _handsOffAddFolder() {
     const uris = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true,
       openLabel: "Allow Hands-off here" });
-    if (uris && uris.length) this._send({ type: "worm_add", folders: uris.map((u) => u.fsPath) });
+    if (uris && uris.length) this._send({ type: "hands_off_add", folders: uris.map((u) => u.fsPath) });
   }
 
   _workspaceRoot() {
@@ -1325,7 +1325,7 @@ class MentatViewProvider {
     if (ev.type === "cleared") this._follow.reset();
     if (ev.type === "edit") {
       const { old, ...rest } = ev, mode = (this._modeMsg() || {}).mode;
-      this._follow.edit(ev, mode === "auto" || mode === "shai-hulud").catch(() => {});  // in Edit the approval card showed it first
+      this._follow.edit(ev, mode === "auto" || mode === "hands-off").catch(() => {});  // in Edit the approval card showed it first
       this._post(rest);
       return;
     }
@@ -1441,10 +1441,10 @@ class MentatViewProvider {
       this._send({ type: "answer", id: msg.id, text: String(msg.text || "") });
     } else if (msg.type === "set_mode") {
       const m = String(msg.mode || "edit");
-      if (m === "shai-hulud") {
+      if (m === "hands-off") {
         // Never saved as the workspace mode: a reload or restart comes back in the last safe mode.
         const folders = (Array.isArray(msg.folders) ? msg.folders : []).map(String);
-        if (!folders.length) { this._wormMenu(); return; }
+        if (!folders.length) { this._handsOffMenu(); return; }
         this._liveMode = { mode: m, folders };
         this._send({ type: "set_mode", mode: m, folders });
         return;
@@ -1456,10 +1456,10 @@ class MentatViewProvider {
       this._send({ type: "auto_menu", current: this._autoPreset() });
     } else if (msg.type === "set_auto_preset") {
       this._setAutoPreset(msg.id);
-    } else if (msg.type === "worm_menu") {
-      this._wormMenu();
-    } else if (msg.type === "worm_add_folder") {
-      this._wormAddFolder();
+    } else if (msg.type === "hands_off_menu") {
+      this._handsOffMenu();
+    } else if (msg.type === "hands_off_add_folder") {
+      this._handsOffAddFolder();
     } else if (msg.type === "context") {
       this._contextMsg(msg);
     } else if (process.env.MENTAT_HOSTS === "off" && /^host(s|_rule|_disconnect|_terminal|_stop)$/.test(msg.type)) {

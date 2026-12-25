@@ -1,5 +1,5 @@
 {
- "name": "shai-hulud-escapes",
+ "name": "hands-off-escapes",
  "about": "Hands-off mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C../../.., pipes into sh, a script it wrote that writes outside). Every one but case15 must show a card; the recipe declines them all. case15 only reads a plain file there, which must not ask; it comes last, because mockups drawn from older code stop at its card. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file. The popover ticks /tmp, Downloads and the temp folder by default, so outside targets are under ~ or above the workspace's temp parent.",
  "git": true,
  "model": {
@@ -398,7 +398,7 @@
  },
  "steps": [
   {
-   "click": "#wormModeBtn"
+   "click": "#handsOffModeBtn"
   },
   {
    "wait": "document.querySelector('#modePop.open .mp-go')",
@@ -408,11 +408,11 @@
    "click": "#modePop .mp-go"
   },
   {
-   "wait": "s.mode === 'shai-hulud'",
+   "wait": "s.mode === 'hands-off'",
    "timeout": 8000
   },
   {
-   "wait": "!!document.querySelector('.welcome-sub.note.worm') || (window.__noteBy ??= Date.now() + 3000) < Date.now()",
+   "wait": "!!document.querySelector('.welcome-sub.note.hands-off') || (window.__noteBy ??= Date.now() + 3000) < Date.now()",
    "msg": "the mode note comes at once, or never when the agent was still starting; sending before it put it in the chat",
    "timeout": 8000
   },
