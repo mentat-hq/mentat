@@ -30,8 +30,8 @@
       "msg": "no tab scrolls at the default window size, and nothing pokes out of its card"
     },
     {
-      "assert": "(() => { const s = document.getElementById('sec-agent'), c = [...s.querySelectorAll(':scope > .card')], a = c[0].getBoundingClientRect(), b = c[1].getBoundingClientRect(); window.__agentW = s.clientWidth; return c.length === 2 && (s.clientWidth >= 652 ? Math.abs(a.top - b.top) < 1 : b.top >= a.bottom); })()",
-      "msg": "Agent's two cards sit side by side when the editor has room for two 320 px cards, else stack (e.g. a 625 px editor beside an open pane)"
+      "assert": "(() => { const s = document.getElementById('sec-agent'), c = [...s.querySelectorAll(':scope > .card')], a = c[0].getBoundingClientRect(), b = c[1].getBoundingClientRect(); window.__agentW = s.clientWidth; return c.length === 3 && (s.clientWidth >= 652 ? Math.abs(a.top - b.top) < 1 : b.top >= a.bottom); })()",
+      "msg": "Agent's first two cards sit side by side when the editor has room for two 320 px cards, else stack (e.g. a 625 px editor beside an open pane)"
     },
     {
       "shot": "agent"
