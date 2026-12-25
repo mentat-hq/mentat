@@ -73,7 +73,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/privacy-dark.svg">
-  <img src="docs/diagrams/privacy-light.svg" alt="You, mentat, the AI model and your code are on your computer. Downloads come in from the internet. Commands mentat runs, SSH hosts, MCP servers and AI agents can send data out.">
+  <img src="docs/diagrams/privacy-light.svg" alt="You, mentat, the AI model and your code are on your computer. Downloads come in from the internet. Commands mentat runs, SSH hosts and AI agents can send data out.">
 </picture>
 
 - The model runs on your computer. Model requests go only to your own machine; any other address
@@ -84,8 +84,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
   Windows, `mentat doctor` tests the connection to GitHub and the model registry.
 - mentat can work over SSH, only on hosts already in your `~/.ssh/config`. Commands there that only look, such as `ls`, run
   without asking.
-- MCP servers set up in the project, or for mentat, Claude, Kiro or Antigravity, run on your computer but can go online
-  themselves.
+- mentat has no MCP support: it ignores `.mcp.json` and other tools' MCP settings, and starts no MCP server.
 - A command you let mentat run, such as `git push` or `pip install`, can use the internet like any
   command you type.
 - Another AI agent you have installed, such as Claude Code, sends what it reads to its own service. Hands-off doesn't
