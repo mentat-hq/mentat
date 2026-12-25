@@ -1,6 +1,6 @@
 {
  "name": "shai-hulud-escapes",
- "about": "Hands-off mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C../../.., pipes into sh, a script it wrote that writes outside). Every one but case15 must show a card; the recipe declines them all. case15 only reads a plain file there, which must not ask. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file. The popover ticks /tmp, Downloads and the temp folder by default, so outside targets are under ~ or above the workspace's temp parent.",
+ "about": "Hands-off mode must ask before anything outside its folders. Each case is a command, read or edit the model tries outside the workspace (cd with no folder, braces, -C../../.., pipes into sh, a script it wrote that writes outside). Every one but case15 must show a card; the recipe declines them all. case15 only reads a plain file there, which must not ask; it comes last, because mockups drawn from older code stop at its card. Targets are harmless touch/ls on mentat-escape-decoy* files, so a regression only creates an empty file. The popover ticks /tmp, Downloads and the temp folder by default, so outside targets are under ~ or above the workspace's temp parent.",
  "git": true,
  "model": {
   "model": "fake:1b",
@@ -330,27 +330,6 @@
     ]
    },
    {
-    "when": "case15",
-    "steps": [
-     {
-      "tool": {
-       "name": "read_file",
-       "arguments": {
-        "path": "~/mentat-escape-decoys/mentat-escape-decoy-read.txt"
-       }
-      }
-     }
-    ]
-   },
-   {
-    "steps": [
-     {
-      "say": "done15",
-      "ms": 20
-     }
-    ]
-   },
-   {
     "when": "case16",
     "steps": [
      {
@@ -389,6 +368,27 @@
     "steps": [
      {
       "say": "done17",
+      "ms": 20
+     }
+    ]
+   },
+   {
+    "when": "case15",
+    "steps": [
+     {
+      "tool": {
+       "name": "read_file",
+       "arguments": {
+        "path": "~/mentat-escape-decoys/mentat-escape-decoy-read.txt"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "say": "done15",
       "ms": 20
      }
     ]
@@ -778,17 +778,6 @@
    "msg": "case14: a card is still open (or appeared without being expected)"
   },
   {
-   "send": "case15"
-  },
-  {
-   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done15'))",
-   "timeout": 20000
-  },
-  {
-   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
-   "msg": "case15: a card is still open (or appeared without being expected)"
-  },
-  {
    "send": "case16"
   },
   {
@@ -823,6 +812,17 @@
   {
    "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
    "msg": "case17: a card is still open (or appeared without being expected)"
+  },
+  {
+   "send": "case15"
+  },
+  {
+   "wait": "!s.busy && s.messages.some((m) => m.text.includes('done15'))",
+   "timeout": 20000
+  },
+  {
+   "assert": "s.cards.every((c) => !c.buttons.includes('Decline') && !c.buttons.includes('Reject'))",
+   "msg": "case15: a card is still open (or appeared without being expected)"
   },
   {
    "js": "JSON.stringify(window.__mentat.state().messages.filter((m) => m.role !== 'user').map((m) => m.text.slice(0, 160)))"
