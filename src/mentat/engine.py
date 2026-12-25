@@ -77,8 +77,8 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
         if "draft" in f:
             out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
         elif entry.get("drafter_built_in"):
-            n = os.environ.get("MENTAT_DRAFT_TEST", "3")  # only for bench/ladder/draft-crash.py: this commit is never merged
-            out += ["spec-type = ngram-mod,draft-mtp", f"spec-draft-n-max = {n}"]
+            # 6 wrote 17-18% faster than 3 on a 16 GB card; 8 was no faster than 6 (Dec 24 2026).
+            out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 6"]
     return "\n".join(out) + "\n"
 
 
