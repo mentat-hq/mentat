@@ -1269,50 +1269,23 @@
     }
     body.side-open #log .msg.user.editing { width: min(78%, 520px); }
   }
-  /* mentat in full screen (issue 762; its layout is full.css): chats on the left, the chat in the middle, a worker or the
-     Overview on the right. A 36px strip on top holds the button that hides the left. */
-  .fs-pane, .fs-corner { display: none; }
-  .fs-pane { position: fixed; inset: 0 auto 0 0; z-index: 41; width: 232px; flex-direction: column; padding: 40px 8px 8px;
-    border-right: 1px solid var(--vscode-panel-border); background: var(--vscode-sideBar-background); }
-  .fs-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; flex-shrink: 0; margin: 0; padding: 0 8px; border: 0; border-radius: 7px;
-    background: none; color: var(--vscode-foreground); font: inherit; text-align: left; opacity: 1; cursor: pointer; }
-  .fs-row svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--mode-soft); }
-  .fs-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  body.busy .fs-chat[data-sid], body.busy #fsGhost { opacity: 0.5; cursor: default; }
-  .fs-row:hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
-  .fs-row.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
-  body.vscode-high-contrast .fs-row.on { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
-  .fs-row.on svg { color: var(--vscode-foreground); }
-  .fs-row:focus-visible, .fs-corner button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
-  #fsGhost.on svg { color: var(--vscode-foreground); }
-  .fs-h { height: 26px; margin-top: 12px; padding: 0 8px; line-height: 26px; font-size: 11px;
-    color: var(--mode-soft); }  /* 4.5:1 dark and light */
-  .fs-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-  .fs-foot { margin: 0 -8px; padding: 8px 8px 0; border-top: 1px solid var(--vscode-panel-border); }
-  .fs-chat .r-del { position: absolute; right: 6px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center; visibility: hidden; }
-  .fs-chat:hover .r-del, .fs-chat:focus-within .r-del { visibility: visible; }
-  .fs-chat:not(.on):hover > span, .fs-chat:not(.on):focus-within > span { margin-right: 20px; }
-  .fs-chat .r-del:hover, .fs-chat .r-del:focus-visible { color: var(--m-danger); }
-  .fs-chat .r-del svg { width: 11px; height: 11px; color: inherit; }
-  .fs-corner { position: fixed; top: 5px; z-index: 60; gap: 2px; }
-  .fs-corner.l { left: 8px; }
-  .fs-corner button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; display: inline-flex; align-items: center; justify-content: center;
-    opacity: 1; color: var(--vscode-descriptionForeground); cursor: pointer; }
-  .fs-corner.l button { color: var(--mode-soft); }
-  .fs-corner button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
-  .fs-corner svg { width: 15px; height: 15px; }
-  /* mentat as an editor tab: the right side is a tab of its own (Details), opened with Overview. */
+  /* mentat as an editor tab: its chats, ghost chat and Overview are a section of VS Code's Explorer; one icon brings that back
+     when it is away. The right side is a tab of its own (Details). */
   body.in-tab { padding-top: 36px; }
-  /* The tab's chats, ghost chat and Overview are a section of VS Code's Explorer; one icon brings it back when it is away. */
-  body.in-tab :is(.fs-pane, .ghost-bar, #ovBtn), body.in-tab:not(.chats-away) .fs-corner.l { display: none !important; }
+  body.in-tab :is(.ghost-bar, #ovBtn) { display: none !important; }
+  #showChats { display: none; position: fixed; top: 5px; left: 8px; z-index: 60; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none;
+    align-items: center; justify-content: center; opacity: 1; color: var(--mode-soft); cursor: pointer; }
+  body.in-tab.chats-away #showChats { display: inline-flex; }
+  #showChats:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
+  #showChats:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
+  #showChats svg { width: 15px; height: 15px; }
   /* Swaps chat and code: faint in the corner that touches the code, only while something is open there. Under the pointer
      its two arrows change places. */
   #swapSides { position: fixed; top: 1px; right: 4px; z-index: 40; width: 20px; height: 20px; padding: 0; display: none; place-items: center; border: 0;
     border-radius: 5px; background: none; color: var(--vscode-foreground); opacity: .45; cursor: pointer; transition: opacity .2s ease, background-color .2s ease; }
   body.in-tab.split #swapSides { display: grid; }
   body.swapped #swapSides { right: auto; left: 4px; }
-  body.swapped.split .fs-corner.l { left: 28px; }
+  body.swapped.split #showChats { left: 28px; }
   #swapSides:is(:hover, :focus-visible) { opacity: 1; background: var(--vscode-toolbar-hoverBackground); transition-duration: .12s; }
   #swapSides:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   #swapSides svg { display: block; width: 16px; height: 16px; overflow: visible; }

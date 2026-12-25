@@ -8641,7 +8641,6 @@
     watch(() => s.incognito, (on2) => {
       ghost.classList.toggle("on", on2);
       ghost.setAttribute("aria-checked", String(on2));
-      byId("fsGhost").classList.toggle("on", on2);
       card.classList.toggle("ghost", on2);
     });
     modeBtn.ask.onclick = () => setMode("ask");
@@ -12193,6 +12192,7 @@
         tab()
       ], fitDone);
     });
+    flush();
     new ResizeObserver(() => {
       if (ovIsOpen()) fitDone();
     }).observe(byId("ovBody"));
@@ -14136,7 +14136,7 @@
     for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen();
   }
   function land2() {
-    if (document.activeElement !== back) page.classList.toggle("quiet", !document.activeElement?.matches("#fsSet:focus-visible"));
+    if (document.activeElement !== back) page.classList.add("quiet");
     (page.querySelector('.tab[aria-selected="true"]') || back).focus();
   }
   var names = matchMedia("(max-width: 559px)");
@@ -14252,49 +14252,25 @@
   }
 
   // src/panel/views/FullScreen.tsx
-  var _tmpl$121 = /* @__PURE__ */ template(`<div class="fs-row fs-chat"role=button tabindex=0><span>`);
-  var _tmpl$231 = /* @__PURE__ */ template(`<div class=fs-h>`);
-  var _tmpl$326 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var NARROW = 600;
   var RIGHT2 = [
     "wv-open",
     "ov-open",
     "cx-open"
   ];
-  var fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");
   var body2 = document.body.classList;
   var [faded, setFaded] = createSignal2(false);
   var [chats, setChats] = createSignal2(null);
-  var leftHidden = () => !fsMq.matches || body2.contains("fs-noleft");
   var rightHas = () => RIGHT2.some((c) => body2.contains(c));
   function showRight(page2) {
     body2.add(page2);
   }
   var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
   function sideSync() {
-    leftSync();
     setFaded(settingsOpen());
     body2.toggle("side-open", rightHas());
-    chat.syncSoon();
-  }
-  function leftSync() {
-    const left3 = byId("fsLeft"), tip = inTab ? "Show chats" : (leftHidden() ? "Show" : "Hide") + " left side";
-    left3.dataset.tip = inTab ? tip + " (" + (/Mac/.test(navigator.platform) ? "⌃⌘B" : "Alt+B") + ")" : tip;
-    left3.setAttribute("aria-label", tip);
     byId("ovBtn").classList.toggle("open", tabsOpen());
-    byId("fsOv").classList.toggle("on", tabsOpen());
-  }
-  function toggleLeft() {
-    if (inTab) {
-      post({ type: "show_chats" });
-      return;
-    }
-    if (settingsOpen() || !fsMq.matches) return;
-    post({
-      type: "left_side",
-      hidden: body2.toggle("fs-noleft")
-    });
-    sideSync();
+    chat.syncSoon();
   }
   function fsChats() {
     const first2 = all("user")[0];
@@ -14344,9 +14320,9 @@
       if (x.chatNow) x.chatNow.ts = Date.now() / 1e3;
     });
     if (on2) fsChats();
-    else if (!isDetails) fsAsk();
+    else if (!isDetails) askChats();
   }
-  var fsAsk = () => post({ type: "list_sessions" });
+  var askChats = () => post({ type: "list_sessions" });
   var free = () => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
   function takeKeyboard() {
     window.focus();
@@ -14373,44 +14349,27 @@
     closeSettings();
     if (!back2 || !tabsOpen()) ovPress();
   }
-  function openChat(id, del) {
+  function openChat(id) {
     if (!id) {
       closeSettings();
       return;
     }
     if (s.busy) return;
-    if (del) post({
-      type: "delete_sessions",
-      ids: [id]
+    closeSettings();
+    post({
+      type: "load_session",
+      id
     });
-    else {
-      closeSettings();
-      post({
-        type: "load_session",
-        id
-      });
-      input.focus();
-    }
+    input.focus();
   }
   function chatsAct(act2, id) {
     if (act2 === "new") newChat();
     else if (act2 === "find") findChat();
     else if (act2 === "ghost") ghostChat();
     else if (act2 === "overview") overview();
-    else if (act2 === "open") openChat(id, false);
-  }
-  function chatKey(e, id) {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      e.currentTarget.click();
-    } else if (e.key === "Delete" && id) {
-      e.preventDefault();
-      e.currentTarget.querySelector(".r-del")?.click();
-    }
+    else if (act2 === "open") openChat(id);
   }
   function mountFullScreen() {
-    watch(() => s.incognito, (on2) => byId("fsGhost").classList.toggle("on", on2));
     if (!isDetails) watch(() => ({
       rows: chats(),
       waiting: waiting() > 0,
@@ -14423,61 +14382,10 @@
         ...all2
       });
     });
-    render(() => createComponent(For, {
-      get each() {
-        return chats() ?? [];
-      },
-      keyed: (c) => c.id,
-      children: (c) => [memo(() => {
-        return memo(() => {
-          return !!c().head;
-        })() ? (() => {
-          var _el$3 = _tmpl$231();
-          insert(_el$3, () => {
-            return c().head;
-          });
-          return _el$3;
-        })() : void 0;
-      }), (() => {
-        var _el$ = _tmpl$121();
-        var _el$2 = _el$.firstChild;
-        _el$.addEventListener("keydown", (e) => chatKey(e, c().id));
-        _el$.addEventListener("click", (e) => openChat(c().id, !!closest(e, ".r-del")));
-        insert(_el$2, () => {
-          return c().title;
-        });
-        insert(_el$, (() => {
-          var _c$ = memo(() => {
-            return !c().on;
-          });
-          return () => {
-            return _c$() ? _tmpl$326() : void 0;
-          };
-        })(), null);
-        effect2(() => {
-          return {
-            e: !!c().on,
-            t: c().on ? "true" : void 0,
-            a: c().on ? void 0 : c().id
-          };
-        }, ({ e, t, a }, _p$) => {
-          e !== _p$?.e && _el$.classList.toggle("on", e);
-          t !== _p$?.t && setAttribute(_el$, "aria-current", t);
-          a !== _p$?.a && setAttribute(_el$, "data-sid", a);
-        });
-        return _el$;
-      })()]
-    }), byId("fsList"));
-    byId("fsNew").onclick = newChat;
-    byId("fsFind").onclick = findChat;
-    byId("fsGhost").onclick = ghostChat;
-    byId("fsOv").onclick = overview;
-    byId("fsSet").onclick = () => {
-      if (settingsOpen()) closeSettings();
-      else openSettings();
-    };
     byId("swapSides").onclick = () => post({ type: "swap_sides" });
-    byId("fsLeft").onclick = toggleLeft;
+    const show3 = byId("showChats");
+    show3.dataset.tip = "Show chats (" + (/Mac/.test(navigator.platform) ? "⌃⌘B" : "Alt+B") + ")";
+    show3.onclick = () => post({ type: "show_chats" });
     for (const on2 of [true, false]) window.addEventListener(on2 ? "focus" : "blur", () => post({
       type: "panel_focus",
       on: on2
@@ -14499,16 +14407,11 @@
     }
     const bigMq = matchMedia("(min-width: 900px)");
     const tellHost = () => post({
-      type: "full_screen",
-      big: bigMq.matches
+      type: "panel_big",
+      on: bigMq.matches
     });
     tellHost();
     bigMq.addEventListener("change", tellHost);
-    fsMq.addEventListener("change", () => {
-      sideSync();
-      if (fsMq.matches) fsAsk();
-    });
-    leftSync();
   }
 
   // src/panel/run.ts
@@ -14975,9 +14878,9 @@
   }
 
   // src/panel/views/QueueBar.tsx
-  var _tmpl$130 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
-  var _tmpl$234 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
-  var _tmpl$327 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
+  var _tmpl$121 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
+  var _tmpl$231 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$326 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
   var _tmpl$425 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
   var _tmpl$520 = /* @__PURE__ */ template(`<span class=q-spacer>`);
   var _tmpl$618 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Send the next queued message">Send next`);
@@ -15053,9 +14956,9 @@
     setInput(text2);
     input.focus();
   }
-  var EditIcon = () => _tmpl$130();
-  var RemoveIcon = () => _tmpl$234();
-  var ClockIcon = () => _tmpl$327();
+  var EditIcon = () => _tmpl$121();
+  var RemoveIcon = () => _tmpl$231();
+  var ClockIcon = () => _tmpl$326();
   var Head = () => {
     const n = () => s.queuedTasks.length;
     var _el$4 = _tmpl$425();
@@ -15177,8 +15080,8 @@
   }
 
   // src/panel/views/Composer.tsx
-  var _tmpl$131 = /* @__PURE__ */ template(`<div class=md-quote>`);
-  var _tmpl$235 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
+  var _tmpl$130 = /* @__PURE__ */ template(`<div class=md-quote>`);
+  var _tmpl$234 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
   var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
   var input = byId("input", HTMLTextAreaElement);
   var card = byId("composerCard");
@@ -15310,13 +15213,13 @@
     return memo(() => {
       return !!s.quote;
     })() ? [(() => {
-      var _el$ = _tmpl$131();
+      var _el$ = _tmpl$130();
       insert(_el$, () => {
         return oneLine(s.quote);
       });
       return _el$;
     })(), (() => {
-      var _el$2 = _tmpl$235();
+      var _el$2 = _tmpl$234();
       _el$2.addEventListener("click", () => {
         setReplyQuote("");
         input.focus();
@@ -15629,8 +15532,8 @@
   }
 
   // src/panel/views/Allowed.tsx
-  var _tmpl$138 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
-  var _tmpl$236 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$131 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
+  var _tmpl$235 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var allowPop = byId("allowPop");
   var allowTags = byId("allowTags");
   var allowStatus = byId("allowStatus");
@@ -15691,10 +15594,10 @@
         return items();
       },
       get fallback() {
-        return _tmpl$138();
+        return _tmpl$131();
       },
       children: (cmd, i) => (() => {
-        var _el$2 = _tmpl$236();
+        var _el$2 = _tmpl$235();
         var _el$3 = _el$2.firstChild;
         var _el$4 = _el$3.nextSibling;
         setAttribute(_el$2, "data-tip", cmd);
@@ -16471,12 +16374,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$139 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$138 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box2 = document.createElement("div"), shown4 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$139();
+      var _el$ = _tmpl$138();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

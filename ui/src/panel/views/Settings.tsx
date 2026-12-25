@@ -22,9 +22,9 @@ export const settingsOpen = (): boolean => body.contains("set-open");
 function behind(): void {
   for (const el of document.body.children) if (el instanceof HTMLElement && el !== page && el.id !== "mTip") el.inert = settingsOpen();
 }
-/** The keyboard goes to the open section, or Back; its ring shows only for who came by keyboard. */
+/** The keyboard goes to the open section, or Back; its ring shows once a key is pressed. */
 function land(): void {
-  if (document.activeElement !== back) page.classList.toggle("quiet", !document.activeElement?.matches("#fsSet:focus-visible"));
+  if (document.activeElement !== back) page.classList.add("quiet");
   (page.querySelector<HTMLElement>('.tab[aria-selected="true"]') || back).focus();
 }
 const names = matchMedia("(max-width: 559px)");  // the sections in one row on top (settings.css)

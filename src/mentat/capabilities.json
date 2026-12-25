@@ -564,8 +564,7 @@
     "command:mentat.open",
     "command:mentat.fullScreen",
     "command:mentat.showChats",
-    "event:full_screen",
-    "event:left_side",
+    "event:panel_big",
     "event:show_chats",
     "command:mentat.swapSides",
     "event:swap_sides"
