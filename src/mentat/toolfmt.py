@@ -43,10 +43,6 @@ MAX_EMPTY = 2  # empty or think-capped replies one run re-asks for
 # Thinking characters one reply may spend before mentat stops it and asks for an action (about 8k tokens);
 # MENTAT_THINK_CAP=0 turns it off.
 THINK_CAP = 32000
-# MENTAT_CLOSE_THINKING=1 (test, ends Dec 28 2026): the engine ends a worker's long thought itself and the reply goes on
-# with all of it in view, instead of mentat dropping it at THINK_CAP. The cap stays behind it, further out.
-CLOSE_NOTE = "I have thought enough. I stop and make one tool call with what I decided."
-CLOSED_CAP = 48000
 # Calls one reply may hold. On llama.cpp a model that writes sample calls in its answer has each one read as real:
 # Qwen sent 301 searches in one reply, and 125 writes of made-up files in another (Dec 23, #816).
 # The most in an honest reply was 21 reads, in 94,000 saved replies.
@@ -80,10 +76,9 @@ class TooManyCalls(CutOffCall):
     """More calls in one reply than any real step needs."""
 
 
-def think_cap(extra: dict | tuple = ()) -> int:
-    """extra: the call's request fields (worker_extra)."""
+def think_cap() -> int:
     v = os.environ.get("MENTAT_THINK_CAP", "")
-    return int(v) if v.isdigit() else CLOSED_CAP if "close_thinking" in extra else THINK_CAP
+    return int(v) if v.isdigit() else THINK_CAP
 
 
 def _typed(value: str, kind: str):
@@ -149,7 +144,7 @@ def text_tool_calls(content: str, tools: list[dict]) -> tuple[list[dict], str]:
     return calls, head.strip()
 
 
-def after_stream(ui, content: str, calls: list, tools: list[dict] | tuple, capped: bool, thinking: str) -> tuple:
+def after_stream(ui, content: str, calls: list, tools: list[dict] | tuple, capped: bool, think_len: int) -> tuple:
     """(calls, content, extra reply fields) once a streamed reply ends: calls written as text are read (#366), and
     a reply stopped for thinking too long is marked so the run asks for an action. No tools means the reply holds
     no call: a summary that names the tool-call tags is just text (#696)."""
@@ -158,9 +153,7 @@ def after_stream(ui, content: str, calls: list, tools: list[dict] | tuple, cappe
         if calls:
             ui.info(f"(read {len(calls)} tool call(s) the model wrote as text)")
     if capped:
-        ui.info(f"(stopped a reply that only thought for {len(thinking)} characters)")
-    elif CLOSE_NOTE in thinking:
-        ui.info(f"(ended a thought of {len(thinking)} characters; then {'a tool call' if calls else 'text' if content else 'nothing'})")
+        ui.info(f"(stopped a reply that only thought for {think_len} characters)")
     if len(calls) > MAX_CALLS_PER_REPLY:  # none of them runs, and the run asks again, as for a call it can't read
         raise TooManyCalls(f"error parsing tool call: the reply held {len(calls)} calls, more than {MAX_CALLS_PER_REPLY}. "
                            "Send only the next few, and never write sample calls in a reply")
@@ -176,7 +169,7 @@ def retry_empty(reply: dict, capped: bool, done_reason: str) -> bool:
     return True
 
 
-def worker_extra(effort: str = "", condensing: bool = False) -> tuple[dict, dict]:
+def worker_extra(effort: str = "") -> tuple[dict, dict]:
     """(Ollama options, request fields) the bench sets for the worker: MENTAT_WORKER_OPTIONS is a JSON object
     of options (e.g. temperature, top_p, num_predict), MENTAT_WORKER_THINK=false|true sets `think`.
     effort: the model's thinking level for a worker (sources.worker_effort). Empty: nothing is sent."""
@@ -192,6 +185,4 @@ def worker_extra(effort: str = "", condensing: bool = False) -> tuple[dict, dict
     extra: dict = {"think": think == "true"} if think in ("true", "false") else {}
     if effort:
         extra["effort"] = effort
-        if os.environ.get("MENTAT_CLOSE_THINKING") == "1" and not condensing:
-            extra["close_thinking"] = CLOSE_NOTE
     return opts, extra
