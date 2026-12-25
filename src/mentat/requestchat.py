@@ -17,6 +17,15 @@ def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=N
     return entry
 
 
+def ask(agent, orchestrator, msg: dict, text: str, images: list[str] | None) -> dict:
+    """The person's message goes in the chat. One that no worker is running for begins a turn, which /rollback takes back."""
+    if not orchestrator.busy:
+        agent.checkpoints.append((len(agent.messages), len(agent.ws.undo)))
+    entry = saved_message(msg, text, images, orchestrator)
+    agent.messages.append(entry)
+    return entry
+
+
 class RequestInChat:
     def __init__(self, agent, orchestrator, entry: dict) -> None:
         self.agent, self.orchestrator = agent, orchestrator

@@ -427,7 +427,8 @@ class Orchestrator:
         self.trace_id = ""  # #384: set per request in run()
         self.transcript_dir = transcript_dir  # worker logs (#69); None = don't save (incognito)
         self.ghost = False  # a ghost chat: workers save no notes or traces, and git gets no words from the chat
-        self.record = None  # what the open chat keeps (chatrecord.py); None in the terminal, which saves no such chat
+        self.record = None  # what the open chat keeps (chatrecord.py)
+        self.chat_ws = None  # the chat's own workspace: it can take back the edits of workers without a worktree
         self.last_worker_log: Path | None = None
         self.active_worker: agent_mod.Agent | None = None
         self.worker_runs: int = 0
@@ -1347,9 +1348,17 @@ class Orchestrator:
         with self.lock:
             if self.busy:
                 return False, "a worker is running; stop it first, then undo"
-        wt = self.worktree
-        if wt is None or not sha:
+        if self.worktree is None or not sha:
             return False, "no worktree in this chat"
+        return self._back_to(sha)
+
+    def undo_step(self) -> str:
+        """/undo in a chat with a worktree."""
+        sha = worktree_mod.before(self.worktree)
+        return "nothing to undo" if sha is None else self._back_to(sha)[1]
+
+    def _back_to(self, sha: str) -> tuple[bool, str]:
+        wt = self.worktree
         ok, msg = worktree_mod.restore(wt, sha)
         self._save_worktree()   # an undo over several projects is a new point
         emit = getattr(self.ui, "emit", None)
@@ -1474,6 +1483,8 @@ class Orchestrator:
             self._undo_all.extend(list(getattr(getattr(worker, "ws", None), "undo", []) or []))
             self._edit_reverts.extend(list(getattr(getattr(worker, "ws", None), "edit_reverts", []) or []))
             ws = getattr(worker, "ws", None)
+            if self.chat_ws is not None and getattr(ws, "undo", None) and getattr(ws, "worktree", None) is None:
+                self.chat_ws.take_undo(ws)
             if getattr(ws, "worktree", None) is not None:
                 if self.worktree is not ws.worktree:
                     self.worktree = ws.worktree

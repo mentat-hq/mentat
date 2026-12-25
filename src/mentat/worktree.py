@@ -177,6 +177,7 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
         # Bring the uncommitted changes along as the files' starting state (not committed: the first checkpoint
         # includes them, which is what the person had when they asked).
         git(wt.path, "read-tree", "-u", "--reset", start)
+        git(wt.path, "update-ref", STARTED, start)
         git(wt.path, "reset", "-q")
     return wt, ""
 
@@ -205,6 +206,34 @@ def _identity(path: Path) -> list[str]:
     return ["-c", "user.name=mentat", "-c", "user.email=mentat@localhost"]
 
 
+STARTED = "refs/worktree/mentat-start"      # with the person's uncommitted changes; it goes with the worktree
+UNDO = "mentat-undo"                        # the trailer of an undo's commit: the commit whose files it brought back
+
+
+def _start(wt: Worktree) -> str:
+    """The files the task started from: its base, or that with the person's uncommitted changes."""
+    return git(wt.path, "rev-parse", "--verify", "--quiet", STARTED)[1] or wt.base
+
+
+def tree(wt: Worktree, sha: str) -> str:
+    """The files of a commit, to compare. The base stands for what the task started from."""
+    return git(wt.path, "rev-parse", f"{_start(wt) if sha == wt.base else sha}^{{tree}}")[1]
+
+
+def step_back(steps: list[tuple[str, str]], files) -> str | None:
+    """Where one undo goes back to. `steps`: (commit, the commit it went back to if it is an undo), oldest first."""
+    way: list[str] = []
+    led: dict[str, str] = {}
+    for sha, back in steps:
+        if (back := led.get(back, back)) in way:
+            del way[way.index(back) + 1:]   # an undo isn't a step: the next one goes on from where it led
+            led[sha] = back
+        else:
+            way.append(sha)
+    now = files(steps[-1][0])
+    return next((sha for sha in reversed(way) if files(sha) != now), None)
+
+
 def dirty(wt: Worktree) -> bool:
     if not isinstance(wt, Worktree):
         return wt.dirty()
@@ -212,7 +241,7 @@ def dirty(wt: Worktree) -> bool:
     return code == 0 and bool(out.strip())
 
 
-def checkpoint(wt: Worktree, label: str, trailer: str = "") -> dict | None:
+def checkpoint(wt: Worktree, label: str, trailer: str = "", back: str = "") -> dict | None:
     """Commit everything changed in the worktree as one checkpoint. None when nothing changed (or it failed)."""
     if not isinstance(wt, Worktree):
         return wt.checkpoint(label, trailer)
@@ -220,7 +249,7 @@ def checkpoint(wt: Worktree, label: str, trailer: str = "") -> dict | None:
         return None
     git(wt.path, "add", "-A")
     label = " ".join(str(label or "step").split())[:100]
-    msg = CHECKPOINT_PREFIX + label + (f"\n\nCo-Authored-By: {trailer}" if trailer else "")
+    msg = CHECKPOINT_PREFIX + label + (f"\n\nCo-Authored-By: {trailer}" if trailer else f"\n\n{UNDO}: {back}" if back else "")
     # --no-verify: a checkpoint is a snapshot for undo, not a commit the person reviews; hooks run on the real one.
     code, out = git(wt.path, *_identity(wt.path), "commit", "-q", "--no-verify", "-m", msg, timeout=60)
     if code != 0:
@@ -249,6 +278,18 @@ def list_checkpoints(wt: Worktree, mentat_only: bool = False) -> list[dict]:
     return cps
 
 
+def before(wt: Worktree) -> str | None:
+    """Where one undo goes back to: the files as they were before the last change to them. None: they are as at the start."""
+    if not isinstance(wt, Worktree):
+        return wt.before()
+    if dirty(wt):
+        return head(wt)
+    code, out = git(wt.path, "log", "--reverse", "--first-parent", f"--format=%H %(trailers:key={UNDO},valueonly,separator=)", f"{wt.base}..HEAD")
+    if code:
+        return None     # the worktree is gone
+    return step_back([(wt.base, ""), *(ln.partition(" ")[::2] for ln in out.splitlines())], lambda sha: tree(wt, sha))
+
+
 def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
     """Put the worktree's files back as they were at checkpoint `sha` (or the starting point when sha is the base),
     as a new commit, so nothing is lost and the undo can itself be undone."""
@@ -258,16 +299,26 @@ def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
     full = git(wt.path, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")[1] if sha else ""
     if full not in known:
         return False, "that checkpoint is not on this task's branch"
-    if dirty(wt):
-        checkpoint(wt, "unsaved changes before an undo")
-    code, out = git(wt.path, "read-tree", "-u", "--reset", full)
+    unsaved = dirty(wt)
+    kept = checkpoint(wt, "unsaved changes before an undo")
+    if unsaved and not kept:
+        return False, UNSAVED
+    code, out = git(wt.path, "read-tree", "-u", "--reset", _start(wt) if full == wt.base else full)
     if code != 0:
         return False, f"could not restore: {out[:200]}"
     label = "the start" if full == wt.base else next((c["label"] for c in list_checkpoints(wt) if c["sha"] == full), full[:7])
     if not dirty(wt):
         return True, f"already at {label}"
-    cp = checkpoint(wt, f"back to {label}")
-    return (cp is not None), (f"files are back to {label}" if cp else "restored, but the commit failed")
+    cp = checkpoint(wt, f"back to {label}", back=full)
+    return (cp is not None), (f"files are back to {label}{kept_as(kept)}" if cp else "restored, but the commit failed")
+
+
+UNSAVED = "nothing changed: what is not committed yet could not be saved first"
+
+
+def kept_as(cp: dict | None) -> str:
+    """What an undo says about changes that were in no commit yet."""
+    return f" (changes that were not committed yet are kept as {cp['sha'][:7]})" if cp else ""
 
 
 def remove(wt: Worktree, delete_branch: bool = False) -> tuple[bool, str]:

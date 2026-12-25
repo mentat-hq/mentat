@@ -1564,6 +1564,17 @@ class Workspace:
         left = [f for f, done in files.items() if not done]
         return [f for f, done in files.items() if done], f"kept {', '.join(left)}, changed after mentat's edit" if left else ""
 
+    def forget_edits(self) -> None:
+        self.undo.clear()
+        self.undo_raw.clear()
+        self._forget_checks_of_undone_code()
+
+    def take_undo(self, other: "Workspace") -> None:
+        """The edits of a worker that is done can be taken back here."""
+        n = len(self.undo)
+        self.undo += other.undo
+        self.undo_raw |= {n + i: raw for i, raw in other.undo_raw.items()}
+
     def undo_step(self) -> str:
         """/undo, and what to say about it."""
         if not self.undo:

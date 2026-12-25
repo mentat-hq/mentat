@@ -28,7 +28,7 @@ from . import modes as modes_mod
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog
 from . import steer as steer_mod
-from .requestchat import RequestInChat, saved_message
+from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
@@ -2698,7 +2698,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
         ui.emit({"type": "restored", "messages": visible, "chat": agent.chat_record.view()})
         if orchestrator is not None:
             orchestrator.load_history(visible)
-    chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or chatswitch.old_note(agent, orchestrator))
+    chatswitch.attach(agent, orchestrator, agent.chat_record.data["worktree"] or (None if terminal else chatswitch.old_note(agent, orchestrator)))
     if interrupted:
         ui.emit({"type": "interrupted", "text": interrupted})
     ui.start_reader(agent, inp, orchestrator=orchestrator)
@@ -2737,9 +2737,9 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.emit({"type": "access", "read_folders": folders, "env_trusted": agent.access.env_trusted(),
                      "env_read_allowed": agent.access.env_allowed()})
         elif kind == "undo":
-            ui.emit({"type": "info", "text": agent.ws.undo_step()})
+            ui.emit({"type": "info", "text": rewind_mod.undo(agent, orchestrator)})
         elif kind == "rollback":
-            ui.emit({"type": "info", "text": agent.rollback_turn()})
+            chatswitch.rolled_back(agent, rewind_mod.rollback(agent, orchestrator))
         elif kind == "edit_message":
             edit_message(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
@@ -2823,8 +2823,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                 if orchestrator is not None:
                     orchestrator.plan_only = agent.plan
                     req_text = text or "Inspect this image."
-                    user_entry = saved_message(msg, req_text, images, orchestrator)
-                    agent.messages.append(user_entry)
+                    user_entry = ask(agent, orchestrator, msg, req_text, images)
                     if msg.get("_stopped"):
                         agent.save_session()
                         continue

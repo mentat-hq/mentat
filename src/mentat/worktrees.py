@@ -126,6 +126,15 @@ class Trees:
         """Where each project stood at an undo point, {} at the start (""). None: there is no such point."""
         return {} if not sha else next((p["heads"] for p in reversed(self.points) if p["sha"].startswith(sha)), None)
 
+    def before(self) -> str | None:
+        """worktree.before, over all projects."""
+        now = self.mark()
+        if now is None or self.dirty():
+            return now
+        each = self.each()
+        return worktree.step_back([("", "-"), *((p["sha"], p.get("back", "-")) for p in self.points)],
+                                  lambda sha: [worktree.tree(t, (self.at(sha) or {}).get(n) or t.base) for n, t in each.items()])
+
     def restore(self, sha: str) -> tuple[bool, str]:
         """Put every project back to an undo point, or to the start (""), as a new undo point. First all are looked at, so that
         none moves when one can't. A project whose worktree is newer than the point goes to its own start."""
@@ -139,7 +148,9 @@ class Trees:
         for n, (t, to) in each.items():
             if to not in {t.base, *(c["sha"] for c in worktree.list_checkpoints(t))} or worktree.git(t.path, "rev-parse", "HEAD")[0]:
                 return False, f"that checkpoint is not on {n}'s branch any more"
-        self.checkpoint("unsaved changes before an undo")
+        kept = worktree.kept_as(self.checkpoint("unsaved changes before an undo"))
+        if self.dirty():
+            return False, worktree.UNSAVED
         made, failed, said = {}, "", ""
         for n, (t, to) in each.items():
             before = len(t.checkpoints)
@@ -151,7 +162,8 @@ class Trees:
                 break
         if made:
             self._point(made)
-        return not failed, failed or said or "already there"
+            self.points[-1]["back"] = sha if not failed else "-"
+        return not failed, failed or (said + kept if said else "already there")
 
     def line(self) -> str:
         """Where the changes are, for the report."""
