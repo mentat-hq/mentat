@@ -92,7 +92,7 @@ def test_extension_opens_worker_split_and_relays_replies():
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
         ViewColumn: {{ Beside: -2 }},
         Uri: {{ file: (p) => uri(p), parse: (s) => uri(s), joinPath: (b, ...p) => uri([b.toString(), ...p].join("/")) }},
-        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d }}),
+        ConfigurationTarget: {{}}, workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d, inspect: () => ({{}}) }}),
           registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}),
           onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{ tabGroups: {{ all: [], onDidChangeTabs: () => ({{ dispose() {{}} }}) }},
