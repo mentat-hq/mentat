@@ -55,7 +55,7 @@ def fake(monkeypatch):
 
 
 def _agent(tmp_path: Path, ctx: int = 8192) -> agent.Agent:
-    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), context=ctx, enable_mcp=False, auto_checks=False)
+    a = agent.Agent(tmp_path.resolve(), "m", FakeUI(), context=ctx, auto_checks=False)
     a.ws.branch_guard = False
     return a
 

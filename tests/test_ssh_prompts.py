@@ -196,7 +196,7 @@ def test_agent_job_tools_follow_host_rules(tmp_path, mgr):
     ui = agent_mod.TerminalUI()
     cards = []
     ui.approve_remote = lambda host, text, rem: cards.append(text) or (True, None)
-    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False, attribution=False)
+    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, attribution=False)
     a.ssh = mgr
     names = {t["function"]["name"] for t in a.tools()}
     assert {"remote_job_start", "remote_job_status"} <= names

@@ -38,7 +38,7 @@ def two(tmp_path: Path) -> Path:
 def _agent(root: Path) -> agent.Agent:
     ui = FakeUI()
     ui.auto_edit = True
-    return agent.Agent(root, "gemma4:12b", ui, enable_mcp=False)
+    return agent.Agent(root, "gemma4:12b", ui)
 
 
 def test_the_repositories_directly_in_a_folder_are_its_projects(two: Path):

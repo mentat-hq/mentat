@@ -56,7 +56,7 @@ def dirs(tmp_path: Path, monkeypatch):
 
 
 def _agent(proj: Path, ui: UI, **kw) -> agent.Agent:
-    return agent.Agent(proj, "m", ui, enable_mcp=False, **kw)
+    return agent.Agent(proj, "m", ui, **kw)
 
 
 # ---------- auto-run list ----------

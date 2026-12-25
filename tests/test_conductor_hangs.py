@@ -67,7 +67,7 @@ def _orch(tmp_path, monkeypatch, behaviours, chat_fn=_dispatch):
     spawned = []
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         kind = behaviours[min(len(spawned), len(behaviours) - 1)]
         spawned.append((w, kind))
 
@@ -91,7 +91,7 @@ def _orch(tmp_path, monkeypatch, behaviours, chat_fn=_dispatch):
         w.run = run  # type: ignore[method-assign]
         return w
 
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=chat_fn)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=chat_fn)
     done: dict = {}
     orch.submit("fix the dots", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
     return orch, out, spawned, done
@@ -344,7 +344,7 @@ def test_a_stopped_run_remembers_its_plan_and_changed_files(tmp_path: Path):
     (tmp_path / "a.py").write_text("x = 2\ny = 3\n")
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "step 1")
 
-    orch = Orchestrator(tmp_path, "m", ui=_UI(), enable_mcp=False, chat_fn=_dispatch)
+    orch = Orchestrator(tmp_path, "m", ui=_UI(), chat_fn=_dispatch)
     orch.was_cancelled = True
     orch.actions = [{"kind": "edit", "what": "a.py", "status": "ok"}]
     p = plan_mod.Plan(files=["a.py"], symbols=[], steps=["set x to 2", "add y", "test it"])
@@ -410,7 +410,7 @@ def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, 
     spawned = []
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         first = not spawned
         spawned.append(w)
 
@@ -428,7 +428,7 @@ def test_worker_going_round_in_circles_on_one_file_is_restarted(tmp_path: Path, 
         w.run = run  # type: ignore[method-assign]
         return w
 
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_dispatch)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=_dispatch)
     done: dict = {}
     orch.submit("fix the dots", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
     assert _until(lambda: "summary" in done, 15), out.getvalue()
@@ -489,7 +489,7 @@ def test_quiet_command_inside_its_timeout_is_not_a_stall(tmp_path: Path, monkeyp
     res: dict = {}
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
 
         def run(task, images=None):
             res["r"] = w.ws.run_command("sleep 2", timeout=30)
@@ -497,7 +497,7 @@ def test_quiet_command_inside_its_timeout_is_not_a_stall(tmp_path: Path, monkeyp
         w.run = run  # type: ignore[method-assign]
         return w
 
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_dispatch)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=_dispatch)
     done: dict = {}
     orch.submit("x", on_done=lambda s, c, a: done.update(summary=s))
     assert _until(lambda: "summary" in done, 10)
@@ -562,7 +562,7 @@ def test_watchdog_restart_keeps_edits_uncommitted_and_logs_conductor_line(tmp_pa
     spawned: list = []
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         first = not spawned
         spawned.append(w)
 
@@ -583,7 +583,7 @@ def test_watchdog_restart_keeps_edits_uncommitted_and_logs_conductor_line(tmp_pa
     ui = agent.JsonUI(out=io.StringIO())
     ui.approve_edit = lambda *a, **k: True
     ui.check_diagnostics = lambda *a, **k: []
-    orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False, worker_factory=factory,
+    orch = Orchestrator(repo, "m", ui=ui, worker_factory=factory,
                         chat_fn=_dispatch, worktrees=True, transcript_dir=tmp_path / "logs")
     done: dict = {}
     orch.submit("fix a.py", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))
@@ -618,11 +618,11 @@ def test_watchdog_stop_and_errored_workers_skip_checkpoint_and_log_conductor_sto
 
     # 1. Errored worker (returns "error: ...") skips checkpoint
     def err_factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         w.run = lambda task, images=None: (w.ws.write_file("a.py", "x = 9\n"), "error: boom")[1]  # type: ignore[method-assign]
         return w
 
-    orch = Orchestrator(repo, "m", ui=_UI(), enable_mcp=False,
+    orch = Orchestrator(repo, "m", ui=_UI(),
                         worker_factory=err_factory, chat_fn=_dispatch, worktrees=True,
                         transcript_dir=tmp_path / "logs1")
     out = orch.run("fix a.py")
@@ -638,7 +638,7 @@ def test_watchdog_stop_and_errored_workers_skip_checkpoint_and_log_conductor_sto
     monkeypatch.setattr(orchestrator, "MAX_RESTARTS", 1)
 
     def stuck_factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
 
         def run(task, images=None):
             return _hang(w, monkeypatch)
@@ -646,7 +646,7 @@ def test_watchdog_stop_and_errored_workers_skip_checkpoint_and_log_conductor_sto
         w.run = run  # type: ignore[method-assign]
         return w
 
-    orch2 = Orchestrator(repo, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False,
+    orch2 = Orchestrator(repo, "m", ui=agent.JsonUI(out=io.StringIO()),
                          worker_factory=stuck_factory, chat_fn=_dispatch, worktrees=True,
                          transcript_dir=tmp_path / "logs2")
     done: dict = {}
@@ -674,7 +674,7 @@ def test_watchdog_restart_and_fresh_briefs_include_where_stopped(tmp_path: Path,
     spawned: list = []
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         idx = len(spawned)
         spawned.append(w)
 
@@ -695,7 +695,7 @@ def test_watchdog_restart_and_fresh_briefs_include_where_stopped(tmp_path: Path,
     ui = agent.JsonUI(out=out)
     ui.approve_edit = lambda *a, **k: True
     ui.check_diagnostics = lambda *a, **k: []
-    orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False,
+    orch = Orchestrator(repo, "m", ui=ui,
                         worker_factory=factory, chat_fn=_dispatch)
     done: dict = {}
     orch.submit("fix a.py", on_done=lambda s, c, a: done.update(summary=s, cancelled=c))

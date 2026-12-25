@@ -52,26 +52,26 @@ def test_a_rejected_reaction_is_sent_back_once(tmp_path: Path):
         seen.append(msgs)
         return _react("❤️") if len(seen) == 1 else _react("👍")
 
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=chat)
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), chat_fn=chat)
     assert orch.submit("thanks") == ("", False) and orch.reaction == "👍"
     assert len(seen) == 2 and seen[1][-1]["role"] == "tool" and "👀 👍 ✅ ✋" in seen[1][-1]["content"]
     assert orch.messages[-1] == {"role": "user", "content": "thanks"}  # the retry stays out of memory
 
 
 def test_a_reaction_rejected_twice_still_acknowledges(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=lambda m, msgs, t: _react("🎉"))
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), chat_fn=lambda m, msgs, t: _react("🎉"))
     assert orch.submit("thanks") == ("", False) and orch.reaction == "👍"
 
 
 def test_a_rejected_reaction_with_words_keeps_the_words(tmp_path: Path):
     calls = []
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False,
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(),
                         chat_fn=lambda m, msgs, t: (calls.append(1), _react("❤️", "You're welcome."))[1])
     assert orch.submit("thanks") == ("You're welcome.", False) and orch.reaction is None and len(calls) == 1
 
 
 def test_stop_gets_a_raised_hand(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=lambda m, msgs, t: {"message": {
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), chat_fn=lambda m, msgs, t: {"message": {
         "content": "", "tool_calls": [{"function": {"name": "stop_worker", "arguments": {}}}]}})
     orch.stop_worker = lambda why="": "Stopped."  # type: ignore[method-assign]
 
@@ -85,7 +85,7 @@ def test_stop_gets_a_raised_hand(tmp_path: Path):
 
 
 def test_ack_gets_a_reaction_and_no_reply(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=lambda m, msgs, t: _react("👍", "Got it!"))
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), chat_fn=lambda m, msgs, t: _react("👍", "Got it!"))
     reply, running = orch.submit("ok thanks")
     assert (reply, running) == ("", False) and orch.reaction == "👍"
     assert orch.messages[-1] == {"role": "user", "content": "ok thanks"}  # nothing for gemma to copy as text
@@ -95,11 +95,11 @@ def test_react_never_replaces_work_the_person_asked_for(tmp_path: Path):
     ran = threading.Event()
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         w.run = lambda brief, images=None: (ran.set(), "done")[1]  # type: ignore[method-assign]
         return w
 
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, worker_factory=factory,
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), worker_factory=factory,
                         chat_fn=lambda m, msgs, t: _react("👍"))
     done = threading.Event()
     reply, running = orch.submit("fix the rail colour", on_done=lambda *a: done.set())
@@ -107,7 +107,7 @@ def test_react_never_replaces_work_the_person_asked_for(tmp_path: Path):
 
 
 def test_mid_run_steer_gets_a_thumbs_up_instead_of_a_reply(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False, chat_fn=lambda m, msgs, t: {"message": {
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), chat_fn=lambda m, msgs, t: {"message": {
         "content": "", "tool_calls": [{"function": {"name": "steer_worker", "arguments": {"instruction": "use amber"}}}]}})
     got = []
 
@@ -125,8 +125,8 @@ def test_json_repl_emits_and_saves_the_reaction(tmp_path: Path, monkeypatch):
     events = []
     ui = agent.JsonUI()
     ui.emit = events.append  # type: ignore[method-assign]
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, chat_fn=lambda m, msgs, t: _react("✅"))
+    a = agent.Agent(tmp_path, "m", ui)
+    orch = Orchestrator(tmp_path, "m", ui=ui, chat_fn=lambda m, msgs, t: _react("✅"))
     agent.json_repl(a, io.StringIO(json.dumps({"type": "task", "text": "thanks!"}) + "\n"), orchestrator=orch)
     assert {"type": "reaction", "emoji": "✅"} in events
     done = [e for e in events if e["type"] == "done"]
@@ -138,7 +138,7 @@ def test_json_repl_emits_and_saves_the_reaction(tmp_path: Path, monkeypatch):
 
 
 def test_a_reaction_written_as_text_becomes_a_reaction(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=EmitUI(), enable_mcp=False,
+    orch = Orchestrator(tmp_path, "m", ui=EmitUI(),
                         chat_fn=lambda m, msgs, t: {"message": {"content": "(reacted 👀)"}})
     assert orch.submit("thanks") == ("", False) and orch.reaction == "👀"
 
@@ -152,7 +152,7 @@ def _idle(tmp_path, *replies):
     seen, briefs, left = [], [], list(replies)
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         w.run = lambda brief, images=None: (briefs.append(brief), "done")[1]  # type: ignore[method-assign]
         return w
 
@@ -164,7 +164,7 @@ def _idle(tmp_path, *replies):
         return r
 
     ui = EmitUI()
-    return Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=chat), seen, briefs
+    return Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=chat), seen, briefs
 
 
 def _submit(orch, text):
@@ -234,7 +234,7 @@ def test_a_worker_asks_again_after_an_unreadable_call(tmp_path: Path):
             raise left.pop(0)
         return {"role": "assistant", "content": "All done."}
 
-    a = agent.Agent(tmp_path, "m", EmitUI(), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", EmitUI())
     a.chat = chat  # type: ignore[method-assign]
     a._wait_for_ollama = lambda e: pytest.fail("taken for an outage")  # type: ignore[method-assign]
     assert a.run("do it") == "All done." and not left
@@ -290,10 +290,10 @@ def _panel_run(tmp_path, monkeypatch, report, messages, front=None):
     events: list[dict] = []
     ui, go = agent.JsonUI(), threading.Event()
     ui.emit = events.append  # type: ignore[method-assign]
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
 
         def run(brief, images=None):
             while not go.wait(0.02) and not orch.cancel.is_set():
@@ -316,7 +316,7 @@ def _panel_run(tmp_path, monkeypatch, report, messages, front=None):
         return {"message": {"content": "", "tool_calls": [
             {"function": {"name": "steer_worker", "arguments": {"instruction": "x"}}}]}}
 
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=chat)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=chat)
 
     def lines():
         for i, text in enumerate(messages):

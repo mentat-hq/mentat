@@ -14,7 +14,7 @@ BIG_JS = "class Provider {\n  _onWebviewMessage(msg) {\n    return 1;\n  }\n}\n"
 def _agent(tmp_path: Path, auto: bool = True) -> agent.Agent:
     ui = FakeUI()
     ui.auto_edit = auto
-    a = agent.Agent(tmp_path, "gemma4:12b", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "gemma4:12b", ui)
     a.ws.ensure_branch = lambda: (True, "")
     return a
 

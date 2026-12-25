@@ -73,7 +73,7 @@ def test_set_mode_message(tmp_path: Path, monkeypatch):
     proj.mkdir()
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
-    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    a = agent.Agent(proj, "m", ui)
     lines = [json.dumps({"type": "set_mode", "mode": "hands-off", "folders": [str(proj), "/", str(Path.home())]}),
              json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
@@ -91,7 +91,7 @@ def test_mode_note_and_system_prompt(tmp_path: Path, monkeypatch):
     proj.mkdir()
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
-    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    a = agent.Agent(proj, "m", ui)
     lines = [json.dumps({"type": "set_mode", "mode": "hands-off", "folders": [str(proj)]}), json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
@@ -114,7 +114,7 @@ def test_quiet_set_mode_has_no_chat_line(tmp_path: Path):
     proj.mkdir()
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
-    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    a = agent.Agent(proj, "m", ui)
     lines = [json.dumps({"type": "set_mode", "mode": "hands-off", "folders": [str(proj)], "quiet": True}),
              json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
@@ -166,7 +166,7 @@ def test_write_outside_from_a_script_asks(tmp_path: Path, monkeypatch):
     proj.mkdir(), other.mkdir()
     (proj / "run.sh").write_text(f"touch inside\ntouch {other}/decoy\n")
     ui = agent.TerminalUI(allow=[], color=False)
-    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    a = agent.Agent(proj, "m", ui)
     ui.hands_off = [proj.resolve()]
     asked = []
     monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or False)
@@ -484,7 +484,7 @@ def _listed(tmp_path: Path, monkeypatch, allow, on=True, yes=False):
     proj.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     ui = agent.TerminalUI(allow=allow, color=False)
-    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    a = agent.Agent(proj, "m", ui)
     ui.hands_off = [proj.resolve()] if on else []
     asked = []
     monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or (yes and q == "Allow this command?"))
@@ -751,7 +751,7 @@ def panel(tmp_path: Path, monkeypatch):
 
     def run(*messages: dict, incognito: bool = False) -> list[dict]:
         out = io.StringIO()
-        a = agent.Agent(proj, "m", agent.JsonUI(allow=[], out=out), enable_mcp=False, incognito=incognito)
+        a = agent.Agent(proj, "m", agent.JsonUI(allow=[], out=out), incognito=incognito)
         for m in messages:
             (modes.set_mode_message if m["type"] == "set_mode" else modes.folders_message)(a.ui, a, m)
         return [json.loads(x) for x in out.getvalue().splitlines()]
@@ -788,7 +788,7 @@ def test_the_folder_list_never_waits_in_the_queue(panel):
     """The reader answers it, so the popover opens during a run (the hands-off-sticks recipe does that for real)."""
     import time
     out = io.StringIO()
-    a = agent.Agent(panel.proj, "m", agent.JsonUI(allow=[], out=out), enable_mcp=False)
+    a = agent.Agent(panel.proj, "m", agent.JsonUI(allow=[], out=out))
     a.ui.start_reader(a, io.StringIO('{"type":"hands_off_menu"}\n'))
     end = time.monotonic() + 5
     while '"hands_off_menu"' not in out.getvalue() and time.monotonic() < end:

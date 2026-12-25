@@ -364,6 +364,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   .pr-opt { gap: 6px; padding-right: 4px; }
   .pr-num { width: 38px; }
 }
+@container (max-width: 297px) { .pr-opt { gap: 4px; padding-right: 0; } }  /* titles keep the 80 px they have at 298 */
 /* A low tab: what is only nice to have goes. */
 @container (max-height: 599px) {
   .preview { display: none; }

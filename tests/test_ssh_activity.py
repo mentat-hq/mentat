@@ -115,7 +115,7 @@ def test_agent_streams_activity_and_job_ends_to_the_panel(tmp_path, mgr):
         def emit(self, ev):
             events.append(ev)
     ui = UI()
-    agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False, attribution=False)
+    agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, attribution=False)
     ssh.ACTIVITY.add({"id": "abcd1234", "host": "box", "what": "df -h", "kind": "cmd", "since": 1}, mgr)
     assert events[-1] == {"type": "ssh_activity", "seq": ssh.ACTIVITY.seq,
                           "active": [{"id": "abcd1234", "host": "box", "what": "df -h", "kind": "cmd", "since": 1}]}

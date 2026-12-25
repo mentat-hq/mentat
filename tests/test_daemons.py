@@ -230,7 +230,7 @@ def test_json_repl_exits_cleanly_when_updated_while_idle(tmp_path: Path, monkeyp
     feed = os.fdopen(wfd, "w")
     out = io.StringIO()
     ui = agent.JsonUI(inp=inp, out=out)
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
 
     result: list[int] = []
 

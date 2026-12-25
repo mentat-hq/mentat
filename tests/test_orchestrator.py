@@ -89,7 +89,7 @@ def test_steer_active_worker(tmp_path):
 
 def test_spawn_real_agent_worker(tmp_path):
     """Ensure Orchestrator._spawn_worker() passes valid kwargs to real Agent.__init__."""
-    orch = Orchestrator(tmp_path, "gemma4:12b", plan_only=True, enable_mcp=False, attribution=False)
+    orch = Orchestrator(tmp_path, "gemma4:12b", plan_only=True, attribution=False)
     w = orch._spawn_worker()
     assert w.plan is True
     assert w.model == "gemma4:12b"

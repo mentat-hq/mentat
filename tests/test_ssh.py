@@ -65,7 +65,7 @@ def test_agent_exposes_and_calls_ssh_tools(tmp_path):
     ui = agent_mod.TerminalUI()
     approved = []
     ui.approve_remote = lambda host, text, remember: (approved.append(f"{host}$ {text}") or True, None)
-    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False, attribution=False)
+    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, attribution=False)
     a.ssh = SSHManager(config_path=cfg, local_hosts={"odin"}, control_dir=tmp_path / "sock",
                        rules_path=tmp_path / "hosts.json")
     names = {t["function"]["name"] for t in a.tools()}

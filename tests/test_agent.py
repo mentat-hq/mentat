@@ -641,7 +641,7 @@ def test_run_command_streams_output_and_images_attached(tmp_path: Path):
 
 
 def test_specialist_profiles_ux_and_stats(tmp_path: Path):
-    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), profile="stats", enable_mcp=False)
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), profile="stats")
     assert "SPC/control charts" in a.messages[0]["content"]
     assert a.set_profile("ux") is True
     assert "UX/UI REVIEWER PROFILE" in a.messages[0]["content"]
@@ -658,7 +658,7 @@ def test_specialist_profiles_ux_and_stats(tmp_path: Path):
 
 def test_session_history_archive_list_and_load(tmp_path):
     sfile = tmp_path / "sess.json"
-    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile)
     a.messages.append({"role": "user", "content": "First chat prompt"})
     a.messages.append({"role": "assistant", "content": "First reply"})
     a.save_session()
@@ -687,7 +687,7 @@ def test_session_history_archive_list_and_load(tmp_path):
 
 def test_top_chats_ranks_open_chat_and_history(tmp_path):
     sfile = tmp_path / "sess.json"
-    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile)
     assert a.top_chats() == {"chats": [], "total": 0, "count": 0}
     a.messages += [{"role": "user", "content": "Big old chat"}, {"role": "assistant", "content": "x" * 4000}]
     a.save_session()
@@ -703,7 +703,7 @@ def test_top_chats_ranks_open_chat_and_history(tmp_path):
 def test_stats_for_nerds_json_repl(tmp_path):
     buf = io.StringIO()
     ui = agent.JsonUI(out=buf)
-    a = agent.Agent(tmp_path, "gpt-oss:20b", ui=ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "gpt-oss:20b", ui=ui)
     agent.json_repl(a, inp=io.StringIO('{"type":"stats"}\n{"type":"quit"}\n'))
     events = [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
     stats_evs = [e for e in events if e.get("type") == "stats"]
@@ -719,7 +719,7 @@ def test_stats_for_nerds_json_repl(tmp_path):
 def test_set_mode_ask_edit_auto(tmp_path):
     buf = io.StringIO()
     ui = agent.JsonUI(out=buf)
-    a = agent.Agent(tmp_path, "gpt-oss:20b", ui=ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "gpt-oss:20b", ui=ui)
     agent.json_repl(a, inp=io.StringIO('{"type":"set_mode","mode":"ask"}\n{"type":"set_mode","mode":"auto"}\n{"type":"quit"}\n'))
     assert a.plan is False
     assert ui.auto_edit is True
@@ -823,7 +823,7 @@ def _call(name: str, **args) -> dict:
 
 
 def _loop_agent(tmp_path: Path, replies: list[dict], results=None) -> agent.Agent:
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True))
     it = iter(replies)
     a.chat = lambda: next(it)  # type: ignore[method-assign]
     if results is not None:
@@ -914,7 +914,7 @@ def test_rules_in_system_prompt_and_reload(tmp_path, monkeypatch):
     buf = io.StringIO()
     ui = agent.JsonUI(out=buf)
     (tmp_path / "proj").mkdir()
-    a = agent.Agent(tmp_path / "proj", "m", ui=ui, enable_mcp=False)
+    a = agent.Agent(tmp_path / "proj", "m", ui=ui)
     assert "Never create git worktrees" in a.messages[0]["content"]
     agent.json_repl(a, inp=io.StringIO('{"type":"open_rules"}\n{"type":"quit"}\n'))
     path = tmp_path / "home" / ".config" / "mentat" / "rules.md"
@@ -943,7 +943,7 @@ def test_commit_trailer_in_real_commit(tmp_path):
     subprocess.run(["git", "config", "core.hooksPath", "/dev/null"], cwd=tmp_path, check=True)
     (tmp_path / "a.txt").write_text("x")
     ui = agent.JsonUI(out=io.StringIO(), allow=["git"])
-    a = agent.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "gemma4:12b", ui=ui)
     seen = []
     ui.approve_command = lambda c: seen.append(c) or True
     r = a.ws.run_command('git add a.txt && git commit -q -m "Add a"')
@@ -955,7 +955,7 @@ def test_commit_trailer_in_real_commit(tmp_path):
 
 
 def test_no_attribution(tmp_path):
-    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False, attribution=False)
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), attribution=False)
     assert a.ws.attribution == "" and "Generated with mentat" not in a.messages[0]["content"]
 
 
@@ -973,7 +973,7 @@ def test_session_image_persistence_and_prune(tmp_path):
     img1 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"A" * 128).decode("ascii")
     img2 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"B" * 128).decode("ascii")
 
-    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
     a.session_file = sess
     a.messages.append({"role": "user", "content": "still doesn't load", "images": [img1, img1]})
     a.messages.append({"role": "assistant", "content": "Checking."})
@@ -986,7 +986,7 @@ def test_session_image_persistence_and_prune(tmp_path):
     assert len(img_files) == 1
 
     # Reload into a fresh Agent and verify base64 image + visible messages are restored
-    b = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    b = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
     b.session_file = sess
     assert b.load_session() == 2
     assert b.messages[1]["images"] == [img1, img1]
@@ -1009,7 +1009,7 @@ def _chat(a, text):
 
 def test_incognito_chat_saves_nothing(tmp_path):
     sfile = tmp_path / "sess.json"
-    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile)
     _chat(a, "normal chat")
     assert a.set_incognito(True) is True
     # going incognito files the normal chat in history and starts blank
@@ -1028,7 +1028,7 @@ def test_incognito_chat_saves_nothing(tmp_path):
 
 def test_delete_clear_and_prune_history(tmp_path):
     sfile = tmp_path / "sess.json"
-    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=sfile)
     for t in ("one", "two", "three"):
         _chat(a, t)
         a.reset()
@@ -1037,7 +1037,7 @@ def test_delete_clear_and_prune_history(tmp_path):
     assert a.delete_sessions([ids["two"], "../sess", "x"]) == 1
     assert [s["title"] for s in a.list_sessions()] == ["three", "one"]
     # every chat is kept, and one that is only opened and left again keeps its place
-    b = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "full.json", enable_mcp=False)
+    b = agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "full.json")
     for n in range(25):
         _chat(b, f"chat {n}")
         b.reset()
@@ -1069,7 +1069,7 @@ def test_json_repl_incognito_and_delete(tmp_path):
     sfile = tmp_path / "sess.json"
     buf = io.StringIO()
     ui = agent.JsonUI(out=buf)
-    a = agent.Agent(tmp_path, "m", ui=ui, session_file=sfile, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=ui, session_file=sfile)
     _chat(a, "keep me")
     a.reset()
     _chat(a, "drop me")
@@ -1101,7 +1101,7 @@ def test_kv_cache_prefix_options_and_chunked_trim(tmp_path):
     assert llm.chat_options(16384, temperature=0) == {"num_ctx": 16384, "temperature": 0}
 
     # #85: chunked trim drops from >75% to <=55% in one pass instead of trimming 1 item per turn
-    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), context=1000, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), context=1000)
     for i in range(10):
         a.messages.append({"role": "tool", "content": f"line{i}\n" + ("x" * 300)})
     for i in range(6):
@@ -1115,7 +1115,7 @@ def test_typed_tool_errors_and_fresh_worker_retry(tmp_path):
     """#86 typed tool errors (fix-arg/stop/retry) and #87 fresh-worker retry after failed repair loop."""
     from mentat.orchestrator import Orchestrator
 
-    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
     assert "error: [fix-arg]" in a.call("no_such_tool", {})
     assert "error: [fix-arg]" in a.call("read_file", {})
     assert "error: [stop]" in a.call("open_preview", {"url": "https://example.com"})
@@ -1199,7 +1199,7 @@ def test_async_orchestrator_answers_while_worker_runs(tmp_path):
 
 def test_postmortem_harness_checks(tmp_path):
     """#63: YAML validation, post-edit diff snippet, and whitespace-only git diff detection."""
-    a = agent.Agent(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=FakeUI())
     # Tab indentation in YAML triggers warning
     res = a.ws.write_file("cfg.yml", "session:\n\tdomain: loki.lab\n")
     assert "warning: YAML error" in res
@@ -1251,7 +1251,7 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
     stripped = agent.command_env({"PYTHONPATH": "/x", "A": "1"})
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
     assert stripped == {"PYTHONPATH": "/x", "A": "1"}
-    ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]), enable_mcp=False)
+    ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]))
     monkeypatch.setattr(ws_agent.ws.ui, "approve_command", lambda c: True)  # without bwrap, inline code asks
     monkeypatch.setenv("PYTHONPATH", own)
     r = ws_agent.ws.run_command('python3 -c "import os; print(os.environ.get(\'PYTHONPATH\', \'none\'))"')
@@ -1313,7 +1313,7 @@ def test_command_env_caps_xdist_workers_by_ram(monkeypatch):
 
 
 def test_compact_quiet_replaces_prior_summary_instead_of_snowballing(tmp_path, monkeypatch):
-    a = agent.Agent(tmp_path, "fake:x", ui=FakeUI(), enable_mcp=False, auto_checks=False)
+    a = agent.Agent(tmp_path, "fake:x", ui=FakeUI(), auto_checks=False)
     a.messages.append({"role": "user", "content": "Original task text."})
     a._task_idx = len(a.messages) - 1
     summaries = iter(["- first summary", "- second summary"])
@@ -1463,7 +1463,7 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
     compaction just erased, and LoopGuard state starts fresh."""
     (tmp_path / "f.py").write_text("x = 1\n")
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
     a.ws.branch_guard = False
     # Seed >6 messages so needs_compact triggers on turn 2 once last_prompt_tokens >= 85% of context.
     for i in range(6):
@@ -1506,7 +1506,7 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
 def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):
     (tmp_path / "f.py").write_text("x = 1\n")
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
     a.ws.branch_guard = False
     read_call = _call("read_file", path="f.py")
     replies = iter([read_call, read_call, {"role": "assistant", "content": "done"}])
@@ -1569,7 +1569,7 @@ def test_agent_blocks_fat_target_and_records_trip(tmp_path: Path, monkeypatch):
     fat_dir.mkdir()
     monkeypatch.setattr(churn, "_fs_type", lambda d: "vfat" if d == fat_dir else "ext4")
 
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
     a.ws.branch_guard = False
     called = []
     monkeypatch.setattr(a, "call", lambda name, args: called.append((name, args)) or "exit code 0")
@@ -1605,7 +1605,7 @@ def test_build_repeat_guard_and_agent_append_once(tmp_path: Path, monkeypatch):
     assert g.check("make build", fail_a) == ""  # once per task
 
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
-    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, enable_mcp=False, auto_checks=False)
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
     a.ws.branch_guard = False
     long_fail = "exit code 2\n" + ("x" * (agent.MAX_TOOL_OUTPUT + 200)) + "\nerror: missing elf32 toolchain"
     monkeypatch.setattr(a, "call", lambda name, args: long_fail)
@@ -1646,7 +1646,7 @@ def test_chat_once_caps_num_predict_and_think_cap_triggers_with_partial_content(
         monkeypatch.setenv("MENTAT_THINK_CAP", "50")
         monkeypatch.delenv("MENTAT_WORKER_OPTIONS", raising=False)
 
-        a = agent.Agent(tmp_path, "m", FakeUI(), context=32768, enable_mcp=False, auto_checks=False)
+        a = agent.Agent(tmp_path, "m", FakeUI(), context=32768, auto_checks=False)
         a.messages.append({"role": "user", "content": "hi"})
         reply = a._chat_once()
         assert reply.get("think_capped") is True

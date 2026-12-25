@@ -18,7 +18,7 @@ from mentat import agent, cli, context, menu, plain, resume, termchat, tui
 
 
 def _agent(tmp_path, ghost=False):
-    return agent.Agent(tmp_path, "m", ui=agent.TerminalUI(color=False), session_file=tmp_path / "s.json", enable_mcp=False,
+    return agent.Agent(tmp_path, "m", ui=agent.TerminalUI(color=False), session_file=tmp_path / "s.json",
                        incognito=ghost)
 
 

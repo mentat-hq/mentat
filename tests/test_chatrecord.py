@@ -81,7 +81,7 @@ def test_taking_a_message_back_takes_its_job_and_picture(repo, tmp_path):  # noq
 
 
 def _agent(tmp_path):
-    return agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "s.json", enable_mcp=False)
+    return agent.Agent(tmp_path, "m", ui=FakeUI(), session_file=tmp_path / "s.json")
 
 
 def test_two_windows_do_not_overwrite_each_others_chat(tmp_path):

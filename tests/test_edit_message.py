@@ -51,7 +51,7 @@ class Harness:
         self.inp, self.feed = os.fdopen(rfd, "r"), os.fdopen(wfd, "w")
         self.out = io.StringIO()
         ui = UI(inp=self.inp, out=self.out, auto_edit=True)
-        self.main = agent.Agent(repo, "m", ui, enable_mcp=False)
+        self.main = agent.Agent(repo, "m", ui)
         self.main.session_file = tmp_path / "s.json"
         self.briefs = []
         h = self
@@ -75,7 +75,7 @@ class Harness:
                     return "(stopped)"
                 return f"Done: wrote {name}"
 
-        self.orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False, worker_factory=W, chat_fn=_dispatch,
+        self.orch = Orchestrator(repo, "m", ui=ui, worker_factory=W, chat_fn=_dispatch,
                                  worktrees=True, transcript_dir=tmp_path / "logs")
         self.th = threading.Thread(target=agent.json_repl, args=(self.main,),
                                    kwargs={"inp": self.inp, "orchestrator": self.orch}, daemon=True)

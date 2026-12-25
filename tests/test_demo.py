@@ -265,6 +265,6 @@ def test_the_json_agent_takes_the_deadline_sent_with_a_message(tmp_path, monkeyp
     monkeypatch.setenv("MENTAT_DEADLINE", "1")
     ui = agent.JsonUI()
     ui.emit = lambda _e: None
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
     agent.json_repl(a, io.StringIO(json.dumps({"type": "task", "text": "again", "deadline": 99}) + "\n"), orchestrator=FakeOrch())
     assert demo.os.environ["MENTAT_DEADLINE"] == "99"

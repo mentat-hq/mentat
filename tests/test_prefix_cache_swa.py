@@ -57,7 +57,7 @@ def _isolate(monkeypatch, tmp_path):
 
 
 def _make_agent(root: Path, context: int = 8192) -> agent.Agent:
-    a = agent.Agent(root.resolve(), "m", _FakeUI(), context=context, enable_mcp=False,
+    a = agent.Agent(root.resolve(), "m", _FakeUI(), context=context,
                     auto_checks=False, incognito=True)
     a.ws.branch_guard = False
     return a
