@@ -33,13 +33,13 @@ from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, pictures, resume, skipped, stopping, switches
 from . import version as version_mod
-from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
+from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
 from . import rewind as rewind_mod
 from .repomap import repo_map
 from . import trace as trace_mod, guards
-from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
+from . import access as access_mod, badcalls, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -993,6 +993,7 @@ class Agent:
         self.preset_plan: plan_mod.Plan | None = None # set by the orchestrator for step workers
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
+        self.think_off = False                        # the next reply comes without a thought
         self.effort = ""                              # orchestrator workers: the model's thinking level for coding
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
@@ -1520,7 +1521,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra(self.effort, self.condensing)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort, self.condensing, self.think_off)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -1558,6 +1559,7 @@ class Agent:
                     raise llm.Silent(f"the model sent nothing for {silent:.0f} s")
                 continue
             if kind == "err":
+                llm.abort(conn, socks)  # a reply given up here mustn't go on in the engine
                 if _context_exceeded(val):
                     raise _ContextExceeded(str(val))
                 raise val if isinstance(val, (OSError, RuntimeError)) else RuntimeError(str(val))
@@ -1851,7 +1853,7 @@ class Agent:
         self.plan = True
         self.quiet, self.condensing = quiet, True
         try:
-            reply = self.chat()
+            reply = badcalls.summary(self)
         except BaseException:
             if self.messages and self.messages[-1] is prompt:
                 self.messages.pop()
@@ -2088,7 +2090,7 @@ class Agent:
         ws_nudged = False
         checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
-        bad_calls = empties = 0
+        bad, empties, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), 0, False
         turns = hardware.max_turns(MAX_TURNS)
         for _ in range(turns):
             if self.cancel.is_set():
@@ -2116,16 +2118,14 @@ class Agent:
                 self.ui.info("(retrying this step)")
                 continue
             except (OSError, RuntimeError) as e:
-                if _bad_tool_call(e) and bad_calls < MAX_BAD_CALLS:
-                    bad_calls += 1
-                    self.ui.info("(the model's tool call had broken arguments; asking it again)")
-                    trip("bad_call")
-                    self.messages.append({"role": "user", "content": BAD_CALL_NOTE.format(err=str(e)[:200])})
+                if note := bad.note(e, self.ui, self.trace):
+                    self.think_off = bad.think_off
+                    self.messages.append(note)
                     continue
-                if _REPEAT_RX.search(str(e)) and bad_calls < MAX_BAD_CALLS:
+                if _REPEAT_RX.search(str(e)) and bad.asked < MAX_BAD_CALLS:
                     # Dec 18, mentat on #122: 'prediction aborted, token repeat limit reached' ended the worker
                     # mid-plan. Like a broken tool call, a fresh sample usually gets past it.
-                    bad_calls += 1
+                    bad.asked += 1
                     self.ui.info("(the model got stuck repeating itself; asking it again)")
                     trip("repeat_limit")
                     self.messages.append({"role": "user", "content": REPEAT_NOTE.format(err=str(e)[:200])})
@@ -2135,7 +2135,7 @@ class Agent:
                 outages += 1
                 self._wait_for_ollama(e)
                 continue
-            bad_calls = 0  # the cap counts broken calls in a row: a long run may meet a few, far apart (#813)
+            bad, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), False
             done_reason, capped = reply.pop("done_reason", ""), reply.pop("think_capped", False)
             self.messages.append(reply)
             if steered is not None:

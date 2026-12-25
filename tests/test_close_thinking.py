@@ -19,7 +19,7 @@ def server(monkeypatch):
         def do_POST(self):  # noqa: N802
             sent.append(self.body())
             self.start()
-            self.chunk({"message": {"thinking": "The fix goes in a.py. " + toolfmt.CLOSE_NOTE}})
+            self.chunk({"message": {"content": f"<think>\nThe fix goes in a.py. {toolfmt.CLOSE_NOTE}\n</think>\n\n"}})
             self.chunk({"message": {"tool_calls": [{"function": {"name": "read_file", "arguments": {"path": "a.py"}}}]}, "done": True})
 
     srv = fake_llama.serve(monkeypatch, Handler)
