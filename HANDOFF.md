@@ -34,8 +34,9 @@ The full rule list the agent itself follows is DEFAULT_RULES in src/mentat/agent
 Wind-down and per-PR notes go in `handoff.d/<topic>.md` (see handoff.d/README.md). Change this file only in a PR
 whose point is that edit: shared lines are what made PRs conflict. Read the notes with `cat handoff.d/*.md`.
 Any agent can run out of usage mid-task, and the next one starts cold. So:
-- Pick work from the GitHub issues queue (open issues whose Agent field is `agy`, `claude` or `mentat`;
-  `good-for-mentat` = small enough for qwen3.8:27b-q3). Comment on the issue that you started it.
+- Pick work from the GitHub issues queue (open issues whose Agent field is `agy` or `claude`). Small issues go to
+  Claude's `small` or `plumber`, not to mentat: its self-fix trial ended with stop (docs/self-hosting-benchmark.md,
+  Dec 24). Comment on the issue that you started it.
 - Keep WIP on your pushed `<agent>/<topic>` branch — **no draft PRs** (open PRs: agy and mentat 1 each; Claude 3 that change mentat, 1 per area, plus 2 for docs and `bench/`, see CLAUDE.md; size limits in docs/decisions/2026-12-19-small-prs.md).
 - Pre-verify locally (`scripts/prepush.sh` + `python3 scripts/ci_guards.py --pr-body "$BODY"`) before opening a PR.
 - Open a ready PR with `Closes #N` (or `Refs #N` + `Left on #N: ...`) and arm `gh pr merge <n> --auto --squash` in the same step.
@@ -86,7 +87,7 @@ up with odin off, and no timer starts any. Score them once at the end; never wat
 - Fix causes, add little: flaky required checks and too many open PRs are what the watchers (pr-watch, stall check, loops ledger) exist to cover.
 
 ## Issue metadata
-Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy/mentat) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`). `.github/workflows/issue-triage.yml` flags issues missing a field.
+Type (Bug/Feature/Task, plus Eval for the rental eval queue), Priority (P1-P3), Effort (S/M/L) and Agent (claude/agy) are native issue fields, not labels. Only flags stay labels (`no-issue`, `needs-review`, `needs-triage`). `.github/workflows/issue-triage.yml` flags issues missing a field.
 
 ## Issue triage bot (dev tooling)
 Open issues should carry Type, Priority, Effort and Agent. `scripts/dev/triage.py` fills missing ones with the local model through the headless `mentat --json` CLI and logs overrides. How to run, reinstall or remove it: docs/issue-triage.md.
