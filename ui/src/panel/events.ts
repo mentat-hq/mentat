@@ -77,6 +77,7 @@ export interface Shapes {
   looking: { on: boolean };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
+  notify: { title: string; text: string; ended: boolean };  // the person is in another program
   open_allow: object;
   open_settings: { key?: string };
   orch_reply: { text?: string };

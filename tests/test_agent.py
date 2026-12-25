@@ -405,6 +405,28 @@ def test_extension_js_badge_behavior():
     provider._onAgentEvent({{ type: "cancelled", text: "Stopped by the conductor" }});
     provider._onAgentEvent({{ type: "cancelled", idle: true }});
     assert.deepStrictEqual(notices, ["mentat is waiting for your answer.", "mentat stopped with an error.", "mentat has finished.", "mentat stopped."]);
+    // another program in front: the desktop says it once, but no short run and no Stop
+    vscode.window.state = {{ focused: false }};
+    provider.resolveWebviewView(view);
+    const told = (ago, ...evs) => {{
+      posted.length = 0; provider._taskRunning = true; provider._began = Date.now() - ago * 1000;
+      evs.forEach((ev) => provider._onAgentEvent(ev));
+      return posted.filter((m) => m.type === "notify").map((m) => [m.text, m.ended]);
+    }};
+    assert.deepStrictEqual(told(1, {{ type: "ask", id: 9 }}, {{ type: "done" }}), [["mentat is waiting for your answer.", false]]);
+    assert.deepStrictEqual(told(31, {{ type: "done" }}), [["mentat has finished.", true]]);
+    assert.deepStrictEqual(told(31, {{ type: "error" }}), [["mentat stopped with an error.", true]]);
+    assert.strictEqual(view.badge.tooltip, "Mentat stopped with an error");
+    assert.deepStrictEqual(told(31, {{ type: "cancelled" }}, {{ type: "error" }}), []);
+    assert.deepStrictEqual(told(31, {{ type: "cancelled", by: "mentat" }}), [["mentat stopped.", true]]);
+    assert.deepStrictEqual(told(31, {{ type: "done" }}, {{ type: "steered" }}, {{ type: "error" }}).map((m) => m[0]), ["mentat has finished.", "mentat stopped with an error."]);
+    const conf = vscode.workspace.getConfiguration;
+    vscode.workspace.getConfiguration = () => ({{ get: (k, d) => (k === "notify" ? false : d), inspect: () => ({{}}) }});
+    assert.deepStrictEqual(told(31, {{ type: "done" }}), []);
+    vscode.workspace.getConfiguration = conf;
+    vscode.window.state = {{ focused: true }};
+    assert.deepStrictEqual(told(31, {{ type: "ask", id: 9 }}, {{ type: "done" }}), []);
+    dispose();
     const sent = [];  // the next view attaches to the agent, once that has said it is ready
     provider._send = (m) => sent.push(m.type);
     provider.resolveWebviewView(view);
@@ -1641,3 +1663,15 @@ def test_diff_from_undo_compares_the_first_saved_version_with_now(tmp_path):
     out = diff_from_undo(tmp_path, [(f, "x = 1\n"), (f, "x = 2\n"), (new, None)])
     assert "-x = 1" in out and "+x = 3" in out and "x = 2" not in out and "+++ b/b.py" in out
     assert diff_from_undo(tmp_path, [(f, "x = 1\n")], max_chars=10).endswith("...(diff cut)")
+
+
+def test_the_chat_hears_who_stopped_a_run():
+    """A stop the person asked for is no news to them, the conductor's own is (the desktop notification)."""
+    from types import SimpleNamespace
+
+    from mentat import requestchat
+    for why, cancelled, by in (("", True, None), ("asked in chat", True, None), ("it got stuck", True, "mentat"), ("it got stuck", False, None)):
+        sent = []
+        agent = SimpleNamespace(messages=[], save_session=lambda: None, clear_inflight=lambda: None, ui=SimpleNamespace(emit=sent.append))
+        requestchat.RequestInChat(agent, SimpleNamespace(stop_reason=why, finished=False), {"content": "go"}).done("over", cancelled, [])
+        assert sent[-1].get("by") == by

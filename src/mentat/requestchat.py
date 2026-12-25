@@ -74,4 +74,6 @@ class RequestInChat:
             self.agent.ui.emit({"type": "reaction", "emoji": self.entry["reaction"], "mid": mid})
         self.agent.save_session()
         self.agent.clear_inflight()
-        self.agent.ui.emit({"type": "cancelled" if was_cancelled else "done", "text": summary, "actions": actions})
+        # by: the conductor gave up on it, so the person doesn't know yet
+        gave_up = {"by": "mentat"} if was_cancelled and self.orchestrator.stop_reason not in ("", "asked in chat") else {}
+        self.agent.ui.emit({"type": "cancelled" if was_cancelled else "done", "text": summary, "actions": actions, **gave_up})
