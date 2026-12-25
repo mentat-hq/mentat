@@ -5,7 +5,7 @@ After 40,000 characters of thinking without a saved edit, the worker gets a note
 tools, until its first edit or for 5 replies (src/mentat/editpush.py). Everything else is today's mentat with qwen3.8:27b-q3.
 
 Two rounds with two 4060 Ti cards each, 4 runs of at most 30 minutes a card, about $1 in all, $2 at most. The name's end says which part:
-    GitHub, Actions, "evals": decision-test, plan bench/ladder/edit-push.py, run NAME-r1a (r1b; then r2a, r2b), tier 4060ti, cap 0.50
+    GitHub, Actions, "evals": decision-test, plan bench/ladder/edit-push.py, run NAME-r1a (r1b; then r2a, r2b), tier 4060ti, cap 0.40
 Each card tells, for the stuck tasks (all but pr201): P runs pushed, E of them with an edit saved within 5 minutes of the push, R of them
 with the right code on disk at the end. A pushed run that the time limit cuts off sooner than that, without an edit, counts for neither; one
 that mentat ends itself without an edit is a miss. Add both cards up:
@@ -23,7 +23,7 @@ from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"push": {"MENTAT_EDIT_PUSH": "1"}}
-HOURS = 3.75  # no run starts after this
+HOURS = 2  # no run starts after this; the price limit is worked out from it, so a longer one refuses every card at this cap
 PARTS = {"r1a": [("pr332", 42), ("pr248", 42), ("pr107", 42), ("self-marker", 42)],
          "r1b": [("self-marker", 43), ("pr107", 43), ("pr248", 43), ("pr332", 43)],
          "r2a": [("pr201", 42), ("pr201", 43), ("pr107", 44), ("pr410", 42)],
