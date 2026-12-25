@@ -584,6 +584,15 @@
    "reason": "window layout: a terminal has one column"
   },
   {
+   "id": "incoming-lines",
+   "cli": [],
+   "ui": [
+    "command:mentat.showIncoming"
+   ],
+   "exempt": "ui-only",
+   "reason": "marks in VS Code's editor: a terminal has none, and git diff HEAD...@{u} shows the same"
+  },
+  {
    "id": "settings-page",
    "cli": [],
    "ui": [

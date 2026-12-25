@@ -21,6 +21,7 @@ const vscode = {
   Uri: { file: uri, parse: uri, joinPath: (b, ...p) => uri([b.fsPath, ...p].join("/")) },
   workspace: { workspaceFolders: [{ uri: uri("/tmp") }], getConfiguration: () => ({ get: (k, d) => d, inspect: () => ({}), update: async () => {} }),
     registerTextDocumentContentProvider: off, onDidChangeTextDocument: off, onDidSaveTextDocument: off, onDidChangeWorkspaceFolders: off, onDidChangeConfiguration: off },
+  extensions: { getExtension: () => undefined },
   window: { registerWebviewPanelSerializer: off, registerWebviewViewProvider: (id, p) => { provider = p; return off(); }, tabGroups: { all: [], onDidChangeTabs: off },
     createOutputChannel: () => ({ append: (t) => log.push(t), appendLine: (t) => log.push(t), show() {}, dispose() {} }) },
   commands: { registerCommand: off, executeCommand: async () => {} },

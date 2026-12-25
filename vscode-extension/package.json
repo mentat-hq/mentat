@@ -55,6 +55,7 @@
       { "command": "mentat.openTab", "title": "Open mentat as a Tab", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
       { "command": "mentat.showChats", "title": "Show Chats", "category": "mentat" },
       { "command": "mentat.swapSides", "title": "Swap Sides", "category": "mentat", "enablement": "mentat.split" },
+      { "command": "mentat.showIncoming", "title": "Show what a pull changes", "category": "mentat", "icon": "$(diff-single)" },
       {
         "command": "mentat.newChat",
         "title": "New Chat",
@@ -118,7 +119,11 @@
       { "command": "mentat.showChats", "key": "alt+b", "mac": "ctrl+cmd+b", "when": "mentat.chatFocused" }
     ],
     "menus": {
+      "commandPalette": [
+        { "command": "mentat.showIncoming", "when": "resourcePath in mentat.incoming" }
+      ],
       "editor/title": [
+        { "command": "mentat.showIncoming", "group": "navigation@1", "when": "resourceScheme =~ /^(file|vscode-remote)$/ && !isInDiffEditor && resourcePath in mentat.incoming" },
         { "command": "mentat.open", "group": "navigation@9", "when": "!mentat.tab && !(activeAuxiliary =~ /mentat|auxiliarybar/)" },
         { "command": "mentat.openTab", "group": "navigation@9", "when": "!mentat.tab && activeAuxiliary =~ /mentat|auxiliarybar/" }
       ],
