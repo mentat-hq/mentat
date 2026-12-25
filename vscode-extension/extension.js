@@ -151,7 +151,7 @@ class MentatViewProvider {
     this._side = null;  // the view in the side bar; it stands empty while mentat is a tab
     this._tab = new Tab({ extensionUri: context.extensionUri, html: (webview, page) => this._getHtml(webview, page),
       onChat: (tab) => { if (tab) { this._listen(tab); this._use(tab); this._emptySide(); } else { this._drop(this._view); if (this._side) this._show(this._side); } },
-      onDetails: (msg) => this._onDetailsMessage(msg), onSides: (sides) => this._sides(sides),
+      onDetails: (msg) => this._onDetailsMessage(msg), onSides: (sides) => this._sides(sides), onVisible: () => this._tellLooking(),
       swapped: { get: () => context.globalState.get("mentat.swapped", false), set: (on) => context.globalState.update("mentat.swapped", on) } });
     this._follow = new Follow({ provider: diffProvider, scheme: DIFF_SCHEME, post: (m) => this._post(m), home: () => this._tab.group(),
       blocked: () => !this._view || (this._tab.on ? !this._tab.split : Boolean(this._big)) });
@@ -163,6 +163,7 @@ class MentatViewProvider {
     this._buf = "";
     this._pendingDiffs = new Map();
     if (vscode.window.tabGroups) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => this._diffShown()));
+    if (vscode.window.onDidChangeWindowState) context.subscriptions.push(vscode.window.onDidChangeWindowState(() => this._tellLooking()));
     this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
     // The mode picked in this window, Hands-off's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
@@ -211,6 +212,13 @@ class MentatViewProvider {
       chatsViewsJsUri: media("chats/views.js") });
   }
 
+  /** Is the chat in view, in the VS Code window the person is using? It puts a "New" line before what came meanwhile. */
+  _tellLooking() {
+    // Not state.active: VS Code doesn't hear keys and clicks in a webview, so it turns false after a minute of typing here.
+    const { focused } = vscode.window.state || {};
+    this._post({ type: "looking", on: Boolean(this._view && this._view.visible) && focused !== false });
+  }
+
   /** If the tab can't be made, mentat shows in the side bar. */
   async _openTab(how = "open") {
     try { await this._tab[how](); } catch {
@@ -225,6 +233,7 @@ class MentatViewProvider {
     webviewView.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this._context.extensionUri, "media")] };
     this._listen(webviewView);
     webviewView.onDidChangeVisibility(() => {
+      this._tellLooking();
       if (!webviewView.visible) return;
       webviewView.badge = undefined;
       if (this._tab.taken) this._toTab();
@@ -1349,6 +1358,7 @@ class MentatViewProvider {
       this._sendRepoHints();
       this._postStarters();
       this._webviewReady = true;
+      this._tellLooking();
       if (this._draft) this._post({ type: "insert_input", text: this._draft });  // typed in the page that closed
       this._post({ type: "chats_shown", on: this._chats.shown });
       this._tab.tellSides(true);

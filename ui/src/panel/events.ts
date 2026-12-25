@@ -75,6 +75,8 @@ export interface Shapes {
   info: { text?: string; gone?: boolean };
   insert_input: { text: string };
   job_start: { job?: number; title?: string; ack?: string; at?: number };
+  /** Is the person looking at the chat? In view, in the VS Code window they are using. */
+  looking: { on: boolean };
   mode: { mode?: Mode; preset?: Preset; plan?: boolean; folders?: string[] };
   mode_note: { mode?: Mode; text?: string; folders?: string[] };
   open_allow: object;

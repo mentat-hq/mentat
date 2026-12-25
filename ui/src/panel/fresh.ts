@@ -6,11 +6,12 @@ import { chat } from "./views/Log";
 // The "New" line: it stands right before the first reply, report or error that came while the person wasn't looking. It is
 // drawn together with that text, never added later. Kept in memory only, on the item itself (Item.fresh).
 
+let looking = true;      // the extension says when that changes; until it does, the person is taken to be there
 let caughtUp = true;     // has the person seen the end of the chat since the last line came?
 let replaying = false;   // a run drawn again in a view that just opened is not news
 
 const inked = () => s.log.some((i) => i.fresh === "new");
-const isLooking = () => v.pinnedLook ?? true;
+const isLooking = () => v.pinnedLook ?? looking;
 
 /** The line the person hasn't caught up with: the chat doesn't scroll past it by itself. */
 export const firstNew = (): HTMLElement | null => (caughtUp ? null : byId("log").querySelector<HTMLElement>(".new-line:not(.seen)"));
@@ -38,6 +39,7 @@ function check(): void {
   const { log } = chat;
   if (isLooking() && log.clientHeight && log.scrollHeight - log.scrollTop - log.clientHeight < 40) caughtUp = chat.auto = true;
 }
+export function look(on: boolean): void { looking = on; check(); }
 /** For tests: true or false holds it, null gives it back to VS Code. */
 export function pinLook(on: boolean | null): void { v.pinnedLook = on; check(); }
 

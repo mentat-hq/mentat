@@ -1,0 +1,95 @@
+{
+ "name": "new-line-away",
+ "about": "Real VS Code only: the extension itself says whether the person looks at the chat. An answer that comes in view gets no \"New\" line. One that comes while mentat's tab is behind another has it, at the top.",
+ "size": "1920x1010",
+ "uiLimits": false,
+ "start": "tab",
+ "files": {
+  "a.py": "x = 1\n"
+ },
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^second$",
+    "steps": [
+     {
+      "hold": "away"
+     },
+     {
+      "say": "The shop has three parts, and the total is wrong in two of them. The shop has three parts, and the total is wrong in two of them. The shop has three parts, and the total is wrong in two of them. The shop has three parts, and the total is wrong in two of them. \n\n## Part 0\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 1\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 2\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 3\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 4\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 5\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 6\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 7\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 8\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 9\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 10\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 11\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 12\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one.\n\n## Part 13\n\n- What I found here is one long sentence about the first bug, long enough to wrap in a narrow panel but not in a wide one.\n- And a second one."
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "frame": "tab",
+   "timeout": 20000
+  },
+  {
+   "wait": "document.activeElement.id === 'input'",
+   "timeout": 15000
+  },
+  {
+   "js": "window.__told = []; addEventListener('message', (e) => { if (e.data.type === 'looking') window.__told.push(e.data.on); }); window.__line = () => { const l = document.querySelector('.new-line:not(.seen)'); return l ? Math.round(l.getBoundingClientRect().top - document.getElementById('log').getBoundingClientRect().top) : null; }; window.__mentat.look(null)"
+  },
+  {
+   "send": "first"
+  },
+  {
+   "wait": "!s.busy && s.messages.length === 2",
+   "timeout": 15000
+  },
+  {
+   "assert": "window.__line() === null",
+   "msg": "an answer that came in view gets no line"
+  },
+  {
+   "send": "second"
+  },
+  {
+   "wait": "s.busy",
+   "timeout": 5000
+  },
+  {
+   "command": "View: Unlock Editor Group"
+  },
+  {
+   "workbench": ".explorer-folders-view .monaco-list-row[aria-label^=\"a.py\"]"
+  },
+  {
+   "wait": "window.__told.at(-1) === false",
+   "timeout": 5000
+  },
+  {
+   "js": "JSON.stringify([innerWidth, innerHeight, document.getElementById('log').clientHeight])"
+  },
+  {
+   "release": "away"
+  },
+  {
+   "wait": "!s.busy",
+   "timeout": 15000
+  },
+  {
+   "workbench": ".tab.active[aria-label^=\"a.py\"] .action-label[aria-label^=\"Close\"]"
+  },
+  {
+   "wait": "window.__told.at(-1) === true && innerWidth > 600",
+   "timeout": 5000
+  },
+  {
+   "sleep": 300
+  },
+  {
+   "js": "JSON.stringify([innerWidth, innerHeight, window.__line(), window.__told])"
+  },
+  {
+   "assert": "window.__line() >= 0 && window.__line() <= 12",
+   "msg": "back in view, the line is at the top"
+  }
+ ]
+}
