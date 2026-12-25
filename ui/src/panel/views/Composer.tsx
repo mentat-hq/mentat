@@ -133,9 +133,11 @@ function recallPrompt(e: KeyboardEvent): void {
 // ---- the quote: it waits above the input and goes out as "> " lines before the typed text ----
 
 const MAX_QUOTE = 600;
-export function setReplyQuote(text: string): void {
-  const own = ownWords(text) || text.trim();  // a quote inside the quoted message is left out
-  put((x) => { x.quote = own.length > MAX_QUOTE ? own.slice(0, MAX_QUOTE).trimEnd() + "\u2026" : own; });
+/** code: the text is from a code block, so it goes out as one and keeps its lines. */
+export function setReplyQuote(text: string, code = false): void {
+  const own = code ? text : ownWords(text) || text.trim();  // a quote inside the quoted message is left out
+  const cut = own.length > MAX_QUOTE ? own.slice(0, MAX_QUOTE).trimEnd() + "\u2026" : own;
+  put((x) => { x.quote = code && !cut.includes("```") ? "```\n" + cut + "\n```" : cut; });
   syncSendState();
   if (own) input.focus();
 }
@@ -149,6 +151,7 @@ function takeQuote(text: string): string {
 function oneLine(md: string): string {
   const t = document.createElement("template");
   t.innerHTML = renderMarkdown(md, false);
+  for (const e of t.content.querySelectorAll(".code-header")) e.remove();
   return (t.content.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 const Quote = () => <Show when={s.quote}>
