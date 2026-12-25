@@ -103,6 +103,8 @@ export interface Shapes {
   starters: { items?: Starter[]; hidden?: string[]; pinned?: string[] };
   starters_menu_request: object;
   stats: { stats?: Stats };
+  /** Nobody answered this card, and Hands-off went on. */
+  skipped: { id: string };
   steered: { ids?: number[] };
   think: { text?: string };
   toggle_side: { side: string };

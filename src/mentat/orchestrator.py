@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llm, sources
+from . import ctxguard, llm, skipped, sources
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
@@ -1254,7 +1254,7 @@ class Orchestrator:
                     summary, _ = self._run_restartable(dirty_brief, dirty_brief, images=images, kind="retry", title=user_text)
                 clean = (not self.was_cancelled and not self.plan_only and trace_mod.end_of(summary) == "done"
                          and not str(summary).startswith(("error:", "**Not finished"))
-                         and not str(summary).rstrip().endswith("?")
+                         and not str(summary).rstrip().endswith("?") and not skipped.of(self.ui).steps
                          and not agent_mod.unfinished_edits(self.actions, self._work_root()))
                 summary = self._factual(summary)
                 self.finished = clean
@@ -1321,7 +1321,7 @@ class Orchestrator:
         """The summary, then what a stopped run had already opened (no report says it, #311) and where the work is."""
         urls = [a["url"] for a in self.actions if a.get("url") and a["url"] not in summary] if self.was_cancelled else []
         opened = f"Opened before the stop: {', '.join(dict.fromkeys(urls))}" if urls else ""
-        return "\n\n".join(x for x in (summary, opened, self.worktree_line()) if x)
+        return "\n\n".join(x for x in (skipped.report(self.ui, summary), opened, self.worktree_line()) if x)
 
     def worktree_line(self) -> str:
         """Where the changes are, added to the report, so neither the person nor the next worker looks for them in

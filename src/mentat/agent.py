@@ -31,7 +31,7 @@ from . import steer as steer_mod
 from .requestchat import RequestInChat, saved_message
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, pictures, resume, stopping, switches
+from . import gpuqueue, hardware, msgcmds, pictures, resume, skipped, stopping, switches
 from . import version as version_mod
 from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -226,9 +226,10 @@ PLAN MODE: you can only read and search. Investigate, then reply with a numbered
 you would make (files, what changes, how to test). Don't try to edit anything."""
 
 HANDS_OFF_MODE = """
-HANDS-OFF MODE: the user unlocked these folders: {folders}. Commands, edits and reads whose paths all
-stay inside them run without asking (in a sandbox: if one writes outside them anyway, the user is asked before it runs again). Anything that touches another path asks first, and so does a push that overwrites or deletes something on the remote (--force, --delete). Commits on main are still refused.
-Stay inside these folders unless the user asks otherwise."""
+HANDS-OFF MODE: the user unlocked these folders: {folders}. Work inside them runs without asking, and so does
+reading elsewhere. A write outside them, credentials, and a push or gh command that overwrites or deletes on the
+remote need the user's yes. Stay inside these folders unless the user asks otherwise. The user may be away: a step that comes back as skipped stays undone, so go on with the
+rest. Don't end with a question: take the most likely reading, go on, and say what you assumed. Commits on main are refused."""
 
 SYSOPS_MODE = """
 SYSOPS MODE: you are assisting with Linux server administration and diagnostics. Prefer read-only
@@ -600,7 +601,7 @@ class TerminalUI:
         if fresh:  # a question: what was typed before it was shown is no answer to it
             drop_typed_ahead()
         print(prompt, end="", flush=True, file=self._side())
-        return input()
+        return input() if skipped.typed(self) else ""
 
     def say(self, text: str) -> None:
         print(text, end="", flush=True)
@@ -626,6 +627,7 @@ class TerminalUI:
 
     def _yes(self, question: str, kind: str = "") -> bool:
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
         yes = self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
@@ -671,10 +673,11 @@ class TerminalUI:
                 print("  " + f, file=self._side())
             return self._yes(f"Trust {host}?", "ssh")
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: no password)")
             return None
         label = "sudo password" if kind == "sudo" else "password"
-        return getpass.getpass(f"{label} for {info.get('user') or ''}@{host}: ") or None
+        return skipped.password(self, f"{label} for {info.get('user') or ''}@{host}: ", getpass.getpass)
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         """A card for a command or file on another host: (approved, None | "chat" | "project")."""
@@ -697,6 +700,7 @@ class TerminalUI:
             return "once"
         print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: refused)")
             return "no"
         opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
@@ -708,6 +712,7 @@ class TerminalUI:
 
     def ask(self, question: str) -> str:
         print(self._c("35", f"? {question}"), file=self._side())
+        skipped.of(self).silent = not sys.stdin.isatty()
         return self._input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
 
 
@@ -2013,6 +2018,7 @@ class Agent:
         if self.owns_cancel:
             self.cancel.clear()
         self.retry.clear()
+        skipped.starts(self)
         self.was_cancelled = False
         with self.steer_lock:
             self.busy = True
@@ -2023,7 +2029,7 @@ class Agent:
         try:
             out = self._run(task, images)
             end = trace_mod.end_of(out)
-            return out
+            return skipped.ends(self, out)
         except Cancelled:
             self.was_cancelled, end = True, "cancelled"
             return self._after_cancel()
@@ -2284,7 +2290,7 @@ class Agent:
                     trip("fat_target")
                 else:
                     ran = True
-                    result = self.call(name, safe_args)
+                    result = skipped.call(self.ui, self.call, name, safe_args, str(reply.get("content") or ""))
                     bnote = build_repeat.check(str(safe_args.get("command") or ""), result) if name == "run_command" else ""
                     # Tips go after the output: the result must still start with "exit code N" (#316: a tip in
                     # front made a grep that ran read, and get logged, as a failed command).
@@ -2329,7 +2335,7 @@ class Agent:
                                                     keep_paths=set(unfinished_edits(self.actions, self.ws.root)))
                 if self.cancel.is_set():
                     raise Cancelled()
-            stuck = loops.check()
+            stuck = skipped.stuck(self.ui, loops) or loops.check()
             if not stuck:
                 churned = searches.verdict()
                 if churned == "nudge":
@@ -2585,6 +2591,8 @@ class JsonUI(TerminalUI):
                 kind = msg.get("type")
                 if self.run_log.heard(msg, self, agent):
                     continue
+                if kind in ("task", "steer", "approval", "answer"):
+                    skipped.here(self, wrote=kind in ("task", "steer"))
                 if kind == "cancel":
                     if stopping.press(agent, orchestrator):
                         q.put({"type": "_wake"})
@@ -2728,6 +2736,10 @@ class JsonUI(TerminalUI):
                 return msg
         return {}
 
+    def _card(self, card: dict, what: str, expected_type: str = "approval") -> dict:
+        """Ask the person, and wait. {}: the run stopped, or in Hands-off nobody answered in time (skipped.py)."""
+        return skipped.ask(self, card, what, expected_type)
+
     def say(self, text: str) -> None:
         self.emit({"type": "say", "text": text})
 
@@ -2747,10 +2759,8 @@ class JsonUI(TerminalUI):
         if self.auto_edit:
             self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
             return True
-        req_id = self._next_id()
-        self.emit({"type": "approve_edit", "id": req_id, "path": path, "diff": diff,
-                   "old": old or "", "new": new or ""})
-        return self._answer("edit", self._wait(req_id, "approval", f"approve the edit to {path}"))
+        return self._answer("edit", self._card({"type": "approve_edit", "path": path, "diff": diff, "old": old or "", "new": new or ""},
+                                               f"approve the edit to {path}"))
 
     def _answer(self, kind: str, msg: dict) -> bool:
         """The card's answer. An empty reply means the run stopped while the card waited: nobody answered."""
@@ -2767,14 +2777,12 @@ class JsonUI(TerminalUI):
             who = {"hands-off": "Hands-off: ", "calc": "Read-only: ", "preset": f"Auto ({(self.auto_preset or {}).get('label')}): "}.get(why, "")
             self.emit({"type": "info", "text": f"{who}$ {command}"})
             return True
-        req_id = self._next_id()
         opts = remember_options(self, command)
         if getattr(self, "hands_off", None) and not forced and not opts.get("why"):
             opts["why"] = hands_off_card_why(self, command)
         elif isinstance(forced, str) and forced:
             opts.setdefault("why", forced)
-        self.emit({"type": "approve_command", "id": req_id, "command": command, "remember": opts})
-        msg = self._wait(req_id, "approval", f"approve the command: {command}")
+        msg = self._card({"type": "approve_command", "command": command, "remember": opts}, f"approve the command: {command}")
         approved = self._answer(self.ask_kind, msg)
         if approved and msg.get("remember") in ("chat", "project"):
             note = remember(self, str(msg["remember"]), opts.get("project"))
@@ -2783,44 +2791,36 @@ class JsonUI(TerminalUI):
         return approved
 
     def ssh_prompt(self, kind: str, host: str, info: dict):
-        req_id = self._next_id()
-        ev = {"type": "ssh_prompt", "id": req_id, "kind": kind, "host": host,
+        ev = {"type": "ssh_prompt", "kind": kind, "host": host,
               "user": str(info.get("user") or ""), "address": str(info.get("address") or "")}
         if kind == "hostkey":
             ev["fingerprints"] = [str(f) for f in info.get("fingerprints") or []][:6]
         if kind == "sudo":
             ev["command"] = str(info.get("command") or "")[:300]
-        self.emit(ev)
         what = f"trust the host key of {host}" if kind == "hostkey" else f"type the {kind} password for {host}"
-        msg = self._wait(req_id, "approval", what)
+        msg = self._card(ev, what)
         if kind == "hostkey":
             return self._answer("ssh", msg)
         secret = msg.get("secret") if msg.get("approved") else None
         return secret if isinstance(secret, str) and secret else None
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
-        req_id = self._next_id()
-        self.emit({"type": "approve_command", "id": req_id, "command": text, "host": host, "remember": remember})
-        msg = self._wait(req_id, "approval", f"approve on {host}: {text}")
+        msg = self._card({"type": "approve_command", "command": text, "host": host, "remember": remember}, f"approve on {host}: {text}")
         scope = msg.get("remember") if msg.get("remember") in ("chat", "project") else None
         return self._answer("ssh", msg), scope
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         if free_read(self, path, kind):
             return "once"
-        req_id = self._next_id()
-        self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
-                   "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
-        msg = self._wait(req_id, "approval", f"allow access to {path}")
+        msg = self._card({"type": "approve_access", "path": path, "kind": kind, "choices": choices,
+                          "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)}, f"allow access to {path}")
         choice = str(msg["choice"]) if msg.get("choice") in choices else "no"
         if msg:
             self.answered("outside_folder", "deny" if choice == "no" else choice)
         return choice
 
     def ask(self, question: str) -> str:
-        req_id = self._next_id()
-        self.emit({"type": "ask", "id": req_id, "question": question})
-        return str(self._wait(req_id, "answer", f"answer: {question}").get("text", ""))
+        return str(self._card({"type": "ask", "question": question}, f"answer: {question}", "answer").get("text", ""))
 
     def check_diagnostics(self, path: str) -> list[str]:
         req_id = self._next_id()

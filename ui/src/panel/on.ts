@@ -8,7 +8,7 @@ import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy,
 import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
 import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
-import { addCard } from "./views/Cards";
+import { addCard, skipCard } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
@@ -38,7 +38,7 @@ const { renderMarkdown } = window.mentatMd;
 // agent reads the next message only after "cleared".
 const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "note", "orch_reply", "steered", "think", "say",
   "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
-  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt",
+  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped",
   "cancelled", "error", "done"]);
 
 export function on(ev: Msg): void {
@@ -159,6 +159,7 @@ export function on(ev: Msg): void {
       break;
 
     case "approve_edit": case "approve_command": case "approve_access": case "ask": case "ssh_prompt": addCard(ev); break;
+    case "skipped": skipCard(ev.id); break;
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();

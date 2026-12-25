@@ -9425,6 +9425,11 @@
       ...m2
     });
   }
+  function skipCard(req) {
+    const card2 = s.log.find((i) => i.k === "card" && i.ev.id === req);
+    if (card2) drop(card2.id);
+    personAnswered();
+  }
   var CommandCard = (p) => {
     const rule = () => p.ev.remember?.project, prefix = () => rule()?.kind === "prefix" ? rule()?.rule : void 0;
     const resolve2 = (approved, remember2) => answered2(p.item.id, {
@@ -15839,6 +15844,7 @@
     "approve_access",
     "ask",
     "ssh_prompt",
+    "skipped",
     "cancelled",
     "error",
     "done"
@@ -16103,6 +16109,9 @@
       case "ask":
       case "ssh_prompt":
         addCard(ev);
+        break;
+      case "skipped":
+        skipCard(ev.id);
         break;
       case "cancelled":
         onCancelled(ev);

@@ -522,6 +522,11 @@
   "show_rules": [
    "extension"
   ],
+  "skipped": [
+   "agent",
+   "extension",
+   "panel"
+  ],
   "split_closed": [
    "extension",
    "panel"
