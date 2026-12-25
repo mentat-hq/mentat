@@ -474,7 +474,8 @@ class Workspace:
     root: Path
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
-    undo_raw: dict[int, str] = field(default_factory=dict)  # undo's index -> the old text with its own line endings
+    # undo's index -> the text before and after that edit, as on disk (None: no file)
+    undo_raw: dict[int, tuple[str | None, bytes | None]] = field(default_factory=dict)
     branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
     unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
@@ -797,10 +798,11 @@ class Workspace:
                     "this branch has another version of it. Read it again with read_file and make the edit on that text.")
         if old is not None:
             raw = raw if now is None else now
-            self.undo_raw[len(self.undo)] = lineends.keep(raw, old)
-        self.undo.append((p, old))
         written = new if old is None else lineends.keep(raw, new)
+        before = None if old is None else lineends.keep(raw, old)
+        self.undo.append((p, old))
         lineends.write(p, written)
+        self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
         if old is None:
             self.unread.discard(p)
         changed = ""
@@ -1127,6 +1129,7 @@ class Workspace:
                     argv = approved_argv(command, self.root)
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
+                mine = self._as_mentat_left()
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1187,6 +1190,9 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
+                if i in self.undo_raw:
+                    self.undo_raw[i] = (self.undo_raw[i][0], _on_disk(p))
             if why == "retry":
                 tail = "".join(chunks).strip()[-1500:]
                 return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
@@ -1367,16 +1373,45 @@ class Workspace:
     def rules_for(self, rules: str) -> str:
         return worktree_mod.strip_git_rules(rules, self.asked, self.target_branch) if self.use_worktree else rules
 
-    def undo_last(self) -> str | None:
-        if not self.undo:
-            return None
+    def _undo_one(self) -> tuple[str, bool]:
+        """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
         p, old = self.undo.pop()
         self._forget_checks_of_undone_code()
-        if old is None:
+        before, after = self.undo_raw.pop(len(self.undo), (old, ...))
+        if after is not ... and _on_disk(p) != after:
+            self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
+            self.checks_epoch.clear()
+            self.checks_seen.clear()
+            return self.rel(p), False
+        if before is None:
             p.unlink(missing_ok=True)
         else:
-            lineends.write(p, self.undo_raw.pop(len(self.undo), old))
-        return self.rel(p)
+            lineends.write(p, before)
+        return self.rel(p), True
+
+    def undo_last(self) -> str | None:
+        return self._undo_one()[0] if self.undo else None
+
+    def undo_to(self, n: int) -> tuple[list[str], str]:
+        """Take back every edit after the first n: the files put back, and a note on those left alone."""
+        files: dict[str, bool] = {}   # the earliest edit of a file says how it ended
+        while len(self.undo) > n:
+            rel, done = self._undo_one()
+            files[rel] = done
+        left = [f for f, done in files.items() if not done]
+        return [f for f, done in files.items() if done], f"kept {', '.join(left)}, changed after mentat's edit" if left else ""
+
+    def undo_step(self) -> str:
+        """/undo, and what to say about it."""
+        if not self.undo:
+            return "nothing to undo"
+        done, note = self.undo_to(len(self.undo) - 1)
+        return note or f"reverted {done[0]}"
+
+    def _as_mentat_left(self) -> dict[int, Path]:
+        """The last edit of each file that nobody changed since: its index in undo."""
+        last = {p: i for i, (p, _) in enumerate(self.undo) if i in self.undo_raw}
+        return {i: p for p, i in last.items() if _on_disk(p) == self.undo_raw[i][1]}
 
     def _forget_checks_of_undone_code(self) -> None:
         """A check of an edit that is now undone says nothing about the next edit, which gets the same len(undo)."""
@@ -1388,6 +1423,13 @@ class Workspace:
         for name in [n for n, at in self.checks_epoch.items() if at > now]:
             del self.checks_epoch[name]
             self.checks_seen.pop(name, None)
+
+def _on_disk(p: Path) -> bytes | None:
+    try:
+        return p.read_bytes()
+    except OSError:
+        return None
+
 
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 
