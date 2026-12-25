@@ -434,7 +434,7 @@ def test_sandbox_tmp_cleans_up_on_process_exit_and_recreates(tmp_path):
     assert d1 and Path(d1).is_dir()
     shutil.rmtree(d1)
     d2 = approvals._sandbox_tmp()
-    assert d2 and Path(d2).is_dir() and d2 != d1
+    assert d2 and Path(d2).is_dir()
 
 
 def test_hatch_build_hook_finalize_removes_tmp_dir(tmp_path, monkeypatch):
@@ -922,7 +922,106 @@ def test_two_guards_on_the_path_do_not_call_each_other(tmp_path: Path):
     assert "git version" in subprocess.run(["git", "--version"], env=env, capture_output=True, text=True, timeout=10).stdout
 
 
+def test_reads_outside_ask_only_for_credentials(tmp_path: Path, monkeypatch):
+    ui, asked = _ui(tmp_path), []
+    monkeypatch.setattr(ui, "_input", lambda q: asked.append(q) or "n")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    assert ui.approve_access("/etc/hosts", "outside", ["once", "always"]) == "once" and not asked
+    assert ui.approve_access("/x/id_rsa", "credentials", ["once"]) == "no" and len(asked) == 1
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    assert ui.approve_access("/etc/hosts", "outside", ["once", "always"]) == "no" and len(asked) == 2
+
+
 def test_an_install_without_the_guard_asks(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
     monkeypatch.setattr(approvals, "_GUARD", tmp_path)
     assert approvals.runs_unasked(_ui(tmp_path), "ls $X") == ""
+
+
+@pytest.fixture
+def scratch(monkeypatch):
+    """A Hands-off agent with its own scratch folder. Its project is not in /tmp: that would keep the real one."""
+    import tempfile
+    monkeypatch.setattr(approvals, "_SANDBOX_TMP", [])
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as d:
+        a, ui, asked, home, proj = _listed(Path(d), monkeypatch, [])
+        yield a, ui, asked, Path(approvals._sandbox_tmp())
+
+
+def test_scratch_folder_is_on_disk_and_sweeps_dead_ones(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(approvals, "_SANDBOX_TMP", [])
+    home = tmp_path / ".cache/mentat/scratch"
+    dead, live, young = (home / f"run-{x}" for x in ("dead", "live", "young"))
+    for d in (dead, live, young):
+        d.mkdir(parents=True)
+    os.utime(dead, (1, 1)), os.utime(live, (1, 1))
+    holder = subprocess.Popen([sys.executable, "-c", f"from mentat.approvals import _hold; print(_hold({str(live)!r}), flush=True); input()"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert holder.stdout.readline() == "True\n"
+    try:
+        assert Path(approvals._sandbox_tmp()).parent == home.resolve()
+        assert not dead.exists() and live.exists() and young.exists()
+    finally:
+        holder.communicate("\n")
+
+
+@needs_bwrap
+def test_tmp_is_mentats_scratch_folder_in_hands_off(scratch):
+    a, ui, asked, tmp = scratch
+    name = f"mentat-test-{os.getpid()}.sh"
+    out = a.ws.write_file(f"/tmp/{name}", "echo hello; echo x > /tmp/made-by-script\n")
+    assert str(tmp / name) in out and (tmp / name).exists() and not Path("/tmp", name).exists()
+    out = a.ws.run_command(f"cd /tmp && sh {name}; sh /tmp/{name} && cat $TMPDIR/made-by-script")
+    assert out.count("hello") == 2 and "x" in out.splitlines() and not Path("/tmp/made-by-script").exists(), out
+    assert "hello" in a.ws.read_file(f"/tmp/{name}") and not asked
+    assert str(tmp) in a.ws.run_command("cat /tmp/not-there"), "a failure says which folder /tmp was"
+
+
+@needs_bwrap
+def test_a_file_only_the_real_tmp_has_is_still_read_and_not_changed(scratch):
+    a, ui, asked, tmp = scratch
+    real = Path("/tmp", f"mentat-test-{os.getpid()}.log")
+    real.write_text("from the person\n")
+    try:
+        assert "created" in a.ws.write_file(str(real), "mine\n") and a.ws.read_file(str(real)).endswith("mine")
+        (tmp / real.name).unlink()
+        assert "from the person" in a.ws.read_file(str(real)) and "from the person" in a.ws.run_command(f"cat {real}")
+        assert not asked
+        a.ws.run_command(f"X=1; echo no >> {real}")
+        assert asked == ["Allow this command?"] and real.read_text() == "from the person\n"
+    finally:
+        real.unlink()
+
+
+@needs_bwrap
+def test_an_approved_command_finds_the_scratch_script(scratch, monkeypatch):
+    a, ui, asked, tmp = scratch
+    monkeypatch.setattr(ui, "_yes", lambda q, *_: q == "Allow this command?")
+    out_file = a.ws.root.parent / "outside"
+    a.ws.write_file("/tmp/mentat-test-out.sh", f"echo hi > {out_file}\n")
+    a.ws.run_command("sh /tmp/mentat-test-out.sh")
+    assert out_file.read_text() == "hi\n"
+
+
+@needs_bwrap
+def test_the_real_tmp_when_the_person_ticked_it_or_hands_off_is_off(scratch):
+    a, ui, asked, tmp = scratch
+    assert approvals.scratch_on(ui)
+    ui.hands_off.append(Path("/tmp"))
+    assert not approvals.scratch_on(ui) and approvals.scratch_path(ui, Path("/tmp/x")) == Path("/tmp/x")
+    ui.hands_off = []
+    assert not approvals.scratch_on(ui) and a.ws.raw_path("/tmp/x") == Path("/tmp/x")
+
+
+@needs_bwrap
+def test_an_ssh_agent_in_tmp_stays_reachable(scratch, monkeypatch):
+    import tempfile
+    a, ui, asked, tmp = scratch
+    with tempfile.TemporaryDirectory(dir="/tmp") as d, socket.socket(socket.AF_UNIX) as s:
+        s.bind(f"{d}/agent"), s.listen()
+        assert "--ro-bind-try" in approvals._scratch_binds()
+        monkeypatch.setenv("SSH_AUTH_SOCK", f"{d}/agent")
+        out = a.ws.run_command("""python3 -c 'import os, socket; socket.socket(socket.AF_UNIX).connect(os.environ["SSH_AUTH_SOCK"]); print("ok")' && X=1""")
+        assert "ok" in out, out

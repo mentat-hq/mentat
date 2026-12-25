@@ -172,7 +172,7 @@ class MentatViewProvider {
    *  VS Code brings the tab back by itself, and a tab the person closes stays closed until the next start. A window that
    *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
   start() {
-    if (process.env.MENTAT_START === "side" || Tab.loose()) showOnce(this._context);
+    if (process.env.MENTAT_START === "side" || Tab.loose()) this._chats.wait().then(() => showOnce(this._context));
     else (Tab.returns() ? Promise.resolve() : this._startBig()).then(() => this._chats.place()).then((moved) => { if (moved && this._tab.on) this._tab.open(); });
   }
   _startBig() {
