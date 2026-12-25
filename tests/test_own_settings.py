@@ -34,20 +34,20 @@ def _node(js: str, user: dict, project: dict):
 
 READ = """
 const { setting } = require(ext + "/own.js");
-console.log(JSON.stringify(["command", "autoEdit", "allowCommands", "autoChecks"].map((k) => setting(k, "fallback"))));
+console.log(JSON.stringify(["command", "autoEdit", "allowCommands", "autoChecks", "otherAgents"].map((k) => setting(k, "fallback"))));
 """
-PROJECT = {"command": "./tool", "autoEdit": True, "allowCommands": ["touch"], "autoChecks": False}
+PROJECT = {"command": "./tool", "autoEdit": True, "allowCommands": ["touch"], "autoChecks": False, "otherAgents": "allow"}
 
 
 @needs_node
 def test_a_projects_values_do_not_count():
-    assert _node(READ, {}, PROJECT) == ["mentat", False, [], False]
+    assert _node(READ, {}, PROJECT) == ["mentat", False, [], False, "reject"]
 
 
 @needs_node
 def test_your_own_values_win_over_a_projects():
-    user = {"command": "/opt/mentat", "autoEdit": True, "allowCommands": ["make test"]}
-    assert _node(READ, user, {**PROJECT, "autoEdit": False}) == ["/opt/mentat", True, ["make test"], False]
+    user = {"command": "/opt/mentat", "autoEdit": True, "allowCommands": ["make test"], "otherAgents": "ask"}
+    assert _node(READ, user, {**PROJECT, "autoEdit": False}) == ["/opt/mentat", True, ["make test"], False, "ask"]
 
 
 @needs_node
@@ -81,6 +81,9 @@ def test_mentat_starts_with_your_values_only():
     cmd, *args = _node(js, {"allowCommands": ["make test"]}, PROJECT)[0]
     assert cmd != PROJECT["command"] and "--auto-edit" not in args
     assert args[args.index("--allow-add") + 1] == "make test"
+    assert "--other-agents" not in args
+    ask = _node(js, {"otherAgents": "ask"}, PROJECT)[0]
+    assert ask[ask.index("--other-agents") + 1] == "ask"
     assert "--no-checks" in args  # the project's value for the rest still counts
 
 

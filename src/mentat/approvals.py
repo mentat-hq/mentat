@@ -553,6 +553,9 @@ def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
         return "Hands-off is off"
     if why := push_overwrites(command):
         return f"it {why}"
+    from . import other_agents
+    if other_agents.choice(ui) != "allow" and (name := other_agents.started(command)):
+        return f"it starts another AI agent, {name}"
     why = hands_off_why(ui, command)
     if not why or not sandbox_ready() or not _guard_ready():
         return why
@@ -1345,6 +1348,9 @@ def runs_unasked(ui, command: str) -> str:
             if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
                 ui.sandbox = list_zones(ui) or None
             return "list"
+    from . import other_agents
+    if other_agents.allowed(ui, command):
+        return "hands-off"
     why = "hands-off" if not hands_off_asks(ui, command) else "preset" if preset_runs(ui, command) else ""
     if why:
         ui.sandbox = auto_zones(ui)

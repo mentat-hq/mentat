@@ -1,0 +1,56 @@
+{
+  "name": "settings-other-agents",
+  "about": "Real VS Code check: Settings > Access has a sliding switch for starting other AI agents in Hands-off (reject, ask, allow). A click or an arrow key moves the knob, nothing else moves. Person, Dec 25 2026: icons, no word beside it, the words on hover. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-other-agents.json --theme dark,light",
+  "model": {
+    "model": "fake:1b",
+    "turns": [],
+    "default": "OK."
+  },
+  "steps": [
+    {
+      "workbench": ".mentat-part .action-label.codicon-settings"
+    },
+    {
+      "frame": "settings",
+      "timeout": 15000
+    },
+    {
+      "wait": "document.querySelectorAll('#secNav .tab').length === 5",
+      "timeout": 8000
+    },
+    {
+      "click": "#secNav [data-sec=sec-access]"
+    },
+    {
+      "js": "window.__at = () => [...document.querySelectorAll('#set-otherAgents .slide button')].map((b) => b.getAttribute('aria-checked') === 'true' ? 1 : 0).join(''); window.__boxes = () => JSON.stringify([...document.querySelectorAll('#sec-access .row, #sec-access .slide, #sec-access .slide button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })); window.__was = __boxes(); window.__knob = () => { const s = document.querySelector('.slide'); return new DOMMatrix(getComputedStyle(s, '::before').transform).e; }; 1"
+    },
+    {
+      "assert": "__at() === '100' && [...document.querySelectorAll('#set-otherAgents .slide button')].map((b) => b.dataset.tip).join('|') === 'Reject, list it at the end|Ask, wait 15 seconds|Allow without asking' && document.querySelector('#set-otherAgents .slide').textContent === ''",
+      "msg": "reject is chosen, each icon says on hover what it does, and no word stands beside them"
+    },
+    {
+      "click": "#set-otherAgents .slide button:nth-child(2)"
+    },
+    {
+      "wait": "__at() === '010' && Math.abs(__knob() - 30) < 0.1 && __boxes() === __was",
+      "timeout": 5000,
+      "msg": "a click moves the knob to ask, and nothing else"
+    },
+    {
+      "js": "const b = document.querySelector('#set-otherAgents [aria-checked=true]'); b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); 1"
+    },
+    {
+      "wait": "__at() === '001' && Math.abs(__knob() - 60) < 0.1 && document.activeElement === document.querySelector('#set-otherAgents .slide button:nth-child(3)') && __boxes() === __was",
+      "timeout": 5000,
+      "msg": "the right arrow moves it on to allow, with the keyboard"
+    },
+    {
+      "click": "#set-otherAgents .slide button:nth-child(1)"
+    },
+    {
+      "wait": "__at() === '100' && Math.abs(__knob()) < 0.1",
+      "timeout": 5000,
+      "msg": "back to reject"
+    }
+  ]
+}

@@ -25,6 +25,10 @@ const P: Record<string, string> = {
   stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
   reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
   workspace: FOLDER,
+  // the positions of a sliding switch
+  reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
+  ask: '<path d="M5.3 6a2.75 2.75 0 1 1 4.3 2.25c-1 .7-1.6 1.15-1.6 2.15M8 13v.01"/>',
+  allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>',
 };
 
 export const Icon = (p: { name: string }) => <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" innerHTML={P[p.name] || ""} />;
