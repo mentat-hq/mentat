@@ -16,7 +16,7 @@ CODE = runpy.run_path("bench/ladder/workspace-code.py")
 C, G = CODE["run"].__globals__, CODE["G"]
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"links": {}, "alone": {}}
-HOURS = 3.5
+HOURS = 1.5   # 6 to 9 runs of 1 to 2 minutes each, so that a cap of $0.50 pays for the card
 real = CODE["lay_out"]
 
 
