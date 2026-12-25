@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import edittx, stopping
+from . import edittx, projects, stopping
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
@@ -214,35 +214,45 @@ class Focused:
 
     def __init__(self, task: str = "", root: Path | None = None) -> None:
         self.task = task
-        self.start = _head(root) if root is not None else ""   # the base when there is no worktree
+        # {project: the base when there is no worktree}; "" is mentat's own folder, others are in a folder of projects
+        self.start = {name: _head(root / name) for name in ("", *projects.inside(root))} if root is not None else {}
         self.skipped: list[str] = []     # node ids the done-gate left out
-        self.before: dict[str, str] = {}   # what failed on base and how; base stays the same for the whole task
+        self.before: dict[str, dict[str, str]] = {}   # {project: what failed on base and how}, the same for the whole task
 
     def gate(self, agent, fails: list[tuple[str, str]], trip: Callable[[str], None]) -> list[tuple[str, str]]:
         """Done-gate: a pytest failure made only of exempt tests (module doc) is dropped once nothing else fails in the
         full suite. With others beside them, the model is told about those others only."""
-        left = [(label, self._without_old(agent, result, trip) if label == "pytest" else result) for label, result in fails]
-        return [(label, result) for label, result in left if label != "pytest" or result]
+        left = []
+        if any(projects.label_of(label)[1] == "pytest" for label, _ in fails):
+            self.skipped = []
+        for label, result in fails:
+            if projects.label_of(label)[1] == "pytest":
+                result = self._without_old(agent, label, result, trip)
+                if not result:
+                    continue
+            left.append((label, result))
+        return left
 
-    def _without_old(self, agent, result: str, trip: Callable[[str], None]) -> str:
+    def _without_old(self, agent, label: str, result: str, trip: Callable[[str], None]) -> str:
         """"" when only exempt tests fail, the result as it is when none does, else a result with the others."""
-        self.skipped = []
+        project = projects.label_of(label)[0]
+        root, known = agent.ws.root / project, self.before.setdefault(project, {})
         now = parse(result)
         if not now.failed or agent.cancel.is_set():
             return result
         wt = agent.ws.worktree
-        start, zones = wt.base if wt is not None else self.start, agent.ws.check_zones
-        diff = diff_files(agent.ws.root, start)
-        mine = set(test_files(agent.ws.root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
+        start, zones = wt.base if wt is not None else self.start.get(project, ""), agent.ws.check_zones
+        diff = diff_files(root, start)
+        mine = set(test_files(root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
         old: set[str] = set()
         new_fails, said = dict(now.failed), result
         for _ in range(3):   # -x in _run_checks stops at the first failure; the full run may show more
             others = {t: m for t, m in new_fails.items()
                       if t.partition("::")[0] not in mine and t.split("::")[-1].split("[")[0] not in self.task}
-            if ask := [t for t, m in others.items() if not same_failure(self.before.get(t), m)]:
+            if ask := [t for t, m in others.items() if not same_failure(known.get(t), m)]:
                 agent.ui.info(f"→ check on base: {len(ask)} failing test(s)")
-                self.before |= on_base(agent.ws.root, ask, start, zones, agent.cancel).failed
-            old |= {t for t, m in others.items() if same_failure(self.before.get(t), m)}
+                known |= on_base(root, ask, start, zones, agent.cancel).failed
+            old |= {t for t, m in others.items() if same_failure(known.get(t), m)}
             if left := {t: m for t, m in new_fails.items() if t not in old}:   # the change's own, or it touched them
                 return self._without(said or _summary(left), old) if old else result
             agent.ui.info(f"→ check: pytest without {len(old)} pre-existing failure(s)")
@@ -250,13 +260,13 @@ class Focused:
                 _NON_TTY_DESELECT not in self.task
                 and not any(Path(f).name in ("test_cli.py", "test_cli_e2e.py") for f in mine)
             )
-            rest = pytest(agent.ws.root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones,
+            rest = pytest(root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones,
                           cancel=agent.cancel)
             if rest.ok is True or (rest.failed and not rest.unseen and old.issuperset(rest.failed)):
-                self.skipped = sorted(old)
+                self.skipped += sorted(f"{project}/{t}" if project else t for t in old)
                 trip("pre_existing_skipped")
-                agent.actions.append({"kind": "command", "what": "check: pytest", "status": "ok",
-                                      "detail": f"all but {len(self.skipped)} that failed before the change"})
+                agent.actions.append({"kind": "command", "what": f"check: {label}", "status": "ok",
+                                      "detail": f"all but {len(old)} that failed before the change"})
                 return ""
             new_fails = {t: m for t, m in rest.failed.items() if t not in old}
             if rest.ok is None or not new_fails:
