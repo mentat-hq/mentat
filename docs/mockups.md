@@ -79,7 +79,7 @@ the tree included), font size and text. Then `scripts/mockups/fidelity.mjs --rea
 3. otherwise checks the commit out in a temporary worktree and draws the same recipes from it in real VS Code
    (`--ext <worktree>/vscode-extension`, its own agent), on the same machine, so only mentat's code differs.
    In CI a mockup drawn by an earlier passing run is used again while its approval, recipe, drawing code, VS Code
-   and runner image are the same and it still passes the gate (`--cache`). The rest is drawn.
+   and runner image are the same and it still passes the gate (`--cache`). The merge queue also takes those of the PR's own run. The rest is drawn.
    `--engine headless` draws them in headless Chromium instead (quicker, a little less like VS Code);
 4. scores each state with `scripts/mockups/fidelity.py` and writes the table to the job summary.
 

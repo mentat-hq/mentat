@@ -28,7 +28,8 @@ The real VS Code check runs once if it can. When a PR passes, its run leaves an 
 of the code a picture or its score depends on: the extension, the agent, the recipes, the approved mockups, the
 drawing scripts, the workflow and the VS Code version (`INPUTS` in `scripts/ui_pass.py`). In the queue that pass counts
 only if the queue commit has the same hash and the run was this PR's own, on its current head, from this repo.
-Otherwise everything is drawn again, for example when another UI or agent change merged in between. Not in the hash:
+Otherwise everything is drawn again, for example when another UI or agent change merged in between. It then still starts from
+the mockups the PR's own run drew (`ui_pass.py mockups`), each checked again before use. Not in the hash:
 GitHub's runner image, its fonts and the Node version. Every PR's own run draws everything, so it shows a change in those.
 
 The push to main after a merge doesn't draw again either. The queue moves main to the very commit it tested, so
