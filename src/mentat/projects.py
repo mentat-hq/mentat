@@ -10,7 +10,6 @@ import shlex
 from pathlib import Path
 
 from . import context as context_mod, links
-from .repomap import repo_map
 from .workspace import SKIP_DIRS
 
 RULES_EACH = 3000   # characters of a rules file the model gets
@@ -113,6 +112,7 @@ def context(root: Path) -> str:
     top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
                  if p.name in names or p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
     parts.append("\nTop of the project folder: " + ", ".join(top))
+    from .repomap import repo_map   # late: it imports workspace.py, which imports this module
     smap = repo_map(root, projects=names if len(names) <= SHOWN else [])
     if smap:
         parts.append(smap)

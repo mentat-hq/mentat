@@ -545,16 +545,40 @@ class Workspace:
         return next((i for i in range(len(self.undo), 0, -1) if any(self.undo[i - 1][0].resolve().is_relative_to(m) for m in mine)), 0)
 
     def tests_passed(self, project: str = "") -> bool:
-        """Has a test run passed since the last edit? Of this project, or of each one edited in a folder of projects."""
-        if self.tests_ok_at == len(self.undo):
-            return True
-        names = [project] if project else [n for n in projects.inside(self.root) if self._last_edit(n)]
-        return bool(names) and all(self.tests_ok_in.get(n, -1) >= self._last_edit(n) for n in names)
+        """Has a test run passed since the last edit? In a folder of projects: of this one."""
+        if projects.inside(self.root):
+            return self.tests_ok_in.get(project, -1) >= self._last_edit(project)
+        return self.tests_ok_at == len(self.undo)
+
+    def _shares(self, project: str) -> list[str]:
+        """The projects a pull request from this one covers: itself, and other folders of the same repository."""
+        top = worktree_mod.toplevel(self.root / project)
+        return [n for n in projects.inside(self.root) if n == project or top and worktree_mod.toplevel(self.root / n) == top]
+
+    def _checks_missing(self, project: str, then: str) -> str:
+        """Why a pull request can't be opened or merged yet: checks since the last edit. Without a project: of every one edited."""
+        names = projects.inside(self.root)
+        covered = self._shares(project) if project else names
+        failed = [n for n in covered if any("prepush.sh" in c and not ok for c, (ok, _) in self.final_checks(n).items())]
+        if failed or not names and self.prepush_failed_at == len(self.undo):
+            return ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
+                    "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
+        untested = [n for n in covered if self._last_edit(n) and not self.tests_passed(n)]
+        if untested:
+            return (f"error: [fix-arg] NOT RUN: run the tests of {' and '.join(untested)} first, each from its own folder "
+                    f"(`cd {untested[0]} && <its test command>`): none has passed there since your last edit. Push any fix, then {then}.")
+        if not names and self.undo and not self.tests_passed():
+            return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
+                    f"pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then {then}.")
+        return ""
 
     def _project_of(self, command: str) -> str:
-        """The project of a folder of projects that a command starts in, `cd etl && ...`. "" for none."""
-        m = re.match(r"""cd\s+(['"]?)(?:\./)?([^/'"&;|]+?)(?:/[^'"&;|]*)?\1\s*(?:&&|;)""", command)
-        return m[2] if m and m[2] in projects.inside(self.root) else ""
+        """The project of a folder of projects that all of a command runs in, `cd etl && ...`. "" for none, or when it moves on."""
+        m = re.match(r"""cd\s+(['"]?)(?:\./)?([^/'"&;|]+?)(/[^'"&;|]*)?\1\s*(?:&&|;)""", command)
+        if not m or m[2] not in projects.inside(self.root) or ".." in (m[3] or ""):
+            return ""
+        rest = re.sub(r"""'[^']*'|"(?:\\.|[^"\\])*\"""", "", command[m.end():])   # words in a text are no commands
+        return "" if re.search(r"(?:^|[\s;&|(])(?:cd|pushd|popd)(?=\s|$)|\bgit\s+-C", rest) else m[2]
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
         """Work in an existing worktree (an earlier worker's) from the start."""
@@ -1157,21 +1181,17 @@ class Workspace:
             # a plain folder of projects has no worktree
             if why and (self.worktree or links.of(self.root) or self._git("rev-parse", "--git-dir")[0] == 0):
                 return why
-        prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
-                       "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
         is_create = pr_mod.is_pr_create(command)
         project = self._project_of(command)   # its own tests, commits and pull request
         at = self.root / project
         pr_body_file = ""
         if is_create:
-            if self.prepush_failed_at == len(self.undo):
-                return prepush_err
             if not project and (names := projects.inside(self.root)):
+                name = next((n for n in names if self._last_edit(n)), names[0])
                 return ("error: [fix-arg] NOT RUN: each project here gets a pull request of its own. Start the command with "
-                        f"the project's folder, for example `cd {names[0]} && gh pr create ...`.")
-            if self._last_edit(project) and not self.tests_passed(project):
-                return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                        "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then open the PR.")
+                        f"the project's folder and stay in it: `cd {name} && gh pr create ...`.")
+            if missing := self._checks_missing(project, "open the PR"):
+                return missing
             st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no", cwd=at)
             if st_code == 0 and st_out:
                 return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
@@ -1179,7 +1199,7 @@ class Workspace:
             # A pull request shows what the remote has: #311's worker opened one for a commit it never pushed.
             pushes = self._PUSH_RX.search(command[:pr_mod.gh_create_at(command)])
             code, remotes = self._git("remote", cwd=at)
-            if not pushes and code == 0 and remotes and self._git("rev-parse", "HEAD", cwd=at) not in self.pushed:
+            if not pushes and code == 0 and remotes and self._git("rev-parse", "HEAD", cwd=at)[1] not in self.pushed:
                 code, left = self._git("rev-list", "--count", "HEAD", "--not", "--remotes", cwd=at)
                 if code == 0 and left.isdigit() and left != "0":
                     to = "origin" if "origin" in remotes.split() else remotes.split()[0]
@@ -1192,8 +1212,10 @@ class Workspace:
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
             m = re.match(r"mentat \((.+)\) <", self.attribution or "")
+            checks_ran = self.final_checks(project) if not project else {
+                c if n == project else projects.label_in(n, c): ok for n in self._shares(project) for c, ok in self.final_checks(n).items()}
             command, _, err = pr_mod.rewrite_gh_create(
-                command, at, self.final_checks(project), self.task_hint,
+                command, at, checks_ran, self.task_hint,
                 f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
                 require_issue=True, looked_up="\n".join(self.issues_read))
             if err:
@@ -1208,13 +1230,10 @@ class Workspace:
             except ValueError:
                 pass
         if re.search(r"\bgh\s+pr\s+merge\b", command):
-            if self.prepush_failed_at == len(self.undo):
-                return prepush_err
-            if self._last_edit(project) and not self.tests_passed(project):
-                # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
-                # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
-                return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                        "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then merge.")
+            # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
+            # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
+            if missing := self._checks_missing(project, "merge"):
+                return missing
         try:
             check = pr_mod.check_label(command)
             worktree_note = ""
@@ -1368,16 +1387,17 @@ class Workspace:
             if self.cancel is not None and self.cancel.is_set():
                 return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
             if rc == 0 and self._PUSH_RX.search(command):
-                self.pushed.add(self._git("rev-parse", "HEAD", cwd=at))
+                code, head = self._git("rev-parse", "HEAD", cwd=at)
+                self.pushed |= {head} if code == 0 else set()
             if check:
                 check = projects.label_in(project, check) if project else check
                 self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
                 self.checks_epoch[check] = self._last_edit(project)
-                if re.search(r"test", check, re.I) and project:
+                if project and re.search(r"test|prepush\.sh\b", check, re.I):
                     self.tests_ok_in[project] = self._last_edit(project) if rc == 0 else -1
-                elif re.search(r"test", check, re.I):
+                elif not project and re.search(r"test", check, re.I):
                     self.tests_ok_at = len(self.undo) if rc == 0 else None
-                if re.search(r"prepush\.sh\b", check, re.I):
+                if not project and re.search(r"prepush\.sh\b", check, re.I):
                     self.prepush_failed_at = None if rc == 0 else len(self.undo)
                     if rc == 0:
                         self.tests_ok_at = len(self.undo)
