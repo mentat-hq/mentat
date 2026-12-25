@@ -110,6 +110,12 @@ def _model_sampling(model: str) -> dict:
     return out
 
 
+@lru_cache
+def _thinks_in_tags(model: str) -> bool:
+    from . import sources
+    return bool((sources.catalog().get(model) or {}).get("think_tags"))
+
+
 def _messages(messages: list[dict]) -> list[dict]:
     """mentat's messages as OpenAI ones: call ids, arguments as text, images as data URLs. Ids count within one reply,
     so trimming old messages never changes the text of the ones that stay (the prompt cache depends on it)."""
@@ -149,6 +155,8 @@ def request(payload: dict) -> dict:
         out["max_tokens"] = int(opts["num_predict"])
     if payload.get("tools"):
         out["tools"] = payload["tools"]
+        if _thinks_in_tags(payload["model"]):
+            out["reasoning_format"] = "none"  # the thought comes as text, tags and all: Thought tells if it was finished
     if payload.get("format") == "json":
         out["response_format"] = {"type": "json_object"}
     if payload.get("think") is not None:
@@ -159,6 +167,54 @@ def request(payload: dict) -> dict:
 
 
 # ---------------------------------------------------------------- reply
+
+class OpenThoughtCall(RuntimeError):
+    """A tool call that began inside an unfinished thought: it isn't run. The text matches toolfmt._BAD_CALL_RX, so the
+    model is asked again."""
+
+    def __init__(self) -> None:
+        super().__init__("error parsing tool call: it began inside an unfinished thought")
+
+
+class Thought:
+    """Splits a reply that starts with <think> into thinking and answer, also when a tag is split over chunks."""
+    OPEN, CLOSE = "<think>", "</think>"
+
+    def __init__(self) -> None:
+        self.state, self.held = "start", ""  # start -> lead -> think -> gap (the empty lines around a thought) -> text
+
+    def split(self, text: str, last: bool = False) -> tuple[str, str]:
+        """(thinking, answer) so far. What could still become a tag waits for the next chunk, or for the last."""
+        text, self.held = self.held + text, ""
+        thinking = ""
+        if self.state == "start":
+            if not last and len(text) < len(self.OPEN) and self.OPEN.startswith(text):
+                self.held = text
+                return "", ""
+            self.state = "lead" if text.startswith(self.OPEN) else "text"
+            text = text.removeprefix(self.OPEN)
+        if self.state == "lead":  # the line break after the tag isn't part of the thought
+            text = text.lstrip()
+            self.state = "think" if text else "lead"
+        if self.state == "think":
+            thinking, closed, rest = text.partition(self.CLOSE)
+            if closed:
+                self.state, thinking, text = "gap", thinking.rstrip(), rest
+            else:
+                keep = 0 if last else next((n for n in range(len(self.CLOSE) - 1, 0, -1)
+                                            if thinking.endswith(self.CLOSE[:n])), 0)
+                body = thinking[:len(thinking) - keep]
+                body = body if last else body.rstrip()  # line breaks before the closing tag aren't part of it either
+                self.held, thinking, text = thinking[len(body):], body, ""
+        if self.state == "gap":
+            text = text.lstrip()
+            self.state = "text" if text else "gap"
+        return thinking, text if self.state == "text" else ""
+
+    @property
+    def open(self) -> bool:
+        return self.state in ("lead", "think")
+
 
 def _calls(parts: dict[int, dict], cut: bool) -> list[dict]:
     """The finished tool calls. A call the token limit cut off is dropped (done_reason says "length")."""
@@ -176,12 +232,12 @@ def _calls(parts: dict[int, dict], cut: bool) -> list[dict]:
     return out
 
 
-def chunks(lines: Iterable[bytes]) -> Iterator[dict]:
+def chunks(lines: Iterable[bytes], raw_thought: bool = False) -> Iterator[dict]:
     """The server's event stream as mentat's chunks. Two kinds are new: {"progress": {total, processed, ...}} while it
     reads the prompt, and {"drafting": n} while it writes a tool call (Ollama is silent in both). Ends without a `done`
-    chunk if the stream just stops."""
+    chunk if the stream just stops. raw_thought: the request asked for the thought as text."""
     parts: dict[int, dict] = {}
-    reason, last = "", {}
+    reason, last, thought = "", {}, Thought() if raw_thought else None
     for raw in lines:
         line = raw.strip()
         if not line.startswith(b"data:"):  # blank lines and keep-alive pings say nothing about the model
@@ -200,9 +256,14 @@ def chunks(lines: Iterable[bytes]) -> Iterator[dict]:
             last = ev
         for choice in ev.get("choices") or []:
             delta = choice.get("delta") or {}
-            msg = {k: v for k, v in (("content", delta.get("content")), ("thinking", delta.get("reasoning_content"))) if v}
+            thinking, content = delta.get("reasoning_content") or "", delta.get("content") or ""
+            if thought:
+                thinking, content = thought.split(content, last=bool(choice.get("finish_reason")))
+            msg = {k: v for k, v in (("content", content), ("thinking", thinking)) if v}
             if msg:
                 yield {"message": msg}
+            if delta.get("tool_calls") and thought and thought.open:
+                raise OpenThoughtCall()
             for c in delta.get("tool_calls") or []:
                 part, fn = parts.setdefault(int(c.get("index") or 0), {"name": "", "arguments": ""}), c.get("function") or {}
                 part["name"] += fn.get("name") or ""
