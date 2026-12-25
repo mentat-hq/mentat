@@ -29,6 +29,8 @@ COMMANDS = [
     ("/profile", "name", "coder, sysops, ux or stats"),
     ("/exit", "", "leave (also /quit, Ctrl-D)"),
 ]
+# The others change the chat that a run is working on, so they wait for its end.
+DURING_A_RUN = ("/help", "/status", "/mode", "/thoughts")
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
         "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
         "  Ctrl+V attaches a copied picture (Alt+V in Windows Terminal) · so does pasting or dropping its file")

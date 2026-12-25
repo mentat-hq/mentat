@@ -801,7 +801,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                             worktrees=getattr(args, "worktrees", False))
         orch.ghost = getattr(args, "incognito", False)
         # The mode sits on the ui, which each worker shares.
-        _start_mode(SimpleNamespace(ws=SimpleNamespace(ui=ui), set_plan=lambda on: setattr(orch, "plan_only", on)), args)
+        _start_mode(SimpleNamespace(plan=orch.plan_only, ws=SimpleNamespace(ui=ui), set_plan=lambda on: setattr(orch, "plan_only", on)), args)
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():

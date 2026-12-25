@@ -588,7 +588,7 @@ class TerminalUI:
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
         self.allow = allow or []
-        self.auto_edit = auto_edit
+        self.auto_edit, self.edit_outside = auto_edit, False
         self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
         self.color = (sys.stdout.isatty() and not os.environ.get("NO_COLOR")) if color is None else color
@@ -642,7 +642,7 @@ class TerminalUI:
             code = "32" if line.startswith("+") and not line.startswith("+++") else \
                    "31" if line.startswith("-") and not line.startswith("---") else "0"
             print(self._c(code, line), file=self._side())
-        return self.auto_edit or in_hands_off(self, path) or self._yes(f"Apply this change to {path}?", "edit")
+        return (self.auto_edit and not self.edit_outside) or in_hands_off(self, path) or self._yes(f"Apply this change to {path}?", "edit")
 
     def approve_command(self, command: str) -> bool:
         print(self._c("33", f"$ {command}"), file=self._side())
@@ -1414,15 +1414,16 @@ class Agent:
             return ""
 
     def tools(self) -> list[dict]:
-        extra = self.mcp.load() if (self.mcp and not self.plan) else []
-        if self.mcp and not self.plan and not self._mcp_announced:
+        plan = self.plan or self.condensing  # a summary changes nothing; the mode stays, somebody may change it meanwhile
+        extra = self.mcp.load() if (self.mcp and not plan) else []
+        if self.mcp and not plan and not self._mcp_announced:
             self._mcp_announced = True
             note = self.mcp.summary()
             if note:
                 self.ui.info(note)
-        ssh_tools = (SSH_READ_TOOLS + ([] if self.plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
-        all_tools = READ_TOOLS + ([] if self.plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
-            ([] if (self.plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
+        ssh_tools = (SSH_READ_TOOLS + ([] if plan else SSH_WRITE_TOOLS)) if self.ssh.list_hosts() else []
+        all_tools = READ_TOOLS + ([] if plan else WRITE_TOOLS + [PLAN_TOOL]) + ssh_tools + extra + [CHECKLIST_TOOL, SPECIALIST_TOOL, PREVIEW_TOOL, ASK_TOOL] + \
+            ([] if (plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
@@ -1823,8 +1824,6 @@ class Agent:
             "steps. Keep every exact fact needed to continue: hostnames and IPs, usernames, paths, "
             "commands that worked, and what failed and why (never secret values). Do not call any tools.")}
         self.messages.append(prompt)
-        saved_plan = self.plan
-        self.plan = True
         self.quiet, self.condensing = quiet, True
         try:
             reply = badcalls.summary(self)
@@ -1833,7 +1832,6 @@ class Agent:
                 self.messages.pop()
             raise
         finally:
-            self.plan = saved_plan
             self.quiet = self.condensing = False
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
@@ -2087,7 +2085,7 @@ class Agent:
             if not swa:
                 self.trim()
             try:
-                reply = self.chat()
+                planned, reply = self.plan, self.chat()  # the mode it was asked in: a plan isn't carried out unasked
             except RetryStep:
                 self.ui.info("(retrying this step)")
                 continue
@@ -2147,14 +2145,14 @@ class Agent:
                     reply["content"] = empty
                     if not isinstance(self.ui, JsonUI):
                         self.ui.say(empty + "\n")
-                if nudges < MAX_NUDGES and (cut_off or (not self.plan and announces_action(reply["content"]))):
+                if nudges < MAX_NUDGES and (cut_off or (not planned and announces_action(reply["content"]))):
                     nudges += 1
                     self.ui.info("(reply was cut off; continuing)" if cut_off else "(continuing: it said what it would do but didn't do it)")
                     self.messages.append({"role": "user", "content": CONTINUE_CUT if cut_off else NUDGE})
                     trip("cut_continue" if cut_off else "announce_nudge")
                     continue
                 failed = unfinished_edits(self.actions, self.ws.root)
-                if failed and not failed_nudged and not self.plan:
+                if failed and not failed_nudged and not planned:
                     failed_nudged = True
                     self.ui.info(f"(continuing: the edit to {', '.join(failed)} failed and wasn't redone)")
                     self.messages.append({"role": "user", "content": UNFINISHED_NUDGE.format(paths=", ".join(failed))})
@@ -2654,7 +2652,7 @@ class JsonUI(TerminalUI):
         if in_hands_off(self, path):
             self.emit({"type": "info", "text": f"Hands-off: edited {path} without asking"})
             return True
-        if self.auto_edit:
+        if self.auto_edit and not self.edit_outside:
             self.emit({"type": "info", "text": f"auto-approved edit to {path}"})
             return True
         return self._answer("edit", self._card({"type": "approve_edit", "path": path, "diff": diff, "old": old or "", "new": new or ""},

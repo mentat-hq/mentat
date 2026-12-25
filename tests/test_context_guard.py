@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, ctxguard, llm, orchestrator
+from mentat import agent, ctxguard, llm, modes, orchestrator
 import fake_llama
 from test_agent import FakeUI
 
@@ -102,6 +102,30 @@ def test_mid_run_compaction_keeps_the_task_word_for_word(tmp_path, monkeypatch):
     task = a.messages[a._task_idx]
     assert a._task_idx > 0 and TASK in task["content"] and "read f0.py" in task["content"]
     assert a.messages[0]["role"] == "system"
+
+
+def test_the_mode_can_change_while_a_chat_is_condensed(tmp_path, monkeypatch):
+    a = _agent(tmp_path)
+    _big_turn(a, n=2, size=2000)
+
+    def chat():
+        offered = {t["function"]["name"] for t in a.tools()}
+        assert "write_file" not in offered and modes.current(a) == "edit"
+        modes.apply_mode(a, "ask")
+        return {"role": "assistant", "content": "- read f0.py"}
+    monkeypatch.setattr(a, "chat", chat)
+    a.compact(quiet=True)
+    assert modes.current(a) == "ask"
+
+
+def test_a_mode_with_the_same_prompt_leaves_the_prompt_alone(tmp_path):
+    """The engine would read the whole chat again."""
+    a = _agent(tmp_path)
+    a.messages[0]["content"] = "as it was"
+    modes.apply_mode(a, "auto")
+    assert a.messages[0]["content"] == "as it was" and a.ws.ui.auto_edit
+    modes.apply_mode(a, "ask")
+    assert "as it was" not in a.messages[0]["content"]
 
 
 TAGS = "- Added toolfmt.py: reads <tool_call>{json}</tool_call> and <TOOLCALL>[...]</TOOLCALL> lists"

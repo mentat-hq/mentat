@@ -803,14 +803,11 @@ class Workspace:
                     "put the file in one of them.")
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
-        saved_auto = getattr(self.ui, "auto_edit", False)
-        if outside:
-            self.ui.auto_edit = False  # edits outside the project always ask, even in Auto mode
+        self.ui.edit_outside = outside  # always asks, even in Auto; not by changing the mode, which may change while it waits
         try:
             ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
         finally:
-            if outside:
-                self.ui.auto_edit = saved_auto
+            self.ui.edit_outside = False
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
