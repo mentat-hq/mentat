@@ -40,7 +40,7 @@ def _agent(tmp_path, mgr, answers):
         cards.append((host, text, remember))
         return answers.pop(0) if answers else (False, None)
     ui.approve_remote = approve_remote
-    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False, attribution=False)
+    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, attribution=False)
     a.ssh = mgr
     return a, cards
 

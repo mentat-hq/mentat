@@ -90,7 +90,7 @@ def _thinks(sent):
 def test_the_worker_asks_again_and_the_second_time_without_a_thought(tmp_path, monkeypatch):
     srv, sent = _server(monkeypatch, [OPEN, OPEN, _answer("All done."), _answer("Again.")])
     try:
-        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI(), enable_mcp=False)
+        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI())
         a.effort = "medium"
         out = a.run("what is in this folder?")
         assert "All done." in out and not (tmp_path / "invented").exists()
@@ -104,7 +104,7 @@ def test_the_worker_asks_again_and_the_second_time_without_a_thought(tmp_path, m
 def test_a_summary_is_asked_once_more_without_a_thought(tmp_path, monkeypatch):
     srv, sent = _server(monkeypatch, [OPEN, _answer("- did it")])
     try:
-        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI(), enable_mcp=False)
+        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI())
         a.messages += [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
         assert a.compact() == "- did it"
         assert _thinks(sent) == [None, False] and not a.think_off
@@ -117,7 +117,7 @@ def test_a_thought_comes_back_after_a_good_reply(tmp_path, monkeypatch):
             {"message": {"tool_calls": [{"function": {"name": "list_dir", "arguments": {"path": "."}}}]}, "done": True}]
     srv, sent = _server(monkeypatch, [OPEN, OPEN, look, OPEN, _answer("All done."), _answer("Again.")])
     try:
-        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI(), enable_mcp=False)
+        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI())
         assert "All done." in a.run("what is in this folder?")
         assert _thinks(sent[:5]) == [None, None, False, None, None]
         assert not any("<think>" in str(m) for b in sent for m in b["messages"])
@@ -144,7 +144,7 @@ def test_the_engine_is_told_to_stop_writing(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "_gpu_util", lambda: None)
     srv = fake_llama.serve(monkeypatch, Handler)
     try:
-        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI(), enable_mcp=False)
+        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI())
         a.messages.append({"role": "user", "content": "hi"})
         with pytest.raises(llamacpp.OpenThoughtCall):
             a.chat()
@@ -160,7 +160,7 @@ def test_the_engine_is_told_to_stop_writing(tmp_path, monkeypatch):
 def test_a_thought_that_never_ends_is_still_stopped_at_the_limit(tmp_path, monkeypatch):
     srv, sent = _server(monkeypatch, [[{"message": {"content": "<think>\n"}}] + [{"message": {"content": "abcd " * 200}}] * 40])
     try:
-        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI(), enable_mcp=False)
+        a = agent.Agent(tmp_path, QWEN, agent.TerminalUI())
         a.messages.append({"role": "user", "content": "hi"})
         assert a.chat()["think_capped"]
     finally:
@@ -170,7 +170,7 @@ def test_a_thought_that_never_ends_is_still_stopped_at_the_limit(tmp_path, monke
 def test_the_conductor_asks_again_too(tmp_path, monkeypatch):
     srv, sent = _server(monkeypatch, [OPEN, OPEN, _answer("Hello.")])
     try:
-        o = Orchestrator(tmp_path, QWEN, ui=agent.TerminalUI(), enable_mcp=False)
+        o = Orchestrator(tmp_path, QWEN, ui=agent.TerminalUI())
         o._conductor_trace = None
         got = o._front_chat([{"role": "user", "content": "hi"}])
         assert got["message"]["content"] == "Hello." and _thinks(sent) == [None, None, False]

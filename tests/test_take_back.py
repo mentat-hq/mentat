@@ -33,7 +33,7 @@ class Session:
             def run(self, brief, images=None):
                 test.jobs.pop(0)(self.ws)
                 return "Done: it works"
-        self.agent = agent.Agent(root, "m", ui=agent.JsonUI(auto_edit=True, out=self), session_file=logs / "s.json", enable_mcp=False)
+        self.agent = agent.Agent(root, "m", ui=agent.JsonUI(auto_edit=True, out=self), session_file=logs / "s.json")
         self.agent.ui.check_diagnostics = lambda path: []     # else it waits for an editor
         self.conductor = Orchestrator(root, "m", ui=self.agent.ui, worker_factory=Worker, worktrees=True, transcript_dir=logs / "logs",
                                       chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [

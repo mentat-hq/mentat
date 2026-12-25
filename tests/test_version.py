@@ -72,6 +72,6 @@ def test_version_in_worker_and_orchestrator_prompts(tmp_path, monkeypatch):
     from mentat import agent
     from mentat.orchestrator import ORCHESTRATOR_SYSTEM
     monkeypatch.delenv("MENTAT_EXT_VERSION", raising=False)
-    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
     assert f"You are mentat {mentat.__version__}" in a.messages[0]["content"]
     assert "{version_note}" in ORCHESTRATOR_SYSTEM

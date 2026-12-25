@@ -182,7 +182,7 @@ def test_a_run_that_will_not_stop_keeps_its_chat(repo, tmp_path, monkeypatch):  
 def test_stop_waits_for_a_run_that_is_only_starting(tmp_path):
     """The worker thread runs before it says busy, and clears the Stop event first."""
     import threading
-    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
 
     class Orch:
         busy = False
@@ -245,11 +245,11 @@ def _branch(root):
 def test_a_ghost_chats_branch_does_not_quote_it(repo, monkeypatch, how):  # noqa: F811
     monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
     ui = agent.JsonUI(out=io.StringIO())
-    a = agent.Agent(repo, "m", ui=ui, enable_mcp=False, incognito=how == "started as a ghost")
+    a = agent.Agent(repo, "m", ui=ui, incognito=how == "started as a ghost")
     if how == "single agent":
         a.set_incognito(True)
     if how == "worker without a worktree":
-        orch = Orchestrator(repo, "m", ui=ui, enable_mcp=False)
+        orch = Orchestrator(repo, "m", ui=ui)
         orch.ghost = True
         a = orch._spawn_worker()
     a.ws.task_hint = "please hide zanzibar"
@@ -261,7 +261,7 @@ def test_a_ghost_chats_worker_saves_no_notes_or_traces(tmp_path, monkeypatch, sl
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", slim)
     saved = []
     monkeypatch.setattr(agent.trace_mod, "save", lambda rec, incognito=False: saved.append(incognito))
-    orch = Orchestrator(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    orch = Orchestrator(tmp_path, "m", ui=agent.JsonUI(out=io.StringIO()))
     names = [t["function"]["name"] for t in orch._spawn_worker().tools()]
     orch.ghost = True
     w = orch._spawn_worker()
@@ -299,7 +299,7 @@ def test_starting_with_incognito_keeps_the_saved_chat(tmp_path, monkeypatch, whe
     f.write_text(json.dumps([{"role": "user", "content": "my saved chat"}]))
     out = io.StringIO()
     ui = agent.TerminalUI(color=False) if where == "terminal" else agent.JsonUI(out=out)
-    a = agent.Agent(tmp_path, "m", ui=ui, session_file=f, enable_mcp=False, incognito=True)
+    a = agent.Agent(tmp_path, "m", ui=ui, session_file=f, incognito=True)
     if where == "terminal":
         monkeypatch.setattr("sys.stdin", io.StringIO("/clear\n"))
         plain.repl(a)
@@ -314,7 +314,7 @@ def test_starting_with_incognito_keeps_the_saved_chat(tmp_path, monkeypatch, whe
 
 
 def test_terminal_clear_and_resume(tmp_path, monkeypatch):
-    a = agent.Agent(tmp_path, "m", ui=agent.TerminalUI(color=False), session_file=tmp_path / "s.json", enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=agent.TerminalUI(color=False), session_file=tmp_path / "s.json")
     seen = []
     monkeypatch.setattr(a.ui, "info", lambda text: seen.append((text.split("(")[0].strip(), len(_allowed(a)))))
 

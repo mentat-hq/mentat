@@ -184,7 +184,7 @@ def _agent(tmp_path, mgr, answers):
         cards.append((host, text, remember))
         return answers.pop(0) if answers else (False, None)
     ui.approve_remote = approve_remote
-    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False, attribution=False)
+    a = agent_mod.Agent(tmp_path, "gemma4:12b", ui=ui, attribution=False)
     a.ssh = mgr
     return a, cards
 
@@ -283,7 +283,7 @@ def test_hosts_named_in_task():
 
 def test_task_naming_a_host_gets_the_remote_note(tmp_path, mgr):
     from mentat import agent as agent_mod
-    a = agent_mod.Agent(tmp_path, "fake:1b", ui=agent_mod.TerminalUI(), enable_mcp=False, attribution=False)
+    a = agent_mod.Agent(tmp_path, "fake:1b", ui=agent_mod.TerminalUI(), attribution=False)
     a.ssh = mgr
     note = a.ssh_task_note("On loki, find why the web service is down.")
     assert "loki is an SSH host" in note and "remote_exec" in note and "run_command" in note

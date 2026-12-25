@@ -23,7 +23,7 @@ def ask(monkeypatch, tmp_path, *parts):
     srv = fake_llama.serve(monkeypatch, Server)
     try:
         out = io.StringIO()
-        a = agent.Agent(tmp_path, "m", agent.JsonUI(inp=io.StringIO(), out=out), 8192, enable_mcp=False, incognito=True)
+        a = agent.Agent(tmp_path, "m", agent.JsonUI(inp=io.StringIO(), out=out), 8192, incognito=True)
         a.messages.append({"role": "user", "content": "hi"})
         reply = a.chat()
     finally:

@@ -12,7 +12,7 @@ from mentat import access, agent, cli, modes, plain
 def _agent(tmp_path: Path) -> agent.Agent:
     proj = tmp_path / "proj"
     proj.mkdir()
-    return agent.Agent(proj, "m", agent.JsonUI(allow=[], out=io.StringIO()), enable_mcp=False)
+    return agent.Agent(proj, "m", agent.JsonUI(allow=[], out=io.StringIO()))
 
 
 def _chat(argv: list[str]) -> argparse.Namespace:
@@ -54,7 +54,7 @@ def test_no_flags_leave_the_mode_alone(tmp_path: Path):
 
 
 def _started(tmp_path: Path, *flags: str) -> agent.Agent:
-    a = agent.Agent(tmp_path, "m", agent.TerminalUI(color=False), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", agent.TerminalUI(color=False))
     a.ui._yes = lambda question, kind="": False  # anything that asks is refused
     cli._start_mode(a, _chat([*flags]))
     return a
@@ -152,7 +152,7 @@ def test_picked_folders_are_remembered_but_not_from_a_ghost_chat(tmp_path: Path,
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "zone").mkdir()
     (tmp_path / "proj").mkdir()
-    a = agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()), enable_mcp=False, incognito=ghost)
+    a = agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()), incognito=ghost)
     switch = modes.Switch(a)
     switch.pick("hands-off", None, [str(tmp_path / "zone")])
     assert a.ws.ui.hands_off == [(tmp_path / "zone").resolve()]

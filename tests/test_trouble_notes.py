@@ -26,10 +26,10 @@ def run(tmp_path: Path, monkeypatch):
         real = ui.emit
         ui._out = io.StringIO()
         ui.emit = lambda e: (events.append(e), real(e))[1]  # type: ignore[method-assign]
-        a, spawned, sent = agent.Agent(tmp_path, "m", ui, enable_mcp=False), [], []
+        a, spawned, sent = agent.Agent(tmp_path, "m", ui), [], []
 
         def factory(root, model, **kw):
-            w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+            w = agent.Agent(root, model, kw["ui"])
             kind = kinds[min(len(spawned), len(kinds) - 1)]
             spawned.append(w)
 
@@ -45,7 +45,7 @@ def run(tmp_path: Path, monkeypatch):
             w.run = work  # type: ignore[method-assign]
             return w
 
-        orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory,
+        orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory,
                             chat_fn=lambda m, msgs, t: (sent.append([dict(x) for x in msgs]), DISPATCH)[1])
 
         def lines():

@@ -155,7 +155,7 @@ def test_set_mode_carries_the_preset(tmp_path: Path):
     proj.mkdir()
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
-    a = agent.Agent(proj, "m", ui, enable_mcp=False)
+    a = agent.Agent(proj, "m", ui)
     lines = [json.dumps({"type": "set_mode", "mode": "auto", "preset": "aggressive"}),
              json.dumps({"type": "set_mode", "mode": "edit"}), json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
@@ -204,7 +204,7 @@ def own_file(tmp_path: Path, monkeypatch):
 
 def _panel(tmp_path: Path) -> agent.Agent:
     (tmp_path / "proj").mkdir(exist_ok=True)
-    return agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()), enable_mcp=False)
+    return agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()))
 
 
 def _said(a: agent.Agent) -> list[dict]:

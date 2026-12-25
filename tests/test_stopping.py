@@ -19,10 +19,10 @@ class Chat:
     def __init__(self, root: Path, front, linger: float = 0.0):
         inp, self.feed = _pipe()
         self.out, self.workers = io.StringIO(), []
-        self.main = agent.Agent(root, "m", agent.JsonUI(inp=inp, out=self.out, auto_edit=True), enable_mcp=False)
+        self.main = agent.Agent(root, "m", agent.JsonUI(inp=inp, out=self.out, auto_edit=True))
 
         def worker(r, model, **kw):
-            w = agent.Agent(r, model, kw["ui"], enable_mcp=False)
+            w = agent.Agent(r, model, kw["ui"])
 
             def chat():
                 w.cancel.wait(20)
@@ -33,7 +33,7 @@ class Chat:
             self.workers.append(w)
             return w
 
-        self.orch = Orchestrator(root, "m", ui=self.main.ui, enable_mcp=False, worker_factory=worker, chat_fn=front)
+        self.orch = Orchestrator(root, "m", ui=self.main.ui, worker_factory=worker, chat_fn=front)
         self.loop = threading.Thread(target=agent.json_repl, args=(self.main,),
                                      kwargs={"inp": inp, "orchestrator": self.orch}, daemon=True)
         self.loop.start()
@@ -175,7 +175,7 @@ def test_a_restart_of_the_worker_does_not_cancel_a_question(tmp_path: Path):
 def test_a_typed_stop_and_waiting_messages_without_an_orchestrator(tmp_path: Path):
     inp, feed = _pipe()
     out = io.StringIO()
-    a = agent.Agent(tmp_path, "m", agent.JsonUI(inp=inp, out=out), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", agent.JsonUI(inp=inp, out=out))
     asked = []
 
     def chat():
@@ -287,7 +287,7 @@ def test_a_remote_write_is_not_cut_in_the_middle(tmp_path: Path, monkeypatch):
 def test_stop_during_an_edits_check(tmp_path: Path, monkeypatch, when):
     f = tmp_path / "a.py"
     f.write_text("x = 1\n")
-    a = agent.Agent(tmp_path, "m", agent.JsonUI(out=io.StringIO(), auto_edit=True), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", agent.JsonUI(out=io.StringIO(), auto_edit=True))
     a.ws.cancel = threading.Event()
 
     class Check:

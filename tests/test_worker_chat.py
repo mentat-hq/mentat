@@ -9,31 +9,31 @@ from test_agent import FakeUI
 
 
 def test_orchestrator_worker_knows_its_name_and_roles(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI())
     w = orch._spawn_worker()
     sys_prompt = w.messages[0]["content"]
     assert sys_prompt.startswith("You are fedaykin, a worker. mentat, the conductor")
     assert "You are a coding agent" in sys_prompt
     assert "Your workers are called fedaykin" in orch.messages[0]["content"]
     # A plain (single-agent) run has no role note.
-    assert agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False).messages[0]["content"].startswith("You are a coding agent")
+    assert agent.Agent(tmp_path, "m", FakeUI()).messages[0]["content"].startswith("You are a coding agent")
 
 
 def test_steers_say_who_wrote_them(tmp_path: Path):
-    w = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    w = agent.Agent(tmp_path, "m", FakeUI())
     w.role_note = agent.WORKER_ROLE
     w.add_steer({"id": 1, "text": "wrong file, it's agent.py"})
     w.add_steer({"id": 2, "text": "also add a test", "from": "conductor"})
     assert w._take_steer()
     assert w.messages[-2]["content"] == "(From the person, typed while you work:) wrong file, it's agent.py"
     assert w.messages[-1]["content"] == "(From mentat, your conductor:) also add a test"
-    plain = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    plain = agent.Agent(tmp_path, "m", FakeUI())
     plain.add_steer({"id": 3, "text": "use tabs"})
     assert plain._take_steer() and plain.messages[-1]["content"] == "use tabs"
 
 
 def test_worker_box_message_is_copied_to_the_conductor(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI())
     got = []
 
     class W:
@@ -54,7 +54,7 @@ def test_progress_probes_do_not_block(tmp_path: Path, monkeypatch):
         time.sleep(1.5)
         return 77
     monkeypatch.setattr(agent, "_gpu_util", slow)
-    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", FakeUI())
     p = agent.Progress(a, 100)
     p.first = p.last = time.monotonic() - 20  # silent for 20 s: a GPU probe is due
     t0 = time.monotonic()
@@ -69,7 +69,7 @@ def test_progress_probes_do_not_block(tmp_path: Path, monkeypatch):
 
 def test_a_new_worker_knows_the_issue_numbers_named_in_the_chat(tmp_path: Path):
     """A pull request may only name an issue that someone named (#311); a retry worker starts with an empty workspace."""
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI())
     orch.messages.append({"role": "user", "content": "Look at issue 500"})
     first = orch._spawn_worker()
     first.ws.issues_read.append("501\tOPEN\tDots")   # it ran `gh issue list`
@@ -78,7 +78,7 @@ def test_a_new_worker_knows_the_issue_numbers_named_in_the_chat(tmp_path: Path):
 
 
 def test_a_stopped_run_names_the_pull_request_it_opened(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False)
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI())
     orch.actions = [{"kind": "command", "what": "gh pr create", "status": "ok", "url": "https://github.com/o/r/pull/1"}] * 2
     assert orch._with_ends("Done.") == "Done."   # the report of a finished run has it already
     orch.was_cancelled = True

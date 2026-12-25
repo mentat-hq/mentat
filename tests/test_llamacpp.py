@@ -105,8 +105,8 @@ def test_only_an_orchestrators_worker_is_asked_for_its_models_thinking_level(tmp
         monkeypatch.setattr(agent, "_gpu_util", lambda: None)
         for model, want in (("qwen3.8:27b-q3", {"reasoning_effort": "medium"}), ("gemma4:12b", None), ("my-own:7b", None)):
             ui = agent.TerminalUI()
-            assert asks(Orchestrator(tmp_path, model, ui=ui, enable_mcp=False)._spawn_worker()) == want, model
-            assert asks(agent.Agent(tmp_path, model, ui, enable_mcp=False)) is None  # a direct chat
+            assert asks(Orchestrator(tmp_path, model, ui=ui)._spawn_worker()) == want, model
+            assert asks(agent.Agent(tmp_path, model, ui)) is None  # a direct chat
     finally:
         srv.shutdown()
 

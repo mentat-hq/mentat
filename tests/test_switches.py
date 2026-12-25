@@ -38,7 +38,7 @@ def test_all_off_by_default(monkeypatch):
 @pytest.mark.parametrize("worker,env,slim", [(False, "", False), (True, "", True), (True, "0", False)])
 def test_slim_tools_is_counted_only_for_workers_with_it_on(tmp_path, monkeypatch, worker, env, slim):
     monkeypatch.setenv("MENTAT_SLIM_TOOLS", env)
-    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", FakeUI())
     a.role_note = agent.WORKER_ROLE if worker else ""
     _run(a, [{"role": "assistant", "content": "done"}] * 3, task="say hi")
     rec = a.trace.finish("done")
@@ -56,7 +56,7 @@ def test_slim_tools_keeps_core_coding_tools_and_loads_ssh_or_gpu_only_when_named
     monkeypatch.setattr(agent.gpuqueue, "available", lambda: True)
     cfg = tmp_path / "ssh_config"
     cfg.write_text("Host box1\n  HostName 10.0.0.2\n")
-    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", FakeUI())
     a.ssh = agent.ssh_mod.SSHManager(config_path=cfg)
     a.role_note = agent.WORKER_ROLE
     a.messages.append({"role": "user", "content": "fix a bug in calc.py"})

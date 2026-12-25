@@ -35,7 +35,7 @@ def test_submit_emits_job_start_before_the_worker_runs(tmp_path: Path):
     started = threading.Event()
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
         w.run = lambda brief, images=None: (started.set(), "done")[1]  # type: ignore[method-assign]
         return w
 
@@ -44,7 +44,7 @@ def test_submit_emits_job_start_before_the_worker_runs(tmp_path: Path):
                             "tool_calls": [{"function": {"name": "dispatch_worker",
                                                          "arguments": {"notes": "n", "title": "fix the rail"}}}]}}
 
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=front)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=front)
     done = threading.Event()
     reply, running = orch.submit("please fix the rail", on_done=lambda *a: done.set())
     assert reply is None and running
@@ -57,7 +57,7 @@ def test_submit_emits_job_start_before_the_worker_runs(tmp_path: Path):
 
 def test_checklist_tool_emits_steps_and_progress(tmp_path: Path):
     ui = EmitUI()
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
     assert "checklist" in {t["function"]["name"] for t in a.tools()}
     assert "give steps" in a.call("checklist", {"done": 1})
     out = a.call("checklist", {"steps": "1. Read the code\n- [ ] Change it\n\nRun checks"})
