@@ -26,6 +26,7 @@
 ## Quick Tips
 
 - **Show or hide mentat:** `Ctrl+Alt+B` (it opens in the right side bar). To move it, right-click its title → **Move To**.
+- **Search the chat:** `Ctrl+F` in mentat's tab, then Enter for the next match (`Cmd+F` on a Mac).
 - **Another model:** mentat picks one for your graphics card. To use another from its list, open mentat's Settings and set **Model**.
 - **Slash commands:** `/init`, `/undo`, `/rollback`, `/clear`, `/stats`, `/update`.
 - **Update anytime:** Click the `mentat` icon in the panel title bar → **Update mentat**.

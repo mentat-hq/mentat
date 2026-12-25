@@ -1610,7 +1610,7 @@ class MentatViewProvider {
     if (!this._workerPanel) {
       const panel = vscode.window.createWebviewPanel("mentat.worker", job.meta.title || "worker",
         { viewColumn: this._tab.on ? this._tab.beside : vscode.ViewColumn.Beside, preserveFocus: true },
-        { enableScripts: true, retainContextWhenHidden: true,
+        { enableScripts: true, retainContextWhenHidden: true, enableFindWidget: true,
           localResourceRoots: [vscode.Uri.joinPath(this._context.extensionUri, "media")] });
       const icon = (theme) => vscode.Uri.joinPath(this._context.extensionUri, "media", `icon-${theme}.svg`);
       panel.iconPath = { light: icon("light"), dark: icon("dark") };

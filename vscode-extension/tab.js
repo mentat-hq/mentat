@@ -52,7 +52,7 @@ class Tab {
     this.chat = this.details = null;
     // VS Code brings the chat back after a reload, in its place, and hands it over here. Details has nobody to take it back,
     // so VS Code doesn't save it: the right side opens only on a click, and mentat comes back over the whole width.
-    this.subs = [vscode.window.registerWebviewPanelSerializer(CHAT, { deserializeWebviewPanel: async (p) => { this._adoptChat(p); await this._closeEmpty(); } })];
+    this.subs = [vscode.window.registerWebviewPanelSerializer(CHAT, { deserializeWebviewPanel: (p) => this._back(p) })];
   }
 
   dispose() { for (const s of this.subs) s.dispose(); }
@@ -182,6 +182,14 @@ class Tab {
     if (old.length) await vscode.window.tabGroups.close(old, true);
   }
 
+  /** VS Code brought the tab back after a reload. It keeps the options the tab was made with, so one from a version without
+   *  Ctrl+F would never get it: a new one takes its place. */
+  async _back(panel) {
+    if (!this.on && !panel.options.enableFindWidget) await this.replace();
+    else this._adoptChat(panel);
+    await this._closeEmpty();
+  }
+
   /** VS Code saves the columns apart from their tabs, so the one Details stood in comes back empty. */
   async _closeEmpty() {
     const g = this.on && column(this.beside);
@@ -212,7 +220,7 @@ class Tab {
   _options() { return { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "media")] }; }
 
   _panel(type, title, show) {
-    return vscode.window.createWebviewPanel(type, title, show, { ...this._options(), retainContextWhenHidden: true });
+    return vscode.window.createWebviewPanel(type, title, show, { ...this._options(), retainContextWhenHidden: true, enableFindWidget: true });
   }
 
   _dress(panel, page) {

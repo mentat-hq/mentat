@@ -27,6 +27,7 @@
 // Recipes use the scripts/uicheck step format (send, stop, click, press, clickCard, type, host, wait, assert,
 // js, sleep, release, shot) plus: {"shot": "name", "crop": "#sel", "pad": 8, "zoom": 8} (1x crop, nearest-neighbour
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
+// {"key": "Control+P"} (Ctrl with one letter or digit), {"insert": "text"} (typed where the keyboard is, also outside the panel),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click(); "times": 2 double-clicks, "to": "#b" drags there),
 // {"key": "Escape"}.
 // Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
@@ -235,9 +236,13 @@ async function connect(port) {
     return top(`(() => { const sz = ${JSON.stringify(sz)}; const fs = [...document.querySelectorAll('iframe.webview')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0); if (!fs.length) return null; const d = (r) => sz ? Math.abs(r.width - sz[0]) + Math.abs(r.height - sz[1]) : 0; const f = fs.sort((a, b) => d(a) - d(b))[0]; return [f.left, f.top, f.width, f.height]; })()`);
   };
   const mouse = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
-  const key = async (k, shift) => {
-    const modifiers = shift ? 8 : 0;
-    for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers, windowsVirtualKeyCode: { Escape: 27, Enter: 13, Tab: 9, F1: 112, ArrowUp: 38, ArrowDown: 40 }[k] || 0 });
+  // A letter with Ctrl ("Control+F") goes to VS Code's own shortcuts as well as to the page.
+  const key = async (name, shift) => {
+    const [k, ctrl] = name.startsWith("Control+") ? [name.slice(8), true] : [name, false];
+    const modifiers = (shift ? 8 : 0) | (ctrl ? 2 : 0), one = /^[A-Z0-9]$/.test(k);
+    const code = !one ? k : /\d/.test(k) ? "Digit" + k : "Key" + k;
+    const windowsVirtualKeyCode = { Escape: 27, Enter: 13, Tab: 9, F1: 112, ArrowUp: 38, ArrowDown: 40 }[k] || (one ? k.charCodeAt(0) : 0);
+    for (const type of [ctrl ? "rawKeyDown" : "keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: one && !shift ? k.toLowerCase() : k, code, modifiers, windowsVirtualKeyCode });
   };
   return { cdp, ev, top, inPanel, findPanel, useFrame, panelOffset, mouse, key, errors, close: () => { try { ws.close(); } catch {} } };
 }
@@ -543,6 +548,7 @@ async function runOne(recipe, theme) {
         } }
       }
       else if ("key" in step) await c.key(step.key, step.shift);
+      else if ("insert" in step) await c.cdp("Input.insertText", { text: step.insert });
       else if ("frame" in step) await c.useFrame(step.frame, ms);
       else if ("workbench" in step) {
         // A real click on a workbench element (outside the webviews), e.g. a view title action.
