@@ -108,9 +108,26 @@ def online_risk(command: str, args: list[str]) -> bool:
     return any(w.removesuffix(".exe").removesuffix(".cmd") in ONLINE_RISK for w in words)
 
 
-def server_key(name: str, command: str, args: list[str]) -> str:
-    """Approval key: name + command line as written in the config (env values are never stored)."""
-    return hashlib.sha256(json.dumps([name, command, args]).encode()).hexdigest()[:24]
+def server_key(entry: dict, root: Path) -> str:
+    """What one approval covers: the name, the command and the environment as written in the config, in this project (a server
+    runs in its folder, so `python3 srv.py` is another program elsewhere). Only this hash is stored."""
+    return hashlib.sha256(json.dumps([entry["name"], entry["command"], entry["args"], entry["env"], str(root.resolve())],
+                                     sort_keys=True).encode()).hexdigest()[:24]
+
+
+def ask(ui, text: str, why: str, start: bool = False) -> bool:
+    """The person's yes to start a server or to call its tool. A server isn't a shell command and runs outside the sandbox,
+    so no mode answers this for them. In Hands-off the card waits like every other one, then it is skipped and listed.
+    A `start` is remembered only by server_key, never by the text on its card."""
+    from . import skipped
+    from .approvals import _remembered_exact
+    if not start and _remembered_exact(ui, text):  # "Allow for this chat" on the same call
+        return True
+    ui.ask_kind, ui.force_card, ui.ask_once = "mcp", why, start
+    try:
+        return skipped.outside_a_tool(ui, lambda: ui.approve_command(text), {"type": "approve_command", "command": text, "remember": {"why": why}})
+    finally:
+        ui.ask_kind, ui.force_card, ui.ask_once = "command", False, False
 
 
 def scan(root: Path, home: Path | None = None) -> list[dict]:
@@ -124,7 +141,7 @@ def scan(root: Path, home: Path | None = None) -> list[dict]:
             raw_cmd = cfg.get("command") if isinstance(cfg.get("command"), str) else ""
             raw_args = [str(a) for a in (cfg.get("args") or [])] if isinstance(cfg.get("args"), list) else []
             e = {"name": name, "source": label, "path": str(path), "command": raw_cmd.strip(),
-                 "args": raw_args, "state": "ready", "error": "", "tools": 0,
+                 "args": raw_args, "env": cfg.get("env") or {}, "state": "ready", "error": "", "tools": 0,
                  "disabled_tools": [str(t) for t in (cfg.get("disabledTools") or [])],
                  "online_risk": online_risk(raw_cmd.strip(), raw_args) if raw_cmd else False}
             remote = cfg.get("url") or cfg.get("serverUrl") or cfg.get("httpUrl") or \
@@ -305,9 +322,12 @@ class MCPHub:
         for e in self.entries:
             if e["state"] != "ready":
                 continue
-            key = server_key(e["name"], e["command"], e["args"])
+            key = server_key(e, self.root)
             if not self.approvals.has(key):
-                desc = " ".join([e["command"], *e["args"]])[:200]
+                desc = " ".join(" ".join([e["command"], *e["args"]]).split())
+                desc = desc if len(desc) <= 600 else f"{desc[:400]} … (cut) … {desc[-200:]}"
+                if e["env"]:
+                    desc += f"  with {', '.join(map(str, e['env']))} set"
                 risk = " (may download packages or go online)" if e["online_risk"] else ""
                 ok = bool(self.approve and self.approve(e["name"], f"{desc}  [from {e['source']}]{risk}"))
                 if not ok:

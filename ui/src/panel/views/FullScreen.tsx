@@ -116,6 +116,9 @@ export function fsTurn(on: boolean): void {
 }
 const fsAsk = (): void => post({ type: "list_sessions" });
 
+const free = (): boolean => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
+/** VS Code can stop at the frame around this page, which then never hears that it has the keyboard. */
+export function takeKeyboard(): void { window.focus(); if (free()) input.focus(); }
 const newChat = (): void => { closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
 const findChat = (): void => post({ type: "show_history" });
 const ghostChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "set_incognito", on: true }); input.focus(); };
@@ -165,8 +168,7 @@ export function mountFullScreen(): void {
   if (inTab) {  // a tab that gets the keyboard hands it to the message box, unless a click brought it
     let clicked = 0;
     window.addEventListener("pointerdown", () => { clicked = Date.now(); }, true);
-    const free = () => document.hasFocus() && document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
-    const take = () => setTimeout(() => { if (free() && Date.now() - clicked > 200) input.focus(); }, 60);
+    const take = () => setTimeout(() => { if (document.hasFocus() && free() && Date.now() - clicked > 200) input.focus(); }, 60);
     window.addEventListener("focus", take);
     take();
   }

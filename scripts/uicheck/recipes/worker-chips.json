@@ -40,7 +40,7 @@
     {"stop": true},
     {"wait": "!s.busy", "timeout": 10000},
     {"assert": "s.jobs[0].status === 'stopped' && s.jobs[0].h === 22", "msg": "Stop marks the line stopped, same height"},
-    {"assert": "/^Stopped\\b.* \u00b7 \\d+s$/.test(document.querySelector('.wchip .wc-meta').textContent)", "msg": "a stopped line says so and how long it ran"},
+    {"assert": "/^Stopped\\b/.test(document.querySelector('.wchip .wc-meta').textContent) && /^Stopped · (\\d+m )?\\d+s · /.test(document.querySelector('.done-foot.stopped').textContent)", "msg": "a stopped line says so, the time stands below"},
     {"send": "fix the hang first"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Fixed the hang'))", "timeout": 20000},
     {"assert": "s.jobs.length === 2 && s.jobs[1].status === 'done' && s.jobs[1].title === 'Fix the command hang'", "msg": "the next request gets its own line, marked done"},
