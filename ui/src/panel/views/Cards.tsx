@@ -7,7 +7,6 @@ import { post } from "../host";
 import { finishWork, resetAssistant } from "../run";
 import type { CardEvent, Item, Waits } from "../store";
 import { add, drop, itemEl, putItem, s } from "../store";
-import { nextDiff, showDiff, shownFile } from "./FilePage";
 import { personAnswered, waitingOnPerson } from "./LiveLine";
 import { chat, scroll } from "./Log";
 import { clearWelcome } from "./Welcome";
@@ -54,7 +53,6 @@ export function addCard(ev: CardEvent): void {
   const job = s.jobs.filter((j) => j.status === "working" || j.status === "needs").pop();
   const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "" };
   const id = add({ k: "card", ev, waits, state: "open", answer: "" });
-  if (ev.type === "approve_edit") nextDiff(id, ev);
   scroll();
 }
 
@@ -77,17 +75,17 @@ const Cancelled = () => <span style="font-size:11px;opacity:0.6;">Cancelled by S
 
 // ---- An edit: its diff, and Accept, Reject or Open diff.
 // VS Code's own codicons (check, close, diff; CC BY 4.0), as its inline chat and diff editor use them.
-export const CODICON = {
+const CODICON = {
   check: "M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z",
   close: "M13.85 13.1502C14.05 13.3502 14.05 13.6602 13.85 13.8602C13.75 13.9602 13.62 14.0102 13.5 14.0102C13.38 14.0102 13.24 13.9602 13.15 13.8602L8 8.71023L2.85 13.8602C2.75 13.9602 2.62 14.0102 2.5 14.0102C2.38 14.0102 2.24 13.9602 2.15 13.8602C1.95 13.6602 1.95 13.3502 2.15 13.1502L7.3 8.00023L2.15 2.85023C1.95 2.65023 1.95 2.34023 2.15 2.14023C2.35 1.94023 2.66 1.94023 2.86 2.14023L8.01 7.29023L13.16 2.14023C13.36 1.94023 13.67 1.94023 13.87 2.14023C14.07 2.34023 14.07 2.65023 13.87 2.85023L8.72 8.00023L13.87 13.1502H13.85Z",
   diff: "M5.5 2H2.5C1.673 2 1 2.673 1 3.5V12.5C1 13.327 1.673 14 2.5 14H5.5C6.327 14 7 13.327 7 12.5V3.5C7 2.673 6.327 2 5.5 2ZM2.5 3H5.5C5.775 3 6 3.224 6 3.5V5H2V3.5C2 3.224 2.225 3 2.5 3ZM5.5 13H2.5C2.225 13 2 12.776 2 12.5V6H6V12.5C6 12.776 5.775 13 5.5 13ZM13.5 2H10.5C9.673 2 9 2.673 9 3.5V12.5C9 13.327 9.673 14 10.5 14H13.5C14.327 14 15 13.327 15 12.5V3.5C15 2.673 14.327 2 13.5 2ZM10.5 3H13.5C13.775 3 14 3.224 14 3.5V8H10V3.5C10 3.224 10.225 3 10.5 3ZM13.5 13H10.5C10.225 13 10 12.776 10 12.5V10H14V12.5C14 12.776 13.775 13 13.5 13Z",
 };
-export const IconButton = (p: { kind: "primary" | "outline"; name: string; path: string; onPress: () => void }) => (
+const IconButton = (p: { kind: "primary" | "outline"; name: string; path: string; onPress: () => void }) => (
   <button class={[p.kind, "ic"]} aria-label={p.name} data-tip={p.name} onClick={() => p.onPress()}>
     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d={p.path} /></svg></button>
 );
 /** A diff's lines with their looks. "---" and "+++" are the header only before the first "@@": later a file's own line. */
-export function diffLines(diff: string): { text: string; cls: string }[] {
+function diffLines(diff: string): { text: string; cls: string }[] {
   let inside = false;
   return diff.split("\n").map((text) => {
     const hunk = text.startsWith("@@");
@@ -96,8 +94,8 @@ export function diffLines(diff: string): { text: string; cls: string }[] {
   });
 }
 
-/** The person's yes or no to an edit, from its card or from the file beside the chat. */
-export function answerEdit(id: number, req: string, approved: boolean): void {
+/** The person's yes or no to an edit. */
+function answerEdit(id: number, req: string, approved: boolean): void {
   chat.still(() => { putItem(id, "card", (c) => { c.state = approved ? "accepted" : "rejected"; }); flush(); });
   personAnswered();
   post({ type: "approval", id: req, approved });
@@ -142,6 +140,7 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
   const lines = createMemo(() => diffLines(p.ev.diff || ""));
   const shown = createMemo(() => cardDiff(lines()));
   const count = (cls: string) => lines().filter((l) => l.cls === cls).length;
+  const showDiff = () => post({ type: "show_diff", id: p.ev.id });
   const resolve = (approved: boolean) => answerEdit(p.item.id, p.ev.id, approved);
   // Once answered it folds to its first line, which stays where it was; a click there opens it again.
   const [open, setOpen] = createSignal(false);
@@ -154,12 +153,12 @@ const EditCard = (p: { item: Card; ev: Ev<"approve_edit"> }) => {
       <Show when={waits()} fallback={<button type="button" class="card-head" aria-expanded={open() ? "true" : "false"} onClick={() => chat.still(() => { setOpen(!open()); flush(); })}>{head()}</button>}><div class="card-head">{head()}</div></Show>
       <Show when={waits() || open()}>
         <pre class="edit"><For each={shown().lines} keyed={false}>{(l) => <span class={l().cls} style={wrapAt(l().text)}><For each={pieces(l().text || " ")} keyed={false}>{(part) => <>{part()}<wbr /></>}</For></span>}</For></pre>
-        <Show when={shown().more}><button type="button" class="more-lines" disabled={!waits()} onClick={() => showDiff(p.item.id, p.ev)}>{shown().more}</button></Show>
+        <Show when={shown().more}><button type="button" class="more-lines" disabled={!waits()} onClick={showDiff}>{shown().more}</button></Show>
       </Show>
       <Show when={waits()}><div class="card-actions">
         <IconButton kind="primary" name="Accept" path={CODICON.check} onPress={() => resolve(true)} />
         <IconButton kind="outline" name="Reject" path={CODICON.close} onPress={() => resolve(false)} />
-        <Show when={s.shownDiff !== p.ev.id && shownFile() !== p.item.id}><IconButton kind="outline" name="Open diff" path={CODICON.diff} onPress={() => showDiff(p.item.id, p.ev)} /></Show>
+        <Show when={s.shownDiff !== p.ev.id}><IconButton kind="outline" name="Open diff" path={CODICON.diff} onPress={showDiff} /></Show>
       </div></Show>
     </div>
   );

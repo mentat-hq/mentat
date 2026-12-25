@@ -570,8 +570,7 @@
     "event:left_side",
     "event:show_chats",
     "command:mentat.swapSides",
-    "event:swap_sides",
-    "event:files"
+    "event:swap_sides"
    ],
    "exempt": "ui-only",
    "reason": "window layout: a terminal has one column"
