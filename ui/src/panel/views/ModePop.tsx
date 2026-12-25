@@ -15,8 +15,8 @@ const pop = byId("modePop");
 type Kind = "" | "worm" | "auto";
 let asked: Kind = "";  // what a click opened, or is about to when its items come
 let home = "";
-const [m, setM] = createStore<{ kind: Kind; folders: WormFolder[]; refused: string[]; presets: AutoPreset[]; current: string }>(
-  { kind: "", folders: [], refused: [], presets: [], current: "" });
+const [m, setM] = createStore<{ kind: Kind; folders: WormFolder[]; refused: string[]; page: number; per: number; presets: AutoPreset[]; current: string }>(
+  { kind: "", folders: [], refused: [], page: 0, per: 8, presets: [], current: "" });
 type State = typeof m;
 function put(change: (x: State) => void): void { setM((x) => { change(x); }); flush(); }
 
@@ -31,7 +31,7 @@ function place(btn: HTMLElement): void {
   const mid = br.left - wr.left + br.width / 2;
   const left = Math.max(8, Math.min(mid - 24, wr.width - pop.offsetWidth - 8));
   pop.style.left = left + "px";
-  // Never taller than the room above the composer: the list scrolls instead of the popover leaving the panel.
+  // Never taller than the room above the composer.
   pop.style.maxHeight = Math.max(90, wr.top - 12) + "px";
   pop.style.setProperty("--mp-arrow", Math.max(10, mid - left - 4) + "px");
 }
@@ -51,7 +51,9 @@ export function fitPop(p: HTMLElement): void {
 export function onWormMenu(ev: Ev<"worm_menu">): void {
   if (ev.home) home = ev.home;
   if (asked !== "worm") return;
-  put((x) => { x.kind = "worm"; x.folders = ev.items ?? []; x.refused = []; });
+  // At most 8 folders at once, fewer in a low panel (a row is 24 px, the rest of the popover up to 110): the others are a page away.
+  const room = (pop.parentElement ?? pop).getBoundingClientRect().top - 12;
+  put((x) => { x.kind = "worm"; x.folders = ev.items ?? []; x.refused = []; x.page = 0; x.per = Math.max(1, Math.min(8, Math.floor((room - 110) / 24))); });
   pop.className = "mode-pop worm open";
   place(modeBtn["shai-hulud"]);
 }
@@ -61,6 +63,7 @@ export function onWormAdded(ev: Ev<"worm_added">): void {
     for (const it of ev.items ?? []) {
       const old = x.folders.find((f) => f.path === it.path);
       if (old) old.on = true; else x.folders.push(it);
+      x.page = Math.floor(x.folders.findIndex((f) => f.path === it.path) / x.per);
     }
     x.refused = ev.refused ?? [];
   });
@@ -92,20 +95,21 @@ const Ico = (p: { name: string; cls?: string }) => <span class={p.cls ?? "mp-ico
 const IconBtn = (p: { icon: string; label: string; onGo: () => void }) =>
   <button class="mp-add" data-tip={p.label} aria-label={p.label} onClick={() => p.onGo()}><Ico name={p.icon} cls="mp-bico" /></button>;
 
-/** ~/ for home, and the end of a long path (the part that names the folder). */
-function shortPath(p: string): string {
-  const t = home && (p === home || p.startsWith(home + "/")) ? "~" + p.slice(home.length) : p;
-  return t.length > 38 ? "…" + t.slice(-37) : t;
+/** A path in two parts, ~ for home: where the folder is, which gives way when it's long, and its own name. */
+function parts(p: string): [string, string] {
+  const t = home && p.startsWith(home + "/") ? "~" + p.slice(home.length) : p, cut = t.lastIndexOf("/");
+  return [t.slice(0, cut), t.slice(cut)];
 }
 const flip = (path: string) => put((x) => { for (const f of x.folders) if (f.path === path) f.on = !f.on; });
 const Folder = (p: { it: WormFolder }) => (
   <div class="mp-row" role="checkbox" tabindex="0" data-path={p.it.path} aria-checked={p.it.on ? "true" : "false"} data-tip={p.it.path + (p.it.why ? "\n" + p.it.why : "")}
     onClick={() => flip(p.it.path)} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(p.it.path); } }}>
-    <Ico name="check" cls="mp-check" /><Ico name={p.it.kind || "folder"} /><span class="mp-path">{shortPath(p.it.path)}</span>
+    <Ico name="check" cls="mp-check" /><Ico name={p.it.kind || "folder"} /><span class="mp-path"><span>{parts(p.it.path)[0]}</span><b>{parts(p.it.path)[1]}</b></span>
   </div>
 );
 const Worm = () => {
   const picked = () => m.folders.filter((f) => f.on).map((f) => f.path);
+  const pages = () => Math.ceil(m.folders.length / m.per);
   const start = () => {
     const folders = picked();
     if (!folders.length) return;
@@ -113,12 +117,13 @@ const Worm = () => {
     post({ type: "set_mode", mode: "shai-hulud", folders });
   };
   return <>
-    <div class="mp-title"><span class="mp-title-t">Works without asking in</span>
-      <span class="mp-ico mp-info" role="img" data-tip="Paths outside them still ask" aria-label="Paths outside them still ask"><Svg name="info" /></span></div>
-    <div class="mp-list" role="group"><For each={m.folders} keyed={(f) => f.path}>{(f) => <Folder it={f()} />}</For></div>
-    <div class="mp-warn" id="mpWarn">{m.refused.map((r) => "Not allowed: " + r).join(" · ")}</div>
+    <div class="mp-title"><span class="mp-title-t">Hands-off</span>
+      <span class="mp-ico mp-info" role="img" data-tip="Works without asking in ticked folders" aria-label="Works without asking in ticked folders"><Svg name="info" /></span></div>
+    <div class="mp-list" role="group" style={{ "min-height": pages() > 1 ? m.per * 24 - 1 + "px" : "" }}><For each={m.folders.slice(m.page * m.per, (m.page + 1) * m.per)} keyed={(f) => f.path}>{(f) => <Folder it={f()} />}</For></div>
+    <div class="mp-warn" id="mpWarn" data-tip={m.refused.map((r) => r.split(": ")[0]).join("\n") || undefined}>{m.refused.map((r) => "Not allowed: " + r.split(": ").at(-1)).join(" · ")}</div>
     <div class="mp-foot">
       <IconBtn icon="add" label="Add folder" onGo={() => post({ type: "worm_add_folder" })} />
+      <Show when={pages() > 1}><button class="mp-page" data-tip="More folders" aria-label={`More folders, page ${m.page + 1} of ${pages()}`} onClick={() => put((x) => { x.page = (x.page + 1) % pages(); })}>{m.page + 1} / {pages()}</button></Show>
       <button class="mp-go" data-tip="Start Hands-off" aria-label="Start Hands-off" disabled={!picked().length} onClick={start}><HandsOffIcon /></button>
     </div>
   </>;
