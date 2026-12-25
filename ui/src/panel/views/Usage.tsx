@@ -120,7 +120,6 @@ function Nerds(p: { d: Stats }) {
       <Cell k="Activity" v={p.d.turns + " turns · " + p.d.tool_calls + " tools · " + p.d.files_edited + " edits"} />
       <Cell k="Output" v={p.d.total_eval_tokens + " tok"} />
       <Cell k="GPU" v={p.d.gpu || "idle"} />
-      <Cell k="MCP" v={p.d.mcp_servers?.join(", ") || "none"} />
       <div class="stats-sec">All-Time (local)</div>
       <Cell k="Totals" v={(all().turns || 0) + " turns · " + (all().tool_calls || 0) + " tools"} />
       <Cell k="Output" v={(all().total_eval_tokens || 0) + " tok"} />

@@ -35,7 +35,7 @@ export interface AllTime {
 export interface Stats {
   model: string; profile: string; mode: string; ext_version?: string; prompt_tokens: number; context: number; context_pct?: number;
   compact_at_pct?: number; last_tok_s?: number; last_prefill_s?: number; tok_s_history?: number[]; turns: number; tool_calls: number;
-  files_edited: number; total_eval_tokens: number; gpu?: string; mcp_servers?: string[]; historic?: AllTime;
+  files_edited: number; total_eval_tokens: number; gpu?: string; historic?: AllTime;
   vram?: { name?: string; used_mb: number; total_mb: number } | null;
   loaded?: { name: string; size: string; until?: string }[] | null;
   top_chats?: { total?: number; chats?: { title: string; tokens: number; current?: boolean }[] };

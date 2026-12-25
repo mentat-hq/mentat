@@ -62,7 +62,7 @@ const MARK: Record<string, string> = { ok: "✓", failed: "✗", "timed out": "�
 const TAIL_LINES = 3, THINK_MAX = 20000;
 
 const str = (v: unknown): string => String(v || "");
-const verbOf = (name: string): string => STEP_VERB[name] || (name.startsWith("mcp__") ? "MCP" : name.replace(/_/g, " "));
+const verbOf = (name: string): string => STEP_VERB[name] || name.replace(/_/g, " ");
 
 function runLabel(kind: string): string {
   if (kind === "restart") return "Restarted";
