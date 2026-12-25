@@ -9,7 +9,7 @@ import type { Job, JobStatus } from "./store";
 import { all, curJob, itemEl, jobEvents, jobOf, ovPending, put, putItem, putJob, s, v } from "./store";
 import { input } from "./views/Composer";
 import { cxClose } from "./views/Context";
-import { fsToggle, showRight, sideSync } from "./views/FullScreen";
+import { showRight, sideSync } from "./views/FullScreen";
 import { renderLive } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { ovClose, ovOpen } from "./views/Overview";
@@ -189,7 +189,6 @@ export const workerView = mountWorker(workerViewEl.appendChild(document.createEl
     const card = itemEl.get(ovPending().pop()?.id ?? 0);
     if (!card) return;
     if (window.innerWidth < 600) { v.ovFrom = false; closeSplit(); }
-    else if (document.body.classList.contains("fs-full")) fsToggle("wide");  // the question must be in view before a key can answer it
     chat.unpin();
     card.scrollIntoView({ block: "center" });
     card.querySelector<HTMLElement>(".card-actions button, .card-actions input")?.focus({ preventScroll: true });

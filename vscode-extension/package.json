@@ -53,10 +53,8 @@
     "commands": [
       { "command": "mentat.open", "title": "Open mentat", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
       { "command": "mentat.fullScreen", "title": "mentat in Full Screen", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
-      { "command": "mentat.toggleLeft", "title": "Show or Hide Left Side (Full Screen)", "category": "mentat" },
-      { "command": "mentat.toggleRight", "title": "Show or Hide Right Side (Full Screen)", "category": "mentat" },
+      { "command": "mentat.showChats", "title": "Show Chats", "category": "mentat" },
       { "command": "mentat.swapSides", "title": "Swap Sides", "category": "mentat", "enablement": "mentat.split" },
-      { "command": "mentat.toggleWide", "title": "Right Side Full Width (Full Screen)", "category": "mentat" },
       {
         "command": "mentat.newChat",
         "title": "New Chat",
@@ -117,9 +115,7 @@
       }
     ],
     "keybindings": [
-      { "command": "mentat.toggleLeft", "key": "alt+b", "mac": "ctrl+cmd+b", "when": "mentat.chatFocused" },
-      { "command": "mentat.toggleRight", "key": "alt+shift+b", "mac": "shift+ctrl+cmd+b", "when": "mentat.chatFocused" },
-      { "command": "mentat.toggleWide", "key": "alt+m", "mac": "ctrl+cmd+m", "when": "mentat.chatFocused" }
+      { "command": "mentat.showChats", "key": "alt+b", "mac": "ctrl+cmd+b", "when": "mentat.chatFocused" }
     ],
     "menus": {
       "editor/title": [

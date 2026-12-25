@@ -2,51 +2,6 @@
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 25 2026: every state moved to the commit that renamed the Hands-off mode's inner names (#1141). All 400 passed there against their older mockups; those counted the renamed button as missing.",
   "default": "7caf35587fc2f44c64fee78ed092cd372e744378",
   "states": {
-    "full-screen/both-hidden": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/finished": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/full-width": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/ghost": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/needs-you": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/new-chat": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/new-chat-left-hidden": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/overview": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen/running": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
     "pick-quote/code": {
       "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
       "date": "2026-12-25",
@@ -68,49 +23,49 @@
       "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
     },
     "settings-inside/access": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/agent": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/build": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/models": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/needs-you": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/project": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "step-line/done": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "step-line/looking": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     },
     "step-line/own-step": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "sha": "19c6377906b00d2878ecad1eae43cf568fed90df",
       "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
+      "note": "Hide right side and Full width are gone, part of the new layout the person approved on Dec 24"
     }
   }
 }

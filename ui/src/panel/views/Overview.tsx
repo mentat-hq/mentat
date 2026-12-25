@@ -203,7 +203,7 @@ export function mountOverview(): void {
     watch(() => [model(), shut(), showAll(), tab()], fitDone);
   });
   new ResizeObserver(() => { if (ovIsOpen()) fitDone(); }).observe(byId("ovBody"));
-  watch(waiting, (n) => { ovBtn.classList.toggle("needs", n > 0); byId("ovBtnN").textContent = byId("fsOvN").textContent = badgeCount(n); });
+  watch(waiting, (n) => { ovBtn.classList.toggle("needs", n > 0); byId("ovBtnN").textContent = badgeCount(n); });
   watch(() => !!s.curJob || busyHosts().length > 0, (on) => ovBtn.classList.toggle("running", on));
   watch(() => onHosts() && !hasHosts(), (gone) => {  // the last host went away: its tab too
     if (!gone) return;

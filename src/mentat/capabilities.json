@@ -563,9 +563,7 @@
    "ui": [
     "command:mentat.open",
     "command:mentat.fullScreen",
-    "command:mentat.toggleLeft",
-    "command:mentat.toggleRight",
-    "command:mentat.toggleWide",
+    "command:mentat.showChats",
     "event:full_screen",
     "event:left_side",
     "event:show_chats",
