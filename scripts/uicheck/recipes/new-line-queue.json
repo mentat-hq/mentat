@@ -1,0 +1,27 @@
+{
+ "name": "new-line-queue",
+ "about": "One agent, no conductor: an answer whose start they saw gets no \"New\" line, and a queued message that goes out by itself keeps the line.",
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^first$", "steps": [{"say": "The start.\n\nMore of it.\n\n"}, {"hold": "rest"}, {"say": "And the end."}]},
+  {"when": "^second$", "steps": [{"hold": "answer"}, {"say": "The second answer."}]},
+  {"when": "^third$", "steps": [{"hold": "last"}, {"say": "The third answer."}]}
+ ]},
+ "steps": [
+  {"send": "first"},
+  {"wait": "s.messages.some((m) => m.text.includes('The start.'))", "timeout": 15000},
+  {"js": "window.__mentat.look(false)"},
+  {"release": "rest"},
+  {"wait": "!s.busy", "timeout": 15000},
+  {"assert": "!document.querySelector('.new-line')", "msg": "they saw this answer start"},
+  {"send": "second"},
+  {"wait": "s.busy", "timeout": 15000},
+  {"send": "third"},
+  {"click": ".q-mode"},
+  {"wait": "s.queue[0].mode === 'after'", "timeout": 3000},
+  {"release": "answer"},
+  {"wait": "s.messages.some((m) => m.text === 'third')", "timeout": 15000},
+  {"release": "last"},
+  {"wait": "!s.busy && s.messages.some((m) => m.text === 'The third answer.')", "timeout": 15000},
+  {"assert": "document.querySelectorAll('.new-line').length === 1 && document.querySelector('.new-line:not(.seen)').nextElementSibling.textContent.startsWith('The second')", "msg": "the queued message kept the line, and what followed got none"}
+ ]
+}

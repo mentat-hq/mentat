@@ -24,7 +24,7 @@ const panel = (type, title, column) => {
   const gone = [], heard = [], at = columns()[column - 1], tab = { label: title, input: { viewType: "mainThreadWebview-" + type } };
   const p = { type, title, tab, visible: true, sent: [], shown: 0, get viewColumn() { return columns().findIndex((g) => g.tabs.includes(tab)) + 1; },
     webview: { postMessage: (m) => p.sent.push(m), onDidReceiveMessage: (f) => heard.push(f) },
-    reveal: () => { p.shown++; }, onDidDispose: (f) => gone.push(f), dispose: () => { p.dead = true; at.tabs = at.tabs.filter((t) => t !== tab); gone.forEach((f) => f()); }, say: (m) => heard.forEach((f) => f(m)) };
+    reveal: () => { p.shown++; }, onDidChangeViewState: (f) => { p.look = f; return { dispose() {} }; }, onDidDispose: (f) => gone.push(f), dispose: () => { p.dead = true; at.tabs = at.tabs.filter((t) => t !== tab); gone.forEach((f) => f()); }, say: (m) => heard.forEach((f) => f(m)) };
   let on = false;
   Object.defineProperty(p, "active", { get() { if (p.dead) throw new Error("Webview is disposed"); return on; }, set(v) { on = v; } });
   at.tabs.push(tab);
@@ -53,8 +53,8 @@ const load = Module._load;
 Module._load = (name, ...rest) => (name === "vscode" ? vscode : load(name, ...rest));
 const { Tab } = require(process.argv[1]);
 let right = false;
-const heard = [], sides = [], tab = new Tab({ extensionUri: "ext", html: (_, page) => page, onChat: (view) => moved.push(!!view), onDetails: (m) => heard.push(m.type),
-  onSides: (s) => sides.push(s), swapped: { get: () => right, set: (on) => { right = on; } } });
+const heard = [], sides = [], looks = [], tab = new Tab({ extensionUri: "ext", html: (_, page) => page, onChat: (view) => moved.push(!!view), onDetails: (m) => heard.push(m.type),
+  onSides: (s) => sides.push(s), onVisible: () => looks.push(tab.chat.visible), swapped: { get: () => right, set: (on) => { right = on; } } });
 const names = () => ran.map((r) => r[0]);
 """
 
@@ -234,3 +234,8 @@ def test_the_chats_page_is_told_to_take_the_keyboard():
     out = run("""await tab.open(); const built = made[0].sent.map((m) => m.type); made[0].say({ type: "webview_ready" }); await tab.open();
       return [built, made[0].sent.length];""")
     assert out == [["keyboard"], 3]  # built, loaded, and asked for again: VS Code alone may stop at the frame around the page
+
+
+def test_the_chat_says_when_it_goes_behind_another_tab():
+    out = run("""await tab.open(); made[0].visible = false; made[0].look(); made[0].visible = true; made[0].look(); return looks;""")
+    assert out == [False, True]

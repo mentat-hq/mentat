@@ -30,7 +30,7 @@ import { hidePop } from "./views/StepPop";
 import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
 import { dropFirst, offerFirst, setFirst } from "./first";
-import { newLine, replay } from "./fresh";
+import { look, newLine, replay } from "./fresh";
 
 // Every message from the extension host, by type.
 
@@ -60,6 +60,7 @@ export function on(ev: Msg): void {
     case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
+    case "looking": look(ev.on); return;
   }
   v.lastEventAt = Date.now();
   if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;  // no "cleared" comes any more

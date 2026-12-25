@@ -7474,10 +7474,10 @@
   function updatePlanBtn() {
     const cards = document.querySelectorAll(".composer-card");
     for (const m2 of MODES) {
-      const on2 = m2 === s.curMode, look = LOOK[m2];
-      modeBtn[m2].className = (m2 === "shai-hulud" ? "worm " : "") + (on2 ? "active " + look.btn : "");
-      document.body.classList.toggle(look.accent, on2);
-      for (const c of cards) c.classList.toggle(look.card, on2);
+      const on2 = m2 === s.curMode, look2 = LOOK[m2];
+      modeBtn[m2].className = (m2 === "shai-hulud" ? "worm " : "") + (on2 ? "active " + look2.btn : "");
+      document.body.classList.toggle(look2.accent, on2);
+      for (const c of cards) c.classList.toggle(look2.card, on2);
     }
   }
   function setMode(m2) {
@@ -8718,10 +8718,11 @@
   })();
 
   // src/panel/fresh.ts
+  var looking = true;
   var caughtUp = true;
   var replaying = false;
   var inked = () => s.log.some((i) => i.fresh === "new");
-  var isLooking = () => v.pinnedLook ?? true;
+  var isLooking = () => v.pinnedLook ?? looking;
   var firstNew = () => caughtUp ? null : byId("log").querySelector(".new-line:not(.seen)");
   function fade() {
     if (inked()) put2((x) => {
@@ -8750,6 +8751,10 @@
   function check() {
     const { log: log2 } = chat;
     if (isLooking() && log2.clientHeight && log2.scrollHeight - log2.scrollTop - log2.clientHeight < 40) caughtUp = chat.auto = true;
+  }
+  function look(on2) {
+    looking = on2;
+    check();
   }
   function pinLook(on2) {
     v.pinnedLook = on2;
@@ -11156,7 +11161,7 @@
       rev();
       return null;
     });
-    const look = (v3) => {
+    const look2 = (v3) => {
       setHover(v3);
       flush();
     };
@@ -11173,12 +11178,12 @@
           _el$9.addEventListener("click", () => {
             if (p.spec.value !== o().value) {
               setValue(p.spec, o().value);
-              look(null);
+              look2(null);
             }
           });
-          _el$9.addEventListener("mouseleave", () => look(null));
-          _el$9.addEventListener("focus", () => look(o().value));
-          _el$9.addEventListener("mouseenter", () => look(o().value));
+          _el$9.addEventListener("mouseleave", () => look2(null));
+          _el$9.addEventListener("focus", () => look2(o().value));
+          _el$9.addEventListener("mouseenter", () => look2(o().value));
           insert(_el$9, () => {
             return o().value;
           });
@@ -15229,7 +15234,10 @@
           _tmpl$521(),
           (() => {
             var _el$8 = _tmpl$620();
-            _el$8.addEventListener("click", () => sendNextQueued());
+            _el$8.addEventListener("click", () => {
+              sentByHand();
+              sendNextQueued();
+            });
             return _el$8;
           })(),
           (() => {
@@ -15238,6 +15246,7 @@
               put2((x) => {
                 x.queuePaused = false;
               });
+              sentByHand();
               sendNextQueued();
             });
             return _el$9;
@@ -16220,6 +16229,9 @@
       case "close_settings":
         closeSettings();
         return;
+      case "looking":
+        look(ev.on);
+        return;
     }
     v.lastEventAt = Date.now();
     if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;
@@ -16881,15 +16893,15 @@
       return _el$;
     })(), box2);
     const button = box2.querySelector("button");
-    const look = () => {
+    const look2 = () => {
       flush();
       shown4.push(`${button?.dataset.n}${box2.textContent}`);
     };
-    look();
+    look2();
     setN(5);
-    look();
+    look2();
     button?.click();
-    look();
+    look2();
     stop();
     return shown4.join();
   }
