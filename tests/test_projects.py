@@ -160,3 +160,19 @@ def test_cd_goes_to_the_project_also_with_a_cdpath(two: Path, monkeypatch):
     a = _agent(two)
     a.ui.approve_command = lambda c: True
     assert str(two / "etl") in a.ws.run_command("cd etl && pwd")
+
+
+def test_an_edit_goes_to_a_branch_of_its_own_project(two: Path):
+    branch = lambda name: subprocess.run(["git", "branch", "--show-current"], cwd=two / name, capture_output=True, text=True).stdout.strip()
+    start = branch("frontend")
+    subprocess.run(["git", "branch", "-m", "main"], cwd=two / "etl", check=True)
+    for use_worktree in (False, True):
+        subprocess.run(["git", "switch", "-q", "main"], cwd=two / "etl", check=True)
+        ws = _agent(two).ws
+        ws.use_worktree, ws.task_hint = use_worktree, "add notes"
+        said = ws.write_file("etl/notes.md", f"one {use_worktree}\n")
+        assert branch("etl").startswith("mentat/add-notes") and "off main of etl" in said, said
+        first = branch("etl")
+        ws.write_file("etl/notes.md", "two\n")
+        ws.write_file("loose.md", "in no project\n")
+        assert branch("etl") == first and branch("frontend") == start

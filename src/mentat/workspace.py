@@ -582,29 +582,31 @@ class Workspace:
             return 1, str(e)
         return r.returncode, (r.stdout or r.stderr).strip()
 
-    def ensure_branch(self) -> tuple[bool, str]:
+    def ensure_branch(self, folder: Path | None = None) -> tuple[bool, str]:
         """Rule 1 enforced by the harness, not left to the model: never edit on main/master or the default
-        branch. Moves the work (with any uncommitted changes) onto a new branch first. (ok, note)."""
+        branch. Moves the work (with any uncommitted changes) onto a new branch first.
+        `folder` is a repository in mentat's folder, for a folder of projects. (ok, note)."""
         if not self.branch_guard:
             return True, ""
-        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
+        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD", cwd=folder)
         if code != 0 or not branch or branch == "HEAD":
             return True, ""  # not a git repo, no commits yet, or detached: nothing to protect
-        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD", cwd=folder)
         default = head.split("/", 1)[1] if head.startswith("origin/") else ""
         if branch not in ("main", "master") and branch != default:
             return True, ""
+        where = f" of {folder.name}" if folder else ""
         hint = GHOST if self.ghost else re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
         words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
         base = "mentat/" + "-".join(words)[:40].strip("-")
         name, n = base, 2
-        while self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")[0] == 0:
+        while self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}", cwd=folder)[0] == 0:
             name, n = f"{base}-{n}", n + 1
-        code, out = self._git("switch", "-c", name)
+        code, out = self._git("switch", "-c", name, cwd=folder)
         if code != 0:
-            return False, (f"error: not editing on {branch}: the rules say never to work on {branch}, and mentat "
+            return False, (f"error: not editing on {branch}{where}: the rules say never to work on {branch}, and mentat "
                            f"couldn't create a branch ({out[:200]}). Tell the person and ask how to continue.")
-        note = (f"Moved this work off {branch} onto a new branch, {name} (rule: never work on {branch}). "
+        note = (f"Moved this work off {branch}{where} onto a new branch, {name} (rule: never work on {branch}). "
                 "Uncommitted changes came along.")
         self.ui.info(note)
         return True, "\nnote: " + note
@@ -768,6 +770,7 @@ class Workspace:
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
     def _write(self, p: Path, new: str) -> str:
+        from . import projects   # late: it imports this module
         started = self.root
         raw = lineends.read(p) if p.exists() else None
         old = None if raw is None else lineends.plain(raw)
@@ -787,6 +790,8 @@ class Workspace:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
             moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
+            if moved and (project := projects.of(self.root, p)) != self.root:   # mentat's folder is no repository, this one is
+                moved, branch_note = self.ensure_branch(project)
             if not moved:
                 return branch_note
             self.branch_note = branch_note or self.branch_note   # said once, so it waits for the first edit that stays
@@ -1374,8 +1379,8 @@ class Workspace:
         """The edit transaction for a file in the project (None when off or the file is outside it)."""
         if not edittx.enabled() or not (self.root in p.parents):
             return None
-        from .projects import of   # late: it imports this module
-        root = of(self.root, p)
+        from . import projects   # late: it imports this module
+        root = projects.of(self.root, p)
         if self.edit_check is None or self.edit_check.root != root:
             self.edit_check = edittx.EditCheck(root, info=self.ui.info, top=self.root)
         self.edit_check.cancel = self.cancel
