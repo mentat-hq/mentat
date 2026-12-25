@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-25 01:22 UTC: 1777 finished runs, 106 failed jobs, 10 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-25 01:26 UTC: 1778 finished runs, 106 failed jobs, 11 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
@@ -15,3 +15,4 @@ Last 7 days, updated 2026-12-25 01:22 UTC: 1777 finished runs, 106 failed jobs, 
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_uicheck_browser.py::test_ctrl_c_leaves_no_browser[during a run] - AssertionError: ` | [51521051707](https://github.com/mentat-hq/mentat/actions/runs/51521051707) |
 | 1 | `draw 12/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-start (light) ` | [51694325586](https://github.com/mentat-hq/mentat/actions/runs/51694325586) |
 | 1 | `draw 3/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-swap (dark) ` | [51695856452](https://github.com/mentat-hq/mentat/actions/runs/51695856452) |
+| 1 | `draw 4/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-swap (light) ` | [51699594500](https://github.com/mentat-hq/mentat/actions/runs/51699594500) |
