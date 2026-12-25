@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from mentat import cli
+from mentat.approvals import sandbox_argv
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE = ROOT / "scripts" / "uicheck" / "fake_ollama.py"
@@ -414,6 +415,48 @@ def test_mode_menu_starts_hands_off_in_a_typed_folder(fake, proj, term, tmp_path
     t.wait("hands-off mode")
     t.type("/quit")
     assert t.close() == 0
+
+
+@pytest.mark.skipif(sandbox_argv("true", [Path("/tmp")], Path("/tmp")) is None, reason="no usable bwrap: running a script asks")
+def test_hands_off_works_in_a_second_project_and_offers_it_again(fake, proj, term, tmp_path):
+    """Two projects at once, such as a pipeline and its web page: edit, run and commit in the added one without a question."""
+    web = tmp_path / "home" / "web"
+    git = ["git", "-C", str(web), "-c", "user.name=t", "-c", "user.email=t@localhost"]
+    calls = [("write_file", {"path": f"{web}/cart.py", "content": "print(6 * 7)\n"}),
+             ("run_command", {"command": f"cd {web} && {sys.executable} -B cart.py > out.txt"}),
+             ("run_command", {"command": f"cd {web} && git switch -c mentat/cart && git add -A && git commit -m 'Add the cart'"})]
+    turns = [{"steps": [{"tool": {"name": n, "arguments": a}}]} for n, a in calls]
+    env = _xterm(fake({"turns": [{"when": "cart", **turns[0]}, *turns[1:], {"steps": [{"say": "Both projects are fine."}]}]}))
+    _trust(env, proj)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(web)], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+    for k, v in (("user.name", "t"), ("user.email", "t@localhost")):
+        subprocess.run([*git, "config", k, v], check=True)
+    agent = [a for a in AGENT if a != "--incognito"]  # a ghost chat remembers no folders
+    t = term(agent, env, proj)
+    t.wait("shift+tab to cycle")
+    t.type("/mode")
+    t.wait("Asks before every change")
+    t.key(b"\x1b[C\x1b[C\r")
+    t.wait("works without asking in: ")
+    t.key(b"+\r")
+    t.wait("add folder: ")
+    t.key(b"~/web\r")
+    t.wait("■ ~/web")
+    t.key(b"\r")
+    t.wait("shift+tab leaves")
+    t.type("add the cart")
+    t.wait("Both projects are fine.")     # a question would hold the run here
+    assert (web / "out.txt").read_text() == "42\n"
+    assert "Add the cart" in subprocess.run([*git, "log", "--oneline"], capture_output=True, text=True).stdout
+    t.type("/quit")
+    assert t.close() == 0
+    t = term(agent, env, proj)            # next time both are ticked again
+    t.wait("shift+tab to cycle")
+    t.type("/mode")
+    t.wait("Asks before every change")
+    t.key(b"\x1b[C\x1b[C\r")
+    t.wait("■ ~/web")
 
 
 def test_shift_tab_leaves_hands_off(fake, proj, term, tmp_path):

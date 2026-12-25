@@ -62,6 +62,11 @@
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
+    "folder-popover/many": {
+      "sha": "55f4ace521891738690def35157cb98717ce82dc",
+      "date": "2026-12-25",
+      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
+    },
     "full-screen-file/diff": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
@@ -103,9 +108,9 @@
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "mode-popovers/window": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
-      "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
+      "sha": "55f4ace521891738690def35157cb98717ce82dc",
+      "date": "2026-12-25",
+      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
     "overview/badge": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
@@ -448,9 +453,9 @@
       "note": "Hands-off name and » symbol, asked for by the person Dec 24"
     },
     "shai-hulud/on": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
-      "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
+      "sha": "55f4ace521891738690def35157cb98717ce82dc",
+      "date": "2026-12-25",
+      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
     "shai-hulud/outside-asks": {
       "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
@@ -458,14 +463,14 @@
       "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
     },
     "shai-hulud/popover": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
-      "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
+      "sha": "55f4ace521891738690def35157cb98717ce82dc",
+      "date": "2026-12-25",
+      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
     "shai-hulud/welcome-worm": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
-      "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
+      "sha": "55f4ace521891738690def35157cb98717ce82dc",
+      "date": "2026-12-25",
+      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
     "step-line/done": {
       "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",

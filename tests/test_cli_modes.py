@@ -158,7 +158,7 @@ def test_folder_list_ticks_only_a_git_project(tmp_path: Path, monkeypatch):
         d.mkdir(parents=True)
     listed = access.hands_off_folders(proj, home=home)
     assert [f["path"] for f in listed if f["on"]] == [str(proj)] and listed[0]["kind"] == "git"
-    assert {str(home / "Downloads"), str(home / ".cache")} < {f["path"] for f in listed}
+    assert [f["path"] for f in listed] == [str(proj), str(home / "Downloads")]  # no /tmp, no ~/.cache: commands can write there anyway
     assert access.hands_off_folders(proj, ["~no-such-user/x"], home) == listed, "a pick that is gone counts for nothing"
     (proj / ".git").rmdir()
     assert not any(f["on"] for f in access.hands_off_folders(proj, home=home))
