@@ -60,7 +60,7 @@ class Talk:
 
     def box_rows(self):
         rows = self.term.lines()
-        return [i - len(rows) for i, r in enumerate(rows) if r.startswith(("─" * 9, "❯ typed", "answering ·", "thinking ·")) or "edit mode" in r]
+        return [i - len(rows) for i, r in enumerate(rows) if r.startswith(("─" * 9, "┃ typed", "answering ·", "thinking ·")) or "edit mode" in r]
 
 
 BOX = [-5, -4, -3, -2, -1]
@@ -93,7 +93,7 @@ def talk(monkeypatch, tmp_path):
 
 def test_the_box_stays_while_an_answer_streams_and_the_window_changes(talk):
     talk.inp.send_text("go\r")
-    talk.shows("❯ go")
+    talk.shows("┃ go")
     talk.inp.send_text("typed")
     talk.until(lambda: talk.box_rows() == BOX)
     seen = []
@@ -122,23 +122,23 @@ def test_a_stop_typed_during_a_run_stops_it(talk):
 
 def test_a_message_during_a_run_is_queued_shown_when_read_and_given_back_on_stop(talk):
     talk.inp.send_text("go\r")
-    talk.shows("❯ go")
+    talk.shows("┃ go")
     talk.inp.send_text("also this\r")
     talk.shows("1 queued")
-    assert "❯ also this" not in talk.term.all()
+    assert "┃ also this" not in talk.term.all()
     talk.event("steered", ids=[1])
-    talk.shows("❯ also this")
+    talk.shows("┃ also this")
     talk.inp.send_text("later\r")
     talk.shows("1 queued")
     talk.inp.send_text("and that\rdraft\x03")
     talk.shows("stopping")
     talk.event("steered", ids=[3])          # read before the Stop came: shown, not given back
-    talk.shows("❯ and that")
+    talk.shows("┃ and that")
     talk.inp.send_text("\x03")              # a second Ctrl-C clears nothing
     talk.event("cancelled", text="")
-    talk.shows("❯ later draft")
+    talk.shows("┃ later draft")
     talk.inp.send_text("\033\rend")     # Alt+Enter: a second line, still in one row
-    talk.shows("❯ end")
+    talk.shows("┃ end")
     talk.shows("stopped")                   # printed above the box in a drawing of its own
     talk.until(lambda: talk.box_rows() == [-4, -2, -1])
     talk.until(lambda: talk.got[-1]["type"] == "cancel")
@@ -149,7 +149,7 @@ def test_a_message_during_a_run_is_queued_shown_when_read_and_given_back_on_stop
 
 def test_an_answer_the_session_wrote_itself_is_printed_once(talk):
     talk.inp.send_text("go\r")
-    talk.shows("❯ go")
+    talk.shows("┃ go")
     talk.event("say", text="The answer.\n")
     talk.event("done", text="The answer.")
     talk.event("tool_start", name="search")

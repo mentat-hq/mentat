@@ -1452,7 +1452,7 @@ class MentatViewProvider {
       const hidden = this._context.globalState.get("mentat.hiddenStarters", []);
       if (!hidden.includes(String(msg.id))) hidden.push(String(msg.id));
       Promise.resolve(this._context.globalState.update("mentat.hiddenStarters", hidden)).then(() => this._postStarters());
-      vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Starters", 4000);
+      vscode.window.setStatusBarMessage("Starter hidden · see Starters in mentat's menu", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
     } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {

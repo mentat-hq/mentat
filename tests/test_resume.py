@@ -112,7 +112,7 @@ def test_opening_a_chat_ends_what_the_other_allowed_and_shows_where_it_stood(fol
     a.access.session_ok.add("x")
     said = _type(a, monkeypatch, "/resume job 7")[0]
     assert not a.access.session_ok
-    assert said.endswith("❯ [context]\n…\n" + "\n".join(f"line {i}" for i in range(8, 20)) + "\n")
+    assert said.endswith("┃ [context]\n…\n" + "\n".join(f"line {i}" for i in range(8, 20)) + "\n")
 
 
 def test_status_shows_what_the_chat_holds(folder, monkeypatch):
