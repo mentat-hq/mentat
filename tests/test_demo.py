@@ -145,7 +145,7 @@ def test_demo_without_vs_code(home, monkeypatch, capsys):
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setattr(cli, "cmd_agent", lambda a: chats.append(a.dir) or 0)
     assert cli.main(["demo"]) == 0
-    assert chats == [str(demo.DEFAULT_PATH)]
+    assert chats == [[str(demo.DEFAULT_PATH)]]
 
 
 def test_terminal_types_the_message_once_and_never_sends_it(home, monkeypatch):

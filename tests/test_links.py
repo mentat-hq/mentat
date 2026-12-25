@@ -127,3 +127,37 @@ def test_a_pinned_file_keeps_its_name_in_the_workspace(linked: Path, tmp_path: P
     from mentat.context import Store
     assert Store(linked)._rel(str(tmp_path / "work" / "etl" / "AGENTS.md")) == Store(linked)._rel("etl/AGENTS.md") == "etl/AGENTS.md"
     assert checks.detect(linked, ["etl/pkg/total.py"], scoped=True)[-1][1] == "cd etl && python3 -m pytest -q -x tests/test_total.py"
+
+
+def test_dir_twice_opens_one_chat_for_both_projects(linked: Path, tmp_path: Path, monkeypatch, capsys):
+    from mentat import banner, cli
+    etl, front = tmp_path / "work" / "etl", tmp_path / "play" / "frontend"
+    roots = []
+    monkeypatch.setattr(cli.engine, "start", lambda: None)
+    monkeypatch.setattr(agent, "json_repl", lambda a, orchestrator=None: roots.append(a.ws.root) or 0)
+    run = lambda *argv: cli.cmd_agent(cli.build_parser().parse_args([cli.CHAT, "--json", "--model", "m", *argv]))
+    assert run("--dir", str(front), "-C", str(etl)) == run("--dir", str(etl)) == 0
+    monkeypatch.chdir(front)
+    assert run() == 0 and roots == [linked, etl, front]
+    assert run("--dir", str(etl), "--dir", str(tmp_path / "gone")) == run("--dir", str(etl), "--dir", str(tmp_path / "home")) == 1
+    said = capsys.readouterr()
+    assert "not a folder" in said.out + said.err and "holds mentat's own files" in said.out + said.err
+    assert "etl + " in banner.banner("1", "m", "http://127.0.0.1:1", linked, color=False)
+
+
+def test_hands_off_lists_the_projects_not_the_folder_of_links(linked: Path, tmp_path: Path):
+    from mentat.access import hands_off_folders
+    front = tmp_path / "play" / "frontend"
+    (front / ".git").rename(front / "git")
+    rows = {r["path"]: r["on"] for r in hands_off_folders(linked, home=tmp_path / "home") if r["kind"] != "download"}
+    assert rows == {str(tmp_path / "work" / "etl"): True, str(front): False}
+
+
+def test_a_cd_to_a_projects_own_path_is_one_to_its_name(linked: Path, tmp_path: Path):
+    from mentat.workspace import cd_by_name
+    etl = tmp_path / "work" / "etl"
+    assert cd_by_name(f"cd {etl} && pytest", linked) == "cd etl && pytest"
+    assert cd_by_name(f"cd '{etl}/pkg' && ls", linked) == "cd etl/pkg && ls"
+    for same in ("cd etl && pytest", f"cd {tmp_path} && ls", f"cd {etl}/../x && ls", "ls"):
+        assert cd_by_name(same, linked) == same
+    assert cd_by_name(f"cd {etl} && pytest", etl) == f"cd {etl} && pytest"

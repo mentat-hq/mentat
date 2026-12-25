@@ -100,10 +100,11 @@ def hands_off_folder_refusal(folder: str | Path, home: Path | None = None) -> st
 def hands_off_folders(root: Path, saved: list[str] | None = None, home: Path | None = None) -> list[dict]:
     """The folders the Hands-off menu offers, in the terminal and in VS Code: {path, kind, why, on}, ticked ones first.
     Only a git project starts ticked, since deletes elsewhere can't be undone. `saved` (the last pick) wins over that."""
-    home, git, out = (home or Path.home()).resolve(), (root / ".git").exists(), {}
+    home, out = (home or Path.home()).resolve(), {}
     picked = [str(Path(x).expanduser().resolve()) for x in saved or [] if not hands_off_folder_refusal(x, home)]
     for folder, kind, why, on in [
-            (root, "git" if git else "folder", "This project. Git keeps what's committed" if git else "This project. No git, no undo", git),
+            *((p, "git", "This project. Git keeps what's committed", True) if (p / ".git").exists() else
+              (p, "folder", "This project. No git, no undo", False) for p in links.of(root).values() or [root]),
             (home / "Downloads", "download", "Deletes here can't be undone", False),
             *((x, "folder", "Picked last time", True) for x in picked)]:
         if not hands_off_folder_refusal(folder, home) and str(path := Path(folder).resolve()) not in out:
