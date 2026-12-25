@@ -17,7 +17,7 @@ def _run(tmp_path: Path, *replies):
     left = iter(replies)
 
     def chat():
-        calls, content, more = toolfmt.after_stream(a.ui, "", next(left), (), False, "")
+        calls, content, more = toolfmt.after_stream(a.ui, "", next(left), (), False, 0)
         return {"role": "assistant", "content": content or "Done.", **({"tool_calls": calls} if calls else {}), **more}
 
     a.chat = chat  # type: ignore[method-assign]
@@ -26,7 +26,7 @@ def _run(tmp_path: Path, *replies):
 
 def test_forty_calls_are_fine():
     calls = [_call("search", pattern=str(i)) for i in range(40)]
-    assert toolfmt.after_stream(FakeUI(), "ok", calls, (), False, "") == (calls, "ok", {})
+    assert toolfmt.after_stream(FakeUI(), "ok", calls, (), False, 0) == (calls, "ok", {})
 
 
 def test_a_burst_runs_nothing_and_is_asked_again(tmp_path: Path):
