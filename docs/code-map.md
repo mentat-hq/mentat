@@ -19,7 +19,6 @@
   password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`), live activity
   (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
-- `src/mentat/mcp.py`: stdio MCP client, config discovery (Claude, Kiro, agy), ask once to start.
 - `ui/`: the chat panel with its Settings page and the worker's tab, in Solid 2.0 and TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
   once; `--watch` while you work) compiles them into `media/views.js`, `media/worker/views.js` and `media/chats/views.js`, which are committed: users need no
   Node, and CI checks the types and compares the files with the source. Never edit or merge those by hand; build again.

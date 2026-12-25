@@ -43,14 +43,10 @@
 <path d="M769 226L763.5 223L763.5 229Z" fill="#7d6a4a" stroke="#7d6a4a" stroke-width="4" stroke-linejoin="round"/>
 <path d="M656 404L698 404Q708 404 708 394L708 332Q708 322 718 322L772 322" fill="none" stroke="#7d6a4a" stroke-width="1.7" stroke-linecap="round"/>
 <path d="M769 322L763.5 319L763.5 325Z" fill="#7d6a4a" stroke="#7d6a4a" stroke-width="4" stroke-linejoin="round"/>
-<path d="M656 424L772 424" fill="none" stroke="#7d6a4a" stroke-width="1.7" stroke-linecap="round"/>
-<path d="M769 424L763.5 421L763.5 427Z" fill="#7d6a4a" stroke="#7d6a4a" stroke-width="4" stroke-linejoin="round"/>
 <path d="M588 454L588 530" fill="none" stroke="#8a5a00" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
 <path d="M588 527L591 521.5L585 521.5Z" fill="#8a5a00" stroke="#8a5a00" stroke-width="4" stroke-linejoin="round"/>
-<path d="M852 454L852 530" fill="none" stroke="#8a5a00" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M852 352L852 530" fill="none" stroke="#8a5a00" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
 <path d="M852 527L855 521.5L849 521.5Z" fill="#8a5a00" stroke="#8a5a00" stroke-width="4" stroke-linejoin="round"/>
-<path d="M932 322L938.5 322Q945 322 945 328.5L945 551.5Q945 558 938.5 558L932 558" fill="none" stroke="#8a5a00" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
-<path d="M935 558L940.5 561L940.5 555Z" fill="#8a5a00" stroke="#8a5a00" stroke-width="4" stroke-linejoin="round"/>
 <text x="26" y="63" font-size="12.5" font-weight="600" fill="#6a5434" text-anchor="start">your computer</text>
 <text x="26" y="523" font-size="12.5" font-weight="600" fill="#6a5434" text-anchor="start">outside</text>
 <text x="40" y="191" font-size="12.5" font-weight="600" fill="#6a5434" text-anchor="start">VS Code</text>
@@ -70,7 +66,6 @@
 <text x="733" y="202" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">reads,</text>
 <text x="733" y="217" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">edits</text>
 <text x="740" y="313" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">runs</text>
-<text x="722" y="443" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle" stroke="#fbf7ee" stroke-width="5" paint-order="stroke" stroke-linejoin="round">starts, calls</text>
 <rect x="26" y="74" width="176" height="60" rx="10" fill="#fffdf8" stroke="#cdbf9f" stroke-width="1.3"/>
 <text x="114" y="93.5" font-size="14.5" font-weight="600" fill="#3d2810" text-anchor="middle">chats and settings</text>
 <text x="114" y="110" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">~/.local/share/mentat,</text>
@@ -104,10 +99,9 @@
 <text x="354" y="414" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">modes, allow-list,</text>
 <text x="354" y="429.5" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">secrets, sandbox</text>
 <rect x="520" y="362" width="136" height="92" rx="10" fill="#fffdf8" stroke="#cdbf9f" stroke-width="1.3"/>
-<text x="588" y="389.75" font-size="14.5" font-weight="600" fill="#3d2810" text-anchor="middle">tools</text>
-<text x="588" y="406.25" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">files, search,</text>
-<text x="588" y="421.75" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">commands, SSH,</text>
-<text x="588" y="437.25" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">MCP</text>
+<text x="588" y="397.5" font-size="14.5" font-weight="600" fill="#3d2810" text-anchor="middle">tools</text>
+<text x="588" y="414" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">files, search,</text>
+<text x="588" y="429.5" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">commands, SSH</text>
 <rect x="772" y="196" width="160" height="60" rx="10" fill="#fffdf8" stroke="#cdbf9f" stroke-width="1.3"/>
 <text x="852" y="215.5" font-size="14.5" font-weight="600" fill="#3d2810" text-anchor="middle">project files</text>
 <text x="852" y="232" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">your folder or</text>
@@ -116,10 +110,6 @@
 <text x="852" y="311.5" font-size="14.5" font-weight="600" fill="#3d2810" text-anchor="middle">shell commands</text>
 <text x="852" y="328" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">unasked ones: write</text>
 <text x="852" y="343.5" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">sandbox on Linux</text>
-<rect x="772" y="394" width="160" height="60" rx="10" fill="#fffdf8" stroke="#cdbf9f" stroke-width="1.3"/>
-<text x="852" y="413.5" font-size="14.5" font-weight="600" fill="#3d2810" text-anchor="middle">MCP servers</text>
-<text x="852" y="430" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">local programs from</text>
-<text x="852" y="445.5" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">your config files</text>
 <rect x="26" y="530" width="164" height="56" rx="10" fill="#fffdf8" stroke="#cdbf9f" stroke-width="1.3"/>
 <text x="108" y="555.25" font-size="14.5" font-weight="600" fill="#3d2810" text-anchor="middle">GitHub, Docker Hub</text>
 <text x="108" y="571.75" font-size="12.5" font-weight="400" fill="#6a5434" text-anchor="middle">downloads, PR lists</text>

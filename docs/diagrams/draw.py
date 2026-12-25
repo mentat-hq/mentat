@@ -96,7 +96,7 @@ def privacy(theme: str) -> Picture:
     p.box(300, 312, 244, 62, "your code and chats", ["kept on your disk"])
     p.box(746, 78, 184, 72, "downloads", ["mentat, the engine,", "the model"])
     p.box(746, 190, 184, 72, "commands it runs", ["git push, pip install, curl"])
-    p.box(746, 302, 184, 72, "tools already set up", ["SSH hosts, MCP servers,", "other AI agents"])
+    p.box(746, 302, 184, 72, "tools already set up", ["SSH hosts,", "other AI agents"])
     p.arrow((170, 226), (300, 226), both=True)
     p.label(235, 216, "request, answer")
     p.arrow((422, 186), (422, 140), both=True)
@@ -133,10 +133,9 @@ def architecture(theme: str) -> Picture:
     p.box(290, 206, 128, 78, "orchestrator", ["answers, or", "hands work on"])
     p.box(520, 206, 136, 78, "worker", ["fresh context", "for each job"])
     p.box(290, 362, 128, 92, "approvals", ["modes, allow-list,", "secrets, sandbox"])
-    p.box(520, 362, 136, 92, "tools", ["files, search,", "commands, SSH,", "MCP"])
+    p.box(520, 362, 136, 92, "tools", ["files, search,", "commands, SSH"])
     p.box(772, 196, 160, 60, "project files", ["your folder or", "a git worktree"])
     p.box(772, 292, 160, 60, "shell commands", ["unasked ones: write", "sandbox on Linux"])
-    p.box(772, 394, 160, 60, "MCP servers", ["local programs from", "your config files"])
     p.box(26, 530, 164, 56, "GitHub, Docker Hub", ["downloads, PR lists"])
     p.box(500, 530, 176, 56, "SSH hosts", ["from ~/.ssh/config"])
     p.box(772, 530, 160, 56, "the internet", ["whatever they reach"])
@@ -168,11 +167,8 @@ def architecture(theme: str) -> Picture:
     p.label(733, 202, "reads,", "edits")
     p.arrow((656, 404), (708, 404), (708, 322), (772, 322))
     p.label(740, 313, "runs")
-    p.arrow((656, 424), (772, 424))
-    p.label(722, 443, "starts, calls")
     p.arrow((588, 454), (588, 530), dashed=True, colour="out")
-    p.arrow((852, 454), (852, 530), dashed=True, colour="out")
-    p.arrow((932, 322), (945, 322), (945, 558), (932, 558), dashed=True, colour="out")
+    p.arrow((852, 352), (852, 530), dashed=True, colour="out")
     return p
 
 

@@ -1,7 +1,7 @@
 # mentat architecture
 
 The model, mentat and its files are on the person's own computer. Model requests go only to llama.cpp's server on
-127.0.0.1. Commands, MCP servers and SSH hosts can reach further. Everything drawn here exists today; ideas and plans
+127.0.0.1. Commands and SSH hosts can reach further. Everything drawn here exists today; ideas and plans
 are GitHub issues. The pictures are drawn by `docs/diagrams/draw.py`: edit that file and run it, never the SVGs.
 
 ## Components
@@ -11,7 +11,7 @@ leave the computer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-dark.svg">
-  <img src="docs/diagrams/architecture-light.svg" alt="The VS Code extension and the CLI start the mentat agent, one Python process with the orchestrator, the worker, tools and approvals. It talks to a llama.cpp server on the same computer. Tools reach project files, shell commands, MCP servers and SSH hosts.">
+  <img src="docs/diagrams/architecture-light.svg" alt="The VS Code extension and the CLI start the mentat agent, one Python process with the orchestrator, the worker, tools and approvals. It talks to a llama.cpp server on the same computer. Tools reach project files, shell commands and SSH hosts.">
 </picture>
 
 The terminal chat runs the same session in its own process. `--no-orchestrator` leaves the orchestrator out, and pipes and very small windows have none unless you start mentat with `--orchestrator`.
@@ -27,7 +27,6 @@ The terminal chat runs the same session in its own process. `--no-orchestrator` 
 | SSH | `src/mentat/ssh.py` | `remote_read`/`remote_write`/`remote_exec` on hosts from ~/.ssh/config; never ssh to itself. |
 | System prompt | `SYSTEM`, `DEFAULT_RULES`, `project_context()` | Base instructions, the rules list, mode/profile, project notes and git status. |
 | Approvals and access | `src/mentat/approvals.py` (`_ALWAYS_ASK`), `src/mentat/access.py` | Decides what runs without asking; destructive and secret commands ask every time. |
-| MCP hub | `src/mentat/mcp.py` | Starts local MCP servers found in other tools' configs. |
 | llama.cpp | `src/mentat/engine.py`, `src/mentat/llamacpp.py` | Local models only, on the person's own computer: `llm.py` refuses any other address. |
 | Test harness | `tests/`, `scripts/uicheck/`, `.github/workflows/ci.yml` | Unit tests, headless UI recipes against a fake model server, CI on every PR. |
 
