@@ -1,10 +1,13 @@
 """Starting and stopping llama.cpp's server (docs/plans/llama-server.md)."""
+import argparse
 import hashlib
 import io
 import json
 import os
+import signal
 import socket
 import stat
+import subprocess
 import sys
 
 import pytest
@@ -60,16 +63,52 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     monkeypatch.setenv("LLAMA_ARG_TOOLS", "all")
     assert "gemma4:12b, qwen3.5:4b" in engine.start()
     args, env = json.loads((home / "seen.json").read_text())
-    assert env == [] and args[args.index("--host") + 1] == "127.0.0.1"
+    assert env == ["LLAMA_API_KEY"] and args[args.index("--host") + 1] == "127.0.0.1"
     assert {"--offline", "--no-ui", "--api-key-file", "--no-context-shift"} <= set(args) and args[args.index("--models-max") + 1] == "2" and args[args.index("--cors-origins") + 1] == "localhost"
     assert not {"--tools", "--agent", "--props", "--media-path", "--api-key"} & set(args)
     key = (home / "key").read_text().strip()
+    if sys.platform.startswith("linux"):
+        assert engine.without_key() == ""  # it has the key, not only a variable of that name
     assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"
     assert all(stat.S_IMODE((home / f).stat().st_mode) == 0o600 for f in ("key", "models.ini", "server.log"))
     assert "already runs" in engine.start() and "  gemma4:12b  (loaded)" in engine.status()
     assert "\nllama.cpp: running on http" in engine.status()  # the panel reads both lines (vscode-extension/engine.js)
     assert engine.stop() == "llama.cpp stopped" and not llamacpp.running()
     assert engine.stop() == "llama.cpp is not running"
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+@pytest.mark.parametrize("answer, passed_on", [(401, True), (200, True), (503, True), (401, False)])
+def test_doctor_sees_a_model_that_answers_without_the_key(home, monkeypatch, capsys, answer, passed_on):
+    model = home / "model.py"
+    model.parent.mkdir(exist_ok=True)
+    model.write_text(f"""import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response({answer}); self.end_headers()
+s = http.server.HTTPServer(("127.0.0.1", int(sys.argv[2])), H)
+print("up", flush=True)
+s.serve_forever()""")
+    (home / "key").write_text("made-up\n")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    router = subprocess.Popen(["sh", "-c", '"$0" "$1" --port "$2"; true', sys.executable, str(model), str(port)],
+                              stdout=subprocess.PIPE, text=True, start_new_session=True,
+                              env={**os.environ, **({"LLAMA_API_KEY": "made-up"} if passed_on else {})})
+    try:
+        assert router.stdout.readline() == "up\n"
+        with monkeypatch.context() as m:
+            m.setattr(engine, "_pid", lambda: router.pid)
+            m.setattr(engine, "start", lambda: "runs")
+            m.setattr(cli.enginebuild, "missing_libraries", lambda: "")
+            fine = answer == 401 and passed_on
+            assert engine.without_key() == ("" if fine else f"the model on port {port}" if passed_on else "the next model it loads")
+            assert cli._doctor_engine(argparse.Namespace(speed=False)) == (0 if fine else 1)
+        assert ("answers without mentat's key" in capsys.readouterr().out) != fine
+    finally:
+        os.killpg(router.pid, signal.SIGKILL)
+        router.communicate()
 
 
 def test_preset_pins_memory_and_names(home):
@@ -93,6 +132,7 @@ def test_qwen_27b_reads_pictures_on_the_processor(home, tmp_path):
     qwen = engine.preset(["qwen3.8:27b-q3"], hardware.pick(16)).split("[qwen3.8-27b-q3]")[1]
     assert "mmproj = " in qwen and "\nmmproj-offload = false\n" in qwen and "image-max-tokens = 512" in qwen
     assert "spec-type = ngram-mod,draft-mtp" in qwen and "model-draft" not in qwen  # its drafter is in the weights
+    assert "spec-draft-n-max = 6" in qwen
     assert "mmproj-offload" not in engine.preset(["gemma4:12b"], hardware.pick(16))
 
 

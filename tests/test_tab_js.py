@@ -216,3 +216,9 @@ def test_start_picks_the_tab_the_side_bar_or_nothing(env, loose, returns, did):
 
 def test_mentat_closed_while_it_opens_breaks_nothing():
     assert run("after.pinEditor = () => made[0].dispose(); groups.all = [group(['a.py'])]; await tab.open(); return tab.on;") is False
+
+
+def test_the_chats_page_is_told_to_take_the_keyboard():
+    out = run("""await tab.open(); const built = made[0].sent.map((m) => m.type); made[0].say({ type: "webview_ready" }); await tab.open();
+      return [built, made[0].sent.length];""")
+    assert out == [["keyboard"], 3]  # built, loaded, and asked for again: VS Code alone may stop at the frame around the page

@@ -116,7 +116,7 @@ class Tab {
   }
 
   async open() {
-    if (this.on) { this.chat.reveal(); return; }
+    if (this.on) { this._keyboard(this.chat); return; }
     if (this.opening) return;
     this.opening = true;
     try { await this._build(); } finally { this.opening = false; }
@@ -150,7 +150,7 @@ class Tab {
     await run("workbench.action.lockEditorGroup");
     if (this.split) await run("vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
     if (open() && this.split && this.swapped.get() && this.own === 1) await this.swap();
-    if (open()) chat.reveal();
+    if (open()) this._keyboard(chat);
   }
 
   /** After a reload VS Code brings a tab back only once it is looked at. Until then it is in nobody's hands: a new one takes its place. */
@@ -183,6 +183,9 @@ class Tab {
     if (this.details && TOLD.has(msg.type)) this.details.webview.postMessage(msg);
   }
 
+  /** To the front, and the page takes the keyboard itself: now and then VS Code gives it only to the frame around the page. */
+  _keyboard(panel) { panel.reveal(); panel.webview.postMessage({ type: "keyboard" }); }
+
   _options() { return { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "media")] }; }
 
   _panel(type, title, show) {
@@ -214,7 +217,7 @@ class Tab {
     });
     this.onChat({ webview: panel.webview, get visible() { return panel.visible; }, show: () => panel.reveal() });
     // A page that is still loading can't take the keyboard, so it is handed over again once it is up.
-    panel.webview.onDidReceiveMessage((msg) => { if (msg.type === "webview_ready" && panel.active && !this.opening) panel.reveal(); });
+    panel.webview.onDidReceiveMessage((msg) => { if (msg.type === "webview_ready" && panel.active && !this.opening) this._keyboard(panel); });
     this._dress(panel, "in-tab");
   }
 

@@ -21,9 +21,10 @@ export interface Job {
   home: number;     // the reply its line belongs to once it ended
   live: boolean;    // its line stands in the live area, last in the chat
   steps: string[]; done: number; flags: { edit: boolean; check: boolean; checking: boolean; read: boolean; report: boolean };
-  start: number; end: number; stepAt: number; stepTools: number; tools: number; toolAt: number;
+  start: number; end: number; waited: number; stepAt: number; stepTools: number; tools: number; toolAt: number;
   ctx: { used: number; total: number } | null; acts: ActsSummary | null; branch: string; base: string; cps: Checkpoint[];
   files: string[];  // the ones it changed
+  old: boolean;     // drawn again in an opened chat, where no time stands under its answer
   pr: string;       // the address of the pull request it opened
 }
 
@@ -78,6 +79,7 @@ export interface State {
   live: { action: string; label: string; detail: boolean; time: string; needs: boolean; play: string };
   curAction: string; stall: string;
   queuedTasks: Queued[]; queuePaused: boolean;
+  shownDiff: string;  // the waiting change that is open beside the chat
   quote: string; pendingImages: string[];
   modelName: string; ctxTotal: number; ctxEstimate: number; ctxUsed: number;
   pastChats: PastChat[]; chatNow: { ts: number; title: string } | null;
@@ -93,7 +95,7 @@ export const [s, set] = createStore<State>({
   pop: null,
   live: { action: "Thinking", label: "", detail: false, time: "", needs: false, play: "" },
   curAction: "Thinking", stall: "",
-  queuedTasks: [], queuePaused: false,
+  queuedTasks: [], queuePaused: false, shownDiff: "",
   quote: "", pendingImages: [],
   modelName: "", ctxTotal: 32768, ctxEstimate: 0, ctxUsed: 0,
   pastChats: [], chatNow: null,

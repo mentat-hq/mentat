@@ -8,9 +8,13 @@ export interface Scroller {
   /** Draws the rail for the turns there are now. */
   sync(): void;
   syncSoon(): void;
-  /** To the bottom if the person hasn't scrolled away, or in any case with force. */
+  /** Fits the room that still() keeps, then to the bottom if the person hasn't scrolled away, or in any case with force. */
   scroll(force?: boolean): void;
   toLatestSoon(): void;
+  /** Makes a change that takes height out of the chat without moving what stays: the room is kept until new text fills it. */
+  still(change: () => void): void;
+  /** Gives that room back, for another chat. */
+  release(): void;
   syncJump(): void;
   /** Whether it sticks to the bottom. */
   auto: boolean;
@@ -128,7 +132,30 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
     syncSoon();
     syncJump();
   }, { passive: true });
-  function scroll(force?: boolean) { if (force || auto) log.scrollTop = log.scrollHeight; syncJump(); }
+  let held = 0;  // the scroll position that still() keeps
+  const room = (px: number) => { log.classList.toggle("held", px > 0); log.style.setProperty("--held", px + "px"); };
+  function fitRoom() {
+    if (!held) { if (log.classList.contains("held")) room(0); return; }
+    const view = log.clientHeight, top = log.scrollTop;
+    room(view);  // so that the chat is higher than the view, and scrollHeight says how high
+    const chat = log.scrollHeight - view;
+    held = Math.min(held, Math.max(0, chat - 80));  // the end of the chat stays in view, however much went
+    const left = held && Math.max(0, Math.ceil(held + view - chat));
+    room(left);
+    log.scrollTop = left ? Math.min(top, held) : top;
+    if (!left) held = 0;
+  }
+  function release() { held = 0; room(0); }
+  function still(change: () => void) {
+    log.style.setProperty("--held-gap", "-" + (getComputedStyle(log).rowGap || "0px"));  // the room is no item of its own
+    held = log.scrollTop;
+    if (held) room(log.scrollHeight);
+    change();
+    log.scrollTop = held;
+    fitRoom();
+    syncJump();
+  }
+  function scroll(force?: boolean) { fitRoom(); if (force || auto) log.scrollTop = log.scrollHeight; syncJump(); }
   function toLatestSoon() {
     auto = true;
     scroll(true);
@@ -139,7 +166,7 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
   new ResizeObserver(() => { lastH = log.clientHeight; if (auto) scroll(true); syncSoon(); }).observe(log);
   window.addEventListener("resize", syncSoon);
   return {
-    log, rail, dots, sync, syncSoon, scroll, toLatestSoon, syncJump,
+    log, rail, dots, sync, syncSoon, scroll, toLatestSoon, still, release, syncJump,
     get auto() { return auto; }, set auto(v) { auto = !!v; },
     unpin() { pinned = null; },
   };

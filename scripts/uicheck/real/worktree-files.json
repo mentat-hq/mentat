@@ -102,7 +102,7 @@
    "clickCard": "Accept"
   },
   {
-   "wait": "document.querySelectorAll('.card .diff-add').length === 2",
+   "wait": "document.querySelectorAll('.card').length === 2",
    "timeout": 20000
   },
   {
@@ -114,7 +114,7 @@
    "clickCard": "Accept"
   },
   {
-   "wait": "document.querySelectorAll('.card .diff-add').length === 3",
+   "wait": "document.querySelectorAll('.card').length === 3",
    "timeout": 20000
   },
   {

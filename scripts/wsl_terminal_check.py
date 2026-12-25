@@ -124,7 +124,7 @@ def main() -> None:
     elif what == "listening":
         until(KEYS.exists, "the key listener")
     elif what == "ready":
-        until(lambda: "❯ Try" in shown(), "the chat's input box")
+        until(lambda: "┃ Try" in shown(), "the chat's input box")
     elif what == "screen":
         until(lambda: rest[0] in shown(), rest[0])
     elif what == "sent":

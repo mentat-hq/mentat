@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import time
+import urllib.error
 from pathlib import Path
 
 from . import ctxguard, dockerhub, enginebuild, hardware, llamacpp, llm, offline, sources
@@ -76,7 +77,8 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
         if "draft" in f:
             out += [f"model-draft = {f['draft']}", "spec-type = draft-mtp", "spec-draft-n-max = 3"]
         elif entry.get("drafter_built_in"):
-            out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 3"]
+            # 6 wrote 17-18% faster than 3 on a 16 GB card; 8 was no faster than 6 (Dec 24 2026).
+            out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 6"]
     return "\n".join(out) + "\n"
 
 
@@ -132,12 +134,14 @@ def start(wait: float = 20) -> str:
         names = _write_preset()
         if not names:
             raise RuntimeError(f"no model files in {MODELS}; run `mentat engine get {hardware.detect().model}`")
-        _private(DIR / "key", secrets.token_urlsafe(32) + "\n")
+        key = secrets.token_urlsafe(32)
+        _private(DIR / "key", key + "\n")
         with contextlib.suppress(FileNotFoundError):  # the last run's log says why it died
             (DIR / "server.log").replace(DIR / "server.log.1")
         _private(DIR / "server.log", "")
         # LLAMA_* and AIP_* variables set the server's flags too, so one left in the shell could open it up.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LLAMA_", "AIP_", "MENTAT_"))}
+        env["LLAMA_API_KEY"] = key  # each loaded model is a server of its own, which gets the key only this way
         with open(DIR / "server.log", "a") as log:
             proc = subprocess.Popen(command(server), stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=env, cwd=DIR,
                                     start_new_session=True)
@@ -161,6 +165,37 @@ def _pid() -> int:
     except (OSError, ValueError):
         return 0
     return pid if str(DIR / "models.ini").encode() in cmd else 0
+
+
+def without_key() -> str:
+    """Which part of the engine answers callers that lack the key, or "". An engine from before mentat passed the key on
+    to its models counts too, also while no model is loaded. Reads /proc, so it says nothing on a Mac."""
+    if not (pid := _pid()):
+        return ""
+    with contextlib.suppress(OSError):
+        if b"LLAMA_API_KEY=" + (DIR / "key").read_bytes().strip() not in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0"):
+            return "the next model it loads"
+    for f in Path("/proc").glob("[0-9]*/cmdline"):
+        with contextlib.suppress(OSError, ValueError, IndexError):  # it ended meanwhile, or isn't a model
+            if os.getpgid(child := int(f.parent.name)) != pid or child == pid:
+                continue
+            args = f.read_bytes().decode(errors="replace").split("\0")
+            port = int(args[args.index("--port") + 1])
+            if not _refuses(port):
+                return f"the model on port {port}"
+    return ""
+
+
+def _refuses(port: int) -> bool:
+    try:
+        with llamacpp._open(f"http://127.0.0.1:{port}/props", timeout=5):
+            return False
+    except urllib.error.HTTPError as e:
+        return e.code == 401
+    except urllib.error.URLError as e:
+        return isinstance(e.reason, ConnectionRefusedError)  # not listening yet, or gone
+    except OSError:
+        return False
 
 
 def stop(wait: float = 15) -> str:

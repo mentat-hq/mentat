@@ -1376,14 +1376,8 @@ class Agent:
         self._system()
 
     def _approve_mcp(self, name: str, description: str) -> bool:
-        return self._ask_mcp(f"start MCP server '{name}' (asked once): {description}")
-
-    def _ask_mcp(self, text: str) -> bool:
-        self.ui.ask_kind = "mcp"
-        try:
-            return self.ui.approve_command(text)
-        finally:
-            self.ui.ask_kind = "command"
+        return mcp.ask(self.ui, f"start MCP server {name!r} (asked once): {description}",
+                       "It starts a program outside the sandbox", start=True)
 
     def _remote(self, name: str, args: dict) -> str:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
@@ -1526,7 +1520,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra(self.effort)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort, self.condensing)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -1546,7 +1540,7 @@ class Agent:
         prog = Progress(self, self.last_prompt_tokens or sum(map(ctxguard.message_chars, self.messages)) // 3)
         threading.Thread(target=pump, daemon=True).start()
         content, thinking, calls, thought, done_reason = "", "", [], False, ""
-        capped, think_cap, clean = False, _think_cap(), NoMarker()
+        capped, think_cap, clean = False, _think_cap(extra_body), NoMarker()
         finished = False  # Ollama's last chunk says done; a stream that just stops means it went away
         while True:
             if self.cancel.is_set() or self.retry.is_set():
@@ -1628,7 +1622,7 @@ class Agent:
         conn.close()
         if content or thinking:
             (self.ui.say if content else self.ui.think)("\n")
-        calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, len(thinking))
+        calls, content, more = after_stream(self.ui, content, calls, () if self.condensing else tools, capped, thinking)
         reply = {"role": "assistant", "content": content, **more}
         if thinking:
             reply["thinking"] = thinking
@@ -1703,7 +1697,7 @@ class Agent:
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
-            if not self._ask_mcp(f"mcp:{name} {json.dumps(args)[:120]}"):
+            if not mcp.ask(self.ui, f"mcp:{name} {json.dumps(args)}", "MCP tools work outside the sandbox"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)
