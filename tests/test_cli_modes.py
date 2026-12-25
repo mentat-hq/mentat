@@ -30,7 +30,7 @@ def test_hands_off_starts_in_the_folder(tmp_path: Path):
     a = _agent(tmp_path)
     zone = tmp_path / "zone"
     zone.mkdir()
-    assert cli._start_mode(a, argparse.Namespace(hands_off=[str(zone)], auto_preset=None)) == "shai-hulud"
+    assert cli._start_mode(a, argparse.Namespace(hands_off=[str(zone)], auto_preset=None)) == "hands-off"
     assert a.ws.ui.hands_off == [zone.resolve()] and a.ws.ui.auto_edit and not a.plan
 
 
@@ -93,7 +93,7 @@ def test_leaving_hands_off_in_the_terminal_asks_again(tmp_path: Path, monkeypatc
     a = _terminal_chat(tmp_path, monkeypatch, ["--hands-off", str(zone)], lambda box: (seen.append(box.switch.mode), play(box))[1])
     assert not a.ui.approve_edit(str(zone / "x.py"), "+x")
     assert a.ws.ui.hands_off == [] and str(zone) not in a.messages[0]["content"]
-    assert seen == ["shai-hulud"]  # the status line names it, not "auto"
+    assert seen == ["hands-off"]  # the status line names it, not "auto"
 
 
 def test_mode_edit_leaves_auto_too(tmp_path: Path, monkeypatch):
@@ -143,13 +143,20 @@ def test_piped_text_never_loosens_approvals(tmp_path: Path, monkeypatch):
 
 
 @pytest.mark.parametrize("line", ["/mode", "/mode nope", "/mode ask now", "/mode hands-off", "/mode hands-off ~ {zone}",
-                                  "/mode hands-off 'open", "/mode shai-hulud {zone}"])  # the last one: the old name is gone
+                                  "/mode hands-off 'open"])
 def test_a_wrong_mode_command_changes_nothing(tmp_path: Path, line):
     a = _agent(tmp_path)
     for mode in ("ask", "auto"):  # not edit: a refused mode falls back to that
         modes.apply_mode(a, mode)
         assert modes.Switch(a).command(line.format(zone=tmp_path)) and modes.current(a) == mode
         assert a.ws.ui.hands_off == []
+
+
+def test_an_unknown_mode_loosens_nothing(tmp_path: Path):
+    a = _agent(tmp_path)
+    modes.apply_mode(a, "auto")
+    modes.apply_mode(a, "no-such-mode", [str(tmp_path)])
+    assert modes.current(a) == "edit" and a.ws.ui.hands_off == [] and not a.ws.ui.auto_edit
 
 
 def test_folder_list_ticks_only_a_git_project(tmp_path: Path, monkeypatch):
@@ -174,7 +181,7 @@ def test_picked_folders_are_remembered_but_not_from_a_ghost_chat(tmp_path: Path,
     (tmp_path / "proj").mkdir()
     a = agent.Agent(tmp_path / "proj", "m", agent.JsonUI(allow=[], out=io.StringIO()), enable_mcp=False, incognito=ghost)
     switch = modes.Switch(a)
-    switch.pick("shai-hulud", None, [str(tmp_path / "zone")])
+    switch.pick("hands-off", None, [str(tmp_path / "zone")])
     assert a.ws.ui.hands_off == [(tmp_path / "zone").resolve()]
     assert [f["path"] for f in switch.folders() if f["on"]] == [str(tmp_path / "zone")]
     switch("edit")

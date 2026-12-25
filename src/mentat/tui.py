@@ -346,7 +346,7 @@ class InputBox:
         if self.menu:
             return [("class:rule", "─" * w + "\n"), *self.menu.status(w, self.note)]
         left = f" {self.switch.label()}"
-        hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'shai-hulud' else 'to cycle'})"
+        hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'hands-off' else 'to cycle'})"
         right = self.right + " "
         if len(left) + len(hint) + len(right) >= w:  # too narrow: the mode and the note matter more than the model's name
             right = ""

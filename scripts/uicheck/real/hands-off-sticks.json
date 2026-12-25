@@ -1,6 +1,6 @@
 {
- "name": "shai-hulud-sticks",
- "about": "Issue #299: Hands-off picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here an allowed command), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the worm button's tooltip names the folders) while the reply streams and after it ends. Then typing /act ends it like the Edit button: a delete in the same folder asks again (#900). The popover starts with only the git project ticked, opens during a run too, and then shows the last pick (#918).",
+ "name": "hands-off-sticks",
+ "about": "Issue #299: Hands-off picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here an allowed command), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the Hands-off button's tooltip names the folders) while the reply streams and after it ends. Then typing /act ends it like the Edit button: a delete in the same folder asks again (#900). The popover starts with only the git project ticked, opens during a run too, and then shows the last pick (#918).",
  "git": true,
  "model": {
   "model": "fake:1b",
@@ -56,7 +56,7 @@
    "timeout": 8000
   },
   {
-   "click": "#wormModeBtn"
+   "click": "#handsOffModeBtn"
   },
   {
    "wait": "document.querySelector('#modePop.open .mp-go')",
@@ -73,7 +73,7 @@
    "click": "#modePop .mp-go"
   },
   {
-   "wait": "s.mode === 'shai-hulud'",
+   "wait": "s.mode === 'hands-off'",
    "timeout": 8000
   },
   {
@@ -95,7 +95,7 @@
    "timeout": 8000
   },
   {
-   "assert": "s.mode === 'shai-hulud'",
+   "assert": "s.mode === 'hands-off'",
    "msg": "mode left Hands-off when the first message was sent"
   },
   {
@@ -103,15 +103,15 @@
    "timeout": 20000
   },
   {
-   "assert": "s.mode === 'shai-hulud'",
+   "assert": "s.mode === 'hands-off'",
    "msg": "mode left Hands-off after the first reply"
   },
   {
-   "assert": "/Hands-off in/.test(document.getElementById('wormModeBtn').dataset.tip || '')",
+   "assert": "/Hands-off in/.test(document.getElementById('handsOffModeBtn').dataset.tip || '')",
    "msg": "the restarted agent did not report Hands-off with its folders"
   },
   {
-   "assert": "document.querySelectorAll('.mode-note.worm').length <= 1",
+   "assert": "document.querySelectorAll('.mode-note.hands-off').length <= 1",
    "msg": "the restart added a second Hands-off line"
   },
   {
@@ -132,7 +132,7 @@
    "timeout": 20000
   },
   {
-   "assert": "s.mode === 'shai-hulud'",
+   "assert": "s.mode === 'hands-off'",
    "msg": "mode left Hands-off in the second new chat"
   },
   {
@@ -155,7 +155,7 @@
    "msg": "after /act a delete in the folder should ask"
   },
   {
-   "click": "#wormModeBtn"
+   "click": "#handsOffModeBtn"
   },
   {
    "wait": "document.querySelector('#modePop.open .mp-go')",
@@ -167,7 +167,7 @@
    "msg": "the last pick should come back ticked"
   },
   {
-   "click": "#wormModeBtn"
+   "click": "#handsOffModeBtn"
   },
   {
    "clickCard": "Decline"

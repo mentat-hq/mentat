@@ -9,14 +9,14 @@
  },
  "steps": [
   {
-   "click": "#wormModeBtn"
+   "click": "#handsOffModeBtn"
   },
   {
    "wait": "document.querySelector('#modePop.open .mp-go')",
    "timeout": 8000
   },
   {
-   "js": "window.postMessage({\"type\": \"worm_menu\", \"home\": \"/home/me\", \"items\": [{\"path\": \"/home/me/development/clients/acme-corporation/data-platform/services/shop-frontend\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}, {\"path\": \"/home/me/development/clients/acme-corporation/data-platform/services/shop-etl\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}, {\"path\": \"/home/me/a-single-folder-whose-own-name-is-really-far-too-long-for-any-menu\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/Downloads\", \"kind\": \"download\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-1\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-2\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-3\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-4\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-5\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-6\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-7\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-8\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-9\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-10\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-11\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-12\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-13\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-14\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-15\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}]}, '*'); 1"
+   "js": "window.postMessage({\"type\": \"hands_off_menu\", \"home\": \"/home/me\", \"items\": [{\"path\": \"/home/me/development/clients/acme-corporation/data-platform/services/shop-frontend\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}, {\"path\": \"/home/me/development/clients/acme-corporation/data-platform/services/shop-etl\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}, {\"path\": \"/home/me/a-single-folder-whose-own-name-is-really-far-too-long-for-any-menu\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/Downloads\", \"kind\": \"download\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-1\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-2\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-3\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-4\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-5\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-6\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-7\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-8\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-9\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-10\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-11\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-12\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-13\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-14\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}, {\"path\": \"/home/me/work/project-15\", \"kind\": \"folder\", \"why\": \"\", \"on\": false}]}, '*'); 1"
   },
   {
    "wait": "[...document.querySelectorAll('#modePop .mp-row')].length > 2",
@@ -57,7 +57,7 @@
    "click": ".mp-page"
   },
   {
-   "js": "window.postMessage({\"type\": \"worm_added\", \"home\": \"/home/me\", \"items\": [{\"path\": \"/home/me/new/added\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}], \"refused\": [\"/home/me/development/clients/acme-corporation/data-platform: it is your home folder or contains it\"]}, '*'); 1"
+   "js": "window.postMessage({\"type\": \"hands_off_added\", \"home\": \"/home/me\", \"items\": [{\"path\": \"/home/me/new/added\", \"kind\": \"folder\", \"why\": \"\", \"on\": true}], \"refused\": [\"/home/me/development/clients/acme-corporation/data-platform: it is your home folder or contains it\"]}, '*'); 1"
   },
   {
    "sleep": 200

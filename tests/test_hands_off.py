@@ -74,13 +74,13 @@ def test_set_mode_message(tmp_path: Path, monkeypatch):
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
     a = agent.Agent(proj, "m", ui, enable_mcp=False)
-    lines = [json.dumps({"type": "set_mode", "mode": "shai-hulud", "folders": [str(proj), "/", str(Path.home())]}),
+    lines = [json.dumps({"type": "set_mode", "mode": "hands-off", "folders": [str(proj), "/", str(Path.home())]}),
              json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
     assert ui.hands_off == [proj.resolve()] and ui.auto_edit
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     mode = [e for e in evs if e.get("type") == "mode"][-1]
-    assert mode["mode"] == "shai-hulud" and mode["folders"] == [str(proj.resolve())]
+    assert mode["mode"] == "hands-off" and mode["folders"] == [str(proj.resolve())]
     assert any(e.get("type") == "error" and "home folder" in e["text"] for e in evs)
 
 
@@ -92,11 +92,11 @@ def test_mode_note_and_system_prompt(tmp_path: Path, monkeypatch):
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
     a = agent.Agent(proj, "m", ui, enable_mcp=False)
-    lines = [json.dumps({"type": "set_mode", "mode": "shai-hulud", "folders": [str(proj)]}), json.dumps({"type": "quit"})]
+    lines = [json.dumps({"type": "set_mode", "mode": "hands-off", "folders": [str(proj)]}), json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
     notes = [e for e in evs if e.get("type") == "mode_note"]
-    assert notes and notes[-1]["mode"] == "shai-hulud" and notes[-1]["text"] == "Hands-off in 1 folder"
+    assert notes and notes[-1]["mode"] == "hands-off" and notes[-1]["text"] == "Hands-off in 1 folder"
     assert notes[-1]["folders"] == [str(proj.resolve())]  # shown on hover
     assert not any(e.get("type") == "info" and "Hands-off" in e.get("text", "") for e in evs)
     assert "HANDS-OFF MODE" in a.messages[0]["content"] and str(proj.resolve()) in a.messages[0]["content"]
@@ -115,12 +115,12 @@ def test_quiet_set_mode_has_no_chat_line(tmp_path: Path):
     out = io.StringIO()
     ui = agent.JsonUI(allow=[], out=out)
     a = agent.Agent(proj, "m", ui, enable_mcp=False)
-    lines = [json.dumps({"type": "set_mode", "mode": "shai-hulud", "folders": [str(proj)], "quiet": True}),
+    lines = [json.dumps({"type": "set_mode", "mode": "hands-off", "folders": [str(proj)], "quiet": True}),
              json.dumps({"type": "quit"})]
     agent.json_repl(a, inp=io.StringIO("\n".join(lines) + "\n"))
     assert ui.hands_off == [proj.resolve()] and ui.auto_edit
     evs = [json.loads(x) for x in out.getvalue().splitlines() if x.strip()]
-    assert [e for e in evs if e.get("type") == "mode"][-1]["mode"] == "shai-hulud"
+    assert [e for e in evs if e.get("type") == "mode"][-1]["mode"] == "hands-off"
     assert not any(e.get("type") == "mode_note" for e in evs)
 
 # Escapes found in the Dec 2026 live test: each one used to run without a card.
@@ -764,36 +764,36 @@ def ticked(events: list[dict]) -> list[str]:
 
 
 def test_popover_ticks_only_the_git_project_then_the_last_pick(panel):
-    ask = {"type": "worm_menu"}
+    ask = {"type": "hands_off_menu"}
     first = panel(ask)
     assert ticked(first) == [str(panel.proj)] and first[-1]["home"] == str(panel.home)
     assert str(panel.home / "Downloads") in [f["path"] for f in first[-1]["items"]]
-    pick = {"type": "set_mode", "mode": "shai-hulud", "folders": [str(panel.home / "mine"), "/usr"]}
+    pick = {"type": "set_mode", "mode": "hands-off", "folders": [str(panel.home / "mine"), "/usr"]}
     panel({**pick, "quiet": True})
     panel(pick, incognito=True)
     assert ticked(panel(ask)) == [str(panel.proj)], "a restart or a ghost chat saved a pick"
     panel(pick)
     assert ticked(panel(ask)) == [str(panel.home / "mine")], "the terminal and VS Code share the pick"
-    on = {"type": "set_mode", "mode": "shai-hulud", "quiet": True, "folders": [str(panel.home / "Downloads")]}
+    on = {"type": "set_mode", "mode": "hands-off", "quiet": True, "folders": [str(panel.home / "Downloads")]}
     assert ticked(panel(on, ask)) == [str(panel.home / "Downloads")], "what is on now wins"
 
 
 def test_added_folders_are_checked_by_the_agent(panel):
-    got = panel({"type": "worm_add", "folders": [str(panel.home / "mine"), str(panel.home)]})[-1]
+    got = panel({"type": "hands_off_add", "folders": [str(panel.home / "mine"), str(panel.home)]})[-1]
     assert [f["path"] for f in got["items"]] == [str(panel.home / "mine")] and got["items"][0]["on"]
     assert len(got["refused"]) == 1 and "home folder" in got["refused"][0]
 
 
 def test_the_folder_list_never_waits_in_the_queue(panel):
-    """The reader answers it, so the popover opens during a run (the shai-hulud-sticks recipe does that for real)."""
+    """The reader answers it, so the popover opens during a run (the hands-off-sticks recipe does that for real)."""
     import time
     out = io.StringIO()
     a = agent.Agent(panel.proj, "m", agent.JsonUI(allow=[], out=out), enable_mcp=False)
-    a.ui.start_reader(a, io.StringIO('{"type":"worm_menu"}\n'))
+    a.ui.start_reader(a, io.StringIO('{"type":"hands_off_menu"}\n'))
     end = time.monotonic() + 5
-    while '"worm_menu"' not in out.getvalue() and time.monotonic() < end:
+    while '"hands_off_menu"' not in out.getvalue() and time.monotonic() < end:
         time.sleep(0.01)
-    assert '"worm_menu"' in out.getvalue()
+    assert '"hands_off_menu"' in out.getvalue()
 
 
 @pytest.mark.parametrize("cmd", [

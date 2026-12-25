@@ -36,8 +36,8 @@ export const HandsOffIcon = () => (
 
 // A mode change is a status line in the chat, not something the assistant said.
 export const ModeNote = (p: { item: Of<"mode"> }) => (
-  <div class={["mode-note", { worm: p.item.worm }]} role="status" data-tip={p.item.folders.length ? p.item.folders.join("\n") : undefined}>
-    <Show when={p.item.worm}><HandsOffIcon /></Show><span>{p.item.text}</span></div>
+  <div class={["mode-note", { "hands-off": p.item.handsOff }]} role="status" data-tip={p.item.folders.length ? p.item.folders.join("\n") : undefined}>
+    <Show when={p.item.handsOff}><HandsOffIcon /></Show><span>{p.item.text}</span></div>
 );
 
 // The MCP status line stays visible above the reply.

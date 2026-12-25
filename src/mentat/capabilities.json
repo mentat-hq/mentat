@@ -124,7 +124,7 @@
    ],
    "ui": [
     "event:add_read_folder",
-    "event:worm_add_folder"
+    "event:hands_off_add_folder"
    ]
   },
   {
@@ -530,12 +530,12 @@
    "reason": "no CLI pin, note or list commands (issue 415)"
   },
   {
-   "id": "shai-hulud-mode",
+   "id": "hands-off-mode",
    "cli": [
     "chat --hands-off"
    ],
    "ui": [
-    "event:worm_menu"
+    "event:hands_off_menu"
    ]
   },
   {
