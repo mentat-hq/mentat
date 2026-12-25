@@ -33,9 +33,9 @@
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/agent": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
+      "sha": "fa08205a188876bb1ad28810eb5c76c19dafcf28",
       "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
     },
     "settings-inside/build": {
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
@@ -56,6 +56,11 @@
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
       "date": "2026-12-25",
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+    },
+    "settings-narrow/agent": {
+      "sha": "fa08205a188876bb1ad28810eb5c76c19dafcf28",
+      "date": "2026-12-25",
+      "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
     },
     "step-line/done": {
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",

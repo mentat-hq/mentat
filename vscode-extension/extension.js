@@ -678,6 +678,7 @@ class MentatViewProvider {
         if (!this._view) this._notice("mentat stopped unexpectedly.");
         this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code + why()}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
+        this._notify("mentat stopped unexpectedly.", true);
         setTimeout(() => this._ensureProcess(), 800);
         return;
       }
@@ -1213,6 +1214,7 @@ class MentatViewProvider {
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
+    if (ev.type === "steered") this._taskRunning = true;  // sent at the very end of a run, it began the next one
     if (ev.type === "cancelled" || ev.type === "skipped") {
       for (const [id, d] of this._pendingDiffs) {
         if (ev.type === "skipped" && id !== ev.id) continue;
@@ -1321,12 +1323,20 @@ class MentatViewProvider {
       this._openDiff(ev.id, ev.path, ev.old, ev.new).catch(() => {});
     }
     const waits = ev.type === "approve_edit" || ev.type === "approve_command" || ev.type === "approve_access" || ev.type === "ask" || ev.type === "ssh_prompt";
-    if (!this._view || (this._tab.on && !this._view.visible)) {  // closed, or a tab behind another: a badge has nowhere to go
-      if (waits || broke || ev.type === "done") this._notice(waits ? "mentat is waiting for your answer." : broke || "mentat has finished.");
-    } else if (!this._view.visible && (waits || ev.type === "done")) {
-      this._view.badge = { value: 1, tooltip: waits ? "Mentat is waiting for your input" : "Mentat finished" };
+    const news = waits ? "mentat is waiting for your answer." : broke || (ev.type === "done" && "mentat has finished.");
+    if (news && (!this._view || (this._tab.on && !this._view.visible))) this._notice(news);  // closed, or a tab behind another: a badge has nowhere to go
+    else if (news && !this._view.visible && ev.type !== "cancelled") {
+      this._view.badge = { value: 1, tooltip: waits ? "Mentat is waiting for your input" : broke ? "Mentat stopped with an error" : "Mentat finished" };
     }
     this._post(ev);
+    // The person stopped it: they know. A short run is over before they are gone.
+    if (waits || (news && !(ev.type === "cancelled" && ev.by !== "mentat") && Date.now() - this._began >= 30000)) this._notify(news, !waits);
+  }
+
+  /** With another program in front, the desktop says it too, once and without a sound. Only a page can do that, so not while mentat is closed. */
+  _notify(text, ended) {
+    if ((vscode.window.state || {}).focused !== false || !vscode.workspace.getConfiguration("mentat").get("notify", true)) return;
+    this._post({ type: "notify", title: ["mentat", vscode.workspace.name].filter(Boolean).join(" · "), text, ended });
   }
 
   _onWebviewMessage(msg) {
@@ -1386,6 +1396,7 @@ class MentatViewProvider {
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
       const idle = !this._taskRunning;  // a save during a run could go under an edit whose card waits
       if (idle) this._follow.reset();
+      if (idle && !msg.queued) this._began = Date.now();  // a queued one goes on where the last run ended
       this._taskRunning = true;
       if (idle) this._sendSaved(payload); else this._send(payload);
     } else if (msg.type === "approval") {
@@ -1491,6 +1502,8 @@ class MentatViewProvider {
       this.setIncognito(Boolean(msg.on));
     } else if (msg.type === "chats") {
       this._chats.tell(msg);
+    } else if (msg.type === "show_chat") {
+      this.focus();
     } else if (msg.type === "swap_sides") {
       this._tab.swap();
     } else if (msg.type === "show_chats") {

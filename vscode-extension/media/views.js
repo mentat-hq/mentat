@@ -4231,14 +4231,14 @@
       equals: (a, b) => !a === !b,
       sync: true
     });
-    let shown4;
+    let shown5;
     return createMemo(() => {
-      const c = condition(), run2 = shown4 = {};
+      const c = condition(), run2 = shown5 = {};
       if (c) {
         const child2 = props.children;
         const fn = typeof child2 === "function" && child2.length > 0;
         return fn ? keyed ? untrack(() => child2(c), IS_DEV) : untrack(() => child2(() => {
-          verdict && shown4 === run2 || condition() || narrowedError("Show");
+          verdict && shown5 === run2 || condition() || narrowedError("Show");
           return conditionValue();
         }), IS_DEV) : child2;
       }
@@ -4273,15 +4273,15 @@
     }, {
       sync: true
     });
-    let shown4;
+    let shown5;
     return createMemo(() => {
-      const sel = shown4 = switchFunc()();
+      const sel = shown5 = switchFunc()();
       if (!sel) return props.fallback;
       const [index, value, conditionValue, mp] = sel;
       const child2 = mp.children;
       const fn = typeof child2 === "function" && child2.length > 0;
       return fn ? mp.keyed ? untrack(() => child2(value), IS_DEV) : untrack(() => child2(() => {
-        verdict && shown4 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
+        verdict && shown5 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
         return conditionValue();
       }), IS_DEV) : child2;
     }, {
@@ -7652,7 +7652,7 @@
   };
   var EditCard = (p) => {
     const lines = createMemo2(() => diffLines(p.ev.diff || ""));
-    const shown4 = createMemo2(() => cardDiff(lines()));
+    const shown5 = createMemo2(() => cardDiff(lines()));
     const count = (cls) => lines().filter((l) => l.cls === cls).length;
     const showDiff = () => post({
       type: "show_diff",
@@ -7752,7 +7752,7 @@
           var _el$25 = _tmpl$162();
           insert(_el$25, createComponent(For, {
             get each() {
-              return shown4().lines;
+              return shown5().lines;
             },
             keyed: false,
             children: (l) => (() => {
@@ -7779,13 +7779,13 @@
           return _el$25;
         })(), createComponent(Show, {
           get when() {
-            return shown4().more;
+            return shown5().more;
           },
           get children() {
             var _el$26 = _tmpl$172();
             _el$26.addEventListener("click", showDiff);
             insert(_el$26, () => {
-              return shown4().more;
+              return shown5().more;
             });
             effect2(() => !waits2(), (_v$, _$p) => {
               _v$ !== _$p && setAttribute(_el$26, "disabled", _v$);
@@ -9115,8 +9115,8 @@
       return k >= 0 ? k : c.pin ? 999 : -1;
     };
     const rank = (c) => pin(c) >= 0 ? pin(c) : c.source === "repo" ? 1001 : c.source === "user" ? 1002 : 1003;
-    const seen = /* @__PURE__ */ new Set();
-    return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen.has(c.id) && seen.add(c.id));
+    const seen2 = /* @__PURE__ */ new Set();
+    return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen2.has(c.id) && seen2.add(c.id));
   }
   var findStarter = (id) => allStarters().find((c) => c.id === id);
   function runStarter(c, extra, typed = false) {
@@ -10305,10 +10305,10 @@
     return _el$59;
   })();
   function named(rows) {
-    const seen = /* @__PURE__ */ new Map();
+    const seen2 = /* @__PURE__ */ new Map();
     return rows.map((r) => {
-      const n = seen.get(r.key) || 0;
-      seen.set(r.key, n + 1);
+      const n = seen2.get(r.key) || 0;
+      seen2.set(r.key, n + 1);
       return n ? {
         ...r,
         key: r.key + "#" + n
@@ -11597,24 +11597,24 @@
   }
   function mountContext() {
     createRoot2(() => {
-      const shown4 = createMemo2((last2) => open() ? {
+      const shown5 = createMemo2((last2) => open() ? {
         data: data(),
         now: s.now
       } : last2);
       render(() => createComponent(Show, {
         get when() {
-          return shown4()?.data;
+          return shown5()?.data;
         },
         children: (d) => createComponent(Page, {
           get data() {
             return d();
           },
           get now() {
-            return shown4()?.now ?? 0;
+            return shown5()?.now ?? 0;
           }
         })
       }), byId("cxBody"));
-      watch(() => shown4()?.data, meter);
+      watch(() => shown5()?.data, meter);
       render(() => createComponent(Tabs, { on: "cx" }), byId("cxTabs"));
     });
     byId("cxBack").onclick = () => {
@@ -12441,8 +12441,8 @@
     last = m2;
     const cur = m2.current || {}, all2 = m2.prs || [];
     const gone = Boolean(cur.pr) && !all2.some((p) => p.number === cur.pr);
-    const shown4 = all2.slice(0, gone ? max() - 1 : max());
-    const items2 = shown4.map((p) => ({
+    const shown5 = all2.slice(0, gone ? max() - 1 : max());
+    const items2 = shown5.map((p) => ({
       ref: String(p.number),
       num: "#" + p.number,
       label: p.title,
@@ -12472,7 +12472,7 @@
       d.view = "list";
       d.items = items2;
       d.total = all2.length;
-      d.shown = shown4.length;
+      d.shown = shown5.length;
       d.failed = {};
       d.hot = d.busy;
     });
@@ -14838,7 +14838,7 @@
     });
     queueChanged();
   }
-  function sendNextQueued() {
+  function sendNextQueued(byHand = false) {
     const next = s.queuedTasks[0];
     if (!next) return;
     const text2 = next.text, images = [...next.images], mid = newMid();
@@ -14855,7 +14855,8 @@
       type: "task",
       text: text2,
       images,
-      mid
+      mid,
+      queued: !byHand
     });
   }
   function queueChanged() {
@@ -14908,7 +14909,7 @@
             var _el$8 = _tmpl$618();
             _el$8.addEventListener("click", () => {
               sentByHand();
-              sendNextQueued();
+              sendNextQueued(true);
             });
             return _el$8;
           })(),
@@ -14919,7 +14920,7 @@
                 x.queuePaused = false;
               });
               sentByHand();
-              sendNextQueued();
+              sendNextQueued(true);
             });
             return _el$9;
           })()
@@ -15571,6 +15572,26 @@
     return renderMarkdown6(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
 
+  // src/panel/notify.ts
+  var shown3 = null;
+  function notify(title, body3, ended2) {
+    if (ended2 && (s.busy || s.queuedTasks.some((t) => t.sent))) return;
+    seen();
+    try {
+      if (Notification.permission !== "granted") return;
+      shown3 = new Notification(title, { body: body3, silent: true });
+      shown3.onclick = () => {
+        window.focus();
+        post({ type: "show_chat" });
+      };
+    } catch {
+    }
+  }
+  function seen() {
+    shown3?.close();
+    shown3 = null;
+  }
+
   // src/panel/on.ts
   var { renderMarkdown: renderMarkdown7 } = window.mentatMd;
   var OF_A_RUN = /* @__PURE__ */ new Set([
@@ -15652,6 +15673,10 @@
         return;
       case "looking":
         look(ev.on);
+        if (ev.on) seen();
+        return;
+      case "notify":
+        notify(ev.title, ev.text, ev.ended);
         return;
     }
     v.lastEventAt = Date.now();
@@ -15873,6 +15898,7 @@
         break;
       case "skipped":
         skipCard(ev.id);
+        seen();
         break;
       case "cancelled":
         onCancelled(ev);
@@ -16116,7 +16142,7 @@
     const r = mark(m2), t = flat(m2);
     return r && t.endsWith(r) ? t.slice(0, -r.length) : t;
   };
-  var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  var shown4 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
   var place4 = (e) => {
@@ -16135,8 +16161,8 @@
       logoPlays: logoPlays(),
       queue: s.queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: t.sent })),
       paused: s.queuePaused,
-      live: shown3(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
-      stall: shown3(byId("stallBar")),
+      live: shown4(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
+      stall: shown4(byId("stallBar")),
       cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button:not(.card-head)").filter(enabled).map(name) })),
       jobs: s.jobs.map((j) => {
         const chip = chipOf(j.id);
@@ -16293,7 +16319,7 @@
   var _tmpl$138 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
-    const box2 = document.createElement("div"), shown4 = [];
+    const box2 = document.createElement("div"), shown5 = [];
     const stop = render(() => (() => {
       var _el$ = _tmpl$138();
       _el$.addEventListener("click", () => setN((x) => x + 1));
@@ -16306,7 +16332,7 @@
     const button = box2.querySelector("button");
     const look2 = () => {
       flush();
-      shown4.push(`${button?.dataset.n}${box2.textContent}`);
+      shown5.push(`${button?.dataset.n}${box2.textContent}`);
     };
     look2();
     setN(5);
@@ -16314,7 +16340,7 @@
     button?.click();
     look2();
     stop();
-    return shown4.join();
+    return shown5.join();
   }
 
   // src/panel/panel.js
