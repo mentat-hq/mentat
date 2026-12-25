@@ -47,7 +47,7 @@ class Repo:
         for f in ("fidelity.mjs", "views.mjs", "fidelity.py", "regions.mjs"):
             shutil.copy(ROOT / "scripts/mockups" / f, self.dir / "scripts/mockups" / f)
         shutil.copy(ROOT / "scripts/uicheck/pngdiff.py", self.dir / "scripts/uicheck/pngdiff.py")
-        (self.dir / "scripts/mockups/catalog.json").write_text('{"groups": [], "exempt": {}}')
+        (self.dir / "scripts/mockups/catalog.json").write_text('{"exempt": {}}')
         (self.dir / "scripts/vscode-real-check.mjs").write_text(DRIVER)
         (self.dir / "scripts/png.py").write_text(PNG)
         for f in ("scripts/uicheck/fake_ollama.py", "scripts/ssh-test-hosts.sh"):

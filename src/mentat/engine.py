@@ -332,7 +332,11 @@ def check(model: str) -> dict:
         "name": "read_file", "description": "Read a file from the project and return its text.",
         "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}
     ask = [{"role": "user", "content": "What is in the file calc.py? Use the read_file tool."}]
-    out = llm.chat(llm.body(model, ask, hardware.detect().context, tools=[tool], options={"temperature": 0}), 600)
+    body = llm.body(model, ask, hardware.detect().context, tools=[tool], options={"temperature": 0})
+    try:
+        out = llm.chat(body, 600)
+    except llamacpp.OpenThoughtCall:
+        out = llm.chat({**body, "think": False}, 600)
     calls = [c["function"] for c in out["message"].get("tool_calls") or []]
     seconds = out["eval_duration"] / 1e9
     return {"tok_s": round(out["eval_count"] / seconds, 1) if seconds else 0.0,
