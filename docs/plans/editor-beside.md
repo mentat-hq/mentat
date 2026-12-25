@@ -8,6 +8,7 @@
 - mentat uses the editor only while the person isn't using it. No setting.
 - One reused diff tab, against the file as it was when the task started. The new side is the real file, so it can be
   typed in. VS Code draws the + and − signs and picks side by side or one column.
+  A new file opens as it is, since a diff against nothing starts with an empty red line.
 - In Auto and Hands-off it follows each finished edit and never takes the keyboard. In Edit the approval card stays.
 - It holds once the person opens a file, clicks a row, types in an editor or closes the diff tab. The eye icon gets a dot
   on the next edit. A click on it catches up and follows again.

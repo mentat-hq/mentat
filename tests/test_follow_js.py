@@ -22,6 +22,14 @@ const vscode = {
   window: { tabGroups: { all: [group], activeTabGroup: group, close: async (tabs) => tabs.forEach(close), onDidChangeTabs: (f) => { listen.tabs = f; return { dispose() {} }; } } },
   workspace: { onDidChangeTextDocument: (f) => { listen.text = f; return { dispose() {} }; }, fs: { readFile: async (u) => fs.readFileSync(u.fsPath) } },
   commands: { executeCommand: async (name, original, modified, label, o) => {
+    if (name === "vscode.open") {
+      const there = group.tabs.find((t) => String(t.input.uri) === String(original));
+      if (there) { group.tabs.forEach((t) => { t.isActive = t === there; }); return; }
+      const old = modified.preview && group.tabs.find((t) => t.isPreview);
+      if (old) close(old);
+      open({ label: path.basename(original.path), isPreview: modified.preview, focus: !modified.preserveFocus, input: { uri: original } });
+      return;
+    }
     const same = group.tabs.find((t) => t.input.modified && [original, modified].join() === [t.input.original, t.input.modified].join());
     if (same) return;  // VS Code keeps the tab and its title
     const old = o.preview && group.tabs.find((t) => t.isPreview);
@@ -119,3 +127,30 @@ def test_a_big_mentat_and_undone_edits_open_nothing(tmp_path):
       full = false; f.reset(); await edit("a.py", "2\\n", "2\\n", 1, { undone: true }); out.push(tabs(), eye());
       return out;""")
     assert got == [[], WAITING, [], {}]
+
+
+def test_a_new_file_opens_as_it_is(tmp_path):
+    """Against nothing VS Code's diff starts with an empty red line."""
+    got = run(tmp_path, """
+      const out = [];
+      await edit("new.py", "", "1\\n"); out.push(tabs(), eye());
+      await edit("new.py", "1\\n", "1\\n2\\n"); out.push(tabs(), eye());
+      await edit("a.py", "1\\n", "2\\n"); out.push(tabs(), eye());
+      await edit("two.py", "", "1\\n"); out.push(tabs(), eye(), texts.size);
+      close(group.activeTab); out.push(eye());
+      return out;""")
+    assert got == [["new.py"], ON, ["new.py"], ON, ["a.py +1 −1"], ON, ["two.py"], ON, 0, OFF]
+
+
+def test_a_new_file_the_person_keeps_or_reopens_is_theirs(tmp_path):
+    got = run(tmp_path, """
+      const out = [];
+      await edit("new.py", "", "1\\n"); group.activeTab.isPreview = false;
+      await edit("a.py", "1\\n", "2\\n"); out.push(tabs(), eye());
+      await f.press(); out.push(tabs(), eye());
+      f.reset(); group.tabs.length = 0;
+      await edit("two.py", "", "1\\n"); close(group.activeTab);
+      open({ label: "two.py", isPreview: true, input: { uri: uri("file", path.resolve("two.py")) } }); f.reset();
+      await edit("b.py", "1\\n", "2\\n"); out.push(tabs(), eye());
+      return out;""")
+    assert got == [["new.py"], WAITING, ["new.py", "a.py +1 −1"], ON, ["two.py"], WAITING]

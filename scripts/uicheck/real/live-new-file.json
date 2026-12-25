@@ -1,0 +1,38 @@
+{
+ "name": "live-new-file",
+ "about": "Real VS Code only: in Auto a new file opens as it is beside mentat's tab, with no empty red line on top. The next edit's diff takes its place, the next new file takes that one's, and closing it stops the following.",
+ "size": "1366x768",
+ "start": "tab",
+ "files": {"a.py": "x = 1\n"},
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^First", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "new.py", "content": "y = 1\nz = 2\n"}}}]},
+  {"when": "^First", "steps": [{"say": "Written."}]},
+  {"when": "^Second", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.py", "old": "x = 1", "new": "x = 2"}}}]},
+  {"when": "^Second", "steps": [{"say": "Changed."}]},
+  {"when": "^Third", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "two.py", "content": "w = 1\n"}}}]},
+  {"when": "^Third", "steps": [{"say": "Written."}]}
+ ]},
+ "steps": [
+  {"frame": "tab", "timeout": 20000},
+  {"click": "#autoModeBtn"},
+  {"wait": "s.mode === 'auto'", "timeout": 8000},
+  {"send": "First, a new file."},
+  {"wait": "document.querySelector('#followEye .eye')?.classList.contains('late')", "timeout": 30000},
+  {"wait": "!s.busy", "timeout": 20000},
+  {"click": "#followEye .eye"},
+  {"sleep": 1500},
+  {"workbenchAssert": "!document.querySelector('.monaco-diff-editor') && [...document.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join() === 'mentat,new.py'", "msg": "the new file as it is, no diff against nothing"},
+  {"shot": "new-file"},
+  {"send": "Second, an edit."},
+  {"wait": "!s.busy && s.jobs.length === 2", "timeout": 20000},
+  {"sleep": 1500},
+  {"workbenchAssert": "[...document.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join() === 'mentat,a.py +1 −1'", "msg": "the edit takes its place"},
+  {"send": "Third, another new file."},
+  {"wait": "!s.busy && s.jobs.length === 3", "timeout": 20000},
+  {"sleep": 1500},
+  {"workbenchAssert": "!document.querySelector('.monaco-diff-editor') && [...document.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join() === 'mentat,two.py'", "msg": "the next new file takes the diff's place"},
+  {"assert": "document.querySelector('#followEye .eye').classList.contains('open')", "msg": "still following"},
+  {"workbench": ".tab[data-resource-name=\"two.py\"] .action-label[aria-label^=\"Close\"]"},
+  {"wait": "!document.querySelector('#followEye .eye').classList.contains('open')", "timeout": 5000}
+ ]
+}
