@@ -1,0 +1,37 @@
+{
+  "name": "typed-answer",
+  "about": "A worker's card is answered by typing yes or no in the chat, and by nothing that was typed for something else.",
+  "orchestrator": true,
+  "files": {"a.txt": "one\n"},
+  "model": {"model": "fake:1b", "default": "It wants to delete a file.", "turns": [
+    {"when": "^Clean up", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "clean-notes", "title": "Clean up"}}}]},
+    {"when": "clean-notes", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "touch made-1"}}}]},
+    {"when": "clean-notes", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "touch made-2"}}}]},
+    {"when": "clean-notes", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.txt", "old": "one", "new": "two"}}}]},
+    {"when": "clean-notes", "steps": [{"say": "All cleaned up."}]}
+  ]},
+  "steps": [
+    {"send": "Clean up"},
+    {"wait": "s.cards.length === 1 && s.busy", "timeout": 25000},
+    {"send": "yes"},
+    {"wait": "/Type yes or no, or use the card/.test(document.getElementById('log').textContent)", "timeout": 10000},
+    {"assert": "s.cards.length === 1 && s.cards[0].buttons.includes('Once')", "msg": "text that nobody typed for the card (here put in the box by the page) answers nothing"},
+    {"sleep": 300},
+    {"js": "window.__box = document.getElementById('composerCard').getBoundingClientRect().top; 1"},
+    {"type": ["#input", "Allow"]},
+    {"js": "document.getElementById('sendBtn').click(); 1"},
+    {"wait": "s.cards.length === 1 && /made-2/.test(document.querySelector('.card').textContent)", "timeout": 15000},
+    {"assert": "document.getElementById('composerCard').getBoundingClientRect().top === window.__box", "msg": "the input stays put"},
+    {"type": ["#input", "no"]},
+    {"js": "document.getElementById('sendBtn').click(); 1"},
+    {"wait": "s.cards.length === 1 && /a.txt/.test(document.querySelector('.card').textContent)", "timeout": 15000},
+    {"sleep": 300},
+    {"js": "const h = document.querySelector('.card .card-head').getBoundingClientRect(); window.__head = h.top - document.querySelector('.card').getBoundingClientRect().top; 1"},
+    {"type": ["#input", "ok"]},
+    {"js": "document.getElementById('sendBtn').click(); 1"},
+    {"wait": "!s.busy && /All cleaned up/.test(document.getElementById('log').textContent)", "timeout": 20000},
+    {"assert": "!!document.querySelector('.card .verdict.accepted') && !document.querySelector('.card .card-actions')", "msg": "the change folds with its check, as after its button"},
+    {"assert": "document.querySelector('.card .card-head').getBoundingClientRect().top - document.querySelector('.card').getBoundingClientRect().top === window.__head", "msg": "its first line stays where it was"},
+    {"assert": "!document.getElementById('ovBtn').classList.contains('needs')", "msg": "nothing waits any more"}
+  ]
+}

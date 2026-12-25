@@ -1213,9 +1213,9 @@ class MentatViewProvider {
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
-    if (ev.type === "cancelled" || ev.type === "skipped") {
+    if (ev.type === "cancelled" || ev.type === "skipped" || ev.type === "card_answered" || ev.type === "run_start") {
       for (const [id, d] of this._pendingDiffs) {
-        if (ev.type === "skipped" && id !== ev.id) continue;
+        if (ev.id !== undefined && id !== ev.id) continue;
         this._closeDiffTab(d.newUri).catch(() => {});
         this._diffProvider.delete(d.newUri);
         this._diffProvider.delete(d.oldUri);
@@ -1380,10 +1380,11 @@ class MentatViewProvider {
       this._draft = "";  // sent: a page that opens this moment doesn't offer it again
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
-      if (this._restartPending && !this._incognito) this._stopProcess();
+      if (this._restartPending && !this._incognito && msg.re == null) this._stopProcess();
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text, (uri) => this._named(uri.fsPath)) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
+      if (msg.re !== undefined) payload.re = msg.re;  // the waiting card it answers; null: none
       const idle = !this._taskRunning;  // a save during a run could go under an edit whose card waits
       if (idle) this._follow.reset();
       this._taskRunning = true;
@@ -1528,6 +1529,7 @@ class MentatViewProvider {
       const out = { type: msg.type, id: msg.id };
       if (msg.type === "steer") {
         out.text = String(msg.text || "");
+        if (msg.re !== undefined) out.re = msg.re;
         if (Array.isArray(msg.images) && msg.images.length) out.images = msg.images;
       }
       this._send(out);

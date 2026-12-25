@@ -459,6 +459,7 @@
   ],
   "run_start": [
    "agent",
+   "extension",
    "panel"
   ],
   "saved": [
@@ -530,7 +531,9 @@
    "extension"
   ],
   "card_answered": [
-   "agent"
+   "agent",
+   "extension",
+   "panel"
   ],
   "skipped": [
    "agent",

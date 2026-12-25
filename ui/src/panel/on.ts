@@ -9,7 +9,7 @@ import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy,
 import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
 import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
-import { addCard, skipCard } from "./views/Cards";
+import { addCard, dropOpen, skipCard, typedAnswer } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
@@ -38,7 +38,7 @@ const { renderMarkdown } = window.mentatMd;
 // agent reads the next message only after "cleared".
 const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "note", "orch_reply", "steered", "think", "say",
   "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
-  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped",
+  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped", "card_answered",
   "cancelled", "error", "done"]);
 
 export function on(ev: Msg): void {
@@ -151,7 +151,7 @@ export function on(ev: Msg): void {
       break;
     case "tool_end": v.cmdOpen = false; jobEvent(s.curJob, ev); break;
     case "tool_output": { const text = cleanOut(ev.text); if (text) jobEvent(s.curJob, { type: "tool_output", text }); break; }
-    case "run_start": if (s.busy) jobEvent(ensureJob(), ev); break;
+    case "run_start": dropOpen(); if (s.busy) jobEvent(ensureJob(), ev); break;
     case "heartbeat":
       if (ev.what === "person" && v.curPhase !== "person") waitingOnPerson();
       renderLive();
@@ -160,6 +160,7 @@ export function on(ev: Msg): void {
 
     case "approve_edit": case "approve_command": case "approve_access": case "ask": case "ssh_prompt": addCard(ev); break;
     case "skipped": skipCard(ev.id); break;
+    case "card_answered": typedAnswer(ev); break;
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();
@@ -175,6 +176,7 @@ export function on(ev: Msg): void {
 
 function onReady(ev: Ev<"ready">): void {
   v.clearsDrawn = 0;  // a restarted agent never answers the old one's clears
+  dropOpen();  // nor its cards
   if (typeof ev.orchestrator === "boolean") put((x) => { x.hasOrchestrator = ev.orchestrator === true; });
   if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
   if (s.welcome) post({ type: "list_sessions" });

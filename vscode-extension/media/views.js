@@ -7885,6 +7885,24 @@
     if (card2) drop(card2.id);
     personAnswered();
   }
+  function typedAnswer(ev) {
+    const card2 = s.log.find((i) => i.k === "card" && i.ev.id === ev.id && i.state === "open");
+    if (card2?.k !== "card") return;
+    const type = card2.ev.type;
+    if (type === "approve_edit" || type === "ask") chat.still(() => {
+      putItem(card2.id, "card", (c) => {
+        c.state = ev.state;
+        c.answer = ev.text ?? "";
+      });
+      flush();
+    });
+    else drop(card2.id);
+    if (type === "ask") resetAssistant();
+    personAnswered();
+  }
+  function dropOpen() {
+    for (const c of ovPending()) drop(c.id);
+  }
   var CommandCard = (p) => {
     const rule = () => p.ev.remember?.project, prefix = () => rule()?.kind === "prefix" ? rule()?.rule : void 0;
     const resolve2 = (approved, remember2) => answered2(p.item.id, {
@@ -9137,11 +9155,11 @@
   var findStarter = (id) => allStarters().find((c) => c.id === id);
   function runStarter(c, extra, typed = false) {
     if (c.prompt === "/init") {
-      input.value = "/init";
+      setInput("/init");
       sendTask();
       return;
     }
-    input.value = c.prompt + (extra ? "\n\n" + extra : "");
+    setInput(c.prompt + (extra ? "\n\n" + extra : ""));
     sendTask(c.ctx || "", typed);
   }
   function onStarters(ev) {
@@ -14445,7 +14463,7 @@
     const out = v.curRaw.trim();
     if (v.curReply && out) settleReply(renderMarkdown3(out, false), out);
   }
-  function submitTask(text2, imgs, ctx) {
+  function submitTask(text2, imgs, ctx, re) {
     setFirst("");
     const mid = newMid(), more2 = s.busy && s.hasOrchestrator;
     if (!more2) resetAssistant();
@@ -14456,7 +14474,7 @@
       setBusy(true);
       ensureWork();
     }
-    post({ type: "task", text: text2, images: imgs, ...ctx ? { ctx } : {}, mid });
+    post({ type: "task", text: text2, images: imgs, ...ctx ? { ctx } : {}, ...re === void 0 ? {} : { re }, mid });
   }
   function emptyChat(fresh3) {
     if (fresh3) v.clearsDrawn++;
@@ -14843,7 +14861,7 @@
   var change = (id, to) => put2((x) => {
     for (const t of x.queuedTasks) if (t.id === id) Object.assign(t, to);
   });
-  function postSteer(id) {
+  function postSteer(id, re) {
     const t = s.queuedTasks.find((x) => x.id === id);
     if (!t) return;
     change(id, { sent: true });
@@ -14851,7 +14869,8 @@
       type: "steer",
       id,
       text: t.text,
-      images: t.images
+      images: t.images,
+      ...re === void 0 ? {} : { re }
     });
   }
   function unsteer(id) {
@@ -15095,8 +15114,21 @@
   function syncHint() {
     input.placeholder = s.incognito ? "Ghost chat" : s.welcome && !saved().chats ? "Try: explain this project" : PLACEHOLDER;
   }
+  var began = 0;
+  var placed2 = false;
+  function typing() {
+    if (!input.value) {
+      began = 0;
+      placed2 = false;
+    } else if (!placed2) began ||= Date.now();
+  }
+  function place4(text2) {
+    input.value = text2;
+    began = 0;
+    placed2 = !!text2;
+  }
   function setInput(text2, add3 = false) {
-    input.value = (add3 && input.value ? input.value + "\n" : "") + text2;
+    place4((add3 && input.value ? input.value + "\n" : "") + text2);
     syncSendState();
   }
   var prompts = [];
@@ -15135,7 +15167,7 @@
       e.preventDefault();
       at++;
     }
-    input.value = prompts[at] ?? draft;
+    place4(prompts[at] ?? draft);
     input.setSelectionRange(input.value.length, input.value.length);
     input.scrollTop = input.scrollHeight;
     syncSendState();
@@ -15191,7 +15223,7 @@
         setMode(cmd === "/plan" ? "ask" : "edit");
         return true;
       case "/init":
-        input.value = INIT;
+        place4(INIT);
         sendTask("", true);
         return true;
     }
@@ -15214,6 +15246,11 @@
     }
     return false;
   }
+  function typedFor(plain3) {
+    const open3 = ovPending(), card2 = open3[0];
+    if (!card2) return void 0;
+    return plain3 && open3.length === 1 && began > card2.waits.at ? card2.ev.id : null;
+  }
   var queueIds = 0;
   function sendTask(ctx = "", expanded = false) {
     const text2 = input.value.trim(), imgs = [...s.pendingImages];
@@ -15221,6 +15258,7 @@
     if (!expanded) remember(text2);
     if (text2 && !imgs.length && slashCommand(text2)) return;
     sentByHand();
+    const re = typedFor(!ctx && !expanded && !imgs.length && !s.quote);
     const out = takeQuote(text2);
     put2((x) => {
       x.pendingImages = [];
@@ -15237,10 +15275,10 @@
           sent: false
         });
       });
-      if (!s.stopping) postSteer(id);
+      if (!s.stopping) postSteer(id, re);
       return;
     }
-    submitTask(out, imgs, ctx);
+    submitTask(out, imgs, ctx, re);
   }
   function stopRun() {
     if (!s.busy) return;
@@ -15299,7 +15337,10 @@
     });
     sendBtn.onclick = () => sendTask();
     stopBtn.onclick = () => stopRun();
-    input.addEventListener("input", syncSendState);
+    input.addEventListener("input", () => {
+      typing();
+      syncSendState();
+    });
     input.addEventListener("keydown", onKey2);
     input.addEventListener("paste", onPaste);
     refitOnResize();
@@ -15635,6 +15676,7 @@
     "ask",
     "ssh_prompt",
     "skipped",
+    "card_answered",
     "cancelled",
     "error",
     "done"
@@ -15888,6 +15930,7 @@
         break;
       }
       case "run_start":
+        dropOpen();
         if (s.busy) jobEvent(ensureJob(), ev);
         break;
       case "heartbeat":
@@ -15904,6 +15947,9 @@
         break;
       case "skipped":
         skipCard(ev.id);
+        break;
+      case "card_answered":
+        typedAnswer(ev);
         break;
       case "cancelled":
         onCancelled(ev);
@@ -15925,6 +15971,7 @@
   }
   function onReady(ev) {
     v.clearsDrawn = 0;
+    dropOpen();
     if (typeof ev.orchestrator === "boolean") put2((x) => {
       x.hasOrchestrator = ev.orchestrator === true;
     });
@@ -16156,7 +16203,7 @@
   var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
-  var place4 = (e) => {
+  var place5 = (e) => {
     const r = e.getBoundingClientRect();
     return [Math.round(r.left), Math.round(r.width)];
   };
@@ -16198,8 +16245,8 @@
       ovBadge: byId("ovBtnN").textContent,
       worker: s.splitJob ? workerView.state() : null,
       workerShown: workerViewEl.getClientRects().length > 0,
-      workerRect: s.splitJob ? place4(workerViewEl) : null,
-      logRect: place4(log),
+      workerRect: s.splitJob ? place5(workerViewEl) : null,
+      logRect: place5(log),
       messages: each(log, ".msg").map((m2) => ({
         role: m2.classList.contains("user") ? "user" : "assistant",
         text: said(m2).slice(0, 300),
