@@ -28,7 +28,7 @@ jobs:
             const p = vscode.window.createWebviewPanel("t", "t", 1, { enableScripts: true, retainContextWhenHidden: true });
             p.webview.onDidReceiveMessage((m) => log(JSON.stringify(m), "focused:", vscode.window.state.focused));
             p.webview.html = `<script>const v = acquireVsCodeApi(); v.postMessage("permission " + Notification.permission);
-              addEventListener("message", (e) => { const n = new Notification("mentat", { body: e.data, silent: true });
+              addEventListener("message", (e) => { v.postMessage("asked"); const n = new Notification("mentat", { body: e.data, silent: true }); v.postMessage("made");
               for (const k of ["show","error","click","close"]) n["on" + k] = () => v.postMessage(k); window.n = n; });</` + `script>`;
             setTimeout(() => { log("focused before:", vscode.window.state.focused); cp.exec("start notepad"); }, 5000);
             setTimeout(() => { log("focused then:", vscode.window.state.focused); p.webview.postMessage("mentat has finished."); }, 12000);
@@ -37,7 +37,7 @@ jobs:
           $env:TRY_LOG = "$pwd\try.log"
           $code = "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe"
           Start-Process $code -ArgumentList "--extensionDevelopmentPath=$pwd\ext","--disable-workspace-trust","--skip-welcome","--skip-release-notes","--user-data-dir=$pwd\ud"
-          Start-Sleep 40
+          Start-Sleep 100
           Get-Content try.log
       - name: What Windows has in its notification list
         if: always()
@@ -46,4 +46,10 @@ jobs:
           Get-Service Wpn* | Format-Table Name, Status
           [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
           Get-StartApps | Where-Object Name -like "*Code*" | Format-Table
+          [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] | Out-Null
+          $x = New-Object Windows.Data.Xml.Dom.XmlDocument
+          $x.LoadXml('<toast><visual><binding template="ToastGeneric"><text>control</text></binding></visual></toast>')
+          $n = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("Microsoft.VisualStudioCode")
+          "setting: " + $n.Setting
+          $n.Show((New-Object Windows.UI.Notifications.ToastNotification $x)); Start-Sleep 3
           foreach ($id in (Get-StartApps | Where-Object Name -like "*Code*").AppID) { try { foreach ($t in [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($id)) { "$id : " + $t.Content.GetXml() } } catch { "$id : $_" } }
