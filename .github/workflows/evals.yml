@@ -1,5 +1,5 @@
 name: evals
-run-name: "${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})"  # the $5 limit reads this
+run-name: "${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})"  # the limits on spending read this
 
 # One rented eval from start to saved result, with nobody's computer on: rent, run, encrypt, store, destroy.
 # docs/rental-evals.md#without-odin. Started by hand; every secret sits in the environment `evals`, for main only.
@@ -9,7 +9,7 @@ on:
       run: {description: "Run name: small letters, digits, dashes", required: true}
       what: {description: "What runs", type: choice, options: [install-test, tasks, decision-test], default: install-test}
       code: {description: "Code to test: a branch or full commit, merged or not", default: main}
-      pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $5 a day for all others"}
+      pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $10 a day for all others"}
       only: {description: "tasks: ids, comma-separated, at most 7"}
       plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
       tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 345  # over the longest run; GitHub stops a job at 360
     permissions:
       contents: read
-      actions: read  # earlier runs, for the $5 limit
+      actions: read  # earlier runs, for the limits on spending
       pull-requests: read  # that the code is on the pull request it names
       issues: write  # the cost goes on the spend ledger issue
     env:
@@ -76,15 +76,15 @@ jobs:
           echo "testing $CODE at $commit"
           sudo apt-get update -qq && sudo apt-get install -y -qq age zstd rsync >/dev/null
           uv tool install -q vastai==1.15.1 --exclude-newer 2026-12-20  # the date pins what it depends on, too
-      - name: At most $5 for a pull request, or in 24 hours
+      - name: At most $5 for a pull request, or $10 in 24 hours
         env:
           GH_TOKEN: ${{ github.token }}
         run: |  # adds up what earlier runs were allowed to cost, not what they did cost; a run without a readable cap counts as $1
           [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "a re-run isn't counted: start a new run"; exit 1; }
           sleep 60  # runs started moments ago may not be in GitHub's list yet; if this one still isn't, it can't count
-          since=$(date -u -d '24 hours ago' +%FT%TZ)
+          limit=10 since=$(date -u -d '24 hours ago' +%FT%TZ)
           if [ -n "$PR" ]; then  # wrong: refused, since later runs count this one where its title says
-            since=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open").created_at')
+            limit=5 since=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open").created_at')
             [ -n "$since" ] || { echo "pull request $PR is not open"; exit 1; }
             gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=100" --jq '.[].sha' | grep -x "$COMMIT" >/dev/null ||
               { echo "the code under test is not on pull request $PR"; exit 1; }
@@ -100,8 +100,8 @@ jobs:
             [.workflow_runs[] | select(.id < $me and (.id | IN($free[]) | not))
               | (.display_title | capture("\\((PR (?<pr>[1-9][0-9]*), )?up to \\$(?<cap>[0-9](\\.[0-9]+)?)\\)$")) // {pr: null, cap: "1"}
               | select((.pr // "") == $pr) | [(.cap | tonumber), 1] | min] | add // 0 end' <<<"$runs")
-          echo "\$$used of \$5 already allowed for ${PR:+pull request }${PR:-runs without a pull request in 24 hours}, this run asks for up to \$$CAP"
-          awk -v used="$used" -v cap="$CAP" 'BEGIN {exit !(used + cap <= 5.000001)}'
+          echo "\$$used of \$$limit already allowed for ${PR:+pull request }${PR:-runs without a pull request in 24 hours}, this run asks for up to \$$CAP"
+          awk -v used="$used" -v cap="$CAP" -v limit="$limit" 'BEGIN {exit !(used + cap <= limit + 0.000001)}'
       - name: The bucket answers, before anything is rented
         env: &store
           BENCH_STORE_URL: ${{ secrets.BENCH_STORE_URL }}
