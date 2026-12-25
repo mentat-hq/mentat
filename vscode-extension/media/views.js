@@ -12197,7 +12197,7 @@
     }).observe(byId("ovBody"));
     watch(waiting, (n) => {
       ovBtn.classList.toggle("needs", n > 0);
-      byId("ovBtnN").textContent = byId("fsOvN").textContent = badgeCount(n);
+      byId("ovBtnN").textContent = badgeCount(n);
     });
     watch(() => !!s.curJob || busyHosts().length > 0, (on2) => ovBtn.classList.toggle("running", on2));
     watch(() => onHosts2() && !hasHosts(), (gone) => {
