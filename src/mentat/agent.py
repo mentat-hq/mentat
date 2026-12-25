@@ -557,7 +557,7 @@ def with_tip(result: str, tip: str) -> str:
 ACCESS_QUESTIONS = {
     "outside": "Read {path}? It's outside the project.",
     "env": "Read {path}? It may hold secrets. Values are masked unless you trust this project.",
-    "credentials": "Read {path}? This looks like credentials (asked every time).",
+    "credentials": "Use {path}? It holds credentials or mentat's own settings (asked every time).",
 }
 
 
@@ -582,7 +582,7 @@ class TerminalUI:
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
-        self.allow = allow or []
+        self.allow, self.saved_allow = allow or [], True  # saved_allow: the saved allowed commands count too (not with --allow)
         self.auto_edit, self.edit_outside = auto_edit, False
         self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
@@ -905,10 +905,6 @@ class Agent:
         self.access = access_mod.Access(self.ws.root, extra_read=read_dirs)
         self.ws.access = self.access
         ui.access = self.access
-        # Sync ui.allow with ui.access.allowed_commands
-        for cmd in ui.access.allowed_commands:
-            if cmd not in ui.allow:
-                ui.allow.append(cmd)
         self.model, self.ui, self.context, self.plan = model, ui, hardware.max_ctx(context), plan
         self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
         self.sysops = self.profile == "sysops"
@@ -2691,13 +2687,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             break
         if kind == "set_mode":
             modes_mod.set_mode_message(ui, agent, msg)
-        elif kind == "add_allow":
-            prefix = str(msg.get("prefix") or "").strip()
-            if prefix:
-                if prefix not in agent.ws.ui.allow:
-                    agent.ws.ui.allow.append(prefix)
-                if agent.ws.ui.access:
-                    agent.ws.ui.access._add("allowed_commands", prefix)
         elif kind == "set_profile":
             prof = str(msg.get("profile") or "coder").strip().lower()
             if agent.set_profile(prof):

@@ -197,7 +197,8 @@ def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: 
         if val is None:
             return False
         seen = seen[:at] + val + seen[m.end():]
-    allow = ui.allow if prefixes is None else prefixes
+    allow = prefixes if prefixes is not None else [
+        *ui.allow, *(acc.allowed_commands if acc is not None and getattr(ui, "saved_allow", True) else [])]
     if not any(command == a.strip() or command.startswith(a.strip() + " ") for a in allow):
         return False
     if not access_mod.auto_run_ok(command):
