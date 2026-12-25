@@ -45,7 +45,7 @@ def _orch(root: Path, script: list[dict]) -> Orchestrator:
     def worker(*args, **kw):
         ui = FakeUI()
         ui.auto_edit = True
-        w = agent.Agent(root, "gemma4:12b", ui, enable_mcp=False, attribution="")
+        w = agent.Agent(root, "gemma4:12b", ui, attribution="")
         w.chat = lambda: next(replies)
         return w
 

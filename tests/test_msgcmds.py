@@ -11,7 +11,7 @@ from mentat import agent, guards, msgcmds
 def chat(tmp_path, monkeypatch):
     """chat(tasks) runs them with the model replaced: answers are "answer N"."""
     ui = agent.TerminalUI(allow=[], auto_edit=True, color=False)
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False, incognito=True)
+    a = agent.Agent(tmp_path, "m", ui, incognito=True)
     a.sent, a.printed = [], []
 
     def go(*tasks):

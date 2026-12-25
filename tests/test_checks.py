@@ -12,7 +12,7 @@ from test_agent import FakeUI
 def _agent(tmp_path: Path) -> agent.Agent:
     ui = FakeUI()
     ui.auto_edit = True
-    a = agent.Agent(tmp_path, "gemma4:12b", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "gemma4:12b", ui)
     a.ws.ensure_branch = lambda: (True, "")
     return a
 
