@@ -22,7 +22,7 @@ groups.all.push(group());
 const panel = (type, title, column) => {
   while (groups.all.length < column) groups.all.push(group());
   const gone = [], heard = [], at = columns()[column - 1], tab = { label: title, input: { viewType: "mainThreadWebview-" + type } };
-  const p = { type, title, tab, visible: true, sent: [], shown: 0, get viewColumn() { return columns().findIndex((g) => g.tabs.includes(tab)) + 1; },
+  const p = { type, title, tab, options: { enableFindWidget: true }, visible: true, sent: [], shown: 0, get viewColumn() { return columns().findIndex((g) => g.tabs.includes(tab)) + 1; },
     webview: { postMessage: (m) => p.sent.push(m), onDidReceiveMessage: (f) => heard.push(f) },
     reveal: () => { p.shown++; }, onDidChangeViewState: (f) => { p.look = f; return { dispose() {} }; }, onDidDispose: (f) => gone.push(f), dispose: () => { p.dead = true; at.tabs = at.tabs.filter((t) => t !== tab); gone.forEach((f) => f()); }, say: (m) => heard.forEach((f) => f(m)) };
   let on = false;
@@ -124,6 +124,14 @@ def test_a_window_reload_gives_the_chat_back_without_details():
       await back["mentat.chat"].deserializeWebviewPanel(panel("mentat.chat", "mentat", 1));
       return [tab.on, moved, made.map((p) => p.webview.html), Object.keys(back), groups.all[1].tabs.map((t) => t.label)];""")
     assert out == [True, [True], ["in-tab"], ["mentat.chat"], ["a.py"]]
+
+
+def test_a_tab_from_a_version_without_ctrl_f_is_made_anew_in_its_place():
+    """VS Code keeps the options a tab was made with, over every reload."""
+    out = run("""groups.all = [group(["a.py"]), group()]; const p = panel("mentat.chat", "mentat", 2); p.options = {};
+      await back["mentat.chat"].deserializeWebviewPanel(p);
+      return [made.length, tab.chat === made[1], groups.all.map((g) => g.tabs.map((t) => t.label)), groups.all[1].tabs[0] === made[1].tab, names()];""")
+    assert out == [2, True, [["a.py"], ["mentat"]], True, ["setContext", "pinEditor"]]
 
 
 def test_the_empty_column_details_leaves_after_a_reload_is_closed_and_no_other():

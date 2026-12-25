@@ -133,7 +133,8 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
 - `{"hover": ".msg-react"}`: move the real mouse over an element (no click), so `:hover` styles and the themed
   tooltip (`.m-tip.on`) show;
   `{"hover": null}` moves it away. run.mjs has the same step.
-- `{"key": "Escape"}`: a key press.
+- `{"key": "Escape"}`: a key press. `{"key": "Control+P"}` is Ctrl with one letter or digit, and VS Code's own shortcuts
+  react to it. `{"insert": "text"}` types where the keyboard is, also in VS Code's own boxes.
 - `{"workbench": ".mentat-part .action-label.codicon-settings"}`: a real click on a workbench element outside the
   webviews (a view title action, a tab). `.mentat-part` is the side bar mentat is in, left or right.
   `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM, again and again until it holds or the step's
