@@ -8,6 +8,7 @@ import { EditBox } from "./EditMessage";
 import { stepLine } from "../jobs";
 import { JobLine } from "./JobLine";
 import { MessageBar, stamp } from "./MessageBar";
+import { PickQuote } from "./PickQuote";
 
 const { renderMarkdown } = window.mentatMd;
 
@@ -38,7 +39,7 @@ export const User = (p: { item: UserItem }) => {
       <Images images={p.item.images} />
       <Show when={!editing()} fallback={<EditBox item={p.item} />}>
         {nodes(p.item.html)}
-        <Show when={p.item.text.trim()}><MessageBar id={p.item.id} text={p.item.text.trim()} sent={true} /></Show>
+        <Show when={p.item.text.trim()}><MessageBar id={p.item.id} text={p.item.text.trim()} sent={true} /><PickQuote id={p.item.id} /></Show>
         <Show when={p.item.reaction}>
           <span class="msg-react" role="img" data-tip={meaning(p.item.reaction)} tabindex={meaning(p.item.reaction) ? 0 : undefined}
             aria-label={meaning(p.item.reaction) || "Reaction " + p.item.reaction}>{p.item.reaction}</span>
@@ -76,5 +77,6 @@ export const Reply = (p: { item: ReplyItem }) => (
     {nodes(p.item.html)}
     <Show when={p.item.body !== null}><div innerHTML={p.item.body ?? ""} /></Show>
     <Show when={p.item.settled && ownText(p.item)}>{(text) => <MessageBar id={p.item.id} text={text()} sent={false} />}</Show>
+    <PickQuote id={p.item.id} />
   </div>
 );

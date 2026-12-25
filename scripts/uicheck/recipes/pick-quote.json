@@ -1,0 +1,161 @@
+{
+ "name": "pick-quote",
+ "about": "Text selected in a message gets a quote button right at it. It takes neither the keyboard nor the selection, moves nothing, and quotes only that text; code keeps its lines.",
+ "fixed": [],
+ "widths": [
+  300,
+  420,
+  1500
+ ],
+ "model": {
+  "model": "fake:1b",
+  "default": "OK.",
+  "turns": [
+   {
+    "when": "^Why is the cart",
+    "steps": [
+     {
+      "say": "In the checkout, the discount is taken twice when a code is entered again. Shipping is added **before** the discount, not after.\n\nI'd fix the discount first, because customers pay too little today.\n\n```python\ntotal = total - discount(code)\nif code:\n    total = total - discount(code)\n```\n\nShall I `start`?"
+     }
+    ]
+   },
+   {
+    "when": "Why twice\\?$",
+    "steps": [
+     {
+      "say": "The second line repeats the first."
+     }
+    ]
+   },
+   {
+    "when": "^Once more$",
+    "steps": [
+     {
+      "hold": "more"
+     },
+     {
+      "say": "Fine."
+     }
+    ]
+   },
+   {
+    "when": "^Go on$",
+    "steps": [
+     {
+      "hold": "go"
+     },
+     {
+      "say": "Step 1: check the total again, with and without a code.\n\nStep 2: check the total again, with and without a code.\n\nStep 3: check the total again, with and without a code.\n\nStep 4: check the total again, with and without a code.\n\nStep 5: check the total again, with and without a code.\n\nStep 6: check the total again, with and without a code.\n\nStep 7: check the total again, with and without a code.\n\nStep 8: check the total again, with and without a code.\n\nStep 9: check the total again, with and without a code.\n\nStep 10: check the total again, with and without a code.\n\nStep 11: check the total again, with and without a code.\n\nStep 12: check the total again, with and without a code.\n\nStep 13: check the total again, with and without a code.\n\nStep 14: check the total again, with and without a code.\n\nStep 15: check the total again, with and without a code.\n\nStep 16: check the total again, with and without a code.\n\nStep 17: check the total again, with and without a code.\n\nStep 18: check the total again, with and without a code.\n\nStep 19: check the total again, with and without a code.\n\nStep 20: check the total again, with and without a code.\n\nStep 21: check the total again, with and without a code.\n\nStep 22: check the total again, with and without a code.\n\nStep 23: check the total again, with and without a code.\n\nStep 24: check the total again, with and without a code.\n\nStep 25: check the total again, with and without a code.\n\nStep 26: check the total again, with and without a code.\n\nStep 27: check the total again, with and without a code.\n\nStep 28: check the total again, with and without a code.\n\nStep 29: check the total again, with and without a code.\n\nStep 30: check the total again, with and without a code.\n\nStep 31: check the total again, with and without a code.\n\nStep 32: check the total again, with and without a code.\n\nStep 33: check the total again, with and without a code.\n\nStep 34: check the total again, with and without a code.\n\nStep 35: check the total again, with and without a code.\n\nStep 36: check the total again, with and without a code.\n\nStep 37: check the total again, with and without a code.\n\nStep 38: check the total again, with and without a code.\n\nStep 39: check the total again, with and without a code.\n\nStep 40: check the total again, with and without a code.",
+      "ms": 4
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {"js": "window.__at = () => JSON.stringify([...document.querySelectorAll('#log *:not(.pick-quote, .pick-quote *, .msg-bar, .msg-bar *), #composerCard, #composerCard *')].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })); window.__free = () => { const b = document.querySelector('.pick-quote').getBoundingClientRect(), v = document.getElementById('log').getBoundingClientRect(); return b.top >= v.top && b.bottom <= v.bottom && [...document.querySelectorAll('.copy-btn, .msg-bar')].every((e) => { const r = e.getBoundingClientRect(); return b.left >= r.right || b.right <= r.left || b.top >= r.bottom || b.bottom <= r.top; }); }; window.__pick = (a, from, b, to) => { const r = document.createRange(); r.setStart(a, from); r.setEnd(b, to); getSelection().removeAllRanges(); getSelection().addRange(r); dispatchEvent(new PointerEvent('pointerup', { button: 0 })); }; window.__gap = () => { const b = document.querySelector('.pick-quote').getBoundingClientRect(), r = getSelection().getRangeAt(0).getClientRects()[0]; return [b.left - r.left, b.top - r.top].map(Math.round); }; 1"},
+  {"send": "Why is the cart total wrong?"},
+  {"wait": "!s.busy && s.messages.length === 2", "timeout": 15000},
+  {"sleep": 300},
+  {"assert": "!document.querySelector('.pick-quote')", "msg": "no button before anything is selected"},
+  {"js": "document.getElementById('input').focus(); window.__before = __at(); 1"},
+  {"mouse": ".msg.assistant strong", "times": 2},
+  {"sleep": 150},
+  {"assert": "!!document.querySelector('.pick-quote') && getSelection().toString().trim() === 'before'", "msg": "a double click selects the word and shows the button"},
+  {"assert": "window.__before === __at()", "msg": "nothing moves when it shows"},
+  {"assert": "document.activeElement !== document.querySelector('.pick-quote') && document.querySelector('.pick-quote').tabIndex === -1", "msg": "it doesn't take the keyboard"},
+  {"hover": ".pick-quote"},
+  {"sleep": 200},
+  {"assert": "(() => { const c = getComputedStyle(document.querySelector('.pick-quote')); return c.opacity === '1' && !/rgba|\\/ 0?\\./.test(c.backgroundColor) && getSelection().toString().trim() === 'before'; })()", "msg": "under the pointer it stays solid and the text stays selected"},
+  {"assert": "(() => { const [x, y] = __gap(); return Math.abs(x) <= 1 && Math.abs(y + 25) <= 1; })()", "msg": "it stands right above the word"},
+  {"hover": null},
+  {"sleep": 250},
+  {"shot": "word"},
+  {"mouse": ".msg.user"},
+  {"sleep": 150},
+  {"assert": "!document.querySelector('.pick-quote') && window.__before === __at()", "msg": "a click elsewhere takes it away and moves nothing"},
+  {"mouse": ".msg.assistant code", "times": 3},
+  {"sleep": 150},
+  {"assert": "!!document.querySelector('.pick-quote') && getSelection().toString().trim() === 'Shall I start?'", "msg": "a triple click on the last line, which ends in the next block, counts too"},
+  {"type": ["#input", "Yes"]},
+  {"mouse": ".pick-quote"},
+  {"sleep": 300},
+  {"assert": "document.querySelector('#quoteBar .md-quote')?.textContent === 'Shall I start?' && document.getElementById('input').value === 'Yes' && document.activeElement.id === 'input'", "msg": "the text waits above the input, which has the keyboard"},
+  {"assert": "!document.querySelector('.pick-quote')", "msg": "the button is gone after the click"},
+  {"mouse": ".msg.assistant strong", "times": 2},
+  {"sleep": 150},
+  {"js": "document.querySelector('.msg.assistant .msg-bar button').click()"},
+  {"sleep": 200},
+  {"assert": "document.querySelector('#quoteBar .md-quote')?.textContent === 'before'", "msg": "the message bar's button quotes the selected text too, in place of the waiting one"},
+  {"click": "#quoteBar button"},
+  {"type": ["#input", ""]},
+  {"sleep": 200},
+  {"js": "__pick(document.querySelector('.msg.user').firstElementChild || document.querySelector('.msg.user'), 1, document.querySelector('.msg.assistant strong').firstChild, 6)"},
+  {"sleep": 150},
+  {"assert": "!!document.querySelector('.pick-quote') && document.querySelector('.pick-quote').parentElement.matches('.assistant')", "msg": "a drag upwards that ends in the empty end of the message before still counts"},
+  {"js": "getSelection().removeAllRanges(); 1"},
+  {"mouse": ".msg.assistant strong", "to": ".msg.user"},
+  {"sleep": 150},
+  {"assert": "!document.querySelector('.pick-quote') && !getSelection().isCollapsed", "msg": "text of two messages gets no button"},
+  {"js": "getSelection().removeAllRanges(); 1"},
+  {"sleep": 100},
+  {"js": "(() => { const p = document.querySelector('.msg.assistant pre'), r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); dispatchEvent(new PointerEvent('pointerup', { button: 0 })); })()"},
+  {"sleep": 150},
+  {"assert": "__free()", "msg": "on code it covers no copy button"},
+  {"hover": null},
+  {"sleep": 250},
+  {"shot": "code"},
+  {"mouse": ".pick-quote"},
+  {"sleep": 300},
+  {"assert": "document.querySelector('#quoteBar .md-quote')?.textContent === 'total = total - discount(code) if code: total = total - discount(code)'", "msg": "the waiting quote is one plain line without the code block's header"},
+  {"shot": "code-waiting"},
+  {"send": "Why twice?"},
+  {"wait": "!s.busy && s.messages.length === 4", "timeout": 15000},
+  {"sleep": 300},
+  {"assert": "[...document.querySelectorAll('.msg.user')].pop().querySelector('.md-quote pre').textContent === 'total = total - discount(code)\\nif code:\\n    total = total - discount(code)\\n'", "msg": "sent code keeps its lines and indent"},
+  {"shot": "code-sent"},
+  {"js": "document.querySelector('.msg.user .msg-edit').click()"},
+  {"wait": "!!document.querySelector('.msg-edit-input')"},
+  {"mouse": ".msg-edit-input", "times": 2},
+  {"sleep": 150},
+  {"assert": "!document.querySelector('.pick-quote') && (() => { const e = document.querySelector('.msg-edit-input'); return e.selectionEnd > e.selectionStart; })()", "msg": "no button for text selected in the edit box"},
+  {"key": "Escape"},
+  {"sleep": 200},
+  {"js": "document.querySelector('.msg-edit-input') && [...document.querySelectorAll('.msg.editing button')].find((b) => /cancel/i.test(b.dataset.tip || b.getAttribute('aria-label') || b.textContent))?.click(); 1"},
+  {"send": "Go on"},
+  {"wait": "s.busy", "timeout": 5000},
+  {"sleep": 200},
+  {"js": "[...document.querySelectorAll('.msg.user')].pop().id = 'lastSent'; 1"},
+  {"mouse": "#lastSent", "times": 3},
+  {"sleep": 150},
+  {"assert": "!!document.querySelector('.pick-quote') && __free()", "msg": "it works on a sent message, during a run, and covers no button"},
+  {"js": "window.__was = JSON.stringify(__gap()); window.__top = document.getElementById('log').scrollTop; 1"},
+  {"release": "go"},
+  {"wait": "!s.busy", "timeout": 20000},
+  {"sleep": 300},
+  {"assert": "!!document.querySelector('.pick-quote') && __gap().every((v, i) => Math.abs(v - JSON.parse(window.__was)[i]) <= 1) && document.getElementById('log').scrollTop > window.__top", "msg": "it stays at its text while an answer streams and the chat scrolls"},
+  {"js": "document.querySelector('.msg.assistant').insertAdjacentHTML('afterend', '<div class=\"new-line\" id=\"probe\">New</div>'); document.querySelector('.msg.assistant code').scrollIntoView({ block: 'center' }); 1"},
+  {"sleep": 200},
+  {"mouse": ".msg.assistant > p code, .msg.assistant p:last-of-type code, .msg.assistant code:not(pre code)", "times": 3},
+  {"sleep": 150},
+  {"assert": "!!document.querySelector('.pick-quote')", "msg": "a triple click right above the New line counts too"},
+  {"js": "document.getElementById('probe').remove(); 1"},
+  {"js": "getSelection().removeAllRanges(); const l = document.getElementById('log'), w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.includes('Step 5')); const r = document.createRange(); r.setStart(n, n.data.indexOf('Step 5')); r.setEnd(n, n.data.indexOf('Step 5') + 6); l.scrollTop += r.getBoundingClientRect().top - l.getBoundingClientRect().top - 2; window.__p = n; 1"},
+  {"sleep": 200},
+  {"js": "__pick(__p, __p.data.indexOf('Step 5'), __p, __p.data.indexOf('Step 5') + 6)"},
+  {"sleep": 150},
+  {"assert": "__free() && __gap()[1] > 0", "msg": "at the top of the chat it stands below the text"},
+  {"send": "Once more"},
+  {"wait": "s.busy", "timeout": 5000},
+  {"sleep": 200},
+  {"js": "[...document.querySelectorAll('.msg.user')].pop().id = 'lastSent2'; 1"},
+  {"mouse": "#lastSent2", "times": 3},
+  {"sleep": 150},
+  {"assert": "!!document.querySelector('.pick-quote')", "msg": "the button shows during the run"},
+  {"js": "document.getElementById('input').focus(); 1"},
+  {"key": "Escape"},
+  {"wait": "s.stopping || !s.busy", "timeout": 5000},
+  {"release": "more"},
+  {"wait": "!s.busy", "timeout": 15000}
+ ]
+}

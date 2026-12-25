@@ -1,4 +1,4 @@
-/* Proposal mockup (slim-composer.json, slim-composer-below.json): not part of the extension. */
+/* The slim input as proposed, drawn by conversation.json: not part of the extension. */
 /* One row while the text fits on one line: [+] [text] [stop/send]. Without .slim the text sits above the buttons. */
 #composerCard.slim { flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; }
 #composerCard.slim .composer-bar { display: contents; }
@@ -16,7 +16,7 @@
 /* Both menus keep inside a short panel (slim-composer.js sets the height). */
 #modelMenu, #ctxMenu { overflow-y: auto; }
 
-/* A: the model pill in the mode strip, left of the status icons. */
+/* The model pill in the mode strip, left of the status icons. */
 .mode-strip #serverBtn { margin: 0 0 0 auto; }
 .mode-strip #serverBtn + .status-cluster { margin-left: 0; }
 @media (max-width: 409px) {
@@ -35,7 +35,7 @@
   .mode-strip #serverBtn + .status-cluster .ctx-usage span { display: none; }
 }
 
-/* B: the model pill on its own quiet line under the box (slim-composer-below.js). */
+/* The model pill on its own quiet line under the box (slim-composer-below.js). */
 .model-below .composer-wrap { padding-bottom: 5px; }
 .model-line { display: flex; justify-content: flex-end; margin-top: 4px; }
 .model-line #serverBtn { margin: 0; height: 18px; padding: 0 8px; }

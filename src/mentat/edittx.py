@@ -587,8 +587,9 @@ class EditCheck:
     """Baselines per file and test file, kept between edits of one run. `generation` is bumped by every kept
     edit, so a baseline is reused only while nothing else changed."""
 
-    def __init__(self, root: Path, info: Callable[[str], None] | None = None):
+    def __init__(self, root: Path, info: Callable[[str], None] | None = None, top: Path | None = None):
         self.root = root
+        self.top = top or root   # mentat's folder, which the paths in messages start from
         self.info = info or (lambda _t: None)
         self.cancel: threading.Event | None = None  # Stop
         self.generation = 0
@@ -601,7 +602,7 @@ class EditCheck:
         hit = self._tests.get(tf)
         if hit and hit[0] == self.generation:
             return hit[1]
-        self.info(f"→ edit check: baseline {tf.relative_to(self.root).as_posix()}")
+        self.info(f"→ edit check: baseline {tf.relative_to(self.top).as_posix()}")
         res = run_tests(self.root, tf, self.cancel)
         if self.cancel is None or not self.cancel.is_set():  # a stopped run says nothing about the file
             self._tests[tf] = (self.generation, res)
@@ -632,7 +633,7 @@ class EditCheck:
         else the facts of what it broke (syntax, import, ruff hard error, missing export, collection error, or
         deleted test assertions) so the caller undoes it."""
         self.last_warning = ""
-        rel = path.relative_to(self.root).as_posix() if self.root in path.parents else path.name
+        rel = path.relative_to(self.top).as_posix() if self.top in path.parents else path.name
         err = compile_error(path, new)
         if err and not state["compile"]:
             return f"{rel} no longer compiles: {err}"
@@ -665,9 +666,9 @@ class EditCheck:
             tf = path    # a new test file: it must at least collect
         if tf is not None and not err:
             before = state["tests"] or Result(ok=None)
-            self.info(f"→ edit check: {tf.relative_to(self.root).as_posix()}")
+            self.info(f"→ edit check: {tf.relative_to(self.top).as_posix()}")
             now = run_tests(self.root, tf, self.cancel)
-            trel = tf.relative_to(self.root).as_posix()
+            trel = tf.relative_to(self.top).as_posix()
             if now.ok is not None:
                 if now.collect_error and not before.collect_error:
                     return f"{trel} no longer runs (collection error):\n{now.collect_error}"

@@ -1,5 +1,26 @@
 {
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 25 2026: every state moved to the commit that renamed the Hands-off mode's inner names (#1141). All 400 passed there against their older mockups; those counted the renamed button as missing.",
   "default": "7caf35587fc2f44c64fee78ed092cd372e744378",
-  "states": {}
+  "states": {
+    "pick-quote/code": {
+      "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
+      "date": "2026-12-25",
+      "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
+    },
+    "pick-quote/code-sent": {
+      "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
+      "date": "2026-12-25",
+      "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
+    },
+    "pick-quote/code-waiting": {
+      "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
+      "date": "2026-12-25",
+      "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
+    },
+    "pick-quote/word": {
+      "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
+      "date": "2026-12-25",
+      "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
+    }
+  }
 }

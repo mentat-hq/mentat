@@ -19,7 +19,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import skipped
+from . import projects, skipped
 
 MAX_TRIES = 3          # repair rounds before giving up
 OUTPUT_TAIL = 3000     # characters of failing output sent back to the model
@@ -59,6 +59,11 @@ def detect(root: Path, changed: list[str], scoped: bool = False) -> list[tuple[s
             if ln and not ln.startswith("#"):
                 out.append((ln.split()[0] if len(ln) < 40 else ln[:40], ln))
         return out
+    own = projects.split(root, changed)
+    if any(own):   # a folder of projects: each one's checks, run in it
+        return [(projects.label_in(name, label) if name else label, projects.command_in(name, cmd) if name else cmd)
+                for name, files in own.items()
+                for label, cmd in detect(root / name, files, scoped)]
     existing = [c for c in changed if (root / c).is_file()]
     py = [c for c in existing if c.endswith(PY_SUFFIXES)]
     js = [c for c in existing if c.endswith(JS_SUFFIXES)]
@@ -131,18 +136,19 @@ def _has_pytest(root: Path) -> bool:
     return tests.is_dir() and any(tests.glob("test_*.py"))
 
 
-def _venv_env(ws) -> dict[str, str]:
+def _venv_env(ws, project: str = "") -> dict[str, str]:
     """What goes in front of PATH (and PYTHONPATH, so a worktree tests its own code) to make `python3 -m pytest` use
     the project's .venv.
 
     The command itself stays the allowlisted `python3 -m pytest`, so nothing new is asked, and the model's own
-    commands never get this PATH (#827). {} when no .venv of the project has pytest."""
-    for home in dict.fromkeys(h for h in (ws.root, ws.home) if h):
+    commands never get this PATH (#827). `project` is its folder in ws.root. {} when no .venv of the project has pytest."""
+    here = ws.root / project
+    for home in dict.fromkeys(h / project for h in (ws.root, ws.home) if h):
         bin_dir = home / ".venv" / "bin"
         if (bin_dir / "python3").exists() and any((home / ".venv").glob("lib/python*/site-packages/pytest/__init__.py")):
             env = {"PATH": str(bin_dir)}
-            if home != ws.root:   # the checkout's .venv may hold an editable install of the checkout's code
-                own = [str(d) for d in (ws.root / "src", ws.root) if d.is_dir()]
+            if home != here:   # the checkout's .venv may hold an editable install of the checkout's code
+                own = [str(d) for d in (here / "src", here) if d.is_dir()]
                 env["PYTHONPATH"] = os.pathsep.join(own)
             return env
     return {}
@@ -154,17 +160,19 @@ TESTS_RAN = re.compile(r"\b\d+ (?:passed|failed|errors?|skipped)\b")   # a test 
 
 def run(ws, label: str, cmd: str) -> str:
     """One check's result. A pytest that isn't installed is "NOT RUN", never a failure for the model to fix."""
-    ws.check_env = _venv_env(ws) if label == "pytest" and cmd.startswith("python3 ") else {}
+    project, bare = projects.command_of(cmd)
+    kind = projects.label_of(label)[1]
+    ws.check_env = _venv_env(ws, project) if kind == "pytest" and bare.startswith("python3 ") else {}
     try:
         result = skipped.call(ws.ui, lambda *_: ws.run_command(cmd, timeout=300), "run_command", {"command": cmd})
         again = result.rsplit("\n\nAfter asking: ", 1)[-1]   # the sandbox stopped a write, so it ran once more outside
         if again.startswith(("exit code 0", "FAILED (exit code")):
             result = again
-        if label == "pytest":
+        if kind == "pytest":
             ws.check_zones = ws.ran_in
     finally:
         ws.check_env = {}
-    if label == "pytest" and not passed(result) and NO_PYTEST.search(result) and not TESTS_RAN.search(result):
+    if kind == "pytest" and not passed(result) and NO_PYTEST.search(result) and not TESTS_RAN.search(result):
         from . import prtext
         ws.checks_seen.pop(prtext.check_label(cmd), None)   # not a failed test run either
         return "NOT RUN: pytest isn't installed for this project\n" + result
@@ -188,7 +196,7 @@ def leave_unfinished(ws, actions: list[dict], fails: list[tuple[str, str]]) -> l
         return fails
     left = []
     for label, out in fails:
-        if label not in ("pytest", "npm test") or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
+        if projects.label_of(label)[1] not in ("pytest", "npm test") or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
             left.append((label, out))
             continue
         marks = "".join(_PROGRESS.findall(out))
@@ -473,8 +481,8 @@ def _head_class_attrs(tree: ast.Module) -> set[str]:
 def _git_base_text(root: Path, base_ref: str, rel: str) -> str | None:
     try:
         proc = subprocess.run(
-            ["git", "show", f"{base_ref}:./{rel}"],
-            cwd=root,
+            ["git", "show", f"{base_ref}:./{Path(rel).name}"],
+            cwd=(root / rel).parent,   # its own repository, which root may only hold
             capture_output=True,
             text=True,
             errors="replace",
