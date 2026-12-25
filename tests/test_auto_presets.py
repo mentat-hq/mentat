@@ -116,6 +116,21 @@ def test_the_check_grows_evenly_with_the_command(tmp_path: Path):
     assert marks < 5 * plain, f"{plain:.2f} s for a plain word, {marks:.2f} s for one full of @"
 
 
+def test_no_pattern_in_the_check_runs_away(tmp_path: Path):
+    """The test above can't see a pattern that is slow on every long word. 40 times the pieces take about 30 times
+    as long, over 700 with such a pattern."""
+    ui = _ui(tmp_path, "aggressive")
+
+    def cost(pieces: int) -> float:
+        start = time.process_time()
+        agent.runs_unasked(ui, "git log --author=" + "a@b.c+" * pieces)
+        return time.process_time() - start
+
+    cost(10)  # imports and caches first
+    short, long = (min(cost(n) for _ in range(3)) for n in (100, 4000))
+    assert long < 150 * short, f"{short:.4f} s for 100 pieces, {long:.2f} s for 4,000"
+
+
 def test_off_outside_auto_mode(tmp_path: Path):
     ui = _ui(tmp_path, "aggressive")
     ui.auto_edit = False
