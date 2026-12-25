@@ -3049,7 +3049,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                             agent.clear_inflight()
                             agent.save_session()
                         raise
-                    ui.emit({"type": "answered", "mid": user_entry.get("mid"), "text": reply or ""})
                     emoji = getattr(orchestrator, "reaction", None)
                     if reply is not None and isinstance(emoji, str) and emoji:  # None: a worker has it, on_start said so
                         said.react(emoji)
@@ -3062,7 +3061,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                         agent.messages.append({"role": "assistant", "content": reply})
                         agent.save_session()
                         if worker_running:
-                            ui.emit({"type": "orch_reply", "text": reply})
+                            ui.emit({"type": "orch_reply", "text": reply, "mid": user_entry.get("mid")})
                         else:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue

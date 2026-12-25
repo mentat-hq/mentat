@@ -312,7 +312,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             elif k == "job_start" and questions and "work_at" not in m:
                 m["work_at"] = round(now - t0, 2)
                 threading.Thread(target=ask_all, args=(now,), daemon=True).start()
-            elif k == "answered" and e.get("mid") in m["asked"]:
+            elif k == "orch_reply" and e.get("mid") in m["asked"]:
                 m["answered"][e["mid"]] = [round(now - t0, 2), str(e.get("text") or "")[:300]]
             elif k == "trace" and isinstance(e.get("trace"), dict):
                 m["traces"].append(e["trace"])   # #384: one per agent/worker run, schema in docs/trace-schema.md
