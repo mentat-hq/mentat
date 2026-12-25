@@ -2,6 +2,7 @@
 import io
 import json
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -102,8 +103,41 @@ def test_a_file_behind_an_odd_name_is_checked(tmp_path: Path):
         assert not agent.runs_unasked(ui, cmd), cmd
 
 
+def _text_passed_on(run) -> int:
+    """The characters handed to Python functions while `run` works: the same number on any machine, however busy."""
+    total = 0
+
+    def on_event(frame, event, _arg):
+        nonlocal total
+        if event == "call":
+            code = frame.f_code
+            values = (frame.f_locals.get(name) for name in code.co_varnames[:code.co_argcount])
+            total += sum(len(v) for v in values if isinstance(v, str))
+
+    before = sys.getprofile()
+    sys.setprofile(on_event)
+    try:
+        run()
+    finally:
+        sys.setprofile(before)
+    return total
+
+
 def test_the_check_grows_evenly_with_the_command(tmp_path: Path):
-    """Compares two lengths, so a slow machine passes: four times the pieces take about 4 times as long, over 8 if it runs away."""
+    """Four times the pieces hand on 4 times the text, 15 times if every piece is read with all that follows it."""
+    ui = _ui(tmp_path, "aggressive")
+
+    def check(pieces: int) -> None:
+        agent.runs_unasked(ui, "git log --author=" + "a@b.c+" * pieces)
+
+    check(10)  # imports and caches first
+    short, long = (_text_passed_on(lambda n=n: check(n)) for n in (250, 1000))
+    assert long < 6 * short, f"{short:,} characters for 250 pieces, {long:,} for 1,000"
+
+
+def test_no_pattern_in_the_check_runs_away(tmp_path: Path):
+    """A pattern that backtracks shows only in time. So the limit is far from both sides: 40 times the pieces take
+    about 30 times as long, over 700 with such a pattern."""
     ui = _ui(tmp_path, "aggressive")
 
     def cost(pieces: int) -> float:
@@ -112,8 +146,8 @@ def test_the_check_grows_evenly_with_the_command(tmp_path: Path):
         return time.process_time() - start
 
     cost(10)  # imports and caches first
-    short, long = (min(cost(n) for _ in range(3)) for n in (1000, 4000))
-    assert long < 6 * short, f"{short:.2f} s for 1,000 pieces, {long:.2f} s for 4,000"
+    short, long = (min(cost(n) for _ in range(3)) for n in (100, 4000))
+    assert long < 150 * short, f"{short:.4f} s for 100 pieces, {long:.2f} s for 4,000"
 
 
 def test_off_outside_auto_mode(tmp_path: Path):
