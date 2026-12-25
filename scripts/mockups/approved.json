@@ -3,8 +3,8 @@
   "default": "2178f2bdc8f63758a5f9d6a6a8633614843cc4bb",
   "states": {
     "approval-remembered/remembered": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "cards-and-errors/access-card": {
@@ -38,7 +38,7 @@
       "note": "#741: the demo's first message is typed in; the empty chat itself is unchanged"
     },
     "edit-card/change": {
-      "sha": "23e0be2a2771e031821b5037ac8a5fc6908136f1",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
       "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
@@ -48,28 +48,28 @@
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "edit-message/after-edit": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "edit-message/confirm-card": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "edit-message/edit-while-running": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "edit-message/editing": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "edit-message/pencil-hover": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "editor-tab-swap/left": {
@@ -128,8 +128,8 @@
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "live-edits/waits": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "mode-popovers/window": {
@@ -138,8 +138,8 @@
       "note": "Hands-off name and » symbol, asked for by the person Dec 24"
     },
     "overview/badge": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "overview/empty": {
@@ -158,8 +158,8 @@
       "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
     },
     "own-preset/ask-card": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "rail-edges/2 turns-dots": {
@@ -248,8 +248,8 @@
       "note": "The 👍 sits on the bubble's edge while the worker runs; Fable passed it (518)"
     },
     "reply-to/restored": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "secret-found/secret-found": {
@@ -403,78 +403,78 @@
       "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "shai-hulud-escapes/case0": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case1": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case10": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case11": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case14": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case16": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case2": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case3": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case4": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case5": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case7": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case8": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case9": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-sticks/after-first": {
@@ -493,8 +493,8 @@
       "note": "Hands-off name and » symbol, asked for by the person Dec 24"
     },
     "shai-hulud/outside-asks": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud/popover": {
@@ -528,28 +528,28 @@
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "worker-chips/after-stop-new-job": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "worker-chips/needs-you": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "worker-thread/after": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "worker-thread/finished": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "worker-thread/overview": {
-      "sha": "ffc3759e918baab82aedc660b7f693c1c7a937ae",
-      "date": "2026-12-24",
+      "sha": "ebe6181aba8a00066a064654a1cacd30b67fd961",
+      "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
     "worker-thread/running": {
