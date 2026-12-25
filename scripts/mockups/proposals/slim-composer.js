@@ -1,6 +1,6 @@
 // Proposal mockup: the composer is one row until the text wraps, then grows a line at a time with the buttons on
 // their own row beneath. The model pill sits outside the box, in one place whatever the box does:
-// slim-composer.json (A) in the mode strip, slim-composer-below.json (B) under the box. Not part of the extension.
+// in the mode strip, or under the box with slim-composer-below.js, as conversation.json draws it. Not part of the extension.
 (() => {
   const card = document.getElementById("composerCard");
   const ta = document.getElementById("input");
