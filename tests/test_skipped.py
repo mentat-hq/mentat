@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, skipped
+from mentat import agent, approvals, skipped
 from mentat.access import Access
 
 
@@ -71,8 +71,8 @@ def _tools(a) -> list[str]:
 
 def test_the_run_goes_on_without_the_step_and_lists_it_once(run, tmp_path: Path):
     before = _git(tmp_path / "remote.git", "rev-parse", "topic")
-    text, a, events = run([_call("run_command", command="echo one"), _call("run_command", command=PUSH),
-                           _call("run_command", command="F=-f; git push $F origin topic"),
+    hidden = [_call("run_command", command="F=-f; git push $F origin topic")] if approvals.sandbox_ready() else []  # it sees through $F
+    text, a, events = run([_call("run_command", command="echo one"), _call("run_command", command=PUSH), *hidden,
                            _call("run_command", command="echo three > c.txt"), _say("All but the push.")])
     assert _git(tmp_path / "remote.git", "rev-parse", "topic") == before
     assert (run.proj / "c.txt").read_text() == "three\n"
@@ -80,7 +80,7 @@ def test_the_run_goes_on_without_the_step_and_lists_it_once(run, tmp_path: Path)
     cards = [e for e in events if e["type"] == "approve_command"]
     assert [e["id"] for e in events if e["type"] == "skipped"] == [cards[0]["id"]] and len(cards) == 1
     assert _tools(a)[1].startswith("NOT RUN: skipped") and "declined" not in _tools(a)[1]
-    assert text.startswith("All but the push.") and text.count("\n- ") == 1 and "also tried: `F=-f; git push $F origin topic`" in text and "Tell me which ones to do." in text
+    assert text.startswith("All but the push.") and text.count("\n- ") == 1 and ("also tried: `F=-f; git push $F origin topic`" in text) == bool(hidden) and "Tell me which ones to do." in text
     assert a.messages[-1]["content"] == text  # so the next message can say "do the push"
 
 

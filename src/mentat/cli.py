@@ -12,6 +12,7 @@ import sys
 import warnings
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, switches, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
@@ -780,6 +781,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                             auto_checks=getattr(args, "checks", True),
                             worktrees=getattr(args, "worktrees", False))
         orch.ghost = getattr(args, "incognito", False)
+        # The mode sits on the ui, which each worker shares.
+        _start_mode(SimpleNamespace(ws=SimpleNamespace(ui=ui), set_plan=lambda on: setattr(orch, "plan_only", on)), args)
         if args.task:
             print(orch.run(args.task))
             if args.once or not sys.stdin.isatty():
