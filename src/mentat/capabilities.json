@@ -539,6 +539,15 @@
    ]
   },
   {
+   "id": "other-agents",
+   "cli": [
+    "chat --other-agents"
+   ],
+   "ui": [
+    "setting:mentat.otherAgents"
+   ]
+  },
+  {
    "id": "auto-preset",
    "cli": [
     "chat --auto-preset"

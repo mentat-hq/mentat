@@ -38,7 +38,7 @@ def uses() -> dict[str, set[str]]:
     ext = ROOT / "vscode-extension"
     return {
         "agent": _py(),
-        "extension": _js([ext / "extension.js", ext / "settings/panel.js"]),
+        "extension": _js([ext / "extension.js", ext / "tab.js", ext / "settings/panel.js"]),
         "panel": _js(sorted((ext / "media").rglob("*.js")) + [ext / "webview.js"]),
     }
 

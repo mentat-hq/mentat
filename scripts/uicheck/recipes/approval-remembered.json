@@ -1,6 +1,7 @@
 {
   "name": "approval-remembered",
   "sandbox": true,
+  "userSettings": {"mentat.allowCommands": []},
   "about": "Approval card (node -e: inline python would run unasked in the read-only sandbox) with 'This chat' remembers the command prefix so the second run executes without asking again.",
   "model": {
     "model": "fake:1b",
@@ -31,12 +32,15 @@
     "default": "Done."
   },
   "steps": [
+    {"js": "window.__t0 = Date.now()"},
     {"send": "first run"},
     {"wait": "s.cards.some((c) => c.buttons.some((b) => b.startsWith('Session')))", "timeout": 10000},
     {"wait": "document.getElementById('ovBtn').classList.contains('needs')", "timeout": 3000},
     {"shot": "card"},
+    {"sleep": 4000},
     {"clickCard": "Session"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('First command succeeded'))", "timeout": 15000},
+    {"assert": "(() => { const [, m = 0, sec] = /^Done · (?:(\\d+)m )?(\\d+)s · /.exec(document.querySelector('.done-foot').textContent); return Date.now() - window.__t0 - (m * 60 + +sec) * 1000 >= 3000; })()", "msg": "the time under the answer leaves out the wait for the person"},
     {"send": "second run"},
     {"wait": "!s.busy && s.messages.some((m) => m.text.includes('Second command ran automatically'))", "timeout": 15000},
     {"assert": "s.cards.every((c) => c.buttons.length === 0)", "msg": "second run should not have left an open approval card"},

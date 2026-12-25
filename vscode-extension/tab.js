@@ -122,7 +122,7 @@ class Tab {
   replace() { return this._open(() => this._rebuild()); }
 
   async _open(build) {
-    if (this.on) { this.chat.reveal(); return; }
+    if (this.on) { this._keyboard(this.chat); return; }
     if (this.opening) return;
     this.opening = true;
     try { await build(); } finally { this.opening = false; }
@@ -149,7 +149,7 @@ class Tab {
     await run("workbench.action.lockEditorGroup");
     if (this.split) await run("vscode.setEditorLayout", beside(was, spare, widthOf(await layout())));
     if (open() && this.split && this.swapped.get() && this.own === 1) await this.swap();
-    if (open()) chat.reveal();
+    if (open()) this._keyboard(chat);
   }
 
   /** The new tab opens in the old one's column before that one closes, so columns, sizes and sides stay as they are. */
@@ -161,7 +161,7 @@ class Tab {
     this._adoptChat(chat);
     await vscode.window.tabGroups.close(dead, true).then(undefined, () => {});
     await this._runner(chat)("workbench.action.pinEditor");
-    if (this.chat === chat) chat.reveal();
+    if (this.chat === chat) this._keyboard(chat);
   }
 
   /** Runs commands on this panel only. */
@@ -206,6 +206,9 @@ class Tab {
     if (this.details && TOLD.has(msg.type)) this.details.webview.postMessage(msg);
   }
 
+  /** To the front, and the page takes the keyboard itself: now and then VS Code gives it only to the frame around the page. */
+  _keyboard(panel) { panel.reveal(); panel.webview.postMessage({ type: "keyboard" }); }
+
   _options() { return { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "media")] }; }
 
   _panel(type, title, show) {
@@ -237,7 +240,7 @@ class Tab {
     });
     this.onChat({ webview: panel.webview, get visible() { return panel.visible; }, show: () => panel.reveal() });
     // A page that is still loading can't take the keyboard, so it is handed over again once it is up.
-    panel.webview.onDidReceiveMessage((msg) => { if (msg.type === "webview_ready" && panel.active && !this.opening) panel.reveal(); });
+    panel.webview.onDidReceiveMessage((msg) => { if (msg.type === "webview_ready" && panel.active && !this.opening) this._keyboard(panel); });
     this._dress(panel, "in-tab");
   }
 

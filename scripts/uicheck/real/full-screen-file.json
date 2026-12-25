@@ -30,7 +30,7 @@
   {"wait": "__fl()"},
   {"click": "#flHead [aria-label=Accept]"},
   {"wait": "!s.busy", "timeout": 30000},
-  {"assert": "__fl() && !document.querySelector('#flHead [aria-label=Accept]') && /Accepted/.test(document.querySelector('.card').textContent)", "msg": "accepted from there: the card knows, the buttons go"},
+  {"assert": "__fl() && !document.querySelector('#flHead [aria-label=Accept]') && document.querySelector('.card .verdict.accepted')", "msg": "accepted from there: the card knows, the buttons go"},
   {"click": "#fsOv"},
   {"assert": "!__fl() && document.body.classList.contains('ov-open') && document.getElementById('fsOv').classList.contains('on')", "msg": "the Overview row shows the Overview"},
   {"click": ".file-link"},

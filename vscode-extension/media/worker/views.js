@@ -5136,7 +5136,40 @@
       syncSoon();
       syncJump();
     }, { passive: true });
+    let held2 = 0;
+    const room = (px) => {
+      log.classList.toggle("held", px > 0);
+      log.style.setProperty("--held", px + "px");
+    };
+    function fitRoom() {
+      if (!held2) {
+        if (log.classList.contains("held")) room(0);
+        return;
+      }
+      const view = log.clientHeight, top = log.scrollTop;
+      room(view);
+      const chat = log.scrollHeight - view;
+      held2 = Math.min(held2, Math.max(0, chat - 80));
+      const left = held2 && Math.max(0, Math.ceil(held2 + view - chat));
+      room(left);
+      log.scrollTop = left ? Math.min(top, held2) : top;
+      if (!left) held2 = 0;
+    }
+    function release2() {
+      held2 = 0;
+      room(0);
+    }
+    function still(change) {
+      log.style.setProperty("--held-gap", "-" + (getComputedStyle(log).rowGap || "0px"));
+      held2 = log.scrollTop;
+      if (held2) room(log.scrollHeight);
+      change();
+      log.scrollTop = held2;
+      fitRoom();
+      syncJump();
+    }
     function scroll(force) {
+      fitRoom();
       if (force || auto) log.scrollTop = log.scrollHeight;
       syncJump();
     }
@@ -5161,6 +5194,8 @@
       syncSoon,
       scroll,
       toLatestSoon,
+      still,
+      release: release2,
       syncJump,
       get auto() {
         return auto;

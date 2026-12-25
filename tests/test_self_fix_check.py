@@ -57,6 +57,13 @@ def test_its_own_test_is_not_called_a_test_of_the_project(plan, tmp_path):
     assert "tests/test_y.py::test_z." in got and "test_mine.py::" not in got and "test_self" not in got and got.endswith("+fix")
 
 
+def test_a_long_first_file_does_not_push_the_others_out_of_the_note(plan, tmp_path):
+    diff = "".join(f"diff --git a/{f} b/{f}\n+{f} starts\n" + "+x\n" * n for f, n in (("src/agent.py", 3000), ("tests/test_m.py", 3000), ("src/marker.py", 5)))
+    got = told(plan, tmp_path, {"end": "done", "changed": ["src/agent.py"]}, diff=diff)
+    at = [got.index(f"+{f} starts") for f in ("src/agent.py", "src/marker.py", "tests/test_m.py")]
+    assert at == sorted(at) and got.count("(cut)") == 2 and len(got) < 3500
+
+
 def test_a_try_that_looked_outside_its_copy_is_seen_and_passes_nothing_on(plan, tmp_path):
     seen = {"type": "tool_start", "name": "run_command", "detail": f"cat {CARD}/src/mentat/focused.py"}
     assert told(plan, tmp_path, {"end": "timeout", "changed": []}, events=[seen]) == ""
