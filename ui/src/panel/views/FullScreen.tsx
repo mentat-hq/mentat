@@ -1,9 +1,7 @@
-// The column beside the chat, and mentat in full screen (issue 762; layout in panel.css). The left side's state is the
-// person's, for every window (the extension keeps it).
-import { createSignal, flush, For, Show } from "solid-js";
-import { render } from "@solidjs/web";
+// The column beside the chat, and what mentat's section of VS Code's Explorer shows and does (chats.js draws it).
+import { createSignal, flush } from "solid-js";
 import type { ChatRow } from "../../shared/chats";
-import { byId, closest, watch } from "../../shared/dom";
+import { byId, watch } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { emptyChat } from "../run";
@@ -12,20 +10,16 @@ import { all, put, s } from "../store";
 import { input } from "./Composer";
 import { chat } from "./Log";
 import { ovPress, tabsOpen, waiting } from "./Overview";
-import { closeSettings, openSettings, settingsOpen } from "./Settings";
+import { closeSettings, settingsOpen } from "./Settings";
 
 type RightPage = "wv-open" | "ov-open" | "cx-open";
 
 const NARROW = 600;
 const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];
-const fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");  // the width full.css starts at
 const body = document.body.classList;
 const [faded, setFaded] = createSignal(false);  // behind Settings, as this page is
 const [chats, setChats] = createSignal<ChatRow[] | null>(null);  // null: the agent hasn't said yet
 
-export const fullScreen = (): boolean => fsMq.matches;
-/** Is the list of chats away? mentat's tab has none: its chats are a section of VS Code's Explorer. */
-const leftHidden = (): boolean => !fsMq.matches || body.contains("fs-noleft");
 const rightHas = (): boolean => RIGHT.some((c) => body.contains(c));
 /** Opens the right column on a page. Call sideSync() when the page is ready. */
 export function showRight(page: RightPage): void { body.add(page); }
@@ -35,23 +29,10 @@ export const escFor = (id: string, e: KeyboardEvent): boolean =>
 
 // The column beside the chat holds one thing at a time: a worker, the Overview or the context (panel.css .side-open).
 export function sideSync(): void {
-  leftSync();
   setFaded(settingsOpen());
   body.toggle("side-open", rightHas());
-  chat.syncSoon();
-}
-function leftSync(): void {
-  const left = byId("fsLeft"), tip = inTab ? "Show chats" : (leftHidden() ? "Show" : "Hide") + " left side";
-  left.dataset.tip = inTab ? tip + " (" + (/Mac/.test(navigator.platform) ? "⌃⌘B" : "Alt+B") + ")" : tip;
-  left.setAttribute("aria-label", tip);
   byId("ovBtn").classList.toggle("open", tabsOpen());
-  byId("fsOv").classList.toggle("on", tabsOpen());
-}
-function toggleLeft(): void {
-  if (inTab) { post({ type: "show_chats" }); return; }
-  if (settingsOpen() || !fsMq.matches) return;
-  post({ type: "left_side", hidden: body.toggle("fs-noleft") });
-  sideSync();
+  chat.syncSoon();
 }
 
 // Past chats by day. The open chat keeps its place until a message is sent in it.
@@ -79,9 +60,9 @@ export function onSessions(ev: Ev<"sessions">): void {
 // A message moves the chat to the top of the list at once; when the answer is in, the agent's own list replaces it.
 export function fsTurn(on: boolean): void {
   if (on) put((x) => { if (x.chatNow) x.chatNow.ts = Date.now() / 1000; });
-  if (on) fsChats(); else if (!isDetails) fsAsk();
+  if (on) fsChats(); else if (!isDetails) askChats();
 }
-const fsAsk = (): void => post({ type: "list_sessions" });
+const askChats = (): void => post({ type: "list_sessions" });
 
 const free = (): boolean => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
 /** VS Code can stop at the frame around this page, which then never hears that it has the keyboard. */
@@ -94,39 +75,22 @@ function overview(): void {
   closeSettings();
   if (!back || !tabsOpen()) ovPress();
 }
-function openChat(id: string, del: boolean): void {
+function openChat(id: string): void {
   if (!id) { closeSettings(); return; }  // the open chat
   if (s.busy) return;  // the agent would only do it when the run ends
-  if (del) post({ type: "delete_sessions", ids: [id] });
-  else { closeSettings(); post({ type: "load_session", id }); input.focus(); }
+  closeSettings(); post({ type: "load_session", id }); input.focus();
 }
 /** A click in mentat's section of VS Code's Explorer. */
 export function chatsAct(act: string, id: string): void {
-  if (act === "new") newChat(); else if (act === "find") findChat(); else if (act === "ghost") ghostChat(); else if (act === "overview") overview(); else if (act === "open") openChat(id, false);
-}
-function chatKey(e: KeyboardEvent & { currentTarget: HTMLElement }, id: string): void {
-  if (e.target !== e.currentTarget) return;
-  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); }
-  else if (e.key === "Delete" && id) { e.preventDefault(); e.currentTarget.querySelector<HTMLElement>(".r-del")?.click(); }
+  if (act === "new") newChat(); else if (act === "find") findChat(); else if (act === "ghost") ghostChat(); else if (act === "overview") overview(); else if (act === "open") openChat(id);
 }
 
 export function mountFullScreen(): void {
-  watch(() => s.incognito, (on) => byId("fsGhost").classList.toggle("on", on));
   if (!isDetails) watch(() => ({ rows: chats(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all) => { if (all.rows) post({ type: "chats", ...all }); });
-  render(() => <For each={chats() ?? []} keyed={(c) => c.id}>{(c) => <>
-    <Show when={c().head}><div class="fs-h">{c().head}</div></Show>
-    <div class={["fs-row", "fs-chat", { on: c().on }]} aria-current={c().on ? "true" : undefined} data-sid={c().on ? undefined : c().id} role="button" tabindex="0"
-      onClick={(e) => openChat(c().id, !!closest(e, ".r-del"))} onKeyDown={(e) => chatKey(e, c().id)}>
-      <span>{c().title}</span>
-      <Show when={!c().on}><button class="r-del" data-tip="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></Show>
-    </div></>}</For>, byId("fsList"));
-  byId("fsNew").onclick = newChat;
-  byId("fsFind").onclick = findChat;
-  byId("fsGhost").onclick = ghostChat;
-  byId("fsOv").onclick = overview;
-  byId("fsSet").onclick = () => { if (settingsOpen()) closeSettings(); else openSettings(); };
   byId("swapSides").onclick = () => post({ type: "swap_sides" });
-  byId("fsLeft").onclick = toggleLeft;
+  const show = byId("showChats");
+  show.dataset.tip = "Show chats (" + (/Mac/.test(navigator.platform) ? "⌃⌘B" : "Alt+B") + ")";
+  show.onclick = () => post({ type: "show_chats" });
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
   if (document.hasFocus()) post({ type: "panel_focus", on: true });
@@ -137,13 +101,9 @@ export function mountFullScreen(): void {
     window.addEventListener("focus", take);
     take();
   }
-  // big: mentat most likely fills the window. In a small or zoomed one that is under 1200 px, too narrow for the full screen layout.
+  // Does mentat most likely fill the window? Then VS Code opens no diff by itself: any editor that opens would shrink it.
   const bigMq = matchMedia("(min-width: 900px)");
-  const tellHost = () => post({ type: "full_screen", big: bigMq.matches });
+  const tellHost = () => post({ type: "panel_big", on: bigMq.matches });
   tellHost();
   bigMq.addEventListener("change", tellHost);
-  fsMq.addEventListener("change", () => {
-    sideSync(); if (fsMq.matches) fsAsk();
-  });
-  leftSync();
 }

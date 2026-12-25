@@ -8,7 +8,6 @@
 <link rel="stylesheet" href="{{railCssUri}}">
 <link rel="stylesheet" href="{{cssUri}}">
 <link rel="stylesheet" href="{{settingsCssUri}}">
-<link rel="stylesheet" id="fullCss" media="(min-width: {{fullFrom}}px)" href="{{fullCssUri}}">
 <link rel="stylesheet" href="{{workerCssUri}}">
 </head>
 <body class="boot {{railCls}}">
@@ -92,18 +91,8 @@
     <div class="tabs" id="secNav" role="tablist" aria-label="mentat settings"></div><span id="setTitle" role="heading" aria-level="1"></span><span class="status" id="status" aria-live="polite"></span><span role="status"><button id="setNeeds" hidden>Needs you</button></span><span class="bar-end" id="barEnd"></span></header>
   <div id="sections"></div>
 </div></div>
-<nav class="fs-pane" id="fsPane" aria-label="Chats">
-  <button class="fs-row" id="fsNew"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3 8h10"/></svg><span>New chat</span></button>
-  <button class="fs-row" id="fsFind"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.2 3.2"/></svg><span>Search chats</span></button>
-  <button class="fs-row" id="fsGhost"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"/><path d="M6.3 7.6v.6M9.7 7.6v.6" stroke-width="1.8"/></svg><span>Ghost chat</span></button>
-  <button class="fs-row" id="fsOv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"/><path d="M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z"/></svg><span>Overview</span></button>
-  <div class="fs-list" id="fsList"></div>
-  <div class="fs-foot">
-    <button class="fs-row" id="fsSet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h5.5M10.5 4H14M2 8h1.5M6.5 8H14M2 12h7.5M12.5 12H14"/><circle cx="9" cy="4" r="1.5"/><circle cx="5" cy="8" r="1.5"/><circle cx="11" cy="12" r="1.5"/></svg><span>Settings</span></button>
-  </div>
-</nav>
 <button id="swapSides" data-tip="Swap sides" aria-label="Swap chat and code sides"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><g class="a"><path transform="matrix(.053333 0 0 -.053333 0 16)" d="M200 269Q202 272 206.0 272.0Q210 272 213 269L260 222Q263 220 263.0 216.0Q263 212 260 209L213 162Q210 159 206.0 159.0Q202 159 199.5 162.0Q197 165 197.0 169.0Q197 173 200 175L230 206H47Q43 206 40.5 209.0Q38 212 37.5 216.0Q37 220 40.0 222.5Q43 225 47 225H230L200 256Q197 259 197.0 262.5Q197 266 200 269Z"/></g><g class="b"><path transform="matrix(.053333 0 0 -.053333 0 16)" d="M100 138Q103 135 103.0 131.0Q103 127 100 125L70 94H253Q257 94 260.0 91.0Q263 88 263.0 84.0Q263 80 260.0 77.5Q257 75 253 75H70L100 44Q103 41 103.0 37.5Q103 34 100.5 31.0Q98 28 94.0 28.0Q90 28 87 31L40 78Q37 80 37.0 84.0Q37 88 40 91L87 138Q90 141 94.0 141.0Q98 141 100 138Z"/></g></svg></button>
-<div class="fs-corner l"><button id="fsLeft"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M6.2 2.8v10.4"/></svg></button></div>
+<button id="showChats" aria-label="Show chats"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8"/><path d="M6.2 2.8v10.4"/></svg></button>
 <script nonce="{{nonce}}" src="{{railJsUri}}"></script>
 <script nonce="{{nonce}}" src="{{mdJsUri}}"></script>
 <script nonce="{{nonce}}" src="{{viewsJsUri}}"></script>

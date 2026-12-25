@@ -70,7 +70,6 @@ export function mountModeStrip(): void {
   watch(() => s.incognito, (on) => {
     ghost.classList.toggle("on", on);
     ghost.setAttribute("aria-checked", String(on));
-    byId("fsGhost").classList.toggle("on", on);
     card.classList.toggle("ghost", on);
   });
   modeBtn.ask.onclick = () => setMode("ask");

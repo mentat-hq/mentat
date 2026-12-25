@@ -1489,18 +1489,14 @@ class MentatViewProvider {
       vscode.window.setStatusBarMessage("Starter hidden · see Starters in mentat's menu", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
-    } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
-      this._send({ type: "delete_sessions", ids: msg.ids.map(String) });
-    } else if (msg.type === "left_side") {
-      this._context.globalState.update("mentat.leftHidden", Boolean(msg.hidden));
     } else if (msg.type === "chats") {
       this._chats.tell(msg);
     } else if (msg.type === "swap_sides") {
       this._tab.swap();
     } else if (msg.type === "show_chats") {
       this._chats.show();
-    } else if (msg.type === "full_screen") {
-      this._big = Boolean(msg.big);
+    } else if (msg.type === "panel_big") {
+      this._big = Boolean(msg.on);
     } else if (msg.type === "draft") {
       this._draft = String(msg.text || "");
     } else if (msg.type === "details") {
@@ -1578,7 +1574,7 @@ class MentatViewProvider {
   _getHtml(webview, page) {
     const nonce = crypto.randomBytes(16).toString("hex");
     const railCls = "rail-" + normalizeRailStyle(vscode.workspace.getConfiguration("mentat").get("railStyle"))
-      + (page === "in-tab" || this._context.globalState.get("mentat.leftHidden", false) ? " fs-noleft" : "") + (page ? " " + page : "");
+      + (page ? " " + page : "");
     const media = (f) => webview.asWebviewUri(vscode.Uri.joinPath(this._context.extensionUri, "media", f)).toString();
     const csp = `default-src 'none'; img-src data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`;
     return buildPanelHtml({
@@ -1589,8 +1585,6 @@ class MentatViewProvider {
       railCssUri: media("rail.css"),
       cssUri: media("panel.css"),
       settingsCssUri: media("settings.css"),
-      fullCssUri: media("full.css"),
-      fullFrom: page === "in-tab" ? 760 : page ? 1e5 : 1200,  // the tab has its right side beside it, and Details has no sides
       railJsUri: media("rail.js"),
       mdJsUri: media("markdown.js"),
       workerCssUri: media("worker.css"),

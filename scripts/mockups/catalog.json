@@ -2,7 +2,6 @@
   "about": "exempt: panel element ids allowed to show in no real state (fidelity.mjs coverage check), each with the reason.",
   "exempt": {
     "followEye": "A holder with no box of its own (display: contents); the eye button inside it is drawn and scored in the follow-eye and live-edits states.",
-    "fullCss": "A style sheet link with no box; the id is how the page reads the width the full screen starts at.",
     "imgBar": "Pending-image chips need run.mjs's attachImage step, which real VS Code can't drive; the headless state pasted-image/chip shows them.",
     "lightbox": "Opens from an image in a user message, which needs attachImage (run.mjs only); headless state pasted-image/lightbox shows it.",
     "mpWarn": "Empty (zero size) until Hands-off refuses a folder the person picked; the hands-off states show the popover it sits in.",

@@ -202,6 +202,7 @@ export function mountOverview(): void {
     render(() => <Tabs on={tab()} />, byId("ovTabs"));
     watch(() => [model(), shut(), showAll(), tab()], fitDone);
   });
+  flush();  // fitDone sets state, which Solid forbids inside the next view's own drawing
   new ResizeObserver(() => { if (ovIsOpen()) fitDone(); }).observe(byId("ovBody"));
   watch(waiting, (n) => { ovBtn.classList.toggle("needs", n > 0); byId("ovBtnN").textContent = badgeCount(n); });
   watch(() => !!s.curJob || busyHosts().length > 0, (on) => ovBtn.classList.toggle("running", on));

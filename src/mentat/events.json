@@ -198,10 +198,6 @@
    "extension",
    "panel"
   ],
-  "full_screen": [
-   "extension",
-   "panel"
-  ],
   "get_allow": [
    "extension"
   ],
@@ -265,10 +261,6 @@
    "panel"
   ],
   "keyboard": [
-   "extension",
-   "panel"
-  ],
-  "left_side": [
    "extension",
    "panel"
   ],
@@ -347,6 +339,10 @@
   ],
   "orch_reply": [
    "agent",
+   "panel"
+  ],
+  "panel_big": [
+   "extension",
    "panel"
   ],
   "panel_focus": [
