@@ -722,7 +722,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as e:
         bad(str(e))
         return 1
-    projects = list(links.of(root).values()) or [root]
+    projects = links.projects(root)
     last, name = getattr(args, "last", False), getattr(args, "resume", None)
     name = name if name is None else name.strip()
     if why := _cannot_start_with(args, last, name):

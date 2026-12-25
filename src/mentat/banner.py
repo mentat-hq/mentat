@@ -115,7 +115,7 @@ def _lines(version: str, model: str, api: str, folder: Path, plan: bool, color: 
     return [
         _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
         model,   # the mode is on the input box's status line
-        f"{' + '.join(_short(d) for d in links.of(folder).values() or [folder])} · llama.cpp {host}",
+        f"{' + '.join(_short(d) for d in links.projects(folder))} · llama.cpp {host}",
         _c(DIM, HINT, color),
     ]
 
