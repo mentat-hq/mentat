@@ -6,7 +6,7 @@
  "git": true,
  "start": "tab",
  "files": {"cart.py": "x = 1\n", "README.md": "# Shop\n"},
- "model": {"model": "qwen3.8:27b-q3", "turns": [{"when": "receipt", "steps": [{"think": "Looking.", "ms": 20}, {"hold": "receipt"}, {"say": "Done."}]}], "default": "Done."},
+ "model": {"model": "qwen3.8:27b-q3", "turns": [{"when": "total twice", "steps": [{"think": "Looking.", "ms": 20}, {"hold": "receipt"}, {"say": "Done."}]}], "default": "Done."},
  "steps": [
   {"frame": "tab", "timeout": 20000},
   {"wait": "document.activeElement.id === 'input'", "timeout": 15000},
@@ -31,13 +31,6 @@
   {"frame": "tab"},
   {"wait": "document.querySelector('#log > .welcome')", "timeout": 8000},
   {"send": "What does the receipt show?"},
-  {"frame": "chats"},
-  {"wait": "document.querySelector('.chat.on .work')", "timeout": 10000},
-  {"js": "window.busyAt = [document.querySelector('.state'), ...document.querySelectorAll('.chat > span')].map((e) => JSON.stringify(e.getBoundingClientRect())).join()"},
-  {"release": "receipt"},
-  {"wait": "!document.querySelector('.work')", "timeout": 10000},
-  {"assert": "window.busyAt === [document.querySelector('.state'), ...document.querySelectorAll('.chat > span')].map((e) => JSON.stringify(e.getBoundingClientRect())).join()", "msg": "the working mark comes and goes without moving a title"},
-  {"frame": "tab"},
   {"wait": "!s.busy", "timeout": 30000},
   {"frame": "chats"},
   {"wait": "[...document.querySelectorAll('.chat')].map((c) => c.textContent + (c.classList.contains('on') ? '*' : '')).join() === 'What does the receipt show?*,Fix the two shop bugs'", "timeout": 10000},
@@ -70,6 +63,14 @@
   {"shot": "chats-away"},
   {"click": "#showChats"},
   {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(document.querySelector('.part.sidebar').getBoundingClientRect().width > 100); if (v || Date.now() - t0 > 15000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "the icon brings the section back"},
-  {"wait": "!document.getElementById('showChats').getClientRects().length", "timeout": 8000}
+  {"wait": "!document.getElementById('showChats').getClientRects().length", "timeout": 8000},
+  {"frame": "tab"},
+  {"send": "Why is the total twice as high?"},
+  {"frame": "chats"},
+  {"wait": "document.querySelector('.chat.on .work')", "timeout": 10000},
+  {"js": "window.busyAt = [document.querySelector('.state'), ...document.querySelectorAll('.chat > span')].map((e) => JSON.stringify(e.getBoundingClientRect())).join()"},
+  {"release": "receipt"},
+  {"wait": "!document.querySelector('.work')", "timeout": 10000},
+  {"assert": "window.busyAt === [document.querySelector('.state'), ...document.querySelectorAll('.chat > span')].map((e) => JSON.stringify(e.getBoundingClientRect())).join()", "msg": "the working mark comes and goes without moving a title"}
  ]
 }
