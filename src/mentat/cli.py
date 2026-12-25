@@ -484,7 +484,7 @@ def _doctor_mcp(root: Path) -> None:
         line = f"{e['name']} [{e['source']}]"
         if e["state"] == "ready":
             cmd = " ".join([e["command"], *e["args"]])[:90]
-            approved = approvals.has(mcp.server_key(e["name"], e["command"], e["args"]))
+            approved = approvals.has(mcp.server_key(e, root))
             line += f": {cmd}" + ("" if approved else " (will ask before first start)")
             if e["online_risk"]:
                 warn(line + " — may download packages or go online")
