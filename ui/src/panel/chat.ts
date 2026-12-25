@@ -108,7 +108,7 @@ export function jumpToAsk(id: number): void {
   clearTimeout(flashing.get(ask));
   flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
 }
-export function clearLog(): void { setLog([]); }
+export function clearLog(): void { setLog([]); chat.release(); }
 
 const norm = (x: string) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
 /** Draws a saved chat, all of it in one go. */
@@ -155,6 +155,7 @@ export function renderHistory(messages: OldMessage[]): void {
   // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
   const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
   setLog(log);
+  chat.release();
   put((x) => {
     x.ctxEstimate = estimate;
     for (const j of x.jobs) { const h = homes.get(j.askMid); if (h) { j.ask = h.ask; j.home = h.home; j.live = false; j.old = true; } }

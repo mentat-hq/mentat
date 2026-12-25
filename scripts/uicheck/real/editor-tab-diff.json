@@ -1,0 +1,36 @@
+{
+ "name": "editor-tab-diff",
+ "about": "A change that waits for a yes opens beside mentat's tab. While it is on screen its card has no Open diff; closed, the button comes back and opens it again. A new file opens as it is, with no empty red line on top, and leaves with the answer.",
+ "size": "1920x1010",
+ "uiLimits": false,
+ "git": true,
+ "userSettings": {"mentat.autoEdit": false},
+ "start": "tab",
+ "open": ["a.py"],
+ "files": {"a.py": "x = 1\n"},
+ "model": {"model": "fake:1b", "default": "Done.", "turns": [
+  {"when": "both files", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.py", "old": "x = 1", "new": "x = 2"}}}]},
+  {"steps": [{"tool": {"name": "write_file", "arguments": {"path": "new.py", "content": "y = 1\nz = 2\n"}}}]},
+  {"steps": [{"say": "Both files are written."}]}
+ ]},
+ "steps": [
+  {"frame": "tab", "timeout": 20000},
+  {"wait": "document.activeElement.id === 'input'", "timeout": 15000},
+  {"js": "window.__names = () => { const c = [...document.querySelectorAll('.card')].at(-1); return c ? [...c.querySelectorAll('.card-actions button')].map((b) => b.ariaLabel).join() : ''; }; 1"},
+  {"send": "change both files"},
+  {"wait": "window.__names() === 'Accept,Reject'", "timeout": 20000},
+  {"workbenchAssert": "!!document.querySelector('.monaco-diff-editor .line-insert, .monaco-diff-editor .char-insert')"},
+  {"shot": "beside"},
+  {"workbench": ".tab.active[aria-label*=\"mentat proposed\"] .action-label[aria-label^=\"Close\"]"},
+  {"wait": "window.__names() === 'Accept,Reject,Open diff'", "timeout": 5000},
+  {"js": "document.querySelector('.card [aria-label=\"Open diff\"]').click(); 1"},
+  {"wait": "window.__names() === 'Accept,Reject'", "timeout": 5000},
+  {"js": "document.querySelector('.card [aria-label=Accept]').click(); 1"},
+  {"wait": "document.querySelectorAll('.card').length === 2 && window.__names() === 'Accept,Reject'", "timeout": 20000},
+  {"workbenchAssert": "!document.querySelector('.monaco-diff-editor') && [...document.querySelectorAll('.tab.active')].some((t) => t.textContent.includes('new.py'))"},
+  {"shot": "new-file"},
+  {"js": "[...document.querySelectorAll('.card')].at(-1).querySelector('[aria-label=Accept]').click(); 1"},
+  {"wait": "document.querySelectorAll('.card .verdict.accepted').length === 2", "timeout": 5000},
+  {"workbenchAssert": "![...document.querySelectorAll('.tab')].some((t) => t.textContent.includes('new.py'))"}
+ ]
+}
