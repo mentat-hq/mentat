@@ -475,6 +475,8 @@ class Workspace:
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
     undo_raw: dict[int, str] = field(default_factory=dict)  # undo's index -> the old text with its own line endings
+    branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
+    unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
@@ -656,11 +658,15 @@ class Workspace:
         return "\n".join(out) or "(no files)"
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
-        lines = self.path(path).read_text(errors="replace").splitlines()
+        p = self.path(path)
+        lines = p.read_text(errors="replace").splitlines()
         if not lines:
+            self.unread.discard(p)
             return "(empty file)"
         s = max(1, int(start or 1))
         default_end = min(len(lines), s + 299) if end is None else min(len(lines), int(end))
+        if s == 1 and default_end == len(lines):
+            self.unread.discard(p)
         body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
         if end is None and default_end < len(lines):
             body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
@@ -752,6 +758,7 @@ class Workspace:
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
     def _write(self, p: Path, new: str) -> str:
+        started = self.root
         raw = lineends.read(p) if p.exists() else None
         old = None if raw is None else lineends.plain(raw)
         if raw is not None:
@@ -768,28 +775,42 @@ class Workspace:
                 self.ui.auto_edit = saved_auto
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
-        branch_note = ""
         if not outside:
-            before = self.root
             moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
             if not moved:
                 return branch_note
-            if self.root != before and (p == before or before in p.parents):
-                p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
+            self.branch_note = branch_note or self.branch_note   # said once, so it waits for the first edit that stays
+            if self.root != started and (p == started or started in p.parents):
+                p = (self.root / p.relative_to(started)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
             return "STOPPED by the person, nothing was written."
+        # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
+        # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
+        now = lineends.read(p) if p.exists() else None
+        there = None if now is None else lineends.plain(now)
+        if there != old and not (there is None and self.root != started):
+            self.unread.add(p)
+            return (f"error: nothing written. {self.rel(p)} is not the text this edit was made on: it was changed meanwhile, or "
+                    "this branch has another version of it. Read it again with read_file and make the edit on that text.")
         if old is not None:
-            if p.exists():
-                raw = lineends.read(p)   # git may have checked it out into the worktree with other line endings
+            raw = raw if now is None else now
             self.undo_raw[len(self.undo)] = lineends.keep(raw, old)
         self.undo.append((p, old))
-        lineends.write(p, new if old is None else lineends.keep(raw, new))
+        written = new if old is None else lineends.keep(raw, new)
+        lineends.write(p, written)
+        if old is None:
+            self.unread.discard(p)
+        changed = ""
         if tx is not None:
             broke = tx.after(p, new, state)
-            if broke:
+            if not (p.exists() and lineends.read(p) == written):
+                self.unread.add(p)
+                changed = (f"\nwarning: {self.rel(p)} was changed during the check of this edit and may not hold it any more. "
+                           "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
+            elif broke:
                 self.undo_last()   # the file is back as it was (a new file is removed)
                 msg = tx.note(self.rel(p), broke)
                 self.edit_reverts.append(tx.reverted[-1])
@@ -797,7 +818,7 @@ class Workspace:
                 self._tell_edit(p, old, new, undone=True)
                 return msg
         self._tell_edit(p, old, new)
-        note = self._syntax_note(p, new)
+        note = changed + self._syntax_note(p, new)
         if tx is not None and tx.last_warning:
             note += tx.last_warning
         if tx is not None and self._stopped():
@@ -815,6 +836,7 @@ class Workspace:
             dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
                 diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
+        branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
@@ -924,6 +946,8 @@ class Workspace:
 
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True, new=True)
+        if p in self.unread and p.is_file():
+            return f"error: nothing written. {self.rel(p)} was changed by someone else. Read it with read_file first."
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
