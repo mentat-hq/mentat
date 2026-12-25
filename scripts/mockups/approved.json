@@ -98,19 +98,14 @@
       "note": "Swap arrows between chat and code: the person on Dec 24 2026, 'a bit more fade and we are approved'; drawn with that extra fade"
     },
     "file-page/change": {
-      "sha": "12857bf8a5b5399faa817dbd6eb9e263418a08ec",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "An answered edit card folds to one line with a small check, Fable's design, as the person asked"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "file-page/file": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
-    },
-    "files-list/file": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
-      "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "folder-popover/many": {
       "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
@@ -118,69 +113,59 @@
       "note": "Only the mode's inner name changed, the picture is the same"
     },
     "full-screen-file/diff": {
-      "sha": "12857bf8a5b5399faa817dbd6eb9e263418a08ec",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "An answered edit card folds to one line with a small check, Fable's design, as the person asked"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen-file/file": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
-      "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
-    },
-    "full-screen-files/file": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
-    },
-    "full-screen-files/waiting": {
-      "sha": "12857bf8a5b5399faa817dbd6eb9e263418a08ec",
-      "date": "2026-12-25",
-      "note": "An answered edit card folds to one line with a small check, Fable's design, as the person asked"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/both-hidden": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/finished": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/full-width": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/ghost": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/needs-you": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/new-chat": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/new-chat-left-hidden": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/overview": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "full-screen/running": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "hands-off-escapes/case0": {
       "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
@@ -503,34 +488,34 @@
       "note": "373: the card Fable passed on Dec 24, under the person's rule for that night"
     },
     "settings-inside/access": {
-      "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "Access has the switch for other AI agents, asked for by the person on Dec 25 (icons, no word)"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/agent": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/build": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/models": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/needs-you": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "settings-inside/project": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "settings-mode-accent/settings-ask": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
@@ -643,19 +628,19 @@
       "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "step-line/done": {
-      "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
-      "date": "2026-12-24",
-      "note": "step line and no input lines beside a worker, asked by the person Dec 24"
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "date": "2026-12-25",
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "step-line/looking": {
-      "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
-      "date": "2026-12-24",
-      "note": "step line and no input lines beside a worker, asked by the person Dec 24"
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "date": "2026-12-25",
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "step-line/own-step": {
-      "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
-      "date": "2026-12-24",
-      "note": "step line and no input lines beside a worker, asked by the person Dec 24"
+      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
+      "date": "2026-12-25",
+      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
     },
     "wide-chat/conversation-wide": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
