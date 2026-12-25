@@ -32,7 +32,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, skipped, stopping, switches
+from . import gpuqueue, hardware, msgcmds, skipped, stopping, switches, typedanswer
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -624,7 +624,7 @@ class TerminalUI:
             skipped.of(self).silent = True
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
-        yes = self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        yes = bool(typedanswer.means(self._input(f"{question} [y/N] ")))
         if kind:
             self.answered(kind, "once" if yes else "deny")
         return yes
@@ -2303,6 +2303,7 @@ class JsonUI(TerminalUI):
         self._in = inp or sys.stdin
         self._out = out or sys.stdout
         self._seq = 0
+        self.types_answers = False  # the panel says which card a message is for: words can answer it (typedanswer.py)
         self._q: queue.Queue | None = None
         self._agent: "Agent | None" = None
         # Steer ids taken back (Stop, delete, "after this run") once they had already spilled into the queue as
@@ -2329,7 +2330,7 @@ class JsonUI(TerminalUI):
         q = self._q
 
         def queue_task(msg: dict) -> None:
-            if not stopping.typed(msg, self, agent, orchestrator) and orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
+            if not (stopping.typed(msg, self, agent, orchestrator) or typedanswer.heard(msg, self, orchestrator)) and orchestrator is None and (str(msg.get("text") or "").strip() or msg.get("images")):
                 msg["_counted"] = True
                 with agent.steer_lock:
                     agent.runs_pending += 1  # agent.run takes it; steers typed until then join that run (#282)
@@ -2373,9 +2374,11 @@ class JsonUI(TerminalUI):
                     item = {"type": "steer", "id": msg.get("id"), "text": str(msg.get("text") or ""),
                             "images": msg.get("images") if isinstance(msg.get("images"), list) else None,
                             "via": "worker" if msg.get("via") == "worker" else "chat"}
-                    if stopping.typed(item, self, agent, orchestrator):
+                    if "re" in msg:
+                        item["re"] = msg["re"]
+                    if stopping.typed(item, self, agent, orchestrator) or typedanswer.heard(item, self, orchestrator):
                         if item["via"] == "chat":
-                            q.put({"type": "task", "text": item["text"], "_stopped": True})  # kept in the chat
+                            q.put({"type": "task", "text": item["text"], "_stopped": True, "_answered": item.get("_answered")})  # kept in the chat
                     elif orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
@@ -2394,9 +2397,7 @@ class JsonUI(TerminalUI):
                         q.put({"type": "_wake"})
                     q.put(msg)
                 elif kind in REPLY_TYPES:
-                    with self._reply_cv:
-                        self._replies[msg.get("id")] = msg
-                        self._reply_cv.notify_all()
+                    self.file_reply(msg)
                 elif kind == "task":
                     queue_task(msg)
                 else:
@@ -2407,6 +2408,11 @@ class JsonUI(TerminalUI):
             q.put(None)
 
         threading.Thread(target=read, daemon=True).start()
+
+    def file_reply(self, msg: dict) -> None:
+        with self._reply_cv:
+            self._replies[msg.get("id")] = msg
+            self._reply_cv.notify_all()
 
     def next_message(self, timeout: float | None = None) -> dict | None:
         assert self._q is not None
@@ -2796,6 +2802,8 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                     req_text = text or "Inspect this image."
                     user_entry = ask(agent, orchestrator, msg, req_text, images)
                     if msg.get("_stopped"):
+                        if msg.get("_answered"):
+                            RequestInChat(agent, orchestrator, user_entry).react("👍")
                         agent.save_session()
                         continue
                     agent.save_session()  # the request survives a crash or window reload mid-task

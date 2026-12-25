@@ -100,6 +100,10 @@ class RunLog:
             if kind == "tool_start":
                 self._latest.pop("progress", None)  # it was about the text before
 
+    def cards(self) -> list[dict]:
+        """What waits for the person now."""
+        return list(self._cards.values())
+
     def answered(self, req_id) -> None:
         """Nobody waits on this card any more."""
         with self.lock:

@@ -529,6 +529,9 @@
   "show_rules": [
    "extension"
   ],
+  "card_answered": [
+   "agent"
+  ],
   "skipped": [
    "agent",
    "extension",

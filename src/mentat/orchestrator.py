@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import badcalls, ctxguard, llm, skipped, sources
+from . import badcalls, ctxguard, llm, skipped, sources, typedanswer
 from .checks import deadline_low
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
@@ -576,8 +576,7 @@ class Orchestrator:
         if not self.busy or worker is None:
             return "Nothing is running right now."
         if waiting := getattr(self.ui, "waiting", None):   # the flag would hit the next step, once they have answered
-            what = " ".join(str(waiting.get("what") or "answer a question").split())[:200]
-            return f"Nothing is stuck: the worker waits for you to {what}. Answer the card in the chat, or press Stop."
+            return f"Nothing is stuck: t{typedanswer.still_waiting(self.ui, waiting)[1:]}"
         worker.retry.set()
         return "Retrying the worker's current step" + (f" ({why})." if why else ".")
 
@@ -650,6 +649,10 @@ class Orchestrator:
             return False
         self.remember((TO_WORKER if msg.get("via") == "worker" else "") + str(msg["text"]))
         return True
+
+    def answered_worker(self, text: str) -> None:
+        """The person answered the worker's card by typing in the chat."""
+        self.remember(TO_WORKER + text)
 
     def _stop_line(self) -> str:
         """Who stopped the run, for the chat: the person (via the conductor) or the conductor itself."""
@@ -1099,6 +1102,15 @@ class Orchestrator:
                 if not self.busy:
                     self.cancel.clear()  # a Stop after the front model's last word: nothing is left to stop
 
+    def _passed(self, note: str, waiting: dict | None) -> tuple[str, bool]:
+        """A message went to the running worker. It needs no reply, a 👍 on it says it got there. While a card waits that
+        would look like a yes to it, and the worker reads nothing before the card is answered."""
+        reply = f"{typedanswer.still_waiting(self.ui, waiting)} It reads your message after that." if waiting else ""
+        self.reaction = None if waiting else self.reaction or "👍"
+        with self.lock:
+            self.messages.append({"role": "assistant", "content": note})
+        return reply, True
+
     def _submit(self, user_text: str, images: list[str] | None, on_done, on_start, on_note,
                 worker_active: bool) -> tuple[str | None, bool]:
         msg: dict = {"role": "user", "content": user_text}
@@ -1109,6 +1121,7 @@ class Orchestrator:
             self.messages.append(msg)
             snapshot = list(self.messages)
         status = self.status_line() if worker_active else ""
+        waiting = getattr(self.ui, "waiting", None) if worker_active else None  # a card that was open when this came
         if worker_active and RETRY_WORDS.match(user_text):
             reply = self.retry_step("asked in chat") + (f" {status}" if status and not getattr(self.ui, "waiting", None) else "")
             with self.lock:
@@ -1154,6 +1167,10 @@ class Orchestrator:
             calls = [{"function": {"name": "dispatch_worker", "arguments": {"notes": ""}}}]
         elif not calls and worker_active and (DONE_CLAIM.search(content) or HEALTH_CLAIM.search(content)):
             content = ""  # mid-run: no "done" or "going well" the facts don't show; say what is really happening
+        if waiting is None or getattr(self.ui, "waiting", None) is not waiting:
+            waiting = None  # answered meanwhile
+        elif not calls:
+            content, self.reaction = typedanswer.told(self.ui, waiting, content), None  # a 👍 would look like a yes
         if not calls and self.reaction:
             # The emoji is the whole answer. Nothing goes in the conductor's memory: a note like "(reacted 👍)"
             # there gets copied back by gemma as reply text instead of a react call.
@@ -1182,11 +1199,7 @@ class Orchestrator:
                 self.active_worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
             else:
                 self.active_worker.steer(instruction)
-            # A note passed to the running worker needs no reply: a 👍 on the message says it got there.
-            self.reaction = self.reaction or "👍"
-            with self.lock:
-                self.messages.append({"role": "assistant", "content": f"Passed to the worker: {instruction}"})
-            return "", True
+            return self._passed(f"Passed to the worker: {instruction}", waiting)
 
         if worker_active:
             # Never start a second worker beside the running one: hand the message to it as a steer.
@@ -1197,10 +1210,7 @@ class Orchestrator:
                     self.pending_steer.append({"id": None, "text": user_text, "images": images})
             if worker is not None:
                 worker.add_steer({"id": None, "text": user_text, "images": images})
-            self.reaction = self.reaction or "👍"
-            with self.lock:
-                self.messages.append({"role": "assistant", "content": "Passed to the running worker."})
-            return "", True
+            return self._passed("Passed to the running worker.", waiting)
 
         notes = str(args.get("notes") or "").strip()
         brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
