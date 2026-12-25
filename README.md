@@ -71,14 +71,25 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 
 ## What stays on your computer
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/privacy-dark.svg">
+  <img src="docs/diagrams/privacy-light.svg" alt="You, mentat, the AI model and your code are on your computer. Downloads come in from the internet. Commands mentat runs, SSH hosts, MCP servers and AI agents can send data out.">
+</picture>
+
 - The model runs on your computer. Model requests go only to your own machine; any other address
   is refused in code, and tests check this.
-- mentat uses the internet for these things only: setup, downloading a model, and `mentat update`.
+- mentat itself uses the internet for setup, downloads and `mentat update`, and for pull requests: the "Try a PR" list
+  in Settings and `mentat pr watch` ask GitHub.
   If a default model is missing, the VS Code extension downloads it when a window opens. On
   Windows, `mentat doctor` tests the connection to GitHub and the model registry.
-- mentat can work over SSH, only on hosts already in your `~/.ssh/config`.
+- mentat can work over SSH, only on hosts already in your `~/.ssh/config`. Commands there that only look, such as `ls`, run
+  without asking.
+- MCP servers set up in the project, or for mentat, Claude, Kiro or Antigravity, run on your computer but can go online
+  themselves.
 - A command you let mentat run, such as `git push` or `pip install`, can use the internet like any
   command you type.
+- Another AI agent you have installed, such as Claude Code, sends what it reads to its own service. Hands-off doesn't
+  start one unless you allow it in Settings.
 - `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry. Setup also turns off VS Code's telemetry, its
   update checks and extension auto-updates, and offers to disable Copilot.
@@ -90,8 +101,8 @@ mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Hands-off has its 
 
 - **Ask**: reads and explains. Changes nothing.
 - **Edit** (the default): asks before it edits a file or runs a command. A built-in list runs without asking: test, lint and type-check commands (such as `pytest` or `npm test`), read-only git commands (such as `git status`) and read-only shell commands (such as `grep` and `ls`), and only inside your project. The list grows when you choose "always allow" for a command. Note that `npm test` and similar run whatever your project defines for them.
-- **Auto**: edits project files without asking and runs the same list; it asks before other commands. An optional preset lets it run any command inside the project.
-- **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, and before deleting a repository, a release or a branch on GitHub. It doesn't start another AI agent, such as `claude`, because that sends your code out and uses your plan: the step is listed at the end. A question that nobody answers within 15 seconds is skipped and listed at the end. On Linux with `bwrap` installed, commands run in a sandbox that blocks writes outside those folders. Without it, mentat also asks for any command it can't check.
+- **Auto**: edits project files without asking and runs the same list; it asks before other commands. An optional preset, Aggressive, runs most commands inside the project and still asks for risky ones and before it starts another AI agent.
+- **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, and before deleting a repository, a release or a branch on GitHub. It doesn't start another AI agent, such as `claude`, because that sends your code out and uses your plan: the step is listed at the end. You can change that in Settings under Access, or with `--other-agents` (`reject`, `ask` or `allow`) in the terminal. A question that nobody answers within 15 seconds is skipped and listed at the end. On Linux with `bwrap` installed, commands run in a sandbox that blocks writes outside those folders. Without it, mentat also asks for any command it can't check.
 
 On Linux with `bwrap` installed, commands that run without asking can write only in your project, the folders you picked and a few cache folders. They can still read other files and use the network. `docker` and `ssh` are the exception: if you allow them, they work outside this sandbox.
 

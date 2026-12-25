@@ -15,6 +15,7 @@ const files = require("./files");
 const { setting } = require("./own");
 const { Follow } = require("./follow");
 const { Tab } = require("./tab");
+const unsaved = require("./unsaved");
 const { Chats } = require("./chats");
 const { buildPanelHtml, buildWorkerHtml, buildChatsHtml } = require("./webview");
 
@@ -161,6 +162,7 @@ class MentatViewProvider {
     this._proc = null;
     this._buf = "";
     this._pendingDiffs = new Map();
+    if (vscode.window.tabGroups) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => this._diffShown()));
     this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
     // The mode picked in this window, Shai-Hulud's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
@@ -173,7 +175,15 @@ class MentatViewProvider {
    *  only shows a loose file (a commit message, `code notes.txt`) is left alone. (MENTAT_START=side: the real VS Code check.) */
   start() {
     if (process.env.MENTAT_START === "side" || Tab.loose()) this._chats.wait().then(() => showOnce(this._context));
-    else (Tab.returns() ? Promise.resolve() : this._startBig()).then(() => this._chats.place()).then((moved) => { if (moved && this._tab.on) this._tab.open(); });
+    else (this._again() ? this._openTab("replace") : Tab.returns() ? Promise.resolve() : this._startBig()).then(() => this._chats.place()).then((moved) => { if (moved && this._tab.on) this._tab.open(); });
+  }
+  /** Did this window already start mentat? VS Code keeps a window's id when it only starts the extensions again, and gives a
+   *  new one with every reload. Kept for all windows: a window's own storage starts empty once a folder is added. */
+  _again() {
+    const id = vscode.env.sessionId, state = this._context.globalState, seen = state.get("mentat.windows", []);
+    if (seen.includes(id)) return true;
+    state.update("mentat.windows", [...seen, id].slice(-50));
+    return false;
   }
   _startBig() {
     // VS Code opens its right side bar by itself in a folder it doesn't know, often with nothing in it. Closed once per
@@ -202,8 +212,8 @@ class MentatViewProvider {
   }
 
   /** If the tab can't be made, mentat shows in the side bar. */
-  async _openTab() {
-    try { await this._tab.open(); } catch {
+  async _openTab(how = "open") {
+    try { await this._tab[how](); } catch {
       if (this._tab.on) return;
       if (this._side && this._view !== this._side) this._show(this._side);  // a page in use keeps its text
       vscode.commands.executeCommand("mentat.chatView.focus", { preserveFocus: true }).then(undefined, () => {});
@@ -486,6 +496,11 @@ class MentatViewProvider {
     const folders = vscode.workspace.workspaceFolders;
     return folders && folders.length > 0 ? folders[0].uri.fsPath : os.homedir();
   }
+  /** A file as the agent finds it: from the project, or the whole path when it is in another folder of the window. */
+  _named(file) {
+    const root = this._workspaceRoot();
+    return files.inside(root, file) ? path.relative(root, file).split(path.sep).join("/") || file : file;
+  }
 
   /* Context page (src/mentat/context.py): the agent owns the store; here only VS Code things happen
      (picking a file to pin, opening an item). Paths come from the agent's last reply, never from the webview. */
@@ -572,6 +587,8 @@ class MentatViewProvider {
     if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (!cfg.get("autoChecks", true)) args.push("--no-checks");
+    const otherAgents = setting("otherAgents", "reject");
+    if (["ask", "allow"].includes(otherAgents)) args.push("--other-agents", otherAgents);
     if (useOrchestrator && cfg.get("workerWorktrees", true)) args.push("--worktrees");
     if (this._incognito) args.push("--incognito");
     const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
@@ -636,6 +653,7 @@ class MentatViewProvider {
         // Died mid-task (crash, OOM, killed): never leave the panel spinning. Say so, then start a fresh
         // agent, which restores the chat and notes where the task stopped (edits stay on disk).
         this._taskRunning = false;
+        this._held = null;
         if (!this._view) this._notice("mentat stopped unexpectedly.");
         this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code + why()}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
@@ -655,9 +673,25 @@ class MentatViewProvider {
     }
     this._proc = null;
     this._agentUp = false;
+    this._held = null;  // meant for the agent that just stopped
+  }
+
+  /* Send obj once the unsaved files are on disk. What is sent meanwhile (Stop, a mode) waits behind it, in order. */
+  _sendSaved(obj) {
+    const saving = !this._held && unsaved.save();
+    if (!saving) { this._send(obj); return; }
+    this._ensureProcess();  // Stop looks for a running agent
+    const held = this._held = [obj];
+    saving.then((left) => {
+      if (this._held !== held) return;
+      if (left.length) this._post({ type: "info", text: `Not saved: ${left.join(", ")}. mentat reads the copy on disk.` });
+      this._held = null;
+      held.forEach((m) => this._send(m));
+    });
   }
 
   _send(obj) {
+    if (this._held) { this._held.push(obj); return; }
     this._ensureProcess();
     if (this._proc && this._proc.stdin && !this._proc.killed) {
       this._proc.stdin.write(JSON.stringify(obj) + "\n");
@@ -681,10 +715,24 @@ class MentatViewProvider {
     this._diffProvider.set(oldUri, oldText || "");
     const newUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/new/${encodeURIComponent(relPath)}`);
     this._diffProvider.set(newUri, newText || "");
-    this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
+    const diff = { oldUri, newUri, relPath, isNew: !oldText };
+    this._pendingDiffs.set(reqId, diff);
     // Any editor that opens shrinks a mentat that fills the window, and the card in the chat shows the change already.
     const where = this._tab.split ? this._beside({ preserveFocus: true }) : undefined;
-    if (this._view && (where || !(this._big || this._tab.on))) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `mentat proposed: ${relPath}`, where);
+    if (this._view && (where || !(this._big || this._tab.on))) await this._showProposed(diff, where);
+  }
+
+  /** A new file opens as it is, like git's: against nothing VS Code's diff starts with an empty red line. */
+  async _showProposed({ oldUri, newUri, relPath, isNew }, where) {
+    if (isNew) await vscode.window.showTextDocument(newUri, where);
+    else await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `mentat proposed: ${relPath}`, where);
+  }
+
+  /** Tells the panel which waiting change is on screen beside it: its card then has no "Open diff". */
+  _diffShown() {
+    const seen = new Set(vscode.window.tabGroups.all.map((g) => g.activeTab && g.activeTab.input).map((i) => i && String(i.modified || i.uri)));
+    const id = ([...this._pendingDiffs].find(([, d]) => seen.has(String(d.newUri))) || [""])[0];
+    if (id !== this._shownDiff) this._post({ type: "diff_shown", id: this._shownDiff = id });
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -692,7 +740,7 @@ class MentatViewProvider {
     const target = modifiedUri.toString();
     for (const group of vscode.window.tabGroups.all) {
       for (const tab of group.tabs) {
-        if (tab.input && tab.input.modified && tab.input.modified.toString() === target) {
+        if (tab.input && String(tab.input.modified || tab.input.uri) === target) {
           await vscode.window.tabGroups.close(tab, true);
         }
       }
@@ -705,8 +753,7 @@ class MentatViewProvider {
       this._post({ type: "info", text: "No active editor open." });
       return;
     }
-    const root = this._workspaceRoot();
-    const rel = path.relative(root, editor.document.uri.fsPath) || editor.document.uri.fsPath;
+    const rel = this._named(editor.document.uri.fsPath);
     if (selectionOnly && !editor.selection.isEmpty) {
       const s = editor.selection.start.line + 1;
       const e = editor.selection.end.line + 1;
@@ -802,8 +849,7 @@ class MentatViewProvider {
       this._post({ type: "info", text: "No files found in workspace." });
       return;
     }
-    const root = this._workspaceRoot();
-    const items = uris.map((u) => path.relative(root, u.fsPath) || u.fsPath).sort();
+    const items = uris.map((u) => this._named(u.fsPath)).sort();
     const picked = await vscode.window.showQuickPick(items, { placeHolder: "Attach a file to your prompt" });
     if (picked) {
       this._post({ type: "insert_input", text: `In ${picked}: ` });
@@ -1344,12 +1390,13 @@ class MentatViewProvider {
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
       if (this._restartPending && !this._incognito) this._stopProcess();
-      const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
+      const payload = { type: "task", text: starterContext(msg.ctx, msg.text, (uri) => this._named(uri.fsPath)) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
-      if (!this._taskRunning) this._follow.reset();
+      const idle = !this._taskRunning;  // a save during a run could go under an edit whose card waits
+      if (idle) this._follow.reset();
       this._taskRunning = true;
-      this._send(payload);
+      if (idle) this._sendSaved(payload); else this._send(payload);
     } else if (msg.type === "approval") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
@@ -1451,7 +1498,7 @@ class MentatViewProvider {
       const hidden = this._context.globalState.get("mentat.hiddenStarters", []);
       if (!hidden.includes(String(msg.id))) hidden.push(String(msg.id));
       Promise.resolve(this._context.globalState.update("mentat.hiddenStarters", hidden)).then(() => this._postStarters());
-      vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Starters", 4000);
+      vscode.window.setStatusBarMessage("Starter hidden · see Starters in mentat's menu", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
     } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
@@ -1508,7 +1555,7 @@ class MentatViewProvider {
     } else if (msg.type === "show_diff") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
-        vscode.commands.executeCommand("vscode.diff", diff.oldUri, diff.newUri, `mentat proposed: ${diff.relPath}`, this._beside());
+        this._showProposed(diff, this._beside()).catch(() => {});
       }
     }
   }
@@ -1702,12 +1749,12 @@ function loadStarterFiles(dir, source) {
   return out;
 }
 
-// Extra context a starter asks for (ctx "file" or "problems"), added to the prompt the agent gets.
-function starterContext(ctx, text) {
+// Extra context a starter asks for (ctx "file" or "problems"), added to the prompt the agent gets. named(uri): the file's path.
+function starterContext(ctx, text, named) {
   if (ctx === "file") {
     const ed = vscode.window.activeTextEditor;
     if (!ed) return text + "\n\n(No file is open in the editor; ask which file.)";
-    return text + "\n\nActive file: " + vscode.workspace.asRelativePath(ed.document.uri);
+    return text + "\n\nActive file: " + named(ed.document.uri);
   }
   if (ctx === "problems") {
     const lines = [];
@@ -1715,7 +1762,7 @@ function starterContext(ctx, text) {
       for (const d of diags) {
         if (d.severity > vscode.DiagnosticSeverity.Warning) continue;
         const sev = d.severity === vscode.DiagnosticSeverity.Error ? "error" : "warning";
-        lines.push(`${vscode.workspace.asRelativePath(uri)}:${d.range.start.line + 1}: ${sev}: ${d.message.split("\n")[0]}`);
+        lines.push(`${named(uri)}:${d.range.start.line + 1}: ${sev}: ${d.message.split("\n")[0]}`);
         if (lines.length >= 40) break;
       }
       if (lines.length >= 40) break;
@@ -1736,7 +1783,7 @@ async function runQuiet(command, ...args) {
   try { await vscode.commands.executeCommand(command, ...args); } catch {}
 }
 
-const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands"];
+const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands", "otherAgents"];
 
 // Your own Auto presets, read by the terminal too (src/mentat/presets.py).
 const AUTO_PRESETS_FILE = path.join(os.homedir(), ".config", "mentat", "auto-presets.json");

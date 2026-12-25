@@ -77,8 +77,10 @@ export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
   const title = acts.map((a) => (mark[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
   return { parts, title };
 }
-export function addFoot(how: "Done" | "Stopped" | "Not finished", acts: Action[] | undefined): void {
-  add({ k: "foot", text: how + " · " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+/** The line under a finished answer. `start` is when the run began, moved on by the time it waited
+ *  for the person; what a worker did stands on its own line. */
+export function addFoot(how: "Done" | "Stopped" | "Not finished", start: number, acts: Action[] | undefined): void {
+  add({ k: "foot", text: how + " · " + (start ? since(start, Date.now()) + " · " : "") + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
     cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "", acts: actionsSummary(acts) });
   scroll();
 }
@@ -106,7 +108,7 @@ export function jumpToAsk(id: number): void {
   clearTimeout(flashing.get(ask));
   flashing.set(ask, window.setTimeout(() => ask.classList.remove("re-flash"), 1800));
 }
-export function clearLog(): void { setLog([]); }
+export function clearLog(): void { setLog([]); chat.release(); }
 
 const norm = (x: string) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
 /** Draws a saved chat, all of it in one go. */
@@ -153,9 +155,10 @@ export function renderHistory(messages: OldMessage[]): void {
   // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
   const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
   setLog(log);
+  chat.release();
   put((x) => {
     x.ctxEstimate = estimate;
-    for (const j of x.jobs) { const h = homes.get(j.askMid); if (h) { j.ask = h.ask; j.home = h.home; j.live = false; } }
+    for (const j of x.jobs) { const h = homes.get(j.askMid); if (h) { j.ask = h.ask; j.home = h.home; j.live = false; j.old = true; } }
   });
   setRing(estimate, true);
   chat.sync();

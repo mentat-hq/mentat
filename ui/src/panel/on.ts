@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { cleanOut, shortTitle } from "../shared/format";
 import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addUserMsg, clearLog, lastUserText, noteAfter, renderHistory, userAfter, ensureReply } from "./chat";
 import { cancelEdit, editConfirm } from "./edit";
@@ -14,7 +15,7 @@ import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
 import { onFiles } from "./views/FileList";
 import { onFile } from "./views/FilePage";
-import { chatsAct, fsToggle, onSessions } from "./views/FullScreen";
+import { chatsAct, fsToggle, onSessions, takeKeyboard } from "./views/FullScreen";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
@@ -54,6 +55,7 @@ export function on(ev: Msg): void {
     case "details": onDetails(ev); return;
     case "details_act": onDetailsAct(ev.key); return;
     case "details_show": if (ev.tab === "cx") cxOpen(); else ovOpen(ev.tab); return;
+    case "diff_shown": put((x) => { x.shownDiff = ev.id; }); return;
     case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
@@ -83,6 +85,7 @@ export function on(ev: Msg): void {
     case "toggle_side": fsToggle(ev.side); break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
     case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
+    case "keyboard": takeKeyboard(); return;
     case "chats_shown": document.body.classList.toggle("chats-away", !ev.on); return;
     case "rail_style": onRailStyle(ev.value); break;
 
@@ -163,6 +166,7 @@ export function on(ev: Msg): void {
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();
+      putJob(s.curJob, (j) => { j.waited = ev.waited ?? 0; });
       endJob("failed", "Error", ev.text);
       setBusy(false);
       resetAssistant();
@@ -284,19 +288,21 @@ function nextInQueue(): void {
 function onCancelled(ev: Ev<"cancelled">): void {
   if (ev.idle && !s.busy) return;
   keepSaid();
-  put((x) => {
-    for (const i of x.log) {
-      if (i.k === "card" && i.state === "open") i.state = "cancelled";
-      if (i.k === "confirm") i.cancelled = true;
-    }
+  chat.still(() => {
+    put((x) => {
+      for (const i of x.log) {
+        if (i.k === "card" && i.state === "open") i.state = "cancelled";
+        if (i.k === "confirm") i.cancelled = true;
+      }
+    });
+    flush();
   });
-  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
-  putJob(s.curJob, (j) => { j.acts = acts; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
+  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;
+  putJob(s.curJob, (j) => { j.acts = acts; j.waited = waited; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
   const ran = endJob("stopped", "Stopped", ev.text);
   setBusy(false);
   resetAssistant();
-  if (ran) scroll();  // no "Done" line under a worker's answer, so bring its end into view here
-  else if (hadWork || ev.text) addFoot("Stopped", ev.actions);
+  if (ran || hadWork || ev.text) addFoot("Stopped", start && start + waited, ran ? undefined : ev.actions);
   put((x) => { x.queuePaused = x.queuedTasks.length > 0; });
 }
 function onDone(ev: Ev<"done">): void {
@@ -325,12 +331,11 @@ function onDone(ev: Ev<"done">): void {
   } else if (text) addReply(reportHtml(text, job), text);
 
   const left = ev.unfinished ?? [], unfinished = left.length > 0 || /^(\*\*)?not finished/i.test(text);
-  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0;
-  putJob(s.curJob, (j) => { j.acts = acts; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
+  const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;
+  putJob(s.curJob, (j) => { j.acts = acts; j.waited = waited; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });
   closeDone(endJob(unfinished ? "unfinished" : "done", unfinished ? "Not finished" : "Done", text));
   setBusy(false);
   resetAssistant();
-  if (job) scroll();
-  else if (hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", ev.actions);
+  if (job || hadWork || ev.actions?.length || left.length) addFoot(unfinished ? "Not finished" : "Done", start && start + waited, job ? undefined : ev.actions);
   nextInQueue();
 }

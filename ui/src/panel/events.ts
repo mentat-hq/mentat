@@ -50,17 +50,18 @@ export interface Shapes {
   ask: { id: string; question?: string };
   attach_image: { b64?: string };
   auto_menu: { items?: AutoPreset[]; current?: string };
-  cancelled: { idle?: boolean; text?: string; actions?: Action[]; gone?: boolean };  // gone: the agent itself ended
+  cancelled: { idle?: boolean; text?: string; actions?: Action[]; waited?: number; gone?: boolean };  // gone: the agent itself ended
   checklist: { steps?: string[]; done?: number };
   checkpoint: { sha?: string; label?: string; n?: number; branch?: string };
   close_settings: object;
   cleared: { fresh?: boolean; first?: string };
   context: { op?: string; error?: string; context?: ContextData };
   context_changed: object;
-  done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[] };
+  diff_shown: { id: string };  // the waiting change that is open beside the chat, "" for none
+  done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[]; waited?: number };  // waited: ms its cards stood open
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
-  error: { text?: string; gone?: boolean };
+  error: { text?: string; waited?: number; gone?: boolean };
   file: { path: string; file: string; line?: number; text: string; diff?: string; again?: boolean };
   files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
   details: { rows: OvRows };
@@ -110,6 +111,7 @@ export interface Shapes {
   toggle_side: { side: string };
   chats_act: { act: string; id: string };
   chats_shown: { on: boolean };
+  keyboard: object;
   sides: { split: boolean; swapped: boolean };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };

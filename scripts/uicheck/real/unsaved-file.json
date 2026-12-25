@@ -1,0 +1,35 @@
+{
+ "name": "unsaved-file",
+ "about": "Text you typed in the editor but didn't save is saved when you send a message, so mentat reads and edits it.",
+ "files": {"a.py": "x = 1\ny = 5\n"},
+ "open": ["a.py"],
+ "orchestrator": true,
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {"when": "^go$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "edit-notes", "title": "Edit"}}}]},
+   {"when": "edit-notes", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.py", "old": "# x = 1", "new": "# x = 77"}}}]},
+   {"when": "edit-notes", "steps": [{"say": "Edited."}]},
+   {"when": "^again$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "touch-notes", "title": "Touch"}}}]},
+   {"when": "touch-notes", "steps": [{"tool": {"name": "run_command", "arguments": {"command": "touch made.txt"}}}]}
+  ],
+  "default": "OK."
+ },
+ "steps": [
+  {"command": "View: Focus Active Editor Group"},
+  {"command": "Toggle Line Comment"},
+  {"workbenchAssert": "!!document.querySelector('.tab.dirty')", "msg": "the file is not saved yet"},
+  {"send": "go"},
+  {"clickCard": "Accept", "timeout": 15000},
+  {"wait": "!s.busy", "timeout": 20000},
+  {"workbenchAssert": "!document.querySelector('.tab.dirty') && [...document.querySelectorAll('.editor-instance .view-line')].some((l) => l.textContent.replace(/\\u00a0/g, ' ') === '# x = 77')", "msg": "the editor shows mentat's edit on top of yours, saved"},
+  {"send": "again"},
+  {"wait": "[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Once')", "timeout": 15000},
+  {"command": "View: Focus Active Editor Group"},
+  {"command": "Toggle Line Comment"},
+  {"workbenchAssert": "!!document.querySelector('.tab.dirty')", "msg": "typed during the run, not saved"},
+  {"send": "one more thing"},
+  {"sleep": 1500},
+  {"workbenchAssert": "!!document.querySelector('.tab.dirty')", "msg": "a message during a run saves nothing: an edit whose card waits would overwrite it"}
+ ]
+}

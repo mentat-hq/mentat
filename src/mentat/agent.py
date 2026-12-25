@@ -1376,14 +1376,8 @@ class Agent:
         self._system()
 
     def _approve_mcp(self, name: str, description: str) -> bool:
-        return self._ask_mcp(f"start MCP server '{name}' (asked once): {description}")
-
-    def _ask_mcp(self, text: str) -> bool:
-        self.ui.ask_kind = "mcp"
-        try:
-            return self.ui.approve_command(text)
-        finally:
-            self.ui.ask_kind = "command"
+        return mcp.ask(self.ui, f"start MCP server {name!r} (asked once): {description}",
+                       "It starts a program outside the sandbox", start=True)
 
     def _remote(self, name: str, args: dict) -> str:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
@@ -1703,7 +1697,7 @@ class Agent:
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
-            if not self._ask_mcp(f"mcp:{name} {json.dumps(args)[:120]}"):
+            if not mcp.ask(self.ui, f"mcp:{name} {json.dumps(args)}", "MCP tools work outside the sandbox"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)
@@ -1888,16 +1882,13 @@ class Agent:
         if not self.checkpoints:
             return "no checkpoint to restore"
         msg_idx, undo_idx = self.checkpoints.pop()
-        reverted: list[str] = []
-        while len(self.ws.undo) > undo_idx:
-            rel = self.ws.undo_last()
-            if rel:
-                reverted.append(rel)
+        reverted, note = self.ws.undo_to(undo_idx)
+        note = f"; {note}" if note else ""
         self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
         self.save_session()
         if reverted:
-            return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
-        return "rolled back last turn (no file edits to revert)"
+            return f"rolled back turn (reverted {', '.join(reverted)}{note})"
+        return f"rolled back last turn (no file edits to revert{note})"
 
     @staticmethod
     def _chat_tokens(msgs) -> int:
@@ -2452,8 +2443,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
         if cmd == "/mode" or cmd.startswith("/mode "):
             ui.info(switch.command(task, piped=not sys.stdin.isatty()))
         elif cmd == "/undo":
-            undone = agent.ws.undo_last()
-            ui.info(f"reverted {undone}" if undone else "nothing to undo")
+            ui.info(agent.ws.undo_step())
         elif cmd == "/rollback":
             ui.info(agent.rollback_turn())
         elif cmd.startswith("/add-folder "):
@@ -2939,8 +2929,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.emit({"type": "access", "read_folders": folders, "env_trusted": agent.access.env_trusted(),
                      "env_read_allowed": agent.access.env_allowed()})
         elif kind == "undo":
-            undone = agent.ws.undo_last()
-            ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
+            ui.emit({"type": "info", "text": agent.ws.undo_step()})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
         elif kind == "edit_message":
