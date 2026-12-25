@@ -29,7 +29,7 @@ class Item(NamedTuple):
 
 MODES = [Item("ask", "Ask", "Reads only, changes nothing", COLORS["ask"]),
          Item("edit", "Edit", "Asks before every change", COLORS["edit"]),
-         Item("auto", "Auto", "Edits and safe commands run without asking", COLORS["auto"], True),
+         Item("auto", "Auto", "No asking for edits and safe commands", COLORS["auto"], True),
          Item("shai-hulud", "Hands-off", "No asking in the folders you pick. Writing outside them still asks.",
               COLORS["shai-hulud"], True, "Asks outside your folders, or if unsure")]
 
