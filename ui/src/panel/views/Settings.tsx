@@ -6,7 +6,7 @@ import type { HostMsg } from "../../settings/messages";
 import { mount, visit } from "../../settings/page";
 import { post, save, saved } from "../host";
 import { input } from "./Composer";
-import { sideSync } from "./FullScreen";
+import { sideSync } from "./Side";
 import { waiting } from "./Overview";
 import { hidePop } from "./StepPop";
 

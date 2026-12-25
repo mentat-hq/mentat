@@ -52,7 +52,7 @@
     },
     "commands": [
       { "command": "mentat.open", "title": "Open mentat", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
-      { "command": "mentat.fullScreen", "title": "mentat in Full Screen", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
+      { "command": "mentat.openTab", "title": "Open mentat as a Tab", "category": "mentat", "icon": { "light": "media/icon-light.svg", "dark": "media/icon-dark.svg" } },
       { "command": "mentat.showChats", "title": "Show Chats", "category": "mentat" },
       { "command": "mentat.swapSides", "title": "Swap Sides", "category": "mentat", "enablement": "mentat.split" },
       {
@@ -120,7 +120,7 @@
     "menus": {
       "editor/title": [
         { "command": "mentat.open", "group": "navigation@9", "when": "!mentat.tab && !(activeAuxiliary =~ /mentat|auxiliarybar/)" },
-        { "command": "mentat.fullScreen", "group": "navigation@9", "when": "!mentat.tab && activeAuxiliary =~ /mentat|auxiliarybar/" }
+        { "command": "mentat.openTab", "group": "navigation@9", "when": "!mentat.tab && activeAuxiliary =~ /mentat|auxiliarybar/" }
       ],
       "view/title": [
         {

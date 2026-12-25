@@ -558,11 +558,11 @@
    ]
   },
   {
-   "id": "full-screen",
+   "id": "window-layout",
    "cli": [],
    "ui": [
     "command:mentat.open",
-    "command:mentat.fullScreen",
+    "command:mentat.openTab",
     "command:mentat.showChats",
     "event:panel_big",
     "event:show_chats",

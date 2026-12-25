@@ -4384,7 +4384,6 @@
     // the last job with checkpoints: an undo made after its run still shows there
     ovFrom: false,
     // the open worker was opened from the Overview, so Back returns there
-    rightHidden: false,
     pinnedLook: saved().quotePin === void 0 ? null : true
     // pinned with the quote: a test window counts as looked at
   };
@@ -14251,13 +14250,9 @@
     }, true);
   }
 
-  // src/panel/views/FullScreen.tsx
+  // src/panel/views/Side.ts
   var NARROW = 600;
-  var RIGHT2 = [
-    "wv-open",
-    "ov-open",
-    "cx-open"
-  ];
+  var RIGHT2 = ["wv-open", "ov-open", "cx-open"];
   var body2 = document.body.classList;
   var [faded, setFaded] = createSignal2(false);
   var [chats, setChats] = createSignal2(null);
@@ -14272,39 +14267,21 @@
     byId("ovBtn").classList.toggle("open", tabsOpen());
     chat.syncSoon();
   }
-  function fsChats() {
+  function listChats() {
     const first2 = all("user")[0];
-    const now2 = s.incognito || !first2 ? null : s.chatNow || {
-      ts: Date.now() / 1e3,
-      title: first2.said.replace(/\s+/g, " ").trim().slice(0, 80)
-    };
+    const now2 = s.incognito || !first2 ? null : s.chatNow || { ts: Date.now() / 1e3, title: first2.said.replace(/\s+/g, " ").trim().slice(0, 80) };
     const day = /* @__PURE__ */ new Date();
     day.setHours(0, 0, 0, 0);
     const today = day.getTime() / 1e3;
     day.setDate(day.getDate() - 1);
     const yesterday = day.getTime() / 1e3;
     const group2 = (t) => t >= today ? "Today" : t >= yesterday ? "Yesterday" : "Earlier";
-    const rows = [...now2 ? [{
-      id: "",
-      title: now2.title,
-      ts: now2.ts,
-      on: true
-    }] : [], ...s.pastChats.map((x) => ({
-      id: x.id,
-      title: x.title,
-      ts: x.ts,
-      on: false
-    }))].sort((a, b) => b.ts - a.ts);
+    const rows = [...now2 ? [{ id: "", title: now2.title, ts: now2.ts, on: true }] : [], ...s.pastChats.map((x) => ({ id: x.id, title: x.title, ts: x.ts, on: false }))].sort((a, b) => b.ts - a.ts);
     let last2 = "";
     setChats(rows.map((x) => {
       const g2 = group2(x.ts), head = g2 === last2 ? "" : g2;
       last2 = g2;
-      return {
-        id: x.id,
-        title: x.title || "Untitled chat",
-        on: x.on,
-        head
-      };
+      return { id: x.id, title: x.title || "Untitled chat", on: x.on, head };
     }));
     flush();
   }
@@ -14313,13 +14290,13 @@
       x.pastChats = ev.sessions ?? [];
       x.chatNow = ev.current ?? null;
     });
-    fsChats();
+    listChats();
   }
-  function fsTurn(on2) {
+  function turnChats(on2) {
     if (on2) put2((x) => {
       if (x.chatNow) x.chatNow.ts = Date.now() / 1e3;
     });
-    if (on2) fsChats();
+    if (on2) listChats();
     else if (!isDetails) askChats();
   }
   var askChats = () => post({ type: "list_sessions" });
@@ -14338,10 +14315,7 @@
   var ghostChat = () => {
     if (s.busy) return;
     closeSettings();
-    post({
-      type: "set_incognito",
-      on: true
-    });
+    post({ type: "set_incognito", on: true });
     input.focus();
   };
   function overview() {
@@ -14356,10 +14330,7 @@
     }
     if (s.busy) return;
     closeSettings();
-    post({
-      type: "load_session",
-      id
-    });
+    post({ type: "load_session", id });
     input.focus();
   }
   function chatsAct(act2, id) {
@@ -14369,31 +14340,16 @@
     else if (act2 === "overview") overview();
     else if (act2 === "open") openChat(id);
   }
-  function mountFullScreen() {
-    if (!isDetails) watch(() => ({
-      rows: chats(),
-      waiting: waiting() > 0,
-      busy: s.busy,
-      ghost: s.incognito,
-      faded: faded()
-    }), (all2) => {
-      if (all2.rows) post({
-        type: "chats",
-        ...all2
-      });
+  function mountSide() {
+    if (!isDetails) watch(() => ({ rows: chats(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all2) => {
+      if (all2.rows) post({ type: "chats", ...all2 });
     });
     byId("swapSides").onclick = () => post({ type: "swap_sides" });
     const show3 = byId("showChats");
     show3.dataset.tip = "Show chats (" + (/Mac/.test(navigator.platform) ? "⌃⌘B" : "Alt+B") + ")";
     show3.onclick = () => post({ type: "show_chats" });
-    for (const on2 of [true, false]) window.addEventListener(on2 ? "focus" : "blur", () => post({
-      type: "panel_focus",
-      on: on2
-    }));
-    if (document.hasFocus()) post({
-      type: "panel_focus",
-      on: true
-    });
+    for (const on2 of [true, false]) window.addEventListener(on2 ? "focus" : "blur", () => post({ type: "panel_focus", on: on2 }));
+    if (document.hasFocus()) post({ type: "panel_focus", on: true });
     if (inTab) {
       let clicked = 0;
       window.addEventListener("pointerdown", () => {
@@ -14406,10 +14362,7 @@
       take();
     }
     const bigMq = matchMedia("(min-width: 900px)");
-    const tellHost = () => post({
-      type: "panel_big",
-      on: bigMq.matches
-    });
+    const tellHost = () => post({ type: "panel_big", on: bigMq.matches });
     tellHost();
     bigMq.addEventListener("change", tellHost);
   }
@@ -14418,7 +14371,7 @@
   var { renderMarkdown: renderMarkdown3 } = window.mentatMd;
   function setBusy(on2) {
     document.body.classList.toggle("busy", on2);
-    if (s.busy !== on2) setTimeout(() => fsTurn(on2), 0);
+    if (s.busy !== on2) setTimeout(() => turnChats(on2), 0);
     resetLoading();
     if (on2) startLive();
     else {
@@ -14528,7 +14481,7 @@
     offerFirst();
     showWelcome(fresh3);
     if (fresh3) focusFirst();
-    fsChats();
+    listChats();
   }
 
   // src/panel/jobs.ts
@@ -16356,7 +16309,7 @@
     mountComposer,
     mountModePop,
     mountOverview,
-    mountFullScreen,
+    mountSide,
     mountContext,
     mountSettings,
     mountWelcome,

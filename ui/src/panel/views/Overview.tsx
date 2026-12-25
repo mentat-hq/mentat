@@ -15,7 +15,7 @@ import { cxClose, cxIsOpen } from "./Context";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { inTab, isDetails } from "../place";
-import { escFor, showRight, sideSync } from "./FullScreen";
+import { escFor, showRight, sideSync } from "./Side";
 import { askHosts, busyHosts, hasHosts, hostError, hostRows, Hosts } from "./Hosts";
 import type { HostRow } from "./Hosts";
 import { Icon } from "./OvParts";

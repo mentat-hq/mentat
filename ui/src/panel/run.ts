@@ -3,7 +3,7 @@ import { post } from "./host";
 import { closeSplit, finishJob } from "./jobs";
 import { put, putItem, s, v } from "./store";
 import { forgetPrompts, restoreDraft, setReplyQuote } from "./views/Composer";
-import { fsChats, fsTurn } from "./views/FullScreen";
+import { listChats, turnChats } from "./views/Side";
 import { nextQuote, putLive, resetLoading, startLive } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
 import { hidePop } from "./views/StepPop";
@@ -18,7 +18,7 @@ const { renderMarkdown } = window.mentatMd;
 
 export function setBusy(on: boolean): void {
   document.body.classList.toggle("busy", on);
-  if (s.busy !== on) setTimeout(() => fsTurn(on), 0);
+  if (s.busy !== on) setTimeout(() => turnChats(on), 0);
   resetLoading();
   if (on) startLive();
   else { v.runStart = 0; finishWork(); }
@@ -112,5 +112,5 @@ export function emptyChat(fresh: boolean): void {
   offerFirst();
   showWelcome(fresh);
   if (fresh) focusFirst();
-  fsChats();
+  listChats();
 }
