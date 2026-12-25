@@ -97,6 +97,13 @@ def test_a_model_that_keeps_trying_is_stopped(run):
     assert text.startswith("Stopped: a step that needs your yes") and len(_tools(a)) == 1 + skipped.MOST_AGAIN
 
 
+def test_later_cards_wait_less(run):
+    run([_call("run_command", command=PUSH), _call("write_file", path="../out.txt", content="x\n"),
+         _call("read_file", path="~/.ssh/id_rsa"), _say("ok")])
+    assert run.waits[:2] == [skipped.FIRST_S, skipped.LATER_S]
+    assert set(run.waits[1:]) == {skipped.LATER_S}
+
+
 def test_an_edit_outside_the_folders_is_skipped(run, tmp_path: Path):
     text, a, _ = run([_call("write_file", path=str(tmp_path / "out.txt"), content="x\n"), _say("ok")])
     assert not (tmp_path / "out.txt").exists()
@@ -131,6 +138,63 @@ def test_stop_while_a_card_waits_skips_nothing(run):
     assert not skipped.of(a.ui).steps
 
 
+def test_the_terminal_goes_on_too(tmp_path: Path, monkeypatch, capsys):
+    ui = agent.TerminalUI(color=False)
+    ui.hands_off = [tmp_path]
+    monkeypatch.setattr(agent.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(skipped.select, "select", lambda r, w, x, t: ([], [], []))
+    out = skipped.call(ui, lambda name, args: ui.ask(args["question"]), "ask_user", {"question": "Which one?"})
+    assert out == skipped.QUESTION and "Which one?" in skipped.report(ui, "Done.")
+    monkeypatch.setattr("builtins.input", lambda *a: "typed")
+    assert ui._input("> ", fresh=False) == "typed"  # the chat's own prompt has no limit
+
+
+def test_without_a_terminal_the_list_names_the_step(tmp_path: Path, monkeypatch):
+    ui = agent.TerminalUI(color=False)
+    ui.hands_off = [tmp_path]
+    monkeypatch.setattr(agent.sys.stdin, "isatty", lambda: False, raising=False)
+    out = skipped.call(ui, lambda *a: "NOT RUN: the person declined this command. Nothing happened." if not ui.approve_command(PUSH) else "ran",
+                       "run_command", {"command": PUSH})
+    assert out == skipped.STEP and f"`{PUSH}`: It " in skipped.report(ui, "Done.")
+    quoted = "It printed: NOT RUN: the person declined this command. Nothing happened."  # a file with those words asked nobody
+    assert skipped.call(ui, lambda *a: quoted, "read_file", {"path": "log.txt"}) == quoted
+
+
+def test_a_password_waits_for_enter(tmp_path: Path, monkeypatch):
+    ui = agent.TerminalUI(color=False)
+    ui.hands_off = [tmp_path]
+    skipped.of(ui).running = True
+    monkeypatch.setattr(skipped.select, "select", lambda r, w, x, t: ([], [], []))
+    assert skipped.password(ui, "password: ", lambda p: pytest.fail("asked")) is None
+    ui.hands_off = []
+    assert skipped.password(ui, "password: ", lambda p: "secret") == "secret"
+
+
+def test_another_delete_is_another_step(run):
+    text, _, events = run([_call("run_command", command="gh release delete v1 --yes"),
+                           _call("run_command", command="gh release delete v2 --yes"), _say("ok")])
+    assert "delete v1" in text and "delete v2" in text and len(run.waits) == 2
+
+
 def test_a_no_stays_a_no_when_they_have_left(run):
     text, a, _ = run([_call("run_command", command=PUSH), _call("run_command", command=PUSH), _say("ok")], [{"approved": False}])
     assert all("the person declined" in x for x in _tools(a)) and text == "ok"
+
+
+def test_two_steps_tried_again_once_each_do_not_end_the_run(run):
+    v1, v2 = "gh release delete v1 --yes", "gh release delete v2 --yes"
+    text, a, _ = run([*(_call("run_command", command=c) for c in (v1, v2, v1, v2)), _say("The rest is done.")])
+    assert text.startswith("The rest is done.") and len(run.waits) == 2
+
+
+def test_the_panel_gets_the_list_once(run):
+    text, _, events = run([_call("run_command", command=PUSH), _say("ok")])
+    said = "".join(e["text"] for e in events if e["type"] == "say")
+    assert text.endswith(said.strip())  # the answer itself is streamed by the model call, which is faked here
+
+
+def test_a_check_that_needs_a_yes_is_skipped_too(run):
+    a = run([_say("hi")])[1]
+    from mentat import checks
+    assert "skipped, not rejected" in checks.run(a.ws, "ship", PUSH)
+    assert [x["text"] for x in skipped.of(a.ui).steps] == [PUSH]

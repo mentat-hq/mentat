@@ -601,7 +601,7 @@ class TerminalUI:
         if fresh:  # a question: what was typed before it was shown is no answer to it
             drop_typed_ahead()
         print(prompt, end="", flush=True, file=self._side())
-        return input()
+        return input() if skipped.typed(self) else ""
 
     def say(self, text: str) -> None:
         print(text, end="", flush=True)
@@ -627,6 +627,7 @@ class TerminalUI:
 
     def _yes(self, question: str, kind: str = "") -> bool:
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: refused; use --allow or --auto-edit)")
             return False
         yes = self._input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
@@ -672,10 +673,11 @@ class TerminalUI:
                 print("  " + f, file=self._side())
             return self._yes(f"Trust {host}?", "ssh")
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: no password)")
             return None
         label = "sudo password" if kind == "sudo" else "password"
-        return getpass.getpass(f"{label} for {info.get('user') or ''}@{host}: ") or None
+        return skipped.password(self, f"{label} for {info.get('user') or ''}@{host}: ", getpass.getpass)
 
     def approve_remote(self, host: str, text: str, remember: dict) -> tuple[bool, str | None]:
         """A card for a command or file on another host: (approved, None | "chat" | "project")."""
@@ -698,6 +700,7 @@ class TerminalUI:
             return "once"
         print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
+            skipped.of(self).silent = True
             self.info("  (not a terminal: refused)")
             return "no"
         opts = "[o]nce" + (" / [a]lways" if "always" in choices else "") + " / [N]o"
@@ -709,6 +712,7 @@ class TerminalUI:
 
     def ask(self, question: str) -> str:
         print(self._c("35", f"? {question}"), file=self._side())
+        skipped.of(self).silent = not sys.stdin.isatty()
         return self._input("> ") if sys.stdin.isatty() else "(no answer: not a terminal)"
 
 
