@@ -805,6 +805,13 @@ def test_plan_mode_is_not_nudged(tmp_path: Path):
     assert not any(m.get("content") == agent.NUDGE for m in a.messages)
 
 
+def test_a_plan_is_not_carried_out_because_the_mode_changed_under_it(tmp_path: Path):
+    a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), plan=True)
+    a.chat = lambda: a.set_plan(False) or {"role": "assistant", "content": "I'll start by fixing add()."}  # type: ignore[method-assign]
+    a.run("plan it")
+    assert not any(m.get("content") == agent.NUDGE for m in a.messages)
+
+
 def test_length_cutoff_is_continued(tmp_path: Path):
     a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI())
     replies = iter([

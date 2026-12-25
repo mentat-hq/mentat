@@ -135,12 +135,12 @@ def test_a_message_during_a_run_is_queued_shown_when_read_and_given_back_on_stop
     talk.inp.send_text("go\r")
     talk.shows("┃ go")
     talk.inp.send_text("also this\r")
-    talk.shows("1 queued")
+    talk.shows("queued: also this")
     assert "┃ also this" not in talk.term.all()
     talk.event("steered", ids=[1])
     talk.shows("┃ also this")
     talk.inp.send_text("later\r")
-    talk.shows("1 queued")
+    talk.shows("queued: later")
     talk.inp.send_text("and that\rdraft\x03")
     talk.shows("stopping")
     talk.event("steered", ids=[3])          # read before the Stop came: shown, not given back
@@ -511,3 +511,73 @@ def test_a_run_nobody_saw_begin_can_be_stopped(talk):
     talk.shows("thinking")
     talk.inp.send_text("\x03")
     talk.until(lambda: talk.got and talk.got[-1]["type"] == "cancel")
+
+
+# ---- commands and the queue during a run
+
+@pytest.fixture
+def running(talk):
+    talk.inp.send_text("go\r")
+    talk.until(lambda: talk.got)
+    return talk
+
+
+def test_a_command_during_an_answer_waits_for_the_end_of_the_line(running):
+    running.event("say", text="The first ")
+    running.shows("The first")
+    running.inp.send_text("/help\r")
+    running.until(lambda: running.chat.told_later)
+    running.event("say", text="line ends.\nThe second")
+    running.event("say", text=" one.")
+    running.shows("The second one.")
+    lines = [line.strip() for line in running.term.all().split("\n")]
+    assert lines.index("The first line ends.") < lines.index("Commands:") < lines.index("The second one.")
+
+
+def test_a_command_while_it_thinks_says_so_at_once(running):
+    running.event("think", text="hm, deep")
+    running.inp.send_text("/thoughts\r")
+    running.shows("hm, deep")
+    running.inp.send_text("/undo\r")
+    running.shows("/undo works after this run")
+    assert running.session_text() == "/undo"
+
+
+def test_the_mode_changes_during_a_run(chat):
+    t = chat(("go\r", "┃ go"), ("\x1b[Z", "Auto · Default"), ("/mode ask\r", "ask mode: read-only"))
+    assert t.agent.plan and "steer" not in [m["type"] for m in t.got]
+
+
+def test_up_takes_the_last_queued_message_back(running):
+    for i, text in enumerate(("one", "two")):
+        running.inp.send_text(text + "\r")
+        running.until(lambda i=i: len(running.chat.queued) == i + 1)
+    running.shows("2 queued")
+    running.inp.send_text("\x1b[A")
+    running.until(lambda: running.session_text() == "two" and running.got[-1] == {"type": "unsteer", "id": 2})
+    running.shows("queued: one")
+    running.event("steered", ids=[2])       # it had been read a moment before
+    running.shows("┃ two")
+    running.until(lambda: running.session_text() == "")
+
+
+def test_up_leaves_a_message_that_begins_the_next_run(running):
+    running.inp.send_text("next\r")
+    running.until(lambda: running.chat.queued)
+    running.event("done", text="ok")
+    running.until(lambda: running.chat.handed)
+    running.inp.send_text("\x1b[A")
+    running.inp.send_text("x")
+    running.until(lambda: "x" in running.session_text())
+    assert running.got[-1]["type"] == "steer" and running.chat.queued
+
+
+def test_a_question_waits_for_the_keys_of_the_menu(running):
+    running.inp.send_text("/mode\r")
+    running.until(lambda: running.box.menu)
+    running.event("approve_command", id=9, command="rm -rf build", remember={})
+    running.shows("rm -rf build")
+    running.inp.send_text("\x1b[C")          # still the menu's
+    running.until(lambda: running.chat.asks and not running.chat.asking and running.box.menu)
+    running.until(lambda: running.chat.asking and not running.box.menu)
+    assert not [m for m in running.got if m["type"] == "approval"]

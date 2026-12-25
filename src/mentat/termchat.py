@@ -42,11 +42,19 @@ def fits() -> bool:
             and hasattr(app.renderer, "_min_available_height") and hasattr(app.renderer, "_cursor_pos"))
 
 
+def _during(line: str) -> bool:
+    """This command also works while a run goes on."""
+    return line.split()[0].lower() in commands.DURING_A_RUN
+
+
+TAKE_BACK = "up takes it back"
+
+
 class UI(JsonUI):
     """The session's side. The panel shows an edit it wasn't asked about in the editor, a terminal prints it."""
 
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
-        if self.auto_edit or in_hands_off(self, path):
+        if (self.auto_edit and not self.edit_outside) or in_hands_off(self, path):
             self.emit({"type": "info", "text": "", "diff": diff})
             return True
         return super().approve_edit(path, diff, old, new)
@@ -68,6 +76,9 @@ class Chat:
         self.taken_back: list[int] = []     # queued messages that Stop gives back
         self.said = False                   # text since the last tool call
         self.queued: dict[int, str] = {}    # sent during the run, not read yet
+        self.undone: dict[int, str] = {}    # taken back with Up
+        self.handed = False                 # the run is over, and the next one begins with what is queued
+        self.told_later: list[str] = []     # what a command said in the middle of a line of the answer
         self.asks: list[Ask] = []           # questions of the session; the first is asked
         self.asking = False                 # it has the input row
         self.draft = None                   # what was in the row before
@@ -127,14 +138,32 @@ class Chat:
         self.screen.write(self.answer.end())
         self.screen.line(_c("36", text, True))
 
+    def _tell(self, text: str) -> None:
+        """What a command says. During an answer it waits until the line under way has ended."""
+        self.told_later.append(text)
+        if not self.answer.begun or self.screen.breaks:
+            self._tell_now()
+
+    def _tell_now(self) -> None:
+        for text in self.told_later:
+            self.screen.line(text)
+        self.told_later = []
+
+    def _say(self, text: str) -> None:
+        took = time.monotonic() - self.since
+        self.screen.write(self.answer.say(text, took, self.screen.width))
+
     def on(self, ev: dict) -> None:
         kind, text = ev.get("type"), str(ev.get("text") or "")
         if kind == "think":
             if self.answer.think(text):
                 self._do("thinking")
         elif kind == "say":
-            took = time.monotonic() - self.since
-            self.screen.write(self.answer.say(text, took, self.screen.width))
+            if self.told_later and "\n" in text:
+                line, _, text = text.partition("\n")
+                self._say(line + "\n")
+                self._tell_now()
+            self._say(text)
             if self.answer.begun:
                 self.said = True
                 self._do("answering")
@@ -158,6 +187,12 @@ class Chat:
             for i in ev.get("ids") or []:
                 if i in self.queued:
                     self._sent(self.queued.pop(i))
+                elif taken := self.undone.pop(i, None):     # it was read before Up took it back
+                    self._sent(taken)
+                    buf = self.session.default_buffer
+                    if buf.text.strip() == taken:
+                        buf.reset()
+            self.handed = False
             self.local = False      # sent at the very end of a run, it began the next one
             self._do("thinking")
         elif kind == "check_diagnostics":       # only an editor has them
@@ -182,8 +217,13 @@ class Chat:
                 if not self.queued:
                     self._tour(kind == "done")
             self.stopping = self.said = False
-            if self.queued:     # not read by this run: the session is about to begin the next one with it
+            self.handed = bool(self.queued)
+            if self.handed:     # not read by this run: the session is about to begin the next one with it
                 self._do("thinking")
+        if self.told_later and not self.answer.begun:
+            self._tell_now()
+        if self.box.note == TAKE_BACK and (self.handed or not self.queued):
+            self.box.note = ""
         self.app.invalidate()
 
     # ---- questions: one takes the input row, so the box keeps its height
@@ -199,18 +239,20 @@ class Chat:
         self._open()
 
     def _open(self, now: bool = False) -> None:
-        """Give the first question the input row. A half-typed message keeps it for as long as somebody types, and against a
-        question that is answered by typing until Tab: the rest of the message would be the answer."""
+        """Give the first question the input row. A half-typed message or an open menu keeps it for as long as somebody types,
+        and a message against a question that is answered by typing until Tab: the rest of the message would be the answer."""
         if not self.asks or self.asking:
             return
         buf = self.session.default_buffer
-        if buf.text and self.keyed and not now:
-            if self.asks[0].options:
+        if (buf.text or self.box.menu) and self.keyed and not now:
+            if self.asks[0].options or self.box.menu:
                 if (wait := self.keyed + QUIET_S - time.monotonic()) > 0:
                     self.loop.call_later(wait, self._open)
                     return
             else:
                 return
+        if self.box.menu:
+            buf.reset()     # a folder typed there is no message
         layout = self.app.layout
         layout.focus(buf)       # not in a search of old messages
         layout.search_links.clear()
@@ -265,6 +307,8 @@ class Chat:
         self.box.note = ""
         if not text:
             return False
+        if text.startswith("/") and self.doing and _during(text):
+            return self.command(text)
         if self.local:      # soon over
             self.box.note = "one moment"
             return True
@@ -275,6 +319,7 @@ class Chat:
         elif self.doing:
             self._steers += 1
             self.queued[self._steers] = text
+            self.box.note = TAKE_BACK
             self.send(type="steer", id=self._steers, text=text, images=images)
         elif text.startswith("/"):
             return self.command(text)
@@ -289,7 +334,7 @@ class Chat:
         tour.sent(self.box.root, text)
         self.send(type="task", text=text, images=images)
 
-    # ---- slash commands: only while nothing runs, so the session waits for a message and the agent is free
+    # ---- slash commands: most only while nothing runs, so the session waits for a message and the agent is free
 
     def command(self, line: str, sid: str | None = None) -> bool:
         """Do it. `sid`: the chat picked in the list of /resume. True: the chat is over."""
@@ -312,7 +357,7 @@ class Chat:
                 self._clear()     # the other chat's text goes
             self._info(told)
         elif name == "/thoughts":
-            self.screen.line(_c(DIM, self.answer.thoughts() or "no thinking in the last run", True))
+            self._tell(_c(DIM, self.answer.thoughts() or f"no thinking in {'this' if self.began else 'the last'} run", True))
         elif name == "/copy":
             self._job("copying", lambda: msgcmds.copy(self.agent, self._raw), self._info)
         elif name == "/edit":
@@ -335,7 +380,7 @@ class Chat:
         elif name == "/paste":
             self._job("reading the clipboard", pictures.from_clipboard, lambda got: self._pasted(rest, *got))
         else:
-            self._info(commands.answer(self.agent, line, self.box.switch, self.box.chats))
+            self._tell(_c("36", commands.answer(self.agent, line, self.box.switch, self.box.chats), True))
             self.box.right = self.agent.model
         return False
 
@@ -398,6 +443,14 @@ class Chat:
             self.send(type="unsteer", id=i)
         self.send(type="cancel")
 
+    def _take_back(self) -> None:
+        """The message queued last goes back to the row."""
+        i, text = self.queued.popitem()
+        self.undone[i] = text
+        self.send(type="unsteer", id=i)
+        self.fill(text)
+        self.box.note = TAKE_BACK if self.queued else ""
+
     def _give_back(self) -> None:
         """What the stopped run hasn't read goes back to the input, before what is being typed. Not at the Stop itself:
         its `steered` may still be on the way."""
@@ -419,10 +472,11 @@ class Chat:
         kb.add("c-c", filter=again)(lambda e: note(e, "stopping" if self.stopping else "stopped"))
         kb.add("c-c", filter=runs & Condition(lambda: not self.stopping))(lambda e: self.stop())
         kb.add("c-d", filter=runs)(lambda e: note(e, "Ctrl-C stops the run"))
-        busy = Condition(lambda: bool(self.doing))
-        kb.add("s-tab", filter=busy)(lambda e: note(e, "the mode can change after this run"))
-        kb.add("enter", filter=busy & Condition(lambda: text().startswith("/")))(
-            lambda e: note(e, f"{text().split()[0]} works after this run"))
+        later = Condition(lambda: bool(self.doing) and text().startswith("/") and not _during(text()))
+        kb.add("enter", filter=later)(lambda e: note(e, f"{text().split()[0]} works after this run"))
+        mine_back = Condition(lambda: bool(self.queued) and not (self.session.default_buffer.text or self.handed or self.stopping
+                                                                 or self.asks or self.box.menu))
+        kb.add("up", filter=mine_back)(lambda e: self._take_back())
         kb.add("c-l")(lambda e: None if self.asks else self._clear())
 
         pick = Condition(lambda: self.asking and bool(self.asks[0].options))
@@ -467,8 +521,10 @@ class Chat:
         elif self.doing:
             left = f"{'stopping' if self.stopping else self.doing} · {int(time.monotonic() - self.since)}s"
             right = f"{len(self.queued)} queued" if self.queued else ""
-        left = left[:max(0, width - len(right) - 2)]
-        row = (left + " " * (width - 1 - wide(left) - len(right)) + right).rstrip()
+            if len(self.queued) == 1:
+                right = "queued: " + cut(next(iter(self.queued.values())).replace("\n", " "), width // 2 - 8)
+        left = left[:max(0, width - wide(right) - 2)]
+        row = (left + " " * (width - 1 - wide(left) - wide(right)) + right).rstrip()
         self.screen.live = wide(row)
         box = [("class:rule", "─" * width + "\n"), *self.asks[0].row(width)] if self._picks() else self.box._message()
         return FormattedText([("ansiyellow" if self.asks else "class:hint", row + "\n"), *box])
