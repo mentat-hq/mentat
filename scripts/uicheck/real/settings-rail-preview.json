@@ -33,22 +33,29 @@
       "js": "window.__cut || 'nothing cut'"
     },
     {
+      "assert": "(() => { const p = document.querySelector('.preview'), bad = []; for (const b of p.closest('.seg-wrap').querySelectorAll('.seg button')) { b.dispatchEvent(new MouseEvent('mouseenter')); const v = b.textContent, m = [...p.querySelectorAll('.turn-dot:not(.active)')], o = m.map((e) => Number(getComputedStyle(e, v === 'stars' ? '::after' : null).opacity)); if (!(o[0] < o.at(-1) && o.at(-1) < 1)) bad.push(v + ' ' + o.join()); if (v === 'line' && getComputedStyle(m[0]).padding !== '2px 4px') bad.push('line ' + getComputedStyle(m[0]).padding); b.dispatchEvent(new MouseEvent('mouseleave')); } window.__cut = bad.join('; '); return !bad.length; })()",
+      "msg": "every style's preview fades its older marks, and line is thin, as in the chat"
+    },
+    {
+      "js": "window.__cut || 'all fade'"
+    },
+    {
       "js": "window.__sizes = () => { const p = document.querySelector('.preview'), out = []; for (const b of p.closest('.seg-wrap').querySelectorAll('.seg button')) { b.dispatchEvent(new MouseEvent('mouseenter')); const d = getComputedStyle(p.querySelector('.turn-dot:not(.active)')), j = getComputedStyle(p.querySelector('.jump-latest')), t = getComputedStyle(p.querySelector('.turn-dots'), '::before'); out.push([b.textContent, d.width, d.height, d.borderRadius, j.borderRadius, j.borderTopWidth, t.display].join(' ')); b.dispatchEvent(new MouseEvent('mouseleave')); } return out.join('; '); }; window.postMessage({type: 'rail_style', value: 'line'}, '*'); 1"
     },
     {
-      "wait": "!document.body.matches('.rail-worm, .rail-dots')"
+      "wait": "!document.body.matches('.rail-dots, .rail-stars, .rail-resonance, .rail-stitch')"
     },
     {
       "js": "window.__line = __sizes()"
     },
     {
-      "js": "window.postMessage({type: 'rail_style', value: 'sandworm'}, '*'); 1"
+      "js": "window.postMessage({type: 'rail_style', value: 'stars'}, '*'); 1"
     },
     {
-      "wait": "document.body.classList.contains('rail-worm')"
+      "wait": "document.body.classList.contains('rail-stars')"
     },
     {
-      "assert": "new Set(__line.split('; ').map((s) => s.replace(/^\\S+/, ''))).size === 3 && __sizes() === __line",
+      "assert": "new Set(__line.split('; ').map((s) => s.replace(/^\\S+/, ''))).size === 5 && __sizes() === __line",
       "msg": "each style's preview looks the same, whichever style the chat itself has"
     },
     {

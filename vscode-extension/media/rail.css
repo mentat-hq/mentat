@@ -1,5 +1,5 @@
 /* Turn rail: shared by the chat panel (inlined) and the Settings page's preview, so they cannot drift.
-   Style classes (.rail-line, or .rail-worm + .rail-head for sandworm) sit on an ancestor: the chat's
+   The style's class (.rail-line, .rail-dots, .rail-stars, .rail-resonance or .rail-stitch) sits on an ancestor: the chat's
    <body>, or the preview box (.pv), where the scopes below stop the chat's own style. */
 .turn-rail {
   position: fixed; left: 5px; top: 50%; transform: translateY(-50%);
@@ -14,25 +14,6 @@
 }
 /* ui/src/shared/chat: the active turn is in the faded top, so show the rail whole. */
 .turn-dots.no-fade { -webkit-mask-image: none; mask-image: none; }
-/* Rail style sandworm (setting mentat.railStyle) adds both classes: rail-worm = segmented body, rail-head = ring mouth at the end */
-@scope (.rail-worm) to (:scope .pv) {
-:scope .turn-dots::before { display: none; }
-:scope .turn-dots { gap: 2px; }
-:scope .turn-dot { height: 7px; border-radius: 3px; opacity: var(--o, 0.45); padding: 1px calc((10px - var(--w, 4px)) / 2); background-color: var(--mode-soft); transform: translateX(var(--dx, 0px)); }
-:scope .turn-dot.active { padding: 0 calc((10px - var(--w, 4px) - 2px) / 2); background-color: var(--vscode-foreground); opacity: 1; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--vscode-foreground) 65%, transparent)); }
-:scope .turn-dots { padding: 4px 0; }  /* room for the active dot, see .rail-dots */
-}
-@scope (.rail-head) to (:scope .pv) {
-:scope .jump-latest { opacity: 0; pointer-events: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%;
-  background: var(--vscode-sideBar-background); border: 1.8px solid var(--mode-soft); box-shadow: none; }
-:scope .jump-latest.on { opacity: 0.92; pointer-events: auto; border-color: var(--vscode-foreground); color: var(--vscode-foreground); }
-:scope .jump-latest svg { width: 7px; height: 7px; opacity: 0; transition: opacity 0.15s; }
-:scope .jump-latest.on svg, :scope .jump-latest:hover svg { opacity: 1; }
-:scope .jump-latest:hover { transform: none; box-shadow: 0 0 0 1px var(--vscode-foreground), 0 0 6px var(--vscode-foreground); }
-:scope.busy .jump-latest { animation: wormpulse 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { :scope.busy .jump-latest { animation: none; } }
-}
-@keyframes wormpulse { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-soft) 60%, transparent), 0 0 0 0 color-mix(in srgb, var(--vscode-foreground) 50%, transparent); } 50% { box-shadow: 0 0 0 1px var(--vscode-foreground), 0 0 0 4px color-mix(in srgb, var(--vscode-foreground) 0%, transparent); } }
 .turn-dots::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
   border-radius: 1px; background: var(--mode-soft); opacity: 0.16; pointer-events: none;
@@ -51,7 +32,7 @@
   /* Minimap track: turns are short segments on one continuous line (no standalone glyphs that read as
      list bullets). Fixed 10x9 hit area; only padding changes between states, so nothing shifts. */
   position: relative; width: 10px; height: 9px; border-radius: 1px; border: none; padding: 2px 4px;
-  background-color: var(--mode-soft); background-clip: content-box; opacity: 0.28; cursor: pointer;
+  background-color: var(--mode-soft); background-clip: content-box; opacity: calc(0.08 + 0.4 * var(--t, 1)); cursor: pointer;
   transition: opacity 0.15s, padding 0.15s;
 }
 .turn-dot:hover { opacity: 0.95; background-color: var(--mode-soft); background-clip: content-box; }
@@ -59,7 +40,7 @@
 /* The active turn is the text colour in every mode. */
 .turn-dot.active, .turn-dot.active:hover { opacity: 1; padding: 0 3.5px; background-color: var(--vscode-foreground); }
 /* Antigravity-style minimal vertical dots rail: older turns fade and stretch into dashes, newer ones are round
-   dots (shapeDots in rail.js sets --dw/--dh/--o). Selectors carry .turn-dots so they outrank .turn-dot.range,
+   dots (shapeMarks in rail.js sets --dw/--dh/--o). Selectors carry .turn-dots so they outrank .turn-dot.range,
    .active and :hover from the line style above. */
 @scope (.rail-dots) to (:scope .pv) {
 :scope .turn-dots::before { display: none; }
@@ -73,13 +54,72 @@
   background-color: var(--mode-soft); background-clip: border-box; opacity: var(--o, 0.35);
 }
 :scope .turn-dots .turn-dot:hover { opacity: 0.75; background-color: var(--mode-soft); }
-/* Active: a real 8px circle with a -1px margin, so it takes the same 6px slot as the others (nothing shifts,
-   centre stays on whole pixels). No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
+/* Active: a real 8px circle whose margins fill up to its own dot's or dash's height (-1px around for a dot), so nothing
+   shifts and it stays on whole pixels. No box-shadow: at 1x a 6px box plus a ring and glow reads as a square. */
 :scope .turn-dots .turn-dot.active, :scope .turn-dots .turn-dot.active:hover {
-  width: 8px; height: 8px; margin: -1px 0; padding: 0; border-radius: 50%;
+  --mt: round(down, calc((var(--dh, 6px) - 8px) / 2), 1px);
+  width: 8px; height: 8px; margin: var(--mt) 0 calc(var(--dh, 6px) - 8px - var(--mt)); padding: 0; border-radius: 50%;
   background-color: var(--vscode-foreground); opacity: 1; box-shadow: none;
   filter: drop-shadow(0 0 2px color-mix(in srgb, var(--vscode-foreground) 60%, transparent));
 }
+}
+/* Resonance: centred bars. The current one rings: a thin echo above and below. Only the padding around the painted
+   content box changes, so nothing moves. */
+@scope (.rail-resonance) to (:scope .pv) {
+:scope .turn-dots .turn-dot {
+  --w: 6px; width: 12px; height: 8px; border-radius: 0; padding: 3px calc((12px - var(--w)) / 2); opacity: calc(0.1 + 0.45 * var(--t, 1));
+  transition: padding 0.14s ease-out, opacity 0.15s;
+}
+:scope .turn-dots .turn-dot::before, :scope .turn-dots .turn-dot::after {
+  content: ""; position: absolute; left: 3px; top: 1px; width: 6px; height: 1px; background: var(--mode-soft); opacity: 0;
+}
+:scope .turn-dots .turn-dot::after { top: 6px; }
+:scope .turn-dots .turn-dot:hover + .turn-dot, :scope .turn-dots .turn-dot:has(+ .turn-dot:hover) { --w: 8px; opacity: 0.55; }
+:scope .turn-dots .turn-dot.turn-dot:is(:hover, .active) { --w: 12px; opacity: 0.95; }
+:scope .turn-dots .turn-dot.turn-dot.active { opacity: 1; }
+:scope .turn-dots .turn-dot.active::before, :scope .turn-dots .turn-dot.active::after { background: var(--vscode-foreground); opacity: 0.45; }
+:scope.busy .turn-dot:last-child::before, :scope.busy .turn-dot:last-child::after { animation: rail-ring 1.6s ease-in-out infinite alternate; }
+}
+@keyframes rail-ring { from { opacity: 0; } to { opacity: 0.6; } }
+/* Stars: a four-point star per turn, joined by a thread. All have one shape, small and faint for the oldest and
+   growing to the newest. */
+@scope (.rail-stars) to (:scope .pv) {
+:scope .turn-dots .turn-dot { width: 12px; height: 12px; padding: 0; background: none; opacity: 1; }
+:scope .turn-dots .turn-dot::after {
+  --w: calc(3px + 5px * var(--t, 1));
+  content: ""; position: absolute; left: calc(var(--x, 6) * 1px + 0.5px - var(--w) / 2); top: calc(5.5px - var(--w) / 2); width: var(--w); height: var(--w);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  background: var(--mode-soft); opacity: calc(0.35 + 0.45 * var(--t, 1)); transition: left 0.14s ease-out, top 0.14s ease-out, width 0.14s ease-out, height 0.14s ease-out, opacity 0.15s;
+}
+:scope .turn-dots .turn-dot:not(:last-child)::before {
+  --a: calc(var(--x, 6) * 0.72px + var(--nx, 6) * 0.28px); --b: calc(var(--x, 6) * 0.28px + var(--nx, 6) * 0.72px);
+  content: ""; position: absolute; left: 0; top: 9px; width: 12px; height: 5px; background: var(--mode-soft); opacity: calc(0.14 + 0.21 * var(--t, 1));
+  clip-path: polygon(var(--a) 0, calc(var(--a) + 1px) 0, calc(var(--b) + 1px) 100%, var(--b) 100%); pointer-events: none; transition: opacity 0.15s;
+}
+:scope .turn-dots .turn-dot:hover::before, :scope .turn-dots .turn-dot:has(+ .turn-dot:hover)::before { opacity: 0.6; }
+:scope .turn-dots .turn-dot:hover::after { --w: 9px; opacity: 1; }
+:scope .turn-dots .turn-dot.active::after { --w: 10px; opacity: 1; background: var(--vscode-foreground); }
+:scope.busy .turn-dot:last-child::after { animation: rail-twinkle 1.6s ease-in-out infinite alternate; }
+}
+@keyframes rail-twinkle { from { opacity: 0.5; } to { opacity: 1; } }
+/* Stitch: a slanted stroke per turn. It lengthens along its own line when hovered or current. */
+@scope (.rail-stitch) to (:scope .pv) {
+:scope .turn-dots .turn-dot { width: 12px; padding: 0; background: none; opacity: calc(0.12 + 0.48 * var(--t, 1)); }
+:scope .turn-dots .turn-dot::before {
+  content: ""; position: absolute; left: -0.1px; top: 3.75px; width: 12.2px; height: 1.5px; border-radius: 1px;
+  background: var(--mode-soft); transform: rotate(-35deg) scaleX(0.5); transition: transform 0.14s ease-out;
+}
+:scope .turn-dots .turn-dot:hover + .turn-dot, :scope .turn-dots .turn-dot:has(+ .turn-dot:hover) { opacity: 0.6; }
+:scope .turn-dots .turn-dot.turn-dot:is(:hover, .active) { opacity: 0.95; }
+:scope .turn-dots .turn-dot:is(:hover, .active)::before { transform: rotate(-35deg); }
+:scope .turn-dots .turn-dot.turn-dot.active { opacity: 1; }
+:scope .turn-dots .turn-dot.active::before { top: 3.625px; height: 1.75px; background: var(--vscode-foreground); }
+:scope.busy .turn-dot:last-child::before { animation: rail-twinkle 1.6s ease-in-out infinite alternate; }
+}
+@scope (:is(.rail-resonance, .rail-stars, .rail-stitch)) to (:scope .pv) {
+:scope .turn-dots::before { display: none; }
+:scope .jump-latest { margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { :scope .turn-dot, :scope .turn-dot::before, :scope .turn-dot::after { animation: none !important; transition: none !important; } }
 }
 /* Themed tooltip (rail.js): sand-edged, on the editor background, never the OS's native title box. */
 .m-tip {
