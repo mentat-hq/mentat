@@ -233,8 +233,7 @@ def test_an_exact_title_wins(folder):
 @pytest.mark.parametrize("argv, conductor, worktrees", [
     ([], True, True), (["--no-worktrees"], True, False), (["--no-orchestrator"], False, None), (["--orchestrator", "--worktrees"], True, True)])
 def test_the_terminal_chat_has_the_conductor(folder, monkeypatch, capsys, argv, conductor, worktrees):
-    made = []
-    real = cli._conductor
+    made, real = [], cli._conductor
     monkeypatch.setattr(cli, "_conductor", lambda *a, **k: made.append(real(*a, **k)) or made[-1])
     assert _start(folder, monkeypatch, capsys, *argv)[0] == 0
     assert bool(made) == conductor and (not made or made[0].worktrees == worktrees)

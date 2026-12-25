@@ -103,17 +103,17 @@ def test_a_file_behind_an_odd_name_is_checked(tmp_path: Path):
 
 
 def test_the_check_grows_evenly_with_the_command(tmp_path: Path):
-    """Compares two lengths, so a slow machine passes: four times the pieces take about 4 times as long, over 8 if it runs away."""
+    """Against a plain word of the same length, so a slow machine passes: about as long, over 20 times if it runs away."""
     ui = _ui(tmp_path, "aggressive")
 
-    def cost(pieces: int) -> float:
+    def cost(pieces: int, piece: str = "a@b.c+") -> float:
         start = time.process_time()
-        agent.runs_unasked(ui, "git log --author=" + "a@b.c+" * pieces)
+        agent.runs_unasked(ui, "git log --author=" + piece * pieces)
         return time.process_time() - start
 
     cost(10)  # imports and caches first
-    short, long = (min(cost(n) for _ in range(3)) for n in (1000, 4000))
-    assert long < 6 * short, f"{short:.2f} s for 1,000 pieces, {long:.2f} s for 4,000"
+    plain, marks = (min(cost(4000, piece) for _ in range(3)) for piece in ("aaaaaa", "a@b.c+"))
+    assert marks < 5 * plain, f"{plain:.2f} s for a plain word, {marks:.2f} s for one full of @"
 
 
 def test_off_outside_auto_mode(tmp_path: Path):
