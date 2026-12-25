@@ -470,9 +470,10 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
     return any(p == z or z in p.parents for z in zones) or (
         zones == getattr(ui, "hands_off", None) and _in_scratch(ui, scratch_path(ui, p)))
 
-def _text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
+def _text_ok(ui, text: str, zones: list[Path], depth: int, runs: bool = True) -> bool:
     """A quoted string with spaces may be code something else runs (`trap '...'`, `find -exec sh -c '...'`,
-    `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command."""
+    `echo '...' | sh`, git aliases, awk system()): it must pass the same check as a command. Not `runs`: a message or a
+    pattern, where @/lib/x is an import."""
     if depth > 2:
         return False
     if re.search(
@@ -485,6 +486,8 @@ def _text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
         if w.startswith("~") or "/" in w or w.startswith(".."):
             if not in_hands_off(ui, w, zones):
                 return False
+        if runs and _hidden_path_outside(ui, w, zones):
+            return False
     return True
 
 # The few expansions Hands-off can see through (#302). `$(pwd)`, `$PWD` and `` `pwd` `` are the folder the
@@ -605,7 +608,8 @@ def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> st
         code = any(c.isspace() for c in word) or words[0] in ("sed", "awk", "gawk", "mawk")
         if code and shell and _CD_HOME.search(word):
             return "it goes to your home folder"
-        for piece in re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code else [word, *word.split("=")[1:]]:
+        pieces = re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code else [word]
+        for piece in dict.fromkeys(r for x in pieces for r in [x, *acc.path_readings(x)]):
             bare = re.split(r"[*?\[]", piece, maxsplit=1)[0]
             if bare != piece:
                 bare = bare[:bare.rfind("/") + 1]  # ~/.c* may be ~/.cache
@@ -797,6 +801,15 @@ def _tokenize(command: str) -> list[tuple[str, bool]]:
     return tokens
 
 
+def _hidden_path_outside(ui, word: str, zones: list[Path], at: bool = True) -> str:
+    """A path outside the folders that doesn't start its word (-d @x, f=@x, if=x, -sTx, file://x), or ""."""
+    acc = getattr(ui, "access", None)
+    # The = in a web address starts no path.
+    found = access_mod.file_args(word, at) if "://" in word or acc is None else acc.path_readings(word, at)
+    from .prtext import OWN_BODY_FILES
+    fine = {"", word, "/dev/null", "/dev/zero", "/dev/urandom", *OWN_BODY_FILES}
+    return next((x for x in found if x not in fine and not in_hands_off(ui, re.split(r"[*?\[]", x, maxsplit=1)[0] or ".", zones)), "")
+
 def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int = 0) -> str:
     """Why Hands-off can't run this command without a card, in a few plain words ('' when it can)."""
     zones = (getattr(ui, "hands_off", None) or []) if zones is None else zones
@@ -812,7 +825,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
     if why := push_overwrites(command):
         return f"it {why}"
     first = True
-    prog = ""
+    prog = sub = ""  # sub: the word after the program
     inline_file = True  # an interpreter that was given no script reads code from stdin: can't check it
     inline_opt_val = False  # next token is the value of an interpreter option (e.g. python3 -W ignore)
     saw_herestring = False  # <<< seen anywhere in the current simple command (even before prog)
@@ -844,6 +857,8 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
                 saw_herestring = True
                 if not first and _is_inline(prog):
                     return stdin_code
+                if not _text_ok(ui, w, zones, _depth):
+                    return "it has quoted text that may run as code"
                 continue
             if w != "/dev/null" and not in_hands_off(ui, re.split(r"[*?\[]", w, maxsplit=1)[0] or ".", zones):
                 return f"it writes or reads {w}, outside your folders"
@@ -852,7 +867,9 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             return "its redirect syntax can't be checked"
         if "{" in w and ("," in w or ".." in w):
             return "it uses {a,b} braces, which can't be checked"  # {..,x} or {/tmp,.} expand to unseen paths
-        if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _text_ok(ui, w, zones, _depth):
+        sub = sub or ("" if first else w)
+        opens = access_mod.at_opens_file(prog, sub, w)
+        if (any(c.isspace() for c in w) or any(c in w for c in "!;()\"'`")) and not _text_ok(ui, w, zones, _depth, opens):
             return "it has quoted text that may run as code"
         if uv_run:  # `uv run [options] prog ...`: the program after the options is what runs
             if uv_run == "opt":
@@ -880,7 +897,7 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
                     return why
                 continue
             first = False
-            prog = Path(w).name
+            prog, sub = Path(w).name, ""
             inline_file = not _is_inline(prog)
             if _is_inline(prog) and saw_herestring:
                 return stdin_code
@@ -897,7 +914,9 @@ def hands_off_why(ui, command: str, zones: list[Path] | None = None, _depth: int
             if why:
                 return why
             continue
-        if "://" in w:
+        if hidden := _hidden_path_outside(ui, w, zones, opens):
+            return f"{hidden} is outside your folders"
+        if "://" in w and "/../" not in w:
             continue
         if "::" not in w and ":" in w and not any(c.isspace() for c in w) and prog in ("git", "tar"):
             left, _, right = w.partition(":")
