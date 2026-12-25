@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif">
+<title id="t">What stays on your computer</title>
+<desc id="d">You, mentat, the AI model and your code are on your computer. Downloads come in from the internet. Commands and tools that mentat runs can send data out.</desc>
+<rect width="960" height="440" rx="16" fill="#1f1e1c"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#e6e1d8" text-anchor="start">What stays on your computer</text>
+<rect x="16" y="48" width="556" height="346" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round"/>
+<rect x="732" y="48" width="212" height="346" rx="14" fill="none" stroke="#57524a" stroke-width="1.3" stroke-linecap="round" stroke-dasharray="2 6"/>
+<path d="M170 226L300 226" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M297 226L291.5 223L291.5 229Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M173 226L178.5 229L178.5 223Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M422 186L422 140" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M422 143L419 148.5L425 148.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M422 183L425 177.5L419 177.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M422 266L422 312" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M422 309L425 303.5L419 303.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M422 269L419 274.5L425 274.5Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M746 114L596 114Q586 114 586 124L586 194Q586 204 576 204L544 204" fill="none" stroke="#a39c90" stroke-width="1.7" stroke-linecap="round"/>
+<path d="M547 204L552.5 207L552.5 201Z" fill="#a39c90" stroke="#a39c90" stroke-width="4" stroke-linejoin="round"/>
+<path d="M544 226L746 226" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M743 226L737.5 223L737.5 229Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M544 248L576 248Q586 248 586 258L586 328Q586 338 596 338L746 338" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M743 338L737.5 335L737.5 341Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M24 416L58 416" fill="none" stroke="#e8b85a" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 6"/>
+<path d="M55 416L49.5 413L49.5 419Z" fill="#e8b85a" stroke="#e8b85a" stroke-width="4" stroke-linejoin="round"/>
+<text x="30" y="67" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">your computer</text>
+<text x="746" y="67" font-size="12.5" font-weight="600" fill="#b3aca0" text-anchor="start">internet and other machines</text>
+<text x="235" y="216" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">request, answer</text>
+<text x="434" y="167" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">requests go only here</text>
+<text x="434" y="293" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">reads, edits, saves</text>
+<text x="660" y="90" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">files come in, at</text>
+<text x="660" y="105" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">setup and update</text>
+<text x="660" y="202" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">asks first, except tests</text>
+<text x="660" y="217" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">and modes you chose</text>
+<text x="660" y="314" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">only the ones</text>
+<text x="660" y="329" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">set up here</text>
+<text x="68" y="420" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="start" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">data can leave here</text>
+<text x="944" y="420" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="end" stroke="#1f1e1c" stroke-width="5" paint-order="stroke" stroke-linejoin="round">no account  ·  no telemetry  ·  "mentat offline on" stops mentat's own model and engine downloads</text>
+<rect x="36" y="186" width="134" height="80" rx="10" fill="#2b2926" stroke="#e8913a" stroke-width="2"/>
+<text x="103" y="223.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">you</text>
+<text x="103" y="239.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">ask in plain words</text>
+<rect x="300" y="78" width="244" height="62" rx="10" fill="#2b2926" stroke="#4ec9b0" stroke-width="2"/>
+<text x="422" y="106.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">AI model</text>
+<text x="422" y="122.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">runs on this computer</text>
+<rect x="300" y="186" width="244" height="80" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="422" y="223.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">mentat</text>
+<text x="422" y="239.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">asks before it edits, by default</text>
+<rect x="300" y="312" width="244" height="62" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="422" y="340.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">your code and chats</text>
+<text x="422" y="356.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">kept on your disk</text>
+<rect x="746" y="78" width="184" height="72" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="838" y="103.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">downloads</text>
+<text x="838" y="120" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">mentat, the engine,</text>
+<text x="838" y="135.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">the model</text>
+<rect x="746" y="190" width="184" height="72" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="838" y="223.25" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">commands it runs</text>
+<text x="838" y="239.75" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">git push, pip install, curl</text>
+<rect x="746" y="302" width="184" height="72" rx="10" fill="#2b2926" stroke="#57524a" stroke-width="1.3"/>
+<text x="838" y="327.5" font-size="14.5" font-weight="600" fill="#e6e1d8" text-anchor="middle">tools already set up</text>
+<text x="838" y="344" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">SSH hosts, MCP servers,</text>
+<text x="838" y="359.5" font-size="12.5" font-weight="400" fill="#b3aca0" text-anchor="middle">other AI agents</text>
+</svg>
