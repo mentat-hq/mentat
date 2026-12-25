@@ -164,7 +164,8 @@
   {
    "id": "orchestrator",
    "cli": [
-    "chat --orchestrator"
+    "chat --orchestrator",
+    "chat --no-orchestrator"
    ],
    "ui": [
     "setting:mentat.orchestrator"
@@ -173,7 +174,8 @@
   {
    "id": "worktrees",
    "cli": [
-    "chat --worktrees"
+    "chat --worktrees",
+    "chat --no-worktrees"
    ],
    "ui": [
     "setting:mentat.workerWorktrees"

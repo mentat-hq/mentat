@@ -1334,7 +1334,8 @@ class Orchestrator:
             return ""
         n = len(worktree_mod.list_checkpoints(wt, mentat_only=True)) if callable(getattr(self.ui, "emit", None)) else 0
         # Only the panel's steps can undo, and only mentat's own checkpoints, not a commit the worker made (#311).
-        undo = f"; {n} checkpoint{'' if n == 1 else 's'}, each one can be undone from the worker's steps" if n else ""
+        how = getattr(self.ui, "undo_hint", "each one can be undone from the worker's steps")
+        undo = f"; {n} checkpoint{'' if n == 1 else 's'}, {how}" if n else ""
         if not isinstance(wt, worktree_mod.Worktree):
             return f"(mentat: the changes are in a worktree of each project: {wt.line()}{undo}.)"
         rel = wt.path.relative_to(wt.home) if wt.home in wt.path.parents else wt.path
