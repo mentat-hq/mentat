@@ -175,6 +175,10 @@ def test_plan_mode_hides_and_blocks_write_tools(tmp_path: Path):
     f = tmp_path / "a.py"
     f.write_text("x = 1\n")
     a = agent.Agent(tmp_path, "gpt-oss:20b", FakeUI(), plan=True)
+    assert "Edit mode can." in a.messages[0]["content"]
+    a.set_plan(False)
+    assert "Edit mode can." not in a.messages[0]["content"]
+    a.set_plan(True)
 
     tool_names = {t["function"]["name"] for t in a.tools()}
     assert {"list_files", "read_file", "search", "ask_user"} <= tool_names
