@@ -37,7 +37,8 @@ from .nudges import (BAD_CALL_NOTE, CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, 
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
 from . import rewind as rewind_mod
-from .repomap import repo_map
+from .projects import context as project_context
+from .repomap import repo_map  # noqa: F401 (re-exported)
 from . import trace as trace_mod, guards
 from . import access as access_mod, ctxguard, daemons, edittx, llm, mcp, silence, ssh as ssh_mod
 from .approvals import (
@@ -65,7 +66,6 @@ from .workspace import (
     HEARTBEAT_SECONDS,
     Identity,
     MAX_TOOL_OUTPUT,
-    SKIP_DIRS,
     Workspace,
     _OWN_SRC,
     add_commit_trailer,
@@ -720,34 +720,6 @@ class TerminalUI:
 
 
 # ---------- the agent loop ----------
-
-def project_context(root: Path) -> str:
-    """What the model sees about the project up front: its own notes, top files, symbols, and git status."""
-    parts = []
-    mrules = root / ".mentat" / "rules.md"
-    if mrules.is_file():
-        parts.append(f"\n.mentat/rules.md:\n{mrules.read_text(errors='replace')[:3000]}")
-    for name in ("AGENTS.md", "CLAUDE.md", "README.md"):
-        f = root / name
-        if f.is_file():
-            parts.append(f"\n{name}:\n{f.read_text(errors='replace')[:3000]}")
-            break
-    for extra_dir in (root / ".kiro" / "steering", root / ".agent" / "rules"):
-        if extra_dir.is_dir():
-            rel_base = extra_dir.relative_to(root).as_posix()
-            for kf in sorted(extra_dir.glob("*.md"))[:3]:
-                parts.append(f"\n{rel_base}/{kf.name}:\n{kf.read_text(errors='replace')[:1500]}")
-    top = sorted(p.name + ("/" if p.is_dir() else "") for p in root.iterdir()
-                 if p.name not in SKIP_DIRS and not p.name.startswith("."))[:60]
-    parts.append("\nTop of the project folder: " + ", ".join(top))
-    smap = repo_map(root)
-    if smap:
-        parts.append(smap)
-    block = context_mod.model_block(root)
-    if block:
-        parts.append(block)
-    return "\n".join(parts)
-
 
 def _rules_info(path: Path, label: str, sub: str) -> dict | None:
     try:

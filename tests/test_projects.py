@@ -1,4 +1,4 @@
-"""A folder that holds several repositories, etl/ and frontend/: each project's tests and edit check."""
+"""A folder that holds several repositories, etl/ and frontend/: each project's rules, map, tests and edit check."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from mentat import agent, approvals, checks, focused, projects
+from mentat.repomap import repo_map
 from test_agent import FakeUI
 
 
@@ -52,6 +53,36 @@ def test_the_repositories_directly_in_a_folder_are_its_projects(two: Path):
     assert projects.split(two, ["etl/pkg/total.py", "notes/a.py", "a.py"]) == {"etl": ["pkg/total.py"], "": ["notes/a.py", "a.py"]}
     subprocess.run(["git", "init", "-q"], cwd=two, check=True)
     assert projects.inside(two) == []   # a repository with others in it stays one project
+
+
+def test_the_model_sees_each_projects_rules_and_code(two: Path):
+    seen = projects.context(two)
+    assert "This folder holds 2 projects, each a git repository of its own: etl and frontend." in seen
+    assert "\netl/AGENTS.md:\nAmounts are whole cents." in seen and "\nfrontend/CLAUDE.md:\nNo new packages." in seen
+    assert "etl/pkg/total.py (3 lines): total:1" in seen and "frontend/src/format.js" in seen
+    alone = projects.context(two / "etl")
+    assert "\nAGENTS.md:\nAmounts" in alone and "This folder holds" not in alone
+
+
+def test_long_rules_share_one_limit_and_a_folder_of_everything_shows_none(two: Path):
+    for name in ("a", "b", "c"):
+        _repo(two / name, {"AGENTS.md": name.upper() * 5000, ".mentat/rules.md": "r" * 1500})
+    seen = projects.context(two)
+    assert "AAAA" not in seen and "a/.mentat/rules.md:\n" + "r" * 1200 + "\n" in seen   # 6000 for 5 projects
+    for name in ("d", "e"):
+        _repo(two / name, {"AGENTS.md": "x"})
+    seen = projects.context(two)
+    assert "holds 7 projects, each a git repository of its own." in seen and "AGENTS.md" not in seen and "whole cents" not in seen
+
+
+def test_a_big_project_leaves_room_on_the_map(two: Path):
+    for i in range(60):
+        (two / "etl" / "pkg" / f"big_{i}.py").write_text("\n".join(f"def function_number_{n}(): pass" for n in range(40)))
+    (two / "loose.py").write_text("def loose(): pass\n")
+    assert "format.js" not in repo_map(two)
+    seen = repo_map(two, projects=projects.inside(two))
+    assert "frontend/src/format.js" in seen and "loose.py" in seen and "etl/pkg/big_" in seen
+    assert len(seen) < len(repo_map(two)) + 200
 
 
 def test_each_project_runs_its_own_checks(two: Path):
