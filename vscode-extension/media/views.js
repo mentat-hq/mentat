@@ -14255,6 +14255,11 @@
     else if (!isDetails) fsAsk();
   }
   var fsAsk = () => post({ type: "list_sessions" });
+  var free = () => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
+  function takeKeyboard() {
+    window.focus();
+    if (free()) input.focus();
+  }
   var newChat = () => {
     closeSettings();
     post({ type: "clear" });
@@ -14397,9 +14402,8 @@
       window.addEventListener("pointerdown", () => {
         clicked = Date.now();
       }, true);
-      const free = () => document.hasFocus() && document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
       const take = () => setTimeout(() => {
-        if (free() && Date.now() - clicked > 200) input.focus();
+        if (document.hasFocus() && free() && Date.now() - clicked > 200) input.focus();
       }, 60);
       window.addEventListener("focus", take);
       take();
@@ -16027,6 +16031,9 @@
       case "sides":
         document.body.classList.toggle("split", ev.split);
         document.body.classList.toggle("swapped", ev.swapped);
+        return;
+      case "keyboard":
+        takeKeyboard();
         return;
       case "chats_shown":
         document.body.classList.toggle("chats-away", !ev.on);

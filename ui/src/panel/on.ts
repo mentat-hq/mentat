@@ -14,7 +14,7 @@ import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
 import { onFiles } from "./views/FileList";
 import { onFile } from "./views/FilePage";
-import { chatsAct, fsToggle, onSessions } from "./views/FullScreen";
+import { chatsAct, fsToggle, onSessions, takeKeyboard } from "./views/FullScreen";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
@@ -83,6 +83,7 @@ export function on(ev: Msg): void {
     case "toggle_side": fsToggle(ev.side); break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
     case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
+    case "keyboard": takeKeyboard(); return;
     case "chats_shown": document.body.classList.toggle("chats-away", !ev.on); return;
     case "rail_style": onRailStyle(ev.value); break;
 
