@@ -13,7 +13,7 @@
 </head>
 <body class="boot {{railCls}}">
   <div class="turn-rail" id="turnRail"><div class="turn-dots" id="turnDots"></div>
-    <button class="jump-latest" id="jumpLatest" data-tip="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg></button>
+    <button class="jump-latest" id="jumpLatest" data-tip="Jump to latest" aria-label="Jump to latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v9.6M4.7 9.2c1.7.7 2.8 1.8 3.3 3.4.5-1.6 1.6-2.7 3.3-3.4"/></svg></button>
   </div>
   <div class="ghost-bar"><button id="ghostSwitch" class="icon-btn ghost-switch" role="switch" aria-checked="false" data-tip="Ghost chat: saves nothing" aria-label="Ghost chat"><svg class="gs-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z" fill="currentColor" fill-opacity=".16"/><ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none"/></svg></button></div>
   <div id="log"></div>
@@ -78,16 +78,16 @@
     </div>
   </div>
 <div class="ov cx-page" id="cxPage" role="region" aria-label="Context">
-  <div class="ov-head"><button id="cxBack" data-tip="Back to chat" aria-label="Back to chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><div class="ov-tabs" id="cxTabs" role="tablist"></div>
+  <div class="ov-head"><button id="cxBack" data-tip="Back to chat" aria-label="Back to chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/></svg></button><div class="ov-tabs" id="cxTabs" role="tablist"></div>
     <span class="cx-meter" id="cxMeter" data-tip="Sent with every message"><span class="cx-bar"><i id="cxBarFill"></i></span><span class="cx-tok" id="cxTok"></span></span></div>
   <div class="ov-body" id="cxBody"></div>
 </div>
 <div class="ov" id="overview" role="region" aria-label="Overview">
-  <div class="ov-head"><button id="ovBack" data-tip="Back to chat" aria-label="Back to chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><div class="ov-tabs" id="ovTabs" role="tablist"></div></div>
+  <div class="ov-head"><button id="ovBack" data-tip="Back to chat" aria-label="Back to chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/></svg></button><div class="ov-tabs" id="ovTabs" role="tablist"></div></div>
   <div class="ov-body" id="ovBody"></div>
 </div>
 <div class="ov" id="filePage" role="region" aria-label="File">
-  <div class="ov-head"><button id="flBack" data-tip="Back" aria-label="Back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><span class="fl-head" id="flHead"></span></div>
+  <div class="ov-head"><button id="flBack" data-tip="Back" aria-label="Back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/></svg></button><span class="fl-head" id="flHead"></span></div>
   <div class="ov-body" id="flBody" tabindex="0" role="group" aria-label="Text"></div>
 </div>
 <div class="worker-view" id="workerView" role="region" aria-label="Worker transcript"></div>
