@@ -26,7 +26,7 @@ from pathlib import Path
 from . import plan as plan_mod
 from . import modes as modes_mod
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog
+from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
 from . import banner
@@ -958,6 +958,7 @@ class Agent:
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.think_off = False                        # the next reply comes without a thought
+        self.push = editpush.EditPush(False, [])      # a worker that only plans is asked for its first edit
         self.effort = ""                              # orchestrator workers: the model's thinking level for coding
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
@@ -1406,7 +1407,8 @@ class Agent:
             ([] if (plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
-        return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
+        slim = switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
+        return slim if self.condensing else self.push.tools(slim)
 
     def _on_reroot(self) -> None:
         if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):
@@ -1476,7 +1478,7 @@ class Agent:
         self.fit_context(tools)
         sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra(self.effort, self.think_off)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort, self.think_off or self.push.active)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -1564,6 +1566,7 @@ class Agent:
             if msg.get("thinking"):
                 thinking += msg["thinking"]
                 if not quiet:
+                    self.push.think(msg["thinking"])
                     self.ui.think(msg["thinking"])
                 thought = True
                 prog.chunk("thinking")
@@ -2029,6 +2032,7 @@ class Agent:
         checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
         bad, empties, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), 0, False
+        self.push = editpush.EditPush(sw["EDIT_PUSH"] and getattr(self.ws, "in_worker", False) and not self.plan, self.ws.undo)
         turns = hardware.max_turns(MAX_TURNS)
         for _ in range(turns):
             if self.cancel.is_set():
@@ -2050,6 +2054,7 @@ class Agent:
                 self.ui.info("(compacted the conversation to free up context; still working)")
             if not swa:
                 self.trim()
+            self.push.before_reply(self.messages, self.ui, trip)
             try:
                 planned, reply = self.plan, self.chat()  # the mode it was asked in: a plan isn't carried out unasked
             except RetryStep:
@@ -2076,6 +2081,7 @@ class Agent:
             bad, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), False
             done_reason, capped = reply.pop("done_reason", ""), reply.pop("think_capped", False)
             self.messages.append(reply)
+            self.push.replied()
             if steered is not None:
                 steered["replies"] += 1
             if empties < MAX_EMPTY and retry_empty(reply, capped, done_reason):

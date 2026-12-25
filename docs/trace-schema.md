@@ -107,6 +107,8 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 |---|---|
 | `bad_call` | the engine couldn't read the model's tool call; asked again |
 | `open_thought_call` | one of those: the call began inside an unfinished thought, so it didn't run |
+| `edit_push` | a worker had thought for 40,000 characters without an edit and was asked for its first one (switch `EDIT_PUSH`) |
+| `edit_push_edited`, `edit_push_ignored` | how that push ended: at the first edit, or after 5 replies without one |
 | `repeat_limit` | the server stopped on its token-repeat limit; asked again |
 | `silent_retry` | a warm model sent nothing for 60 s with an idle GPU; aborted and asked once more (#429) |
 | `steer_continue` | a mid-run message got a short answer; the run went on (#121) |
