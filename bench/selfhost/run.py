@@ -230,16 +230,6 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
     steer_at = None
     review_at = None  # #123: time the review step started; it ends at the next event
     sent_task = False
-    questions = json.loads(os.environ.get("BENCH_QUESTIONS") or "[]")  # [[seconds after the worker starts, text], ...]
-    m["asked"], m["answered"] = {}, {}
-
-    def ask_all(start: float) -> None:
-        for i, (at, text) in enumerate(questions):
-            time.sleep(max(0.0, start + at - time.time()))
-            if m["end"] != "crash":
-                return
-            m["asked"][f"q{i}"] = round(time.time() - t0, 2)
-            send({"type": "task", "text": text, "mid": f"q{i}"})
     with events_path.open("w") as ev:
         while True:
             now = time.time()
@@ -309,11 +299,6 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
             if k == "ready" and not sent_task:
                 send({"type": "task", "text": task["prompt"] + task.get("note", "") + SUFFIX})
                 sent_task = True
-            elif k == "job_start" and questions and "work_at" not in m:
-                m["work_at"] = round(now - t0, 2)
-                threading.Thread(target=ask_all, args=(now,), daemon=True).start()
-            elif k == "orch_reply" and e.get("mid") in m["asked"]:
-                m["answered"][e["mid"]] = [round(now - t0, 2), str(e.get("text") or "")[:300]]
             elif k == "trace" and isinstance(e.get("trace"), dict):
                 m["traces"].append(e["trace"])   # #384: one per agent/worker run, schema in docs/trace-schema.md
             elif k == "tool_start":

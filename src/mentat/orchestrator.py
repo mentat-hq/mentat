@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import ctxguard, llamacpp, llm, skipped, sources
+from . import ctxguard, llm, skipped, sources
 from .checks import deadline_low
 from .nudges import BAD_CALL_NOTE
 from .toolfmt import CALL_TAGS, _bad_tool_call
@@ -46,10 +46,11 @@ def _dirty_stop(summary: str, worker) -> bool:
 
 
 def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = None,
-                  num_ctx: int = llm.DEFAULT_NUM_CTX, stopped: Callable[[], bool] = lambda: False) -> dict:
-    opts = llm.chat_options(num_ctx)
-    if llamacpp.SECOND_SLOT:
-        opts |= {"num_ctx": llamacpp.CONDUCTOR_CTX, "num_predict": llamacpp.CONDUCTOR_REPLY}
+                  num_ctx: int = llm.DEFAULT_NUM_CTX, stopped: Callable[[], bool] = lambda: False, beside: bool = False) -> dict:
+    """beside: a worker is running, so with a second slot this call takes that one and doesn't wait for the worker's."""
+    opts, slot = llm.chat_options(num_ctx), {}
+    if beside and (small := hardware.conductor_ctx()):
+        opts, slot = opts | {"num_ctx": small, "num_predict": small // 4}, {"slot": 1}
     num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
     # server refuses a prompt that is still too long, it never drops old messages.
@@ -58,7 +59,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
     fitted, sent_chars, sent_est = ctxguard.prepare(
         messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
-    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, slot=1)
+    payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, **slot)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
                                                        silence.gpu_idle(agent_mod._gpu_util), stopped))
@@ -816,7 +817,7 @@ class Orchestrator:
         """Call the front model on a thread so Stop works while it thinks (it can take minutes)."""
         box: dict = {}
         gone = threading.Event()  # nobody waits for the reply any more
-        more = {"stopped": gone.is_set} if self._chat_fn is _default_chat else {}
+        more = {"stopped": gone.is_set, "beside": self.active_worker is not None} if self._chat_fn is _default_chat else {}
 
         def call() -> None:
             try:

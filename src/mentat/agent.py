@@ -3055,7 +3055,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
                         agent.messages.append({"role": "assistant", "content": reply})
                         agent.save_session()
                         if worker_running:
-                            ui.emit({"type": "orch_reply", "text": reply, "mid": user_entry.get("mid")})
+                            ui.emit({"type": "orch_reply", "text": reply})
                         else:
                             ui.emit({"type": "done", "text": reply, "actions": []})
                     continue

@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 from dataclasses import asdict, dataclass
 
-from .models import pick_tier
+from .models import TIERS, pick_tier
 from .system import detect_gpu
 
 
@@ -76,10 +76,25 @@ def detect() -> HwTier:
     return pick(vram, forced)
 
 
+CONDUCTOR_CTX = 6144  # what the conductor gets of the context while a worker runs
+
+
+def second_slot(tier: HwTier) -> bool:
+    """Does the conductor get a slot of its own, so it answers while the worker writes? Off unless MENTAT_SECOND_SLOT=1, and
+    only for the 16 GB model, the one it was measured with (Dec 25 2026: 7 s an answer, not 15; ends on by default or deleted)."""
+    return os.environ.get("MENTAT_SECOND_SLOT") == "1" and tier.name == "full" and (tier.vram_gb or 0) >= TIERS["large"].min_vram_gb
+
+
+def conductor_ctx() -> int:
+    """The conductor's context beside a running worker, or 0 when they share one slot."""
+    return int(os.environ.get("MENTAT_CONDUCTOR_CTX") or 0)
+
+
 def apply_env(tier: HwTier, simulated: bool = False) -> None:
     """Export the tier's limits so every Agent (front model and workers) follows them."""
-    second = os.environ.get("MENTAT_SECOND_SLOT") == "1"  # test: 6k of the same memory go to the conductor
-    os.environ["MENTAT_MAX_CTX"] = str(tier.context - 6144 if second else tier.context)
+    beside = CONDUCTOR_CTX if second_slot(tier) else 0
+    os.environ["MENTAT_CONDUCTOR_CTX"] = str(beside or "")
+    os.environ["MENTAT_MAX_CTX"] = str(tier.context - beside)  # both slots' chats must fit into the one context
     os.environ["MENTAT_MAX_TURNS"] = str(tier.max_turns)
     # On the CPU the first prompt alone can take minutes to read (a rented CPU run timed every task out at the
     # orchestrator's 180 s), so every Ollama wait is stretched.

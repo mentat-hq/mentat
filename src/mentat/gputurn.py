@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import http.client
 import os
+import threading
 import time
 from collections.abc import Iterator
+from typing import IO
 
-from . import gpuqueue
+from . import gpuqueue, hardware
 
 
 def turn(conn: http.client.HTTPConnection, call: Iterator[dict]) -> Iterator[dict]:
@@ -19,26 +21,53 @@ def turn(conn: http.client.HTTPConnection, call: Iterator[dict]) -> Iterator[dic
     if not os.path.exists(gpuqueue.LOCK):
         yield from call
         return
-    import fcntl  # only where there is a lock file: native Windows has no fcntl
-
     if gpuqueue.under_lock(os.getpid()):
         yield from call
         return
     end = time.monotonic() + (conn.timeout or 900)
-    with open(gpuqueue.LOCK, "a") as lock:  # closing it gives the turn back, also when the caller stops reading
-        while True:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() > end:
-                    raise TimeoutError("another job still has the GPU (see `mentat gpu`)") from None
-                yield {"progress": {}}
-                time.sleep(0.5)
-                if not conn.auto_open:  # llm.abort: the person stopped waiting
-                    return
+    while not _enter():
+        if time.monotonic() > end:
+            raise TimeoutError("another job still has the GPU (see `mentat gpu`)")
+        yield {"progress": {}}
+        time.sleep(0.5)
+        if not conn.auto_open:  # llm.abort: the person stopped waiting
+            return
+    try:
+        yield from call
+    finally:  # also when the caller stops reading
+        _leave()
+
+
+_mine: list[IO] = []  # the lock file, open once and listed for each call of this mentat that uses it now
+_guard = threading.Lock()
+
+
+def _enter() -> bool:
+    """Take the lock, or join in while another call of this mentat holds it: with a second slot the conductor's call runs
+    beside the worker's."""
+    import fcntl  # only where there is a lock file: native Windows has no fcntl
+
+    with _guard:
+        if _mine:
+            if hardware.conductor_ctx():
+                _mine.append(_mine[0])
+            return bool(hardware.conductor_ctx())
+        lock = open(gpuqueue.LOCK, "a")  # noqa: SIM115 - _leave closes it, which gives the turn back
         try:
-            os.utime(gpuqueue.LOCK)  # gpu-wait.sh lets a job start once this is 90 s old
-            yield from call
-        finally:
-            os.utime(gpuqueue.LOCK)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BaseException as e:
+            lock.close()
+            if isinstance(e, BlockingIOError):
+                return False
+            raise
+        _mine.append(lock)
+    os.utime(gpuqueue.LOCK)  # gpu-wait.sh lets a job start once this is 90 s old
+    return True
+
+
+def _leave() -> None:
+    with _guard:
+        lock = _mine.pop()
+        os.utime(gpuqueue.LOCK)
+        if not _mine:
+            lock.close()

@@ -18,10 +18,10 @@ from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
 
+from . import hardware
+
 CONFIG = Path.home() / ".config" / "mentat" / "engine"
 API = "http://127.0.0.1:11435"
-SECOND_SLOT = os.environ.get("MENTAT_SECOND_SLOT") == "1"  # test: the conductor gets a small slot of its own
-CONDUCTOR_CTX, CONDUCTOR_REPLY = 6144, 1536
 KEY_FILE = Path.home() / ".local" / "share" / "mentat" / "engine" / "key"  # readable by this user only
 
 # Ollama's defaults, sent in full: llama.cpp's own differ (min_p 0.05), and a GGUF can carry others.
@@ -144,8 +144,8 @@ def request(payload: dict) -> dict:
            "stream_options": {"include_usage": True}, "return_progress": True,
            **SAMPLING, **_model_sampling(payload["model"]),
            **{k: v for k, v in opts.items() if k in SAMPLING or k in ("seed", "stop")}}
-    if SECOND_SLOT:
-        out["id_slot"] = int(payload.get("slot") or 0)
+    if hardware.conductor_ctx():
+        out["id_slot"] = int(payload.get("slot") or 0)  # unnamed, the server would put a call where another chat is cached
     if int(opts.get("num_predict") or -1) > 0:
         out["max_tokens"] = int(opts["num_predict"])
         if payload.get("close_thinking") and out["max_tokens"] >= CLOSE_ROOM + CLOSE_MIN:
