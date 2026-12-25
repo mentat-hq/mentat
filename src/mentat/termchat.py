@@ -22,9 +22,11 @@ from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth as wide
 
-from . import stopping
+from . import chatswitch, commands, msgcmds, pictures, stopping, tour
+from .agent import JsonUI
 from .answer import Answer, ran
-from .asking import CARDS, OVER, Ask
+from .approvals import in_hands_off
+from .asking import CARDS, OVER, Ask, diff_lines
 from .banner import DIM, _c
 from .menu import cut
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
@@ -40,6 +42,16 @@ def fits() -> bool:
             and hasattr(app.renderer, "_min_available_height") and hasattr(app.renderer, "_cursor_pos"))
 
 
+class UI(JsonUI):
+    """The session's side. The panel shows an edit it wasn't asked about in the editor, a terminal prints it."""
+
+    def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
+        if self.auto_edit or in_hands_off(self, path):
+            self.emit({"type": "info", "text": "", "diff": diff})
+            return True
+        return super().approve_edit(path, diff, old, new)
+
+
 class Chat:
     """The client: what is typed goes to the session as the panel's messages, its events come back as printed text."""
 
@@ -51,6 +63,7 @@ class Chat:
         self.inbox: queue.Queue = queue.Queue()
         self.doing, self.since = "", 0.0    # "" when nothing runs
         self.began = 0.0                    # when the run began
+        self.local = False                  # `doing` is no run but a short job, which can't be stopped: /compact, /copy
         self.stopping, self.stopped = False, 0.0    # when Stop was pressed last
         self.taken_back: list[int] = []     # queued messages that Stop gives back
         self.said = False                   # text since the last tool call
@@ -59,6 +72,7 @@ class Chat:
         self.asking = False                 # it has the input row
         self.draft = None                   # what was in the row before
         self.keyed = self.told = self.opened = 0.0  # the last key, the last "here" sent, when the question took the row
+        self.missing = False                # the chat to go on with could not be opened
         self.failed: BaseException | None = None
         self._steers = 0
         self._keys()
@@ -91,9 +105,18 @@ class Chat:
 
     # ---- events
 
-    def _do(self, what: str) -> None:
+    def _do(self, what: str, local: bool = False) -> None:
+        if self.local and not local:
+            return      # /compact thinks and answers too
+        self.local = local
         if what != self.doing:
             self.doing, self.since = what, time.monotonic()
+        if not local:       # whatever began the run: Ctrl-C has to reach it
+            self.began = self.began or self.since
+
+    def _clear(self) -> None:
+        self.screen.clear()
+        self.app._redraw()      # the box at once, or it would flash
 
     def _sent(self, text: str) -> None:
         # the colour ends on each row: a row that scrolls in would be filled with it
@@ -116,7 +139,12 @@ class Chat:
                 self.said = True
                 self._do("answering")
         elif kind == "info":
-            self._info(text)
+            if ev.get("diff"):
+                self.screen.line(diff_lines(ev["diff"]))
+            else:
+                self._info(text)
+        elif kind == "open_preview":
+            self._info(f"preview: {ev.get('url')}")
         elif kind == "tool_start":
             self.screen.write(self.answer.end())
             self.said = False
@@ -130,6 +158,7 @@ class Chat:
             for i in ev.get("ids") or []:
                 if i in self.queued:
                     self._sent(self.queued.pop(i))
+            self.local = False      # sent at the very end of a run, it began the next one
             self._do("thinking")
         elif kind == "check_diagnostics":       # only an editor has them
             self.send(type="diagnostics", id=ev.get("id"), errors=[])
@@ -145,10 +174,16 @@ class Chat:
                 self._info("stopped" if kind == "cancelled" else text) if not ev.get("idle") else None
             elif not self.said and text:        # the session wrote this one itself: a run that was cut short, for one
                 self.screen.line(text)
-            if self.began and not ev.get("idle"):
-                self.screen.line(ran(time.monotonic() - self.began - (ev.get("waited") or 0) / 1000, kind == "done"))
-                self.began = 0.0
-            self.doing, self.stopping, self.said = "", False, False
+            began = self.began
+            if not ev.get("idle") or self.stopping:
+                self.doing, self.began, self.local = "", 0.0, False
+            if began and not ev.get("idle"):
+                self.screen.line(ran(time.monotonic() - began - (ev.get("waited") or 0) / 1000, kind == "done"))
+                if not self.queued:
+                    self._tour(kind == "done")
+            self.stopping = self.said = False
+            if self.queued:     # not read by this run: the session is about to begin the next one with it
+                self._do("thinking")
         self.app.invalidate()
 
     # ---- questions: one takes the input row, so the box keeps its height
@@ -230,6 +265,9 @@ class Chat:
         self.box.note = ""
         if not text:
             return False
+        if self.local:      # soon over
+            self.box.note = "one moment"
+            return True
         if self.doing and not images and stopping.WORDS.match(text):
             self._sent(text)
             self.send(type="task", text=text)
@@ -238,13 +276,8 @@ class Chat:
             self._steers += 1
             self.queued[self._steers] = text
             self.send(type="steer", id=self._steers, text=text, images=images)
-        elif text.lower() in ("/exit", "/quit"):
-            self._leave()
-            return True
-        elif text.lower() == "/thoughts":
-            self.screen.line(_c(DIM, self.answer.thoughts() or "no thinking in the last run", True))
         elif text.startswith("/"):
-            self._info(f"{text.split()[0]} doesn't work in this screen yet")
+            return self.command(text)
         else:
             self.start(text, images)
         return False    # nothing stays in the row
@@ -253,8 +286,110 @@ class Chat:
         self.answer, self.said = Answer(), False
         self._sent(text)
         self._do("thinking")
-        self.began = self.since
+        tour.sent(self.box.root, text)
         self.send(type="task", text=text, images=images)
+
+    # ---- slash commands: only while nothing runs, so the session waits for a message and the agent is free
+
+    def command(self, line: str, sid: str | None = None) -> bool:
+        """Do it. `sid`: the chat picked in the list of /resume. True: the chat is over."""
+        name, _, rest = line.partition(" ")
+        name, rest = name.lower(), rest.strip()
+        if rest and name in ("/clear", "/thoughts", "/copy", "/edit", "/compact"):
+            name = ""       # "/clear the cache please" is a message, so it only gets /help
+        if name in ("/exit", "/quit"):
+            self._leave()
+            return True
+        if name == "/clear":
+            self.agent.reset()
+            chatswitch.forget(self.agent)
+            self.answer = Answer()
+            self._clear()
+            self._info("new conversation")
+        elif name == "/resume":
+            told = self.box.chats.command(rest, sid)
+            if "resumed: " in told:
+                self._clear()     # the other chat's text goes
+            self._info(told)
+        elif name == "/thoughts":
+            self.screen.line(_c(DIM, self.answer.thoughts() or "no thinking in the last run", True))
+        elif name == "/copy":
+            self._job("copying", lambda: msgcmds.copy(self.agent, self._raw), self._info)
+        elif name == "/edit":
+            typed, note = msgcmds.edit(self.agent)
+            self._info(note)
+            self.loop.call_soon(self.fill, typed)       # after this line has left the row
+        elif name == "/quote":
+            quoted = msgcmds.quote(self.agent)
+            if not quoted:
+                self._info("no answer to quote yet")
+            elif rest:
+                self.start(quoted + rest)
+            else:
+                self.loop.call_soon(self.fill, quoted)
+                self.box.note = "quoted, now write your message"
+        elif name == "/compact":
+            self.answer = Answer()
+            self._do("condensing the chat", local=True)
+            self.send(type="compact")
+        elif name == "/paste":
+            self._job("reading the clipboard", pictures.from_clipboard, lambda got: self._pasted(rest, *got))
+        else:
+            self._info(commands.answer(self.agent, line, self.box.switch, self.box.chats))
+            self.box.right = self.agent.model
+        return False
+
+    def fill(self, text: str) -> None:
+        """Put text into the row, before what is typed there."""
+        buf = self.session.default_buffer
+        if text:
+            buf.text = text + buf.text
+            buf.cursor_position = len(buf.text)
+
+    def _raw(self, code: str) -> None:
+        """A code that prints nothing, from any thread."""
+        self.loop.call_soon_threadsafe(lambda: (self.screen.out.write_raw(code), self.screen.out.flush()))
+
+    def _job(self, what: str, fn, then) -> None:
+        """fn() on a thread, so the row stays alive, then then(result) here."""
+        def over(got) -> None:
+            if self.local:      # a message from the end of the last run may have begun the next
+                self.doing, self.local = "", False
+            then(got) if not isinstance(got, Exception) else self._info(str(got))
+            self.app.invalidate()
+
+        def work() -> None:
+            try:
+                got = fn()
+            except Exception as e:  # noqa: BLE001 - said in the chat, or the row would wait for good
+                got = e
+            with contextlib.suppress(RuntimeError):     # the chat was left
+                self.loop.call_soon_threadsafe(over, got)
+        self._do(what, local=True)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pasted(self, prompt: str, b64: str | None, why: str) -> None:
+        if not b64:
+            self._info(why)
+        elif prompt:
+            self._info("attached clipboard screenshot")
+            self.start(prompt, [b64])
+        else:
+            self.fill(self.box.pictures.add(b64))
+
+    def _tour(self, finished: bool) -> None:
+        """After a run in the demo: what the shop's check found, and the next message in the row."""
+        root, said, box = self.box.root, [], self.box
+        if not tour.on(root):
+            return
+
+        def then(_) -> None:
+            for text in said:
+                self._info(text)
+            if not self.session.default_buffer.text:
+                self.fill(box.typed)
+            box.typed = ""
+        self._job("checking the shop", lambda: tour.in_terminal(root, box, finished, said.append), then)
 
     def stop(self) -> None:
         self._asked()
@@ -267,14 +402,12 @@ class Chat:
         """What the stopped run hasn't read goes back to the input, before what is being typed. Not at the Stop itself:
         its `steered` may still be on the way."""
         texts, self.taken_back = [self.queued.pop(i) for i in self.taken_back if i in self.queued], []
-        buf = self.session.default_buffer
         if texts:
-            buf.text = " ".join([*texts, *([buf.text] if buf.text else [])])
-            buf.cursor_position = len(buf.text)
+            self.fill(" ".join(texts) + (" " if self.session.default_buffer.text else ""))
 
     def _keys(self) -> None:
         kb = self.session.key_bindings
-        runs = Condition(lambda: bool(self.doing))
+        runs = Condition(lambda: bool(self.began))      # not /compact or /copy: those can't be stopped
         text = lambda: self.session.default_buffer.text.strip()  # noqa: E731
 
         def note(event, words: str) -> None:
@@ -286,10 +419,11 @@ class Chat:
         kb.add("c-c", filter=again)(lambda e: note(e, "stopping" if self.stopping else "stopped"))
         kb.add("c-c", filter=runs & Condition(lambda: not self.stopping))(lambda e: self.stop())
         kb.add("c-d", filter=runs)(lambda e: note(e, "Ctrl-C stops the run"))
-        kb.add("s-tab", filter=runs)(lambda e: note(e, "the mode can change after this run"))
-        kb.add("enter", filter=runs & Condition(lambda: text().startswith("/")))(
+        busy = Condition(lambda: bool(self.doing))
+        kb.add("s-tab", filter=busy)(lambda e: note(e, "the mode can change after this run"))
+        kb.add("enter", filter=busy & Condition(lambda: text().startswith("/")))(
             lambda e: note(e, f"{text().split()[0]} works after this run"))
-        kb.add("c-l")(lambda e: None if self.asks else self.screen.clear())
+        kb.add("c-l")(lambda e: None if self.asks else self._clear())
 
         pick = Condition(lambda: self.asking and bool(self.asks[0].options))
         type_ = Condition(lambda: self.asking and not self.asks[0].options)
@@ -348,7 +482,8 @@ class Chat:
             return FormattedText(self.box._toolbar(keys))
         return FormattedText([("class:rule", "─" * width + "\n"), ("", f" {about}"), ("class:hint", " " * (width - wide(about) - len(keys) - 2) + keys)])
 
-    def run(self, task: str | None = None) -> int:
+    def run(self, task: str | None = None, last: bool = False, name: str | None = None) -> int:
+        """`last`, `name`: which older chat to open (-c, -r). An empty name shows the list."""
         app, screen = self.app, self.screen
         self.agent.ui._out = self
         # the mark of a task under way is the panel's: it would report this chat's run as cut short
@@ -357,6 +492,7 @@ class Chat:
         self.session.layout.current_window.height = 1           # of several lines, the one with the cursor
         self.session.prompt_continuation = FormattedText([("bold", "┃ ")])
         self.session.default_buffer.accept_handler = self.accept
+        self.box.picked = lambda _, line: (self.session.default_buffer.reset(), self.command(line, self.box.take_pick()))
         self.session.is_password = self._secret
         window = self.session.layout.current_window
         window.always_hide_cursor = window.always_hide_cursor | self._picks
@@ -370,14 +506,22 @@ class Chat:
         def begin() -> None:
             self.loop = app.loop                                # the app forgets it when it ends
             app.renderer._min_available_height = BOX            # it is at the bottom already: no need to ask where
+            if name == "":
+                self.box.note = "" if self.box._list() else "no saved chat in this folder yet"
+            elif last or name is not None:
+                self._info(self.box.chats.command(name or ""))
+                if task and len(self.agent.messages) < 2:   # it could not be opened: the message is not for a new chat
+                    self.missing = True
+                    return self._leave()
             threading.Thread(target=self._serve, daemon=True).start()
             if task:
                 self.start(task)
 
+        typed, self.box.typed = self.box.typed, ""
         screen.clear("\n".join(clip(row, screen.width) for row in self.banner.split("\n")) + "\n")
         try:
             self.session.prompt(self._message, bottom_toolbar=self._toolbar,
-                                reserve_space_for_menu=0, refresh_interval=0.2, pre_run=begin)
+                                reserve_space_for_menu=0, refresh_interval=0.2, pre_run=begin, default=typed)
         except (EOFError, KeyboardInterrupt):
             pass
         finally:
@@ -385,4 +529,4 @@ class Chat:
         self.send(type="quit")
         if self.failed:
             raise self.failed
-        return 0
+        return int(self.missing)

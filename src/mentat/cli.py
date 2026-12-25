@@ -786,8 +786,10 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 worktrees=getattr(args, "worktrees", False))
             orch.ghost = a.incognito
         return agent.json_repl(a, orchestrator=orch)
-    still = _still_terminal(args, last, name)
-    ui = (agent.JsonUI if still else WorkingUI)(allow=allow, auto_edit=args.auto_edit)
+    still = _still_terminal(args)
+    if still:
+        from .termchat import UI
+    ui = (UI if still else WorkingUI)(allow=allow, auto_edit=args.auto_edit)
     ui.other_agents = getattr(args, "other_agents", None)
     if getattr(args, "orchestrator", False):
         intro.done()
@@ -827,16 +829,16 @@ def cmd_agent(args: argparse.Namespace) -> int:
         bad(why)
         return 1
     if still:
-        from . import modes, termchat, tui
-        box = tui.InputBox(modes.Switch(a), model, commands=["/exit", "/quit", "/mode", "/thoughts"], root=root,
-                           history=None if a.incognito else tui.history_file())
-        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task)
+        from . import commands, modes, resume, termchat, tui
+        box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
+                           history=None if a.incognito else tui.history_file(), chats=resume.Chats(a))
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task, last, name)
     return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 
-def _still_terminal(args, last: bool, name: str | None) -> bool:
+def _still_terminal(args) -> bool:
     """The chat whose input box stays open (switch STILL_TERMINAL), where the terminal can show it."""
-    if not switches.on("STILL_TERMINAL") or args.once or getattr(args, "orchestrator", False) or last or name is not None:
+    if not switches.on("STILL_TERMINAL") or args.once or getattr(args, "orchestrator", False):
         return False
     if not (sys.stdin.isatty() and sys.stdout.isatty() and banner.use_color()):
         return False

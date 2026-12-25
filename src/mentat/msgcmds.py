@@ -20,8 +20,8 @@ def _answer(agent) -> str:
     return "" if text == CONDENSED else text
 
 
-def to_clipboard(text: str) -> str:
-    """Put text on the clipboard. Returns what to tell the person."""
+def to_clipboard(text: str, put=None) -> str:
+    """Put text on the clipboard. Returns what to tell the person. `put` writes a code to the terminal."""
     data, tools = text.encode(errors="replace"), []
     if not (os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY")):  # else these fill the other computer's
         tools = [["pbcopy"], ["clip.exe"]]
@@ -39,15 +39,16 @@ def to_clipboard(text: str) -> str:
                 return "copied the last answer"
         except (OSError, subprocess.SubprocessError):
             continue
-    if not sys.stdout.isatty():
+    if not put and not sys.stdout.isatty():
         return "no clipboard here"
-    print(f"\033]52;c;{base64.b64encode(data).decode()}\a", end="", flush=True)
+    code = f"\033]52;c;{base64.b64encode(data).decode()}\a"
+    put(code) if put else print(code, end="", flush=True)
     return "sent the last answer to your terminal's clipboard. Nothing to paste? Install wl-clipboard or xclip"
 
 
-def copy(agent) -> str:
+def copy(agent, put=None) -> str:
     text = _answer(agent)
-    return to_clipboard(text) if text else "no answer to copy yet"
+    return to_clipboard(text, put) if text else "no answer to copy yet"
 
 
 def quote(agent) -> str:
