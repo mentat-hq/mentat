@@ -109,7 +109,7 @@ export function put(change: (x: State) => void): void { set((x) => { change(x); 
 interface Remembered {
   isPlan: boolean; pickedMode: Mode | undefined; clearsDrawn: number; quotePin: number; lastEventAt: number; runStart: number; workStart: number;
   curPhase: string; toolName: string; toolCmd: string; cmdOpen: boolean; curReply: number; curRaw: string; curShown: number; pendingThink: string;
-  cpJob: number; ovFrom: boolean; pinnedLook: boolean | null;
+  cpJob: number; ovFrom: boolean; rightHidden: boolean; pinnedLook: boolean | null;
 }
 export const v: Remembered = {
   isPlan: false,
@@ -124,6 +124,7 @@ export const v: Remembered = {
   pendingThink: "",
   cpJob: 0,                   // the last job with checkpoints: an undo made after its run still shows there
   ovFrom: false,              // the open worker was opened from the Overview, so Back returns there
+  rightHidden: false,
   pinnedLook: saved().quotePin === undefined ? null : true,  // pinned with the quote: a test window counts as looked at
 };
 

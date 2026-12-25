@@ -4384,6 +4384,7 @@
     // the last job with checkpoints: an undo made after its run still shows there
     ovFrom: false,
     // the open worker was opened from the Overview, so Back returns there
+    rightHidden: false,
     pinnedLook: saved().quotePin === void 0 ? null : true
     // pinned with the quote: a test window counts as looked at
   };
