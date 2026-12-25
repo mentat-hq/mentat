@@ -1,0 +1,26 @@
+{
+ "name": "problems-after-edit",
+ "about": "Without a worktree, in an open file: after each edit mentat is told the errors of the text it just wrote, not those of the text before.",
+ "orchestrator": true,
+ "files": {"a.ts": "export const n: number = 1;\nexport const old: number = 'was here';\n", "tsconfig.json": "{\"compilerOptions\":{\"strict\":true}}\n"},
+ "open": ["a.ts"],
+ "userSettings": {"mentat.autoEdit": false},
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {"when": "^go$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "edit-notes", "title": "Edit"}}}]},
+   {"when": "edit-notes", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.ts", "old": "= 1", "new": "= \"text\""}}}]},
+   {"when": "edit-notes", "after": "VS Code diagnostics:\\s+- line 1: [^\\n]+\\s+- line 2: ", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.ts", "old": "= \"text\"", "new": "= 2"}}}]},
+   {"when": "edit-notes", "after": "VS Code diagnostics:\\s+- line 2: ", "steps": [{"say": "Told right."}]}
+  ],
+  "default": "Told wrong."
+ },
+ "steps": [
+  {"wait": "true"},
+  {"send": "go"},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"wait": "!s.busy && document.body.textContent.includes('Told ')", "timeout": 40000},
+  {"assert": "document.body.textContent.includes('Told right.')", "msg": "the new error came at once, and went once it was fixed"}
+ ]
+}
