@@ -19,7 +19,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import projects, skipped
+from . import links, projects, skipped, worktrees
 
 MAX_TRIES = 3          # repair rounds before giving up
 OUTPUT_TAIL = 3000     # characters of failing output sent back to the model
@@ -526,18 +526,27 @@ def verify_exports(
     changed: list[str],
     agent: object | None = None,
 ) -> list[tuple[str, str]]:
-    """Verify top-level module exports referenced as ``<mod>.<sym>`` in the request (#606)."""
+    """Verify top-level module exports referenced as ``<mod>.<sym>`` in the request (#606). In a folder of links: in each project."""
     if not changed or not request:
         return []
-    from . import localise
 
     user_req = _extract_user_request(request)
     refs = _extract_affirmative_refs(user_req)
-    if not refs:
-        _record_export_action(agent, [])
-        return []
+    wt = getattr(getattr(agent, "ws", None), "worktree", None) if agent is not None else None
+    if links.of(Path(root)):
+        trees = wt.trees if isinstance(wt, worktrees.Trees) else {}
+        problems = [f"In {name}: {p}" for name, files in projects.split(Path(root), changed).items() if name
+                    for p in _export_problems(Path(root) / name, user_req, refs, files, agent, trees.get(name))]
+    else:
+        problems = _export_problems(Path(root), user_req, refs, changed, agent, wt)
+    _record_export_action(agent, problems)
+    return [("module exports", "\n".join(problems))] if problems else []
 
-    root = Path(root).resolve()
+
+def _export_problems(root: Path, user_req: str, refs: list, changed: list[str], agent: object | None, wt: object | None) -> list[str]:
+    from . import localise
+
+    root = root.resolve()
     py_rel_files = [fp.relative_to(root).as_posix() for fp in localise._iter_py_files(root)]
     changed_norm = [c.replace("\\", "/").removeprefix("./") for c in changed]
     changed_py = list(dict.fromkeys(c for c in changed_norm if c.endswith(".py")))
@@ -557,7 +566,6 @@ def verify_exports(
             if rel_p not in undo_base:
                 undo_base[rel_p] = old
 
-    wt = getattr(getattr(agent, "ws", None), "worktree", None) if agent is not None else None
     base_ref = wt.base if (wt is not None and getattr(wt, "base", None)) else "HEAD"
 
     cur_cache: dict[str, _ModuleSymbols | None] = {}
@@ -677,5 +685,4 @@ def verify_exports(
                 )
                 break
 
-    _record_export_action(agent, problems)
-    return [("module exports", "\n".join(problems))] if problems else []
+    return problems

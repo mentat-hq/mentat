@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from mentat import checks, links
+from mentat import checks, links, localise
 from test_project_worktrees import made, ws   # noqa: F401 - fixtures
 from test_projects import _agent, _git, _repo
 
@@ -126,3 +127,31 @@ def test_a_timeout_after_passing_tests_is_let_go_per_project(two):
     two.run_command("cd etl && pytest -q")
     fails = [(f"pytest in {n}", "TIMED OUT after 300 s: \n....") for n in ("etl", "frontend")]
     assert checks.leave_unfinished(two, [], fails) == fails[1:]
+
+
+# ---------- what mentat looks up for a worker ----------
+
+def test_named_code_is_found_in_each_project(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    etl = _repo(tmp_path / "a" / "etl", {"run.py": "def add_up(xs):\n    return sum(xs)\n", "tests/test_run.py": "from run import add_up\n"})
+    front = _repo(tmp_path / "b" / "frontend", {"src/App.jsx": "function showDay(d) { return d }\n", "src/run.js": "let add_up = 1\n"})
+    root = links.folder([etl, front])
+    said = localise.locate(root, "make `add_up` in etl/run.py round, and show it in App.jsx with `showDay`")
+    assert "- etl/run.py (2 lines) [nearest test: etl/tests/test_run.py]\n    L1: def add_up(xs):" in said
+    assert "- frontend/src/App.jsx (1 lines)" in said and "- related test files: etl/tests/test_run.py" in said
+    assert len(localise.locate(root, "`add_up` and `showDay`", max_lines=3).splitlines()) == 3
+    assert localise.locate(root, "make it nicer") == ""
+
+
+def test_an_export_in_the_wrong_place_is_seen_in_its_project(ws):   # noqa: F811
+    actions = []
+    a = SimpleNamespace(ws=ws, actions=actions, checkpoints=[])
+    ws.write_file("etl/run.py", "x = 1\n\n\nclass Orders:\n    def total(self):\n        return 0\n")
+    ws.write_file("frontend/src/main.js", "let x = 2\n")
+    ws.checkpoint("one")   # committed, so only the worktree's own base tells what is new
+    a.checkpoints = [(0, len(ws.undo))]
+    changed = ["etl/run.py", "frontend/src/main.js"]
+    (_, why), = checks.verify_exports(ws.root, "Add `run.total(xs)`", changed, agent=a)
+    assert why.startswith("In etl: Module run.py has no top-level `total` (found on class Orders") and [x["status"] for x in actions] == ["failed"]
+    ws.write_file("etl/run.py", "x = 1\n\n\ndef total(xs):\n    return sum(xs)\n")
+    assert checks.verify_exports(ws.root, "Add `run.total(xs)`", changed, agent=a) == [] and actions[-1]["status"] == "ok"

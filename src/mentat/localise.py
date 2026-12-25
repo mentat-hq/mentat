@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from . import edittx
+from . import edittx, links
 
 _PATH_RX = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]{1,6})(?![\w/])")
 _BARE_FILE_RX = re.compile(
@@ -260,6 +260,12 @@ def resolve_module_file(
 
 def locate(root: Path, request: str, max_lines: int = 60) -> str:
     """Resolve named files, symbols, and nearest test files into a compact pre-Turn-1 reference block."""
+    found = [_locate(folder, re.sub(rf"(?<![\w/.-]){re.escape(name)}/", "", request or ""), max_lines, f"{name}/")
+             for name, folder in links.of(Path(root)).items()] if root else []   # a folder of links: each project's own
+    return "\n".join("\n".join(filter(None, found)).splitlines()[:max_lines]) if found else _locate(root, request, max_lines)
+
+
+def _locate(root: Path, request: str, max_lines: int, under: str = "") -> str:
     if not root or not (request or "").strip():
         return ""
     root = Path(root).resolve()
@@ -316,7 +322,7 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
         except OSError:
             continue
         tf_rel = _add_test_hint(p)
-        out.append(f"- {rel} ({nlines} lines)" + (f" [nearest test: {tf_rel}]" if tf_rel else ""))
+        out.append(f"- {under}{rel} ({nlines} lines)" + (f" [nearest test: {under}{tf_rel}]" if tf_rel else ""))
         mod_syms = mod_syms_by_rel.get(rel, ())
         mod_syms_set = set(mod_syms)
         file_syms = list(symbols)
@@ -338,7 +344,7 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
             missing_mod_syms = [s for s in missing_mod_syms if s in aff_syms]
         if missing_mod_syms:
             names = ", ".join(f"`{s}`" for s in missing_mod_syms[:4])
-            out.append(f"    note: {names} not in {rel} yet — if adding, define at module top level (not on a class)")
+            out.append(f"    note: {names} not in {under}{rel} yet — if adding, define at module top level (not on a class)")
 
     remaining = [s for s in symbols if s not in found_syms][:4]
     if remaining:
@@ -358,7 +364,7 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
                 for idx, ln in enumerate(lines, 1):
                     if def_rx.search(ln):
                         rel = fp.relative_to(root).as_posix()
-                        matches.append(f"{rel}:L{idx}: {ln.strip()[:100]}")
+                        matches.append(f"{under}{rel}:L{idx}: {ln.strip()[:100]}")
                         _add_test_hint(fp)
                         break
                 if len(matches) >= 3:
@@ -369,5 +375,5 @@ def locate(root: Path, request: str, max_lines: int = 60) -> str:
                     out.append(f"    {m}")
 
     if test_hints:
-        out.append(f"- related test files: {', '.join(test_hints[:6])}")
+        out.append(f"- related test files: {', '.join(under + t for t in test_hints[:6])}")
     return "\n".join(out[:max_lines])
