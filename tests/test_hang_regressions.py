@@ -79,7 +79,7 @@ def test_status_question_answered_while_worker_waits_for_approval(tmp_path: Path
     _send(feed, {"type": "task", "text": "what is going on?"})
     assert _wait_for(lambda: any(e["type"] == "orch_reply" for e in _events(out))), _events(out)
     reply = [e for e in _events(out) if e["type"] == "orch_reply"][0]["text"]
-    assert "waiting for the person to approve the command" in reply and "echo approved-and-ran" in reply
+    assert "waits for you to approve the command" in reply and "echo approved-and-ran" in reply
     # ... and the approval click still reaches the worker afterwards
     appr = [e for e in _events(out) if e["type"] == "approve_command"][0]
     _send(feed, {"type": "approval", "id": appr["id"], "approved": True})

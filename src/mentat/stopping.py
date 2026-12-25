@@ -57,11 +57,15 @@ def typed(msg: dict, ui, agent, orchestrator) -> bool:
 
 
 def unanswered(msg: dict, entry: dict, agent) -> None:
-    """Without an orchestrator: keep a stopped message in the chat."""
+    """Without an orchestrator: keep a message that starts nothing in the chat."""
     if msg.get("_counted"):
         with agent.steer_lock:
             agent.runs_pending = max(0, agent.runs_pending - 1)
-    agent.messages.append(entry)
+    last = agent.messages[-1] if agent.messages else {}
+    if msg.get("_answered") and last.get("role") == "assistant" and not last.get("tool_calls"):
+        agent.messages.insert(-1, entry)  # it answered a card: after the final reply it would read as a yes to that
+    else:
+        agent.messages.append(entry)
     agent.save_session()
 
 
