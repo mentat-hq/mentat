@@ -214,7 +214,7 @@ class Access:
     def command_touches_secrets(self, command: str) -> bool:
         """Any path-like word (or a word inside a quoted remote command) that is credentials or .env."""
         words = re.findall(r"[^\s'\"=<>|;&()`,]+", command)
-        for w in words:
+        for w in dict.fromkeys(words):
             for r in dict.fromkeys([w, *self.path_readings(w)]):
                 if not ("/" in r or r.startswith("~") or "." in r):
                     continue
