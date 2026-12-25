@@ -222,9 +222,9 @@ RULES (always follow these; the person's instructions in this chat come first):
 {rules}{attribution}{mode}
 {context}"""
 
-PLAN_MODE = """
-PLAN MODE: you can only read and search. Investigate, then reply with a numbered plan of the changes
-you would make (files, what changes, how to test). Don't try to edit anything."""
+PLAN_MODE = """\nPLAN MODE: you can only read and search. Investigate, then reply with a numbered plan of the changes
+you would make (files, what changes, how to test). Don't try to edit anything.
+This mode has no internet. Only when the answer needs something from online, say what the files show and add: "I can't look that up in Ask mode. Edit mode can." Otherwise don't mention this."""
 
 HANDS_OFF_MODE = """
 HANDS-OFF MODE: the user unlocked these folders: {folders}. Work inside them runs without asking, and so does
