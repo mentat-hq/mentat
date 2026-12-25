@@ -19,7 +19,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import projects, skipped
+from . import links, projects, skipped, worktrees
 
 MAX_TRIES = 3          # repair rounds before giving up
 OUTPUT_TAIL = 3000     # characters of failing output sent back to the model
@@ -174,7 +174,8 @@ def run(ws, label: str, cmd: str) -> str:
         ws.check_env = {}
     if kind == "pytest" and not passed(result) and NO_PYTEST.search(result) and not TESTS_RAN.search(result):
         from . import prtext
-        ws.checks_seen.pop(prtext.check_label(cmd), None)   # not a failed test run either
+        seen = prtext.check_label(cmd)
+        ws.checks_seen.pop(projects.label_in(project, seen) if project else seen, None)   # not a failed test run either
         return "NOT RUN: pytest isn't installed for this project\n" + result
     return result
 
@@ -192,11 +193,10 @@ def leave_unfinished(ws, actions: list[dict], fails: list[tuple[str, str]]) -> l
 
     They name no failing test, so there is nothing to fix: #311's worker had its fix, its passing tests and its PR
     after 4 minutes, was told "some FAILED", and chased that until the person pressed Stop. The report says it instead."""
-    if ws.tests_ok_at != len(ws.undo):
-        return fails
     left = []
     for label, out in fails:
-        if projects.label_of(label)[1] not in ("pytest", "npm test") or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
+        if not ws.tests_passed(projects.label_of(label)[0]) or projects.label_of(label)[1] not in ("pytest", "npm test") \
+                or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
             left.append((label, out))
             continue
         marks = "".join(_PROGRESS.findall(out))
@@ -526,10 +526,9 @@ def verify_exports(
     changed: list[str],
     agent: object | None = None,
 ) -> list[tuple[str, str]]:
-    """Verify top-level module exports referenced as ``<mod>.<sym>`` in the request (#606)."""
+    """Verify top-level module exports referenced as ``<mod>.<sym>`` in the request (#606). In a folder of links: in each project."""
     if not changed or not request:
         return []
-    from . import localise
 
     user_req = _extract_user_request(request)
     refs = _extract_affirmative_refs(user_req)
@@ -537,7 +536,21 @@ def verify_exports(
         _record_export_action(agent, [])
         return []
 
-    root = Path(root).resolve()
+    wt = getattr(getattr(agent, "ws", None), "worktree", None) if agent is not None else None
+    if links.of(Path(root)):
+        trees = wt.trees if isinstance(wt, worktrees.Trees) else {}
+        problems = [f"In {name}: {p}" for name, files in projects.split(Path(root), changed).items() if name
+                    for p in _export_problems(Path(root) / name, user_req, refs, files, agent, trees.get(name))]
+    else:
+        problems = _export_problems(Path(root), user_req, refs, changed, agent, wt)
+    _record_export_action(agent, problems)
+    return [("module exports", "\n".join(problems))] if problems else []
+
+
+def _export_problems(root: Path, user_req: str, refs: list, changed: list[str], agent: object | None, wt: object | None) -> list[str]:
+    from . import localise
+
+    root = root.resolve()
     py_rel_files = [fp.relative_to(root).as_posix() for fp in localise._iter_py_files(root)]
     changed_norm = [c.replace("\\", "/").removeprefix("./") for c in changed]
     changed_py = list(dict.fromkeys(c for c in changed_norm if c.endswith(".py")))
@@ -557,7 +570,6 @@ def verify_exports(
             if rel_p not in undo_base:
                 undo_base[rel_p] = old
 
-    wt = getattr(getattr(agent, "ws", None), "worktree", None) if agent is not None else None
     base_ref = wt.base if (wt is not None and getattr(wt, "base", None)) else "HEAD"
 
     cur_cache: dict[str, _ModuleSymbols | None] = {}
@@ -677,5 +689,4 @@ def verify_exports(
                 )
                 break
 
-    _record_export_action(agent, problems)
-    return [("module exports", "\n".join(problems))] if problems else []
+    return problems

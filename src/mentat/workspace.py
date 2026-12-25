@@ -508,7 +508,7 @@ class Workspace:
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
     checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
-    pushed_head: tuple | None = None  # HEAD at the last `git push` that worked: a shallow clone has no other trace of it
+    pushed: set = field(default_factory=set)  # HEAD at each `git push` that worked: a shallow clone has no other trace of it
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
@@ -518,13 +518,67 @@ class Workspace:
     check_env: dict = field(default_factory=dict)  # {variable: dirs put in front} for mentat's own check (checks.run)
     ran_in: list | None = None       # the write sandbox (its folders) of the last command, None: it ran outside one
     check_zones: list | None = None  # the same for mentat's own pytest check
+    tests_ok_in: dict = field(default_factory=dict)  # {project: its _last_edit when its tests last passed}, in a folder of projects
     edit_reverts: list = field(default_factory=list)  # [{path, why}] edits the harness undid in this task
 
-    def final_checks(self) -> dict:
-        """Only checks from the current edit epoch (plus any checks injected without an epoch)."""
+    def final_checks(self, project: str = "") -> dict:
+        """Only checks from the current edit epoch (plus any checks injected without an epoch). Of one project: its own
+        checks since its last edit, by the names they have there."""
+        if project:
+            since = self._last_edit(project)
+            return {self._checked(k)[1]: v for k, v in self.checks_seen.items()
+                    if self._checked(k)[0] == project and self.checks_epoch.get(k, since) >= since}
         epoch = len(self.undo)
         return {k: v for k, v in self.checks_seen.items()
                 if k not in self.checks_epoch or self.checks_epoch[k] == epoch}
+
+    def _checked(self, label: str) -> tuple[str, str]:
+        """(project, check) of a name in checks_seen: "pytest -q in etl". A check may have " in " of its own."""
+        check, _, name = label.rpartition(" in ")
+        return (name, check) if name in projects.inside(self.root) else ("", label)
+
+    def _last_edit(self, project: str = "") -> int:
+        """len(undo) right after the last edit, of this project in a folder of projects. 0 without one."""
+        if not project:
+            return len(self.undo)
+        mine = [(folder / project).resolve() for folder in {self.root, self.home or self.root}]   # an edit from before a worktree too
+        return next((i for i in range(len(self.undo), 0, -1) if any(self.undo[i - 1][0].resolve().is_relative_to(m) for m in mine)), 0)
+
+    def tests_passed(self, project: str = "") -> bool:
+        """Has a test run passed since the last edit? In a folder of projects: of this one."""
+        if projects.inside(self.root):
+            return self.tests_ok_in.get(project, -1) >= self._last_edit(project)
+        return self.tests_ok_at == len(self.undo)
+
+    def _shares(self, project: str) -> list[str]:
+        """The projects a pull request from this one covers: itself, and other folders of the same repository."""
+        top = worktree_mod.toplevel(self.root / project)
+        return [n for n in projects.inside(self.root) if n == project or top and worktree_mod.toplevel(self.root / n) == top]
+
+    def _checks_missing(self, project: str, then: str) -> str:
+        """Why a pull request can't be opened or merged yet: checks since the last edit. Without a project: of every one edited."""
+        names = projects.inside(self.root)
+        covered = self._shares(project) if project else names
+        failed = [n for n in covered if any("prepush.sh" in c and not ok for c, (ok, _) in self.final_checks(n).items())]
+        if failed or not names and self.prepush_failed_at == len(self.undo):
+            return ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
+                    "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
+        untested = [n for n in covered if self._last_edit(n) and not self.tests_passed(n)]
+        if untested:
+            return (f"error: [fix-arg] NOT RUN: run the tests of {' and '.join(untested)} first, each from its own folder "
+                    f"(`cd {untested[0]} && <its test command>`): none has passed there since your last edit. Push any fix, then {then}.")
+        if not names and self.undo and not self.tests_passed():
+            return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
+                    f"pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then {then}.")
+        return ""
+
+    def _project_of(self, command: str) -> str:
+        """The project of a folder of projects that all of a command runs in, `cd etl && ...`. "" for none, or when it moves on."""
+        m = re.match(r"""cd\s+(['"]?)(?:\./)?([^/'"&;|]+?)(/[^'"&;|]*)?\1\s*(?:&&|;)""", command)
+        if not m or m[2] not in projects.inside(self.root) or ".." in (m[3] or ""):
+            return ""
+        rest = re.sub(r"""'[^']*'|"(?:\\.|[^"\\])*\"""", "", command[m.end():])   # words in a text are no commands
+        return "" if re.search(r"(?:^|[\s;&|(])(?:cd|pushd|popd)(?=\s|$)|\bgit\s+-C", rest) else m[2]
 
     def adopt_worktree(self, wt: "worktree_mod.Worktree") -> None:
         """Work in an existing worktree (an earlier worker's) from the start."""
@@ -848,7 +902,6 @@ class Workspace:
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
     def _write(self, p: Path, new: str) -> str:
-        from . import projects   # late: it imports this module
         started = self.root
         raw = lineends.read(p) if p.exists() else None
         old = None if raw is None else lineends.plain(raw)
@@ -1125,38 +1178,41 @@ class Workspace:
             # a plain folder of projects has no worktree
             if why and (self.worktree or links.of(self.root) or self._git("rev-parse", "--git-dir")[0] == 0):
                 return why
-        prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
-                       "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
         is_create = pr_mod.is_pr_create(command)
+        project = self._project_of(command)   # its own tests, commits and pull request
+        at = self.root / project
         pr_body_file = ""
         if is_create:
-            if self.prepush_failed_at == len(self.undo):
-                return prepush_err
-            if self.undo and self.tests_ok_at != len(self.undo):
-                return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                        "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then open the PR.")
-            st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no")
+            if not project and (names := projects.inside(self.root)):
+                name = next((n for n in names if self._last_edit(n)), names[0])
+                return ("error: [fix-arg] NOT RUN: each project here gets a pull request of its own. Start the command with "
+                        f"the project's folder and stay in it: `cd {name} && gh pr create ...`.")
+            if missing := self._checks_missing(project, "open the PR"):
+                return missing
+            st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no", cwd=at)
             if st_code == 0 and st_out:
                 return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
                         "changes before opening a PR.")
             # A pull request shows what the remote has: #311's worker opened one for a commit it never pushed.
             pushes = self._PUSH_RX.search(command[:pr_mod.gh_create_at(command)])
-            code, remotes = self._git("remote")
-            if not pushes and code == 0 and remotes and self.pushed_head != self._git("rev-parse", "HEAD"):
-                code, left = self._git("rev-list", "--count", "HEAD", "--not", "--remotes")
+            code, remotes = self._git("remote", cwd=at)
+            if not pushes and code == 0 and remotes and self._git("rev-parse", "HEAD", cwd=at)[1] not in self.pushed:
+                code, left = self._git("rev-list", "--count", "HEAD", "--not", "--remotes", cwd=at)
                 if code == 0 and left.isdigit() and left != "0":
                     to = "origin" if "origin" in remotes.split() else remotes.split()[0]
                     return (f"error: [fix-arg] NOT RUN: {left} commit{'s are' if left != '1' else ' is'} not pushed yet. "
                             f"Run `git push -u {to} HEAD` first, then open the PR.")
-            bad_debug = pr_mod.debug_artifacts(self.root)
+            bad_debug = pr_mod.debug_artifacts(at)
             if bad_debug:
                 return (f"error: [fix-arg] NOT RUN: diff adds debug statements ({', '.join(bad_debug[:4])}). "
                         "Remove them, commit, re-run tests, and try again.")
             # The harness writes the PR text: the model's summary and bullets in a fixed template, plus the
             # diff stat, the checks seen in this task and the issues it closes. Walls of text go back once.
             m = re.match(r"mentat \((.+)\) <", self.attribution or "")
+            checks_ran = self.final_checks(project) if not project else {
+                c if n == project else projects.label_in(n, c): ok for n in self._shares(project) for c, ok in self.final_checks(n).items()}
             command, _, err = pr_mod.rewrite_gh_create(
-                command, self.root, self.final_checks(), self.task_hint,
+                command, at, checks_ran, self.task_hint,
                 f"Generated with mentat · {m.group(1)} · offline" if m else "", lenient=self.pr_rejects > 0,
                 require_issue=True, looked_up="\n".join(self.issues_read))
             if err:
@@ -1171,13 +1227,10 @@ class Workspace:
             except ValueError:
                 pass
         if re.search(r"\bgh\s+pr\s+merge\b", command):
-            if self.prepush_failed_at == len(self.undo):
-                return prepush_err
-            if self.undo and self.tests_ok_at != len(self.undo):
-                # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
-                # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
-                return ("error: [fix-arg] NOT RUN: run the project's tests first (for example `uv run --group dev "
-                        "pytest -q -n auto`): no test run has passed since your last edit. Push any fix, then merge.")
+            # #208: on PR 207 mentat armed auto-merge, then ran the tests for the first time; they failed and its
+            # fix never got pushed. Merging (or arming it) waits for a passing test run after the last edit.
+            if missing := self._checks_missing(project, "merge"):
+                return missing
         try:
             check = pr_mod.check_label(command)
             worktree_note = ""
@@ -1331,13 +1384,20 @@ class Workspace:
             if self.cancel is not None and self.cancel.is_set():
                 return f"STOPPED by the person (exit code {rc}). It may not have finished.\n{out}"
             if rc == 0 and self._PUSH_RX.search(command):
-                self.pushed_head = self._git("rev-parse", "HEAD")
+                code, head = self._git("rev-parse", "HEAD", cwd=at)
+                self.pushed |= {head} if code == 0 else set()
             if check:
+                check = projects.label_in(project, check) if project else check
                 self.checks_seen[check] = pr_mod.check_result(f"exit code {rc}\n{out}" if rc == 0 else f"FAILED\n{out}")
-                self.checks_epoch[check] = len(self.undo)
-                if re.search(r"test", check, re.I):
+                self.checks_epoch[check] = self._last_edit(project)
+                if project and re.search(r"test|prepush\.sh\b", check, re.I):
+                    self.tests_ok_in[project] = self._last_edit(project) if rc == 0 else -1
+                elif not project and re.search(r"test", check, re.I):
                     self.tests_ok_at = len(self.undo) if rc == 0 else None
-                if re.search(r"prepush\.sh\b", check, re.I):
+                if project and rc == 0 and "prepush.sh" in check:   # it may have failed under another spelling
+                    self.checks_seen = {k: v for k, v in self.checks_seen.items()
+                                        if v[0] or "prepush.sh" not in k or self._checked(k)[0] != project}
+                if not project and re.search(r"prepush\.sh\b", check, re.I):
                     self.prepush_failed_at = None if rc == 0 else len(self.undo)
                     if rc == 0:
                         self.tests_ok_at = len(self.undo)
@@ -1395,7 +1455,6 @@ class Workspace:
 
     def _secrets_in(self, command: str) -> str:
         """'' or a NOT RUN message: `command` would commit or push a secret (#373). The value is never repeated."""
-        from . import projects   # late: it imports this module
         try:
             found = secretscan.scan_command(command, self.root, self.home, projects.inside(self.root))
         except secretscan.PushApart:
@@ -1419,7 +1478,6 @@ class Workspace:
 
     def _inplace_files(self, command: str) -> list[str]:
         """Project files that `sed -i` or `perl -i` in `command` would rewrite in place."""
-        from . import projects   # late: it imports this module
         found, project = [], projects.command_of(command)[0]
         for part in re.split(r"&&|\|\||;|\|", command):
             try:
@@ -1468,7 +1526,6 @@ class Workspace:
         """The edit transaction for a file in the project (None when off or the file is outside it)."""
         if not edittx.enabled() or not (self.root in p.parents):
             return None
-        from . import projects   # late: it imports this module
         root = projects.of(self.root, p)
         if self.edit_check is None or self.edit_check.root != root:
             self.edit_check = edittx.EditCheck(root, info=self.ui.info, top=self.root)
@@ -1485,6 +1542,7 @@ class Workspace:
         before, after = self.undo_raw.pop(len(self.undo), (old, ...))
         if after is not ... and _on_disk(p) != after:
             self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
+            self.tests_ok_in.clear()
             self.checks_epoch.clear()
             self.checks_seen.clear()
             return self.rel(p), False
@@ -1525,7 +1583,8 @@ class Workspace:
             self.tests_ok_at = None
         if self.prepush_failed_at is not None and self.prepush_failed_at > now:
             self.prepush_failed_at = None
-        for name in [n for n, at in self.checks_epoch.items() if at > now]:
+        self.tests_ok_in = {n: at for n, at in self.tests_ok_in.items() if at <= self._last_edit(n)}
+        for name in [n for n, at in self.checks_epoch.items() if at > self._last_edit(self._checked(n)[0])]:
             del self.checks_epoch[name]
             self.checks_seen.pop(name, None)
 
@@ -1568,3 +1627,6 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
         except (OSError, ValueError, IndexError):
             pass
     return env
+
+
+from . import projects  # noqa: E402 - last: it imports this module
