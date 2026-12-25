@@ -145,7 +145,7 @@ export function on(ev: Msg): void {
     case "tool_start":
       v.curPhase = "tool"; v.toolName = ev.name || ""; v.toolCmd = ev.detail || "";
       v.cmdOpen = /^(run_command|remote_exec)$/.test(v.toolName);
-      put((x) => { x.curAction = TOOL_LABELS[v.toolName] || v.toolName.replace(/^mcp__/, "MCP "); });
+      put((x) => { x.curAction = TOOL_LABELS[v.toolName] || v.toolName; });
       if (s.busy) jobEvent(ensureJob(), ev);
       renderLive();
       break;
@@ -258,7 +258,6 @@ function onSteered(ids: number[]): void {
   queueChanged();
 }
 function onInfo(text: string): void {
-  if (/^MCP:/.test(text)) { clearWelcome(); add({ k: "mcp", text }); scroll(); return; }
   if (!s.busy) { addReply(window.mentatMd.escHtml(text)); return; }
   // "→ tool(...)" and "$ cmd" lines duplicate tool_start, which draws the step row; the rest are notes.
   if (/^→ /.test(text)) { v.curPhase = "tool"; v.toolCmd = text.slice(2); v.toolName = v.toolCmd.split("(")[0] ?? ""; }

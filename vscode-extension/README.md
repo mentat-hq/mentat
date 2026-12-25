@@ -19,7 +19,6 @@
 - **Prompt queuing** — Press Enter while `mentat` is computing to queue your next follow-up.
 - **Overview** — The inbox icon beside the mode switch opens this chat's work grouped as Waiting on you, Working, Queued and Done. It turns spice with a count when something waits on you.
 - **Stats for Nerds** — Live `tok/s` sparkline, circular context ring gauge, GPU/VRAM status, and local all-time history.
-- **Local stdio MCP** — Auto-discovers local MCP servers from `.mentat/mcp.json`, `.kiro/settings/mcp.json`, and `.kirocrew/mcp.json`.
 
 ---
 

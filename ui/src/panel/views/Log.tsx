@@ -13,7 +13,7 @@ import { NewLine, Reply, User } from "./Message";
 import { hidePop } from "./StepPop";
 import { SecretCard } from "./Secret";
 import { WelcomeBox } from "./Welcome";
-import { Foot, McpNote, ModeNote, ReplyHead, RewindNote, Summary } from "./Notes";
+import { Foot, ModeNote, ReplyHead, RewindNote, Summary } from "./Notes";
 import { firstNew, mountFresh } from "../fresh";
 
 export const log = byId("log");
@@ -38,7 +38,6 @@ const Entry = (p: { item: Item }) => (
     <Match when={pick(p.item, "foot")}>{(i) => <Foot item={i()} />}</Match>
     <Match when={pick(p.item, "mode")}>{(i) => <ModeNote item={i()} />}</Match>
     <Match when={pick(p.item, "secret")}>{(i) => <SecretCard item={i()} />}</Match>
-    <Match when={pick(p.item, "mcp")}>{(i) => <McpNote text={i().text} />}</Match>
     <Match when={pick(p.item, "rewound")}>{(i) => <RewindNote text={i().text} />}</Match>
     <Match when={pick(p.item, "summary")}>{(i) => <Summary html={i().html} />}</Match>
   </Switch>

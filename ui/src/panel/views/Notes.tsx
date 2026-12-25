@@ -40,9 +40,6 @@ export const ModeNote = (p: { item: Of<"mode"> }) => (
     <Show when={p.item.handsOff}><HandsOffIcon /></Show><span>{p.item.text}</span></div>
 );
 
-// The MCP status line stays visible above the reply.
-export const McpNote = (p: { text: string }) => <div class="mcp-note">{p.text}</div>;
-
 export const RewindNote = (p: { text: string }) => (
   <div class="mode-note rewind-note" role="status">
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v4h4" /><path d="M3.5 7A5 5 0 1 1 5 11.5" /></svg>

@@ -5255,7 +5255,7 @@
   var TAIL_LINES = 3;
   var THINK_MAX = 2e4;
   var str = (v) => String(v || "");
-  var verbOf = (name) => STEP_VERB[name] || (name.startsWith("mcp__") ? "MCP" : name.replace(/_/g, " "));
+  var verbOf = (name) => STEP_VERB[name] || name.replace(/_/g, " ");
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
