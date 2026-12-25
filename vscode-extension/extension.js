@@ -12,6 +12,7 @@ const crypto = require("crypto");
 const { Settings } = require("./settings/panel");
 const engine = require("./engine");
 const files = require("./files");
+const { setting } = require("./own");
 const { Follow } = require("./follow");
 const { Tab } = require("./tab");
 const { Chats } = require("./chats");
@@ -124,7 +125,7 @@ function mentatCli() {
   if (env.PATH && !env.PATH.includes(localBinDir)) env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
   const dev = devAgent();
   if (dev) env.PYTHONPATH = dev.src + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : "");
-  const cmd = vscode.workspace.getConfiguration("mentat").get("command", "mentat");
+  const cmd = setting("command", "mentat");
   return dev ? [dev.python, ["-m", "mentat"], env] : [resolveMentatCommand(cmd), [], env];
 }
 engine.setMentat(mentatCli);
@@ -557,11 +558,11 @@ class MentatViewProvider {
   _ensureProcess() {
     if (this._proc && !this._proc.killed) return;
     const cfg = vscode.workspace.getConfiguration("mentat");
-    const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
+    const cmd = resolveMentatCommand(setting("command", "mentat"));
     const model = (this._model || cfg.get("model", "") || "").trim();
-    const autoEdit = Boolean(cfg.get("autoEdit", false));
+    const autoEdit = Boolean(setting("autoEdit", false));
     const useOrchestrator = Boolean(cfg.get("orchestrator", true));
-    const extraAllow = parseAllowCommands(cfg.get("allowCommands", []));
+    const extraAllow = parseAllowCommands(setting("allowCommands", []));
     this._restartPending = false;
     const root = this._workspaceRoot();
 
@@ -571,6 +572,8 @@ class MentatViewProvider {
     if (useOrchestrator) args.push("--orchestrator");
     if (!cfg.get("attribution", true)) args.push("--no-attribution");
     if (!cfg.get("autoChecks", true)) args.push("--no-checks");
+    const otherAgents = setting("otherAgents", "reject");
+    if (["ask", "allow"].includes(otherAgents)) args.push("--other-agents", otherAgents);
     if (useOrchestrator && cfg.get("workerWorktrees", true)) args.push("--worktrees");
     if (this._incognito) args.push("--incognito");
     const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
@@ -855,8 +858,7 @@ class MentatViewProvider {
 
   /** A model of the person's own that isn't on this machine: `mentat use` downloads it, with a progress notification. */
   _downloadModel(target) {
-    const cfg = vscode.workspace.getConfiguration("mentat");
-    const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
+    const cmd = resolveMentatCommand(setting("command", "mentat"));
     const env = { ...process.env };
     const localBinDir = path.join(os.homedir(), ".local", "bin");
     if (env.PATH && !env.PATH.includes(localBinDir)) {
@@ -1067,8 +1069,7 @@ class MentatViewProvider {
       else vscode.commands.executeCommand("workbench.action.reloadWindow");
       return;
     }
-    const cfg = vscode.workspace.getConfiguration("mentat");
-    const cmd = resolveMentatCommand(cfg.get("command", "mentat"));
+    const cmd = resolveMentatCommand(setting("command", "mentat"));
     const env = { ...process.env };
     const localBinDir = path.join(os.homedir(), ".local", "bin");
     if (env.PATH && !env.PATH.includes(localBinDir)) {
@@ -1493,6 +1494,8 @@ class MentatViewProvider {
         this._post({ type: "cancelled", gone: true, text: "Stopped (the agent didn't respond, so it was restarted)." });
         this._ensureProcess();
       }, 5000);
+    } else if (msg.type === "here") {
+      this._send({ type: "here" });
     } else if (msg.type === "retry") {
       this._send({ type: "retry" });
     } else if ((msg.type === "steer" || msg.type === "unsteer") && msg.id !== undefined) {
@@ -1520,14 +1523,14 @@ class MentatViewProvider {
   }
 
   _postAllowList() {
-    const items = parseAllowCommands(vscode.workspace.getConfiguration("mentat").get("allowCommands", []));
+    const items = parseAllowCommands(setting("allowCommands", []));
     this._post({ type: "allow_list", items, pending: Boolean(this._restartPending) });
   }
 
   async _saveAllowList(list) {
     const items = parseAllowCommands(list);
     const cfg = vscode.workspace.getConfiguration("mentat");
-    const before = parseAllowCommands(cfg.get("allowCommands", [])).join("\n");
+    const before = parseAllowCommands(setting("allowCommands", [])).join("\n");
     try {
       await cfg.update("allowCommands", items, vscode.ConfigurationTarget.Global);
     } catch (err) {
@@ -1664,20 +1667,11 @@ function migrateRailStyle() {
 // mentat.allowCommands used to be a single string (one per line / comma list); it is now a list so
 // VS Code's Settings page shows one row per command with Add Item and remove, like the panel's chips.
 function migrateAllowCommands() {
+  const old = setting("allowCommands", []);
+  if (typeof old !== "string") return;
+  const list = parseAllowCommands(old);
   const cfg = vscode.workspace.getConfiguration("mentat");
-  if (typeof cfg.inspect !== "function") return;
-  const info = cfg.inspect("allowCommands") || {};
-  const targets = [
-    ["globalValue", vscode.ConfigurationTarget.Global],
-    ["workspaceValue", vscode.ConfigurationTarget.Workspace],
-  ];
-  for (const [key, target] of targets) {
-    const old = info[key];
-    if (typeof old === "string") {
-      const list = parseAllowCommands(old);
-      Promise.resolve(cfg.update("allowCommands", list.length ? list : undefined, target)).catch(() => {});
-    }
-  }
+  Promise.resolve(cfg.update("allowCommands", list.length ? list : undefined, vscode.ConfigurationTarget.Global)).catch(() => {});
 }
 
 // Custom starters: <dir>/*.md, optional front matter (label, icon, hint, pin), body = the prompt.
@@ -1744,7 +1738,7 @@ async function runQuiet(command, ...args) {
   try { await vscode.commands.executeCommand(command, ...args); } catch {}
 }
 
-const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands"];
+const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands", "otherAgents"];
 
 // Your own Auto presets, read by the terminal too (src/mentat/presets.py).
 const AUTO_PRESETS_FILE = path.join(os.homedir(), ".config", "mentat", "auto-presets.json");

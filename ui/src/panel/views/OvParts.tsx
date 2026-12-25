@@ -1,9 +1,10 @@
 // What the Overview and the Context page are built from: icons and the head of a section that folds.
 import type { JSX } from "@solidjs/web";
+import { MORE } from "../../shared/chat/icons";
 
 const File = () => <><path d="M4 1.8h5.5L12 4.3v9.9H4z" /><path d="M9.5 1.8v2.5H12" /></>;
 const ICON = {
-  chev: () => <path d="m4 6 4 4 4-4" />,
+  more: () => <path d={MORE} />,
   wait: () => <><circle cx="8" cy="8" r="5.6" /><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor" /></>,
   work: () => <path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6" />,
   queue: () => <><circle cx="8" cy="8" r="5.6" /><path d="M8 5v3.2l2 1.3" /></>,

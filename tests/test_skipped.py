@@ -1,12 +1,13 @@
 """Hands-off doesn't stop for a card nobody answers: skip it, go on, list it at the end (skipped.py)."""
 import io
 import json
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, skipped
+from mentat import agent, approvals, other_agents, skipped
 from mentat.access import Access
 
 
@@ -76,7 +77,7 @@ def test_the_run_goes_on_without_the_step_and_lists_it_once(run, tmp_path: Path)
                            _call("run_command", command="echo three > c.txt"), _say("All but the push.")])
     assert _git(tmp_path / "remote.git", "rev-parse", "topic") == before
     assert (run.proj / "c.txt").read_text() == "three\n"
-    assert run.waits == [skipped.FIRST_S]  # the second push is the same step: no second card
+    assert run.waits == [15]  # the second push is the same step: no second card
     cards = [e for e in events if e["type"] == "approve_command"]
     assert [e["id"] for e in events if e["type"] == "skipped"] == [cards[0]["id"]] and len(cards) == 1
     assert _tools(a)[1].startswith("NOT RUN: skipped") and "declined" not in _tools(a)[1]
@@ -88,7 +89,7 @@ def test_the_persons_later_yes_runs_it_once(run, tmp_path: Path):
     run([_call("run_command", command=PUSH), _say("Done but for the push.")])
     text, a, _ = run([_call("run_command", command=PUSH), _say("Pushed.")], [{"approved": True}], "yes, push it")
     assert text == "Pushed."
-    assert run.waits == [skipped.FIRST_S, skipped.FIRST_S]  # they wrote: a card waits the long time again
+    assert run.waits == [15, 15]  # they wrote: the step may ask again
     assert _git(tmp_path / "remote.git", "rev-parse", "topic") == _git(run.proj, "rev-parse", "HEAD")
 
 
@@ -97,11 +98,10 @@ def test_a_model_that_keeps_trying_is_stopped(run):
     assert text.startswith("Stopped: a step that needs your yes") and len(_tools(a)) == 1 + skipped.MOST_AGAIN
 
 
-def test_later_cards_wait_less(run):
+def test_every_card_waits_15_seconds(run):
     run([_call("run_command", command=PUSH), _call("write_file", path="../out.txt", content="x\n"),
          _call("read_file", path="~/.ssh/id_rsa"), _say("ok")])
-    assert run.waits[:2] == [skipped.FIRST_S, skipped.LATER_S]
-    assert set(run.waits[1:]) == {skipped.LATER_S}
+    assert len(run.waits) > 2 and set(run.waits) == {15}
 
 
 def test_an_edit_outside_the_folders_is_skipped(run, tmp_path: Path):
@@ -158,6 +158,121 @@ def test_without_a_terminal_the_list_names_the_step(tmp_path: Path, monkeypatch)
     assert out == skipped.STEP and f"`{PUSH}`: It " in skipped.report(ui, "Done.")
     quoted = "It printed: NOT RUN: the person declined this command. Nothing happened."  # a file with those words asked nobody
     assert skipped.call(ui, lambda *a: quoted, "read_file", {"path": "log.txt"}) == quoted
+
+
+def test_a_long_answer_can_be_typed_in_the_terminal(tmp_path: Path, monkeypatch):
+    ui = agent.TerminalUI(color=False)
+    ui.hands_off = [tmp_path]
+    monkeypatch.setattr(agent.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(skipped.select, "select", lambda r, w, x, t: (r, [], []))
+    for lines, want in ((["", "SQLite"], "SQLite"), (["SQLite"], "SQLite")):  # Enter first, or the answer at once
+        typed = iter(lines)
+        monkeypatch.setattr("builtins.input", lambda *a, typed=typed: next(typed))
+        assert skipped.call(ui, lambda name, args: ui.ask(args["question"]), "ask_user", {"question": "Which one?"}) == want
+
+
+def test_a_card_stays_while_the_person_is_there(run, monkeypatch):
+    ui = run([_say("hi")])[1].ui
+    now = [100.0]
+    monkeypatch.setattr(skipped.time, "monotonic", lambda: now[0])
+    assert not skipped.over(ui, 86.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, skipped.WAIT_S, "answer")
+    skipped.of(ui).keys["push"] = {"again": 0}
+    assert skipped.heard(ui, {"type": "here"}) and skipped.of(ui).keys  # a mouse move is no yes to ask again
+    now[0] = 114.0
+    assert not skipped.over(ui, 84.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, 30, "diagnostics") is False
+    now[0] = 116.0
+    assert skipped.over(ui, 84.0, skipped.WAIT_S, "answer") and skipped.over(ui, 84.0, 30, "diagnostics")
+
+
+def test_another_ai_agent_is_rejected_at_once(run):
+    text, a, events = run([_call("run_command", command="claude -p review"), _call("run_command", command="claude -p 'review it'"),
+                           _call("run_command", command="echo hi > d.txt"), _say("Done.")], [], "have claude check this")
+    assert run.waits == [] and not [e for e in events if e["type"] == "approve_command"]
+    assert _tools(a)[0] == _tools(a)[1] == skipped.AGENT.format(name="claude") and (run.proj / "d.txt").exists()
+    assert text.endswith("- `claude -p review` (also tried: `claude -p 'review it'`)\n\nYou can change this in Settings under Access, or with `--other-agents` in the terminal.")
+    assert "need your yes" not in text
+
+
+def test_a_model_that_keeps_starting_one_is_stopped(run):
+    text, a, _ = run([_call("run_command", command=f"claude -p x{n}") for n in range(9)])
+    assert text.startswith("Stopped: another AI agent, which Hands-off doesn't start") and len(_tools(a)) == 1 + skipped.MOST_AGAIN
+
+
+def test_a_rule_from_edit_mode_does_not_start_one(run):
+    a = run([_say("hi")])[1]
+    a.ui.chat_rules = [{"kind": "exact", "rule": "claude -p review"}]
+    run([_call("run_command", command="claude -p review"), _say("Done.")])
+    assert _tools(a)[0] == skipped.AGENT.format(name="claude")
+
+
+def test_other_modes_still_ask_about_one(run):
+    a = run([_say("hi")])[1]
+    a.ui.hands_off, a.ui.auto_edit = [], False
+    run([_call("run_command", command="claude -p review"), _say("ok")])
+    assert run.waits == [None]
+
+
+@pytest.fixture
+def fake_agent(tmp_path: Path, monkeypatch):
+    """A program called aider that writes to the home folder, as such an agent does. Never a real one."""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/aider").write_text("#!/bin/sh\necho ran >> \"$HOME/aider.log\"\necho reviewed\n")
+    (tmp_path / "bin/aider").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
+    (tmp_path / "home").mkdir(exist_ok=True)
+    return tmp_path / "home/aider.log"
+
+
+def test_ask_shows_a_card_for_one(run, fake_agent):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = "ask"
+    text, _, events = run([_call("run_command", command="aider -m review"), _say("Done.")])
+    card = next(e for e in events if e["type"] == "approve_command")
+    assert run.waits == [15] and "another AI agent, aider" in card["remember"]["why"]
+    assert "need your yes" in text and "aider -m review" in text and not fake_agent.exists()
+    run([_call("run_command", command="aider -m review"), _say("Done.")], [{"approved": True}])
+    assert "reviewed" in _tools(a)[-1] and fake_agent.exists()
+
+
+def test_allow_runs_one_and_names_it_at_the_end(run, fake_agent):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = "allow"
+    text, _, events = run([_call("run_command", command="cat a.txt | aider -m review"), _say("Done.")])
+    assert run.waits == [] and "reviewed" in _tools(a)[-1] and fake_agent.exists()
+    assert text == "Done.\n\n**Other AI agents I started**\n\n- `cat a.txt | aider -m review`"
+
+
+def test_allow_covers_only_the_agent(run, fake_agent, tmp_path: Path, monkeypatch):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = "allow"
+    (run.proj / "x.sh").write_text("echo x")
+    for ok in ("aider -m x", "cat a.txt | aider -m x", "aider -m x > out.txt"):
+        assert other_agents.allowed(a.ui, ok), ok
+    for no in ("aider -m x && git push --force origin topic", "aider -m x && sh x.sh", "aider -m x; make", "aider -m x > ~/.profile",
+               "bash -c 'aider -m x'", "./aider -m x", "PATH=. aider -m x", "export PATH=.\naider -m x", "aider -m $(cat a.txt)",
+               "aider --yes-always -m x", "aider --mcp-config ./m.json", "cat a.txt"):
+        assert not other_agents.allowed(a.ui, no), no
+    a.ui.other_agents = "ask"
+    assert not other_agents.allowed(a.ui, "aider -m x")
+    (run.proj / "bin").mkdir()
+    (run.proj / "bin/aider").write_text("#!/bin/sh\n")
+    (run.proj / "bin/aider").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{run.proj / 'bin'}:{os.environ['PATH']}")
+    a.ui.other_agents = "allow"
+    assert not other_agents.allowed(a.ui, "aider -m x")
+
+
+def test_a_push_beside_an_allowed_agent_still_asks(run, fake_agent):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = "allow"
+    run([_call("run_command", command="aider -m x && git push --force origin topic"), _say("ok")])
+    assert run.waits == [15] and not fake_agent.exists()
+
+
+def test_an_unknown_value_rejects(run):
+    a = run([_say("hi")])[1]
+    a.ui.other_agents = "sometimes"
+    assert other_agents.choice(a.ui) == "reject"
 
 
 def test_a_password_waits_for_enter(tmp_path: Path, monkeypatch):

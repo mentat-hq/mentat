@@ -8,19 +8,23 @@ from __future__ import annotations
 import re
 import select
 import sys
+import time
 
+from . import other_agents
 from .approvals import hands_off_card_why
 
-FIRST_S = 60   # a card waits this long: the person may be there
-LATER_S = 10   # after one that nobody answered, until they say something
+WAIT_S = 15    # a card waits this long, counted from the last sign that the person is at the panel (the person, Dec 25 2026)
 MOST_AGAIN = 2  # asked this often for a step that was skipped already: the run ends
 
 STEP = ("NOT RUN: skipped, not rejected. This needs the person's yes and nobody answered, so it is on the list they get "
         "at the end. Don't get it done another way and don't say it was done. Go on with what doesn't need it.")
+AGENT = ("NOT RUN: Hands-off doesn't start another AI agent ({name}). It is on the list the person gets at the end. Don't "
+         "start it or another one some other way, and don't say it was done. Do the work yourself if you can, and go on.")
 QUESTION = ("Nobody is there to answer, so this question is on the list the person gets at the end. Don't ask again. "
             "Go on with your best guess, and start your next message with one line `Guess: ` that says what you chose.")
 _REFUSED = re.compile(r"NOT RUN: the person declined [^\n]*?Nothing happened\.|The person rejected this change\.[^\n]*"
                       r"|the person did not allow [^\n]*|\(no answer: not a terminal\)")
+_NOT_RUN = re.compile(r"(error: \[[\w-]+\] )?NOT RUN|STOPPED by the person before")
 _GUESS = re.compile(r"^\W*Guess:\W*(.+)", re.M)
 _PUSH = re.compile(r"force-push|git push|on the remote")
 
@@ -28,9 +32,10 @@ _PUSH = re.compile(r"force-push|git push|on the remote")
 class Skips:
     def __init__(self) -> None:
         self.steps: list[dict] = []  # not reported yet: {"text", "why", "ask", "also"}
+        self.started: list[str] = []  # commands that started another AI agent, not reported yet
         self.keys: dict = {}  # what was skipped since the person last said something
         self.no: set = set()  # what they said no to since they last wrote: it stays a no when they are gone
-        self.alone = False
+        self.seen = 0.0  # when the panel last saw them move the mouse or type while a card was open
         self.fresh: dict | None = None  # skipped during the tool call that runs now
         self.guess: dict | None = None  # a question whose guess the model still has to name
         self.running = self.silent = False  # a tool runs; its question in the terminal got no answer
@@ -46,16 +51,31 @@ def limit(ui) -> float | None:
     """How many seconds a card waits for the person. None: until they answer."""
     if not getattr(ui, "hands_off", None):
         return None
-    return LATER_S if of(ui).alone else FIRST_S
+    return WAIT_S
 
 
 def here(ui, wrote: bool = True) -> None:
-    """The person wrote, or answered a card: cards wait longer again, and a skipped step may ask again."""
+    """The person wrote, or answered a card: a skipped step may ask again."""
     s = of(ui)
-    s.alone = False
     s.keys.clear()
     if wrote:
         s.no.clear()
+
+
+def heard(ui, msg: dict) -> bool:
+    """A message from the panel, before the agent acts on it. True: it only said that the person is there."""
+    kind = msg.get("type")
+    if kind in ("task", "steer", "approval", "answer"):
+        here(ui, wrote=kind in ("task", "steer"))
+    if kind == "here":
+        of(ui).seen = time.monotonic()
+    return kind == "here"
+
+
+def over(ui, start: float, limit: float | None, kind: str) -> bool:
+    """A wait that began at `start` is over. Somebody who reads the card or types an answer gets the time again."""
+    since = start if kind == "diagnostics" else max(start, of(ui).seen)
+    return limit is not None and time.monotonic() - since > limit
 
 
 def _step(card: dict) -> tuple[tuple, dict]:
@@ -89,7 +109,7 @@ def known(ui, card: dict) -> bool:
 def missed(ui, card: dict) -> None:
     """Nobody answered this card."""
     s, (key, step) = of(ui), _step(card)
-    s.alone, s.fresh = True, step
+    s.fresh = step
     s.keys[key] = step
     s.steps.append(step)
     ui.info(f"Nobody answered, so mentat goes on without: {step['text'][:200]}")
@@ -111,7 +131,6 @@ def ask(ui, card: dict, what: str, expected_type: str) -> dict:
     elif limit(ui) is not None and not stopped:
         ui.emit({"type": "skipped", "id": req_id})
         if key in s.no:
-            s.alone = True
             return {"approved": False}
         missed(ui, card)
     return msg
@@ -121,6 +140,8 @@ def call(ui, tool, name: str, args: dict, said: str = "") -> str:
     """Run a tool. The model hears about a card in it that nobody answered. `said`: what the model wrote with the call."""
     s = of(ui)
     _guessed(s, said)
+    if name == "run_command" and (told := _other_agent(ui, str(args.get("command") or ""))):
+        return told
     s.fresh, s.running, s.silent = None, True, False
     try:
         result = tool(name, args)
@@ -131,12 +152,48 @@ def call(ui, tool, name: str, args: dict, said: str = "") -> str:
         if not known(ui, card):
             missed(ui, card)
     if s.fresh is None:
+        if name == "run_command" and limit(ui) is not None and not _NOT_RUN.match(result) and other_agents.started(command := str(args.get("command") or "")):
+            s.started.append(" ".join(command.split()))
         return result
     if s.fresh["ask"]:
         s.guess = s.fresh
         return QUESTION
     told, n = _REFUSED.subn(lambda _: STEP, result, count=1)
     return told if n else f"{STEP}\n{result}"
+
+
+def outside_a_tool(ui, question, card: dict) -> bool:
+    """question(), also when no tool runs, like the start of an MCP server: the terminal then waits no longer than a card."""
+    s = of(ui)
+    if s.running:
+        return question()
+    if limit(ui) is not None and _step(card)[0] in s.keys:  # each worker starts the servers: that isn't asking again
+        return False
+    s.running, s.silent = True, False
+    try:
+        yes = question()
+    finally:
+        s.running = False
+    if limit(ui) is not None and s.silent and not yes:
+        missed(ui, card)
+    return yes
+
+
+def _other_agent(ui, command: str) -> str:
+    """What the model hears when Hands-off rejects this command, without a card, because it starts another AI agent."""
+    if limit(ui) is None or other_agents.choice(ui) != "reject" or not (name := other_agents.started(command)):
+        return ""
+    s, text = of(ui), " ".join(command.split())
+    if (step := s.keys.get(("agent", name))) is None:
+        step = {"text": text, "why": "", "ask": False, "agent": name, "also": [], "again": 0}
+        s.keys["agent", name] = step
+        s.steps.append(step)
+        ui.info(f"Hands-off doesn't start another AI agent, so mentat goes on without: {text[:200]}")
+    else:
+        step["again"] += 1
+        if text not in (step["text"], *step["also"]):
+            step["also"].append(text)
+    return AGENT.format(name=name)
 
 
 def _terminal_card(ui, name: str, args: dict) -> dict:
@@ -159,7 +216,7 @@ def stuck(ui, loops) -> str:
         return ""
     for x in often:
         x["again"] = 0
-    loops.what = "a step that needs your yes"
+    loops.what = "a step that needs your yes" if any(not x.get("agent") for x in often) else "another AI agent, which Hands-off doesn't start"
     return "stop"
 
 
@@ -169,10 +226,17 @@ def report(ui, answer: str) -> str:
     _guessed(s, answer)
     steps, s.steps, s.guess = s.steps, [], None
     out = [answer]
-    if todo := [f"- `{x['text'][:300]}`" + (f": {x['why']}" if x["why"] else "")
-                + (f" (also tried: {', '.join(f'`{a[:300]}`' for a in x['also'])})" if x["also"] else "")
-                for x in steps if not x["ask"]]:
+    lines = {x["text"]: f"- `{x['text'][:300]}`" + (f": {x['why']}" if x["why"] else "")
+             + (f" (also tried: {', '.join(f'`{a[:300]}`' for a in x['also'])})" if x["also"] else "") for x in steps if not x["ask"]}
+    agents = {x["text"] for x in steps if x.get("agent")}
+    if todo := [line for text, line in lines.items() if text not in agents]:
         out.append("**Skipped, these need your yes**\n\n" + "\n".join(todo) + "\n\nTell me which ones to do.")
+    if agents:
+        out.append("**Not run, Hands-off doesn't start other AI agents**\n\n" + "\n".join(lines[x] for x in lines if x in agents)
+                   + "\n\nYou can change this in Settings under Access, or with `--other-agents` in the terminal.")
+    if s.started:
+        out.append("**Other AI agents I started**\n\n" + "\n".join(f"- `{x[:300]}`" for x in dict.fromkeys(s.started)))
+        s.started = []
     if asked := [f"- {x['text'][:300]} {x['why'] or 'Nobody answered.'}" for x in steps if x["ask"]]:
         out.append("**Questions I had**\n\n" + "\n".join(asked))
     return "\n\n".join(x for x in out if x)
@@ -216,6 +280,16 @@ def typed(ui) -> bool:
         s.silent = True
         print(file=sys.stderr)
     return answered
+
+
+def answer(ui, line) -> str:
+    """The answer to a question. Typing one can take longer than the wait, so in Hands-off Enter says that they are there."""
+    if limit(ui) is None:
+        return line("> ")
+    if (text := line("Press Enter to answer. > ")) or of(ui).silent:
+        return text
+    print("> ", end="", flush=True, file=ui._side())
+    return input()
 
 
 def password(ui, prompt: str, ask) -> str | None:

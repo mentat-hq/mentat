@@ -1,7 +1,8 @@
 // One control per kind of setting. Each gets its row's spec and writes back with setValue or send.
 import { type Component, createEffect, createSignal, flush, For, onSettled, Show } from "solid-js";
 import { type Option, send, type Spec } from "./messages";
-import { Chevron, ComboArrow, Turn, Icon, XIcon } from "./icons";
+import { DOWN, LineIcon } from "../shared/chat/icons";
+import { ComboArrow, Turn, Icon, XIcon } from "./icons";
 import { Prs } from "./prs";
 import { list, rev, s, setValue, text, tf, visits } from "./store";
 
@@ -79,6 +80,24 @@ const Segmented: Control = (p) => {
   </Show>;
 };
 
+/** A few positions, an icon each (icons.tsx, by the option's name): the knob slides to the chosen one. The words are in the tips. */
+const Slide: Control = (p) => {
+  const at = () => Math.max(0, (p.spec.options || []).findIndex((o) => o.value === p.spec.value));
+  const onKey = (e: Key) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key], next = p.spec.options?.[at() + (step || 0)];
+    if (!step) return;
+    e.preventDefault();
+    if (!next) return;
+    e.currentTarget.querySelectorAll<HTMLElement>("button")[at() + step]?.focus();
+    setValue(p.spec, next.value);
+  };
+  return <div class="slide" role="radiogroup" aria-label={p.spec.label} style={{ "--at": at() }} onKeyDown={onKey}>
+    <For each={p.spec.options} keyed={(o: Option) => o.value}>{(o, i) =>
+      <button role="radio" aria-checked={tf(i() === at())} tabindex={i() === at() ? "0" : "-1"} aria-label={o().about || o().value} data-tip={o().about || o().value}
+        onClick={() => { if (p.spec.value !== o().value) setValue(p.spec, o().value); }}><Icon name={o().value} /></button>}</For>
+  </div>;
+};
+
 // Preview of the turn rail, built from the chat panel's own rail markup and CSS (media/rail.*).
 // Shows the real rail's scrolled-up state (a middle turn active, jump-to-latest shown), the only
 // state where every style shows all its parts. No "busy" pulse: the chat only pulses during a run.
@@ -92,7 +111,7 @@ function RailPreview(p: { value: string }) {
         <div class="turn-dots" ref={(el) => { dots = el; }}>
           <For each={[...Array(n).keys()]}>{(i) => <button class={["turn-dot", { active: i === n - 3 }]} />}</For>
         </div>
-        <button class="jump-latest on"><Chevron /></button>
+        <button class="jump-latest on"><LineIcon d={DOWN} w={1.4} /></button>
       </div>
       <div class="pv-bars">
         <For each={[{ w: 70, right: false }, { w: 50, right: true }, { w: 62, right: false }, { w: 56, right: true }, { w: 44, right: false }]}>{(b) =>
@@ -204,4 +223,4 @@ const Version: Control = (p) => {
   </div>;
 };
 
-export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, chips: Chips, action: Action, version: Version, service: Service, unload: Unload, prs: Prs };
+export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, slide: Slide, chips: Chips, action: Action, version: Version, service: Service, unload: Unload, prs: Prs };

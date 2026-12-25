@@ -2,6 +2,11 @@
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 24 2026, 07:02 UTC: the person approved moving every state to the calmer colors (mode color only on the mode switch and the input boxes).",
   "default": "2178f2bdc8f63758a5f9d6a6a8633614843cc4bb",
   "states": {
+    "approval-remembered/remembered": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
     "cards-and-errors/access-card": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
@@ -33,14 +38,39 @@
       "note": "#741: the demo's first message is typed in; the empty chat itself is unchanged"
     },
     "edit-card/change": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
-      "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "edit-card/long": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+    },
+    "edit-message/after-edit": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/confirm-card": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/edit-while-running": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/editing": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "edit-message/pencil-hover": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "editor-tab-swap/left": {
       "sha": "e7c484b955f02b768f985b275c16460ecce79fcf",
@@ -53,14 +83,19 @@
       "note": "Swap arrows between chat and code: the person on Dec 24 2026, 'a bit more fade and we are approved'; drawn with that extra fade"
     },
     "file-page/change": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
-      "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "file-page/file": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
-      "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "files-list/file": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "folder-popover/many": {
       "sha": "55f4ace521891738690def35157cb98717ce82dc",
@@ -77,25 +112,75 @@
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
+    "full-screen-files/file": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
     "full-screen-files/waiting": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
-      "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "full-screen/both-hidden": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "full-screen/finished": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "full-screen/full-width": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "full-screen/ghost": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
-      "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "full-screen/needs-you": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
-      "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "full-screen/new-chat": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "full-screen/new-chat-left-hidden": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "full-screen/overview": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
-      "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "full-screen/running": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "hosts-view/cards": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "hosts-view/popover": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "hosts-view/running": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "live-edits/follows": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
@@ -103,9 +188,9 @@
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
     "live-edits/waits": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
-      "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "mode-popovers/window": {
       "sha": "55f4ace521891738690def35157cb98717ce82dc",
@@ -113,24 +198,29 @@
       "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
     "overview/badge": {
-      "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
-      "date": "2026-12-24",
-      "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "overview/empty": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
-      "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "overview/open": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
-      "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "overview/past": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
-      "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "own-preset/ask-card": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "rail-edges/2 turns-dots": {
       "sha": "c8dd81c6ab12073879aa5d458e11dbd858218162",
@@ -217,6 +307,21 @@
       "date": "2026-12-24",
       "note": "The 👍 sits on the bubble's edge while the worker runs; Fable passed it (518)"
     },
+    "reply-to/restored": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "report-look/chat": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
+    "report-look/worker": {
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+    },
     "secret-found/secret-found": {
       "sha": "669973eb5fc35f56bcd06b3ad585b5ea33024803",
       "date": "2026-12-24",
@@ -228,34 +333,34 @@
       "note": "373: the card Fable passed on Dec 24, under the person's rule for that night"
     },
     "settings-inside/access": {
-      "sha": "1da013127499c68c9f75b6308b244dcf2daf85cd",
-      "date": "2026-12-24",
-      "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
+      "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
+      "date": "2026-12-25",
+      "note": "Access has the switch for other AI agents, asked for by the person on Dec 25 (icons, no word)"
     },
     "settings-inside/agent": {
-      "sha": "1da013127499c68c9f75b6308b244dcf2daf85cd",
-      "date": "2026-12-24",
-      "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-inside/build": {
-      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
-      "date": "2026-12-24",
-      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-inside/models": {
-      "sha": "1da013127499c68c9f75b6308b244dcf2daf85cd",
-      "date": "2026-12-24",
-      "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-inside/needs-you": {
-      "sha": "1da013127499c68c9f75b6308b244dcf2daf85cd",
-      "date": "2026-12-24",
-      "note": "Plain-list Settings popup over an even fade, after the person's two comments on Dec 24"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-inside/project": {
-      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
-      "date": "2026-12-24",
-      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-mode-accent/settings-ask": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
@@ -283,39 +388,39 @@
       "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
     },
     "settings-narrow/access": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
-      "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
+      "date": "2026-12-25",
+      "note": "Access has the switch for other AI agents, asked for by the person on Dec 25 (icons, no word)"
     },
     "settings-narrow/agent": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
-      "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-narrow/build": {
-      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
-      "date": "2026-12-24",
-      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-narrow/build-many": {
-      "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
-      "date": "2026-12-24",
-      "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-narrow/models": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
-      "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-narrow/project": {
-      "sha": "2c50c5cdf6bc1c9ac84a44875c7f4cbc9469afee",
-      "date": "2026-12-24",
-      "note": "One Settings popup at every size, approved by the person Dec 24: the Keep chats choices stay inside the box in a wide font too"
+      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "date": "2026-12-25",
+      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-tabs/access": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
-      "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
+      "date": "2026-12-25",
+      "note": "Access has the switch for other AI agents, asked for by the person on Dec 25 (icons, no word)"
     },
     "settings-tabs/agent": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
@@ -368,79 +473,79 @@
       "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
     },
     "shai-hulud-escapes/case0": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case1": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case10": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case11": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case12": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case14": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case16": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
-      "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case2": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case3": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case4": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case5": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case6": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case7": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case8": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-escapes/case9": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud-sticks/after-first": {
       "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
@@ -458,9 +563,9 @@
       "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
     "shai-hulud/outside-asks": {
-      "sha": "de699fedf404ff0086110b63e6292ea265c1bbcd",
-      "date": "2026-12-24",
-      "note": "The card says only the reason, approved by the person on a card Dec 24; with the » from PR 1083"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "shai-hulud/popover": {
       "sha": "55f4ace521891738690def35157cb98717ce82dc",
@@ -492,10 +597,30 @@
       "date": "2026-12-24",
       "note": "edit card: whole change on VS Code's own diff colors, asked for by the person on Dec 24"
     },
+    "worker-chips/after-stop-new-job": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "worker-chips/needs-you": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "worker-thread/after": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
+    "worker-thread/finished": {
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
+    },
     "worker-thread/overview": {
-      "sha": "d1f0d97502ad72a408c144a74766a8ff9910d755",
-      "date": "2026-12-24",
-      "note": "Groups and resting ring of the Overview: the person picked 'Approve it as built' on Dec 24 2026"
+      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
+      "date": "2026-12-25",
+      "note": "The time a run took stands under its answer, as the person asked"
     },
     "worker-thread/running": {
       "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",

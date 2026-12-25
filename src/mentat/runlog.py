@@ -28,9 +28,11 @@ class RunLog:
         self._cards: dict = {}  # by id, for as long as someone waits on one: an error can end the log before that
         self._failed: dict | None = None  # why the last run ended: nothing else keeps that
         self._steers: dict = {}  # sent during a run and not yet taken in
+        self._waited = self._since = 0  # ms this run waited on cards, and when the cards open now began to wait
 
     def begin(self, before: list[dict] | None) -> None:
         self.before, self._events, self._latest, self._failed = before, [], {}, None
+        self._waited, self._since = 0, _now()
 
     def run(self) -> list[dict]:
         return [*([self._failed] if self._failed else self._events), *self._latest.values(), *self._cards.values()]
@@ -71,10 +73,15 @@ class RunLog:
         kind = event.get("type")
         if kind in ENDS and not event.get("idle"):
             ran = self.before is not None
+            waited = self._waited + (_now() - self._since if self._cards else 0)
+            if ran and waited and kind in ("done", "cancelled", "error"):
+                event["waited"] = waited  # goes out with it: the panel leaves it out of the time the run took
             self.begin(None)
             if kind == "error" and ran:
                 self._failed = {**event, "at": _now()}
         elif kind in CARDS:
+            if not self._cards:
+                self._since = _now()
             self._cards[event.get("id")] = {**event, "at": _now()}
         elif kind == "steered":
             for item in (self._steers.pop(i, None) for i in event.get("ids") or []):
@@ -96,7 +103,8 @@ class RunLog:
     def answered(self, req_id) -> None:
         """Nobody waits on this card any more."""
         with self.lock:
-            self._cards.pop(req_id, None)
+            if self._cards.pop(req_id, None) and not self._cards:
+                self._waited += _now() - self._since
 
     def _keep(self, event: dict) -> None:
         self._events.append({**event, "at": _now()})

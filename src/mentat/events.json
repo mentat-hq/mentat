@@ -217,6 +217,10 @@
    "agent",
    "panel"
   ],
+  "here": [
+   "extension",
+   "panel"
+  ],
   "hide_starter": [
    "extension",
    "panel"
@@ -262,6 +266,10 @@
   ],
   "job_start": [
    "agent",
+   "panel"
+  ],
+  "keyboard": [
+   "extension",
    "panel"
   ],
   "left_side": [

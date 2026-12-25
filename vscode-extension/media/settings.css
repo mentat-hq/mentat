@@ -108,9 +108,28 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 }
 .toggle[aria-checked="true"] { background: var(--vscode-foreground); border-color: var(--vscode-foreground); }
 .toggle[aria-checked="true"]::after { transform: translateX(18px); background: var(--vscode-editor-background); opacity: 1; }
-.toggle:focus-visible, .seg button:focus-visible, .text:focus, .chips-add input:focus, .chips-add button:focus-visible {
+.toggle:focus-visible, .seg button:focus-visible, .slide button:focus-visible, .text:focus, .chips-add input:focus, .chips-add button:focus-visible {
   outline: 1px solid var(--mode-accent); outline-offset: 1px;
 }
+
+/* a sliding switch with an icon for each position: the toggle's look, and only its knob moves */
+.slide {
+  position: relative; display: inline-flex; padding: 2px; border-radius: 999px; flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--vscode-foreground) 30%, transparent);
+  background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+.slide::before {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 30px; height: 22px; border-radius: 999px;
+  background: var(--vscode-foreground); opacity: 0.75; transform: translateX(calc(var(--at) * 30px)); transition: transform 0.15s;
+}
+.slide button {
+  position: relative; width: 30px; height: 22px; padding: 0; border: 0; border-radius: 999px; background: transparent;
+  color: var(--vscode-foreground); opacity: 0.7; display: inline-flex; align-items: center; justify-content: center;
+}
+.slide button svg { width: 16px; height: 16px; }
+.row:has(.slide) .meta { display: none; }  /* no reset icon: the default is one click away, and the icon would wrap the label in a narrow panel */
+.slide button:hover { opacity: 1; }
+.slide button[aria-checked="true"] { opacity: 1; color: var(--vscode-editor-background); }
 
 /* text */
 .text {
