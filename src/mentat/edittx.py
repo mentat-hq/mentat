@@ -52,7 +52,7 @@ def error_rewind_enabled() -> bool:
 
 def _worktree_bases(root: Path) -> list[Path]:
     """`root`, plus the parent repo root only when `root` lives inside `.worktrees/<slug>` or `.mentat/worktrees/<slug>`."""
-    bases = [root]
+    bases, root = [root], root.resolve()   # a link to a worktree (links.py) counts as the worktree
     for anc in (root, *root.parents):
         if anc.parent.name == ".worktrees":
             bases.append(anc.parent.parent)

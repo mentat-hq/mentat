@@ -56,6 +56,11 @@ class Trees:
     def _link(self) -> None:
         links.fill(self.root, {n: self.trees[n].root if n in self.trees else real for n, real in links.of(self.home).items()})
 
+    @property
+    def branch(self) -> str:
+        """Their branches, to show."""
+        return ", ".join(dict.fromkeys(t.branch for t in self.trees.values()))
+
     def each(self) -> dict[str, Worktree]:
         """The worktrees, each once, by a project in it."""
         return {n: t for n, t in self.trees.items() if n == next(m for m, o in self.trees.items() if o.path == t.path)}

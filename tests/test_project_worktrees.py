@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import links, worktree
+from mentat import agent, links, worktree
 from mentat.worktrees import Trees, adopt
 from test_projects import _git, _repo
 
@@ -154,3 +154,70 @@ def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):
     assert again.root.exists()
     links.folder(list(links.of(made.home).values()))
     assert not again.root.exists() and made.home.exists()   # swept, since it leads to no worktree any more
+
+
+@pytest.fixture
+def ws(made: Trees):
+    from test_projects import _agent
+    w = _agent(made.home).ws
+    w.use_worktree = w.many_worktrees = True
+    w.task_hint = "add a total"
+    return w
+
+
+def test_an_edit_goes_to_the_projects_own_worktree(ws, tmp_path: Path):
+    etl, front = tmp_path / "work" / "etl", tmp_path / "play" / "frontend"
+    seen = []
+    ws.on_worktree = seen.append
+    said = ws.write_file("etl/run.py", "x = 2\n")
+    assert "etl on branch mentat/add-a-total" in said and "frontend" not in said
+    assert ws.root != ws.home and links.of(ws.root)["frontend"] == front and seen == [ws.worktree]
+    assert (etl / "run.py").read_text() == "x = 1\n" and _git(etl, "status", "--short") == "" and _git(etl, "branch", "--show-current") == "main"
+    assert ws.read_file("etl/run.py").endswith("x = 2") or "x = 2" in ws.read_file("etl/run.py")
+    (front / "notes.txt").write_text("not in git\n")
+    assert "note:" in ws.write_file("frontend/notes.txt", "changed\n")   # it stayed behind in the person's folder
+    assert (front / "notes.txt").read_text() == "not in git\n" and (ws.root / "frontend" / "notes.txt").read_text() == "changed\n"
+    assert ws.checkpoint("both")["files"] == ["etl/run.py", "frontend/notes.txt"]
+    assert "note:" not in ws.write_file("etl/run.py", "x = 3\n")
+
+
+def test_the_persons_own_paths_mean_the_worktree(ws, tmp_path: Path):
+    etl, front = tmp_path / "work" / "etl", tmp_path / "play" / "frontend"
+    ws.write_file("etl/run.py", "x = 2\n")
+    for name in (str(etl / "run.py"), "frontend/../etl/run.py", str(ws.home / "etl" / "run.py"), str(ws.worktree.trees["etl"].path / "run.py")):
+        assert ws.raw_path(name) == ws.root / "etl" / "run.py", name
+    assert ws.raw_path(str(front / "src")) == ws.root / "frontend" / "src"
+    assert ws._in_worktree(f"cat {etl}/run.py '{front}'") == f"cat {ws.root}/etl/run.py '{ws.root}/frontend'"
+    assert "x = 2" in ws.run_command(f"cd {etl} && cat run.py")
+
+
+def test_a_command_moves_the_projects_it_may_change(ws, tmp_path: Path):
+    etl, front = tmp_path / "work" / "etl", tmp_path / "play" / "frontend"
+    ws.ui.allow = agent.split_allow(None)
+    ws.run_command("cat etl/run.py")
+    assert ws.worktree is None   # it only reads
+    assert "NOT RUN" in ws.run_command("cd etl && git switch -c mine")
+    ws.run_command("cd etl && echo 'x = 5' > run.py")
+    assert (etl / "run.py").read_text() == "x = 1\n" and set(ws.worktree.trees) == {"etl"}
+    ws.run_command("for d in */; do touch $d/made; done")
+    assert set(ws.worktree.trees) == {"etl", "frontend"} and not (front / "made").exists() and (ws.root / "frontend" / "made").exists()
+    assert "main only changes" in ws.run_command(f"cd {etl}/.mentat/worktrees/../.. && git commit -am x")
+
+
+def test_a_project_without_a_worktree_is_edited_in_place(ws, tmp_path: Path):
+    plain = tmp_path / "notes"
+    plain.mkdir()
+    ws.root = links.folder([*links.of(ws.root).values(), plain])
+    for name in ("notes/a.txt", "etl/run.py", "notes/b.txt"):
+        ws.write_file(name, "x = 2\n")
+    assert sorted(p.name for p in plain.iterdir()) == ["a.txt", "b.txt"] and set(ws.worktree.trees) == {"etl"}
+
+
+def test_a_worktree_beside_its_project_counts_as_the_project(ws, tmp_path: Path):
+    mono = _repo(tmp_path / "mono", {"api/a.py": "a = 1\n"})
+    ws.root = links.folder([*links.of(ws.root).values(), mono / "api"])
+    ws.access.root = ws.root
+    ws.write_file("api/a.py", "a = 2\n")
+    path = ws.worktree.trees["api"].path
+    assert (path / "api" / "a.py").read_text() == "a = 2\n" and path.parent.parent.parent == mono
+    assert path in ws.access.folders and ws.access.where(path / "api" / "a.py") == "project" and ws.access.where(mono / "x") == "outside"

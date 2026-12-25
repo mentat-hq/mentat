@@ -28,7 +28,7 @@ _NEW_BRANCH = re.compile(r"-[a-zA-Z]*[bBcC]$|--(?:create|force-create|orphan)$")
 class Guard:
     def __init__(self, root: Path, git: Callable[..., tuple[int, str]], home: Path | None = None):
         self.root, self.git = root.resolve(), git   # git(*args, cwd=folder) -> (exit code, output)
-        self.own = (self.root, (home or root).resolve(), *links.of(self.root).values())
+        self.own = (self.root, (home or root).resolve(), *links.of(self.root).values(), *links.of(home or root).values())
         self.here = [self.root]                     # the folders the next command may run in
         self.back = [self.root]                     # for `cd -`
         self.pushed: list[list[Path]] = []          # for popd

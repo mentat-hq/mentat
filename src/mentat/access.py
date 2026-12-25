@@ -120,6 +120,7 @@ class Access:
         self.store = self.home / ".config" / "mentat" / "access.json"
         self.extra_read = [Path(x).expanduser().resolve() for x in (extra_read or []) if x]
         self.session_ok: set[Path] = set()
+        self.trees: list[Path] = []   # the chat's worktrees in a folder of links
         self._secrets: list[str] | None = None
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
@@ -263,8 +264,10 @@ class Access:
 
     @property
     def folders(self) -> list[Path]:
-        """The project's real folders: root, or in a folder of links the folders they lead to, without root."""
-        return links.projects(self.root)
+        """The project's real folders: root, or in a folder of links the folders they lead to, without root. And a worktree that
+        isn't in one of them: a project in a subfolder has it at the top of its repository."""
+        own = links.projects(self.root)
+        return own + [t for t in self.trees if not any(_under(t, f) for f in own)]
 
     def where(self, p: Path) -> str:
         if _under(p, self.root) or any(_under(p, f) for f in self.folders):
