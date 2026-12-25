@@ -311,6 +311,29 @@ def test_a_password_after_the_host_key_is_masked_from_its_first_letter(asked):
     assert "hunter" not in talk.term.all() + str(talk.got) and len(replies(talk)) == 1
 
 
+@pytest.mark.parametrize("keys, sent", [("\r", 1), ("\x15", 0), ("\x7f" * 6, 0), ("", 0)])
+def test_a_password_gets_the_row_once_the_message_has_left_it(talk, keys, sent):
+    talk.inp.send_text("go\r")
+    talk.shows("┃ go")
+    talk.inp.send_text("status")
+    talk.shows("┃ status")
+    talk.event("ssh_prompt", id=1, kind="sudo", host="box", user="me", command="apt update")
+    talk.shows("tab answers it")
+    drawn = []
+    talk.term.drawn = lambda: drawn.append(talk.term.all())
+    if not keys:        # emptied by something other than a key, as after a picture from the clipboard
+        talk.chat.loop.call_soon_threadsafe(talk.box.session.default_buffer.reset)
+        talk.until(lambda: not talk.box.session.default_buffer.text)
+    talk.inp.send_text(keys + "hunter42")       # in one go: the first letter is masked too
+    talk.shows("┃ ********")
+    talk.inp.send_text("\r")
+    talk.until(lambda: replies(talk))
+    assert replies(talk) == [{"id": 1, "approved": True, "secret": "hunter42"}]
+    assert [m["text"] for m in talk.got if m["type"] in ("task", "steer")] == ["go", *["status"] * sent]
+    assert not any("hunter" in text or "┃ h" in text for text in drawn)
+    assert "hunter" not in str(list(talk.box.session.history.get_strings()))
+
+
 def test_a_search_of_old_messages_gives_way_to_a_question(talk, asked):
     talk.inp.send_text("\x12")
     talk.shows("search")

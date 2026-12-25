@@ -446,10 +446,16 @@ class Chat:
             self._reply(ask.typed(text))
 
     def _key_pressed(self, _) -> None:
+        self._secret_next()     # the row may also have been emptied without a key
         self.keyed = time.monotonic()
         if self.asks and self.keyed - self.told > HERE_S:   # Hands-off gives them the time again
             self.told = self.keyed
             self.send(type="here")
+
+    def _secret_next(self, _=None) -> None:
+        """The message that kept a password question waiting has left the row: the next key is the password's first."""
+        if self.asks and self.asks[0].secret and not (self.session.default_buffer.text or self.box.menu):
+            self._open()
 
     # ---- the box
 
@@ -723,6 +729,7 @@ class Chat:
         window = self.session.layout.current_window
         window.always_hide_cursor = window.always_hide_cursor | self._picks
         app.key_processor.before_key_press += self._key_pressed
+        app.key_processor.after_key_press += self._secret_next
         app.erase_when_done = True
         app.cpr_not_supported_callback = lambda: None           # its warning would be printed into the chat
         draw = app._redraw
