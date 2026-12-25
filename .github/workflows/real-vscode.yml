@@ -187,6 +187,7 @@ jobs:
           path: ${{ runner.temp }}/real-vscode
           if-no-files-found: ignore
           retention-days: 3
+          overwrite: true  # a re-run job replaces its failed try, or the score may use those pictures
       - name: Shard result
         run: |
           echo "real check: ${{ steps.real.outcome }}, mockups: ${{ steps.mock.outcome }}"
@@ -325,3 +326,4 @@ jobs:
           path: ${{ runner.temp }}/real-vscode
           if-no-files-found: ignore
           retention-days: 14
+          overwrite: true
