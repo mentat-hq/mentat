@@ -81,7 +81,8 @@ CONDUCTOR_CTX = 6144  # what the conductor gets of the context while a worker ru
 
 def second_slot(tier: HwTier) -> bool:
     """Does the conductor get a slot of its own, so it answers while the worker writes? Off unless MENTAT_SECOND_SLOT=1, and
-    only for the 16 GB model, the one it was measured with (Dec 25 2026: 7 s an answer, not 15; ends on by default or deleted)."""
+    only for the 16 GB model, the one it was measured with (Dec 25 2026: 7 to 9 s an answer, not 15).
+    bench/ladder/second-slot-score.py decides by Dec 31 2026: on by default, or deleted."""
     return os.environ.get("MENTAT_SECOND_SLOT") == "1" and tier.name == "full" and (tier.vram_gb or 0) >= TIERS["large"].min_vram_gb
 
 

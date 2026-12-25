@@ -17,7 +17,7 @@ def two(monkeypatch):
 
 
 def test_only_a_16_gb_card_gets_it(two, monkeypatch):
-    assert "parallel = 2\nkv-unified = true\ncache-idle-slots = false\n" in engine.preset([], hardware.pick(16))
+    assert "parallel = 2\nkv-unified = true\nkv-unified-per-slot = 26624\ncache-idle-slots = false\n" in engine.preset([], hardware.pick(16))
     assert (os.environ["MENTAT_MAX_CTX"], hardware.conductor_ctx()) == ("26624", 6144)
     for vram in (12, 8, None):
         hardware.apply_env(hardware.pick(vram))
@@ -47,6 +47,9 @@ def test_the_conductor_moves_over_only_beside_a_worker(two, monkeypatch):
     size = [sum(len(m["content"]) for m in s["messages"]) for s in sent]
     assert size[1] < 6144 * 4 < size[0]  # its chat is cut down to its own small window
     assert llamacpp.request(llm.body("m", [], 8192))["id_slot"] == 0  # the worker's calls
+    first = "A long bug report. " * 700  # it is never cut, so it can't fit into the small slot
+    orchestrator.Orchestrator._front_call(boss, [{"role": "user", "content": first}, *long[1:]])
+    assert sent[-1]["id_slot"] == 0 and sent[-1]["messages"][0]["content"] == first
 
 
 @pytest.mark.parametrize("slots", [1, 2])

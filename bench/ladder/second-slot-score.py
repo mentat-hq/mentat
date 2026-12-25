@@ -7,23 +7,27 @@ The 14 tasks that passed in the full score of Dec 25 (one slot, 14 of 21) run wi
 can't show a loss. A task that fails runs once more with one slot, on the same card and commit. A lost task fails with two and passes with one.
 - Drop: 4 lost tasks. The slot's code is deleted.
 - Keep: fewer than 4, as soon as 4 can't be reached any more. The slot is on by default for 16 GB cards.
-Why 4: a task that passed once passes again in about 85 of 100 runs, so 14 tasks lose 1 or 2 by luck alone, and 4 or more in about 1 of
-10 tests. If two slots passed only 60 of 100, 4 or more would show in about 7 of 10.
+- Time is up (3.5 h): with 11 or more tasks decided, 3 lost ones drop it and fewer keep it. With under 11, no verdict.
+Why 4: if a task that passed once passes again in 85 of 100 runs (a guess: few were ever repeated), 14 tasks lose 1 or 2 by luck alone,
+and 4 or more in 1 of 10 tests; at 70 of 100 in 1 of 3. If two slots passed only 60 of 100, 4 or more would show in 3 of 4 tests, at 75
+of 100 only in 1 of 3. So Keep means that no big loss was seen, not that there is none.
 A task that fails with one slot too says something about the card or main, not about the slot: 4 such tasks end it without a verdict.
 One 4060 Ti, $0.80 at most.
 """
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"one": {}, "two": {"MENTAT_SECOND_SLOT": "1"}}
-HOURS = 4.2
+HOURS = 3.75
 SEED, LOST = 42, 4
 ARGS = ["--prs", "--limit", "1800", "--hang", "600"]
 TASKS = ["pr204", "pr257", "pr264", "pr49", "pr342", "pr326", "pr206", "pr201", "pr255", "pr109", "pr143", "pr261", "pr250", "pr230"]
-PRESET = Path.home() / ".local/share/mentat/engine/models.ini"
+LOG = Path.home() / ".local/share/mentat/engine/server.log"
+END = time.time() + 3.5 * 3600
 
 
 def check():
@@ -40,15 +44,17 @@ def check():
 
 
 def run(arm, task, seed, env, folder):
+    if (Path.home() / ".cache/mentat/gpu-run.sh").exists():
+        raise ValueError("not on a shared machine: this restarts the engine under other chats")
     from ladder import bench_run
     with (folder / "engine.log").open("w") as log:  # the server reads the number of slots only when it starts
         for do in ("stop", "start"):
             subprocess.run([sys.executable, "-m", "mentat", "engine", do], env={**env, "PYTHONPATH": str(Path.cwd() / "src")},
-                           stdout=log, stderr=log, timeout=180, check=do == "start")
-    if ("parallel = 2" in PRESET.read_text()) != (arm == "two"):
-        return {"end": "the server has the wrong number of slots"}
+                           stdout=log, stderr=log, timeout=180, check=False)
     row = bench_run(SimpleNamespace(MODEL=MODEL, ARGS=ARGS), arm, task, seed, env, folder)
     row["probe"] = row.pop("tok_s", None)  # a fresh server's probe jumps between 50 and 200 with its drafts: no reason to void a pair
+    if ("n_slots = 2" in LOG.read_text(errors="replace")) != (arm == "two"):  # the model's own lines, so only after the run
+        return {**row, "end": "the server had the wrong number of slots"}
     return row
 
 
@@ -71,4 +77,6 @@ def step(rows):
         return f"No verdict, today's code or this card fails them too: {said}"
     if len(lost) + len(left) < LOST:
         return f"Keep: {said}"
+    if time.time() > END:
+        return f"{'No verdict' if len(left) > 3 else 'Drop' if len(lost) > 2 else 'Keep'}, time is up: {said}"
     return "two", left[0], SEED

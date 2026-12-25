@@ -54,11 +54,16 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     num_ctx = opts["num_ctx"]
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
     # server refuses a prompt that is still too long, it never drops old messages.
-    messages = copy.deepcopy(messages)
+    whole, messages = messages, copy.deepcopy(messages)
     # The first request the person made stays word for word, like the agent's task; only the middle is trimmed.
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
-    fitted, sent_chars, sent_est = ctxguard.prepare(
-        messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
+    try:
+        fitted, sent_chars, sent_est = ctxguard.prepare(
+            messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
+    except ctxguard.ContextOverflow:
+        if not slot:
+            raise
+        return _default_chat(model, whole, tools, stopped=stopped)  # too long for the small slot: wait for the big one
     payload = llm.body(model, messages, num_ctx, tools=tools, options=opts, **slot)
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,

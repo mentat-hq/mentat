@@ -5,6 +5,7 @@ Only where the lock file exists; elsewhere this does nothing.
 """
 from __future__ import annotations
 
+import contextlib
 import http.client
 import os
 import threading
@@ -61,13 +62,18 @@ def _enter() -> bool:
                 return False
             raise
         _mine.append(lock)
-    os.utime(gpuqueue.LOCK)  # gpu-wait.sh lets a job start once this is 90 s old
+        _stamp()
     return True
 
 
 def _leave() -> None:
     with _guard:
         lock = _mine.pop()
-        os.utime(gpuqueue.LOCK)
+        _stamp()
         if not _mine:
             lock.close()
+
+
+def _stamp() -> None:
+    with contextlib.suppress(OSError):  # the file can be gone; the lock must be given back all the same
+        os.utime(gpuqueue.LOCK)  # gpu-wait.sh lets a job start once this is 90 s old

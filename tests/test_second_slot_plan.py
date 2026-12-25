@@ -13,7 +13,7 @@ PLAN = runpy.run_path(str(Path(__file__).parent.parent / "bench/ladder/second-sl
     ([0, 1, 2], [], 17, "Keep: 11 of 14"),
     ([10, 11, 12, 13], [], 18, "Drop: 10 of 14"),
     ([0, 1, 2, 3, 5], [0, 1, 2, 3], 8, "No verdict"),
-    ([0, 1, 2, 5], [1], 19, "Keep: 10 of 14"),
+    ([0, 1, 2, 5], [1], 18, "Keep: 10 of 14"),
 ])
 def test_rule(two, one, runs, verdict):
     rows, tasks = [], PLAN["TASKS"]
