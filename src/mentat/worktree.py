@@ -14,7 +14,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import links
+from . import links, newfolders
 
 DIR = ".mentat/worktrees"
 CHECKPOINT_PREFIX = "mentat checkpoint: "
@@ -124,6 +124,39 @@ def _checked_out_branches(top: Path) -> set[str]:
             for ln in out.splitlines() if ln.startswith("branch refs/heads/")}
 
 
+def _add(top: Path, path: Path, *how: str) -> tuple[int, str]:
+    """`git worktree add`, with its folders made first, so that VS Code sees what changes in them (newfolders.py)."""
+    if not newfolders.STEP:
+        return git(top, "worktree", "add", "-q", *how, timeout=120)
+    try:
+        newfolders.make([path.parent])
+        path.mkdir()
+        newfolders.moment()
+    except OSError as e:  # another chat took the name just now
+        return 1, str(e)
+    code, out = git(top, "worktree", "add", "-q", "--no-checkout", *how, timeout=120)
+    if code != 0:
+        path.rmdir()
+        return code, out
+    # Names that git puts in quotes are left to the checkout: VS Code misses what happens in those.
+    names = git(path, "-c", "core.quotePath=true", "ls-tree", "-rd", "--name-only", "HEAD")[1].splitlines()
+    folders = [path / n for n in names if not n.startswith('"')]
+    try:
+        newfolders.make(folders)
+        code, out = git(path, "-c", "core.hooksPath=/dev/null", "checkout", "-q", "-f", timeout=120)
+    except OSError as e:
+        code, out = 1, str(e)
+    if code != 0:
+        git(top, "worktree", "remove", "--force", str(path), timeout=60)
+        return code, out
+    for folder in sorted(folders, reverse=True):  # a sparse checkout leaves some empty
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+    head = git(path, "rev-parse", "HEAD")[1]
+    git(path, "hook", "run", "--ignore-missing", "post-checkout", "--", "0" * len(head), head, "1", timeout=120)  # as git's own add
+    return 0, ""
+
+
 def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree | None, str]:
     """A new worktree and branch for this task, starting from the checkout's HEAD plus its uncommitted changes to
     tracked files (untracked files stay behind). With `branch`, use that existing branch (or a detached worktree at
@@ -149,8 +182,7 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
             name, n = f"{base_name}-{n}", n + 1
         path = top / DIR / name
         _exclude(top)
-        cmd = ["worktree", "add", "-q", *(["--detach"] if detached else []), str(path), target]
-        code, out = git(top, *cmd, timeout=120)
+        code, out = _add(top, path, *(["--detach"] if detached else []), str(path), target)
         if code != 0:
             return None, f"git worktree add failed: {out[:200]}"
         return Worktree(path=path.resolve(), branch=target, base=tip.strip(), home=top, prefix=prefix,
@@ -168,8 +200,7 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
         name, n = f"{base_name}-{n}", n + 1
     path = top / DIR / name
     _exclude(top)
-    code, out = git(top, "worktree", "add", "-q", "--no-track", "-b", f"mentat/{name}", str(path), head.strip(),
-                    timeout=120)
+    code, out = _add(top, path, "--no-track", "-b", f"mentat/{name}", str(path), head.strip())
     if code != 0:
         return None, f"git worktree add failed: {out[:200]}"
     wt = Worktree(path=path.resolve(), branch=f"mentat/{name}", base=head.strip(), home=top, prefix=prefix)

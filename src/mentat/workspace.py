@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import difftext, edittx, lineends, links, main_guard
+from . import difftext, edittx, lineends, links, main_guard, newfolders
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -934,7 +934,7 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
-        p.parent.mkdir(parents=True, exist_ok=True)
+        newfolders.make([p.parent])
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
