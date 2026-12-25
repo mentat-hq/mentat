@@ -174,7 +174,8 @@ def run(ws, label: str, cmd: str) -> str:
         ws.check_env = {}
     if kind == "pytest" and not passed(result) and NO_PYTEST.search(result) and not TESTS_RAN.search(result):
         from . import prtext
-        ws.checks_seen.pop(prtext.check_label(cmd), None)   # not a failed test run either
+        seen = prtext.check_label(cmd)
+        ws.checks_seen.pop(projects.label_in(project, seen) if project else seen, None)   # not a failed test run either
         return "NOT RUN: pytest isn't installed for this project\n" + result
     return result
 
@@ -192,11 +193,10 @@ def leave_unfinished(ws, actions: list[dict], fails: list[tuple[str, str]]) -> l
 
     They name no failing test, so there is nothing to fix: #311's worker had its fix, its passing tests and its PR
     after 4 minutes, was told "some FAILED", and chased that until the person pressed Stop. The report says it instead."""
-    if ws.tests_ok_at != len(ws.undo):
-        return fails
     left = []
     for label, out in fails:
-        if projects.label_of(label)[1] not in ("pytest", "npm test") or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
+        if not ws.tests_passed(projects.label_of(label)[0]) or projects.label_of(label)[1] not in ("pytest", "npm test") \
+                or not out.startswith("TIMED OUT") or _NAMED_FAILURE.search(out):
             left.append((label, out))
             continue
         marks = "".join(_PROGRESS.findall(out))
