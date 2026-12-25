@@ -564,11 +564,6 @@ class MentatViewProvider {
     }
     if (!file || !fs.existsSync(file)) return;
     const uri = vscode.Uri.file(file);
-    const folder = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    if (this._fullScreen && !this._tab.on && fs.statSync(file).isDirectory() && files.inside(this._workspaceRoot(), folder)) {
-      this._post({ type: "files", root: "", changed: [], dirs: {}, reveal: folder });
-      return;
-    }
     if (fs.statSync(file).isDirectory()) { vscode.commands.executeCommand("revealInExplorer", uri); return; }
     if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri, this._beside()); return; }
     if (this._readInside(file, line)) return;
@@ -782,44 +777,13 @@ class MentatViewProvider {
   _beside(options) { return this._tab.on ? { viewColumn: this._tab.beside, ...options } : options; }
 
   /** With mentat over the whole window a file is read inside it, since any editor that opens ends that. False: show it in the editor. */
-  _readInside(file, line, change, again) {
-    this._fileAsk = null;  // an answer still on its way is for a file no longer wanted
-    const diff = change && change.diff, gone = diff && !fs.existsSync(file);
-    const text = !this._fullScreen || this._tab.on || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
+  _readInside(file, line, again) {
+    const text = !this._fullScreen || this._tab.on || !this._view || !this._view.visible ? null : files.readText(file);
     if (text === null) return false;
     const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff, again: Boolean(again) });
-    this._fileShown = { file, line, change };
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, again: Boolean(again) });
+    this._fileShown = { file, line };
     return true;
-  }
-
-  /** The files list in full screen: what it shows, and a file picked in it. */
-  async _files(msg) {
-    const project = this._workspaceRoot();
-    if (msg.op === "list") {
-      const ask = this._listAsk = {}, got = await files.list(project, msg.branch, msg.dirs || []);
-      if (ask !== this._listAsk) return;  // a newer list is on its way
-      this._filesRoot = got.root;
-      this._post({ type: "files", ...got, root: got.root.split(path.sep).join("/") });
-      return;
-    }
-    const again = msg.op === "again" && this._fileShown;
-    if (again && !again.change) { this._readInside(again.file, again.line, null, true); return; }
-    const root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
-    if (!root || !files.inside(root, rel) || (msg.op === "again" && !again)) return;
-    const ask = this._fileAsk = {}, file = path.join(root, rel);
-    const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
-    if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
-    if (this._tab.on && change && change.diff) { await this._showChange(root, rel, ask); return; }
-    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file), this._beside());
-  }
-
-  /** A changed file beside mentat's tab, against the last commit. A deleted one has nothing on its right. */
-  async _showChange(root, rel, ask) {
-    const now = vscode.Uri.file(path.join(root, rel)), was = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/head" + now.path }), none = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/none" + now.path });
-    this._diffProvider.set(was, await files.head(root, rel));
-    this._diffProvider.set(none, "");
-    if (ask === this._fileAsk) vscode.commands.executeCommand("vscode.diff", was, fs.existsSync(now.fsPath) ? now : none, path.basename(rel), this._beside({ preview: true }));
   }
 
   async _openFile(relPath, line, inEditor) {
@@ -1535,7 +1499,7 @@ class MentatViewProvider {
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
     } else if (msg.type === "files") {
-      this._files(msg).catch((err) => this._post({ type: "info", text: `Could not read the files: ${err.message}` }));
+      if (this._fileShown) this._readInside(this._fileShown.file, this._fileShown.line, true);
     } else if (msg.type === "show_history") {
       this.showHistory();
     } else if (msg.type === "stop") {
