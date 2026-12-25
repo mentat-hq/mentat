@@ -8,7 +8,7 @@
   },
   "steps": [
     {
-      "click": "#wormModeBtn"
+      "click": "#handsOffModeBtn"
     },
     {
       "wait": "document.querySelector('#modePop.open .mp-go')",
@@ -18,14 +18,14 @@
       "sleep": 300
     },
     {
-      "shot": "worm",
+      "shot": "hands-off",
       "crop": "#modePop",
       "pad": 14,
       "zoom": 2
     },
     {
       "measure": "#modePop",
-      "as": "worm-pop"
+      "as": "hands-off-pop"
     },
     {
       "assert": "!document.querySelector('#modePop input[type=checkbox]')",

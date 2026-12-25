@@ -166,7 +166,7 @@ function slashCommand(text: string): boolean {
   switch (cmd) {
     case "/plan": case "/act":
       setInput("");
-      setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Shai-Hulud and Auto
+      setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Hands-off and Auto
       return true;
     case "/init": input.value = INIT; sendTask("", true); return true;
   }
@@ -214,7 +214,7 @@ export function stopRun(): void {
 
 // ---- keys and paste ----
 
-const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "shai-hulud": "ask" };
+const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "hands-off": "ask" };
 function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(NEXT[s.curMode]); return; }
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }

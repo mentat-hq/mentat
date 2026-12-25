@@ -94,7 +94,7 @@ for (const file of viewSources(path.join(extDir, ".."))) {
   const props = Object.assign({}, ...[].concat(pkg.contributes?.configuration || []).map((c) => c.properties || {}));
   for (const [k, v] of Object.entries(props)) for (const key of ["description", "markdownDescription"]) if (v[key] && oneLine(v[key])) bad(`package.json ${k}`, v[key]);
 }
-{ // the host's popover tooltips: Auto preset details and Shai-Hulud folder reasons
+{ // the host's popover tooltips: Auto preset details and Hands-off folder reasons
   const ext = fs.readFileSync(path.join(extDir, "extension.js"), "utf8");
   for (const m of ext.matchAll(/detail: "([^"]*)"|add\([^,]+, "[a-z]+", (?:[^,?]*\? )?"([^"]*)"(?: : "([^"]*)")?/g))
     for (const x of [m[1], m[2], m[3]]) if (x) longTip(x, "extension.js");

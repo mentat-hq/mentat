@@ -10,13 +10,13 @@ import { paintWelcomeGhost } from "./Welcome";
 
 // The mode buttons, the accent the mode gives the panel, and the ghost chat switch.
 
-export const modeBtn: Record<Mode, HTMLElement> = { ask: byId("askModeBtn"), edit: byId("editModeBtn"), auto: byId("autoModeBtn"), "shai-hulud": byId("wormModeBtn") };
+export const modeBtn: Record<Mode, HTMLElement> = { ask: byId("askModeBtn"), edit: byId("editModeBtn"), auto: byId("autoModeBtn"), "hands-off": byId("handsOffModeBtn") };
 const LOOK: Record<Mode, { accent: string; card: string; btn: string }> = {
   ask: { accent: "m-ask", card: "plan-mode", btn: "plan" }, edit: { accent: "m-edit", card: "edit-mode", btn: "edit" },
-  auto: { accent: "m-auto", card: "auto-mode", btn: "auto" }, "shai-hulud": { accent: "m-worm", card: "worm-mode", btn: "" },
+  auto: { accent: "m-auto", card: "auto-mode", btn: "auto" }, "hands-off": { accent: "m-hands-off", card: "hands-off-mode", btn: "" },
 };
-const MODES: Mode[] = ["ask", "edit", "auto", "shai-hulud"];
-const WORM_TIP = modeBtn["shai-hulud"].dataset.tip ?? "", AUTO_TIP = modeBtn.auto.dataset.tip ?? "";
+const MODES: Mode[] = ["ask", "edit", "auto", "hands-off"];
+const HANDS_OFF_TIP = modeBtn["hands-off"].dataset.tip ?? "", AUTO_TIP = modeBtn.auto.dataset.tip ?? "";
 const ghost = byId("ghostSwitch");
 
 /** The mode changed: its button, its accent, every composer card (the worker view's too). */
@@ -24,13 +24,13 @@ export function updatePlanBtn(): void {
   const cards = document.querySelectorAll(".composer-card");
   for (const m of MODES) {
     const on = m === s.curMode, look = LOOK[m];
-    modeBtn[m].className = (m === "shai-hulud" ? "worm " : "") + (on ? "active " + look.btn : "");
+    modeBtn[m].className = (m === "hands-off" ? "hands-off " : "") + (on ? "active " + look.btn : "");
     document.body.classList.toggle(look.accent, on);
     for (const c of cards) c.classList.toggle(look.card, on);
   }
 }
 export function setMode(m: Mode): void {
-  if (m === "shai-hulud") { toggleModePop("worm"); return; }  // pick folders first; the agent's "mode" event switches us
+  if (m === "hands-off") { toggleModePop("hands-off"); return; }  // pick folders first; the agent's "mode" event switches us
   v.pickedMode = m; v.isPlan = m === "ask";
   put((x) => { x.curMode = m; });
   updatePlanBtn();
@@ -66,7 +66,7 @@ export function mountModeStrip(): void {
   render(() => <AutoLabel />, modeBtn.auto);
   render(() => <Eye />, byId("followEye"));
   watch(() => (own() ? "Auto: " + own()?.label + " preset" : s.curMode === "auto" ? "Click to pick a preset" : AUTO_TIP), (tip) => { modeBtn.auto.dataset.tip = tip; });
-  watch(() => (s.wormFolders ? "Hands-off in:\n" + s.wormFolders.join("\n") : WORM_TIP), (tip) => { modeBtn["shai-hulud"].dataset.tip = tip; });
+  watch(() => (s.handsOffFolders ? "Hands-off in:\n" + s.handsOffFolders.join("\n") : HANDS_OFF_TIP), (tip) => { modeBtn["hands-off"].dataset.tip = tip; });
   watch(() => s.incognito, (on) => {
     ghost.classList.toggle("on", on);
     ghost.setAttribute("aria-checked", String(on));
@@ -76,6 +76,6 @@ export function mountModeStrip(): void {
   modeBtn.ask.onclick = () => setMode("ask");
   modeBtn.edit.onclick = () => setMode("edit");
   modeBtn.auto.onclick = (e) => { if (s.curMode === "auto") { e.stopPropagation(); toggleModePop("auto"); } else setMode("auto"); };
-  modeBtn["shai-hulud"].onclick = (e) => { e.stopPropagation(); toggleModePop("worm"); };
+  modeBtn["hands-off"].onclick = (e) => { e.stopPropagation(); toggleModePop("hands-off"); };
   ghost.onclick = (e) => { e.stopPropagation(); if (s.welcome) post({ type: "set_incognito", on: !s.incognito }); };
 }

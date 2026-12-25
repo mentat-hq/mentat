@@ -33,7 +33,7 @@
   },
   "steps": [
     {
-      "assert": "(() => { const modes = ['m-ask', 'm-edit', 'm-auto', 'm-worm'], was = modes.filter((m) => document.body.classList.contains(m)); const seg = document.querySelector('.mode-seg'); const rgb = (box, c) => { const p = document.createElement('i'); p.style.color = c; box.append(p); const v = getComputedStyle(p).color; p.remove(); return v.match(/[\\d.]+/g).slice(0, 3).map(Number); }; const lab = ([r, g, b]) => { [r, g, b] = [r, g, b].map((c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b, z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883; const f = (v) => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116; return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))]; }; const c = {}; seg.style.transition = 'none'; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); c[m] = lab(rgb(seg, 'var(--mode-accent)')); } document.body.classList.remove(...modes); document.body.classList.add(...was); getComputedStyle(document.body).color; seg.style.transition = ''; c.move = lab(rgb(document.body, 'var(--m-spice)')); const all = [...modes, 'move']; let min = 1e9; for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) min = Math.min(min, Math.hypot(...c[all[i]].map((v, k) => v - c[all[j]][k]))); window.__minDE = Math.round(min); return min >= 35; })()",
+      "assert": "(() => { const modes = ['m-ask', 'm-edit', 'm-auto', 'm-hands-off'], was = modes.filter((m) => document.body.classList.contains(m)); const seg = document.querySelector('.mode-seg'); const rgb = (box, c) => { const p = document.createElement('i'); p.style.color = c; box.append(p); const v = getComputedStyle(p).color; p.remove(); return v.match(/[\\d.]+/g).slice(0, 3).map(Number); }; const lab = ([r, g, b]) => { [r, g, b] = [r, g, b].map((c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b, z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883; const f = (v) => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116; return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))]; }; const c = {}; seg.style.transition = 'none'; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); c[m] = lab(rgb(seg, 'var(--mode-accent)')); } document.body.classList.remove(...modes); document.body.classList.add(...was); getComputedStyle(document.body).color; seg.style.transition = ''; c.move = lab(rgb(document.body, 'var(--m-spice)')); const all = [...modes, 'move']; let min = 1e9; for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) min = Math.min(min, Math.hypot(...c[all[i]].map((v, k) => v - c[all[j]][k]))); window.__minDE = Math.round(min); return min >= 35; })()",
       "msg": "two mode accents, or one and the spice of your move, look alike (CIE76 ΔE under 35)"
     },
     {
@@ -178,7 +178,7 @@
       "zoom": 2
     },
     {
-      "click": "#wormModeBtn"
+      "click": "#handsOffModeBtn"
     },
     {
       "wait": "document.querySelector('#modePop.open .mp-row[data-path$=\"/Downloads\"]')",
@@ -195,7 +195,7 @@
       "click": "#modePop .mp-go"
     },
     {
-      "wait": "s.mode === 'shai-hulud'",
+      "wait": "s.mode === 'hands-off'",
       "timeout": 8000
     },
     {
@@ -203,36 +203,36 @@
     },
     {
       "assert": "(() => { const rgb = (c) => { const p = document.createElement('i'); p.style.color = c; document.querySelector('.mode-seg').append(p); const v = getComputedStyle(p).color; p.remove(); const n = v.match(/[\\d.]+/g).map(Number); return v.startsWith('color(') ? n.slice(0, 3).map((x) => x * 255) : n.slice(0, 3); }; const L = (c) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L('var(--mode-accent)'), b = L(getComputedStyle(document.body).backgroundColor); window.__cr = ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)); return window.__cr >= 3; })()",
-      "msg": "worm accent needs 3:1 contrast on the chat background"
+      "msg": "hands-off accent needs 3:1 contrast on the chat background"
     },
     {
-      "js": "console.log('contrast worm', window.__cr.toFixed(2))"
+      "js": "console.log('contrast hands-off', window.__cr.toFixed(2))"
     },
     {
       "assert": "getComputedStyle(document.querySelector('.turn-dot.active')).backgroundColor === getComputedStyle(document.body).color",
-      "msg": "worm: the active rail dot is the text colour, not the mode's"
+      "msg": "hands-off: the active rail dot is the text colour, not the mode's"
     },
     {
-      "shot": "worm",
+      "shot": "hands-off",
       "crop": ".composer-card, .turn-rail",
       "pad": 6,
       "zoom": 2
     },
     {
-      "wait": "document.querySelector('.mode-note.worm')",
+      "wait": "document.querySelector('.mode-note.hands-off')",
       "timeout": 5000
     },
     {
-      "assert": "(() => { const n = document.querySelector('.mode-note.worm'); return n.getBoundingClientRect().height < 24 && /^Hands-off in \\d+ folders?$/.test(n.textContent.trim()) && n.dataset.tip.includes('/'); })()",
+      "assert": "(() => { const n = document.querySelector('.mode-note.hands-off'); return n.getBoundingClientRect().height < 24 && /^Hands-off in \\d+ folders?$/.test(n.textContent.trim()) && n.dataset.tip.includes('/'); })()",
       "msg": "Hands-off notice should be one line with the folders on hover"
     },
     {
-      "assert": "getComputedStyle(document.getElementById('composerCard'), '::after').animationName === 'worm-shimmer' && ['ask','edit','auto'].length",
+      "assert": "getComputedStyle(document.getElementById('composerCard'), '::after').animationName === 'hands-off-shimmer' && ['ask','edit','auto'].length",
       "msg": "only Hands-off shimmers"
     },
     {
-      "shot": "worm-note",
-      "crop": ".mode-note.worm",
+      "shot": "hands-off-note",
+      "crop": ".mode-note.hands-off",
       "pad": 6,
       "zoom": 2
     },

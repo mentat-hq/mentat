@@ -35,7 +35,7 @@
     {"sleep": 300},
     {"js": "document.getElementById('editModeBtn').click()"},
     {"wait": "s.mode === 'edit'"},
-    {"host": {"type": "mode_note", "mode": "shai-hulud", "text": "Hands-off in 1 folder"}},
+    {"host": {"type": "mode_note", "mode": "hands-off", "text": "Hands-off in 1 folder"}},
     {"sleep": 100},
     {"assert": "!!document.querySelector('.welcome-sub.note')", "msg": "the mode notice shows in the line's place"},
     {"js": "(async () => { const t = () => document.body.classList.toggle('vscode-light'), nap = () => new Promise((r) => setTimeout(r, 500)); t(); await nap(); t(); await nap(); return 'theme class switched and back'; })()"},

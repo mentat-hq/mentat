@@ -1,6 +1,6 @@
 {
   "name": "settings-mode-accent",
-  "about": "Real VS Code check: the mentat view title has a sliders icon for Settings (no ... menu) that opens the Settings page, and Settings has no mode colour: toggles, open tab, section headers and Add are the same neutral colours in Ask, Edit, Auto and Shai-Hulud, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
+  "about": "Real VS Code check: the mentat view title has a sliders icon for Settings (no ... menu) that opens the Settings page, and Settings has no mode colour: toggles, open tab, section headers and Add are the same neutral colours in Ask, Edit, Auto and Hands-off, with 3:1 contrast and nothing moving. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-mode-accent.json --theme dark,light Gallery and fidelity: real VS Code only (engine real; run.mjs has no Settings tab or view title).",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -138,7 +138,7 @@
       "click": "#setBack"
     },
     {
-      "click": "#wormModeBtn"
+      "click": "#handsOffModeBtn"
     },
     {
       "wait": "document.querySelector('#modePop.open .mp-row[data-path$=\"/Downloads\"]')",
@@ -155,7 +155,7 @@
       "click": "#modePop .mp-go"
     },
     {
-      "wait": "s.mode === 'shai-hulud'",
+      "wait": "s.mode === 'hands-off'",
       "timeout": 8000
     },
     {
@@ -165,32 +165,32 @@
       "frame": "settings"
     },
     {
-      "wait": "document.body.classList.contains('m-worm')",
+      "wait": "document.body.classList.contains('m-hands-off')",
       "timeout": 5000
     },
     {
       "sleep": 300
     },
     {
-      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"shai-hulud\"] = c[0]; const tint = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return c.every((x) => x === fg) && tint('.tab[aria-selected=\"true\"]') !== tint('.tab[aria-selected=\"false\"]'); })()",
-      "msg": "shai-hulud: a switch that is on, the open tab and Add should be the text colour, and only the open tab has a tint"
+      "assert": "(() => { const fg = getComputedStyle(document.body).color; const c = [getComputedStyle(document.querySelector('.toggle[aria-checked=\"true\"]')).backgroundColor, getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color, getComputedStyle(document.querySelector('.chips-add button')).color]; window.__acc = window.__acc || {}; window.__acc[\"hands-off\"] = c[0]; const tint = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return c.every((x) => x === fg) && tint('.tab[aria-selected=\"true\"]') !== tint('.tab[aria-selected=\"false\"]'); })()",
+      "msg": "hands-off: a switch that is on, the open tab and Add should be the text colour, and only the open tab has a tint"
     },
     {
-      "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"shai-hulud\"] = v; return true; })()"
+      "js": "(() => { const v = getComputedStyle(document.querySelector('.card h2')).color; window.__hdr = window.__hdr || {}; window.__hdr[\"hands-off\"] = v; return true; })()"
     },
     {
       "assert": "(() => { const rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map((x) => (v.startsWith('color(') ? x * 255 : +x)); const L = (v) => { const [r, g, b] = rgb(v).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = L(getComputedStyle(document.querySelector('.tab[aria-selected=\"true\"]')).color), b = L(getComputedStyle(document.querySelector('#settingsPage .wrap')).backgroundColor); window.__cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); return window.__cr >= 3; })()",
-      "msg": "shai-hulud: the open tab's name needs 3:1 contrast on the page"
+      "msg": "hands-off: the open tab's name needs 3:1 contrast on the page"
     },
     {
-      "js": "'shai-hulud accent ' + window.__acc['shai-hulud'] + ', contrast ' + window.__cr.toFixed(2)"
+      "js": "'hands-off accent ' + window.__acc['hands-off'] + ', contrast ' + window.__cr.toFixed(2)"
     },
     {
       "assert": "(() => { const r = JSON.stringify([...document.querySelectorAll('.tab, .row, .toggle, .chips-add button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })); if (!window.__layout) window.__layout = r; return window.__layout === r; })()",
-      "msg": "shai-hulud: a mode change moved something on the Settings page"
+      "msg": "hands-off: a mode change moved something on the Settings page"
     },
     {
-      "shot": "settings-shai-hulud"
+      "shot": "settings-hands-off"
     },
     {
       "assert": "new Set(Object.values(window.__acc)).size === 1",
@@ -204,7 +204,7 @@
       "shot": "window"
     },
     {
-      "assert": "(async () => { const late = new Set(), was = document.body.className, modes = ['m-ask', 'm-edit', 'm-auto', 'm-worm']; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); for (let i = 0; i < 6; i++) { await new Promise((r) => requestAnimationFrame(r)); for (const a of document.getAnimations()) if (a.transitionProperty && !a.transitionProperty.startsWith('--')) late.add((a.effect.target.id || a.effect.target.className) + ' ' + a.transitionProperty); } await new Promise((r) => setTimeout(r, 250)); } document.body.className = was; await new Promise((r) => setTimeout(r, 300)); if (late.size) throw new Error('lags behind the mode fade: ' + [...late].join(', ')); return true; })()",
+      "assert": "(async () => { const late = new Set(), was = document.body.className, modes = ['m-ask', 'm-edit', 'm-auto', 'm-hands-off']; for (const m of modes) { document.body.classList.remove(...modes); document.body.classList.add(m); for (let i = 0; i < 6; i++) { await new Promise((r) => requestAnimationFrame(r)); for (const a of document.getAnimations()) if (a.transitionProperty && !a.transitionProperty.startsWith('--')) late.add((a.effect.target.id || a.effect.target.className) + ' ' + a.transitionProperty); } await new Promise((r) => setTimeout(r, 250)); } document.body.className = was; await new Promise((r) => setTimeout(r, 300)); if (late.size) throw new Error('lags behind the mode fade: ' + [...late].join(', ')); return true; })()",
       "msg": "a mode change fades every accent in lockstep (palette.css); no element runs a colour transition of its own"
     }
   ],
