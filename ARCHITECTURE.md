@@ -14,7 +14,7 @@ leave the computer.
   <img src="docs/diagrams/architecture-light.svg" alt="The VS Code extension and the CLI start the mentat agent, one Python process with the orchestrator, the worker, tools and approvals. It talks to a llama.cpp server on the same computer. Tools reach project files, shell commands, MCP servers and SSH hosts.">
 </picture>
 
-The terminal chat talks to the worker directly, without an orchestrator, unless you start it with `--orchestrator`.
+The terminal chat runs the same session in its own process. `--no-orchestrator` leaves the orchestrator out, and pipes and very small windows have none unless you start mentat with `--orchestrator`.
 
 ### Legend
 

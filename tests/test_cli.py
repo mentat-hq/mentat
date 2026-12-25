@@ -429,7 +429,7 @@ def test_hands_off_works_in_a_second_project_and_offers_it_again(fake, proj, ter
              ("run_command", {"command": f"cd {web} && {sys.executable} -B cart.py > out.txt"}),
              ("run_command", {"command": f"cd {web} && git switch -c mentat/cart && git add -A && git commit -m 'Add the cart'"})]
     turns = [{"steps": [{"tool": {"name": n, "arguments": a}}]} for n, a in calls]
-    env = _xterm(fake({"turns": [{"when": "cart", **turns[0]}, *turns[1:], {"steps": [{"say": "Both projects are fine."}]}]}))
+    env = _xterm(fake({"turns": [{"when": "cart", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {}}}]}, *turns, {"steps": [{"say": "Both projects are fine."}]}]}))
     _trust(env, proj)
     subprocess.run(["git", "init", "-q", "-b", "main", str(web)], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True)

@@ -11,9 +11,11 @@ import contextlib
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
+import uuid
 
 from prompt_toolkit.application import Application
 from prompt_toolkit.filters import Condition
@@ -23,13 +25,14 @@ from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth as wide
 
-from . import chatswitch, commands, msgcmds, pictures, stopping, tour
+from . import chatswitch, commands, msgcmds, pictures, rewind, stopping, tour
 from .agent import JsonUI
 from .answer import Answer, ran
 from .approvals import in_hands_off
 from .asking import CARDS, OVER, Ask, diff_lines
 from .banner import DIM, _c
 from .menu import cut
+from .orchestrator import PERSON_STOP, REACTIONS
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
 
 QUIET_S = 1.0       # a question takes the row of a half-typed message once nothing was typed for this long
@@ -47,6 +50,10 @@ def fits() -> bool:
             and hasattr(app.renderer, "_min_available_height") and hasattr(app.renderer, "_cursor_pos"))
 
 
+def _words(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
 def _during(line: str) -> bool:
     """This command also works while a run goes on."""
     return line.split()[0].lower() in commands.DURING_A_RUN
@@ -58,6 +65,16 @@ TAKE_BACK = "up takes it back"
 class UI(JsonUI):
     """The session's side. The panel shows an edit it wasn't asked about in the editor, a terminal prints it."""
 
+    undo_hint = "/undo takes back the last one"
+    _message = False
+
+    def next_message(self, timeout: float | None = None) -> dict | None:
+        if self._message:
+            self.emit({"type": "answered"})     # the session is done with the last message; a worker may be on it
+        msg = super().next_message(timeout)
+        self._message = isinstance(msg, dict) and msg.get("type") == "task"
+        return msg
+
     def approve_edit(self, path: str, diff: str, old: str | None = None, new: str | None = None) -> bool:
         if (self.auto_edit and not self.edit_outside) or in_hands_off(self, path):
             self.emit({"type": "info", "text": "", "diff": diff})
@@ -68,8 +85,8 @@ class UI(JsonUI):
 class Chat:
     """The client: what is typed goes to the session as the panel's messages, its events come back as printed text."""
 
-    def __init__(self, agent, box, banner: str):
-        self.agent, self.box, self.banner = agent, box, banner
+    def __init__(self, agent, box, banner: str, conductor=None):
+        self.agent, self.box, self.banner, self.conductor = agent, box, banner, conductor
         self.session, self.app = box.session, box.session.app
         self.screen = Screen(self.app)
         self.answer = Answer()
@@ -83,7 +100,14 @@ class Chat:
         self.queued: dict[int, str] = {}    # sent during the run, not read yet
         self.undone: dict[int, str] = {}    # taken back with Up
         self.handed = False                 # the run is over, and the next one begins with what is queued
-        self.told_later: list[str] = []     # what a command said in the middle of a line of the answer
+        self.told_later: list = []          # prints what came in the middle of a line of the answer
+        # with a conductor: it answers each message at once, also while its worker runs
+        self.asked: list[str] = []          # messages it has not answered yet
+        self.counted = False                # the one it is on is off that list already
+        self.job, self.job_mid = False, ""  # a worker runs, and the message it is for
+        self.spoken = ""                    # what the worker said, so its report doesn't say it again
+        self.tour_due: bool | None = None   # the run ended (True: finished) while a question was open
+        self.reacted: tuple[str, str] | None = None     # the message's id and the emoji, which may be the whole answer
         self.asks: list[Ask] = []           # questions of the session; the first is asked
         self.asking = False                 # it has the input row
         self.draft = None                   # what was in the row before
@@ -110,7 +134,7 @@ class Chat:
     def _serve(self) -> None:
         from . import agent as agent_mod
         try:
-            agent_mod.json_repl(self.agent, iter(self.inbox.get, None), terminal=True)
+            agent_mod.json_repl(self.agent, iter(self.inbox.get, None), orchestrator=self.conductor, terminal=True)
         except BaseException as e:  # noqa: BLE001 - raised again once the box is closed
             self.failed = e
         with contextlib.suppress(RuntimeError):
@@ -149,15 +173,107 @@ class Chat:
         self.screen.line(_c("36", text, True))
 
     def _tell(self, text: str) -> None:
-        """What a command says. During an answer it waits until the line under way has ended."""
-        self.told_later.append(text)
+        """What a command says."""
+        self._later(lambda: self.screen.line(text))
+
+    def _later(self, show) -> None:
+        """During an answer it waits until the line under way has ended."""
+        self.told_later.append(show)
         if not self.answer.begun or self.screen.breaks:
             self._tell_now()
 
     def _tell_now(self) -> None:
-        for text in self.told_later:
-            self.screen.line(text)
+        for show in self.told_later:
+            show()
         self.told_later = []
+
+    def _reply_text(self, text: str) -> None:
+        """An answer that comes whole, with an empty line around it."""
+        answer = Answer()
+        shown = (answer.say(text, 0, self.screen.width) + answer.end()).rstrip("\n")
+        if shown:
+            self._later(lambda: self.screen.write("\n" * max(0, 2 - self.screen.breaks) + shown + "\n\n"))
+
+    # ---- the conductor's events
+
+    def _conducted(self, kind: str, text: str, ev: dict) -> bool:
+        """An event that only a chat with a conductor has, or that means something else there. True: that was all."""
+        if kind == "answered":
+            if not self.counted:
+                self.asked = self.asked[1:]
+            self.counted = False
+            self._reaction()
+            self._rest()
+            if self.tour_due is not None and not (self.doing or self.asked):
+                self._tour(self.tour_due)
+            self._once()
+        elif kind == "reaction":
+            if ev.get("emoji") and ev.get("mid") != self.job_mid:       # that one is the worker's end, which `done` says
+                self.reacted = str(ev.get("mid")), ev["emoji"]
+        elif kind == "orch_reply":
+            self.reacted = None
+            self._reply_text(text)
+        elif kind == "job_start":
+            self.job, self.job_mid, self.reacted, self.spoken = True, self.reacted[0] if self.reacted else "", None, ""
+            self._count()
+            self._do("thinking")
+            self._reply_text(str(ev.get("ack") or ""))
+        elif kind == "run_start":
+            self.screen.write(self.answer.end() + ("" if self.screen.breaks else "\n"))     # a restarted worker's own line
+            return False
+        elif kind == "note":
+            self._later(lambda: self._info(text))
+        elif kind == "worktree":
+            if not ev.get("adopted"):
+                self._later(lambda: self._info(f"(working on branch {ev.get('branch')}, your own files stay as they are)"))
+        elif kind == "usage":
+            self.agent.last_prompt_tokens = int(ev.get("prompt_tokens") or 0)   # for /status: the worker's
+        elif kind == "info" and text.startswith(("(conductor: ", "(Working in a ")):
+            pass        # said by `note` and `worktree`
+        elif kind == "error" and self.job:
+            self._later(lambda: self._info(text))       # the worker goes on
+        else:
+            if kind == "say":
+                self.spoken += text
+            return False
+        return True
+
+    def _count(self) -> None:
+        self.asked, self.counted = self.asked[1:], True
+
+    def _reaction(self) -> None:
+        if self.reacted:
+            emoji, self.reacted = self.reacted[1], None
+            self._tell(f"{emoji} {REACTIONS.get(emoji, '')}".rstrip())
+
+    def _rest(self) -> None:
+        """What goes on now that one thing has ended."""
+        if self.asked and not self.job:
+            self._do("thinking")
+        elif not self.job and not self.local:
+            self.doing, self.began = "", 0.0
+
+    def _unsaid(self, text: str) -> str:
+        """The report without what was on the screen as the worker wrote it. The report has it as other lines, such as bullets."""
+        said = _words(self.spoken)
+        new = []
+        for part in text.split("\n\n"):
+            if "```" in part:
+                new.append("" if _words(part) in said else part)
+            else:
+                new.append("\n".join(ln for ln in part.split("\n") if any(_words(s) not in said for s in re.split(r"(?<=[.!?:;])\s", ln))))
+        return "\n\n".join(p for p in new if p.strip())
+
+    def _reported(self, kind: str, text: str) -> None:
+        """The end of a run or of an answer. A stopped run may say where its work is."""
+        self._reaction() if not text else None
+        self.reacted = None
+        self._reply_text(self._unsaid(text.replace(PERSON_STOP, "").strip()) if self.job else text if kind == "done" else "")
+        self._tell_now()
+        if self.job:
+            self.job = False
+        else:
+            self._count()
 
     def _say(self, text: str) -> None:
         took = time.monotonic() - self.since
@@ -165,7 +281,9 @@ class Chat:
 
     def on(self, ev: dict) -> None:
         kind, text = ev.get("type"), str(ev.get("text") or "")
-        if kind == "think":
+        if self.conductor and self._conducted(kind, text, ev):
+            pass
+        elif kind == "think":
             if self.answer.think(text):
                 self._do("thinking")
         elif kind == "say":
@@ -215,21 +333,27 @@ class Chat:
             self.screen.write(self.answer.end())
             self._asked(late=True)
             self._give_back()
+            if conducted := self.conductor and not self.local and not ev.get("idle"):
+                self._reported(kind, text)
             if kind != "done":
                 hint = ". Is it running? (mentat doctor)" if text.startswith("error talking to") else ""
-                self._info("stopped" if kind == "cancelled" else text + hint) if not ev.get("idle") else None
-            elif not self.said and text:        # the session wrote this one itself: a run that was cut short, for one
+                if not ev.get("idle") or self.stopping and self.asked:
+                    self._info("stopped" if kind == "cancelled" else text + hint)
+            elif not conducted and not self.said and text:      # the session wrote this one itself: a run that was cut short, for one
                 self.screen.line(text)
             began = self.began
             if not ev.get("idle") or self.stopping:
+                self.job = False
                 self.doing, self.began, self.local = "", 0.0, False
             if began and not ev.get("idle"):
                 self.screen.line(ran(time.monotonic() - began - (ev.get("waited") or 0) / 1000, kind == "done"))
-                if not self.queued:
+                if self.asked:
+                    self.tour_due = kind == "done"
+                elif not self.queued:
                     self._tour(kind == "done")
             self.stopping = self.said = False
             self.handed = bool(self.queued)
-            if self.handed:     # not read by this run: the session is about to begin the next one with it
+            if self.handed or self.asked:       # not read by this run: the session is about to begin the next one with it
                 self._do("thinking")
             self._once()
         if self.told_later and not self.answer.begun:
@@ -325,9 +449,10 @@ class Chat:
             self.box.note = "one moment"
             return True
         if self.doing and not images and stopping.WORDS.match(text):
-            self._sent(text)
-            self.send(type="task", text=text)
+            self._task(text)
             self.stop()     # also gives back what the run hasn't read
+        elif self.doing and self.conductor:
+            self._task(text, images)
         elif self.doing:
             self._steers += 1
             self.queued[self._steers] = text
@@ -341,10 +466,15 @@ class Chat:
 
     def start(self, text: str, images=None) -> None:
         self.answer, self.said = Answer(), False
-        self._sent(text)
         self._do("thinking")
         tour.sent(self.box.root, text)
-        self.send(type="task", text=text, images=images)
+        self._task(text, images)
+
+    def _task(self, text: str, images=None) -> None:
+        self._later(lambda: self._sent(text))
+        if self.conductor:
+            self.asked.append(text)
+        self.send(type="task", text=text, images=images, mid=uuid.uuid4().hex[:12])
 
     # ---- slash commands: most only while nothing runs, so the session waits for a message and the agent is free
 
@@ -358,11 +488,11 @@ class Chat:
             self._leave()
             return True
         if name == "/clear":
-            self.agent.reset()
-            chatswitch.forget(self.agent)
-            self.answer = Answer()
-            self._clear()
-            self._info("new conversation")
+            told = chatswitch.start_over(self.agent, self.conductor)
+            if told != rewind.RUNS:
+                self.answer = Answer()
+                self._clear()
+            self._info(told)
         elif name == "/resume":
             told = self.box.chats.command(rest, sid)
             if "resumed: " in told:
@@ -373,7 +503,7 @@ class Chat:
         elif name == "/copy":
             self._job("copying", lambda: msgcmds.copy(self.agent, self._raw), self._info)
         elif name == "/edit":
-            typed, note = msgcmds.edit(self.agent)
+            typed, note = msgcmds.edit(self.agent, self.conductor)
             self._info(note)
             self.loop.call_soon(self.fill, typed)       # after this line has left the row
         elif name == "/quote":
@@ -392,7 +522,7 @@ class Chat:
         elif name == "/paste":
             self._job("reading the clipboard", pictures.from_clipboard, lambda got: self._pasted(rest or ("Inspect this screenshot." if self.once else ""), *got))
         else:
-            self._tell(_c("36", commands.answer(self.agent, line, self.box.switch, self.box.chats), True))
+            self._tell(_c("36", commands.answer(self.agent, line, self.box.switch, self.box.chats, conductor=self.conductor), True))
             self.box.right = self.agent.model
         return False
 
@@ -437,6 +567,7 @@ class Chat:
 
     def _tour(self, finished: bool) -> None:
         """After a run in the demo: what the shop's check found, and the next message in the row."""
+        self.tour_due = None
         root, said, box = self.box.root, [], self.box
         if not tour.on(root):
             return
@@ -451,6 +582,8 @@ class Chat:
 
     def stop(self) -> None:
         self._asked()
+        if lost := [cut(t.replace("\n", " "), 40) for t in self.asked[0 if self.job else 1:] if not stopping.WORDS.match(t)]:
+            self._later(lambda: self._info("not answered: " + " · ".join(lost)))
         self.stopping, self.stopped, self.taken_back = True, time.monotonic(), list(self.queued)
         for i in self.taken_back:
             self.send(type="unsteer", id=i)
@@ -537,6 +670,8 @@ class Chat:
             right = f"{len(self.queued)} queued" if self.queued else ""
             if len(self.queued) == 1:
                 right = "queued: " + cut(next(iter(self.queued.values())).replace("\n", " "), width // 2 - 8)
+            elif self.asked and self.job:
+                right = "asked: " + cut(self.asked[-1].replace("\n", " "), width // 2 - 7)
         left = left[:max(0, width - wide(right) - 2)]
         row = (left + " " * (width - 1 - wide(left) - wide(right)) + right).rstrip()
         self.screen.live = wide(row)

@@ -34,8 +34,12 @@ deletes those too). To remove the command as well, run `uv tool uninstall mentat
 `/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file
 edits at once, like `/rollback`, and puts your message back in the input to change and send again.
 
-You can type while mentat works. A message you send then waits as "queued" until mentat reads it at its next step, and Up takes
-it back. `/mode`, `/status`, `/help` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.
+You can ask mentat things while it works. An orchestrator answers at once, and its worker goes on in the background. A change
+to the task reaches the worker at its next step. In a git repository the worker changes files in its own worktree and branch, so
+your files stay as they are, as in VS Code. `mentat --no-worktrees` lets it work in the folder itself. With
+`mentat --no-orchestrator` one agent does everything: a message then waits as "queued" until its next step, and Up takes it back.
+
+`/mode`, `/status`, `/help` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.
 Pipes, `TERM=dumb` and windows under 7 rows get plain text without the input box.
 
 ## The model server
