@@ -13,6 +13,8 @@ gaps on odin with the local model, so nobody has to.
   failure is logged in `runs.jsonl`: file it as a bug. `--via direct` asks mentat's engine directly (JSON mode).
   Known CLI gaps: issues 375 (piped `--once` output mixes thinking into the answer) and 376 (no temperature
   option, so answers vary between runs).
+- **Agent** is `claude` or `agy`, never `mentat`: small fixes go to Claude since the self-fix trial ended with stop
+  (docs/self-hosting-benchmark.md, Dec 24).
 - **Large issues:** for Effort L it also comments a one-line suggested split (steps in order).
 - **Why it is not a user feature:** it talks to GitHub through odin's `gh` login. As a user feature it would be an
   explicit `mentat triage` command, off in offline mode, like Try PR. Decide that after measuring accuracy.
@@ -91,8 +93,8 @@ These rules keep the open list to this week's work. Goal (the person, Dec 22): 0
 - **Search open and closed issues first** (`gh api repos/mentat-hq/mentat/issues?state=all`); comment on a match instead of filing.
 - **Not this week, blocked or undecided:** label `parked`, say why in one line, close as not planned.
   `is:issue label:parked` is the list; reopening one schedules it. Something the person asked for needs their yes.
-- **Eval ideas** are a line in #366. Once one has an `eval` spec block, file it as a Type Eval sub-issue of #366
-  (docs/rental-evals.md).
+- **Eval ideas** are a line in the plan they serve (`docs/plans/`). Once one has an `eval` spec block, file it as a
+  Type Eval issue (docs/rental-evals.md). The old list, #366, is closed.
 - **Scripts never file issues.** They comment on a fixed issue number (the rental ledger is #345, `MENTAT_SPEND_ISSUE`,
   closed on purpose).
 - **The PR that finishes an issue says `Closes #N`.** A `Refs #N` PR adds a `Left on #N:` line saying what remains
