@@ -21,7 +21,7 @@ from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import difftext, edittx
+from . import difftext, edittx, main_guard
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -571,9 +571,9 @@ class Workspace:
             return (self.root / p.relative_to(self.home)).resolve()
         return p
 
-    def _git(self, *args: str) -> tuple[int, str]:
+    def _git(self, *args: str, cwd: Path | None = None) -> tuple[int, str]:
         try:
-            r = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True, timeout=10)
+            r = subprocess.run(["git", *args], cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
         return r.returncode, (r.stdout or r.stderr).strip()
@@ -605,47 +605,18 @@ class Workspace:
         self.ui.info(note)
         return True, "\nnote: " + note
 
-    # #137: git subcommands that write history on the current branch. On main they make local main diverge
-    # from origin (main is PR-only), so the harness refuses them instead of trusting the model.
-    _MAIN_WRITE_GIT = ("commit", "merge", "cherry-pick", "revert", "am")
-
     def main_git_guard(self, command: str) -> str:
         """'' when the command is fine, else a NOT RUN message: no commits or merges on main/master or the default
-        branch, and no push to it (also via `git switch main && git merge x`). MENTAT_ALLOW_MAIN=1 turns it off."""
+        branch, and no push to it, in whichever repository its git runs. MENTAT_ALLOW_MAIN=1 turns it off."""
         if not self.branch_guard or "git" not in command:
             return ""
-        code, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
-        if code != 0:
-            return ""
-        _, head = self._git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-        protected = {"main", "master"} | ({head.split("/", 1)[1]} if head.startswith("origin/") else set())
-        why = ("main only changes through a pull request: commit on a branch (git switch -c mentat/<topic>), "
-               "push the branch, and open a PR for review")
-        for seg in re.split(r"&&|\|\||;|\||\n", command):
-            try:
-                words = shlex.split(seg)
-            except ValueError:
-                words = seg.split()
-            sub, rest = worktree_mod._git_subcommand(words)
-            if not sub:
-                continue
-            args = [sub, *(w for w in rest if not w.startswith("-"))]
-            opts = words[words.index("git") + 1:len(words) - len(rest) - 1]
-            code, there = self._git(*opts, "rev-parse", "--abbrev-ref", "HEAD") if opts else (1, "")
-            on = there if code == 0 else branch   # `git -C DIR commit`: what counts is the branch in DIR
-            if sub in ("checkout", "switch") and len(args) >= 2:
-                branch = args[-1]
-            elif sub in self._MAIN_WRITE_GIT and on in protected:
-                return f"NOT RUN: `git {sub}` on {on}. Nothing happened. {why}."
-            elif sub == "pull" and on in protected and "--no-ff" in words:
-                return f"NOT RUN: `git pull --no-ff` on {on} makes a merge commit. Use `git pull --ff-only`."
-            elif sub == "push":
-                refs = args[2:] if len(args) >= 3 else []
-                targets = {r.lstrip("+").split(":")[-1] for r in refs}
-                if (not refs and on in protected) or targets & protected or {f"refs/heads/{b}" for b in protected} & targets \
-                        or ("HEAD" in targets and on in protected):
-                    return f"NOT RUN: pushing to main is not allowed (it is protected). Nothing happened. {why}."
-        return ""
+        return main_guard.Guard(self.root, self._git, self.home).check(self._in_worktree(command))
+
+    def _in_worktree(self, command: str) -> str:
+        """The command as it will run: a path into the person's checkout, seen before the move, is one in the worktree."""
+        if self.worktree is None or self.home is None:
+            return command
+        return re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)", lambda m: str(self.root), command)
 
     def raw_path(self, rel: str, new: bool = False) -> Path:
         return scratch_path(self.ui, self._from_home((self.root / Path(rel or ".").expanduser()).resolve()), new)
@@ -1019,7 +990,7 @@ class Workspace:
             return leaks
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
-            if why:
+            if why and (self.worktree or self._git("rev-parse", "--git-dir")[0] == 0):  # a folder of projects has no worktree
                 return why
         prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
                        "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
@@ -1081,10 +1052,7 @@ class Workspace:
             self.ui.sandbox = None  # approve_command decides it again, for the command as it will run
             if self.use_worktree and self.worktree is None and not calc and not _auto_allowed(self.ui, command):
                 _, worktree_note = self.ensure_worktree()  # a command may change files: move off the checkout first
-            if self.worktree is not None and self.home is not None:
-                # A path into the person's checkout, seen before the move, runs in the worktree instead.
-                command = re.sub(re.escape(str(self.home)) + r"(?!/\.mentat/worktrees)(?=[/\s'\"]|$)",
-                                 lambda m: str(self.root), command)
+            command = self._in_worktree(command)
             command = ssh_batch_mode(command)
             uv_cmd = command if calc else uv_python(command, self.root)  # a calculation needs no packages
             uv_note = ("\n(mentat ran python as `uv run python`: this is a uv project, so its code and packages "
