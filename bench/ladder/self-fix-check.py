@@ -1,6 +1,6 @@
 """Can mentat now fix the two bugs that its first self-fix trial left open? (issue 297; rule by Fable, Dec 24 2026, before any run)
 
-    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/self-fix-check.py -f run=NAME-BUG -f tier=4060ti -f cap=0.37
+    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/self-fix-check.py -f run=NAME-BUG -f tier=4060ti -f cap=0.40
 
 BUG, the end of the run's name, is deselect or marker: one card each, both started together on the same commit of main
 (bench/selfhost/self_fix.py). In the first trial all six tries on them ran out of 15 minutes; one had the right fix on disk 5 seconds late.
@@ -49,6 +49,17 @@ def step(rows, bug=BUG):
     return "mentat", f"self-{bug}", len(rows) + 1
 
 
+def shortened(diff, room=3000):
+    """Something of every changed file, tests last: a long first file must not push the others out."""
+    parts = sorted((p for p in re.split(r"(?m)^(?=diff --git )", diff) if p.strip()), key=lambda p: p.startswith("diff --git a/tests/"))
+    out = []
+    for i, part in enumerate(parts):
+        share = room // (len(parts) - i)
+        out.append(part if len(part) <= share else part[:share] + "\n(cut)\n")
+        room -= min(len(part), share)
+    return "".join(out).strip()
+
+
 def note(folder, arm, task, seed):
     """What the try before did and had in mind. It never says what the hidden test looks at."""
     before = sorted(folder.parent.glob(f"*-{arm}-{task}-{seed - 1}")) if seed > 1 else []
@@ -70,7 +81,7 @@ def note(folder, arm, task, seed):
     if late:
         lines.append("It was only unfinished: its idea may be right. Once you know the fix, make the edit and test it.")
     if diff := (old / "diff.patch").read_text().strip():
-        lines.append(f"Its change, unchecked:\n{diff[:3000]}")
+        lines.append(f"Its change, unchecked:\n{shortened(diff)}")
     elif thoughts := thinking(old / "events.jsonl"):
         lines.append(f"The end of its thoughts, unchecked:\n{thoughts[-1500:]}")
     return "\n".join(lines).replace("`", "")  # mentat reads a name in backticks as one that the task asks for

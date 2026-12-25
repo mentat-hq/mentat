@@ -132,6 +132,7 @@ def test_qwen_27b_reads_pictures_on_the_processor(home, tmp_path):
     qwen = engine.preset(["qwen3.8:27b-q3"], hardware.pick(16)).split("[qwen3.8-27b-q3]")[1]
     assert "mmproj = " in qwen and "\nmmproj-offload = false\n" in qwen and "image-max-tokens = 512" in qwen
     assert "spec-type = ngram-mod,draft-mtp" in qwen and "model-draft" not in qwen  # its drafter is in the weights
+    assert "spec-draft-n-max = 6" in qwen
     assert "mmproj-offload" not in engine.preset(["gemma4:12b"], hardware.pick(16))
 
 

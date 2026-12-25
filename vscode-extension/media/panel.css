@@ -17,6 +17,7 @@
     scrollbar-gutter: stable;
   }
   #log::-webkit-scrollbar, .chat-log::-webkit-scrollbar { display: none; }
+  .chat-log.held::after { content: ""; flex: none; order: 2; height: var(--held); margin-top: var(--held-gap); }  /* scroller.ts, still() */
   .card pre, .code-block pre, .table-wrap {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -335,7 +336,12 @@
     background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 7px;
   }
   .card-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .card-head strong { min-width: 0; overflow-wrap: anywhere; }
   .card-head .stats { font-size: 11px; font-family: var(--vscode-editor-font-family); margin-left: auto; }
+  button.card-head { width: 100%; padding: 0; border: 0; background: none; color: inherit; opacity: 1; white-space: normal; line-height: inherit; text-align: left; }
+  .verdict { display: inline-flex; flex: none; color: var(--mode-soft); }
+  .verdict.accepted { color: var(--m-teal); }
+  .verdict.rejected { color: var(--m-danger); }
   .stat-add { color: var(--m-teal); }
   .stat-del { color: var(--m-danger); }
   body.vscode-light .stat-del { color: var(--m-diff-del); }

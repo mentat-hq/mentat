@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { cleanOut, shortTitle } from "../shared/format";
 import { actionsSummary, addError, addFoot, addNote, addReaction, addReply, addUserMsg, clearLog, lastUserText, noteAfter, renderHistory, userAfter, ensureReply } from "./chat";
 import { cancelEdit, editConfirm } from "./edit";
@@ -54,6 +55,7 @@ export function on(ev: Msg): void {
     case "details": onDetails(ev); return;
     case "details_act": onDetailsAct(ev.key); return;
     case "details_show": if (ev.tab === "cx") cxOpen(); else ovOpen(ev.tab); return;
+    case "diff_shown": put((x) => { x.shownDiff = ev.id; }); return;
     case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
@@ -286,11 +288,14 @@ function nextInQueue(): void {
 function onCancelled(ev: Ev<"cancelled">): void {
   if (ev.idle && !s.busy) return;
   keepSaid();
-  put((x) => {
-    for (const i of x.log) {
-      if (i.k === "card" && i.state === "open") i.state = "cancelled";
-      if (i.k === "confirm") i.cancelled = true;
-    }
+  chat.still(() => {
+    put((x) => {
+      for (const i of x.log) {
+        if (i.k === "card" && i.state === "open") i.state = "cancelled";
+        if (i.k === "confirm") i.cancelled = true;
+      }
+    });
+    flush();
   });
   const acts = actionsSummary(ev.actions), hadWork = v.workStart > 0, start = v.runStart || v.workStart, waited = ev.waited ?? 0;
   putJob(s.curJob, (j) => { j.acts = acts; j.waited = waited; j.pr = ev.actions?.findLast((a) => a.url)?.url ?? ""; });

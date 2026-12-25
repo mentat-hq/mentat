@@ -57,6 +57,7 @@ export interface Shapes {
   cleared: { fresh?: boolean; first?: string };
   context: { op?: string; error?: string; context?: ContextData };
   context_changed: object;
+  diff_shown: { id: string };  // the waiting change that is open beside the chat, "" for none
   done: { text?: string; reacted?: boolean; actions?: Action[]; unfinished?: string[]; waited?: number };  // waited: ms its cards stood open
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };

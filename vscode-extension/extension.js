@@ -161,6 +161,7 @@ class MentatViewProvider {
     this._proc = null;
     this._buf = "";
     this._pendingDiffs = new Map();
+    if (vscode.window.tabGroups) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => this._diffShown()));
     this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
     // The mode picked in this window, Shai-Hulud's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
@@ -683,10 +684,24 @@ class MentatViewProvider {
     this._diffProvider.set(oldUri, oldText || "");
     const newUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${reqId}/new/${encodeURIComponent(relPath)}`);
     this._diffProvider.set(newUri, newText || "");
-    this._pendingDiffs.set(reqId, { oldUri, newUri, relPath });
+    const diff = { oldUri, newUri, relPath, isNew: !oldText };
+    this._pendingDiffs.set(reqId, diff);
     // Any editor that opens shrinks a mentat that fills the window, and the card in the chat shows the change already.
     const where = this._tab.split ? this._beside({ preserveFocus: true }) : undefined;
-    if (this._view && (where || !(this._big || this._tab.on))) await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `mentat proposed: ${relPath}`, where);
+    if (this._view && (where || !(this._big || this._tab.on))) await this._showProposed(diff, where);
+  }
+
+  /** A new file opens as it is, like git's: against nothing VS Code's diff starts with an empty red line. */
+  async _showProposed({ oldUri, newUri, relPath, isNew }, where) {
+    if (isNew) await vscode.window.showTextDocument(newUri, where);
+    else await vscode.commands.executeCommand("vscode.diff", oldUri, newUri, `mentat proposed: ${relPath}`, where);
+  }
+
+  /** Tells the panel which waiting change is on screen beside it: its card then has no "Open diff". */
+  _diffShown() {
+    const seen = new Set(vscode.window.tabGroups.all.map((g) => g.activeTab && g.activeTab.input).map((i) => i && String(i.modified || i.uri)));
+    const id = ([...this._pendingDiffs].find(([, d]) => seen.has(String(d.newUri))) || [""])[0];
+    if (id !== this._shownDiff) this._post({ type: "diff_shown", id: this._shownDiff = id });
   }
 
   async _closeDiffTab(modifiedUri) {
@@ -694,7 +709,7 @@ class MentatViewProvider {
     const target = modifiedUri.toString();
     for (const group of vscode.window.tabGroups.all) {
       for (const tab of group.tabs) {
-        if (tab.input && tab.input.modified && tab.input.modified.toString() === target) {
+        if (tab.input && String(tab.input.modified || tab.input.uri) === target) {
           await vscode.window.tabGroups.close(tab, true);
         }
       }
@@ -1453,7 +1468,7 @@ class MentatViewProvider {
       const hidden = this._context.globalState.get("mentat.hiddenStarters", []);
       if (!hidden.includes(String(msg.id))) hidden.push(String(msg.id));
       Promise.resolve(this._context.globalState.update("mentat.hiddenStarters", hidden)).then(() => this._postStarters());
-      vscode.window.setStatusBarMessage("Starter hidden · mentat menu › Starters", 4000);
+      vscode.window.setStatusBarMessage("Starter hidden · see Starters in mentat's menu", 4000);
     } else if (msg.type === "set_incognito") {
       this.setIncognito(Boolean(msg.on));
     } else if (msg.type === "delete_sessions" && Array.isArray(msg.ids)) {
@@ -1510,7 +1525,7 @@ class MentatViewProvider {
     } else if (msg.type === "show_diff") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
-        vscode.commands.executeCommand("vscode.diff", diff.oldUri, diff.newUri, `mentat proposed: ${diff.relPath}`, this._beside());
+        this._showProposed(diff, this._beside()).catch(() => {});
       }
     }
   }
