@@ -90,7 +90,7 @@ def parts(wt: "Worktree | None", root: Path) -> list[tuple[str, Path, str]]:
 
 
 def made_for(wt: Worktree, branch: str) -> bool:
-    return branch == (wt.branch if isinstance(wt, Worktree) else wt.target)
+    return branch == wt.branch if isinstance(wt, Worktree) else wt.made_for(branch)
 
 
 def drop_unused(wt: Worktree) -> None:

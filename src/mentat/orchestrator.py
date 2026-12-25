@@ -1348,7 +1348,7 @@ class Orchestrator:
             if self.busy:
                 return False, "a worker is running; stop it first, then undo"
         wt = self.worktree
-        if wt is None:
+        if wt is None or not sha:
             return False, "no worktree in this chat"
         ok, msg = worktree_mod.restore(wt, sha)
         self._save_worktree()   # an undo over several projects is a new point

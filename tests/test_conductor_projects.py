@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,8 @@ def window(made, tmp_path: Path, monkeypatch):   # noqa: F811
         a.load_session()
         o = Orchestrator(made.home, "m", ui=a.ui, worker_factory=Worker, worktrees=True, transcript_dir=tmp_path / "logs",
                          chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [
-                             {"function": {"name": "dispatch_worker", "arguments": {}}}]}})
+                             {"function": {"name": "dispatch_worker", "arguments": {"branch": o.branch}}}]}})
+        o.branch = ""   # the branch the conductor names for the work
         chatswitch.attach(a, o, a.chat_record.data["worktree"])
         return a, o
 
@@ -118,6 +120,42 @@ def test_a_new_chat_leaves_no_empty_worktrees(window, tmp_path: Path):
     root = o.worktree.root
     o.clear()
     assert o.worktree is None and not root.exists() and "mentat/" not in _git(tmp_path / "work" / "etl", "branch")
+
+
+def test_work_on_the_chats_own_branch_goes_on_in_its_worktrees(window):
+    opened, ask = window
+    a, o = opened()
+    ask(a, o, "one", _edit("x = 2\n"))
+    was = o.worktree
+    for branch in ("main", "mentat/one"):
+        o.branch = branch
+        ask(a, o, branch, _edit(front=f"// {branch}\n"))
+        assert o.worktree.path == was.path and len(o.worktree.trees) == 2, branch
+    o.branch = "elsewhere"
+    ask(a, o, "new", _edit("x = 9\n"))
+    assert o.worktree.path != was.path and was.root.exists()   # the work before stays
+
+
+def test_a_worktree_that_was_deleted_is_made_again(window):
+    opened, ask = window
+    a, o = opened()
+    ask(a, o, "one", _edit("x = 2\n"))
+    shutil.rmtree(o.worktree.trees["etl"].path)
+    assert rewind.code_mark(o) is None and len(o.worktree.points) == 1
+    seen = []
+    ask(a, o, "two", lambda ws: seen.append(ws.read_file("etl/run.py")))
+    assert "x = 2" in seen[0]
+
+
+def test_going_back_says_which_project_stays(window, tmp_path: Path):
+    (tmp_path / "notes").mkdir()
+    home = links.folder([tmp_path / "work" / "etl", tmp_path / "notes"])
+    opened, ask = window
+    a, o = opened()
+    o.root = home
+    ask(a, o, "one", lambda ws: [ws.write_file(f, "x = 2\n") for f in ("etl/run.py", "notes/todo.txt")] and None)
+    assert o.worktree.plain == ["notes"] and "notes without one" in o.worktree_line()
+    assert rewind.plan(o, a.messages[-2])["risks"] == ["notes's files stay as they are: it has no worktree."]
 
 
 def test_scratch_files_go_in_each_project(window):

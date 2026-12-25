@@ -531,8 +531,10 @@ class Workspace:
         self.home = self.home or self.root
         self.worktree = wt
         self.root = wt.root
-        if self.access is not None and isinstance(wt, worktrees.Trees):
-            self.access.trees = [wt.root, *(t.path for t in wt.each().values())]
+        if isinstance(wt, worktrees.Trees):
+            self.no_worktree |= set(wt.plain)
+            if self.access is not None:
+                self.access.trees = [wt.root, *(t.path for t in wt.each().values())]
         if callable(self.on_reroot):
             self.on_reroot()
 
@@ -548,6 +550,7 @@ class Workspace:
                 moved.append(name)
                 continue
             self.no_worktree.add(name)
+            trees.plain.append(name)
             if why != "not a git repository":
                 self.ui.info(f"(no worktree for {name}: {why}; working in the checkout)")
         if moved:

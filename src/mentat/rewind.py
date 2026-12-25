@@ -92,6 +92,7 @@ def plan(orchestrator, entry: dict) -> dict:
     if all(r is None for r in there.values()):
         return {"target": None, "risks": [], "note": ""}
     risks = [f"{n}: {r}" if n else r for n, found in there.items() for r in found or []]
+    risks += [] if one else [f"{n}'s files stay as they are: it has no worktree." for n in wt.plain]
     return {"target": heads[""] if one else cp, "risks": risks, "note": ""}
 
 

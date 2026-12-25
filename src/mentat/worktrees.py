@@ -20,6 +20,7 @@ class Trees:
     target: str = ""                                            # the branch the person named, "" for a new one
     trees: dict[str, Worktree] = field(default_factory=dict)    # {project: its worktree}; two in one repository share one
     points: list[dict] = field(default_factory=list)            # the undo points, each with "heads" {project: commit}
+    plain: list[str] = field(default_factory=list)              # projects that can't have one: edited in the person's folder
     own: list[str] = field(default_factory=list)                # projects whose branch was made here, not named by the person
 
     @classmethod
@@ -31,14 +32,15 @@ class Trees:
         return self.path
 
     def to_dict(self) -> dict:
-        return {"path": str(self.path), "home": str(self.home), "branch": self.branch, "target": self.target, "trees": {n: t.to_dict() for n, t in self.trees.items()}, "points": self.points, "own": self.own}
+        return {"path": str(self.path), "branch": self.branch, "target": self.target, "trees": {n: t.to_dict() for n, t in self.trees.items()}, "points": self.points,
+                "plain": self.plain, "own": self.own}
 
     def ensure(self, name: str, hint: str) -> tuple[bool, str]:
         """A worktree for this project, on the target branch where its repository has that one. (False, why) leaves the project as it is."""
         if name in self.trees:
             return True, ""
         real = links.of(self.home)[name]
-        branch = "" if self.target in ("main", "master") else self.target
+        branch = _named(self.target)
         hint = next((t.path.name for t in self.trees.values()), hint)   # the projects' branches share a name where it is free
         wt, why = worktree.create(real, hint, branch or None)
         for _ in range(2):   # another mentat may take the same free name just then
@@ -73,7 +75,13 @@ class Trees:
         return {n: t for n, t in self.trees.items() if n == next(m for m, o in self.trees.items() if o.path == t.path)}
 
     def heads(self) -> dict[str, str]:
-        return {n: worktree.git(t.path, "rev-parse", "HEAD")[1] for n, t in self.each().items()}
+        """Where each one stands, without one that is gone."""
+        got = {n: worktree.git(t.path, "rev-parse", "HEAD") for n, t in self.each().items()}
+        return {n: sha for n, (code, sha) in got.items() if code == 0}
+
+    def made_for(self, branch: str) -> bool:
+        """Does work on this branch, named by the person or the conductor, go on here?"""
+        return _named(branch) == _named(self.target) or branch in (t.branch for t in self.trees.values())
 
     def dirty(self) -> bool:
         return any(worktree.dirty(t) for t in self.each().values())
@@ -92,12 +100,15 @@ class Trees:
     def _point(self, made: dict[str, dict]) -> dict:
         first = next(iter(made.values()))
         cp = {"sha": first["sha"], "label": first["label"], "n": len(self.points) + 1}
-        self.points.append({**cp, "heads": self.heads()})
+        self.points.append({**cp, "heads": {**(self.points[-1]["heads"] if self.points else {}), **self.heads()}})
         return {**cp, "files": [self.named(n, f) for n, c in made.items() for f in c["files"]][:20]}
 
-    def mark(self) -> str:
-        """The undo point that is where all projects stand now, made when the model committed since the last one. "": the start."""
+    def mark(self) -> str | None:
+        """The undo point that is where all projects stand now, made when the model committed since the last one. "": the start.
+        None when a worktree is gone: adopt() finds it again."""
         last, heads = self.points[-1]["heads"] if self.points else {}, self.heads()
+        if len(heads) < len(self.each()):
+            return None
         for n, sha in heads.items():
             if sha != last.get(n, self.trees[n].base):
                 self._point({n: {"sha": sha, "label": "", "files": []}})
@@ -145,13 +156,18 @@ class Trees:
     def line(self) -> str:
         """Where the changes are, for the report."""
         return "; ".join(f"{n} on branch {t.branch}" + (f" (detached: push with `git push origin HEAD:{t.branch}`)" if t.detached else "")
-                         for n, t in self.trees.items())
+                         for n, t in self.trees.items()) + (f"; {', '.join(self.plain)} without one, in the folder itself" if self.plain else "")
 
     def remove(self, delete_branch: bool = False) -> tuple[bool, str]:
-        for n, t in self.each().items():
-            worktree.remove(t, delete_branch=delete_branch and n in self.own)
+        for t in self.each().values():
+            worktree.remove(t, delete_branch=delete_branch and any(self.trees[n].path == t.path for n in self.own if n in self.trees))
         links.clear(self.root)
         return True, ""
+
+
+def _named(branch: str) -> str:
+    """The branch the work goes to, "" for a new one: nobody works on main."""
+    return "" if branch in ("main", "master") else branch
 
 
 def adopt(info: dict) -> Trees | None:
@@ -161,7 +177,8 @@ def adopt(info: dict) -> Trees | None:
     try:
         path = Path(info["path"])
         home, heads = links.workspace(path), info.get("head") or {}
-        got = Trees(home, path, str(info.get("target") or ""), points=list(info.get("points") or []), own=list(info.get("own") or []))
+        got = Trees(home, path, str(info.get("target") or ""), points=list(info.get("points") or []), own=list(info.get("own") or []),
+                    plain=list(info.get("plain") or []))
         if path == home:
             return None
         for name, t in info["trees"].items():
