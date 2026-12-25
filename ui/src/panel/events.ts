@@ -62,8 +62,6 @@ export interface Shapes {
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
   error: { text?: string; waited?: number; gone?: boolean };
-  file: { path: string; file: string; line?: number; text: string; diff?: string; again?: boolean };
-  files: { root: string; changed: string[]; dirs: Record<string, { path: string; dir: boolean }[]>; reveal?: string };
   details: { rows: OvRows };
   details_act: { key: string };
   details_show: { tab: "ov" | "cx" | "hosts" };

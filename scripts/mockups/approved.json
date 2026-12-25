@@ -2,26 +2,6 @@
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 25 2026: every state moved to the commit that renamed the Hands-off mode's inner names (#1141). All 400 passed there against their older mockups; those counted the renamed button as missing.",
   "default": "7caf35587fc2f44c64fee78ed092cd372e744378",
   "states": {
-    "file-page/change": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "file-page/file": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen-file/diff": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
-    "full-screen-file/file": {
-      "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
-      "date": "2026-12-25",
-      "note": "The files button is gone, part of the new layout the person approved on Dec 24"
-    },
     "full-screen/both-hidden": {
       "sha": "b1ea9e9f35fe15f2ee21452d25301d589c78c30c",
       "date": "2026-12-25",

@@ -259,7 +259,7 @@ class MentatViewProvider {
   _use(view) {
     if (this._view && this._view !== view) this._workerPanel?.dispose();  // its page was fed by the old one
     this._view = view;
-    this._webviewReady = this._big = this._fullScreen = false;
+    this._webviewReady = this._big = false;
     this._ensureProcess();
     if (!this._modelsChecked) { this._modelsChecked = true; ensureDefaultModels(this); }
   }
@@ -566,7 +566,6 @@ class MentatViewProvider {
     const uri = vscode.Uri.file(file);
     if (fs.statSync(file).isDirectory()) { vscode.commands.executeCommand("revealInExplorer", uri); return; }
     if (/\.(png|jpe?g|gif|webp)$/i.test(file)) { vscode.commands.executeCommand("vscode.open", uri, this._beside()); return; }
-    if (this._readInside(file, line)) return;
     const doc = await vscode.workspace.openTextDocument(uri).then((d) => d, () => null);
     if (!doc) return;
     const opts = this._beside({ preview: true });
@@ -776,21 +775,11 @@ class MentatViewProvider {
   /** How to open something in VS Code's editor: when mentat is a tab, in the group beside it. */
   _beside(options) { return this._tab.on ? { viewColumn: this._tab.beside, ...options } : options; }
 
-  /** With mentat over the whole window a file is read inside it, since any editor that opens ends that. False: show it in the editor. */
-  _readInside(file, line, again) {
-    const text = !this._fullScreen || this._tab.on || !this._view || !this._view.visible ? null : files.readText(file);
-    if (text === null) return false;
-    const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, again: Boolean(again) });
-    this._fileShown = { file, line };
-    return true;
-  }
-
-  async _openFile(relPath, line, inEditor) {
+  async _openFile(relPath, line) {
     if (!relPath) return;
     // A chat's changes are in its worktree, so that copy comes first (#801).
     const absPath = [this._workRoot, this._workspaceRoot()].filter(Boolean).map((r) => path.resolve(r, relPath)).find((p) => fs.existsSync(p));
-    if (!absPath || (!inEditor && this._readInside(absPath, line))) return;
+    if (!absPath) return;
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
       const ln = Math.max(0, (Number(line) || 1) - 1);
@@ -1217,7 +1206,6 @@ class MentatViewProvider {
       this._stopTimer = null;
     }
     if (ev.type === "open_path" && ev.path) {
-      if (this._readInside(ev.path)) return;
       vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, this._beside({ preview: true })), () => {});
       return;
     }
@@ -1404,7 +1392,7 @@ class MentatViewProvider {
     } else if (msg.type === "open_output") {
       if (this._outChannel) this._outChannel.show(true);
     } else if (msg.type === "open_file") {
-      this._openFile(msg.path, msg.line, msg.editor);
+      this._openFile(msg.path, msg.line);
     } else if (msg.type === "run_in_terminal" && msg.command) {
       const term = vscode.window.terminals.find((t) => t.name === "mentat") || vscode.window.createTerminal("mentat");
       term.show();
@@ -1486,7 +1474,6 @@ class MentatViewProvider {
     } else if (msg.type === "show_chats") {
       this._chats.show();
     } else if (msg.type === "full_screen") {
-      this._fullScreen = Boolean(msg.on);
       this._big = Boolean(msg.big);
     } else if (msg.type === "draft") {
       this._draft = String(msg.text || "");
@@ -1498,8 +1485,6 @@ class MentatViewProvider {
       this._follow.press().catch(() => {});
     } else if (msg.type === "panel_focus") {
       vscode.commands.executeCommand("setContext", "mentat.chatFocused", Boolean(msg.on));
-    } else if (msg.type === "files") {
-      if (this._fileShown) this._readInside(this._fileShown.file, this._fileShown.line, true);
     } else if (msg.type === "show_history") {
       this.showHistory();
     } else if (msg.type === "stop") {
