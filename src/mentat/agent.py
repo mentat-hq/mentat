@@ -1376,14 +1376,8 @@ class Agent:
         self._system()
 
     def _approve_mcp(self, name: str, description: str) -> bool:
-        return self._ask_mcp(f"start MCP server '{name}' (asked once): {description}")
-
-    def _ask_mcp(self, text: str) -> bool:
-        self.ui.ask_kind = "mcp"
-        try:
-            return self.ui.approve_command(text)
-        finally:
-            self.ui.ask_kind = "command"
+        return mcp.ask(self.ui, f"start MCP server {name!r} (asked once): {description}",
+                       "It starts a program outside the sandbox", start=True)
 
     def _remote(self, name: str, args: dict) -> str:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
@@ -1703,7 +1697,7 @@ class Agent:
         if name in ("remote_read", "remote_write", "remote_exec", "remote_job_start", "remote_job_status"):
             return self._remote(name, args)
         if self.mcp and self.mcp.has_tool(name):
-            if not self._ask_mcp(f"mcp:{name} {json.dumps(args)[:120]}"):
+            if not mcp.ask(self.ui, f"mcp:{name} {json.dumps(args)}", "MCP tools work outside the sandbox"):
                 return "NOT RUN: the person declined this MCP tool. Nothing happened."
             try:
                 return self.mcp.call(name, args)

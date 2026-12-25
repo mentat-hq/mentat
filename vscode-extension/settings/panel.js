@@ -29,6 +29,7 @@ const SECTIONS = [
     { card: "Reach", action: "add_folder", label: "Readable folders", description: "Folders outside the project to read", button: "Add", icon: "folder" },
     { card: "Reach", action: "trust_env", label: ".env values", description: "Values mentat may see unmasked", button: "Choose", icon: "key" },
     { card: "Reach", action: "auto_presets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "out" },
+    { card: "Hands-off", key: "otherAgents", label: "Start other AI agents", control: "slide", description: "mentat running claude, codex or agy" },
   ] },
   { id: "project", title: "Project", rows: [
     { card: "Rules", action: "profile", label: "Profile", description: "A specialist role for this project", button: "Choose", icon: "person" },

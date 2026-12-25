@@ -10032,7 +10032,11 @@
     play: '<path d="M5 3.2v9.6L12.5 8z"/>',
     stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
     reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
-    workspace: FOLDER2
+    workspace: FOLDER2,
+    // the positions of a sliding switch
+    reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
+    ask: '<path d="M5.3 6a2.75 2.75 0 1 1 4.3 2.25c-1 .7-1.6 1.15-1.6 2.15M8 13v.01"/>',
+    allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>'
   };
   var Icon2 = (p) => (() => {
     var _el$ = _tmpl$90();
@@ -10727,15 +10731,17 @@
   var _tmpl$712 = /* @__PURE__ */ template(`<button>`);
   var _tmpl$812 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
   var _tmpl$910 = /* @__PURE__ */ template(`<div>`);
-  var _tmpl$108 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
-  var _tmpl$118 = /* @__PURE__ */ template(`<button class=turn-dot>`);
-  var _tmpl$128 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$136 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite>`);
-  var _tmpl$145 = /* @__PURE__ */ template(`<span class=chips-turn><span></span><!>`);
-  var _tmpl$155 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
-  var _tmpl$165 = /* @__PURE__ */ template(`<button class=act><span>`);
-  var _tmpl$174 = /* @__PURE__ */ template(`<div class=acts>`);
-  var _tmpl$184 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
+  var _tmpl$108 = /* @__PURE__ */ template(`<div class=slide role=radiogroup>`);
+  var _tmpl$118 = /* @__PURE__ */ template(`<button role=radio>`);
+  var _tmpl$128 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
+  var _tmpl$136 = /* @__PURE__ */ template(`<button class=turn-dot>`);
+  var _tmpl$145 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$155 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite>`);
+  var _tmpl$165 = /* @__PURE__ */ template(`<span class=chips-turn><span></span><!>`);
+  var _tmpl$174 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
+  var _tmpl$184 = /* @__PURE__ */ template(`<button class=act><span>`);
+  var _tmpl$193 = /* @__PURE__ */ template(`<div class=acts>`);
+  var _tmpl$203 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
   var Toggle = (p) => (() => {
     var _el$ = _tmpl$100();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
@@ -10983,6 +10989,63 @@
       })();
     });
   };
+  var Slide = (p) => {
+    const at2 = () => Math.max(0, (p.spec.options || []).findIndex((o) => o.value === p.spec.value));
+    const onKey3 = (e) => {
+      const step = {
+        ArrowLeft: -1,
+        ArrowUp: -1,
+        ArrowRight: 1,
+        ArrowDown: 1
+      }[e.key], next = p.spec.options?.[at2() + (step || 0)];
+      if (!step) return;
+      e.preventDefault();
+      if (!next) return;
+      e.currentTarget.querySelectorAll("button")[at2() + step]?.focus();
+      setValue(p.spec, next.value);
+    };
+    var _el$14 = _tmpl$108();
+    _el$14.addEventListener("keydown", onKey3);
+    insert(_el$14, createComponent(For, {
+      get each() {
+        return p.spec.options;
+      },
+      keyed: (o) => o.value,
+      children: (o, i) => (() => {
+        var _el$15 = _tmpl$118();
+        _el$15.addEventListener("click", () => {
+          if (p.spec.value !== o().value) setValue(p.spec, o().value);
+        });
+        insert(_el$15, createComponent(Icon2, { get name() {
+          return o().value;
+        } }));
+        effect2(() => {
+          return {
+            e: tf(i() === at2()),
+            t: i() === at2() ? "0" : "-1",
+            a: o().about || o().value,
+            o: o().about || o().value
+          };
+        }, ({ e, t, a, o: o2 }, _p$) => {
+          e !== _p$?.e && setAttribute(_el$15, "aria-checked", e);
+          t !== _p$?.t && setAttribute(_el$15, "tabindex", t);
+          a !== _p$?.a && setAttribute(_el$15, "aria-label", a);
+          o2 !== _p$?.o && setAttribute(_el$15, "data-tip", o2);
+        });
+        return _el$15;
+      })()
+    }));
+    effect2(() => {
+      return {
+        e: p.spec.label,
+        t: at2()
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$14, "aria-label", e);
+      t !== _p$?.t && setStyleProperty(_el$14, "--at", t);
+    });
+    return _el$14;
+  };
   function RailPreview(p) {
     return createComponent(Show, {
       get when() {
@@ -10995,31 +11058,31 @@
         onSettled(() => {
           shapeMarks(dots.children);
         });
-        var _el$14 = _tmpl$108();
-        var _el$15 = _el$14.firstChild;
-        var _el$16 = _el$15.firstChild;
-        var _el$17 = _el$16.nextSibling;
-        var _el$18 = _el$15.nextSibling;
+        var _el$16 = _tmpl$128();
+        var _el$17 = _el$16.firstChild;
+        var _el$18 = _el$17.firstChild;
+        var _el$19 = _el$18.nextSibling;
+        var _el$20 = _el$17.nextSibling;
         ref(() => {
           return (el) => {
             dots = el;
           };
-        }, _el$16);
-        insert(_el$16, createComponent(For, {
+        }, _el$18);
+        insert(_el$18, createComponent(For, {
           get each() {
             return [...Array(n).keys()];
           },
           children: (i) => (() => {
-            var _el$19 = _tmpl$118();
-            _el$19.classList.toggle("active", !!(i === n - 3));
-            return _el$19;
+            var _el$21 = _tmpl$136();
+            _el$21.classList.toggle("active", !!(i === n - 3));
+            return _el$21;
           })()
         }));
-        insert(_el$17, createComponent(LineIcon, {
+        insert(_el$19, createComponent(LineIcon, {
           d: DOWN,
           w: 1.4
         }));
-        insert(_el$18, createComponent(For, {
+        insert(_el$20, createComponent(For, {
           each: [
             {
               w: 70,
@@ -11043,23 +11106,23 @@
             }
           ],
           children: (b) => (() => {
-            var _el$20 = _tmpl$128();
+            var _el$22 = _tmpl$145();
             effect2(() => {
               return {
                 e: b.w + "%",
                 t: b.right ? "auto" : void 0
               };
             }, ({ e, t }, _p$) => {
-              e !== _p$?.e && setStyleProperty(_el$20, "width", e);
-              t !== _p$?.t && setStyleProperty(_el$20, "margin-left", t);
+              e !== _p$?.e && setStyleProperty(_el$22, "width", e);
+              t !== _p$?.t && setStyleProperty(_el$22, "margin-left", t);
             });
-            return _el$20;
+            return _el$22;
           })()
         }));
         effect2(() => "pv rail-" + v3, (_v$, _$p) => {
-          className(_el$14, _v$, _$p);
+          className(_el$16, _v$, _$p);
         });
-        return _el$14;
+        return _el$16;
       }
     });
   }
@@ -11093,12 +11156,12 @@
     });
     const range = () => `${pages().indexOf(page2()) + 1}–${pages().lastIndexOf(page2()) + 1} of ${pages().length}`;
     const Arrow = (q) => (() => {
-      var _el$21 = _tmpl$712();
-      _el$21.addEventListener("click", () => {
+      var _el$23 = _tmpl$712();
+      _el$23.addEventListener("click", () => {
         setTurned(Math.min(last2(), Math.max(0, page2() + q.by)));
         flush();
       });
-      insert(_el$21, createComponent(Turn, { get back() {
+      insert(_el$23, createComponent(Turn, { get back() {
         return q.by < 0;
       } }));
       effect2(() => {
@@ -11107,10 +11170,10 @@
           t: tf(page2() + q.by < 0 || page2() + q.by > last2())
         };
       }, ({ e, t }, _p$) => {
-        e !== _p$?.e && setAttribute(_el$21, "aria-label", e);
-        t !== _p$?.t && setAttribute(_el$21, "aria-disabled", t);
+        e !== _p$?.e && setAttribute(_el$23, "aria-label", e);
+        t !== _p$?.t && setAttribute(_el$23, "aria-disabled", t);
       });
-      return _el$21;
+      return _el$23;
     })();
     const add3 = () => {
       const have = items2(), fresh3 = [];
@@ -11135,34 +11198,34 @@
       setValue(p.spec, items2().filter((_, i) => i !== at2));
       (box2.querySelectorAll(".chip:not(.away) button")[Math.max(0, at2 - pages().indexOf(page2()) - 1)] || input2).focus();
     };
-    var _el$22 = _tmpl$136();
-    var _el$23 = _el$22.firstChild;
-    var _el$24 = _el$23.firstChild;
-    var _el$25 = _el$24.nextSibling;
-    var _el$26 = _el$23.nextSibling;
-    insert(_el$22, (() => {
+    var _el$24 = _tmpl$155();
+    var _el$25 = _el$24.firstChild;
+    var _el$26 = _el$25.firstChild;
+    var _el$27 = _el$26.nextSibling;
+    var _el$28 = _el$25.nextSibling;
+    insert(_el$24, (() => {
       var _c$2 = memo(() => {
         return last2() > 0;
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$27 = _tmpl$145();
-          var _el$28 = _el$27.firstChild;
-          var _el$29 = _el$28.nextSibling;
-          insert(_el$27, createComponent(Arrow, {
+          var _el$29 = _tmpl$165();
+          var _el$30 = _el$29.firstChild;
+          var _el$31 = _el$30.nextSibling;
+          insert(_el$29, createComponent(Arrow, {
             by: -1,
             label: "Commands before"
-          }), _el$28);
-          insert(_el$28, range);
-          insert(_el$27, createComponent(Arrow, {
+          }), _el$30);
+          insert(_el$30, range);
+          insert(_el$29, createComponent(Arrow, {
             by: 1,
             label: "More commands"
-          }), _el$29);
-          return _el$27;
+          }), _el$31);
+          return _el$29;
         })() : void 0;
       };
-    })(), _el$23);
-    _el$24.addEventListener("keydown", (e) => {
+    })(), _el$25);
+    _el$26.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         add3();
@@ -11175,31 +11238,31 @@
       return (el) => {
         input2 = el;
       };
-    }, _el$24);
-    _el$25.addEventListener("click", add3);
+    }, _el$26);
+    _el$27.addEventListener("click", add3);
     ref(() => {
       return (el) => {
         box2 = el;
       };
-    }, _el$26);
-    insert(_el$26, createComponent(For, {
+    }, _el$28);
+    insert(_el$28, createComponent(For, {
       get each() {
         return items2();
       },
       children: (cmd, i) => (() => {
-        var _el$30 = _tmpl$155();
-        var _el$31 = _el$30.firstChild;
-        var _el$32 = _el$31.nextSibling;
-        setAttribute(_el$30, "data-tip", cmd);
-        insert(_el$31, cmd);
-        _el$32.addEventListener("click", () => remove(i()));
-        setAttribute(_el$32, "data-tip", "Remove " + cmd);
-        setAttribute(_el$32, "aria-label", "Remove " + cmd);
-        insert(_el$32, createComponent(XIcon, {}));
+        var _el$32 = _tmpl$174();
+        var _el$33 = _el$32.firstChild;
+        var _el$34 = _el$33.nextSibling;
+        setAttribute(_el$32, "data-tip", cmd);
+        insert(_el$33, cmd);
+        _el$34.addEventListener("click", () => remove(i()));
+        setAttribute(_el$34, "data-tip", "Remove " + cmd);
+        setAttribute(_el$34, "aria-label", "Remove " + cmd);
+        insert(_el$34, createComponent(XIcon, {}));
         effect2(() => !!(pages()[i()] !== page2()), (_v$, _$p) => {
-          _v$ !== _$p && _el$30.classList.toggle("away", _v$);
+          _v$ !== _$p && _el$32.classList.toggle("away", _v$);
         });
-        return _el$30;
+        return _el$32;
       })()
     }));
     effect2(() => {
@@ -11209,11 +11272,11 @@
         a: page2() * -LINES() * LINE + "px"
       };
     }, ({ e, t, a }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$24, "placeholder", e);
-      t !== _p$?.t && setAttribute(_el$24, "aria-label", t);
-      a !== _p$?.a && setStyleProperty(_el$26, "--up", a);
+      e !== _p$?.e && setAttribute(_el$26, "placeholder", e);
+      t !== _p$?.t && setAttribute(_el$26, "aria-label", t);
+      a !== _p$?.a && setStyleProperty(_el$28, "--up", a);
     });
-    return _el$22;
+    return _el$24;
   };
   function ActBtn(p) {
     const [width, setWidth] = createSignal2("");
@@ -11223,9 +11286,9 @@
       setWidth(w2);
       flush();
     };
-    var _el$33 = _tmpl$165();
-    var _el$34 = _el$33.firstChild;
-    _el$33.addEventListener("click", (e) => {
+    var _el$35 = _tmpl$184();
+    var _el$36 = _el$35.firstChild;
+    _el$35.addEventListener("click", (e) => {
       if (p.danger && !width()) {
         arm(e.currentTarget.getBoundingClientRect().width + "px");
         timer2 = window.setTimeout(() => arm(""), 3e3);
@@ -11234,10 +11297,10 @@
       if (width()) arm("");
       p.onGo();
     });
-    insert(_el$33, createComponent(Icon2, { get name() {
+    insert(_el$35, createComponent(Icon2, { get name() {
       return p.icon;
-    } }), _el$34);
-    insert(_el$34, (() => {
+    } }), _el$36);
+    insert(_el$36, (() => {
       var _c$3 = memo(() => {
         return !!width();
       });
@@ -11255,22 +11318,22 @@
         n: p.tip
       };
     }, ({ e, t, a, o, i, n }, _p$) => {
-      e !== _p$?.e && _el$33.classList.toggle("danger", e);
-      t !== _p$?.t && _el$33.classList.toggle("armed", t);
-      a !== _p$?.a && setStyleProperty(_el$33, "min-width", a);
-      o !== _p$?.o && setAttribute(_el$33, "disabled", o);
-      i !== _p$?.i && setAttribute(_el$33, "hidden", i);
-      n !== _p$?.n && setAttribute(_el$33, "data-tip", n);
+      e !== _p$?.e && _el$35.classList.toggle("danger", e);
+      t !== _p$?.t && _el$35.classList.toggle("armed", t);
+      a !== _p$?.a && setStyleProperty(_el$35, "min-width", a);
+      o !== _p$?.o && setAttribute(_el$35, "disabled", o);
+      i !== _p$?.i && setAttribute(_el$35, "hidden", i);
+      n !== _p$?.n && setAttribute(_el$35, "data-tip", n);
     });
-    return _el$33;
+    return _el$35;
   }
   var act = (action2) => () => send({
     type: "action",
     action: action2
   });
   var Action = (p) => (() => {
-    var _el$35 = _tmpl$174();
-    insert(_el$35, createComponent(ActBtn, {
+    var _el$37 = _tmpl$193();
+    insert(_el$37, createComponent(ActBtn, {
       get label() {
         return p.spec.button || "Open";
       },
@@ -11288,11 +11351,11 @@
         action: p.spec.action || ""
       })
     }));
-    return _el$35;
+    return _el$37;
   })();
   var Service = (p) => (() => {
-    var _el$36 = _tmpl$174();
-    insert(_el$36, (() => {
+    var _el$38 = _tmpl$193();
+    insert(_el$38, (() => {
       var _c$4 = memo(() => {
         return !!p.spec.ollama?.running;
       });
@@ -11313,13 +11376,13 @@
         });
       };
     })());
-    return _el$36;
+    return _el$38;
   })();
   var Unload = (p) => {
     const loaded = () => p.spec.ollama?.loaded || [];
     const off = () => Boolean(p.spec.ollama?.known) && !loaded().length;
-    var _el$37 = _tmpl$174();
-    insert(_el$37, createComponent(ActBtn, {
+    var _el$39 = _tmpl$193();
+    insert(_el$39, createComponent(ActBtn, {
       label: "Free",
       icon: "eject",
       get onGo() {
@@ -11334,13 +11397,13 @@
         })() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model");
       }
     }));
-    return _el$37;
+    return _el$39;
   };
   var Version = (p) => {
     const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
-    var _el$38 = _tmpl$184();
-    var _el$39 = _el$38.firstChild;
-    insert(_el$39, (() => {
+    var _el$40 = _tmpl$203();
+    var _el$41 = _el$40.firstChild;
+    insert(_el$41, (() => {
       var _c$5 = memo(() => {
         return !!differs();
       });
@@ -11348,7 +11411,7 @@
         return _c$5() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
       };
     })());
-    insert(_el$38, createComponent(ActBtn, {
+    insert(_el$40, createComponent(ActBtn, {
       label: "Update",
       icon: "download",
       get hidden() {
@@ -11359,14 +11422,15 @@
       }
     }), null);
     effect2(() => !!differs(), (_v$, _$p) => {
-      _v$ !== _$p && _el$39.classList.toggle("off", _v$);
+      _v$ !== _$p && _el$41.classList.toggle("off", _v$);
     });
-    return _el$38;
+    return _el$40;
   };
   var CONTROLS = {
     toggle: Toggle,
     text: Text,
     segmented: Segmented,
+    slide: Slide,
     chips: Chips,
     action: Action,
     version: Version,
@@ -14191,6 +14255,11 @@
     else if (!isDetails) fsAsk();
   }
   var fsAsk = () => post({ type: "list_sessions" });
+  var free = () => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
+  function takeKeyboard() {
+    window.focus();
+    if (free()) input.focus();
+  }
   var newChat = () => {
     closeSettings();
     post({ type: "clear" });
@@ -14333,9 +14402,8 @@
       window.addEventListener("pointerdown", () => {
         clicked = Date.now();
       }, true);
-      const free = () => document.hasFocus() && document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
       const take = () => setTimeout(() => {
-        if (free() && Date.now() - clicked > 200) input.focus();
+        if (document.hasFocus() && free() && Date.now() - clicked > 200) input.focus();
       }, 60);
       window.addEventListener("focus", take);
       take();
@@ -15963,6 +16031,9 @@
       case "sides":
         document.body.classList.toggle("split", ev.split);
         document.body.classList.toggle("swapped", ev.swapped);
+        return;
+      case "keyboard":
+        takeKeyboard();
         return;
       case "chats_shown":
         document.body.classList.toggle("chats-away", !ev.on);

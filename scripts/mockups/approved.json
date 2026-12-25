@@ -77,11 +77,6 @@
       "date": "2026-12-25",
       "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
-    "folder-popover/many": {
-      "sha": "55f4ace521891738690def35157cb98717ce82dc",
-      "date": "2026-12-25",
-      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
-    },
     "full-screen-file/diff": {
       "sha": "7de7eaa3dd2d54dd5f48979bfe0ccbccb5d0b3a8",
       "date": "2026-12-24",
@@ -303,9 +298,9 @@
       "note": "373: the card Fable passed on Dec 24, under the person's rule for that night"
     },
     "settings-inside/access": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "Access has the switch for other AI agents, asked for by the person on Dec 25 (icons, no word)"
     },
     "settings-inside/agent": {
       "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
@@ -358,9 +353,9 @@
       "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
     },
     "settings-narrow/access": {
-      "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
+      "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
       "date": "2026-12-25",
-      "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
+      "note": "Access has the switch for other AI agents, asked for by the person on Dec 25 (icons, no word)"
     },
     "settings-narrow/agent": {
       "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
@@ -388,9 +383,9 @@
       "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "settings-tabs/access": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
-      "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
+      "date": "2026-12-25",
+      "note": "Access has the switch for other AI agents, asked for by the person on Dec 25 (icons, no word)"
     },
     "settings-tabs/agent": {
       "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
