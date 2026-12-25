@@ -14,8 +14,10 @@ Use it for any UI change before calling it done, and to reproduce a UI bug someo
 **Done means two runs pass:** the everyday headless run (clean profile, 1x), then a final run with
 `--my-profile`, which adds the person's own setup. Quote both PASS/FAIL lines in the PR.
 
-Needs: VS Code (the Electron binary, e.g. `/usr/share/code/code`; set `MENTAT_VSCODE` if elsewhere),
+Needs: VS Code (the Electron binary, e.g. `/usr/share/code/code`; set `MENTAT_VSCODE` if elsewhere,
+in a cloud container to `usr/share/code/code` of the unpacked `.deb` from packages.microsoft.com),
 Node 22+, python3. Pillow is optional (only for `zoom`). Works on odin; one run takes about 10 s.
+`--my-profile` needs the person's own machine, so a cloud container can only do the first run.
 
 ## Run a recipe
 
