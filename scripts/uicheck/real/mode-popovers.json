@@ -44,8 +44,8 @@
       "msg": "add folder should be a labelled icon button"
     },
     {
-      "assert": "(() => { const b = getComputedStyle(document.querySelector('#modePop .mp-go')).backgroundColor; return b === 'rgba(0, 0, 0, 0)' || /rgba\\(.*, 0\\.[0-3]\\d*\\)$/.test(b) || b.startsWith('color('); })()",
-      "msg": "confirm should be a tinted, themed button, not a solid stock fill"
+      "assert": "(() => { const b = document.querySelector('#modePop .mp-go'); return !b.textContent.trim() && !!b.querySelector('svg') && b.getAttribute('aria-label') === 'Start Hands-off' && b.dataset.tip === 'Start Hands-off' && !document.querySelector('#modePop .mp-title svg:not(.mp-info svg)'); })()",
+      "msg": "the start button is only the mode's symbol, named for screen readers, and the title doesn't repeat it"
     },
     {
       "js": "window.__w0 = document.querySelector('#modePop .mp-row').getAttribute('aria-checked'); document.querySelector('#modePop .mp-row').click()"

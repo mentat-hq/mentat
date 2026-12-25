@@ -637,11 +637,10 @@
     border-top: 1px solid color-mix(in srgb, var(--mode-soft) 16%, transparent); }
   .mode-pop .mp-add { display: inline-flex; padding: 3px; border-radius: 5px; color: var(--mode-soft); opacity: 0.85; }
   .mode-pop .mp-add:hover { opacity: 1; color: var(--mp-on); background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
-  .mode-pop .mp-go { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 2px 9px 2px 7px;
-    border-radius: 6px; font-weight: 600; opacity: 1; color: var(--mp-on);
-    background: color-mix(in srgb, var(--mp-on) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--mp-on) 50%, transparent); }
-  .mode-pop .mp-go:hover { background: color-mix(in srgb, var(--mp-on) 26%, transparent); }
+  .mode-pop .mp-go { display: inline-flex; margin-left: auto; padding: 3px 10px; border: 0; border-radius: 6px; opacity: 1;
+    background: var(--mp-on); color: var(--vscode-editorWidget-background, var(--vscode-editor-background)); }
+  .mode-pop .mp-go svg { width: 14px; height: 14px; }
+  .mode-pop .mp-go:hover { background: color-mix(in srgb, var(--mp-on) 85%, transparent); }
   .mode-pop .mp-go:disabled { opacity: 0.4; }
   .mode-pop .mp-warn { color: var(--vscode-errorForeground, var(--m-danger)); font-size: 10.5px; padding: 0 6px; }
   .mode-pop .mp-warn:empty { display: none; }

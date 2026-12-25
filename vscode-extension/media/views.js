@@ -6683,7 +6683,7 @@
   var _tmpl$55 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$210 = /* @__PURE__ */ template(`<div><!><!>`);
   var _tmpl$310 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
-  var _tmpl$410 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M3 3.5 7.5 8 3 12.5M8.5 3.5 13 8l-4.5 4.5"stroke-width=1.6>`);
+  var _tmpl$410 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z"></path><path d="M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4"></path><circle cx=10.2 cy=5.8 r=.8 fill=currentColor stroke=none>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
   var _tmpl$65 = /* @__PURE__ */ template(`<div class=mcp-note>`);
   var _tmpl$75 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
@@ -7521,7 +7521,7 @@
   var _tmpl$510 = /* @__PURE__ */ template(`<div class=mp-title><span class=mp-title-t>Works without asking in</span><span class="mp-ico mp-info"role=img data-tip="Paths outside them still ask"aria-label="Paths outside them still ask">`);
   var _tmpl$68 = /* @__PURE__ */ template(`<div class=mp-list role=group>`);
   var _tmpl$77 = /* @__PURE__ */ template(`<div class=mp-warn id=mpWarn>`);
-  var _tmpl$87 = /* @__PURE__ */ template(`<div class=mp-foot><button class=mp-go data-tip="Start Hands-off"aria-label="Start Hands-off"><span>Start`);
+  var _tmpl$87 = /* @__PURE__ */ template(`<div class=mp-foot><button class=mp-go data-tip="Start Hands-off"aria-label="Start Hands-off">`);
   var _tmpl$96 = /* @__PURE__ */ template(`<button class="mp-row mp-chip"><!><!>`);
   var _tmpl$105 = /* @__PURE__ */ template(`<span class=mp-name>`);
   var _tmpl$115 = /* @__PURE__ */ template(`<div class=mp-strip><span class=mp-sep></span><!>`);
@@ -7616,8 +7616,7 @@
     shield: '<path d="M8 1.5 13 3.5v4c0 3.2-2.2 5.5-5 7-2.8-1.5-5-3.8-5-7v-4z"/>',
     flame: '<path d="M8 14.5c-2.5 0-4.5-1.8-4.5-4.3 0-2.8 2.5-4 2.5-7.7 2 1.2 3 3 3 4.5.6-.5 1-1.4 1-2.2 1.6 1.4 2.5 3.2 2.5 5.4 0 2.5-2 4.3-4.5 4.3z"/>',
     person: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5"/>',
-    edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>',
-    worm: '<path d="M3 3.5 7.5 8 3 12.5M8.5 3.5 13 8l-4.5 4.5" stroke-width="1.6"/>'
+    edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>'
   };
   var Svg = (p) => (() => {
     var _el$ = _tmpl$67();
@@ -7714,7 +7713,6 @@
         var _el$7 = _tmpl$510();
         var _el$8 = _el$7.firstChild;
         var _el$9 = _el$8.nextSibling;
-        insert(_el$7, createComponent(Ico, { name: "worm" }), _el$8);
         insert(_el$9, createComponent(Svg, { name: "info" }));
         return _el$7;
       })(),
@@ -7741,17 +7739,13 @@
       (() => {
         var _el$12 = _tmpl$87();
         var _el$13 = _el$12.firstChild;
-        var _el$14 = _el$13.firstChild;
         insert(_el$12, createComponent(IconBtn, {
           icon: "add",
           label: "Add folder",
           onGo: () => post({ type: "worm_add_folder" })
         }), _el$13);
         _el$13.addEventListener("click", start);
-        insert(_el$13, createComponent(Ico, {
-          name: "worm",
-          cls: "mp-bico"
-        }), _el$14);
+        insert(_el$13, createComponent(HandsOffIcon, {}));
         effect2(() => !picked().length, (_v$, _$p) => {
           _v$ !== _$p && setAttribute(_el$13, "disabled", _v$);
         });
@@ -7768,29 +7762,29 @@
   };
   var PresetBtn = (p) => {
     const own2 = () => p.it.id !== "default" && !p.it.hot, cur = () => p.it.id === m.current;
-    var _el$15 = _tmpl$96();
-    var _el$16 = _el$15.firstChild;
-    var _el$17 = _el$16.nextSibling;
-    _el$15.addEventListener("click", () => choose(p.it.id));
-    insert(_el$15, createComponent(Ico, { get name() {
+    var _el$14 = _tmpl$96();
+    var _el$15 = _el$14.firstChild;
+    var _el$16 = _el$15.nextSibling;
+    _el$14.addEventListener("click", () => choose(p.it.id));
+    insert(_el$14, createComponent(Ico, { get name() {
       return memo(() => {
         return p.it.id === "default";
       })() ? "shield" : p.it.hot ? "flame" : "person";
-    } }), _el$16);
-    insert(_el$15, (() => {
+    } }), _el$15);
+    insert(_el$14, (() => {
       var _c$ = memo(() => {
         return !!own2();
       });
       return () => {
         return _c$() ? (() => {
-          var _el$18 = _tmpl$105();
-          insert(_el$18, () => {
+          var _el$17 = _tmpl$105();
+          insert(_el$17, () => {
             return p.it.label;
           });
-          return _el$18;
+          return _el$17;
         })() : void 0;
       };
-    })(), _el$17);
+    })(), _el$16);
     effect2(() => {
       return {
         e: !!cur(),
@@ -7801,20 +7795,20 @@
         n: cur() ? "true" : void 0
       };
     }, ({ e, t, a, o, i, n }, _p$) => {
-      e !== _p$?.e && _el$15.classList.toggle("cur", e);
-      t !== _p$?.t && _el$15.classList.toggle("hot", t);
-      a !== _p$?.a && _el$15.classList.toggle("own", a);
-      o !== _p$?.o && setAttribute(_el$15, "data-tip", o);
-      i !== _p$?.i && setAttribute(_el$15, "aria-label", i);
-      n !== _p$?.n && setAttribute(_el$15, "aria-current", n);
+      e !== _p$?.e && _el$14.classList.toggle("cur", e);
+      t !== _p$?.t && _el$14.classList.toggle("hot", t);
+      a !== _p$?.a && _el$14.classList.toggle("own", a);
+      o !== _p$?.o && setAttribute(_el$14, "data-tip", o);
+      i !== _p$?.i && setAttribute(_el$14, "aria-label", i);
+      n !== _p$?.n && setAttribute(_el$14, "aria-current", n);
     });
-    return _el$15;
+    return _el$14;
   };
   var Presets = () => (() => {
-    var _el$19 = _tmpl$115();
-    var _el$20 = _el$19.firstChild;
-    var _el$21 = _el$20.nextSibling;
-    insert(_el$19, createComponent(For, {
+    var _el$18 = _tmpl$115();
+    var _el$19 = _el$18.firstChild;
+    var _el$20 = _el$19.nextSibling;
+    insert(_el$18, createComponent(For, {
       get each() {
         return m.presets;
       },
@@ -7822,13 +7816,13 @@
       children: (x) => createComponent(PresetBtn, { get it() {
         return x();
       } })
-    }), _el$20);
-    insert(_el$19, createComponent(IconBtn, {
+    }), _el$19);
+    insert(_el$18, createComponent(IconBtn, {
       icon: "edit",
       label: "Add or edit presets",
       onGo: () => choose("__edit")
-    }), _el$21);
-    return _el$19;
+    }), _el$20);
+    return _el$18;
   })();
   function mountModePop() {
     render(() => createComponent(Switch, { get children() {

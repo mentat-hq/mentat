@@ -7,6 +7,7 @@ import { s } from "../store";
 import { ctxMenu } from "./Attach";
 import { input } from "./Composer";
 import { modeBtn } from "./ModeStrip";
+import { HandsOffIcon } from "./Notes";
 
 // The popover above a mode button (Hands-off folders, Auto presets). The host sends the items.
 
@@ -85,7 +86,6 @@ const ICONS: Record<string, string> = {
   flame: '<path d="M8 14.5c-2.5 0-4.5-1.8-4.5-4.3 0-2.8 2.5-4 2.5-7.7 2 1.2 3 3 3 4.5.6-.5 1-1.4 1-2.2 1.6 1.4 2.5 3.2 2.5 5.4 0 2.5-2 4.3-4.5 4.3z"/>',
   person: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5"/>',
   edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>',
-  worm: '<path d="M3 3.5 7.5 8 3 12.5M8.5 3.5 13 8l-4.5 4.5" stroke-width="1.6"/>',
 };
 const Svg = (p: { name: string }) =>
   <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" innerHTML={ICONS[p.name] ?? FOLDER} />;
@@ -114,13 +114,13 @@ const Worm = () => {
     post({ type: "set_mode", mode: "shai-hulud", folders });
   };
   return <>
-    <div class="mp-title"><Ico name="worm" /><span class="mp-title-t">Works without asking in</span>
+    <div class="mp-title"><span class="mp-title-t">Works without asking in</span>
       <span class="mp-ico mp-info" role="img" data-tip="Paths outside them still ask" aria-label="Paths outside them still ask"><Svg name="info" /></span></div>
     <div class="mp-list" role="group"><For each={m.folders} keyed={(f) => f.path}>{(f) => <Folder it={f()} />}</For></div>
     <div class="mp-warn" id="mpWarn">{m.refused.map((r) => "Not allowed: " + r).join(" · ")}</div>
     <div class="mp-foot">
       <IconBtn icon="add" label="Add folder" onGo={() => post({ type: "worm_add_folder" })} />
-      <button class="mp-go" data-tip="Start Hands-off" aria-label="Start Hands-off" disabled={!picked().length} onClick={start}><Ico name="worm" cls="mp-bico" /><span>Start</span></button>
+      <button class="mp-go" data-tip="Start Hands-off" aria-label="Start Hands-off" disabled={!picked().length} onClick={start}><HandsOffIcon /></button>
     </div>
   </>;
 };
