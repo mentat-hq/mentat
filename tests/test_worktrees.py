@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, chatswitch, context, worktree
+from mentat import access, agent, chatswitch, context, worktree
 
 
 def _git(root, *args):
@@ -81,6 +81,80 @@ def test_absolute_paths_into_the_checkout_are_mapped(ws, repo):
     assert (ws.root / "c.py").exists() and not (repo / "c.py").exists()
     ws.run_command(f"cat {repo}/c.py > {repo}/d.py")
     assert (ws.root / "d.py").read_text() == "c = 3\n"
+
+
+@pytest.fixture
+def two(tmp_path, monkeypatch):
+    """etl, a repository with its project in it or in etl/src, and frontend, a folder beside it."""
+    etl, front = tmp_path / "etl", tmp_path / "frontend"
+    for d in (etl / "src", front):
+        d.mkdir(parents=True)
+    monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
+    _git(etl, "init", "-q", "-b", "main")
+    _git(etl, "config", "user.name", "t")
+    _git(etl, "config", "user.email", "t@t")
+    (etl / "README.md").write_text("etl\n")
+    (etl / "src" / "a.py").write_text("x = 1\n")
+    (front / "main.js").write_text("front\n")
+    _git(etl, "add", "-A")
+    _git(etl, "commit", "-q", "-m", "init")
+
+    def start(project):
+        w = agent.Workspace(project, UI())
+        w.use_worktree = True
+        w.access = access.Access(project)
+        return w
+    return etl, front, start
+
+
+@pytest.mark.parametrize("project, up", [("", "../"), ("src", "../../")])
+def test_a_path_to_the_folder_beside_the_project_means_the_same_after_the_move(two, project, up):
+    etl, front, start = two
+    w = start(etl / project)
+    assert w.raw_path(up + "frontend/main.js") == front / "main.js"
+    w.write_file("new.py", "n = 1\n")
+    assert w.worktree is not None and w.raw_path(up + "frontend/main.js") == front / "main.js"
+    w.write_file(up + "frontend/new.js", "hello\n")
+    assert (front / "new.js").read_text() == "hello\n"
+    assert [d.name for d in (etl / ".mentat" / "worktrees").iterdir()] == [w.worktree.path.name]
+    assert w.raw_path(f"{up}etl/{project}/new.py") == w.root / "new.py"   # the project's own files stay the worktree's
+    out = "../" * (len(w.root.relative_to(etl).parts) + 1)
+    assert w.raw_path(out + "frontend/main.js") == front / "main.js"   # counted from the worktree, as pwd shows it
+
+
+def test_a_path_further_up_means_the_same_after_the_move(tmp_path, repo):
+    far = tmp_path / "dev" / "org" / "etl"   # three levels up is this project's own folder when counted from the worktree
+    (tmp_path / "notes").mkdir()
+    subprocess.run(["git", "clone", "-q", str(repo), str(far)], check=True, capture_output=True)
+    w = agent.Workspace(far, UI())
+    w.use_worktree = True
+    w.write_file("a.py", "x = 2\n")
+    assert w.worktree is not None
+    assert w.raw_path("../../new.md") == tmp_path / "dev" / "new.md"
+    assert w.raw_path("../../../notes/x.md") == tmp_path / "notes" / "x.md"
+    assert w.raw_path("../../../a.py") == w.root / "a.py"   # counted from the worktree: the checkout's file, so the worktree's
+
+
+def test_a_path_up_inside_the_repository_stays_in_the_worktree(two):
+    etl, _front, start = two
+    w = start(etl / "src")
+    w.write_file("a.py", "x = 2\n")
+    w.write_file("../README.md", "changed\n")
+    assert (w.worktree.path / "README.md").read_text() == "changed\n" and (etl / "README.md").read_text() == "etl\n"
+
+
+def test_hands_off_asks_about_a_folder_that_is_not_ticked_and_names_where_the_file_goes(two):
+    etl, front, start = two
+    w, asked = start(etl), []
+    w.write_file("a.py", "x = 2\n")
+    w.ui.access, w.ui.auto_edit, w.ui.hands_off = w.access, False, [etl]
+    w.ui.approve_edit = lambda *a, **k: agent.TerminalUI.approve_edit(w.ui, *a, **k)
+    w.ui._yes = lambda text, *a: asked.append(text) or False
+    assert "rejected" in w.write_file("../frontend/new.js", "hello\n")
+    assert len(asked) == 1 and str(front / "new.js") in asked[0] and not (front / "new.js").exists()
+    w.ui.hands_off = [etl, front]
+    w.write_file("../frontend/new.js", "hello\n")
+    assert len(asked) == 1 and (front / "new.js").exists()
 
 
 def test_uncommitted_changes_come_along(repo):
