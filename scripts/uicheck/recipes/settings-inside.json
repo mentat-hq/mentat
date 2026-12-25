@@ -6,7 +6,7 @@
  "size": "1700x900",
  "orchestrator": true,
  "tryStub": "scripts/uicheck/real/stubs/mentat-try.sh",
- "fixed": ["#fsLeft", "#fsRight", "#fsWide", "#fsSet"],
+ "fixed": ["#fsLeft", "#fsSet"],
  "model": {"model": "gemma4:12b", "default": "OK.", "turns": [
   {"when": "^Delete the old", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "old-notes", "title": "Delete the old folder"}}}]},
   {"when": "old-notes", "steps": [{"hold": "go"}, {"tool": {"name": "run_command", "arguments": {"command": "rm -r old"}}}]}
@@ -45,6 +45,7 @@
   {"js": "const [back, next] = document.querySelectorAll('.chips-turn button'), box = document.querySelector('.chips').getBoundingClientRect(), seen = new Set(); const look = () => { for (const c of document.querySelectorAll('.chip:not(.away)')) { const r = c.getBoundingClientRect(); if (r.top < box.top + 4 || r.bottom > box.bottom - 4) throw new Error('cut: ' + c.textContent); seen.add(c.textContent); } if (__rows() !== __r0) throw new Error('turning a page moves a row'); }; look(); for (let i = 0; i < 5; i++) { back.click(); look(); } if (seen.size !== 40 || back.getAttribute('aria-disabled') !== 'true' || !document.querySelector('.chips-turn').textContent.startsWith('1–')) throw new Error('seen ' + seen.size)"},
   {"js": "const i = document.querySelector('.chips-add input'); i.focus(); i.value = 'half'; __esc(); if (i.value || !__open()) throw new Error('Esc should only empty the field'); i.blur(); window.__n = document.querySelectorAll('.chip').length; document.querySelector('.chip:not(.away) button').focus(); document.activeElement.click(); if (document.querySelectorAll('.chip').length !== __n - 1 || !document.activeElement.closest('.chip')) throw new Error('removing a command loses the keyboard')"},
   {"sleep": 800},
+  {"wait": "getComputedStyle(document.getElementById('status')).opacity === '0'", "timeout": 5000, "msg": "Saved is gone again"},
   {"shot": "access"},
   {"js": "__sec('models'); window.__r0 = __rows()"},
   {"sleep": 200},
@@ -67,9 +68,6 @@
   {"js": "__prs({prs: [482, 479, 470, 466, 461, 458, 455, 450].map(__pr), current: {pr: 400, title: 'Merged since', status: 'merged'}})"},
   {"wait": "document.querySelectorAll('.pr-opt').length === 7 && document.querySelector('.pr-note')?.textContent === '+3 more'", "timeout": 3000, "msg": "seven rows at most, with the merged one that still runs"},
   {"assert": "__rows() === __r0 && !__cut()", "msg": "a full list moves nothing"},
-  {"js": "window.postMessage({type: 'toggle_side', side: 'right'}, '*')"},
-  {"sleep": 100},
-  {"assert": "__box() === __b0 && document.body.classList.contains('side-open')", "msg": "the right side can't be put away behind the box"},
   {"js": "__sec('agent')"},
   {"js": "window.__w0 = __at('#settingsPage .wrap, .tab, #setTitle, #setBack, #sections')"},
   {"release": "go"},

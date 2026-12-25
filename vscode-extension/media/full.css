@@ -2,19 +2,10 @@
 body:not(.worker-page) { --fs-w: 232px; padding: 36px 0 0 var(--fs-w); }  /* not the worker's own editor tab */
 body.fs-noleft:not(.worker-page) { --fs-w: 0px; }
 body.side-open:not(.worker-page) { padding-right: calc((100% - var(--fs-w)) / 2); }
-body.fs-full.side-open #log, body.fs-full.side-open > .composer-wrap, body.fs-full .turn-rail { visibility: hidden; }  /* covered: no Tab into it */
 .worker-view, body.side-open .ov { left: calc(var(--fs-w) + (100% - var(--fs-w)) / 2); }
-body.fs-full .worker-view, body.fs-full.side-open .ov { left: var(--fs-w); border-left: 0; }
-body:not(.side-open) .worker-view, body:not(.side-open) .ov { visibility: hidden; }  /* put away, still open */
-.worker-view .wk-head, .ov-head { padding-right: 74px; }
-body.fs-noleft.fs-full .worker-view .wk-head, body.fs-noleft.fs-full .ov-head { padding-left: 68px; }
-.worker-view .wk-pop, #ovBack, #cxBack, body:not(.fs-noleft) #ovBtn { display: none !important; }  /* full width and the left side do their work here */
+.worker-view .wk-pop, #ovBack, #cxBack, body:not(.fs-noleft) #ovBtn { display: none !important; }  /* the left side does their work here */
 body .ghost-bar { position: fixed; top: 3px; right: auto; left: 64px; z-index: 60; padding: 0; }  /* third in the left group */
-body.fs-noleft.fs-full:is(:has(#log > .welcome), :has(.ghost-switch.on)) :is(.wk-head, .ov-head) { padding-left: 94px; }
 body:not(.fs-noleft) .ghost-bar { display: none !important; }
 body:not(.fs-noleft) .fs-pane { display: flex; }
-body.fl-open #filePage { display: flex; }
-body.fl-open :is(.worker-view, #overview, #cxPage) { visibility: hidden; }  /* under the file, shown again by Back */
 .fs-corner { display: flex; }
-#settingsPage .bar { padding-right: 74px; }
 body.fs-noleft:not(.in-tab) #settingsPage .bar { padding-left: 68px; }

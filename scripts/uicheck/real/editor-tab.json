@@ -23,7 +23,7 @@
   {"assert": "window.__moved === 0", "msg": "the message box moved"},
   {"send": "And again."},
   {"wait": "!s.busy", "timeout": 30000},
-  {"click": "#fsOv"},
+  {"click": "#ovBtn"},
   {"frame": "details", "timeout": 10000},
   {"wait": "document.querySelectorAll('#ovTabs .tb').length >= 2", "timeout": 5000},
   {"frame": "tab"}

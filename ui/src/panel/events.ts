@@ -108,7 +108,6 @@ export interface Shapes {
   skipped: { id: string };
   steered: { ids?: number[] };
   think: { text?: string };
-  toggle_side: { side: string };
   chats_act: { act: string; id: string };
   chats_shown: { on: boolean };
   keyboard: object;
