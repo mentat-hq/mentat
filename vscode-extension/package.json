@@ -38,13 +38,13 @@
           "type": "webview",
           "id": "mentat.chatView",
           "name": "mentat"
-        }
-      ],
-      "explorer": [
+        },
         {
           "type": "webview",
-          "id": "mentat.chats",
+          "id": "mentat.list",
           "name": "mentat",
+          "initialSize": 1000,
+          "when": "!mentat.listAway",
           "contextualTitle": "mentat",
           "icon": "media/icon.svg"
         }
