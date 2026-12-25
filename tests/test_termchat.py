@@ -191,14 +191,14 @@ def test_the_real_session_starts_a_new_chat_for_the_terminal(tmp_path):
 
 def test_a_run_ends_with_its_time_without_the_wait_for_the_person(talk):
     talk.inp.send_text("go\r")
-    talk.shows("❯ go")
+    talk.shows("┃ go")
     talk.chat.began -= 3400
     talk.event("say", text="Fixed.\n")
     talk.event("done", text="Fixed.", waited=3_000_000)
     talk.shows("✓ 6m 40s")
     talk.event("done", text="", idle=True)
     talk.inp.send_text("again\r")
-    talk.shows("❯ again")
+    talk.shows("┃ again")
     talk.event("cancelled", text="")
     talk.shows("stopped")
     talk.until(lambda: re.search(r"^1s *$", talk.term.all(), re.M))
