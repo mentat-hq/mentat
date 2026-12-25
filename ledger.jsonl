@@ -2005,3 +2005,4 @@
 {"attempt": 1, "event": "pull_request", "pr": [1134], "result": "pass", "run": 51755591103, "sha": "e27f49b54c3e1dcbf3782499a4c837a557f68202", "ts": "2026-12-25T08:34:03Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1135], "result": "pass", "run": 51756239024, "sha": "2b53303f87a5b12987d06f6d8e522213d8992a2b", "ts": "2026-12-25T08:38:58Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1135], "result": "pass", "run": 51756239044, "sha": "2b53303f87a5b12987d06f6d8e522213d8992a2b", "ts": "2026-12-25T08:43:23Z", "workflow": "real-vscode"}
+{"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 51757309522, "sha": "4648192f74e369ba3f7cf0ea526dc4bb0e42285d", "ts": "2026-12-25T08:44:04Z", "workflow": "real-vscode"}
