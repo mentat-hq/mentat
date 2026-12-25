@@ -67,7 +67,7 @@
    "msg": "only the git project should start ticked"
   },
   {
-   "click": "#modePop .mp-row[data-path='/var/tmp']"
+   "click": "#modePop .mp-row[data-path$='/.cache']"
   },
   {
    "click": "#modePop .mp-go"
@@ -163,7 +163,7 @@
    "msg": "the folder list should open while a run is going"
   },
   {
-   "assert": "s.busy && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).length === 2 && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).includes('/var/tmp')",
+   "assert": "s.busy && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).length === 2 && [...document.querySelectorAll('#modePop .mp-row[aria-checked=true]')].map((r) => r.dataset.path).some((p) => p.endsWith('/.cache'))",
    "msg": "the last pick should come back ticked"
   },
   {

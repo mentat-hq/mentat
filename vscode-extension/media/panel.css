@@ -143,7 +143,6 @@
   /* A mode notice briefly in the tagline's place on the new chat screen. */
   .welcome-sub.note { display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%;
     opacity: 1; white-space: nowrap; color: var(--mode-soft); }
-  .welcome-sub.note.worm { color: var(--m-ibad); }
   .welcome-sub.note svg { width: 12px; height: 12px; flex-shrink: 0; }
   .welcome-sub.note span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* Ghost chat switch: top right corner of the panel, in its own thin bar so no message can slide under it.
@@ -591,7 +590,7 @@
   .cmd-label.host-label { text-transform: none; letter-spacing: 0.02em; font-size: 10.5px; }
   .cmd-label .host-ico { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; }
   /* Popover anchored above a mode button: Shai-Hulud folders, Auto presets. Left edge set from JS. */
-  .mode-pop { --mp-accent: var(--mode-accent);
+  .mode-pop { --mp-on: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
     position: absolute; bottom: calc(100% + 4px); left: 10px; z-index: 32; width: min(260px, calc(100% - 20px));
     padding: 7px 6px 6px; border-radius: 10px; font-size: 11.5px;
     background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
@@ -601,8 +600,6 @@
     display: none; flex-direction: column; gap: 4px;
   }
   .mode-pop.open { display: flex; }
-  /* The mode's own colour (Fremen blue, sand) on the check and the confirm */
-  body:not(.vscode-light) .mode-pop.worm { --mp-accent-fg: color-mix(in srgb, var(--m-ibad) 70%, #fff); }
   .mode-pop::after {  /* arrow pointing at the button */
     content: ""; position: absolute; bottom: -5px; left: var(--mp-arrow, 20px); width: 8px; height: 8px; transform: rotate(45deg);
     background: inherit; border-right: 1px solid color-mix(in srgb, var(--mode-soft) 30%, var(--vscode-panel-border));
@@ -611,7 +608,6 @@
   .mode-pop .mp-ico, .mode-pop .mp-check, .mode-pop .mp-cur, .mode-pop .mp-bico { display: inline-flex; flex-shrink: 0; }
   .mode-pop .mp-ico svg, .mode-pop .mp-bico svg { width: 14px; height: 14px; }
   .mode-pop .mp-title { display: flex; align-items: center; gap: 6px; padding: 0 5px 2px; font-weight: 600; color: var(--mode-soft); }
-  .mode-pop.worm .mp-title .mp-ico:first-child { color: var(--mp-accent-fg, var(--mp-accent)); }
   .mode-pop .mp-title-t { flex: 1; }
   .mode-pop .mp-info { opacity: 0.55; cursor: help; }
   .mode-pop .mp-info:hover { opacity: 1; }
@@ -624,28 +620,28 @@
   .mode-pop .mp-row .mp-ico { color: var(--mode-soft); }
   .mode-pop .mp-path { flex: 1; min-width: 0; font-family: var(--vscode-editor-font-family); font-size: 11px; overflow: hidden;
     white-space: nowrap; text-overflow: ellipsis; }
-  /* Themed check: a sand outline, filled with the mode colour when on */
+  /* Themed check: a quiet outline, filled when on, as a switch in Settings */
   .mode-pop .mp-check { width: 13px; height: 13px; align-items: center; justify-content: center; border-radius: 3px;
     border: 1px solid color-mix(in srgb, var(--mode-soft) 60%, transparent); box-sizing: border-box; }
   .mode-pop .mp-check svg { width: 11px; height: 11px; stroke-width: 2; opacity: 0; color: var(--vscode-editorWidget-background, var(--vscode-editor-background)); }
-  .mode-pop .mp-row[aria-checked="true"] .mp-check { background: var(--mp-accent); border-color: var(--mp-accent); }
+  .mode-pop .mp-row[aria-checked="true"] .mp-check { background: var(--mp-on); border-color: var(--mp-on); }
   .mode-pop .mp-row[aria-checked="true"] .mp-check svg { opacity: 1; }
   .mode-pop .mp-row[aria-checked="false"] .mp-path { opacity: 0.6; }
   .mode-pop button.mp-row .mp-name { flex: 1; font-weight: 600; }
-  .mode-pop button.mp-row.cur { background: color-mix(in srgb, var(--mp-accent) 14%, transparent); }
+  .mode-pop button.mp-row.cur { background: color-mix(in srgb, var(--mp-on) 14%, transparent); }
   .mode-pop button.mp-row.hot .mp-ico, .mode-pop button.mp-row.hot .mp-name { color: var(--m-ember); }
   body:not(.vscode-light) .mode-pop button.mp-row.hot .mp-ico, body:not(.vscode-light) .mode-pop button.mp-row.hot .mp-name { color: var(--m-hot); }
-  .mode-pop .mp-cur { width: 14px; color: var(--mp-accent); }
+  .mode-pop .mp-cur { width: 14px; color: var(--mp-on); }
   .mode-pop .mp-cur svg { width: 14px; height: 14px; }
   .mode-pop .mp-foot { display: flex; align-items: center; gap: 6px; padding: 3px 2px 0;
     border-top: 1px solid color-mix(in srgb, var(--mode-soft) 16%, transparent); }
   .mode-pop .mp-add { display: inline-flex; padding: 3px; border-radius: 5px; color: var(--mode-soft); opacity: 0.85; }
-  .mode-pop .mp-add:hover { opacity: 1; color: var(--mode-accent); background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
+  .mode-pop .mp-add:hover { opacity: 1; color: var(--mp-on); background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
   .mode-pop .mp-go { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 2px 9px 2px 7px;
-    border-radius: 6px; font-weight: 600; opacity: 1; color: var(--mp-accent-fg, var(--mp-accent));
-    background: color-mix(in srgb, var(--mp-accent) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--mp-accent) 50%, transparent); }
-  .mode-pop .mp-go:hover { background: color-mix(in srgb, var(--mp-accent) 26%, transparent); }
+    border-radius: 6px; font-weight: 600; opacity: 1; color: var(--mp-on);
+    background: color-mix(in srgb, var(--mp-on) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mp-on) 50%, transparent); }
+  .mode-pop .mp-go:hover { background: color-mix(in srgb, var(--mp-on) 26%, transparent); }
   .mode-pop .mp-go:disabled { opacity: 0.4; }
   .mode-pop .mp-warn { color: var(--vscode-errorForeground, var(--m-danger)); font-size: 10.5px; padding: 0 6px; }
   .mode-pop .mp-warn:empty { display: none; }
@@ -655,8 +651,8 @@
   .mode-pop button.mp-chip { width: auto; min-width: 26px; height: 26px; padding: 0 6px; justify-content: center; gap: 4px; flex-shrink: 0;
     border: 1px solid transparent; }
   .mode-pop button.mp-chip .mp-name { flex: 0 1 auto; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-  .mode-pop button.mp-chip.cur { background: color-mix(in srgb, var(--mp-accent) 18%, transparent); border-color: color-mix(in srgb, var(--mp-accent) 65%, transparent); }
-  .mode-pop button.mp-chip.cur .mp-ico, .mode-pop button.mp-chip.cur .mp-name { color: var(--mp-accent); }
+  .mode-pop button.mp-chip.cur { background: color-mix(in srgb, var(--mp-on) 18%, transparent); border-color: color-mix(in srgb, var(--mp-on) 65%, transparent); }
+  .mode-pop button.mp-chip.cur .mp-ico, .mode-pop button.mp-chip.cur .mp-name { color: var(--mp-on); }
   .mode-pop .mp-sep { width: 1px; height: 16px; margin: 0 3px; flex-shrink: 0; background: var(--vscode-panel-border); }
   .mode-pop.strip .mp-add { width: 26px; height: 26px; align-items: center; justify-content: center; flex-shrink: 0; }
   /* Allowed commands manager: fixed-size popover so adding/removing tags never moves anything */
@@ -855,7 +851,6 @@
   }
   .mode-note svg { width: 13px; height: 13px; flex-shrink: 0; }
   .mode-note span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .mode-note.worm { color: var(--m-ibad); background: color-mix(in srgb, var(--m-ibad) 9%, transparent); opacity: 1; }
   .mode-seg button.worm { padding: 1px 7px; display: inline-flex; align-items: center; }
   .mode-seg button.worm svg { width: 14px; height: 14px; display: block; }
   .mode-seg button.worm:hover { opacity: 1; color: var(--m-ibad); }
