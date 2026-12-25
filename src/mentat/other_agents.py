@@ -43,41 +43,46 @@ _RUNNERS = {"npx": (), "bunx": (), "uvx": (), "npm": ("exec", "x"), "pnpm": ("dl
             "bun": ("x",), "uv": ("run", "tool"), "pipx": ("run",)}
 
 
-def started(command: str, _depth: int = 0) -> str:
-    """The AI agent that this command starts, or ""."""
+def _agent(prog: str, rest: list[str]) -> str:
+    if prog in AGENTS:
+        return "" if len(rest) == 1 and rest[0] in _ONLY_ASKS else prog
+    if prog == "gh" and rest[:1] == ["copilot"]:
+        return "copilot"
+    return "aider" if prog.startswith("python") and rest[:2] == ["-m", "aider"] else ""
+
+
+def started(command: str, _depth: int = 0, hit=_agent) -> str:
+    """The AI agent that this command starts, or "". Another `hit` (program, its words) looks for something else."""
     if _depth > 4:
         return ""
     for text, _ in each_command(command):
         try:
-            words = [w for w, op in _tokenize(text) if not op]
+            tokens = _tokenize(text)
+            words = [w for i, (w, op) in enumerate(tokens) if not op and not (i and tokens[i - 1][1] and set(tokens[i - 1][0]) & set("<>"))
+                     and not (w == "2" and tokens[i + 1:i + 2] and ">" in tokens[i + 1][0])]  # without redirects
         except ValueError:
             words = text.split()
-        if name := _program(words, _depth):
+        if name := _program(words, _depth, hit):
             return name
     return ""
 
 
-def _program(words: list[str], depth: int) -> str:
+def _program(words: list[str], depth: int, hit) -> str:
     while words and (_ASSIGN.match(words[0]) or words[0] in _SHELL_KEYWORDS):
         words = words[1:]
     if not words or depth > 4:
         return ""
     prog, rest = Path(words[0]).name, words[1:]
-    if prog in AGENTS:
-        said = [w for w in rest if w not in ("1", "2", "/dev/null")]  # `--version 2>&1`
-        return "" if len(said) == 1 and said[0] in _ONLY_ASKS else prog
-    if prog == "gh" and rest[:1] == ["copilot"]:
-        return "copilot"
-    if prog.startswith("python") and rest[:2] == ["-m", "aider"]:
-        return "aider"
+    if name := hit(prog, rest):
+        return name
     if prog == "eval":
-        return started(" ".join(rest), depth + 1)
+        return started(" ".join(rest), depth + 1, hit)
     if prog in _SHELL_PROGS:
         at = next((i for i, w in enumerate(rest) if re.fullmatch(r"-[a-z]*c[a-z]*", w)), None)
-        return started(" ".join(rest[at + 1:at + 2]), depth + 1) if at is not None else ""
+        return started(" ".join(rest[at + 1:at + 2]), depth + 1, hit) if at is not None else ""
     if prog == "find":
         runs = [i for i, w in enumerate(rest) if w in ("-exec", "-execdir", "-ok", "-okdir")]
-        return next((name for i in runs if (name := _program(rest[i + 1:], depth + 1))), "")
+        return next((name for i in runs if (name := _program(rest[i + 1:], depth + 1, hit))), "")
     if prog in _RUNNERS:
         if (sub := _RUNNERS[prog]) and rest[:1] and rest[0] not in sub:
             return ""
@@ -87,14 +92,14 @@ def _program(words: list[str], depth: int) -> str:
         if rest:  # `@openai/codex@latest`
             name = re.sub(r"(?<=.)@.*", "", Path(rest[0]).name)
             rest = [_PACKAGES.get(name, name) if "/" not in rest[0] or rest[0][0] == "@" else rest[0], *rest[1:]]
-        return _program(rest, depth + 1)
+        return _program(rest, depth + 1, hit)
     if prog in _WRAPPERS:
         if prog == "command" and rest[:1] and rest[0] in ("-v", "-V"):
             return ""
         rest = _after_options(prog, rest)[_BEFORE.get(prog, 0):]
         if rest and " " in rest[0]:  # watch 'claude -p x'
-            return started(rest[0], depth + 1)
-        return _program(rest, depth + 1)
+            return started(rest[0], depth + 1, hit)
+        return _program(rest, depth + 1, hit)
     return ""
 
 

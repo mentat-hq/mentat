@@ -445,6 +445,8 @@ def remember_options(ui, command: str) -> dict:
         return {"why": str(ui.force_card)}
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
+    if _uploads(ui, cmd):
+        return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     prefix = command_prefix(cmd)
     if prefix and _auto_allowed(ui, cmd, [prefix]):
         return {"chat": True, "project": {"kind": "prefix", "rule": prefix}}
@@ -578,6 +580,8 @@ def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
     from . import other_agents
     if other_agents.choice(ui) != "allow" and (name := other_agents.started(command)):
         return f"it starts another AI agent, {name}"
+    if to := _uploads(ui, command):
+        return f"it sends data to {to}"
     why = hands_off_why(ui, command)
     if not why or not sandbox_ready() or not _guard_ready():
         return why
@@ -1376,6 +1380,11 @@ def list_zones(ui) -> list[Path]:
     acc = getattr(ui, "access", None)
     return list(dict.fromkeys((acc.folders if acc is not None else []) + list(getattr(ui, "hands_off", None) or [])))
 
+def _uploads(ui, command: str) -> str:
+    """The other computer a command in Hands-off sends data to: a remembered `curl` doesn't cover that, only its exact text."""
+    from . import uploads
+    return uploads.sends_to(ui, command) if getattr(ui, "hands_off", None) else ""
+
 def runs_unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
@@ -1384,7 +1393,7 @@ def runs_unasked(ui, command: str) -> str:
     if not preset_asks(ui, command):
         if _remembered_exact(ui, command):
             return "list"  # the person approved this very text, also when it writes outside
-        if _auto_allowed(ui, command) or remembered(ui, command):
+        if not _uploads(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
             progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
             if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
