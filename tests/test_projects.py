@@ -189,13 +189,13 @@ def test_only_the_edited_project_changes_its_branch_and_a_named_branch_is_used(t
     etl = _repo(tmp_path / "dev" / "etl", {"a": ""})
     _git(etl, "branch", "-m", "main")
     _git(etl, "branch", "fix/x")
-    for use_worktree, target in ((True, "fix/x"), (False, "")):
+    for use_worktree, target in ((True, "fix/x"), (False, ""), (True, "main")):
         ws = _agent(tmp_path / "dev").ws
         ws.use_worktree, ws.target_branch = use_worktree, target
         _git(etl, "switch", "-q", "main")
-        ws.write_file("etl/a", f"{target}\n")
+        ws.write_file("etl/a", f"{target} {use_worktree}\n")
         now = _git(etl, "branch", "--show-current")
-        assert now == target if target else now.startswith("mentat/")
+        assert now == target if target == "fix/x" else now.startswith("mentat/")
         assert _git(tmp_path, "branch", "--show-current") == "main"
         _git(etl, "commit", "-qam", "x")
 

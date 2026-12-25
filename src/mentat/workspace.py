@@ -596,7 +596,7 @@ class Workspace:
         if branch not in ("main", "master") and branch != default:
             return True, ""
         where = f" of {folder.name}" if folder else ""
-        if folder and self.target_branch and self._git("switch", self.target_branch, cwd=folder)[0] == 0:
+        if folder and self.target_branch not in ("", "main", "master", default) and self._git("switch", self.target_branch, cwd=folder)[0] == 0:
             return True, f"\nnote: Working on {folder.name}'s branch {self.target_branch}."
         hint = GHOST if self.ghost else re.sub(r"^\s*original request:\s*", "", self.task_hint, flags=re.I)
         words = re.findall(r"[a-z0-9]+", hint.lower())[:5] or ["task"]
