@@ -1,4 +1,4 @@
-"""MENTAT_SECOND_SLOT=1: the conductor's calls get a slot of their own while a worker runs."""
+"""On a 16 GB card the conductor's calls get a slot of their own while a worker runs."""
 import os
 import threading
 import types
@@ -12,20 +12,19 @@ from mentat import engine, gpuqueue, gputurn, hardware, llamacpp, llm, orchestra
 def two(monkeypatch):
     for k in ("MENTAT_CONDUCTOR_CTX", "MENTAT_MAX_CTX", "MENTAT_MAX_TURNS", "MENTAT_SLOW"):
         monkeypatch.setenv(k, "")  # registers a restore, since apply_env writes os.environ
-    monkeypatch.setenv("MENTAT_SECOND_SLOT", "1")
     hardware.apply_env(hardware.pick(16))
 
 
 def test_only_a_16_gb_card_gets_it(two, monkeypatch):
-    assert "parallel = 2\nkv-unified = true\nkv-unified-per-slot = 26624\ncache-idle-slots = false\n" in engine.preset([], hardware.pick(16))
+    for vram in (16, 24):
+        text = engine.preset([], hardware.pick(vram))
+        assert "parallel = 2\nkv-unified = true\nkv-unified-per-slot = 26624\ncache-idle-slots = false\nfit = off\n" in text
+        assert "ctx-size = 32768\n" in text and "cache-ram = 2048\n" in text  # both slots share the context there was
     assert (os.environ["MENTAT_MAX_CTX"], hardware.conductor_ctx()) == ("26624", 6144)
-    for vram in (12, 8, None):
+    for vram in (15, 12, 8, None):
         hardware.apply_env(hardware.pick(vram))
         assert "parallel = 1\n" in engine.preset([], hardware.pick(vram)) and not hardware.conductor_ctx()
         assert os.environ["MENTAT_MAX_CTX"] == str(hardware.pick(vram).context)
-    monkeypatch.delenv("MENTAT_SECOND_SLOT")
-    hardware.apply_env(hardware.pick(16))
-    assert "parallel = 1\n" in engine.preset([], hardware.pick(16)) and os.environ["MENTAT_MAX_CTX"] == "32768"
     assert "id_slot" not in llamacpp.request(llm.body("m", [], 8192))
 
 

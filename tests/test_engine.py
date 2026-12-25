@@ -112,7 +112,7 @@ s.serve_forever()""")
 
 
 def test_preset_pins_memory_and_names(home):
-    text = engine.preset(["gemma4:12b", "qwen3.5:4b"], hardware.pick(16))
+    text = engine.preset(["gemma4:12b", "qwen3.5:4b"], hardware.pick(12))
     gemma, qwen = text.split("[gemma4-12b]")[1].split("[qwen3.5-4b]")
     for line in ("parallel = 1", "fit = off", "cache-ram = 2048", "ctx-checkpoints = 8", "n-gpu-layers = 999"):
         assert line in text.split("[gemma4-12b]")[0]
