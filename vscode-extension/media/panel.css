@@ -298,9 +298,9 @@
     user-select: none; opacity: 0.8;
   }
   details.work summary:hover { opacity: 1; }
-  details.work summary::after { content: "›"; font-size: 13px; transition: transform 0.12s; }
+  details.work summary::after { content: "…"; }
   details.work[open] summary { position: sticky; top: 0; z-index: 2; background: var(--vscode-sideBar-background); display: flex; padding: 4px 0; }
-  details.work[open] summary::after { transform: rotate(90deg); }
+  details.work[open] summary::after { visibility: hidden; }
   .work-body {
     margin-top: 4px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--mode-soft) 35%, var(--vscode-panel-border));
     display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; line-height: 1.5;
@@ -915,7 +915,6 @@
   .queue-item .q-acts svg { width: 12px; height: 12px; }
   /* Live step: 1-line status bar. The steps themselves are in the chat's run card; no popup over the chat. */
   .live-status { position: relative; }
-  .live-status .live-caret { display: none; }
   .live-status .live-quote.detail { font-style: normal; font-variant-numeric: tabular-nums; opacity: 1; }
   /* The live turn, last in the chat (issue 681): the running worker's line, then what it is doing now. The rows have
      fixed heights, so nothing moves as they tick. */
@@ -1004,7 +1003,6 @@
   /* Quiet like the Done line under it, not a bright underlined link (issue 306). */
   .full-report { display: flex; width: fit-content; align-items: center; gap: 3px; margin-top: 4px; background: none; border: 0; padding: 0; font: inherit;
     font-size: 10.5px; cursor: pointer; color: var(--vscode-descriptionForeground); }
-  .full-report::after { content: "›"; font-size: 12px; line-height: 1; }
   .full-report:hover, .full-report:focus-visible { color: var(--vscode-foreground); }
   .wpop { position: fixed; z-index: 50; display: none; padding: 6px 0 4px; border-radius: 8px; font-size: 11.5px;
     background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background));
@@ -1091,8 +1089,8 @@
     font: inherit; font-size: 11px; color: var(--vscode-descriptionForeground); cursor: pointer; text-align: left; }
   .ov-sh:hover, .ov-sh:focus-visible { color: var(--vscode-foreground); outline: none; }
   .ov-sh .ov-n { font-variant-numeric: tabular-nums; }
-  .ov-sh svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform 0.12s; }
-  .ov-sec.shut .ov-sh svg { transform: rotate(-90deg); }
+  .ov-sh svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .ov-sec:not(.shut) .ov-sh > svg { visibility: hidden; }  /* the dots stand for what is folded away */
   .ov-sec.shut .ov-rows { display: none; }
   .ov-rows { list-style: none; margin: 0; padding: 0; }
   .ov-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: start; min-height: 40px;
@@ -1144,8 +1142,8 @@
   .cx-shb { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 0 0 10px; margin: 0;
     border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
   .cx-shb:hover, .cx-shb:focus-visible { color: var(--vscode-foreground); outline: none; }
-  .cx-shb svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform 0.12s; }
-  .ov-sec.shut .cx-shb svg { transform: rotate(-90deg); }
+  .cx-shb svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .ov-sec:not(.shut) .cx-shb svg { visibility: hidden; }
   .cx-add, .cx-rm { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px;
     padding: 0; border: 0; border-radius: 4px; background: none; color: var(--vscode-descriptionForeground); cursor: pointer; }
   .cx-add svg, .cx-rm svg { width: 12px; height: 12px; }
@@ -1285,7 +1283,6 @@
   body:not(.fs-files) #fsTree, body.fs-files #fsList { display: none; }
   #fsTree .fs-row { height: 26px; }
   .fs-in > .fs-row { padding-left: calc(8px + var(--deep) * 14px); }
-  .fs-row .fs-chev { width: 10px; height: 10px; margin-right: -4px; }
   .fs-dot { flex-shrink: 0; margin-left: auto; width: 7px; height: 7px; border: 1.5px solid var(--mode-soft); border-radius: 50%; }
   .fs-dot.done { background: var(--vscode-foreground); border-color: var(--vscode-foreground); }
   body.fs-files #fsFiles { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
