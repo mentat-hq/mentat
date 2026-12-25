@@ -2805,6 +2805,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
         elif kind == "compact":
             try:
                 summary = agent.compact()
+                orchestrator is None or orchestrator.live or orchestrator.load_history(agent._visible_messages())
                 ui.emit({"type": "usage", "prompt_tokens": 0, "context": agent.context})
                 ui.emit({"type": "info", "text": "Compacted conversation."})
                 ui.emit({"type": "done", "text": summary})

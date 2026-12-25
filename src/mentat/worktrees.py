@@ -199,10 +199,13 @@ def adopt(info: dict) -> Trees | None:
             wt = worktree.adopt(t)
             if wt is None and links.of(home)[name].is_dir():
                 last = next((p["heads"][name] for p in reversed(got.points) if name in p["heads"]), t["base"])
+                started = worktree.git(Path(t["home"]), "rev-parse", "--verify", "--quiet", f"worktrees/{Path(t['path']).name}/{worktree.STARTED}")[1]
                 worktree.git(Path(t["home"]), "worktree", "remove", "--force", t["path"])   # only git's note of it is left
                 worktree.git(Path(t["home"]), "worktree", "add", "-q", *(["--detach", t["path"], last] if t.get("detached") else
                                                                          [t["path"], t["branch"]]), timeout=120)
                 wt = worktree.adopt(t)
+                if wt is not None and started:
+                    worktree.git(wt.path, "update-ref", worktree.STARTED, started)
             if wt is not None and (name not in heads or (
                     wt.detached or worktree.git(wt.path, "symbolic-ref", "--short", "-q", "HEAD")[1] == wt.branch)
                     and worktree.git(wt.path, "merge-base", "--is-ancestor", heads[name], "HEAD")[0] == 0):

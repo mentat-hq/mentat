@@ -31,36 +31,46 @@ COMMANDS = [
 ]
 # The others change the chat that a run is working on, so they wait for its end.
 DURING_A_RUN = ("/help", "/status", "/mode", "/thoughts")
+QUEUES = "While mentat works, Enter queues a message and Up takes it back"
+ASKS = "While mentat works you can ask it things: it answers at once and works on"
 KEYS = ("Keys:\n  Enter sends · Alt+Enter new line · Tab completes · Up/Down history\n"
         "  Shift+Tab ask/edit/auto · Ctrl-L clears · Ctrl-C stops or clears, twice leaves\n"
-        "  While mentat works, Enter queues a message and Up takes it back\n"
+        f"  {QUEUES}\n"
         "  Ctrl+V attaches a copied picture (Alt+V in Windows Terminal) · so does pasting or dropping its file")
 HELP = "Commands:\n" + "\n".join(f"  {n + (' ' + a if a else ''):<20} {d}" for n, a, d in COMMANDS) + "\n" + KEYS
 
 
-def _status(agent) -> str:
+def _status(agent, conductor) -> str:
     used = agent.last_prompt_tokens
     pct = f" ({used * 100 // agent.context}%)" if used and agent.context else ""
     rate = agent.stats.get("last_tok_s") or 0
     return (f"model {agent.model} · {modes.current(agent)} mode\n"
             f"folder {agent.ws.root}\n"
-            f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else ""))
+            f"context {used:,} of {agent.context:,} tokens{pct}" + (f" · last reply {rate:.0f} tok/s" if rate else "")
+            + (f"\n{conductor.status_line()}" if conductor is not None and conductor.busy else ""))
 
 
-def _model(agent, name: str) -> str:
+def _model(agent, conductor, name: str) -> str:
     have = llm.local_models()
     if not name:
         return f"model {agent.model} · installed: {', '.join(have) or 'none found'}"
     if name not in have:
         return f"{name} isn't installed (mentat use {name} downloads it)"
+    if conductor is not None:
+        conductor.front_model = name if conductor.front_model == agent.model else conductor.front_model
+        conductor.worker_model = name
     agent.model = name
     agent._system()  # some lines are for one model only
     return f"model: {name}"
 
 
-def _profile(agent, name: str) -> str:
+def _profile(agent, conductor, name: str) -> str:
     from .agent import PROFILES  # here: only this command needs it
-    return f"profile: {name}" if agent.set_profile(name) else f"unknown profile {name!r}; choose: {', '.join(PROFILES)}"
+    if not agent.set_profile(name):
+        return f"unknown profile {name!r}; choose: {', '.join(PROFILES)}"
+    if conductor is not None:
+        conductor.profile = name
+    return f"profile: {name}"
 
 
 def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None) -> str:
@@ -70,9 +80,9 @@ def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None)
     if name == "/mode":
         return switch.command(line, piped=piped)
     if name == "/model":
-        return _model(agent, rest)
+        return _model(agent, conductor, rest)
     if name == "/profile" and rest:
-        return _profile(agent, rest.lower())
+        return _profile(agent, conductor, rest.lower())
     if name == "/add-folder" and rest:
         return agent.access.add_read_folder(rest)
     if name == "/trust-env" and rest.lower() in ("on", "off"):
@@ -82,5 +92,5 @@ def answer(agent, line: str, switch, chats, piped: bool = False, conductor=None)
     if name == "/rollback" and not rest:
         return rewind.rollback(agent, conductor)
     if name == "/status" and not rest:
-        return _status(agent) + chats.holds()
-    return HELP
+        return _status(agent, conductor) + chats.holds()
+    return HELP if conductor is None else HELP.replace(QUEUES, ASKS)

@@ -106,7 +106,7 @@ def test_a_filed_chat_gets_back_only_what_is_still_its_own(window):
     opened, ask = window
     a, o = opened()
     ask(a, o, "one", _edit("x = 2\n", "let x = 2\n"))
-    chatswitch._mark(a, o)
+    chatswitch.mark(a, o)
     info = json.loads(json.dumps(a.chat_record.data["worktree"]))
     assert set(chatswitch._marked(info).trees) == {"etl", "frontend"}
     _git(o.worktree.trees["etl"].path, "switch", "-qc", "somebody-elses")
