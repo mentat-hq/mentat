@@ -34,19 +34,26 @@ def test_the_longest_verdict_fits_the_public_line():
         assert public_result.clean(said, 400) == said
 
 
+def test_a_card_out_of_time_still_says_what_it_has(monkeypatch):
+    step = runpy.run_path(str(CARDS[0]))["step"]
+    monkeypatch.setattr(full_score.time, "time", lambda: 1e12)
+    assert step([]).startswith("0 of 0") and step([]).count("not run") == 7
+
+
 def test_groups():
     def g(end, ok, disk, changed):
         return full_score.group({"pass": ok, "end": end, "pass_on_disk": disk, "changed": changed})
     assert [g("done", True, True, ["a"]), g("timeout", False, True, ["a"]), g("timeout", False, False, ["a"]), g("timeout", False, False, []),
             g("done", False, False, ["a"]), g("done", False, False, [])] == ["pass", "late", "slow", "stuck", "wrong", "empty"]
+    halted = {"pass": False, "end": "done", "changed": ["a"], "traces": [{"role": "worker", "end": "loop_stop"}]}
+    assert full_score.group(halted) == "halt"
 
 
 def test_marks():
-    read = {"type": "info", "text": "→ read_file(path='a.py', start=1, end=9)"}
     edit = {"type": "tool_end", "name": "replace_in_file", "status": "failed"}
     events = [{"type": "think", "text": "x" * 20_000}, {"type": "progress"}, {"type": "think", "text": "x" * 12_500},
-              {"type": "info", "text": "(stopped a reply that only thought for a long time)"}, {"type": "think", "text": "x" * 500}, read, read, read, read,
+              {"type": "info", "text": "(stopped a reply that only thought for a long time)"}, {"type": "think", "text": "x" * 500},
               {**edit, "detail": "error: text not found"}, {**edit, "detail": "NOT WRITTEN: a.py is a big file. First call outline(path)"},
               {"type": "plan", "big": True, "files": ["a.py", "t.py"], "steps": ["1", "2", "3"]},
               {"type": "plan", "big": True, "files": ["a", "b", "c", "d"], "steps": ["1"] * 5}]  # split for its many files, not for a huge one
-    assert full_score.marks(events, 3, 6) == {"T": 32, "C": 1, "S": 3, "N": 1, "E": 1, "R": 2}
+    assert full_score.marks(events, [{"guards": {"reread": 1, "same_read": 1, "search_repeat": 5}}], 3, 6) == {"T": 32, "C": 1, "S": 3, "N": 1, "E": 1, "R": 2}
