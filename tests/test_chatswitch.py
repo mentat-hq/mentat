@@ -282,6 +282,17 @@ def test_starting_with_incognito_tells_the_conductor(tmp_path, monkeypatch, flag
     assert cli.cmd_agent(args) == 0 and seen == ["--incognito" in flags]
 
 
+@pytest.mark.parametrize("flags", [["--json"], ["--once", "hi"]])
+def test_the_orchestrators_workers_start_in_the_mode_given(tmp_path, monkeypatch, flags):
+    seen = []
+    note = lambda orch: seen.append((orch.ui.hands_off, orch.ui.auto_edit, orch.plan_only))  # noqa: E731
+    monkeypatch.setattr(cli.engine, "start", lambda: None)
+    monkeypatch.setattr(cli.agent, "json_repl", lambda a, orchestrator: note(orchestrator) or 0)
+    monkeypatch.setattr(Orchestrator, "run", lambda self, task: note(self) or "")
+    args = cli.build_parser().parse_args(["agent", "--dir", str(tmp_path), "--orchestrator", "--hands-off", str(tmp_path), *flags])
+    assert cli.cmd_agent(args) == 0 and seen == [([tmp_path.resolve()], True, False)]
+
+
 @pytest.mark.parametrize("where", ["terminal", "panel"])
 def test_starting_with_incognito_keeps_the_saved_chat(tmp_path, monkeypatch, where):
     f = tmp_path / "s.json"
