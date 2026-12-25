@@ -6,9 +6,13 @@ same 32k of memory: the worker keeps 26k, the conductor gets 6k. Both arms are a
   worker's speed: a real task takes another path each time, so one of each can't show a 10% difference.
 - real: one coding task (pr201) through mentat itself.
 Keep it, only if all hold: nothing runs out of memory or crashes, the card's peak is at most 15.0 GiB, the median answer comes within
-10 seconds and in at most half of today's time (steady and real), no question fails, the fixed work takes at most 10% longer, the calls that no question overlapped too
+10 seconds (steady and real), no question fails, the fixed work takes at most 10% longer, the calls that no question overlapped too
 (today's total already pays for the answers, which would hide a slot that always costs speed), and the task passes if it
 passes today. Otherwise drop it. The steady runs go first: when they already say no, no coding task is run.
+
+Changed after the first run (GitHub 51725847814, Dec 25 2026): the rule also asked for answers in at most half of today's time. That was
+Claude's addition, not in the bar the person approved (10 seconds, 10% slower work). It alone ended the run: 7.6 s against 12.0 s, work
+274.6 s against 380.6 s, and the coding task never ran. Every other condition stays.
 """
 import json
 import statistics
@@ -173,8 +177,8 @@ def step(rows):
         if len(old["answers"]) < 3 or len(new["answers"]) < 3:
             return f"Drop it: too few answers to judge. {story(got)}" if len(old["answers"]) >= 3 else f"No verdict: today's {task} run took fewer than 3 answers. {story(got)}"
         cost = slower(old["alone"], new["alone"]) if task == "steady" else 1.0
-        was, now = statistics.median(old["answers"]), statistics.median(new["answers"])
-        bad = [w for w, no in ((f"{new['gb']} GiB", new["gb"] > MOST_GB), (f"answers take {now} s", now > 10), ("answers not twice as fast", now > was / 2),
+        now = statistics.median(new["answers"])
+        bad = [w for w, no in ((f"{new['gb']} GiB", new["gb"] > MOST_GB), (f"answers take {now} s", now > 10),
                                (f"{new.get('failed')} questions failed", new.get("failed")), (f"lone calls take {cost}x", cost > 1.1),
                                ("slower work", task == "steady" and new["work_s"] > 1.1 * old["work_s"]),
                                ("the task failed", old["pass"] and not new["pass"])) if no]
@@ -184,7 +188,7 @@ def step(rows):
 
 
 def story(got):
-    return "; ".join(f"{a} {t}: answers {statistics.median(r['answers']) if r.get('answers') else '-'} s, work {r.get('work_s') or r.get('task_s')} s, {r['gb']} GiB"
+    return "; ".join(f"{a} {t}: answers {statistics.median(r['answers']) if r.get('answers') else '-'} s (slowest {max(r.get('answers') or [0])}), pass {r.get('pass')}, work {r.get('work_s') or r.get('task_s')} s, {r['gb']} GiB"
                      for (a, t), r in got.items())
 
 
