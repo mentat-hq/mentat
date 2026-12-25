@@ -9,16 +9,20 @@ import { openSplit } from "../jobs";
 import { ApprovalCard, EditConfirm } from "./Cards";
 import { JobLine } from "./JobLine";
 import { LiveLine } from "./LiveLine";
-import { Reply, User } from "./Message";
+import { NewLine, Reply, User } from "./Message";
 import { hidePop } from "./StepPop";
 import { SecretCard } from "./Secret";
 import { WelcomeBox } from "./Welcome";
 import { Foot, McpNote, ModeNote, ReplyHead, RewindNote, Summary } from "./Notes";
+import { firstNew, mountFresh } from "../fresh";
 
 export const log = byId("log");
 /** The scroll area: it sticks to the end unless the person scrolls up, and the turn rail beside it. */
-export const chat = scroller(log, { rail: byId("turnRail") });
+export const chat = scroller(log, { rail: byId("turnRail"), keep: () => firstNew() });  // fresh.ts is loaded after this file
 export const scroll = chat.scroll;
+
+/** A reply that began with "On it." and its worker's line has the "New" line below those. */
+const hasSteps = (i: Item) => is(i, "reply") && (i.chips || !!i.ack);
 
 function pick<K extends Item["k"]>(i: Item, k: K) { return is(i, k) ? i : undefined; }
 
@@ -71,9 +75,13 @@ function onClick(e: MouseEvent): void {
 export function mountLog(): void {
   render(() => <>
     <Show when={s.welcome}><WelcomeBox /></Show>
-    <For each={s.log} keyed={(i) => i.id}>{(i) => <Entry item={i()} />}</For>
+    <For each={s.log} keyed={(i) => i.id}>{(i) => <>
+      <Show when={!hasSteps(i()) && i().fresh}>{(f) => <NewLine is={f()} />}</Show>
+      <Entry item={i()} />
+    </>}</For>
   </>, log);
   // The buttons in rendered markdown are plain HTML, so their clicks are read here.
   log.addEventListener("click", onClick);
+  mountFresh();
   log.addEventListener("scroll", () => { if (s.pop) hidePop(); });
 }

@@ -6,6 +6,7 @@ import { forgetPrompts, remember } from "./views/Composer";
 import { chat, scroll } from "./views/Log";
 import { setRing } from "./views/Usage";
 import { clearWelcome } from "./views/Welcome";
+import { newLine } from "./fresh";
 
 // What the chat log holds: adding messages, cards and notes, the "replying to" line, and a restored chat.
 
@@ -41,10 +42,10 @@ export function addUserMsg(text: string, images: string[] = [], mid = "", at = 0
   chat.sync();
   return id;
 }
-/** A reply that comes whole. raw: the text its bar copies, none for a line that gets no bar. */
-export function addReply(html: string, raw = "", at = Date.now()): number {
+/** A reply that comes whole. raw: the text its bar copies, none for a line that gets no bar. fresh: from newLine(). */
+export function addReply(html: string, raw = "", fresh: Item["fresh"] = undefined): number {
   clearWelcome();
-  const id = add(replyItem(html, raw, at));
+  const id = add({ ...replyItem(html, raw, Date.now()), fresh });
   scroll();
   return id;
 }
@@ -54,7 +55,7 @@ export function addNote(note: string, text: string): void {
   const id = old?.id ?? addReply(html, text);
   putItem(id, "reply", (i) => { i.note = note; i.html = html; i.raw = text; });
 }
-export function addError(text: string): void { clearWelcome(); add({ k: "error", text }); scroll(); }
+export function addError(text: string): void { clearWelcome(); add({ k: "error", text, fresh: newLine() }); scroll(); }
 export function addReaction(id: number, emoji: string): void { putItem(id, "user", (i) => { i.reaction = emoji; }); }
 
 export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {

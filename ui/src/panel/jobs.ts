@@ -101,7 +101,7 @@ export function ensureJob(): number {
   if (v.curRaw.trim()) {
     jobEvent(s.curJob, { type: "say", text: v.curRaw });
     v.curRaw = ""; v.curShown = 0;
-    putItem(v.curReply, "reply", (i) => { i.body = ""; });
+    putItem(v.curReply, "reply", (i) => { i.body = ""; i.fresh = undefined; });  // its text left the chat, so its "New" line goes too
   }
   return s.curJob;
 }
