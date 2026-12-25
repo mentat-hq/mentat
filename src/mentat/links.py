@@ -64,8 +64,8 @@ def clear(root: Path) -> None:
 
 def sweep(root: Path) -> None:
     """Clear the chats' folders (worktrees.py) beside root whose worktrees are all gone."""
-    for d in root.parent.glob(f"{root.name}-*"):
-        trees = [t for p in d.iterdir() if p.is_symlink() and "/.mentat/worktrees/" in (t := _target(p)).as_posix()]
+    for d in list(root.parent.glob(f"{root.name}-*")):
+        trees = [t for p in (d.iterdir() if d.is_dir() else []) if p.is_symlink() and "/.mentat/worktrees/" in (t := _target(p)).as_posix()]
         if trees and not any(t.is_dir() for t in trees):
             clear(d)
 

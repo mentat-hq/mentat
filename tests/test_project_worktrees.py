@@ -53,11 +53,21 @@ def test_what_has_no_worktree_stays_as_it_is(made: Trees, tmp_path: Path):
 
 
 def test_a_branch_that_only_one_project_has(made: Trees, tmp_path: Path):
-    _git(tmp_path / "work" / "etl", "branch", "fix-it")
-    assert made.ensure("etl", "go on", "fix-it")[0] and made.ensure("frontend", "go on", "fix-it")[0]
-    assert (made.trees["etl"].branch, made.trees["frontend"].branch) == ("fix-it", "mentat/go-on")
+    etl = tmp_path / "work" / "etl"
+    _git(etl, "branch", "mentat/old")
+    assert made.ensure("etl", "go on", "mentat/old")[0] and made.ensure("frontend", "go on", "mentat/old")[0]
+    assert (made.trees["etl"].branch, made.trees["frontend"].branch) == ("mentat/old", "mentat/go-on")
     made.remove(delete_branch=True)
-    assert "fix-it" in _git(tmp_path / "work" / "etl", "branch")
+    assert "mentat/old" in _git(etl, "branch") and "mentat/" not in _git(tmp_path / "play" / "frontend", "branch")
+
+
+def test_work_on_a_branch_open_elsewhere_is_found_again(made: Trees, tmp_path: Path):
+    made.ensure("etl", "x", "main")   # the person has it checked out, so the worktree is on no branch
+    _write(made, "x = 2\n")
+    made.checkpoint("one")
+    saved = made.to_dict()
+    shutil.rmtree(made.trees["etl"].path)
+    assert _text(adopt(saved, made.home))[0] == "x = 2\n"
 
 
 def test_two_projects_of_one_repository_share_a_worktree(made: Trees, tmp_path: Path):
@@ -84,9 +94,21 @@ def test_an_undo_point_is_one_of_all_projects(made: Trees):
     assert made.restore(two["sha"])[0] and _text(made) == ("x = 3\n", "let x = 3\n")
     assert made.restore(one["sha"])[0] and _text(made) == ("x = 2\n", "let x = 1\n")
     assert made.restore(three["sha"])[0] and _text(made) == ("x = 3\n", "let x = 4\n")   # an undo can be undone
-    assert [p["n"] for p in made.points] == [1, 2, 3, 4, 5, 6] and made.restore(made.heads()) == (True, "already there")
+    assert [p["n"] for p in made.points] == [1, 2, 3, 4, 5, 6] and made.mark() == made.points[-1]["sha"]
     assert made.restore("")[0] and _text(made) == ("x = 1\n", "let x = 1\n")
     assert made.restore("0" * 40) == (False, "that checkpoint is not one of this chat")
+
+
+def test_the_models_own_commit_is_a_point_to_go_back_to(made: Trees):
+    assert made.mark() == ""
+    made.ensure("etl", "x")
+    assert made.mark() == ""
+    _write(made, "x = 2\n")
+    _git(made.root / "etl", "commit", "-qam", "by the model")
+    here = made.mark()
+    _write(made, "x = 3\n")   # never a checkpoint: the undo makes it one first
+    assert here == made.heads()["etl"] and made.restore(here[:7])[0] and _text(made)[0] == "x = 2\n"
+    assert made.restore(made.points[-2]["sha"])[0] and _text(made)[0] == "x = 3\n"
 
 
 def test_no_project_goes_back_when_one_cannot(made: Trees):
@@ -98,6 +120,10 @@ def test_no_project_goes_back_when_one_cannot(made: Trees):
     _git(made.root / "frontend", "commit", "-q", "--amend", "-m", "rewritten")
     ok, why = made.restore(cp["sha"])
     assert not ok and "frontend's branch" in why and _text(made) == ("x = 3\n", "let x = 2\n")
+    shutil.rmtree(made.trees["frontend"].path)
+    assert not made.restore("")[0] and (made.root / "etl" / "run.py").read_text() == "x = 3\n"
+    del made.trees["frontend"]
+    assert made.restore(cp["sha"]) == (False, "frontend's worktree is gone")
 
 
 def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):
@@ -110,12 +136,21 @@ def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):
     saved = json.loads(json.dumps(made.to_dict()))
     shutil.rmtree(made.trees["frontend"].path)   # its branch still has the work
     links.clear(made.root)
+    other = tmp_path / "away"
+    _git(tmp_path / "play" / "frontend", "worktree", "add", "-q", str(other))
+    other.rename(tmp_path / "unplugged")
     again = adopt(saved, made.home)
     assert again.root == made.root and _text(again) == ("x = 3\n", "let x = 2\n")
+    (tmp_path / "unplugged").rename(other)
+    assert _git(other, "status", "--short") == ""   # the person's own worktree on a drive that was away
+    links.folder(list(links.of(made.home).values()))
+    assert again.root.exists()   # a chat's folder stays while a worktree is there
     assert again.trees["frontend"].branch == "mentat/x" and again.restore(cp["sha"])[0] and _text(again)[0] == "x = 2\n"
     for t in again.each().values():
         assert worktree.remove(t, delete_branch=True)[0]
     assert adopt(saved, made.home) is None and adopt({}, made.home) is None
+    assert adopt({**saved, "root": str(made.home)}, made.home) is None
+    (made.home.parent / f"{made.home.name}-a-file").write_text("")
     assert again.root.exists()
     links.folder(list(links.of(made.home).values()))
     assert not again.root.exists() and made.home.exists()   # swept, since it leads to no worktree any more
