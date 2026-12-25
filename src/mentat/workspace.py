@@ -1374,8 +1374,10 @@ class Workspace:
         """The edit transaction for a file in the project (None when off or the file is outside it)."""
         if not edittx.enabled() or not (self.root in p.parents):
             return None
-        if self.edit_check is None or self.edit_check.root != self.root:
-            self.edit_check = edittx.EditCheck(self.root, info=self.ui.info)
+        from .projects import of   # late: it imports this module
+        root = of(self.root, p)
+        if self.edit_check is None or self.edit_check.root != root:
+            self.edit_check = edittx.EditCheck(root, info=self.ui.info, top=self.root)
         self.edit_check.cancel = self.cancel
         return self.edit_check
 
@@ -1453,7 +1455,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
     mentat or ran with the parent's switches (e.g. MENTAT_SLIM_TOOLS=0 changing what a tested agent is told)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()
-           if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k != "OLDPWD"}  # a folder mentat was in once
+           if not k.startswith("MENTAT_") and k not in _GIT_LOCAL_VARS and k not in ("OLDPWD", "CDPATH")}  # where mentat was once; another `cd etl`
     parts = [x for x in env.get("PYTHONPATH", "").split(os.pathsep) if x]
     keep = [x for x in parts if Path(x).resolve() != _OWN_SRC]
     if len(keep) != len(parts):

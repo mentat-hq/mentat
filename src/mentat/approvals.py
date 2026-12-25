@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import atexit
+import copy
 import glob
 import os
 import re
@@ -158,10 +159,26 @@ _PWD_WORD, _PWD_VOLUME = (re.compile(r"((?:^|[\s=])[\"']?)(?:\$\(\s*pwd\s*\)|\$\
                                      r"\s]|$))") for c in ("", ":"))
 
 
+def _in_project(ui, command: str) -> tuple | None:
+    """(ui as it would be in that project, the command there) for `cd etl && ...`, where mentat's folder holds the
+    repository etl. None for any other cd and for variables, which may differ there."""
+    from . import projects  # late: it imports this module
+    name, rest = projects.command_of(command)
+    acc = getattr(ui, "access", None)
+    if not name or acc is None or re.search(r"[$`]", rest) or name not in projects.inside(acc.root):
+        return None
+    ui = copy.copy(ui)
+    ui.access = copy.copy(acc)
+    ui.access.root = acc.root / name
+    return ui, rest
+
 def _auto_allowed(ui, command: str, prefixes: list[str] | None = None, _braces: int = 0) -> bool:
     """Allowlisted prefix, no chaining, no destructive flags, and no paths outside the project,
     to credentials or to .env files. Anything else goes to the person."""
     command = command.strip()
+    if prefixes is None and (there := _in_project(ui, command)):  # `cd etl && pytest`: as `pytest` with etl alone open
+        inner, rest = there
+        return not always_ask_reason(rest, inner.access) and all(_auto_allowed(inner, p) for p in split_chain(rest) or [rest])
     prog = command.split(None, 1)[0] if command else ""
     elsewhere = prog in _ELSEWHERE
     seen = (_PWD_VOLUME if elsewhere else _PWD_WORD).sub(r"\1.", command)
