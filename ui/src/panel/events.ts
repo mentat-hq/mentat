@@ -105,6 +105,8 @@ export interface Shapes {
   starters: { items?: Starter[]; hidden?: string[]; pinned?: string[] };
   starters_menu_request: object;
   stats: { stats?: Stats };
+  /** Words typed in the chat answered this card. text: what they said to a question. */
+  card_answered: { id: string; state: "accepted" | "rejected" | "replied"; text?: string };
   /** Nobody answered this card, and Hands-off went on. */
   skipped: { id: string };
   steered: { ids?: number[] };

@@ -52,8 +52,8 @@ function allStarters(): Starter[] {
 export const findStarter = (id: string): Starter | undefined => allStarters().find((c) => c.id === id);
 /** typed: it was sent as "/id text", which is what recall remembers. */
 export function runStarter(c: Starter, extra: string, typed = false): void {
-  if (c.prompt === "/init") { input.value = "/init"; sendTask(); return; }
-  input.value = c.prompt + (extra ? "\n\n" + extra : "");
+  if (c.prompt === "/init") { setInput("/init"); sendTask(); return; }
+  setInput(c.prompt + (extra ? "\n\n" + extra : ""));
   sendTask(c.ctx || "", typed);
 }
 export function onStarters(ev: Ev<"starters">): void { setSt((x) => { x.custom = ev.items ?? []; x.hidden = ev.hidden ?? []; x.pinned = ev.pinned ?? []; }); flush(); }

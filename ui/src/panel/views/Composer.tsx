@@ -6,7 +6,7 @@ import { post, save, saved } from "../host";
 import { isFirst } from "../first";
 import { closeSplit } from "../jobs";
 import { emptyChat, submitTask } from "../run";
-import { put, s, v } from "../store";
+import { ovPending, put, s, v } from "../store";
 import { addPendingImage, findStarter, runStarter } from "./Attach";
 import { renderLive } from "./LiveLine";
 import { log } from "./Log";
@@ -86,9 +86,18 @@ const PLACEHOLDER = input.placeholder;
 export function syncHint(): void {
   input.placeholder = s.incognito ? "Ghost chat" : s.welcome && !saved().chats ? "Try: explain this project" : PLACEHOLDER;
 }
+// When the person began to type what is in the box. 0: it is empty, or some of it was put there.
+let began = 0, placed = false;
+function typing(e: Event): void {
+  if (!input.value) { began = 0; placed = false; }
+  else if (e instanceof InputEvent && e.inputType.startsWith("history")) place(input.value);  // undo brings back older words
+  else if (!placed) began ||= performance.now();
+}
+/** Sets the box to text that nobody typed just now. */
+function place(text: string): void { input.value = text; began = 0; placed = !!text; }
 /** Puts text in the input: "add" on a new line after what is there. */
 export function setInput(text: string, add = false): void {
-  input.value = (add && input.value ? input.value + "\n" : "") + text;
+  place((add && input.value ? input.value + "\n" : "") + text);
   syncSendState();
 }
 
@@ -124,7 +133,7 @@ function recallPrompt(e: KeyboardEvent): void {
     e.preventDefault();
     at++;
   }
-  input.value = prompts[at] ?? draft;
+  place(prompts[at] ?? draft);
   input.setSelectionRange(input.value.length, input.value.length);
   input.scrollTop = input.scrollHeight;
   syncSendState();
@@ -171,7 +180,7 @@ function slashCommand(text: string): boolean {
       setInput("");
       setMode(cmd === "/plan" ? "ask" : "edit");  // the same as the buttons: it ends Hands-off and Auto
       return true;
-    case "/init": input.value = INIT; sendTask("", true); return true;
+    case "/init": place(INIT); sendTask("", true); return true;
   }
   const slash = /^\/([a-z0-9][a-z0-9-]*)(?:\s+([^]*))?$/i.exec(text);
   const starter = slash?.[1] && findStarter(slash[1].toLowerCase());
@@ -187,6 +196,16 @@ function slashCommand(text: string): boolean {
   return false;
 }
 
+/** Which waiting card the message is for, so that a typed "yes" or an answer reaches it: the only open one, and only when
+ *  its first letter was typed after they could have read it. null: a card waits and this isn't for it. undefined: none waits. */
+export type CardFor = string | null | undefined;
+const READ_MS = 1000;
+function typedFor(plain: boolean): CardFor {
+  const open = ovPending(), card = open[0];
+  if (!card) return undefined;
+  return plain && open.length === 1 && began > card.waits.shown + READ_MS ? card.ev.id : null;
+}
+
 let queueIds = 0;
 /** ctx: context the host adds ("file", "problems"). expanded: the text stands for a slash command already remembered. */
 export function sendTask(ctx = "", expanded = false): void {
@@ -195,16 +214,17 @@ export function sendTask(ctx = "", expanded = false): void {
   if (!expanded) remember(text);  // as typed: a slash command, not the prompt it stands for
   if (text && !imgs.length && slashCommand(text)) return;
   sentByHand();
+  const re = typedFor(!ctx && !expanded && !imgs.length && !s.quote);
   const out = takeQuote(text);
   put((x) => { x.pendingImages = []; });
   setInput("");
   if (s.busy && !s.hasOrchestrator) {
     const id = ++queueIds;
     put((x) => { x.queuedTasks.push({ id, text: out, images: imgs, mode: "steer", sent: false }); });
-    if (!s.stopping) postSteer(id);
+    if (!s.stopping) postSteer(id, re);
     return;
   }
-  submitTask(out, imgs, ctx);
+  submitTask(out, imgs, ctx, re);
 }
 export function stopRun(): void {
   if (!s.busy) return;
@@ -220,7 +240,7 @@ export function stopRun(): void {
 const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "hands-off": "ask" };
 function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(NEXT[s.curMode]); return; }
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTask(); }
   if (e.key === "Escape") {
     if (s.splitJob && document.body.classList.contains("side-open")) closeSplit(); else stopRun();
   }
@@ -247,7 +267,7 @@ export function mountComposer(): void {
   watch(() => s.busy, (on) => { sendBtn.style.display = on ? "none" : "inline-flex"; stopBtn.style.display = on ? "inline-flex" : "none"; });
   sendBtn.onclick = () => sendTask();
   stopBtn.onclick = () => stopRun();
-  input.addEventListener("input", syncSendState);
+  input.addEventListener("input", (e) => { typing(e); syncSendState(); });
   input.addEventListener("keydown", onKey);
   input.addEventListener("paste", onPaste);
   refitOnResize();

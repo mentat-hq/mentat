@@ -6,7 +6,7 @@ import type { Ev } from "../events";
 import { post } from "../host";
 import { finishWork, resetAssistant } from "../run";
 import type { CardEvent, Item, Waits } from "../store";
-import { add, drop, itemEl, putItem, s } from "../store";
+import { add, drop, itemEl, ovPending, putItem, s } from "../store";
 import { personAnswered, waitingOnPerson } from "./LiveLine";
 import { chat, scroll } from "./Log";
 import { clearWelcome } from "./Welcome";
@@ -49,7 +49,7 @@ export function addCard(ev: CardEvent): void {
   clearWelcome();
   const [kind, title] = about(ev);
   const job = s.jobs.filter((j) => j.status === "working" || j.status === "needs").pop();
-  const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "" };
+  const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "", shown: performance.now() };
   const id = add({ k: "card", ev, waits, state: "open", answer: "" });
   scroll();
 }
@@ -184,6 +184,21 @@ export function skipCard(req: string): void {
   const card = s.log.find((i) => i.k === "card" && i.ev.id === req);
   if (card) drop(card.id);
   personAnswered();
+}
+
+/** The person answered by typing in the chat: the card ends as its own buttons end it. */
+export function typedAnswer(ev: Ev<"card_answered">): void {
+  const card = s.log.find((i) => i.k === "card" && i.ev.id === ev.id && i.state === "open");
+  if (card?.k !== "card") return;
+  const type = card.ev.type;
+  if (type === "approve_edit" || type === "ask") chat.still(() => { putItem(card.id, "card", (c) => { c.state = ev.state; c.answer = ev.text ?? ""; }); flush(); });
+  else drop(card.id);
+  if (type === "ask") resetAssistant();
+  personAnswered();
+}
+/** A new worker starts: nobody waits on the cards of the one before. */
+export function dropOpen(): void {
+  for (const c of ovPending()) drop(c.id);
 }
 
 // ---- A command: once, for this chat, always, or not.

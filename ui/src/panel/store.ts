@@ -32,7 +32,7 @@ export interface Job {
 export interface Secret { file: string; line: number; rule: string; commit: string }
 
 /** What a card waits for, as the Overview lists it. */
-export interface Waits { kind: string; title: string; at: number; job: string }
+export interface Waits { kind: string; title: string; at: number; job: string; shown: number }  // shown: by performance.now(), which no clock change moves
 export type CardEvent = Ev<"approve_edit"> | Ev<"approve_command"> | Ev<"approve_access"> | Ev<"ask"> | Ev<"ssh_prompt">;
 /** "open" waits for the person; any other state is the line that takes the buttons' place. */
 export type CardState = "open" | "accepted" | "rejected" | "replied" | "cancelled";
