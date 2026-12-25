@@ -15974,7 +15974,6 @@
   }
   function onReady(ev) {
     v.clearsDrawn = 0;
-    dropOpen();
     if (typeof ev.orchestrator === "boolean") put2((x) => {
       x.hasOrchestrator = ev.orchestrator === true;
     });

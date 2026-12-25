@@ -176,7 +176,6 @@ export function on(ev: Msg): void {
 
 function onReady(ev: Ev<"ready">): void {
   v.clearsDrawn = 0;  // a restarted agent never answers the old one's clears
-  dropOpen();  // nor its cards
   if (typeof ev.orchestrator === "boolean") put((x) => { x.hasOrchestrator = ev.orchestrator === true; });
   if (typeof ev.incognito === "boolean") setIncognito(ev.incognito);
   if (s.welcome) post({ type: "list_sessions" });

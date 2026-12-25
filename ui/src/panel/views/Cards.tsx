@@ -198,7 +198,7 @@ export function typedAnswer(ev: Ev<"card_answered">): void {
   if (type === "ask") resetAssistant();
   personAnswered();
 }
-/** A new worker or a restarted agent: nobody waits on the cards of the one before. */
+/** A new worker starts: nobody waits on the cards of the one before. */
 export function dropOpen(): void {
   for (const c of ovPending()) drop(c.id);
 }

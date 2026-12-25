@@ -1,10 +1,11 @@
 {
   "name": "typed-answer-limits",
-  "about": "What the panel says a message is for: only the one open card, only when its first letter came after the card. Cards of a worker or an agent that is gone leave the chat.",
+  "about": "What the panel says a message is for: only the one open card, only when its first letter came after the card. Cards of a worker that is gone leave the chat.",
+  "orchestrator": true,
   "model": {"model": "fake:1b", "turns": [], "default": "Done."},
   "steps": [
     {"wait": "document.getElementById('ovBtn')", "timeout": 8000},
-    {"host": {"type": "ready", "model": "fake:1b", "orchestrator": true, "mode": "edit"}},
+    {"wait": "/fake/.test(document.body.textContent)", "timeout": 8000},
     {"type": ["#input", "ye"]},
     {"host": {"type": "approve_command", "id": 7, "command": "make a"}},
     {"wait": "s.cards.length === 1", "timeout": 5000},
@@ -39,10 +40,6 @@
     {"js": "document.getElementById('sendBtn').click(); 1"},
     {"assert": "window.__task().re === null", "msg": "begun the moment the card came, before anyone could read it"},
     {"host": {"type": "run_start", "kind": "retry", "title": "again"}},
-    {"wait": "s.cards.length === 1", "timeout": 3000},
-    {"host": {"type": "approve_command", "id": 1, "command": "make c"}},
-    {"wait": "s.cards.length === 2", "timeout": 5000},
-    {"host": {"type": "ready", "model": "fake:1b", "orchestrator": true, "mode": "edit"}},
     {"wait": "s.cards.length === 1 && !document.getElementById('ovBtn').classList.contains('needs')", "timeout": 3000}
   ]
 }
