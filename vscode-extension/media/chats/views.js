@@ -3169,8 +3169,10 @@
   // src/chats/main.tsx
   var _tmpl$ = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
   var _tmpl$2 = /* @__PURE__ */ template(`<div class=day>`);
-  var _tmpl$3 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
-  var _tmpl$4 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
+  var _tmpl$3 = /* @__PURE__ */ template(`<b class=state><!><!>`);
+  var _tmpl$4 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
+  var _tmpl$5 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
+  var _tmpl$6 = /* @__PURE__ */ template(`<button class=r-del data-tip="Delete chat"aria-label="Delete chat"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var ROW = 30;
   var vscode = acquireVsCodeApi();
   var act = (what, id = "") => {
@@ -3241,10 +3243,31 @@
       });
       insert(_el$, (() => {
         var _c$ = memo(() => {
-          return !!(c().on && got().waiting);
+          return !!c().on;
         });
         return () => {
-          return _c$() ? _tmpl$3() : void 0;
+          return _c$() ? (() => {
+            var _el$6 = _tmpl$3();
+            var _el$7 = _el$6.firstChild;
+            var _el$8 = _el$7.nextSibling;
+            insert(_el$6, (() => {
+              var _c$3 = memo(() => {
+                return !!got().waiting;
+              });
+              return () => {
+                return _c$3() ? _tmpl$4() : void 0;
+              };
+            })(), _el$7);
+            insert(_el$6, (() => {
+              var _c$4 = memo(() => {
+                return !!(got().busy && !got().waiting);
+              });
+              return () => {
+                return _c$4() ? _tmpl$5() : void 0;
+              };
+            })(), _el$8);
+            return _el$6;
+          })() : void 0;
         };
       })(), _el$3);
       insert(_el$, (() => {
@@ -3252,7 +3275,7 @@
           return !c().on;
         });
         return () => {
-          return _c$2() ? _tmpl$4() : void 0;
+          return _c$2() ? _tmpl$6() : void 0;
         };
       })(), _el$4);
       effect2(() => {

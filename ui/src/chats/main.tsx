@@ -35,7 +35,8 @@ render(() => <For each={fit()} keyed={(c) => c.id}>{(c) => <>
   <div class={["row", "chat", { on: c().on }]} role="button" tabindex="0" aria-current={c().on ? "true" : undefined}
     onClick={(e) => press(e, c().id)} onKeyDown={(e) => key(e, c().id)}>
     <span>{c().title}</span>
-    <Show when={c().on && got().waiting}><i role="img" aria-label="Waiting for you" /></Show>
+    <Show when={c().on}><b class="state"><Show when={got().waiting}><i role="img" aria-label="Waiting for you" /></Show>
+      <Show when={got().busy && !got().waiting}><svg class="work" role="img" aria-label="Working" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6" /></svg></Show></b></Show>
     <Show when={!c().on}><button class="r-del" data-tip="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></Show>
   </div></>}</For>, list);
 for (const b of document.querySelectorAll<HTMLElement>("[data-act]")) b.onclick = () => act(b.dataset.act ?? "");

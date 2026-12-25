@@ -43,7 +43,7 @@
           "type": "webview",
           "id": "mentat.list",
           "name": "mentat",
-          "initialSize": 1000,
+          "initialSize": 80,
           "when": "!mentat.listAway",
           "contextualTitle": "mentat",
           "icon": "media/icon.svg"
