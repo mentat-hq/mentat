@@ -201,12 +201,12 @@
   },
   {
    "id": "notify",
-   "cli": [],
+   "cli": [
+    "chat --no-notify"
+   ],
    "ui": [
     "setting:mentat.notify"
-   ],
-   "exempt": "ui-only",
-   "reason": "the terminal's own notification, with chat --no-notify, is the next pull request"
+   ]
   },
   {
    "id": "update",

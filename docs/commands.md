@@ -6,6 +6,7 @@ mentat --dir A --dir B     one chat for several projects, each with its own rule
 mentat --hands-off PATH    work without asking inside PATH (repeatable)
 mentat --auto-preset NAME  start in Auto mode with this preset: default, aggressive or one of your own
 mentat --incognito         don't save this chat
+mentat --no-notify         no desktop notification (else a silent one while you're in another app; the terminal must know OSC 99)
 mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
 mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
 mentat setup [--tier auto|cpu|small|small+|medium|large] [--model NAME] [--dry-run] [--yes]
