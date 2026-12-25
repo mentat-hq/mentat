@@ -51,7 +51,7 @@ export function addCard(ev: CardEvent): void {
   clearWelcome();
   const [kind, title] = about(ev);
   const job = s.jobs.filter((j) => j.status === "working" || j.status === "needs").pop();
-  const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "" };
+  const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "", shown: performance.now() };
   const id = add({ k: "card", ev, waits, state: "open", answer: "" });
   scroll();
 }

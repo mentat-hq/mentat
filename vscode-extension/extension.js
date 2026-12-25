@@ -1213,7 +1213,7 @@ class MentatViewProvider {
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
-    if (ev.type === "cancelled" || ev.type === "skipped" || ev.type === "card_answered" || ev.type === "run_start") {
+    if (ev.type === "cancelled" || ev.type === "skipped" || ev.type === "card_answered" || ev.type === "run_start" || ev.type === "ready") {
       for (const [id, d] of this._pendingDiffs) {
         if (ev.id !== undefined && id !== ev.id) continue;
         this._closeDiffTab(d.newUri).catch(() => {});
@@ -1380,7 +1380,7 @@ class MentatViewProvider {
       this._draft = "";  // sent: a page that opens this moment doesn't offer it again
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
-      if (this._restartPending && !this._incognito && msg.re == null) this._stopProcess();
+      if (this._restartPending && !this._incognito && !this._taskRunning) this._stopProcess();
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text, (uri) => this._named(uri.fsPath)) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;

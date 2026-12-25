@@ -7494,7 +7494,8 @@
       kind,
       title: title.replace(/\s+/g, " ").trim().slice(0, 200),
       at: Date.now(),
-      job: job?.title ?? ""
+      job: job?.title ?? "",
+      shown: performance.now()
     };
     const id = add({
       k: "card",
@@ -15116,11 +15117,12 @@
   }
   var began = 0;
   var placed2 = false;
-  function typing() {
+  function typing(e) {
     if (!input.value) {
       began = 0;
       placed2 = false;
-    } else if (!placed2) began ||= Date.now();
+    } else if (e instanceof InputEvent && e.inputType.startsWith("history")) place4(input.value);
+    else if (!placed2) began ||= performance.now();
   }
   function place4(text2) {
     input.value = text2;
@@ -15246,10 +15248,11 @@
     }
     return false;
   }
+  var READ_MS = 1e3;
   function typedFor(plain3) {
     const open3 = ovPending(), card2 = open3[0];
     if (!card2) return void 0;
-    return plain3 && open3.length === 1 && began > card2.waits.at ? card2.ev.id : null;
+    return plain3 && open3.length === 1 && began > card2.waits.shown + READ_MS ? card2.ev.id : null;
   }
   var queueIds = 0;
   function sendTask(ctx = "", expanded = false) {
@@ -15302,7 +15305,7 @@
       setMode(NEXT[s.curMode]);
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       sendTask();
     }
@@ -15337,8 +15340,8 @@
     });
     sendBtn.onclick = () => sendTask();
     stopBtn.onclick = () => stopRun();
-    input.addEventListener("input", () => {
-      typing();
+    input.addEventListener("input", (e) => {
+      typing(e);
       syncSendState();
     });
     input.addEventListener("keydown", onKey2);

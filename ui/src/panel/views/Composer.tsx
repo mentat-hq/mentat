@@ -88,9 +88,10 @@ export function syncHint(): void {
 }
 // When the person began to type what is in the box. 0: it is empty, or some of it was put there.
 let began = 0, placed = false;
-function typing(): void {
+function typing(e: Event): void {
   if (!input.value) { began = 0; placed = false; }
-  else if (!placed) began ||= Date.now();
+  else if (e instanceof InputEvent && e.inputType.startsWith("history")) place(input.value);  // undo brings back older words
+  else if (!placed) began ||= performance.now();
 }
 /** Sets the box to text that nobody typed just now. */
 function place(text: string): void { input.value = text; began = 0; placed = !!text; }
@@ -196,12 +197,13 @@ function slashCommand(text: string): boolean {
 }
 
 /** Which waiting card the message is for, so that a typed "yes" or an answer reaches it: the only open one, and only when
- *  its first letter was typed after the card came. null: a card waits and this isn't for it. undefined: none waits. */
+ *  its first letter was typed after they could have read it. null: a card waits and this isn't for it. undefined: none waits. */
 export type CardFor = string | null | undefined;
+const READ_MS = 1000;
 function typedFor(plain: boolean): CardFor {
   const open = ovPending(), card = open[0];
   if (!card) return undefined;
-  return plain && open.length === 1 && began > card.waits.at ? card.ev.id : null;
+  return plain && open.length === 1 && began > card.waits.shown + READ_MS ? card.ev.id : null;
 }
 
 let queueIds = 0;
@@ -238,7 +240,7 @@ export function stopRun(): void {
 const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "hands-off": "ask" };
 function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(NEXT[s.curMode]); return; }
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTask(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTask(); }
   if (e.key === "Escape") {
     if (s.splitJob && document.body.classList.contains("side-open")) closeSplit(); else stopRun();
   }
@@ -265,7 +267,7 @@ export function mountComposer(): void {
   watch(() => s.busy, (on) => { sendBtn.style.display = on ? "none" : "inline-flex"; stopBtn.style.display = on ? "inline-flex" : "none"; });
   sendBtn.onclick = () => sendTask();
   stopBtn.onclick = () => stopRun();
-  input.addEventListener("input", () => { typing(); syncSendState(); });
+  input.addEventListener("input", (e) => { typing(e); syncSendState(); });
   input.addEventListener("keydown", onKey);
   input.addEventListener("paste", onPaste);
   refitOnResize();
