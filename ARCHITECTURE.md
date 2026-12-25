@@ -27,7 +27,7 @@ The terminal chat talks to the worker directly, without an orchestrator, unless 
 | SSH | `src/mentat/ssh.py` | `remote_read`/`remote_write`/`remote_exec` on hosts from ~/.ssh/config; never ssh to itself. |
 | System prompt | `SYSTEM`, `DEFAULT_RULES`, `project_context()` | Base instructions, the rules list, mode/profile, project notes and git status. |
 | Approvals and access | `src/mentat/approvals.py` (`_ALWAYS_ASK`), `src/mentat/access.py` | Decides what runs without asking; destructive and secret commands ask every time. |
-| MCP hub | `src/mentat/mcp.py` | Starts local MCP servers found in other tools' configs, and asks first, except in modes that run without asking. |
+| MCP hub | `src/mentat/mcp.py` | Starts local MCP servers found in other tools' configs. |
 | llama.cpp | `src/mentat/engine.py`, `src/mentat/llamacpp.py` | Local models only, on the person's own computer: `llm.py` refuses any other address. |
 | Test harness | `tests/`, `scripts/uicheck/`, `.github/workflows/ci.yml` | Unit tests, headless UI recipes against a fake model server, CI on every PR. |
 

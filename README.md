@@ -89,7 +89,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 - A command you let mentat run, such as `git push` or `pip install`, can use the internet like any
   command you type.
 - Another AI agent you have installed, such as Claude Code, sends what it reads to its own service. Hands-off doesn't
-  start one unless you allow it in Settings. Edit asks first. Auto can start one without asking if you picked the preset that runs any command.
+  start one unless you allow it in Settings.
 - `mentat offline on` stops mentat's own downloads of models and the engine.
 - mentat has no account and sends no telemetry. Setup also turns off VS Code's telemetry, its
   update checks and extension auto-updates, and offers to disable Copilot.
