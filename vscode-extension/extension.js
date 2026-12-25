@@ -1492,6 +1492,8 @@ class MentatViewProvider {
         this._post({ type: "cancelled", gone: true, text: "Stopped (the agent didn't respond, so it was restarted)." });
         this._ensureProcess();
       }, 5000);
+    } else if (msg.type === "here") {
+      this._send({ type: "here" });
     } else if (msg.type === "retry") {
       this._send({ type: "retry" });
     } else if ((msg.type === "steer" || msg.type === "unsteer") && msg.id !== undefined) {

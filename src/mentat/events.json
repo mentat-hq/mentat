@@ -217,6 +217,10 @@
    "agent",
    "panel"
   ],
+  "here": [
+   "extension",
+   "panel"
+  ],
   "hide_starter": [
    "extension",
    "panel"
