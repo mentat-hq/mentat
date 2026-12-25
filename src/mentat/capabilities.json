@@ -200,6 +200,15 @@
    ]
   },
   {
+   "id": "notify",
+   "cli": [
+    "chat --no-notify"
+   ],
+   "ui": [
+    "setting:mentat.notify"
+   ]
+  },
+  {
    "id": "update",
    "cli": [
     "update",

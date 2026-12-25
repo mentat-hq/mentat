@@ -38,6 +38,22 @@ def sums_note(model: str) -> str:
     return SUMS if "gemma" in model.lower() else ""
 
 
+# mentat has no MCP (docs/decisions/2026-12-24-no-mcp.md). Without this line Qwen wrote MCP settings and called the server ready.
+NO_MCP = ("About MCP: you have no MCP tools and mentat can't load MCP servers. If the person asks mentat to add, list or use one, say so in one "
+          "sentence and change no file to set it up for mentat. If they wanted it for a task, do that task with the command line tool instead "
+          "(gh for GitHub). Files like .mcp.json and MCP server code in this project belong to other tools: edit them like any other file when asked.")
+_MCP = re.compile(r"\bmcps?\b|\bmcp[_ -]?(?:server|tool|config)|model context protocol", re.I)
+
+
+def with_mcp_line(messages: list[dict]) -> list[dict]:
+    """The messages, with NO_MCP in the system prompt once a user message names MCP. A copy: the stored chat stays as it is.
+    mentat's own notes and a worker's brief are user messages too, so a path such as mcp_server.py in one also brings the line."""
+    if not messages or messages[0].get("role") != "system" or not any(
+            m.get("role") == "user" and _MCP.search(str(m.get("content") or "")) for m in messages):
+        return messages
+    return [{**messages[0], "content": f"{messages[0].get('content') or ''}\n\n{NO_MCP}"}, *messages[1:]]
+
+
 def thinking_tail(thinking: str, limit: int = 1500) -> str:
     """The last paragraphs of the thinking, up to `limit` characters: where a model that forgot to reply
     usually wrote its answer."""

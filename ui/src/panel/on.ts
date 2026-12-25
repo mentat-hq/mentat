@@ -29,6 +29,7 @@ import { onStats, setRing } from "./views/Usage";
 import { clearWelcome, flashWelcomeNote } from "./views/Welcome";
 import { dropFirst, offerFirst, setFirst } from "./first";
 import { look, newLine, replay } from "./fresh";
+import { notify, seen } from "./notify";
 
 // Every message from the extension host, by type.
 
@@ -56,7 +57,8 @@ export function on(ev: Msg): void {
     case "follow": setFollowing(ev.on === undefined ? null : { on: ev.on, dot: !!ev.dot }); return;
     case "open_settings": openSettings(ev.key); return;
     case "close_settings": closeSettings(); return;
-    case "looking": look(ev.on); return;
+    case "looking": look(ev.on); if (ev.on) seen(); return;
+    case "notify": notify(ev.title, ev.text, ev.ended); return;
   }
   v.lastEventAt = Date.now();
   if ((ev.type === "cancelled" || ev.type === "error" || ev.type === "info") && ev.gone) v.clearsDrawn = 0;  // no "cleared" comes any more
@@ -145,7 +147,7 @@ export function on(ev: Msg): void {
     case "tool_start":
       v.curPhase = "tool"; v.toolName = ev.name || ""; v.toolCmd = ev.detail || "";
       v.cmdOpen = /^(run_command|remote_exec)$/.test(v.toolName);
-      put((x) => { x.curAction = TOOL_LABELS[v.toolName] || v.toolName.replace(/^mcp__/, "MCP "); });
+      put((x) => { x.curAction = TOOL_LABELS[v.toolName] || v.toolName; });
       if (s.busy) jobEvent(ensureJob(), ev);
       renderLive();
       break;
@@ -159,8 +161,8 @@ export function on(ev: Msg): void {
       break;
 
     case "approve_edit": case "approve_command": case "approve_access": case "ask": case "ssh_prompt": addCard(ev); break;
-    case "skipped": skipCard(ev.id); break;
-    case "card_answered": typedAnswer(ev); break;
+    case "skipped": skipCard(ev.id); seen(); break;
+    case "card_answered": typedAnswer(ev); seen(); break;
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();
@@ -259,7 +261,6 @@ function onSteered(ids: number[]): void {
   queueChanged();
 }
 function onInfo(text: string): void {
-  if (/^MCP:/.test(text)) { clearWelcome(); add({ k: "mcp", text }); scroll(); return; }
   if (!s.busy) { addReply(window.mentatMd.escHtml(text)); return; }
   // "→ tool(...)" and "$ cmd" lines duplicate tool_start, which draws the step row; the rest are notes.
   if (/^→ /.test(text)) { v.curPhase = "tool"; v.toolCmd = text.slice(2); v.toolName = v.toolCmd.split("(")[0] ?? ""; }

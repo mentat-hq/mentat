@@ -42,7 +42,7 @@
    of view one icon there brings it back. mentat puts it on top once, on its first start, and VS Code draws that order from
    the next start on. After that it stays where the person puts it. mentat never closes the Explorer.
    VS Code shares the height by weight: `initialSize` counts only in a container of mentat's own, so the section is listed there
-   and moved once (`vscode.moveViews`). It then has most of the height in new folders and where the update arrives. In
+   and moved once (`vscode.moveViews`). With the weight the files have (80) both get about half in new folders and where the update arrives. In
    another folder that VS Code knows it gets its least height until a drag, or a click on the files' header.
 7. S: a faint button in the corner of mentat's tab that touches the code swaps chat and code ("mentat: Swap Sides"). Each
    keeps its width, new files open on the code's side, and the side stays. With files stacked in rows it isn't offered.

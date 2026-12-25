@@ -26,8 +26,6 @@ const accessKind = (ev: Ev<"approve_access">) => (ev.kind === "credentials" ? "C
 function command(ev: Ev<"approve_command">): { label: string; body: string } {
   const cmd = ev.command || "";
   if (ev.host) return { label: ev.host, body: (/^(read|write) \//.test(cmd) ? "" : "$ ") + cmd };
-  if (/^start MCP server/i.test(cmd)) return { label: "MCP server", body: cmd.replace(/^start MCP servers*/i, "") };
-  if (/^mcp:/i.test(cmd)) return { label: "MCP tool", body: cmd.replace(/^mcp:/i, "") };
   return { label: "", body: "$ " + cmd };
 }
 
@@ -35,7 +33,7 @@ function command(ev: Ev<"approve_command">): { label: string; body: string } {
 function about(ev: CardEvent): [kind: string, title: string] {
   switch (ev.type) {
     case "approve_edit": return ["Edit", ev.path];
-    case "approve_command": return [ev.host ? "Command on " + ev.host : command(ev).label || "Command", (ev.command || "").replace(/^mcp:/i, "")];
+    case "approve_command": return [ev.host ? "Command on " + ev.host : "Command", ev.command || ""];
     case "approve_access": return [accessKind(ev), ev.question || "Allow access?"];
     case "ssh_prompt": return ["SSH " + (ev.kind === "hostkey" ? "host key" : "password"), sshTitle(ev)];
     case "ask": {

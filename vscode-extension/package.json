@@ -43,7 +43,7 @@
           "type": "webview",
           "id": "mentat.list",
           "name": "mentat",
-          "initialSize": 1000,
+          "initialSize": 80,
           "when": "!mentat.listAway",
           "contextualTitle": "mentat",
           "icon": "media/icon.svg"
@@ -229,6 +229,11 @@
             "Older deleted"
           ],
           "description": "Keep chats"
+        },
+        "mentat.notify": {
+          "type": "boolean",
+          "default": true,
+          "description": "Silent desktop notification when mentat needs you or finishes, while you're in another app. VS Code on Windows can't show it yet."
         },
         "mentat.railStyle": {
           "type": "string",

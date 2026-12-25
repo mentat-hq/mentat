@@ -4231,14 +4231,14 @@
       equals: (a, b) => !a === !b,
       sync: true
     });
-    let shown4;
+    let shown5;
     return createMemo(() => {
-      const c = condition(), run2 = shown4 = {};
+      const c = condition(), run2 = shown5 = {};
       if (c) {
         const child2 = props.children;
         const fn = typeof child2 === "function" && child2.length > 0;
         return fn ? keyed ? untrack(() => child2(c), IS_DEV) : untrack(() => child2(() => {
-          verdict && shown4 === run2 || condition() || narrowedError("Show");
+          verdict && shown5 === run2 || condition() || narrowedError("Show");
           return conditionValue();
         }), IS_DEV) : child2;
       }
@@ -4273,15 +4273,15 @@
     }, {
       sync: true
     });
-    let shown4;
+    let shown5;
     return createMemo(() => {
-      const sel = shown4 = switchFunc()();
+      const sel = shown5 = switchFunc()();
       if (!sel) return props.fallback;
       const [index, value, conditionValue, mp] = sel;
       const child2 = mp.children;
       const fn = typeof child2 === "function" && child2.length > 0;
       return fn ? mp.keyed ? untrack(() => child2(value), IS_DEV) : untrack(() => child2(() => {
-        verdict && shown4 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
+        verdict && shown5 === sel || untrack(switchFunc)()?.[0] === index || narrowedError("Match");
         return conditionValue();
       }), IS_DEV) : child2;
     }, {
@@ -5583,7 +5583,7 @@
   var TAIL_LINES = 3;
   var THINK_MAX = 2e4;
   var str = (v3) => String(v3 || "");
-  var verbOf = (name2) => STEP_VERB[name2] || (name2.startsWith("mcp__") ? "MCP" : name2.replace(/_/g, " "));
+  var verbOf = (name2) => STEP_VERB[name2] || name2.replace(/_/g, " ");
   function runLabel(kind) {
     if (kind === "restart") return "Restarted";
     if (kind === "retry") return "Fix retry";
@@ -7063,9 +7063,8 @@
   var _tmpl$35 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
   var _tmpl$45 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z"></path><path d="M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4"></path><circle cx=10.2 cy=5.8 r=.8 fill=currentColor stroke=none>`);
   var _tmpl$55 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
-  var _tmpl$65 = /* @__PURE__ */ template(`<div class=mcp-note>`);
-  var _tmpl$75 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
-  var _tmpl$85 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<details class=work><summary>Earlier conversation compacted</summary><div class=work-body>`);
   var ActsParts = (p) => createComponent(For, {
     get each() {
       return p.acts?.parts ?? [];
@@ -7151,30 +7150,23 @@
     });
     return _el$9;
   })();
-  var McpNote = (p) => (() => {
+  var RewindNote = (p) => (() => {
     var _el$11 = _tmpl$65();
-    insert(_el$11, () => {
+    var _el$12 = _el$11.firstChild;
+    var _el$13 = _el$12.nextSibling;
+    insert(_el$13, () => {
       return p.text;
     });
     return _el$11;
   })();
-  var RewindNote = (p) => (() => {
-    var _el$12 = _tmpl$75();
-    var _el$13 = _el$12.firstChild;
-    var _el$14 = _el$13.nextSibling;
-    insert(_el$14, () => {
-      return p.text;
-    });
-    return _el$12;
-  })();
   var Summary = (p) => (() => {
-    var _el$15 = _tmpl$85();
-    var _el$16 = _el$15.firstChild;
-    var _el$17 = _el$16.nextSibling;
+    var _el$14 = _tmpl$75();
+    var _el$15 = _el$14.firstChild;
+    var _el$16 = _el$15.nextSibling;
     effect2(() => p.html, (_v$) => {
-      _el$17.innerHTML = _v$;
+      _el$16.innerHTML = _v$;
     });
-    return _el$15;
+    return _el$14;
   })();
 
   // src/panel/views/Welcome.tsx
@@ -7407,7 +7399,7 @@
   var _tmpl$56 = /* @__PURE__ */ template(`<div class=card-actions>`);
   var _tmpl$66 = /* @__PURE__ */ template(`<span style=font-size:11px;opacity:0.6>Cancelled by Stop`);
   var _tmpl$76 = /* @__PURE__ */ template(`<button><svg width=14 height=14 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
-  var _tmpl$86 = /* @__PURE__ */ template(`<span role=img><svg width=12 height=12 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
+  var _tmpl$85 = /* @__PURE__ */ template(`<span role=img><svg width=12 height=12 viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path>`);
   var _tmpl$95 = /* @__PURE__ */ template(`<strong>`);
   var _tmpl$104 = /* @__PURE__ */ template(`<span class=stats> <!>`);
   var _tmpl$114 = /* @__PURE__ */ template(`<span class=stat-add>`);
@@ -7454,14 +7446,6 @@
       label: ev.host,
       body: (/^(read|write) \//.test(cmd) ? "" : "$ ") + cmd
     };
-    if (/^start MCP server/i.test(cmd)) return {
-      label: "MCP server",
-      body: cmd.replace(/^start MCP servers*/i, "")
-    };
-    if (/^mcp:/i.test(cmd)) return {
-      label: "MCP tool",
-      body: cmd.replace(/^mcp:/i, "")
-    };
     return {
       label: "",
       body: "$ " + cmd
@@ -7472,7 +7456,7 @@
       case "approve_edit":
         return ["Edit", ev.path];
       case "approve_command":
-        return [ev.host ? "Command on " + ev.host : command(ev).label || "Command", (ev.command || "").replace(/^mcp:/i, "")];
+        return [ev.host ? "Command on " + ev.host : "Command", ev.command || ""];
       case "approve_access":
         return [accessKind(ev), ev.question || "Allow access?"];
       case "ssh_prompt":
@@ -7649,7 +7633,7 @@
   var pieces = (text2) => text2.split(/(?<=[([{,])(?![)\]}])|(?=\.[a-z_])/i);
   var Verdict = (p) => {
     const word = () => p.state === "accepted" ? "Accepted" : p.state === "rejected" ? "Rejected" : "Cancelled by Stop";
-    var _el$10 = _tmpl$86();
+    var _el$10 = _tmpl$85();
     var _el$11 = _el$10.firstChild;
     var _el$12 = _el$11.firstChild;
     effect2(() => {
@@ -7669,7 +7653,7 @@
   };
   var EditCard = (p) => {
     const lines = createMemo2(() => diffLines(p.ev.diff || ""));
-    const shown4 = createMemo2(() => cardDiff(lines()));
+    const shown5 = createMemo2(() => cardDiff(lines()));
     const count = (cls) => lines().filter((l) => l.cls === cls).length;
     const showDiff = () => post({
       type: "show_diff",
@@ -7769,7 +7753,7 @@
           var _el$25 = _tmpl$162();
           insert(_el$25, createComponent(For, {
             get each() {
-              return shown4().lines;
+              return shown5().lines;
             },
             keyed: false,
             children: (l) => (() => {
@@ -7796,13 +7780,13 @@
           return _el$25;
         })(), createComponent(Show, {
           get when() {
-            return shown4().more;
+            return shown5().more;
           },
           get children() {
             var _el$26 = _tmpl$172();
             _el$26.addEventListener("click", showDiff);
             insert(_el$26, () => {
-              return shown4().more;
+              return shown5().more;
             });
             effect2(() => !waits2(), (_v$, _$p) => {
               _v$ !== _$p && setAttribute(_el$26, "disabled", _v$);
@@ -8690,7 +8674,7 @@
   var _tmpl$57 = /* @__PURE__ */ template(`<div class=mp-title><span class=mp-title-t>Hands-off</span><span class="mp-ico mp-info"role=img data-tip="Works without asking in ticked folders"aria-label="Works without asking in ticked folders">`);
   var _tmpl$67 = /* @__PURE__ */ template(`<div class=mp-list role=group>`);
   var _tmpl$77 = /* @__PURE__ */ template(`<div class=mp-warn id=mpWarn>`);
-  var _tmpl$87 = /* @__PURE__ */ template(`<div class=mp-foot><!><button class=mp-go data-tip="Start Hands-off"aria-label="Start Hands-off">`);
+  var _tmpl$86 = /* @__PURE__ */ template(`<div class=mp-foot><!><button class=mp-go data-tip="Start Hands-off"aria-label="Start Hands-off">`);
   var _tmpl$96 = /* @__PURE__ */ template(`<button class=mp-page data-tip="More folders"> / <!>`);
   var _tmpl$105 = /* @__PURE__ */ template(`<button class="mp-row mp-chip"><!><!>`);
   var _tmpl$115 = /* @__PURE__ */ template(`<span class=mp-name>`);
@@ -8924,7 +8908,7 @@
         return _el$13;
       })(),
       (() => {
-        var _el$14 = _tmpl$87();
+        var _el$14 = _tmpl$86();
         var _el$15 = _el$14.firstChild;
         var _el$16 = _el$15.nextSibling;
         insert(_el$14, createComponent(IconBtn, {
@@ -9150,8 +9134,8 @@
       return k >= 0 ? k : c.pin ? 999 : -1;
     };
     const rank = (c) => pin(c) >= 0 ? pin(c) : c.source === "repo" ? 1001 : c.source === "user" ? 1002 : 1003;
-    const seen = /* @__PURE__ */ new Set();
-    return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen.has(c.id) && seen.add(c.id));
+    const seen2 = /* @__PURE__ */ new Set();
+    return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen2.has(c.id) && seen2.add(c.id));
   }
   var findStarter = (id) => allStarters().find((c) => c.id === id);
   function runStarter(c, extra, typed = false) {
@@ -9617,7 +9601,7 @@
   var _tmpl$510 = /* @__PURE__ */ template(`<div class="ack step">`);
   var _tmpl$69 = /* @__PURE__ */ template(`<div class=new-line role=separator aria-label=New>New`);
   var _tmpl$78 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!><!><!>`);
-  var _tmpl$88 = /* @__PURE__ */ template(`<div class=ack>`);
+  var _tmpl$87 = /* @__PURE__ */ template(`<div class=ack>`);
   var _tmpl$97 = /* @__PURE__ */ template(`<div class=wchips>`);
   var _tmpl$106 = /* @__PURE__ */ template(`<div>`);
   var { renderMarkdown: renderMarkdown2 } = window.mentatMd;
@@ -9783,7 +9767,7 @@
             return s.jobs.findLast((j) => j.home === p.item.id);
           },
           get fallback() {
-            var _el$17 = _tmpl$88();
+            var _el$17 = _tmpl$87();
             effect2(() => renderMarkdown2(p.item.ack, false), (_v$) => {
               _el$17.innerHTML = _v$;
             });
@@ -10113,14 +10097,6 @@
       }),
       createComponent(Match, {
         get when() {
-          return pick3(p.item, "mcp");
-        },
-        children: (i) => createComponent(McpNote, { get text() {
-          return i().text;
-        } })
-      }),
-      createComponent(Match, {
-        get when() {
           return pick3(p.item, "rewound");
         },
         children: (i) => createComponent(RewindNote, { get text() {
@@ -10227,7 +10203,7 @@
   var _tmpl$511 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z"fill=currentColor></svg>`, 2);
   var _tmpl$610 = /* @__PURE__ */ template(`<svg><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6"></svg>`, 2);
   var _tmpl$710 = /* @__PURE__ */ template(`<svg><path d="M8 5v3.2l2 1.3"></svg>`, 2);
-  var _tmpl$89 = /* @__PURE__ */ template(`<svg><path d="m5.6 8.2 1.7 1.7 3.2-3.4"></svg>`, 2);
+  var _tmpl$88 = /* @__PURE__ */ template(`<svg><path d="m5.6 8.2 1.7 1.7 3.2-3.4"></svg>`, 2);
   var _tmpl$98 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor></svg>`, 2);
   var _tmpl$107 = /* @__PURE__ */ template(`<svg><path d="m6 6 4 4M10 6l-4 4"></svg>`, 2);
   var _tmpl$116 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=5.4 stroke-dasharray="1.6 2.2"></svg>`, 2);
@@ -10283,7 +10259,7 @@
     wait: () => [_tmpl$413(), _tmpl$511()],
     work: () => _tmpl$610(),
     queue: () => [_tmpl$413(), _tmpl$710()],
-    done: () => [_tmpl$413(), _tmpl$89()],
+    done: () => [_tmpl$413(), _tmpl$88()],
     stop: () => _tmpl$98(),
     fail: () => [_tmpl$413(), _tmpl$107()],
     idle: () => _tmpl$116(),
@@ -10348,10 +10324,10 @@
     return _el$59;
   })();
   function named(rows) {
-    const seen = /* @__PURE__ */ new Map();
+    const seen2 = /* @__PURE__ */ new Map();
     return rows.map((r) => {
-      const n = seen.get(r.key) || 0;
-      seen.set(r.key, n + 1);
+      const n = seen2.get(r.key) || 0;
+      seen2.set(r.key, n + 1);
       return n ? {
         ...r,
         key: r.key + "#" + n
@@ -10367,7 +10343,7 @@
   var _tmpl$513 = /* @__PURE__ */ template(`<button class=hx data-tip=Disconnect aria-label=Disconnect>`);
   var _tmpl$611 = /* @__PURE__ */ template(`<button class="hx hs"data-tip="Stop it"aria-label=Stop>`);
   var _tmpl$711 = /* @__PURE__ */ template(`<div class=hosts><ul>`);
-  var _tmpl$810 = /* @__PURE__ */ template(`<div class=err>`);
+  var _tmpl$89 = /* @__PURE__ */ template(`<div class=err>`);
   var HOST_MODES = [
     {
       mode: "normal",
@@ -10586,7 +10562,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$15 = _tmpl$810();
+          var _el$15 = _tmpl$89();
           insert(_el$15, () => {
             return p.error;
           });
@@ -10699,14 +10675,14 @@
   var _tmpl$514 = /* @__PURE__ */ template(`<div class=up-row><span class=k>VRAM</span><span class=v>`);
   var _tmpl$612 = /* @__PURE__ */ template(`<div class=up-bar><div>`);
   var _tmpl$712 = /* @__PURE__ */ template(`<span class=sub>`);
-  var _tmpl$811 = /* @__PURE__ */ template(`<div class=up-sep>`);
+  var _tmpl$810 = /* @__PURE__ */ template(`<div class=up-sep>`);
   var _tmpl$99 = /* @__PURE__ */ template(`<div class="up-row up-sec"><span>Chats using the most</span><span>`);
   var _tmpl$108 = /* @__PURE__ */ template(`<div class=up-chat><span class=dot></span><span class=t></span><span class=v>`);
   var _tmpl$117 = /* @__PURE__ */ template(`<div class=up-head><strong>Usage</strong><span class=up-acts><button id=upDetails data-tip="Stats for Nerds"aria-label="Stats for Nerds"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M1.5 8.5h3l2-5 3 9 2-4h3">`);
   var _tmpl$127 = /* @__PURE__ */ template(`<span class=stats-k>`);
   var _tmpl$135 = /* @__PURE__ */ template(`<span class=stats-v>`);
   var _tmpl$144 = /* @__PURE__ */ template(`<div class=up-head><strong>Stats for Nerds</strong><span class=up-acts style=margin-left:auto><button id=closeStatsPop data-tip=Close>✕`);
-  var _tmpl$154 = /* @__PURE__ */ template(`<div class=stats-grid><div class=stats-sec>Session</div><!><!><!><!><div class=stat-bar-wrap><div class=stat-bar-track><div></div></div></div><!><!><!><div class=stats-sec>All-Time (local)</div><!><!><!><!><!>`);
+  var _tmpl$154 = /* @__PURE__ */ template(`<div class=stats-grid><div class=stats-sec>Session</div><!><!><!><!><div class=stat-bar-wrap><div class=stat-bar-track><div></div></div></div><!><!><div class=stats-sec>All-Time (local)</div><!><!><!><!><!>`);
   var _tmpl$164 = /* @__PURE__ */ template(`<div class=stat-bar-wrap><svg class=spark-svg viewBox="0 0 100 26"preserveAspectRatio=none><polyline fill=none stroke=var(--m-teal) stroke-width=1.8 stroke-linecap=round stroke-linejoin=round>`);
   var _tmpl$174 = /* @__PURE__ */ template(`<div class=stats-sec>Models Used`);
   var _tmpl$184 = /* @__PURE__ */ template(`<div class=mb-row><div class=mb-head><span></span><span></span></div><div class=stat-bar-track><div class=stat-bar-fill>`);
@@ -10900,7 +10876,7 @@
     })];
   }
   var TopChats = (p) => [
-    _tmpl$811(),
+    _tmpl$810(),
     (() => {
       var _el$21 = _tmpl$99();
       var _el$22 = _el$21.firstChild;
@@ -11044,7 +11020,6 @@
       var _el$52 = _el$51.nextSibling;
       var _el$53 = _el$52.nextSibling;
       var _el$54 = _el$53.nextSibling;
-      var _el$55 = _el$54.nextSibling;
       insert(_el$38, createComponent(Cell, {
         k: "mentat",
         get v() {
@@ -11068,13 +11043,13 @@
           return spark(p.d.tok_s_history);
         },
         children: (points) => (() => {
-          var _el$56 = _tmpl$164();
+          var _el$55 = _tmpl$164();
+          var _el$56 = _el$55.firstChild;
           var _el$57 = _el$56.firstChild;
-          var _el$58 = _el$57.firstChild;
           effect2(() => points(), (_v$, _$p) => {
-            _v$ !== _$p && setAttribute(_el$58, "points", _v$);
+            _v$ !== _$p && setAttribute(_el$57, "points", _v$);
           });
-          return _el$56;
+          return _el$55;
         })()
       }), _el$43);
       insert(_el$38, createComponent(Cell, {
@@ -11102,29 +11077,23 @@
         }
       }), _el$49);
       insert(_el$38, createComponent(Cell, {
-        k: "MCP",
-        get v() {
-          return p.d.mcp_servers?.join(", ") || "none";
-        }
-      }), _el$50);
-      insert(_el$38, createComponent(Cell, {
         k: "Totals",
         get v() {
           return (all2().turns || 0) + " turns · " + (all2().tool_calls || 0) + " tools";
         }
-      }), _el$51);
+      }), _el$50);
       insert(_el$38, createComponent(Cell, {
         k: "Output",
         get v() {
           return (all2().total_eval_tokens || 0) + " tok";
         }
-      }), _el$52);
+      }), _el$51);
       insert(_el$38, createComponent(Cell, {
         k: "API saved",
         get v() {
           return "$" + saved2().toFixed(2) + " est. vs cloud API";
         }
-      }), _el$53);
+      }), _el$52);
       insert(_el$38, createComponent(Cell, {
         k: "Peak",
         get v() {
@@ -11132,7 +11101,7 @@
             return !!all2().peak_tok_s;
           })() ? all2().peak_tok_s + " tok/s" : "—";
         }
-      }), _el$54);
+      }), _el$53);
       insert(_el$38, (() => {
         var _c$2 = memo(() => {
           return !!models().length;
@@ -11144,26 +11113,26 @@
             },
             keyed: ([name2]) => name2,
             children: (x) => (() => {
-              var _el$60 = _tmpl$184();
+              var _el$59 = _tmpl$184();
+              var _el$60 = _el$59.firstChild;
               var _el$61 = _el$60.firstChild;
-              var _el$62 = _el$61.firstChild;
-              var _el$63 = _el$62.nextSibling;
-              var _el$64 = _el$61.nextSibling;
-              var _el$65 = _el$64.firstChild;
-              insert(_el$62, () => {
+              var _el$62 = _el$61.nextSibling;
+              var _el$63 = _el$60.nextSibling;
+              var _el$64 = _el$63.firstChild;
+              insert(_el$61, () => {
                 return x()[0];
               });
-              insert(_el$63, () => {
+              insert(_el$62, () => {
                 return (x()[1].turns || 0) + " turns" + (x()[1].peak_tok_s ? " · " + x()[1].peak_tok_s + " tok/s" : "");
               });
               effect2(() => Math.max(6, Math.round(100 * (x()[1].turns || 0) / most())) + "%", (_v$) => {
-                setStyleProperty(_el$65, "width", _v$);
+                setStyleProperty(_el$64, "width", _v$);
               });
-              return _el$60;
+              return _el$59;
             })()
           })] : void 0;
         };
-      })(), _el$55);
+      })(), _el$54);
       effect2(() => {
         return {
           e: readShallow(["stat-bar-fill", level(pct(), 70, 85)]),
@@ -11647,24 +11616,24 @@
   }
   function mountContext() {
     createRoot2(() => {
-      const shown4 = createMemo2((last2) => open() ? {
+      const shown5 = createMemo2((last2) => open() ? {
         data: data(),
         now: s.now
       } : last2);
       render(() => createComponent(Show, {
         get when() {
-          return shown4()?.data;
+          return shown5()?.data;
         },
         children: (d) => createComponent(Page, {
           get data() {
             return d();
           },
           get now() {
-            return shown4()?.now ?? 0;
+            return shown5()?.now ?? 0;
           }
         })
       }), byId("cxBody"));
-      watch(() => shown4()?.data, meter);
+      watch(() => shown5()?.data, meter);
       render(() => createComponent(Tabs, { on: "cx" }), byId("cxTabs"));
     });
     byId("cxBack").onclick = () => {
@@ -11687,7 +11656,7 @@
   var _tmpl$516 = /* @__PURE__ */ template(`<li><span class=ov-ico></span><span class=ov-txt><div class=ov-t></div></span><span class=ov-tm>`);
   var _tmpl$614 = /* @__PURE__ */ template(`<div class=ov-s>`);
   var _tmpl$714 = /* @__PURE__ */ template(`<ul class=ov-rows>`);
-  var _tmpl$812 = /* @__PURE__ */ template(`<section class=ov-sec><button class=ov-sh><span></span><span class=ov-n></span></button><!><!>`);
+  var _tmpl$811 = /* @__PURE__ */ template(`<section class=ov-sec><button class=ov-sh><span></span><span class=ov-n></span></button><!><!>`);
   var _tmpl$910 = /* @__PURE__ */ template(`<button class=ov-more>Show more <span>`);
   var _tmpl$109 = /* @__PURE__ */ template(`<div class="ov-sec ov-rest"><span class=ov-ico role=img aria-label="Nothing running"data-tip="Nothing running">`);
   var _tmpl$118 = /* @__PURE__ */ template(`<div id=ovHosts>`);
@@ -12008,7 +11977,7 @@
       return memo(() => {
         return !!p.rows.length;
       })() ? (() => {
-        var _el$14 = _tmpl$812();
+        var _el$14 = _tmpl$811();
         var _el$15 = _el$14.firstChild;
         var _el$16 = _el$15.firstChild;
         var _el$17 = _el$16.nextSibling;
@@ -12425,7 +12394,7 @@
   var _tmpl$517 = /* @__PURE__ */ template(`<button class=pr-opt role=option><span class=pr-title></span><!><!><!>`);
   var _tmpl$615 = /* @__PURE__ */ template(`<span class="pr-num pr-ico">`);
   var _tmpl$715 = /* @__PURE__ */ template(`<span class=pr-num>`);
-  var _tmpl$813 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
+  var _tmpl$812 = /* @__PURE__ */ template(`<span class=pr-ci data-tip="CI green">`);
   var _tmpl$911 = /* @__PURE__ */ template(`<span class=pr-age>`);
   var _tmpl$1010 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
   var _tmpl$119 = /* @__PURE__ */ template(`<svg><circle class=trunk-node cx=14 r=3.5></svg>`, 2);
@@ -12491,8 +12460,8 @@
     last = m2;
     const cur = m2.current || {}, all2 = m2.prs || [];
     const gone = Boolean(cur.pr) && !all2.some((p) => p.number === cur.pr);
-    const shown4 = all2.slice(0, gone ? max() - 1 : max());
-    const items2 = shown4.map((p) => ({
+    const shown5 = all2.slice(0, gone ? max() - 1 : max());
+    const items2 = shown5.map((p) => ({
       ref: String(p.number),
       num: "#" + p.number,
       label: p.title,
@@ -12522,7 +12491,7 @@
       d.view = "list";
       d.items = items2;
       d.total = all2.length;
-      d.shown = shown4.length;
+      d.shown = shown5.length;
       d.failed = {};
       d.hot = d.busy;
     });
@@ -12698,7 +12667,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$12 = _tmpl$813();
+          var _el$12 = _tmpl$812();
           insert(_el$12, createComponent(Check, {}));
           return _el$12;
         })() : void 0;
@@ -13041,7 +13010,7 @@
   var _tmpl$518 = /* @__PURE__ */ template(`<button class=combo-opt role=option>`);
   var _tmpl$616 = /* @__PURE__ */ template(`<div class=seg role=group>`);
   var _tmpl$716 = /* @__PURE__ */ template(`<button>`);
-  var _tmpl$814 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
+  var _tmpl$813 = /* @__PURE__ */ template(`<div class=seg-wrap><div></div><div class=preview>`);
   var _tmpl$912 = /* @__PURE__ */ template(`<div>`);
   var _tmpl$1011 = /* @__PURE__ */ template(`<div class=slide role=radiogroup>`);
   var _tmpl$1110 = /* @__PURE__ */ template(`<button role=radio>`);
@@ -13286,7 +13255,7 @@
       return memo(() => {
         return p.spec.preview === "rail";
       })() ? (() => {
-        var _el$10 = _tmpl$814();
+        var _el$10 = _tmpl$813();
         var _el$11 = _el$10.firstChild;
         var _el$12 = _el$11.nextSibling;
         insert(_el$11, createComponent(Choices, {}));
@@ -13759,7 +13728,7 @@
   var _tmpl$519 = /* @__PURE__ */ template(`<div class=row><div><div class=label><span></span></div><!><!>`);
   var _tmpl$617 = /* @__PURE__ */ template(`<div class="row graph-row">`);
   var _tmpl$717 = /* @__PURE__ */ template(`<p class=desc>`);
-  var _tmpl$815 = /* @__PURE__ */ template(`<div class=card><h2><!><!>`);
+  var _tmpl$814 = /* @__PURE__ */ template(`<div class=card><h2><!><!>`);
   var _tmpl$913 = /* @__PURE__ */ template(`<section class=section role=tabpanel>`);
   var _tmpl$1012 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
   var _tmpl$1111 = /* @__PURE__ */ template(`<button class=bar-btn><span></span><!>`);
@@ -13918,7 +13887,7 @@
   var keysOf2 = (c) => [...c.keys.filter((k) => !grows(k)), ...c.keys.filter(grows)];
   var cardsOf = (sec) => [...sec.cards.filter((c) => !c.keys.some(grows)), ...sec.cards.filter((c) => c.keys.some(grows))];
   var CardBox = (p) => (() => {
-    var _el$17 = _tmpl$815();
+    var _el$17 = _tmpl$814();
     var _el$18 = _el$17.firstChild;
     var _el$19 = _el$18.firstChild;
     var _el$20 = _el$19.nextSibling;
@@ -14857,7 +14826,7 @@
   var _tmpl$520 = /* @__PURE__ */ template(`<span class=q-spacer>`);
   var _tmpl$618 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Send the next queued message">Send next`);
   var _tmpl$718 = /* @__PURE__ */ template(`<button class=q-ctl data-tip="Resume the queue">Resume`);
-  var _tmpl$816 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
+  var _tmpl$815 = /* @__PURE__ */ template(`<div class=queue-item><button class=q-mode></button><div class=q-text></div><span class=q-acts><button data-tip="Edit in the input"></button><button data-tip="Remove from queue">`);
   var _tmpl$914 = /* @__PURE__ */ template(`<span class=q-img>`);
   var change = (id, to) => put2((x) => {
     for (const t of x.queuedTasks) if (t.id === id) Object.assign(t, to);
@@ -14889,7 +14858,7 @@
     });
     queueChanged();
   }
-  function sendNextQueued() {
+  function sendNextQueued(byHand = false) {
     const next = s.queuedTasks[0];
     if (!next) return;
     const text2 = next.text, images = [...next.images], mid = newMid();
@@ -14906,7 +14875,8 @@
       type: "task",
       text: text2,
       images,
-      mid
+      mid,
+      queued: !byHand
     });
   }
   function queueChanged() {
@@ -14959,7 +14929,7 @@
             var _el$8 = _tmpl$618();
             _el$8.addEventListener("click", () => {
               sentByHand();
-              sendNextQueued();
+              sendNextQueued(true);
             });
             return _el$8;
           })(),
@@ -14970,7 +14940,7 @@
                 x.queuePaused = false;
               });
               sentByHand();
-              sendNextQueued();
+              sendNextQueued(true);
             });
             return _el$9;
           })()
@@ -14980,7 +14950,7 @@
     return _el$4;
   };
   var Row6 = (p) => (() => {
-    var _el$10 = _tmpl$816();
+    var _el$10 = _tmpl$815();
     var _el$11 = _el$10.firstChild;
     var _el$12 = _el$11.nextSibling;
     var _el$13 = _el$12.nextSibling;
@@ -15646,6 +15616,26 @@
     return renderMarkdown6(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
 
+  // src/panel/notify.ts
+  var shown3 = null;
+  function notify(title, body3, ended2) {
+    if (ended2 && (s.busy || s.queuedTasks.some((t) => t.sent))) return;
+    seen();
+    try {
+      if (Notification.permission !== "granted") return;
+      shown3 = new Notification(title, { body: body3, silent: true });
+      shown3.onclick = () => {
+        window.focus();
+        post({ type: "show_chat" });
+      };
+    } catch {
+    }
+  }
+  function seen() {
+    shown3?.close();
+    shown3 = null;
+  }
+
   // src/panel/on.ts
   var { renderMarkdown: renderMarkdown7 } = window.mentatMd;
   var OF_A_RUN = /* @__PURE__ */ new Set([
@@ -15728,6 +15718,10 @@
         return;
       case "looking":
         look(ev.on);
+        if (ev.on) seen();
+        return;
+      case "notify":
+        notify(ev.title, ev.text, ev.ended);
         return;
     }
     v.lastEventAt = Date.now();
@@ -15918,7 +15912,7 @@
         v.toolCmd = ev.detail || "";
         v.cmdOpen = /^(run_command|remote_exec)$/.test(v.toolName);
         put2((x) => {
-          x.curAction = TOOL_LABELS[v.toolName] || v.toolName.replace(/^mcp__/, "MCP ");
+          x.curAction = TOOL_LABELS[v.toolName] || v.toolName;
         });
         if (s.busy) jobEvent(ensureJob(), ev);
         renderLive();
@@ -15950,9 +15944,11 @@
         break;
       case "skipped":
         skipCard(ev.id);
+        seen();
         break;
       case "card_answered":
         typedAnswer(ev);
+        seen();
         break;
       case "cancelled":
         onCancelled(ev);
@@ -16093,12 +16089,6 @@
     queueChanged();
   }
   function onInfo(text2) {
-    if (/^MCP:/.test(text2)) {
-      clearWelcome();
-      add({ k: "mcp", text: text2 });
-      scroll();
-      return;
-    }
     if (!s.busy) {
       addReply(window.mentatMd.escHtml(text2));
       return;
@@ -16202,7 +16192,7 @@
     const r = mark(m2), t = flat(m2);
     return r && t.endsWith(r) ? t.slice(0, -r.length) : t;
   };
-  var shown3 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  var shown4 = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   var name = (b) => b.textContent.trim() || b.getAttribute("aria-label") || "";
   var enabled = (b) => !(b instanceof HTMLButtonElement && b.disabled);
   var place5 = (e) => {
@@ -16221,8 +16211,8 @@
       logoPlays: logoPlays(),
       queue: s.queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: t.sent })),
       paused: s.queuePaused,
-      live: shown3(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
-      stall: shown3(byId("stallBar")),
+      live: shown4(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
+      stall: shown4(byId("stallBar")),
       cards: each(log, ".card").map((c) => ({ text: flat(c).slice(0, 200), buttons: each(c, "button:not(.card-head)").filter(enabled).map(name) })),
       jobs: s.jobs.map((j) => {
         const chip = chipOf(j.id);
@@ -16379,7 +16369,7 @@
   var _tmpl$138 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
-    const box2 = document.createElement("div"), shown4 = [];
+    const box2 = document.createElement("div"), shown5 = [];
     const stop = render(() => (() => {
       var _el$ = _tmpl$138();
       _el$.addEventListener("click", () => setN((x) => x + 1));
@@ -16392,7 +16382,7 @@
     const button = box2.querySelector("button");
     const look2 = () => {
       flush();
-      shown4.push(`${button?.dataset.n}${box2.textContent}`);
+      shown5.push(`${button?.dataset.n}${box2.textContent}`);
     };
     look2();
     setN(5);
@@ -16400,7 +16390,7 @@
     button?.click();
     look2();
     stop();
-    return shown4.join();
+    return shown5.join();
   }
 
   // src/panel/panel.js

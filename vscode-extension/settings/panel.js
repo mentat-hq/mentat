@@ -22,6 +22,7 @@ const SECTIONS = [
     { card: "How it edits", key: "autoEdit", label: "Apply edits without asking", control: "toggle", description: "Skip the diff card" },
     { card: "How it edits", key: "autoChecks", label: "Check after edits", control: "toggle", description: "Run tests after edits, fix failures" },
     { card: "How it edits", key: "attribution", label: "Sign commits", control: "toggle", description: "Add mentat as co-author" },
+    { card: "When you're away", key: "notify", label: "Desktop notification", control: "toggle", description: "When mentat needs you or finishes" },
   ] },
   { id: "access", title: "Access", rows: [
     { card: "Commands", key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps", description: "Run without asking" },

@@ -62,7 +62,6 @@ export type Item = Fresh & (UserItem | ReplyItem
   | { k: "foot"; id: number; text: string; cls: string; acts: ActsSummary | null }
   | { k: "mode"; id: number; text: string; handsOff: boolean; folders: string[] }
   | { k: "secret"; id: number; found: Secret[]; more: number }
-  | { k: "mcp"; id: number; text: string }
   | { k: "rewound"; id: number; text: string }
   | { k: "summary"; id: number; html: string });
 export type NewItem = Item extends infer I ? I extends Item ? Omit<I, "id"> : never : never;

@@ -85,7 +85,7 @@ class UI(JsonUI):
 class Chat:
     """The client: what is typed goes to the session as the panel's messages, its events come back as printed text."""
 
-    def __init__(self, agent, box, banner: str, conductor=None):
+    def __init__(self, agent, box, banner: str, conductor=None, notify: bool = True):
         self.agent, self.box, self.banner, self.conductor = agent, box, banner, conductor
         self.session, self.app = box.session, box.session.app
         self.screen = Screen(self.app)
@@ -116,6 +116,8 @@ class Chat:
         self.failed: BaseException | None = None
         self._steers = 0
         self.once = False                   # leave after the first task
+        self.away_from = 0.0                # when the first of several runs in a row began
+        self.notify = notify                # say on the desktop what happens while the person is in another program
         self._keys()
 
     def send(self, **msg) -> None:
@@ -347,6 +349,11 @@ class Chat:
                 self.doing, self.began, self.local = "", 0.0, False
             if began and not ev.get("idle"):
                 self.screen.line(ran(time.monotonic() - began - (ev.get("waited") or 0) / 1000, kind == "done"))
+                self.away_from = self.away_from or began
+                if not self.queued and not self.asked:
+                    if time.monotonic() - self.away_from >= 30 and (kind != "cancelled" or ev.get("by") == "mentat"):
+                        self._notify({"done": "mentat has finished.", "error": "mentat stopped with an error."}.get(kind, "mentat stopped."))
+                    self.away_from = 0.0
                 if self.asked:
                     self.tour_due = kind == "done"
                 elif not self.queued:
@@ -362,6 +369,13 @@ class Chat:
             self.box.note = ""
         self.app.invalidate()
 
+    def _notify(self, text: str) -> None:
+        """A silent desktop notification (OSC 99), only while the terminal isn't in front: the terminal knows that and decides.
+        Kitty shows them on the desktop, VS Code's terminal inside its window. The others ignore the code."""
+        if self.notify and os.environ.get("TERM") != "linux":
+            self.screen.out.write_raw("\x1b]99;i=mentat:o=unfocused:s=c2lsZW50;" + text + "\x1b\\")   # s: "silent"
+            self.screen.out.flush()
+
     # ---- questions: one takes the input row, so the box keeps its height
 
     def _ask(self, ask: Ask) -> None:
@@ -372,6 +386,7 @@ class Chat:
         if self.stopping:
             return      # the Stop is on its way: nobody waits for the answer
         self.asks.append(ask)
+        self._notify("mentat is waiting for your answer.")
         self._open()
 
     def _open(self, now: bool = False) -> None:

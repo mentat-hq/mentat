@@ -16,7 +16,7 @@ import time
 import urllib.parse
 from collections.abc import Callable, Iterator
 
-from . import gputurn, hardware, llamacpp
+from . import gputurn, hardware, llamacpp, nudges
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DEFAULT_NUM_CTX = 32768
@@ -111,8 +111,9 @@ def local_only(url: str) -> str:
 
 def body(model: str, messages: list[dict], num_ctx: int, *, tools: list[dict] | None = None,
          stream: bool = False, options: dict | None = None, **extra) -> dict:
-    """The request payload, with the same options on every call. llamacpp.request turns it into the server's own."""
-    payload: dict = {"model": model, "messages": messages, "stream": stream,
+    """The request payload, with the same options on every call. llamacpp.request turns it into the server's own.
+    A chat that names MCP is sent with one more line than is stored (nudges.with_mcp_line)."""
+    payload: dict = {"model": model, "messages": nudges.with_mcp_line(messages), "stream": stream,
                      "options": options if options is not None else chat_options(num_ctx),
                      **extra}
     if tools:
