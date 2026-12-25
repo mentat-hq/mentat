@@ -145,7 +145,7 @@
    "timeout": 30000
   },
   {
-   "assert": "[...document.querySelectorAll('.card')].filter((c) => /Accepted/.test(c.textContent)).length === 2",
+   "assert": "[...document.querySelectorAll('.card')].filter((c) => c.querySelector('.verdict.accepted')).length === 2",
    "msg": "both edits were accepted"
   }
  ]

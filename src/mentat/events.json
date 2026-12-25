@@ -151,6 +151,10 @@
   "diagnostics": [
    "extension"
   ],
+  "diff_shown": [
+   "extension",
+   "panel"
+  ],
   "done": [
    "agent",
    "extension",
