@@ -162,7 +162,7 @@
         "mentat.command": {
           "type": "string",
           "default": "mentat",
-          "description": "CLI path"
+          "description": "CLI path, user settings only"
         },
         "mentat.model": {
           "type": "string",
@@ -172,7 +172,7 @@
         "mentat.autoEdit": {
           "type": "boolean",
           "default": false,
-          "description": "Skip diff prompts"
+          "description": "Skip diff prompts, user settings only"
         },
         "mentat.autoChecks": {
           "type": "boolean",
@@ -200,7 +200,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Run without asking. [Edit as chips](command:mentat.openSettings?%5B%22allowCommands%22%5D)."
+          "markdownDescription": "Run without asking, user settings only. [Edit as chips](command:mentat.openSettings?%5B%22allowCommands%22%5D)."
         },
         "mentat.historyKeep": {
           "type": "string",
