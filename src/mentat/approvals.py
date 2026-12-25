@@ -10,6 +10,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import uuid
 from pathlib import Path
 from . import access as access_mod
@@ -465,7 +467,8 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
         p = (root / Path(str(path)).expanduser()).resolve()
     except (OSError, RuntimeError):
         return False
-    return any(p == z or z in p.parents for z in zones)
+    return any(p == z or z in p.parents for z in zones) or (
+        zones == getattr(ui, "hands_off", None) and _in_scratch(ui, scratch_path(ui, p)))
 
 def _text_ok(ui, text: str, zones: list[Path], depth: int) -> bool:
     """A quoted string with spaces may be code something else runs (`trap '...'`, `find -exec sh -c '...'`,
@@ -578,6 +581,12 @@ def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
                 return why
     return ""
 
+def free_read(ui, path: str, kind: str) -> bool:
+    """Hands-off shows no card to read this: it is in the folders, or it is a plain file elsewhere and commands could
+    read it too (they run in the write sandbox). Credentials always ask, and a .env outside the folders."""
+    return kind != "credentials" and (in_hands_off(ui, path) or (
+        kind == "outside" and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
+
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, or (unless it only `reads`)
     a folder the sandbox leaves writable for npm, uv and pip, or one that holds such a folder, like `rm -rf ~`."""
@@ -603,7 +612,7 @@ def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> st
                 p = (acc.root / Path(bare).expanduser()).resolve()
             except (OSError, RuntimeError, ValueError):
                 continue
-            if any(p == z or z in p.parents for z in zones):
+            if in_hands_off(ui, p, zones):
                 continue
             if acc.is_secret(p):
                 return f"{piece} holds credentials"
@@ -951,7 +960,7 @@ def read_guard_log(path: str) -> str:
     except OSError:
         return ""
 
-def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None) -> list[str] | None:
+def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
     script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
@@ -966,8 +975,9 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
-    tmp = _sandbox_tmp()  # TMPDIR is writable; /tmp itself is read-only like the rest, so a write there asks
+    tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
     if tmp:
+        argv += _scratch_binds() if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
     extra = [home / c for c in _HOME_CACHES]
     for z in zones:  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
@@ -996,17 +1006,92 @@ _BWRAP_OK: dict[str, bool] = {}
 _SANDBOX_TMP: list[str] = []
 
 def _sandbox_tmp() -> str:
+    """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
+    because /tmp is memory on many machines and filled up. It goes when mentat ends."""
     if _SANDBOX_TMP and not os.path.isdir(_SANDBOX_TMP[0]):
         _SANDBOX_TMP.clear()
     if not _SANDBOX_TMP:
         try:
-            import tempfile
-            path = tempfile.mkdtemp(prefix="mentat-sandbox-")
-            _SANDBOX_TMP.append(path)
-            atexit.register(shutil.rmtree, path, True)
-        except OSError:
-            return ""
+            home = Path.home() / ".cache" / "mentat" / "scratch"
+            home.mkdir(parents=True, exist_ok=True)
+            path = tempfile.mkdtemp(prefix="run-", dir=home.resolve())
+            _hold(path)
+            for old in home.glob("run-*"):  # a killed mentat couldn't clean up; one that runs holds its folder
+                if time.time() - old.stat().st_mtime > 60 and _hold(old, keep=False):
+                    shutil.rmtree(old, True)
+        except (OSError, RuntimeError):
+            try:
+                path = tempfile.mkdtemp(prefix="mentat-sandbox-")
+            except OSError:
+                return ""
+        _SANDBOX_TMP.append(path)
+        atexit.register(shutil.rmtree, path, True)
     return _SANDBOX_TMP[0]
+
+def _hold(folder: str | Path, keep: bool = True) -> bool:
+    """Lock the folder for as long as this process lives, or (not `keep`) only see whether nobody else holds it."""
+    if os.name == "nt":
+        return keep
+    import fcntl
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return False
+    if not keep:
+        os.close(fd)
+    return True
+
+_TMP = Path("/tmp")
+
+def scratch_on(ui) -> bool:
+    """Whether /tmp is mentat's scratch folder: in Hands-off, where commands run in the sandbox. Not when the person
+    ticked /tmp or works on a project in it: then they want the real one."""
+    zones = getattr(ui, "hands_off", None) or []
+    acc = getattr(ui, "access", None)
+    real = any(z == _TMP or _TMP in z.parents for z in [*zones, *([acc.root] if acc is not None else [])])
+    return bool(zones) and not real and sandbox_ready() and bool(_sandbox_tmp())
+
+def scratch_path(ui, p: Path, new: bool = False) -> Path:
+    """/tmp/x as mentat's file tools and checks see it: in the scratch folder, unless only the real /tmp has it
+    (or the folder in /tmp that holds it). A `new` whole file always goes to the scratch folder, and then that one counts."""
+    if not (p == _TMP or _TMP in p.parents) or not scratch_on(ui):
+        return p
+    inner = p.relative_to(_TMP)
+    mine = Path(_sandbox_tmp()) / inner
+    return p if not new and inner.parts and (_TMP / inner.parts[0]).exists() and not mine.exists() else mine
+
+def _in_scratch(ui, p: Path) -> bool:
+    tmp = Path(_sandbox_tmp()) if scratch_on(ui) else None
+    return tmp is not None and (p == tmp or tmp in p.parents)
+
+def scratch_for(ui, command: str) -> bool:
+    """Whether /tmp is the scratch folder for this command: not when it names a file that only the real /tmp has."""
+    return scratch_on(ui) and all(scratch_path(ui, Path(m).resolve()) != Path(m).resolve()
+                                  for m in re.findall(r"(?<![\w.~-])/tmp/[^\s'\"(){};|&<>,=`$*?\[\]]+", command))
+
+def scratch_note(ui, command: str) -> str:
+    """For a failed command that names /tmp: which folder it saw, since a file can be in the other one."""
+    if "/tmp" not in command or not scratch_on(ui):
+        return ""
+    return (f"\nnote: /tmp was the computer's own here. Files you made in /tmp are in {_sandbox_tmp()}." if not scratch_for(ui, command)
+            else f"\nnote: /tmp was your scratch folder {_sandbox_tmp()} here. For a file in the computer's own /tmp, give its full path.")
+
+def _scratch_binds() -> list[str]:
+    """The scratch folder as /tmp, with what commands need from the real one: services' sockets (the display's, a
+    database's) and what the environment names there (an ssh agent's)."""
+    named = sorted({v for k, v in os.environ.items() if v.startswith("/tmp/") and k != "TMPDIR" and os.path.exists(v)}
+                   | {str(f) for f in _TMP.glob("*") if f.is_socket()})
+    return ["--bind", _sandbox_tmp(), "/tmp", *(x for v in [*named, "/tmp/.X11-unix"] for x in ("--ro-bind-try", v, v))]
+
+def approved_argv(command: str, cwd: Path) -> list[str] | None:
+    """An approved command may write anywhere, but it still has to find the scripts that mentat put in "/tmp". None: run
+    it as is (no /tmp in it, or sudo, which bwrap doesn't allow)."""
+    if "/tmp" not in command or re.search(r"\bsudo\b", command):
+        return None
+    return [shutil.which("bwrap") or "bwrap", "--bind", "/", "/", "--dev-bind", "/dev", "/dev", *_scratch_binds(),
+            "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
 
 def _bwrap_works(exe: str) -> bool:
     if exe not in _BWRAP_OK:

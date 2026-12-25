@@ -47,6 +47,7 @@ from .approvals import (
     always_ask_reason,
     auto_preset,  # noqa: F401 (re-exported: agent.auto_preset)
     command_prefix,
+    free_read,
     in_hands_off,
     preset_asks,  # noqa: F401 (re-exported)
     preset_runs,  # noqa: F401 (re-exported)
@@ -692,7 +693,7 @@ class TerminalUI:
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
         """'once', 'always' or 'no'."""
-        if kind != "credentials" and in_hands_off(self, path):
+        if free_read(self, path, kind):
             return "once"
         print(self._c("33", ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)), file=self._side())
         if not sys.stdin.isatty():
@@ -2805,14 +2806,13 @@ class JsonUI(TerminalUI):
         return self._answer("ssh", msg), scope
 
     def approve_access(self, path: str, kind: str, choices: list[str]) -> str:
-        if kind != "credentials" and in_hands_off(self, path):
+        if free_read(self, path, kind):
             return "once"
         req_id = self._next_id()
         self.emit({"type": "approve_access", "id": req_id, "path": path, "kind": kind, "choices": choices,
                    "question": ACCESS_QUESTIONS.get(kind, "Read {path}?").format(path=path)})
         msg = self._wait(req_id, "approval", f"allow access to {path}")
-        choice = str(msg.get("choice") or "no")
-        choice = choice if choice in choices else "no"
+        choice = str(msg["choice"]) if msg.get("choice") in choices else "no"
         if msg:
             self.answered("outside_folder", "deny" if choice == "no" else choice)
         return choice
