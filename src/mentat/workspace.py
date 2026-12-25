@@ -21,7 +21,7 @@ from . import access as access_mod
 from . import outline as outline_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import difftext, edittx, main_guard
+from . import difftext, edittx, lineends, main_guard
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -474,6 +474,7 @@ class Workspace:
     root: Path
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
+    undo_raw: dict[int, str] = field(default_factory=dict)  # undo's index -> the old text with its own line endings
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
@@ -751,7 +752,10 @@ class Workspace:
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
     def _write(self, p: Path, new: str) -> str:
-        old = p.read_text() if p.exists() else None
+        raw = lineends.read(p) if p.exists() else None
+        old = None if raw is None else lineends.plain(raw)
+        if raw is not None:
+            new = lineends.plain(new)   # an existing file keeps its own endings, whatever the model sends
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         saved_auto = getattr(self.ui, "auto_edit", False)
@@ -777,8 +781,12 @@ class Workspace:
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
             return "STOPPED by the person, nothing was written."
+        if old is not None:
+            if p.exists():
+                raw = lineends.read(p)   # git may have checked it out into the worktree with other line endings
+            self.undo_raw[len(self.undo)] = lineends.keep(raw, old)
         self.undo.append((p, old))
-        p.write_text(new)
+        lineends.write(p, new if old is None else lineends.keep(raw, new))
         if tx is not None:
             broke = tx.after(p, new, state)
             if broke:
@@ -833,7 +841,7 @@ class Workspace:
                 matched = "".join(matched_lines)
                 repl = _reindent_replacement(matched_lines, old_lines, new)
                 if matched.endswith("\n") and repl and not repl.endswith("\n"):
-                    repl += "\r\n" if matched.endswith("\r\n") else "\n"
+                    repl += "\n"
                 return self._write(p, "".join(src_lines[:i]) + repl + "".join(src_lines[i + len(old_norm):])) + note
         hint = ""
         if n == 0 and old.strip():
@@ -883,7 +891,7 @@ class Workspace:
         new, dropped = drop_line_numbers(new, text)
         repl = _reindent_replacement([lines[start - 1]], [first_raw], new) if (have and end >= start) else new
         if repl and not repl.endswith("\n") and (end < len(lines) or text.endswith("\n")):
-            repl += "\r\n" if lines[start - 1].endswith("\r\n") else "\n"
+            repl += "\n"
         result = self._write(p, "".join(lines[:start - 1]) + repl + "".join(lines[end:]))
         if not result.startswith(("created", "updated")):
             return result
@@ -1343,7 +1351,7 @@ class Workspace:
         if old is None:
             p.unlink(missing_ok=True)
         else:
-            p.write_text(old)
+            lineends.write(p, self.undo_raw.pop(len(self.undo), old))
         return self.rel(p)
 
     def _forget_checks_of_undone_code(self) -> None:
