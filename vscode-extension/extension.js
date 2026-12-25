@@ -500,7 +500,8 @@ class MentatViewProvider {
     if (uris && uris.length) this._send({ type: "hands_off_add", folders: uris.map((u) => u.fsPath) });
   }
 
-  _folders() { return folders.open().length ? folders.open() : [os.homedir()]; }
+  /** Without a folder in the window an empty one of mentat's own, for Settings and such: never the person's home folder. */
+  _folders() { return folders.open().length ? folders.open() : [NO_FOLDER]; }
   _workspaceRoot() { return this._folders()[0]; }
   /** Where mentat works: the project, or with several folders open its own folder with a link to each, once it runs. */
   _root() {
@@ -623,6 +624,7 @@ class MentatViewProvider {
       env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
     }
 
+    if (root === NO_FOLDER) fs.mkdirSync(root, { recursive: true });
     this._buf = "";
     const dev = devAgent();
     if (dev) env.PYTHONPATH = dev.src + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : "");
@@ -720,6 +722,15 @@ class MentatViewProvider {
   _notice(text) {
     vscode.window.showInformationMessage(text, "Open mentat")
       .then((open) => { if (open) this.focus(); });
+  }
+
+  /** mentat works on a project, so a message waits in the box until the window has one. */
+  async _needsFolder(text) {
+    this._post({ type: "cancelled", text: "" });
+    this._post({ type: "insert_input", text });
+    const open = await vscode.window.showInformationMessage("mentat works in a folder, and this window has none open.",
+      { modal: true, detail: "Open one, then send again" }, "Open Folder");
+    if (open) vscode.commands.executeCommand("vscode.openFolder");
   }
 
   _post(obj) {
@@ -1363,7 +1374,9 @@ class MentatViewProvider {
       this._settings.onMessage(msg.msg || {});
       return;
     }
-    if (msg.type === "task") {
+    if (msg.type === "task" && !folders.open().length) {
+      this._needsFolder(String(msg.text || ""));
+    } else if (msg.type === "task") {
       this._draft = "";  // sent: a page that opens this moment doesn't offer it again
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
       // so its restart waits until the chat leaves incognito.
@@ -1753,6 +1766,7 @@ async function runQuiet(command, ...args) {
 const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands", "otherAgents"];
 
 // Your own Auto presets, read by the terminal too (src/mentat/presets.py).
+const NO_FOLDER = path.join(os.homedir(), ".local", "share", "mentat", "no-folder");
 const AUTO_PRESETS_FILE = path.join(os.homedir(), ".config", "mentat", "auto-presets.json");
 
 /** Before Dec 24 2026 they were the setting mentat.autoPresets: copy them over once. Only your own settings count, since

@@ -1,0 +1,14 @@
+{
+ "name": "no-folder",
+ "about": "Real VS Code only: in a window without a folder mentat doesn't take the home folder for the project. It says what to do and keeps what you typed.",
+ "folder": false,
+ "model": {"model": "fake:1b", "turns": [], "default": "Answered."},
+ "steps": [
+  {"send": "list my files"},
+  {"wait": "s.busy === false && document.getElementById('input').value === 'list my files'", "timeout": 15000},
+  {"sleep": 1500},
+  {"assert": "!document.body.textContent.includes('Answered.')", "msg": "nothing ran"},
+  {"workbenchAssert": "[...document.querySelectorAll('.monaco-dialog-box .monaco-button')].some((b) => b.textContent.trim() === 'Open Folder')", "msg": "one click opens a folder"}
+ ],
+ "userSettings": {"window.dialogStyle": "custom"}
+}
