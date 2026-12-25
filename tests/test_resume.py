@@ -5,6 +5,8 @@ import json
 import os
 import sys
 import time
+from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 from prompt_toolkit.application import create_app_session
@@ -12,7 +14,7 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth
 
-from mentat import agent, cli, context, menu, resume, tui
+from mentat import agent, cli, context, menu, plain, resume, termchat, tui
 
 
 def _agent(tmp_path, ghost=False):
@@ -42,7 +44,7 @@ def _type(a, monkeypatch, *lines):
     seen = []
     monkeypatch.setattr(a.ui, "info", seen.append)
     monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines) + "\n"))
-    agent.repl(a)
+    plain.repl(a)
     return seen
 
 
@@ -167,8 +169,10 @@ def _start(folder, monkeypatch, capsys, *argv, tty=True):
     real = agent.Agent
     a = _agent(folder)
     monkeypatch.setattr(agent, "Agent", lambda **kw: a)
-    monkeypatch.setattr(cli.agent, "repl", lambda _a, **kw: got.append((kw["last"], kw["name"], kw["first_task"])) or 0)
-    monkeypatch.setattr(cli, "_has_box", lambda args: False)
+    monkeypatch.setattr(tui, "InputBox", mock.MagicMock())
+    monkeypatch.setattr(termchat, "Chat", lambda *a: SimpleNamespace(
+        run=lambda task, last, name, said, once: got.append((last, name, task)) or 0))
+    monkeypatch.setattr(cli, "_has_box", lambda args: tty)
     monkeypatch.setattr(cli.engine, "start", lambda *a, **k: None)
     monkeypatch.setattr(cli.llm, "local_models", lambda: [])
     monkeypatch.setattr(tui, "trust_check", lambda root: True)
@@ -212,12 +216,12 @@ def test_a_message_goes_to_the_chat_that_was_opened(folder, monkeypatch, start, 
     a, sent = _agent(folder), []
     monkeypatch.setattr(a, "run", lambda task, images=None: sent.append((task, _said(a))))
     monkeypatch.setattr(a.ui, "info", lambda text: None)
-    agent.repl(a, first_task="go on", once=True, **start)
+    plain.repl(a, first_task="go on", once=True, **start)
     assert sent == [("go on", [f"job {chat} for\n the shop"])]
     monkeypatch.setattr(resume.Chats, "open", lambda self, sid: False)
     b = _agent(folder)
     monkeypatch.setattr(b, "run", lambda task, images=None: sent.append("wrong chat"))
-    assert agent.repl(b, first_task="go on", once=True, **start) == 1 and len(sent) == 1
+    assert plain.repl(b, first_task="go on", once=True, **start) == 1 and len(sent) == 1
 
 
 def test_an_exact_title_wins(folder):

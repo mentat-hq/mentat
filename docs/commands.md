@@ -36,7 +36,7 @@ edits at once, like `/rollback`, and puts your message back in the input to chan
 
 You can type while mentat works. A message you send then waits as "queued" until mentat reads it at its next step, and Up takes
 it back. `/mode`, `/status`, `/help` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.
-Pipes, `--once` and `TERM=dumb` get plain text without the input box.
+Pipes, `TERM=dumb` and windows under 7 rows get plain text without the input box.
 
 ## The model server
 

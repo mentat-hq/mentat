@@ -14,10 +14,9 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
-from .working import WorkingUI
 
 
 def ok(msg: str) -> None:
@@ -786,10 +785,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
                                 worktrees=getattr(args, "worktrees", False))
             orch.ghost = a.incognito
         return agent.json_repl(a, orchestrator=orch)
+    args.task = (args.task or "").strip() or None
     boxed = _has_box(args)
     if boxed:
         from .termchat import UI
-    ui = (UI if boxed else WorkingUI)(allow=allow, auto_edit=args.auto_edit)
+    ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
     ui.other_agents = getattr(args, "other_agents", None)
     if getattr(args, "orchestrator", False):
         intro.done()
@@ -833,13 +833,13 @@ def cmd_agent(args: argparse.Namespace) -> int:
         from . import commands, modes, resume, termchat, tui
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
                            history=None if a.incognito else tui.history_file(), chats=resume.Chats(a))
-        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task, last, name, said)
-    return agent.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
+        return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan)).run(args.task, last, name, said, once=args.once)
+    return plain.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 
 def _has_box(args) -> bool:
-    """The chat with an input box (termchat.py). Not for a pipe, --once, TERM=dumb or a tiny window: agent.repl."""
-    if args.once or getattr(args, "orchestrator", False) or not (sys.stdin.isatty() and banner.is_tty()):
+    """The chat with an input box (termchat.py). Not for a pipe, TERM=dumb or a tiny window: plain.py."""
+    if (args.once and not args.task) or getattr(args, "orchestrator", False) or not (sys.stdin.isatty() and banner.is_tty()):
         return False
     from . import termchat
     return termchat.fits()
@@ -857,8 +857,8 @@ def _cannot_start_with(args, last: bool, name: str | None) -> str:
         return ""
     if args.task or args.once:
         return 'mentat -r shows a list. To send a message: mentat -c "MESSAGE" or mentat -r NAME "MESSAGE"'
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        return "the list needs a terminal: use mentat -c for the last chat, or mentat -r NAME"
+    if not _has_box(args):
+        return "the list needs a terminal with room for the input box: use mentat -c for the last chat, or mentat -r NAME"
     return ""
 
 

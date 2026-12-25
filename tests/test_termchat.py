@@ -384,14 +384,14 @@ def chat(monkeypatch, tmp_path):
             t.box = tui.InputBox(modes.Switch(a), "m", root=tmp_path, chats=resume.Chats(a))
             t.chat = termchat.Chat(a, t.box, "banner")
 
-            failed = []
+            failed, over = [], threading.Event()
 
-            def run(*typed, first="", **start):
+            def run(*typed, first="", itself=False, **start):      # itself: it has to end without a key
                 t.box.typed = first
 
                 def type_():
                     try:
-                        t.until(lambda: t.ready.is_set() or t.chat.missing)
+                        t.until(over.is_set if itself else lambda: t.ready.is_set() or t.chat.missing)
                         for text, seen in typed:
                             inp.send_text(text)
                             t.shows(seen)
@@ -402,6 +402,7 @@ def chat(monkeypatch, tmp_path):
                 typist = threading.Thread(target=type_, daemon=True)
                 typist.start()
                 t.rc = t.chat.run(**start)
+                over.set()
                 typist.join(20)
                 assert not failed, failed
                 return t
@@ -448,6 +449,23 @@ def test_compact_goes_through_the_session_and_keeps_what_is_typed(talk):
 def test_an_older_chat_opens_and_shows_where_it_stood(chat, start, typed):
     t = chat(*typed, **start)
     assert "resumed: the first job" in t.term.all() and "It is done." in t.term.all() and t.rc == 0
+
+
+@pytest.mark.parametrize("task, sent, seen", [("fix it", ["fix it"], "Done."), ("/status", [], "context 0 of"), ("/quit", [], ""),
+                                              ("/paste", ["Inspect this screenshot."], "Done.")])
+def test_once_leaves_after_its_task(chat, monkeypatch, task, sent, seen):
+    monkeypatch.setattr(termchat.Chat, "_serve", lambda self: None)
+    send, tasks = termchat.Chat.send, []
+
+    def answered(self, **msg):
+        send(self, **msg)
+        if msg["type"] == "task":
+            tasks.append(msg["text"])
+            self.loop.call_soon(self.on, {"type": "text", "text": "Done.\n"})
+            self.loop.call_soon(self.on, {"type": "done", "text": "Done."})
+    monkeypatch.setattr(termchat.Chat, "send", answered)
+    t = chat(task=task, once=True, itself=True)
+    assert tasks == sent and seen in t.term.all()
 
 
 def test_a_message_for_a_chat_that_does_not_open_is_not_sent(chat, monkeypatch):

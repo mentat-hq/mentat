@@ -91,6 +91,7 @@ class Chat:
         self.missing = False                # the chat to go on with could not be opened
         self.failed: BaseException | None = None
         self._steers = 0
+        self.once = False                   # leave after the first task
         self._keys()
 
     def send(self, **msg) -> None:
@@ -129,6 +130,10 @@ class Chat:
             self.doing, self.since = what, time.monotonic()
         if not local:       # whatever began the run: Ctrl-C has to reach it
             self.began = self.began or self.since
+
+    def _once(self) -> None:
+        if self.once and not self.doing:
+            self._leave()
 
     def _clear(self) -> None:
         self.screen.clear()
@@ -226,6 +231,7 @@ class Chat:
             self.handed = bool(self.queued)
             if self.handed:     # not read by this run: the session is about to begin the next one with it
                 self._do("thinking")
+            self._once()
         if self.told_later and not self.answer.begun:
             self._tell_now()
         if self.box.note == TAKE_BACK and (self.handed or not self.queued):
@@ -384,7 +390,7 @@ class Chat:
             self._do("condensing the chat", local=True)
             self.send(type="compact")
         elif name == "/paste":
-            self._job("reading the clipboard", pictures.from_clipboard, lambda got: self._pasted(rest, *got))
+            self._job("reading the clipboard", pictures.from_clipboard, lambda got: self._pasted(rest or ("Inspect this screenshot." if self.once else ""), *got))
         else:
             self._tell(_c("36", commands.answer(self.agent, line, self.box.switch, self.box.chats), True))
             self.box.right = self.agent.model
@@ -407,6 +413,7 @@ class Chat:
             if self.local:      # a message from the end of the last run may have begun the next
                 self.doing, self.local = "", False
             then(got) if not isinstance(got, Exception) else self._info(str(got))
+            self._once()
             self.app.invalidate()
 
         def work() -> None:
@@ -549,8 +556,10 @@ class Chat:
             return FormattedText(self.box._toolbar(keys))
         return FormattedText([("class:rule", "─" * width + "\n"), ("", f" {about}"), ("class:hint", " " * (width - wide(about) - len(keys) - 2) + keys)])
 
-    def run(self, task: str | None = None, last: bool = False, name: str | None = None, said=()) -> int:
-        """`last`, `name`: which older chat to open (-c, -r). An empty name shows the list. `said`: lines from the start."""
+    def run(self, task: str | None = None, last: bool = False, name: str | None = None, said=(), once: bool = False) -> int:
+        """`last`, `name`: which older chat to open (-c, -r). An empty name shows the list. `said`: lines from the start.
+        `once`: leave after the task."""
+        self.once = once
         app, screen = self.app, self.screen
         self.agent.ui._out = self
         # the mark of a task under way is the panel's: it would report this chat's run as cut short
@@ -583,7 +592,10 @@ class Chat:
                     self.missing = True
                     return self._leave()
             threading.Thread(target=self._serve, daemon=True).start()
-            if task:
+            if task and task.startswith("/"):
+                self.command(task)
+                self._once()
+            elif task:
                 self.start(task)
 
         typed, self.box.typed = self.box.typed, ""
