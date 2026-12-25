@@ -1,0 +1,18 @@
+{
+  "name": "skipped-list",
+  "about": "The list of skipped steps under a Hands-off answer stays readable in a narrow panel: a long path and its reason wrap inside it, nothing is cut at the right edge.",
+  "width": 290,
+  "sidebar": 290,
+  "model": {
+    "model": "fake:1b",
+    "turns": [
+      {"steps": [{"say": "Done, except one step.\n\n**Skipped, these need your yes**\n\n- `/home/someone/development/another-project/configuration/generated/settings.production.json`: It is outside the folders mentat may change\n- `git push --force origin a-topic-branch-with-a-rather-long-name-for-this`: It force-pushes\n\nTell me which ones to do."}]}
+    ],
+    "default": "Done."
+  },
+  "steps": [
+    {"send": "go"},
+    {"wait": "!s.busy && document.querySelectorAll('.msg.assistant .li').length === 2", "timeout": 15000},
+    {"assert": "(() => { const log = document.getElementById('log'), edge = log.getBoundingClientRect().right; return log.scrollWidth <= log.clientWidth && [...document.querySelectorAll('.msg.assistant .li')].every((li) => { const r = document.createRange(); r.selectNodeContents(li); return [...r.getClientRects()].every((b) => b.right <= edge); }); })()", "msg": "a skipped step or its reason sticks out at the right edge"}
+  ]
+}
