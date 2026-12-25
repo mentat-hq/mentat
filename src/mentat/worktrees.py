@@ -1,0 +1,159 @@
+"""One chat's worktrees when mentat works in several projects at once (links.py).
+
+Each project gets its worktree where it would alone, `<repo>/.mentat/worktrees/<slug>`, at the first change in it. The chat has a
+folder of links of its own, in which a project's name leads to its worktree once there is one, so `etl/run.py` stays the same path
+before and after. An undo point is one of all the projects: a commit in each that changed, and where every other one stood."""
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from . import links, worktree
+from .worktree import Worktree
+
+
+@dataclass
+class Trees:
+    home: Path                                                  # the workspace's folder of links, to the person's checkouts
+    root: Path                                                  # the chat's own
+    trees: dict[str, Worktree] = field(default_factory=dict)    # {project: its worktree}; two in one repository share one
+    points: list[dict] = field(default_factory=list)            # the undo points, each with "heads" {project: commit}
+    own: list[str] = field(default_factory=list)                # projects whose branch was made here, not named by the person
+
+    @classmethod
+    def start(cls, home: Path) -> "Trees":
+        return cls(home, home.parent / f"{home.name}-{uuid.uuid4().hex[:8]}")
+
+    def to_dict(self) -> dict:
+        return {"root": str(self.root), "trees": {n: t.to_dict() for n, t in self.trees.items()}, "points": self.points, "own": self.own}
+
+    def ensure(self, name: str, hint: str, branch: str = "") -> tuple[bool, str]:
+        """A worktree for this project, on `branch` where its repository has that one. (False, why) leaves the project as it is."""
+        if name in self.trees:
+            return True, ""
+        real = links.of(self.home)[name]
+        wt, why = worktree.create(real, hint, branch or None)
+        for _ in range(2):   # another mentat may take the same free name just then
+            if wt is None and (branch and "not found" in why or "git worktree add failed" in why):
+                branch = branch if "not found" not in why else ""
+                wt, why = worktree.create(real, hint, branch or None)
+        if wt is None:
+            return False, why
+        if not branch:
+            self.own.append(name)
+        for other, folder in links.of(self.home).items():
+            if other != name and (other in self.trees or worktree.toplevel(folder) != wt.home):
+                continue
+            t = replace(wt, prefix=folder.relative_to(wt.home).as_posix() if folder != wt.home else "")
+            if other == name:
+                t.root.mkdir(parents=True, exist_ok=True)   # git leaves a folder without tracked files out
+            if t.root.is_dir():
+                self.trees[other] = t
+        self._link()
+        return True, ""
+
+    def _link(self) -> None:
+        links.fill(self.root, {n: self.trees[n].root if n in self.trees else real for n, real in links.of(self.home).items()})
+
+    def each(self) -> dict[str, Worktree]:
+        """The worktrees, each once, by a project in it."""
+        return {n: t for n, t in self.trees.items() if n == next(m for m, o in self.trees.items() if o.path == t.path)}
+
+    def heads(self) -> dict[str, str]:
+        return {n: worktree.git(t.path, "rev-parse", "HEAD")[1] for n, t in self.each().items()}
+
+    def dirty(self) -> bool:
+        return any(worktree.dirty(t) for t in self.each().values())
+
+    def unused(self) -> bool:
+        return all(worktree.unused(t) for t in self.each().values())
+
+    def unpushed(self) -> int:
+        return sum(worktree.unpushed(t) for t in self.each().values())
+
+    def checkpoint(self, label: str, trailer: str = "") -> dict | None:
+        """Commit what changed in every project as one undo point. None when nothing did."""
+        made = {n: cp for n, t in self.each().items() if (cp := worktree.checkpoint(t, label, trailer))}
+        return self._point(made) if made else None
+
+    def _point(self, made: dict[str, dict]) -> dict:
+        first = next(iter(made.values()))
+        cp = {"sha": first["sha"], "label": first["label"], "n": len(self.points) + 1}
+        self.points.append({**cp, "heads": self.heads()})
+        return {**cp, "files": [self._named(n, f) for n, c in made.items() for f in c["files"]][:20]}
+
+    def mark(self) -> str:
+        """The undo point that is where all projects stand now, made when the model committed since the last one. "": the start."""
+        last, heads = self.points[-1]["heads"] if self.points else {}, self.heads()
+        for n, sha in heads.items():
+            if sha != last.get(n, self.trees[n].base):
+                self._point({n: {"sha": sha, "label": "", "files": []}})
+                break
+        return self.points[-1]["sha"] if self.points else ""
+
+    def _named(self, name: str, file: str) -> str:
+        """A file of a repository as mentat names it: through the project it is in."""
+        for n, t in self.trees.items():
+            if t.path == self.trees[name].path and (not t.prefix or file.startswith(t.prefix + "/")):
+                return f"{n}/{file[len(t.prefix) + 1:] if t.prefix else file}"
+        return file
+
+    def restore(self, sha: str) -> tuple[bool, str]:
+        """Put every project back to an undo point, or to the start (""), as a new undo point. First all are looked at, so that
+        none moves when one can't. A project whose worktree is newer than the point goes to its own start."""
+        heads = {} if not sha else next((p["heads"] for p in reversed(self.points) if p["sha"].startswith(sha)), None)
+        if heads is None:
+            return False, "that checkpoint is not one of this chat"
+        each = {n: (t, heads.get(n) or t.base) for n, t in self.each().items()}
+        for n in heads:
+            if n not in each:
+                return False, f"{n}'s worktree is gone"
+        for n, (t, to) in each.items():
+            if to not in {t.base, *(c["sha"] for c in worktree.list_checkpoints(t))} or worktree.git(t.path, "rev-parse", "HEAD")[0]:
+                return False, f"that checkpoint is not on {n}'s branch any more"
+        self.checkpoint("unsaved changes before an undo")
+        made, failed, said = {}, "", ""
+        for n, (t, to) in each.items():
+            before = len(t.checkpoints)
+            ok, msg = worktree.restore(t, to)
+            if len(t.checkpoints) > before:
+                made[n], said = t.checkpoints[-1], said or msg
+            if not ok:
+                failed = f"{n}: {msg}" + (f" ({', '.join(made)} went back)" if made else "")
+                break
+        if made:
+            self._point(made)
+        return not failed, failed or said or "already there"
+
+    def remove(self, delete_branch: bool = False) -> None:
+        for n, t in self.each().items():
+            worktree.remove(t, delete_branch=delete_branch and n in self.own)
+        links.clear(self.root)
+
+
+def adopt(info: dict, home: Path) -> Trees | None:
+    """The Trees of to_dict() for the workspace in `home`, None when no worktree is left. One that was deleted is made again on
+    its branch, or at its last undo point when it had none: the work is still there."""
+    try:
+        got = Trees(home, Path(info["root"]), points=list(info.get("points") or []), own=list(info.get("own") or []))
+        if got.root.parent != home.parent or not got.root.name.startswith(f"{home.name}-"):
+            return None
+        for name, t in info["trees"].items():
+            if name not in links.of(home):
+                continue
+            wt = worktree.adopt(t)
+            if wt is None and links.of(home)[name].is_dir():
+                last = next((p["heads"][name] for p in reversed(got.points) if name in p["heads"]), t["base"])
+                worktree.git(Path(t["home"]), "worktree", "remove", "--force", t["path"])   # only git's note of it is left
+                worktree.git(Path(t["home"]), "worktree", "add", "-q", *(["--detach", t["path"], last] if t.get("detached") else
+                                                                         [t["path"], t["branch"]]), timeout=120)
+                wt = worktree.adopt(t)
+            if wt is not None:
+                got.trees[name] = wt
+    except (KeyError, TypeError, AttributeError):
+        return None
+    if not got.trees:
+        return None
+    got._link()
+    return got
