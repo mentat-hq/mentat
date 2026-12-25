@@ -334,7 +334,7 @@ def test_extension_js_badge_behavior():
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
         Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
                joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
-        ConfigurationTarget: {{}}, workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d, inspect: () => ({{}}) }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
+        ConfigurationTarget: {{}}, workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => ({{ get: (_, d) => d, inspect: () => ({{}}) }}), registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeWorkspaceFolders: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{
           activeTextEditor: {{
             document: {{ uri: {{ fsPath: "/tmp/calc.py" }}, getText: () => "return a - b" }},
@@ -464,7 +464,7 @@ def test_extension_allow_commands_list_and_migration():
         EventEmitter: class {{ constructor() {{ this.event = () => {{}}; }} fire() {{}} }},
         Uri: {{ file: (p) => ({{ toString: () => "file://" + p, fsPath: p }}), parse: (s) => ({{ toString: () => s }}),
                joinPath: (b, ...p) => ({{ toString: () => [b.toString(), ...p].join("/"), fsPath: [b.fsPath, ...p].join("/") }}) }},
-        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
+        workspace: {{ workspaceFolders: [{{ uri: {{ fsPath: "/tmp" }} }}], getConfiguration: () => cfg, registerTextDocumentContentProvider: () => ({{ dispose() {{}} }}), onDidChangeTextDocument: () => ({{ dispose() {{}} }}), onDidSaveTextDocument: () => ({{ dispose() {{}} }}), onDidChangeWorkspaceFolders: () => ({{ dispose() {{}} }}), onDidChangeConfiguration: () => ({{ dispose() {{}} }}) }},
         window: {{ registerWebviewPanelSerializer: () => ({{ dispose() {{}} }}), registerWebviewViewProvider: (id, p) => {{ provider = p; return {{ dispose() {{}} }}; }}, tabGroups: {{ all: [], onDidChangeTabs: () => ({{ dispose() {{}} }}) }} }},
         commands: {{ registerCommand: () => ({{ dispose() {{}} }}), executeCommand: async () => {{}} }},
       }};

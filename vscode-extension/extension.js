@@ -12,6 +12,7 @@ const crypto = require("crypto");
 const { Settings } = require("./settings/panel");
 const engine = require("./engine");
 const files = require("./files");
+const folders = require("./folders");
 const { setting } = require("./own");
 const { Follow } = require("./follow");
 const { Tab } = require("./tab");
@@ -347,13 +348,10 @@ class MentatViewProvider {
   }
 
   _postStarters() {
-    const root = this._workspaceRoot();
     const seen = new Set();
     const items = [];
     for (const [dir, src] of [
-      [path.join(root, ".mentat", "starters"), "repo"],
-      [path.join(root, ".claude", "commands"), "repo"],
-      [path.join(root, ".github", "prompts"), "repo"],
+      ...this._folders().flatMap((root) => [".mentat/starters", ".claude/commands", ".github/prompts"].map((d) => [path.join(root, d), "repo"])),
       [path.join(os.homedir(), ".mentat", "starters"), "user"],
     ]) {
       for (const it of loadStarterFiles(dir, src)) {
@@ -410,7 +408,7 @@ class MentatViewProvider {
 
   async _addStarter() {
     const where = await vscode.window.showQuickPick([
-      { label: "This project", description: ".mentat/starters", dir: path.join(this._workspaceRoot(), ".mentat", "starters") },
+      ...this._folders().map((root, _i, all) => ({ label: all.length > 1 ? this._label(root) : "This project", description: ".mentat/starters", dir: path.join(root, ".mentat", "starters") })),
       { label: "All projects", description: "~/.mentat/starters", dir: path.join(os.homedir(), ".mentat", "starters") },
     ], { placeHolder: "Where should the starter live?" });
     if (!where) return;
@@ -501,15 +499,27 @@ class MentatViewProvider {
     if (uris && uris.length) this._send({ type: "hands_off_add", folders: uris.map((u) => u.fsPath) });
   }
 
-  _workspaceRoot() {
-    const folders = vscode.workspace.workspaceFolders;
-    return folders && folders.length > 0 ? folders[0].uri.fsPath : os.homedir();
+  _folders() { return folders.open().length ? folders.open() : [os.homedir()]; }
+  _workspaceRoot() { return this._folders()[0]; }
+  /** Where mentat works: the project, or with several folders open its own folder with a link to each, once it runs. */
+  _root() {
+    const ready = folders.open().length > 1 && this._lastReady && this._lastReady.root;
+    return ready || this._workspaceRoot();
   }
+  /** {name: folder} when mentat works in several, else {}. */
+  _projects() { return folders.linked(this._root()); }
+  /** A file as VS Code knows it: not by mentat's link to its project. */
+  _real(file) { return folders.open().length > 1 ? folders.shown(file) : file; }
   /** A file as the agent finds it: from the project, or the whole path when it is in another folder of the window. */
   _named(file) {
-    const root = this._workspaceRoot();
-    return files.inside(root, file) ? path.relative(root, file).split(path.sep).join("/") || file : file;
+    const to = folders.open().length > 1 ? folders.real(file) : file;
+    for (const [name, root] of [...Object.entries(this._projects()), ["", this._root()]]) {
+      if (files.inside(root, to)) return path.join(name, path.relative(root, to)).split(path.sep).join("/").replace(/^\.$/, "") || file;
+    }
+    return file;
   }
+  /** What mentat calls one of the window's folders. */
+  _label(dir) { return (Object.entries(this._projects()).find(([, to]) => to === folders.real(dir)) || [path.basename(dir)])[0]; }
 
   /* Context page (src/mentat/context.py): the agent owns the store; here only VS Code things happen
      (picking a file to pin, opening an item). Paths come from the agent's last reply, never from the webview. */
@@ -529,8 +539,8 @@ class MentatViewProvider {
       const ed = vscode.window.activeTextEditor, root = this._workspaceRoot();
       const items = [];
       if (ed && ed.document.uri.scheme === "file") {
-        const rel = path.relative(root, ed.document.uri.fsPath);
-        if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        const rel = this._named(ed.document.uri.fsPath);
+        if (!path.isAbsolute(rel)) {
           items.push({ label: "$(file) " + rel, description: "Active file", pin: { path: rel } });
           const sel = ed.selection;
           if (sel && !sel.isEmpty) {
@@ -563,9 +573,9 @@ class MentatViewProvider {
       if (it) file = path.join(c.dir, "saved", path.basename(it.name));
     }
     if (!file || !fs.existsSync(file)) return;
-    const uri = vscode.Uri.file(file);
-    const folder = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    if (this._fullScreen && !this._tab.on && fs.statSync(file).isDirectory() && files.inside(this._workspaceRoot(), folder)) {
+    file = this._real(file);
+    const uri = vscode.Uri.file(file), name = this._named(file), folder = path.isAbsolute(name) ? "" : name;
+    if (this._fullScreen && !this._tab.on && fs.statSync(file).isDirectory() && files.inside(this._root(), name)) {
       this._post({ type: "files", root: "", changed: [], dirs: {}, reveal: folder });
       return;
     }
@@ -589,8 +599,12 @@ class MentatViewProvider {
     const extraAllow = parseAllowCommands(setting("allowCommands", []));
     this._restartPending = false;
     const root = this._workspaceRoot();
+    if ((vscode.workspace.workspaceFolders || []).length > 1 && !folders.canLink() && !this._oneTold) {
+      this._oneTold = true;
+      vscode.window.showWarningMessage(`mentat works only in ${path.basename(root)}. Turn on Developer Mode in Windows, then it can work in all folders of this window.`);
+    }
 
-    const args = ["--json", "--dir", root];
+    const args = ["--json", ...this._folders().flatMap((d) => ["--dir", d])];
     if (model) args.push("--model", model);
     if (autoEdit) args.push("--auto-edit");
     if (useOrchestrator) args.push("--orchestrator");
@@ -787,17 +801,17 @@ class MentatViewProvider {
     const diff = change && change.diff, gone = diff && !fs.existsSync(file);
     const text = !this._fullScreen || this._tab.on || !this._view || !this._view.visible ? null : gone ? "" : files.readText(file);
     if (text === null) return false;
-    const rel = path.relative(this._workspaceRoot(), file).split(path.sep).join("/");
-    this._post({ type: "file", file: file.split(path.sep).join("/"), path: rel.startsWith("..") || path.isAbsolute(rel) ? file : rel, line: Number(line) || 0, text, diff, again: Boolean(again) });
+    this._post({ type: "file", file: file.split(path.sep).join("/"), path: this._named(file), line: Number(line) || 0, text, diff, again: Boolean(again) });
     this._fileShown = { file, line, change };
     return true;
   }
 
   /** The files list in full screen: what it shows, and a file picked in it. */
   async _files(msg) {
-    const project = this._workspaceRoot();
+    const names = Object.keys(this._projects());
     if (msg.op === "list") {
-      const ask = this._listAsk = {}, got = await files.list(project, msg.branch, msg.dirs || []);
+      const ask = this._listAsk = {}, got = await (names.length ? files.listEach(this._workRoot || this._root(), names, msg.dirs || [])
+        : files.list(this._root(), msg.branch, msg.dirs || []));
       if (ask !== this._listAsk) return;  // a newer list is on its way
       this._filesRoot = got.root;
       this._post({ type: "files", ...got, root: got.root.split(path.sep).join("/") });
@@ -805,18 +819,20 @@ class MentatViewProvider {
     }
     const again = msg.op === "again" && this._fileShown;
     if (again && !again.change) { this._readInside(again.file, again.line, null, true); return; }
-    const root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
+    let root = again ? again.change.root : this._filesRoot, rel = again ? again.change.rel : String(msg.path);
+    const name = again ? "" : names.find((n) => rel.startsWith(n + "/"));   // git answers in the project's own folder
+    if (root && name) { root = path.join(root, name); rel = rel.slice(name.length + 1); }
     if (!root || !files.inside(root, rel) || (msg.op === "again" && !again)) return;
     const ask = this._fileAsk = {}, file = path.join(root, rel);
     const change = again || msg.op === "diff" ? { root, rel, diff: await files.diff(root, rel) } : undefined;
     if (msg.op !== "read" && ask !== this._fileAsk) return;  // another file was picked meanwhile
     if (this._tab.on && change && change.diff) { await this._showChange(root, rel, ask); return; }
-    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file), this._beside());
+    if (!this._readInside(file, 0, change, again) && !again && fs.existsSync(file) && fs.statSync(file).isFile()) vscode.commands.executeCommand("vscode.open", vscode.Uri.file(this._real(file)), this._beside());
   }
 
   /** A changed file beside mentat's tab, against the last commit. A deleted one has nothing on its right. */
   async _showChange(root, rel, ask) {
-    const now = vscode.Uri.file(path.join(root, rel)), was = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/head" + now.path }), none = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/none" + now.path });
+    const now = vscode.Uri.file(this._real(path.join(root, rel))), was = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/head" + now.path }), none = vscode.Uri.from({ scheme: DIFF_SCHEME, path: "/none" + now.path });
     this._diffProvider.set(was, await files.head(root, rel));
     this._diffProvider.set(none, "");
     if (ask === this._fileAsk) vscode.commands.executeCommand("vscode.diff", was, fs.existsSync(now.fsPath) ? now : none, path.basename(rel), this._beside({ preview: true }));
@@ -825,7 +841,7 @@ class MentatViewProvider {
   async _openFile(relPath, line, inEditor) {
     if (!relPath) return;
     // A chat's changes are in its worktree, so that copy comes first (#801).
-    const absPath = [this._workRoot, this._workspaceRoot()].filter(Boolean).map((r) => path.resolve(r, relPath)).find((p) => fs.existsSync(p));
+    const absPath = [this._workRoot, this._root()].filter(Boolean).map((r) => this._real(path.resolve(r, relPath))).find((p) => fs.existsSync(p));
     if (!absPath || (!inEditor && this._readInside(absPath, line))) return;
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
@@ -865,12 +881,16 @@ class MentatViewProvider {
     }
   }
 
+  /** git's answer in each folder of the window, "" where it has none. */
+  _eachGit(args, timeout) {
+    const own = this._folders().length > 1 ? ["--", "."] : [];   // two folders can be of one repository
+    return Promise.all(this._folders().map((cwd) => new Promise((done) =>
+      cp.execFile("git", [...args, ...own], { cwd, timeout, maxBuffer: 256 * 1024 }, (_err, out) => done(out || "")))));
+  }
+
   _sendRepoHints() {
-    const root = this._workspaceRoot();
-    cp.execFile("git", ["status", "--porcelain"], { cwd: root, timeout: 1500 }, (err, stdout) => {
-      const lines = err ? [] : stdout.split(/\r?\n/).filter((l) => l.trim());
-      this._post({ type: "repo_hints", dirtyCount: lines.length });
-    });
+    this._eachGit(["status", "--porcelain"], 1500).then((all) =>
+      this._post({ type: "repo_hints", dirtyCount: all.join("\n").split(/\r?\n/).filter((l) => l.trim()).length }));
   }
 
   _extVersion() {
@@ -903,6 +923,10 @@ class MentatViewProvider {
    *  the line under the box is right. A running turn keeps its model, and a ghost chat keeps it until it ends. */
   _modelChanged() {
     this._model = "";
+    this._restartIdle();
+  }
+
+  _restartIdle() {
     this._markRestart();
     if (!this._restartPending || this._taskRunning || this._incognito) return;
     this._stopProcess();
@@ -1153,7 +1177,7 @@ class MentatViewProvider {
   }
 
   _replyDiagnostics(reqId, relPath) {
-    const absPath = path.join(this._workspaceRoot(), relPath);
+    const absPath = this._real(path.resolve(this._root(), relPath));
     const uri = vscode.Uri.file(absPath);
     // Give VS Code language servers (TS/Pyright/ESLint) a brief moment to refresh diagnostics
     setTimeout(() => {
@@ -1267,7 +1291,11 @@ class MentatViewProvider {
       vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, this._beside()), () => {});
       return;
     }
-    if (ev.type === "context" && ev.context) this._ctx = ev.context;
+    if (ev.type === "context" && ev.context) {
+      this._ctx = ev.context;
+      const names = Object.keys(folders.linked(String(ev.context.root || "")));
+      if (names.length) ev = { ...ev, context: { ...ev.context, root: names.join(", ") } };   // the name of mentat's own folder says nothing
+    }
     if (ev.type === "rules" && this._awaitingRules) {
       this._awaitingRules = false;
       this._pickRules(ev.rules || []);
@@ -1282,6 +1310,8 @@ class MentatViewProvider {
         this._send({ ...mm, quiet: true });
         ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
       }
+      // The window's folders changed: what is on screen is the chat of the old ones.
+      if (this._lastReady && this._lastReady.root !== ev.root) this._onAgentEvent({ type: "cleared" });
       this._lastReady = ev;
       this._agentUp = true;
     }
@@ -1334,7 +1364,7 @@ class MentatViewProvider {
     if (ev.type === "cleared") this._follow.reset();
     if (ev.type === "edit") {
       const { old, ...rest } = ev, mode = (this._modeMsg() || {}).mode;
-      this._follow.edit(ev, mode === "auto" || mode === "hands-off").catch(() => {});  // in Edit the approval card showed it first
+      this._follow.edit(ev.file ? { ...ev, file: this._real(ev.file) } : ev, mode === "auto" || mode === "hands-off").catch(() => {});  // in Edit the approval card showed it first
       this._post(rest);
       return;
     }
@@ -1427,15 +1457,12 @@ class MentatViewProvider {
     } else if (msg.type === "pick_image") {
       this._pickImage();
     } else if (msg.type === "attach_diff") {
-      cp.execFile("git", ["diff", "--stat"], { cwd: this._workspaceRoot(), timeout: 5000 }, (err, stat) => {
-        if (err || !stat.trim()) {
-          this._post({ type: "info", text: "No uncommitted git diff found." });
-          return;
-        }
-        cp.execFile("git", ["diff"], { cwd: this._workspaceRoot(), timeout: 5000, maxBuffer: 256 * 1024 }, (_e, diff) => {
-          const snippet = (diff || stat).trim().slice(0, 6000);
-          this._post({ type: "insert_input", text: "Review my current git diff:\n```diff\n" + snippet + "\n```\n" });
-        });
+      const names = this._folders().map((d) => this._label(d));
+      Promise.all([this._eachGit(["diff", "--stat"], 5000), this._eachGit(["diff"], 5000)]).then(([stats, diffs]) => {
+        const all = names.map((n, i) => (diffs[i] || stats[i]).trim() && (names.length > 1 ? `# ${n}\n` : "") + (diffs[i] || stats[i]).trim());
+        const snippet = all.filter(Boolean).join("\n\n").slice(0, 6000);
+        this._post(snippet ? { type: "insert_input", text: "Review my current git diff:\n```diff\n" + snippet + "\n```\n" }
+          : { type: "info", text: "No uncommitted git diff found." });
       });
     } else if (msg.type === "open_output") {
       if (this._outChannel) this._outChannel.show(true);
@@ -1854,6 +1881,7 @@ function activate(context) {
       try { await vscode.commands.executeCommand("workbench.action.closeModalEditor"); } catch {}
       await viewProvider.openSettings(typeof focusKey === "string" ? focusKey : "");
     }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => viewProvider._restartIdle()),   // mentat works in all of them
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("mentat")) viewProvider._settings.postState();
       // Settings the agent reads at startup: restart it before the next message (never mid-turn).

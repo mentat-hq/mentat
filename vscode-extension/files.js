@@ -68,10 +68,22 @@ async function list(project, branch, dirs) {
   return { root, changed: changes, dirs: Object.fromEntries(open.map((d, i) => [d, dirsOf[i].filter((r) => !skip.has(r.path)).slice(0, MOST)])) };
 }
 
+/** list() for mentat's folder of links: each project in it as a folder of its own. */
+async function listEach(root, names, dirs) {
+  names = names.filter((n) => fs.existsSync(path.join(root, n)));   // a chat's worktree can be gone
+  const each = await Promise.all(names.map((n) => list(fs.realpathSync(path.join(root, n)), "", dirs.filter((d) => d.startsWith(n + "/")).map((d) => d.slice(n.length + 1)))));
+  const out = { root, changed: [], dirs: { "": names.map((n) => ({ path: n, dir: true })) } };
+  names.forEach((n, i) => {
+    out.changed.push(...each[i].changed.map((f) => n + "/" + f));
+    for (const [d, rows] of Object.entries(each[i].dirs)) out.dirs[d ? n + "/" + d : n] = rows.map((r) => ({ ...r, path: n + "/" + r.path }));
+  });
+  return out;
+}
+
 /** What changed in a file since the last commit; "" for a new file. */
 const diff = (root, file) => git(root, ["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", file]);
 
 /** The file's text in the last commit. */
 const head = (root, file) => git(root, ["show", "--no-textconv", "HEAD:./" + file]);
 
-module.exports = { readText, list, diff, head, inside };
+module.exports = { readText, list, listEach, diff, head, inside };

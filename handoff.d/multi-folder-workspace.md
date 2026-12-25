@@ -10,4 +10,6 @@ The person's idea, tested on Dec 25 (6 of 6 questions, 6 of 6 changes): with two
 - `src/mentat/worktrees.py`: one chat's worktrees over the projects, with undo points over all, kept with the chat. The functions in
   `worktree.py` answer for both kinds. A project that isn't a git repository is edited in place, without undo.
 - `mentat --dir etl --dir frontend` did 6 of 6 changes right with qwen3.8:27b-q3 (evals run 51783063040, plan on branch `claude/project-thread-a9ki2e`).
-- Next: VS Code opens all local folders this way.
+- VS Code opens all local folders of a window this way (`vscode-extension/folders.js`): names are `etl/app.py`, and files open by VS Code's own path.
+  On Windows without Developer Mode there are no links, so mentat says so and works in the first folder.
+- Not built: a chat follows a set of folders, so adding a third one starts a new chat.
