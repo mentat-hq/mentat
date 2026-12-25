@@ -310,7 +310,7 @@ async function startSandbox(theme, recipe = {}) {
   }
   await waitHttp(`${server}/health`);
   const port = await freePort();
-  // Not under the temp folder: Shai-Hulud refuses any folder that contains the home, and it offers Temp.
+  // Not under the temp folder: Hands-off refuses any folder that contains the home, and it offers Temp.
   const homes = path.join(os.homedir(), ".cache", "mentat", "tmp");
   fs.mkdirSync(homes, { recursive: true });
   const home = fs.mkdtempSync(path.join(homes, "mentat-home-"));

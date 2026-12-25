@@ -4327,7 +4327,7 @@
     incognito: false,
     curMode: "edit",
     autoPreset: null,
-    wormFolders: null,
+    handsOffFolders: null,
     log: [],
     welcome: false,
     editing: null,
@@ -6812,7 +6812,7 @@
     var _el$10 = _el$9.firstChild;
     insert(_el$9, (() => {
       var _c$ = memo(() => {
-        return !!p.item.worm;
+        return !!p.item.handsOff;
       });
       return () => {
         return _c$() ? createComponent(HandsOffIcon, {}) : void 0;
@@ -6823,11 +6823,11 @@
     });
     effect2(() => {
       return {
-        e: !!p.item.worm,
+        e: !!p.item.handsOff,
         t: p.item.folders.length ? p.item.folders.join("\n") : void 0
       };
     }, ({ e, t }, _p$) => {
-      e !== _p$?.e && _el$9.classList.toggle("worm", e);
+      e !== _p$?.e && _el$9.classList.toggle("hands-off", e);
       t !== _p$?.t && setAttribute(_el$9, "data-tip", t);
     });
     return _el$9;
@@ -7302,7 +7302,7 @@
       return () => {
         return _c$() ? [memo(() => {
           return memo(() => {
-            return !!w.note.worm;
+            return !!w.note.handsOff;
           })() ? createComponent(HandsOffIcon, {}) : void 0;
         }), (() => {
           var _el$9 = _tmpl$413();
@@ -7317,7 +7317,7 @@
       return {
         e: !!w.ghost,
         t: !!w.note,
-        a: !!w.note?.worm,
+        a: !!w.note?.handsOff,
         o: w.note ? "status" : void 0,
         i: w.note?.folders.join("\n") || void 0,
         n: w.height || void 0,
@@ -7326,7 +7326,7 @@
     }, ({ e, t, a, o, i, n, s: s3 }, _p$) => {
       e !== _p$?.e && _el$3.classList.toggle("ghost", e);
       t !== _p$?.t && _el$8.classList.toggle("note", t);
-      a !== _p$?.a && _el$8.classList.toggle("worm", a);
+      a !== _p$?.a && _el$8.classList.toggle("hands-off", a);
       o !== _p$?.o && setAttribute(_el$8, "role", o);
       i !== _p$?.i && setAttribute(_el$8, "data-tip", i);
       n !== _p$?.n && setStyleProperty(_el$8, "min-height", n);
@@ -7401,7 +7401,7 @@
     set2((x) => {
       x.note = {
         text: ev.text || "",
-        worm: ev.mode === "shai-hulud",
+        handsOff: ev.mode === "hands-off",
         folders: ev.folders ?? []
       };
     });
@@ -7438,7 +7438,7 @@
     ask: byId("askModeBtn"),
     edit: byId("editModeBtn"),
     auto: byId("autoModeBtn"),
-    "shai-hulud": byId("wormModeBtn")
+    "hands-off": byId("handsOffModeBtn")
   };
   var LOOK = {
     ask: {
@@ -7456,9 +7456,9 @@
       card: "auto-mode",
       btn: "auto"
     },
-    "shai-hulud": {
-      accent: "m-worm",
-      card: "worm-mode",
+    "hands-off": {
+      accent: "m-hands-off",
+      card: "hands-off-mode",
       btn: ""
     }
   };
@@ -7466,23 +7466,23 @@
     "ask",
     "edit",
     "auto",
-    "shai-hulud"
+    "hands-off"
   ];
-  var WORM_TIP = modeBtn["shai-hulud"].dataset.tip ?? "";
+  var HANDS_OFF_TIP = modeBtn["hands-off"].dataset.tip ?? "";
   var AUTO_TIP = modeBtn.auto.dataset.tip ?? "";
   var ghost = byId("ghostSwitch");
   function updatePlanBtn() {
     const cards = document.querySelectorAll(".composer-card");
     for (const m2 of MODES) {
       const on2 = m2 === s.curMode, look2 = LOOK[m2];
-      modeBtn[m2].className = (m2 === "shai-hulud" ? "worm " : "") + (on2 ? "active " + look2.btn : "");
+      modeBtn[m2].className = (m2 === "hands-off" ? "hands-off " : "") + (on2 ? "active " + look2.btn : "");
       document.body.classList.toggle(look2.accent, on2);
       for (const c of cards) c.classList.toggle(look2.card, on2);
     }
   }
   function setMode(m2) {
-    if (m2 === "shai-hulud") {
-      toggleModePop("worm");
+    if (m2 === "hands-off") {
+      toggleModePop("hands-off");
       return;
     }
     v.pickedMode = m2;
@@ -7559,8 +7559,8 @@
     watch(() => own() ? "Auto: " + own()?.label + " preset" : s.curMode === "auto" ? "Click to pick a preset" : AUTO_TIP, (tip) => {
       modeBtn.auto.dataset.tip = tip;
     });
-    watch(() => s.wormFolders ? "Hands-off in:\n" + s.wormFolders.join("\n") : WORM_TIP, (tip) => {
-      modeBtn["shai-hulud"].dataset.tip = tip;
+    watch(() => s.handsOffFolders ? "Hands-off in:\n" + s.handsOffFolders.join("\n") : HANDS_OFF_TIP, (tip) => {
+      modeBtn["hands-off"].dataset.tip = tip;
     });
     watch(() => s.incognito, (on2) => {
       ghost.classList.toggle("on", on2);
@@ -7576,9 +7576,9 @@
         toggleModePop("auto");
       } else setMode("auto");
     };
-    modeBtn["shai-hulud"].onclick = (e) => {
+    modeBtn["hands-off"].onclick = (e) => {
       e.stopPropagation();
-      toggleModePop("worm");
+      toggleModePop("hands-off");
     };
     ghost.onclick = (e) => {
       e.stopPropagation();
@@ -7621,7 +7621,7 @@
     flush();
   }
   function close() {
-    pop2.classList.remove("open", "worm", "auto");
+    pop2.classList.remove("open", "hands-off", "auto");
     asked = "";
   }
   function toggleModePop(kind) {
@@ -7630,7 +7630,7 @@
       return;
     }
     asked = kind;
-    post({ type: kind === "worm" ? "worm_menu" : "auto_menu" });
+    post({ type: kind === "hands-off" ? "hands_off_menu" : "auto_menu" });
   }
   function place(btn) {
     const wr = (pop2.offsetParent ?? pop2.parentElement ?? pop2).getBoundingClientRect(), br = btn.getBoundingClientRect();
@@ -7651,22 +7651,22 @@
     }
     p.style.setProperty("--room", Math.max(90, room) + "px");
   }
-  function onWormMenu(ev) {
+  function onHandsOffMenu(ev) {
     if (ev.home) home = ev.home;
-    if (asked !== "worm") return;
+    if (asked !== "hands-off") return;
     const room = (pop2.parentElement ?? pop2).getBoundingClientRect().top - 12;
     put3((x) => {
-      x.kind = "worm";
+      x.kind = "hands-off";
       x.folders = ev.items ?? [];
       x.refused = [];
       x.page = 0;
       x.per = Math.max(1, Math.min(8, Math.floor((room - 110) / 24)));
     });
-    pop2.className = "mode-pop worm open";
-    place(modeBtn["shai-hulud"]);
+    pop2.className = "mode-pop hands-off open";
+    place(modeBtn["hands-off"]);
   }
-  function onWormAdded(ev) {
-    if (asked !== "worm") return;
+  function onHandsOffAdded(ev) {
+    if (asked !== "hands-off") return;
     put3((x) => {
       for (const it of ev.items ?? []) {
         const old = x.folders.find((f) => f.path === it.path);
@@ -7783,7 +7783,7 @@
     });
     return _el$4;
   })();
-  var Worm = () => {
+  var Folders = () => {
     const picked2 = () => m.folders.filter((f) => f.on).map((f) => f.path);
     const pages = () => Math.ceil(m.folders.length / m.per);
     const start = () => {
@@ -7792,7 +7792,7 @@
       close();
       post({
         type: "set_mode",
-        mode: "shai-hulud",
+        mode: "hands-off",
         folders
       });
     };
@@ -7837,7 +7837,7 @@
         insert(_el$14, createComponent(IconBtn, {
           icon: "add",
           label: "Add folder",
-          onGo: () => post({ type: "worm_add_folder" })
+          onGo: () => post({ type: "hands_off_add_folder" })
         }), _el$15);
         insert(_el$14, (() => {
           var _c$ = memo(() => {
@@ -7946,10 +7946,10 @@
     render(() => createComponent(Switch, { get children() {
       return [createComponent(Match, {
         get when() {
-          return m.kind === "worm";
+          return m.kind === "hands-off";
         },
         get children() {
-          return createComponent(Worm, {});
+          return createComponent(Folders, {});
         }
       }), createComponent(Match, {
         get when() {
@@ -15707,7 +15707,7 @@
     ask: "edit",
     edit: "auto",
     auto: "ask",
-    "shai-hulud": "ask"
+    "hands-off": "ask"
   };
   function onKey2(e) {
     if (e.key === "Tab" && e.shiftKey) {
@@ -16484,11 +16484,11 @@
       case "allow_list":
         onAllowList(ev);
         break;
-      case "worm_menu":
-        onWormMenu(ev);
+      case "hands_off_menu":
+        onHandsOffMenu(ev);
         break;
-      case "worm_added":
-        onWormAdded(ev);
+      case "hands_off_added":
+        onHandsOffAdded(ev);
         break;
       case "auto_menu":
         onAutoMenu(ev);
@@ -16649,7 +16649,7 @@
     put2((x) => {
       if (ev.mode) x.curMode = ev.mode;
       if (ev.preset) x.autoPreset = ev.preset;
-      x.wormFolders = x.curMode === "shai-hulud" && ev.folders ? ev.folders : null;
+      x.handsOffFolders = x.curMode === "hands-off" && ev.folders ? ev.folders : null;
     });
     v.isPlan = !!ev.plan;
     updatePlanBtn();
@@ -16730,7 +16730,7 @@
       flashWelcomeNote(ev);
       return;
     }
-    add({ k: "mode", text: ev.text || "", worm: ev.mode === "shai-hulud", folders: ev.folders ?? [] });
+    add({ k: "mode", text: ev.text || "", handsOff: ev.mode === "hands-off", folders: ev.folders ?? [] });
     scroll();
   }
   function onSteered(ids2) {

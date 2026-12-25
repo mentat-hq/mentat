@@ -113,9 +113,9 @@
       "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
     "folder-popover/many": {
-      "sha": "55f4ace521891738690def35157cb98717ce82dc",
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
       "date": "2026-12-25",
-      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
+      "note": "Only the mode's inner name changed, the picture is the same"
     },
     "full-screen-file/diff": {
       "sha": "12857bf8a5b5399faa817dbd6eb9e263418a08ec",
@@ -182,6 +182,111 @@
       "date": "2026-12-25",
       "note": "no chevrons: dots for folded groups, soft arrows, Fable's list, agreed by the person on Dec 25"
     },
+    "hands-off-escapes/case0": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case1": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case10": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case11": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case12": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case14": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case16": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case2": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case3": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case4": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case5": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case6": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case7": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case8": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-escapes/case9": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-sticks/after-first": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off-sticks/after-second": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off/on": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off/outside-asks": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off/popover": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "hands-off/welcome-hands-off": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
     "hosts-view/cards": {
       "sha": "ce2d473af2d3ee079408f84e3b837eb8ea821cf3",
       "date": "2026-12-25",
@@ -207,10 +312,25 @@
       "date": "2026-12-25",
       "note": "The time a run took stands under its answer, as the person asked"
     },
-    "mode-popovers/window": {
-      "sha": "55f4ace521891738690def35157cb98717ce82dc",
+    "mode-accents/hands-off": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
       "date": "2026-12-25",
-      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "mode-accents/hands-off-note": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "mode-accents/window": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
+    },
+    "mode-popovers/window": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
     },
     "new-line/report": {
       "sha": "f1cdcbd65227b1babeebbfcf8a757f420275f080",
@@ -407,15 +527,15 @@
       "date": "2026-12-24",
       "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
     },
-    "settings-mode-accent/settings-shai-hulud": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
-      "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+    "settings-mode-accent/settings-hands-off": {
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
     },
     "settings-mode-accent/window": {
-      "sha": "cb6e24c96254a019ceb13dd5df872b6f276dc5fe",
-      "date": "2026-12-24",
-      "note": "Same Settings popup on small screens: the person, Dec 24, 'for the smaller popup, I think it should', if Fable agrees; Fable agrees"
+      "sha": "5ad53590ce90386633bf820b24a22fe172f34e81",
+      "date": "2026-12-25",
+      "note": "Only the mode's inner name changed, the picture is the same"
     },
     "settings-narrow/access": {
       "sha": "b060235ca4de56cd22b45f7bdfac26bd83fccac7",
@@ -501,111 +621,6 @@
       "sha": "bcbf256bfc6d07f3e96106ae8fe9bcdc6879e1d4",
       "date": "2026-12-24",
       "note": "One Settings popup at every size, approved by the person Dec 24: shorter Try a PR line and a 14 px taller rail preview, so neither is cut"
-    },
-    "shai-hulud-escapes/case0": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case1": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case10": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case11": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case12": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case14": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case16": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case2": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case3": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case4": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case5": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case6": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case7": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case8": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-escapes/case9": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud-sticks/after-first": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
-      "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
-    },
-    "shai-hulud-sticks/after-second": {
-      "sha": "31eca3cd21b715831be4cb9daf3cd6ff0633b47a",
-      "date": "2026-12-24",
-      "note": "Hands-off name and » symbol, asked for by the person Dec 24"
-    },
-    "shai-hulud/on": {
-      "sha": "55f4ace521891738690def35157cb98717ce82dc",
-      "date": "2026-12-25",
-      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
-    },
-    "shai-hulud/outside-asks": {
-      "sha": "2869a581a5243896b8e0ab360a766f9a3ea30520",
-      "date": "2026-12-25",
-      "note": "The time a run took stands under its answer, as the person asked"
-    },
-    "shai-hulud/popover": {
-      "sha": "55f4ace521891738690def35157cb98717ce82dc",
-      "date": "2026-12-25",
-      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
-    },
-    "shai-hulud/welcome-worm": {
-      "sha": "55f4ace521891738690def35157cb98717ce82dc",
-      "date": "2026-12-25",
-      "note": "Hands-off popover and symbol: rocket, neutral, short title; the person said looks good, Dec 25 2026"
     },
     "step-line/done": {
       "sha": "c592da9c066b3cec3de310804a3f8ba37a7964b6",
