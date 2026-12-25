@@ -40,7 +40,7 @@ def run(tmp_path: Path, monkeypatch):
     _git(proj, "commit", "-q", "--amend", "-m", "other")
     out = io.StringIO()
     ui = agent.JsonUI(out=out)
-    a = agent.Agent(proj, "m", ui, enable_mcp=False, incognito=True)
+    a = agent.Agent(proj, "m", ui, incognito=True)
     ui.access = Access(proj, home=tmp_path / "home")
     a.auto_checks = False
     a.ws.use_worktree = False

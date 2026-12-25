@@ -387,7 +387,7 @@ def chat(monkeypatch, tmp_path):
         out = Vt100_Output(term, lambda: Size(rows=term.h, columns=term.w), term="xterm", enable_bell=False)
         with create_app_session(input=inp, output=out):
             t = Talk(monkeypatch, tmp_path, term, inp)
-            t.agent = a = agent_mod.Agent(tmp_path, "m", ui=termchat.UI(), session_file=tmp_path / "s.json", enable_mcp=False)
+            t.agent = a = agent_mod.Agent(tmp_path, "m", ui=termchat.UI(), session_file=tmp_path / "s.json")
             for job in ("the first job", "the second job"):
                 a.reset()
                 a.messages += [{"role": "user", "content": job}, {"role": "assistant", "content": "It is done."}]

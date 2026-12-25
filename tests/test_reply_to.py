@@ -29,7 +29,7 @@ def test_report_keeps_what_it_answers(tmp_path: Path, monkeypatch):
     events = []
     ui = agent.JsonUI()
     ui.emit = events.append  # type: ignore[method-assign]
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
     agent.json_repl(a, io.StringIO(json.dumps({"type": "task", "text": "fix the command hang"}) + "\n"),
                     orchestrator=FakeOrch())
     rep = [m for m in a.messages if m.get("role") == "assistant"][-1]

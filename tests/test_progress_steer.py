@@ -95,7 +95,7 @@ def test_steer_after_final_reply_keeps_running(tmp_path: Path):
 def test_status_question_mid_run_does_not_end_the_run(tmp_path: Path):
     """#121: the benchmark's steer got a one-line answer that was emitted as `done`, ending 3 of 15 tasks."""
     out = io.StringIO()
-    a = agent.Agent(tmp_path, "m", agent.JsonUI(out=out), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", agent.JsonUI(out=out))
     (tmp_path / "rail.css").write_text("a {}\n")
     calls = []
     replies = iter([_call("read_file", path="rail.css"),
@@ -176,7 +176,7 @@ def test_chat_reports_drafting_and_stop_closes_connection(tmp_path: Path, monkey
     monkeypatch.setattr(agent, "_gpu_util", lambda: 93)
     out = io.StringIO()
     ui = agent.JsonUI(out=out)
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
     a.messages.append({"role": "user", "content": "hi"})
     threading.Timer(3.2, a.cancel.set).start()
     t0 = time.monotonic()
@@ -201,7 +201,7 @@ def test_json_repl_cancel_emits_cancelled(tmp_path: Path):
     feed = os.fdopen(wfd, "w")
     out = io.StringIO()
     ui = agent.JsonUI(inp=inp, out=out)
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
 
     def chat():
         while not a.cancel.is_set():

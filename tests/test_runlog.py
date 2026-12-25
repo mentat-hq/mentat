@@ -93,7 +93,7 @@ def test_a_card_is_asked_again_until_it_is_answered(tmp_path):
     out, (rfd, wfd) = io.StringIO(), os.pipe()
     pipe = os.fdopen(wfd, "w", buffering=1)
     ui = agent.JsonUI(inp=os.fdopen(rfd), out=out)
-    a = agent.Agent(tmp_path, "m", ui=ui, session_file=tmp_path / "s.json", enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui=ui, session_file=tmp_path / "s.json")
     ui.start_reader(a)
     ui.run_log.begin([])
     got = {}

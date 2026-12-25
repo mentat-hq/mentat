@@ -26,7 +26,7 @@ class EventUI(FakeUI):
 
 def _ws(root: Path, worktree: bool = False) -> tuple[agent.Workspace, EventUI]:
     ui = EventUI()
-    ws = agent.Agent(root, "m", ui, enable_mcp=False).ws
+    ws = agent.Agent(root, "m", ui).ws
     ws.use_worktree = worktree
     return ws, ui
 

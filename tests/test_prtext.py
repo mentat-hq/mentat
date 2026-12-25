@@ -108,7 +108,7 @@ def test_rewrite_refuses_once_then_cleans_up(tmp_path):
 def test_workspace_records_checks_and_rewrites_pr(tmp_path):
     root = _repo(tmp_path)
     ui = agent.JsonUI(out=io.StringIO(), allow=["git", "python3"])
-    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=ui)
     seen = []
     bodies = []
 
@@ -132,7 +132,7 @@ def test_workspace_records_checks_and_rewrites_pr(tmp_path):
 
 def test_run_command_records_check_results(tmp_path):
     ui = agent.JsonUI(out=io.StringIO(), allow=[Path(sys.executable).name])
-    a = agent.Agent(tmp_path, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "gemma4:12b", ui=ui)
     ui.approve_command = lambda c: True
     (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert True\n")
     (tmp_path / "test_fail.py").write_text("def test_fail():\n    assert False\n")
@@ -226,7 +226,7 @@ def test_check_label_anchored_and_check_result_ignores_pipe_ok():
 def test_final_checks_epochs_and_compose_not_run(tmp_path):
     root = _repo(tmp_path)
     ui = agent.JsonUI(out=io.StringIO(), allow=["git"])
-    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=ui)
     a.ws.checks_seen.clear()
     a.ws.checks_epoch.clear()
     a.ws.checks_seen["ruff check"] = (False, "1 error")
@@ -255,7 +255,7 @@ def _gh_cmd(title="Dots rail: round dots", body=PR127, extra=""):
 def test_pre_create_gate_blocks_stale_tests_dirty_tree_debug_and_missing_issue(tmp_path):
     root = _repo(tmp_path)
     ui = agent.JsonUI(out=io.StringIO(), allow=["git"])
-    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=ui)
     ui.approve_command = lambda c: False
 
     # 1. Stale tests when undo has edits
@@ -335,7 +335,7 @@ def test_needs_review_label_and_main_git_guard(tmp_path):
     # main_git_guard does NOT suggest `gh pr merge <n> --auto --squash`
     subprocess.run(["git", "switch", "-q", "main"], cwd=root, check=True, capture_output=True)
     ui = agent.JsonUI(out=io.StringIO(), allow=["git"])
-    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=ui)
     guard = a.ws.main_git_guard("git commit -m x")
     assert guard and "gh pr merge" not in guard
 
@@ -353,7 +353,7 @@ def test_pr_create_on_mentat_branch_emits_new_chat_boundary(tmp_path, monkeypatc
     ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
     ui.info = lambda text: infos.append(text)
     ui.approve_command = lambda c: True
-    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=ui)
 
     out = a.ws.run_command(_gh_cmd())
     expected = "PR #42 opened on mentat/dots — start a New chat before picking up another issue."
@@ -411,7 +411,7 @@ def test_prepush_failure_blocks_pr_create_and_merge_even_after_narrow_pytest(tmp
 
     ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
     ui.approve_command = lambda c: True
-    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=ui)
 
     # 1. prepush.sh fails -> narrow pytest passes -> gh pr create & merge are STILL blocked
     out = a.ws.run_command("./scripts/prepush.sh")
@@ -510,7 +510,7 @@ def test_run_command_unlinks_pr_body_file_after_gh_create(tmp_path, monkeypatch)
     seen_cmds = []
     ui = agent.JsonUI(out=io.StringIO(), allow=["gh"])
     ui.approve_command = lambda c: seen_cmds.append(c) or True
-    a = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=ui)
 
     before = set(prtext.OWN_BODY_FILES)
     out = a.ws.run_command(_gh_cmd())
@@ -533,7 +533,7 @@ def test_a_check_of_an_undone_edit_does_not_count_for_the_next_edit(tmp_path, mo
     ui.approve_command = lambda c: True
     ui.approve_edit = lambda *a, **k: True
     ui.check_diagnostics = lambda *a, **k: None
-    ws = agent.Agent(root, "gemma4:12b", ui=ui, enable_mcp=False).ws
+    ws = agent.Agent(root, "gemma4:12b", ui=ui).ws
     ws.use_worktree = False
     ws.ensure_branch = lambda: (True, "")
     merge = "gh pr merge 42 --auto --squash"
@@ -563,7 +563,7 @@ def test_no_pull_request_for_a_commit_that_is_not_pushed(tmp_path):
     git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
     git("init", "-q", "--bare", str(origin))
     git("remote", "add", "origin", str(origin))
-    a = agent.Agent(root, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()))
     seen = []
     a.ws.ui.approve_command = lambda c: seen.append(c) and False
     pr = f"gh pr create --title 'Dots rail: round dots' --body {PR127!r}"
@@ -587,7 +587,7 @@ def test_a_push_from_a_shallow_clone_counts(tmp_path):
     for c in (["config", "user.name", "t"], ["config", "user.email", "t@t"], ["switch", "-qc", "mentat/x"],
               ["commit", "-q", "--allow-empty", "-m", "x"]):
         subprocess.run(["git", *c], cwd=root, check=True)
-    a = agent.Agent(root, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()))
     a.ws.ui.approve_command = lambda c: "gh pr" not in c
     pr = f"gh pr create --title 'Dots rail: round dots' --body {PR127!r}"
     assert "1 commit is not pushed yet" in a.ws.run_command(pr)
@@ -596,7 +596,7 @@ def test_a_push_from_a_shallow_clone_counts(tmp_path):
 
 
 def test_no_push_refusal_outside_a_repository(tmp_path):
-    a = agent.Agent(tmp_path, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()), enable_mcp=False)
+    a = agent.Agent(tmp_path, "gemma4:12b", ui=agent.JsonUI(out=io.StringIO()))
     a.ws.ui.approve_command = lambda c: False
     assert "not pushed" not in a.ws.run_command(f"gh pr create --title 'Dots rail: round dots' --body {PR127!r}")
 

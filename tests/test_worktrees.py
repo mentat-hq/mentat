@@ -189,7 +189,7 @@ def test_checkpoints_and_restore(ws, repo):
 
 
 def test_checklist_step_done_is_a_checkpoint(repo):
-    a = agent.Agent(repo, "m", UI(), enable_mcp=False)
+    a = agent.Agent(repo, "m", UI())
     a.ws.use_worktree = True
     a.checklist({"steps": "change a\ncheck it", "done": 0})
     a.ws.write_file("a.py", "x = 9\n")
@@ -212,7 +212,7 @@ def test_what_a_worker_saves_from_its_worktree_is_in_the_projects_context(repo, 
     store.pin("b.py")
     (proj / "todo.txt").write_text("ship it\n")  # untracked, so the worktree has no copy
     store.pin("todo.txt")
-    a = agent.Agent(proj, "m", UI(), enable_mcp=False)
+    a = agent.Agent(proj, "m", UI())
     a.ws.use_worktree = True
     a.ws.write_file("b.py", "y = 2\n")
     assert a.ws.root != proj
@@ -224,7 +224,7 @@ def test_what_a_worker_saves_from_its_worktree_is_in_the_projects_context(repo, 
     assert a.context_tool("read_saved", {"file": "plan.md"}) == "# Plan"
     assert [d.name for d in context.base_dir().iterdir()] == [context.key(proj)]  # no second store
     # A follow-up worker that starts in the worktree gets the notes, and the pin as the file is there.
-    prompt = agent.Agent(a.ws.root, "m", UI(), enable_mcp=False).messages[0]["content"]
+    prompt = agent.Agent(a.ws.root, "m", UI()).messages[0]["content"]
     assert "- use uv" in prompt and "Pinned file b.py:\ny = 2" in prompt
     assert "Pinned file todo.txt:\nship it" in prompt
 
@@ -279,7 +279,7 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     wt.base = base
     assert not (repo / "f0.txt").exists()
     # a reloaded window picks the same worktree back up, also where it was noted before chats had records
-    a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json", enable_mcp=False)
+    a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json")
     a.messages.append({"role": "user", "content": "add a file"})
     logs.mkdir(exist_ok=True)
     (logs / "worktree.json").write_text(json.dumps(wt.to_dict()))
@@ -313,7 +313,7 @@ def test_worktree_is_remembered_before_the_run_ends(repo, tmp_path):
             raise Killed()
 
     def window():
-        a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json", enable_mcp=False)
+        a = agent.Agent(repo, "m", ui=UI(), session_file=tmp_path / "s.json")
         a.load_session()
         o = Orchestrator(repo, "m", ui=UI(), worker_factory=W, worktrees=True, transcript_dir=tmp_path / "logs",
                          chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [

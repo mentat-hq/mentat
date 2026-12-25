@@ -51,7 +51,7 @@ def test_a_message_still_being_answered_survives(tmp_path, monkeypatch, stage, m
     p.stdout.close()
     p.wait(10)
     late.cancel()
-    a = agent.Agent(root, "m", ui=agent.TerminalUI(color=False), session_file=agent.session_path(root), enable_mcp=False)
+    a = agent.Agent(root, "m", ui=agent.TerminalUI(color=False), session_file=agent.session_path(root))
     a.load_session()
     assert "slow job" in (a.recover_inflight() or "")
     assert [m["content"] for m in a.messages[1:] if m["role"] == "user"] == ["slow job"] + ["also this"] * (stage == "worker")

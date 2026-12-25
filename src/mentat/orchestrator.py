@@ -398,7 +398,6 @@ class Orchestrator:
         ui=None,
         plan_only: bool = False,
         profile: str = "coder",
-        enable_mcp: bool = False,  # does nothing: mentat has no MCP
         attribution: bool = True,
         worker_factory: Callable[..., agent_mod.Agent] | None = None,
         chat_fn: Callable | None = None,

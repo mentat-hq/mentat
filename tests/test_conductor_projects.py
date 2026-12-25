@@ -29,7 +29,7 @@ def window(made, tmp_path: Path, monkeypatch):   # noqa: F811
             return jobs.pop(0)(self.ws) or "Done: it works"
 
     def opened():
-        a = agent.Agent(made.home, "m", ui=UI(), session_file=tmp_path / "s.json", enable_mcp=False)
+        a = agent.Agent(made.home, "m", ui=UI(), session_file=tmp_path / "s.json")
         a.load_session()
         o = Orchestrator(made.home, "m", ui=a.ui, worker_factory=Worker, worktrees=True, transcript_dir=tmp_path / "logs",
                          chat_fn=lambda *a, **k: {"message": {"content": "", "tool_calls": [

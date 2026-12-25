@@ -42,7 +42,7 @@ def test_simple_command_saves_prefix(tmp_path: Path):
 
 def test_chat_rules_clear_with_new_chat(tmp_path: Path):
     ui = _ui(tmp_path)
-    a = agent.Agent(tmp_path / "proj", "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path / "proj", "m", ui)
     ui.access = access_mod.Access(tmp_path / "proj", home=tmp_path / "home")
     agent.remember(ui, "chat", {"kind": "prefix", "rule": "make build"})
     assert agent.remembered(ui, "make build")

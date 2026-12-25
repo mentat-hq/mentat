@@ -8,7 +8,7 @@ from mentat import agent, plain
 
 @pytest.mark.parametrize("error, says", [(KeyboardInterrupt, "(stopped)"), (OSError("no engine"), "no engine. Is it running?")])
 def test_an_error_or_a_stop_ends_the_run_not_the_chat(tmp_path, monkeypatch, error, says):
-    a = agent.Agent(tmp_path, "m", agent.TerminalUI(color=False), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", agent.TerminalUI(color=False))
     said, sent = [], []
 
     def run(task, images=None):

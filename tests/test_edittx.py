@@ -30,7 +30,7 @@ def _project(tmp_path: Path) -> Path:
 def _agent(root: Path) -> agent.Agent:
     ui = FakeUI()
     ui.auto_edit = True
-    a = agent.Agent(root, "gemma4:12b", ui, enable_mcp=False)
+    a = agent.Agent(root, "gemma4:12b", ui)
     a.ws.ensure_branch = lambda: (True, "")
     a.auto_checks = False   # only the edit check is under test here
     return a

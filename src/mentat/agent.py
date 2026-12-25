@@ -894,7 +894,7 @@ def compact_at() -> float:
 class Agent:
     def __init__(self, root: Path, model: str, ui: TerminalUI, context: int = 32768,
                    plan: bool = False, sysops: bool = False, profile: str = "coder",
-                   session_file: Path | None = None, enable_mcp: bool = False,  # does nothing: mentat has no MCP
+                   session_file: Path | None = None,
                    read_dirs: list[str] | None = None, incognito: bool = False, attribution: bool = True,
                    auto_checks: bool = True):
         self.ws = Workspace(root.resolve(), ui)

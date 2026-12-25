@@ -24,7 +24,7 @@ def test_text_reports_empty_queue():
 
 def _agent(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "local_identity", lambda refresh=False: agent.Identity("h", "me", set(), set()))
-    return agent.Agent(tmp_path, "m", agent.TerminalUI(color=False), enable_mcp=False, incognito=True)
+    return agent.Agent(tmp_path, "m", agent.TerminalUI(color=False), incognito=True)
 
 
 def test_gpu_status_tool_only_where_the_lock_exists(tmp_path, monkeypatch):

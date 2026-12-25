@@ -52,11 +52,11 @@ def _setup(tmp_path):
     inp, feed = _pipe()
     out = io.StringIO()
     ui = agent.JsonUI(inp=inp, out=out, allow=[])
-    main = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    main = agent.Agent(tmp_path, "m", ui)
     result: dict = {}
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
 
         def run(task, images=None):
             result["cmd"] = w.ws.run_command("echo approved-and-ran")
@@ -65,7 +65,7 @@ def _setup(tmp_path):
         w.run = run  # type: ignore[method-assign]
         return w
 
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_front)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=_front)
     th = threading.Thread(target=agent.json_repl, args=(main,), kwargs={"inp": inp, "orchestrator": orch},
                           daemon=True)
     th.start()
@@ -100,7 +100,7 @@ def test_a_mid_run_question_reaches_a_model_that_takes_only_a_first_system_messa
         return {"message": {"role": "assistant", "content": "It is reading a.py."}}
 
     ui = agent.JsonUI(inp=io.StringIO(), out=io.StringIO())
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, chat_fn=strict)
+    orch = Orchestrator(tmp_path, "m", ui=ui, chat_fn=strict)
     orch.busy = True
     assert orch.submit("how far are you?", images=["aGk="]) == ("It is reading a.py.", True)
     assert sent[0]["content"].startswith("how far are you?\n\n(Live worker status") and sent[0]["images"] == ["aGk="]

@@ -32,11 +32,11 @@ def test_stop_reaches_orchestrator_worker(tmp_path: Path):
     inp, feed = _pipe()
     out = io.StringIO()
     ui = agent.JsonUI(inp=inp, out=out, auto_edit=True)
-    main = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    main = agent.Agent(tmp_path, "m", ui)
     workers = []
 
     def factory(root, model, **kw):
-        w = agent.Agent(root, model, kw["ui"], enable_mcp=False)
+        w = agent.Agent(root, model, kw["ui"])
 
         def chat():
             while not w.cancel.is_set():
@@ -47,7 +47,7 @@ def test_stop_reaches_orchestrator_worker(tmp_path: Path):
         workers.append(w)
         return w
 
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=factory, chat_fn=_dispatch)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=factory, chat_fn=_dispatch)
     th = threading.Thread(target=agent.json_repl, args=(main,), kwargs={"inp": inp, "orchestrator": orch},
                           daemon=True)
     th.start()
@@ -74,7 +74,7 @@ def test_stop_while_front_model_thinks(tmp_path: Path):
         return _dispatch(model, messages, tools)
 
     spawned = []
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False, chat_fn=slow_chat,
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), chat_fn=slow_chat,
                         worker_factory=lambda *a, **k: spawned.append(1))
     threading.Thread(target=lambda: (started.wait(2), orch.cancel.set()), daemon=True).start()
     t0 = time.monotonic()
@@ -84,7 +84,7 @@ def test_stop_while_front_model_thinks(tmp_path: Path):
 
 
 def test_worker_shares_stop_event(tmp_path: Path):
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False, attribution=False)
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), attribution=False)
     w = orch._spawn_worker()
     assert w.cancel is orch.cancel and w.ws.cancel is orch.cancel and w.owns_cancel is False
 
@@ -110,7 +110,7 @@ def test_failed_edit_gets_one_nudge_before_done(tmp_path: Path):
     (tmp_path / "a.txt").write_text("hello\n")
     ui = FakeUI()
     ui.auto_edit = True
-    a = agent.Agent(tmp_path, "m", ui, enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", ui)
     replies = iter([
         {"role": "assistant", "content": "", "tool_calls": [{"function": {
             "name": "replace_in_file", "arguments": {"path": "a.txt", "old": "nope", "new": "x"}}}]},
@@ -124,7 +124,7 @@ def test_failed_edit_gets_one_nudge_before_done(tmp_path: Path):
 
 
 def test_mid_run_compaction_is_quiet(tmp_path: Path):
-    a = agent.Agent(tmp_path, "m", FakeUI(), enable_mcp=False)
+    a = agent.Agent(tmp_path, "m", FakeUI())
     a.messages += [{"role": "user", "content": "x"}, {"role": "assistant", "content": "y"}]
     seen = []
     a.chat = lambda: seen.append(a.quiet) or {"content": "summary"}  # type: ignore[method-assign]
@@ -189,7 +189,7 @@ def test_worker_brief_carries_recent_turns(tmp_path: Path):
             briefs.append(brief)
             return "did it"
 
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False, worker_factory=W, chat_fn=_dispatch)
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), worker_factory=W, chat_fn=_dispatch)
     orch.run("Redesign the allowed commands UI")
     orch.run("continue")
     assert "Earlier in this chat" in briefs[1] and "Redesign the allowed commands UI" in briefs[1]
@@ -233,7 +233,7 @@ def test_stopped_request_is_marked_and_its_actions_carried(tmp_path: Path):
                 raise agent.Cancelled()
             return "fixed the hang"
 
-    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), enable_mcp=False, worker_factory=W, chat_fn=_dispatch)
+    orch = Orchestrator(tmp_path, "m", ui=FakeUI(), worker_factory=W, chat_fn=_dispatch)
     orch.run("Fix the dots rail")
     orch.run("You got stuck. Fix the hang first.")
     b = briefs[1]
@@ -260,7 +260,7 @@ def test_each_worker_run_is_announced(tmp_path: Path):
             return "ok"
 
     ui = UI()
-    orch = Orchestrator(tmp_path, "m", ui=ui, enable_mcp=False, worker_factory=W, chat_fn=_dispatch)
+    orch = Orchestrator(tmp_path, "m", ui=ui, worker_factory=W, chat_fn=_dispatch)
     orch.run("First task\nwith detail")
     orch.run("Second task")
     runs = [e for e in ui.events if e.get("type") == "run_start"]
