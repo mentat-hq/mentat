@@ -501,7 +501,6 @@ class Workspace:
     ghost: bool = False  # ghost chat: branch names and commit messages don't quote the request
     target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
     worktree: "worktree_mod.Worktree | worktrees.Trees | None" = None   # Trees: root is a folder of links (links.py)
-    many_worktrees: bool = False  # in a folder of links too; the conductor doesn't switch it on yet
     no_worktree: set = field(default_factory=set)  # projects there that can't have one: edited in the checkout, on a branch
     home: Path | None = None
     on_reroot: object = None  # called with no args after the root moves into the worktree
@@ -874,7 +873,7 @@ class Workspace:
             return "The person rejected this change. Ask what they want instead, or try another approach."
         if not outside:
             project = projects.of(self.root, p)   # not root: a repository in it, whose branch is the one that counts
-            moved, branch_note = (self.ensure_worktrees([project.name]) if linked and self.use_worktree and self.many_worktrees else
+            moved, branch_note = (self.ensure_worktrees([project.name]) if linked and self.use_worktree else
                                   self.ensure_branch(project) if project != self.root else
                                   self.ensure_worktree() if self.use_worktree else self.ensure_branch())
             if not moved:
@@ -1127,7 +1126,7 @@ class Workspace:
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
             # a plain folder of projects has no worktree
-            if why and (self.worktree or self.many_worktrees and links.of(self.root) or self._git("rev-parse", "--git-dir")[0] == 0):
+            if why and (self.worktree or links.of(self.root) or self._git("rev-parse", "--git-dir")[0] == 0):
                 return why
         prepush_err = ("error: [fix-arg] NOT RUN: scripts/prepush.sh failed since your last edit — "
                        "fix the failure and re-run scripts/prepush.sh until it exits 0 before opening/merging the PR.")
@@ -1187,7 +1186,7 @@ class Workspace:
             worktree_note = ""
             calc = not _ask and runs_unasked(self.ui, command) == "calc"  # reads only: no worktree needed
             self.ui.sandbox = None  # approve_command decides it again, for the command as it will run
-            left = self._to_move(command) if self.many_worktrees else []
+            left = self._to_move(command)
             if self.use_worktree and (self.worktree is None or left) and not calc and not _auto_allowed(self.ui, command):
                 # a command may change files: move off the checkout first
                 _, worktree_note = self.ensure_worktrees(left) if left else self.ensure_worktree()

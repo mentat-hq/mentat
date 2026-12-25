@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, checks, focused
+from mentat import approvals, checks, focused, worktree
 from test_checks import _agent, _edit
 
 MOD = "def add(a, b):\n    return a - b\n"
@@ -250,7 +250,7 @@ def test_the_workers_own_commit_is_the_change_not_the_base(tmp_path: Path):
     assert focused.on_base(tmp_path, ["tests/test_other.py"], start).ok is True
     fail = "FAILED tests/test_other.py::test_new - assert 1 == 0"
     a = _agent(tmp_path)
-    a.ws.worktree = SimpleNamespace(base=start)
+    a.ws.worktree = worktree.Worktree(tmp_path, "", start, tmp_path)
     assert focused.Focused("t").gate(a, [("pytest", fail)], lambda _: None) == [("pytest", fail)]
 
 

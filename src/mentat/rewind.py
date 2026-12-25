@@ -28,6 +28,10 @@ def code_mark(orchestrator) -> str | None:
     wt = getattr(orchestrator, "worktree", None)
     if wt is None:
         return ""  # before the chat's worktree existed: rolling back means back to where it started
+    if not isinstance(wt, worktree_mod.Worktree):
+        sha = wt.mark()
+        orchestrator._save_worktree()
+        return sha
     code, sha = worktree_mod.git(wt.path, "rev-parse", "HEAD")
     return sha if code == 0 else None
 
@@ -74,19 +78,31 @@ def plan(orchestrator, entry: dict) -> dict:
     if wt is None:
         return {"target": None, "risks": [], "note": ""}
     cp = entry.get("cp")
-    risks: list[str] = []
     if cp is None:
         # Sent before messages remembered their code state: the files can't be matched to it.
         return {"target": None, "risks": ["This message has no saved code state, so files can't be rolled back."],
                 "note": "", "keep_only": True}
-    target = cp or wt.base
-    if worktree_mod.git(wt.path, "cat-file", "-e", f"{target}^{{commit}}")[0] != 0:
+    one = isinstance(wt, worktree_mod.Worktree)
+    heads = {"": cp or wt.base} if one else wt.at(cp)
+    each = {"": wt} if one else wt.each()
+    if heads is None or any(n not in each or worktree_mod.git(each[n].path, "cat-file", "-e", f"{sha}^{{commit}}")[0] for n, sha in heads.items()):
         return {"target": None, "risks": ["Its code state is gone from the branch, so files can't be rolled back."],
                 "note": "", "keep_only": True}
+    there = {n: _risks(t, heads.get(n) or t.base) for n, t in each.items()}
+    if all(r is None for r in there.values()):
+        return {"target": None, "risks": [], "note": ""}
+    risks = [f"{n}: {r}" if n else r for n, found in there.items() for r in found or []]
+    risks += [] if one else [f"{n}'s files stay as they are: it has no worktree." for n in wt.plain]
+    return {"target": heads[""] if one else cp, "risks": risks, "note": ""}
+
+
+def _risks(wt: worktree_mod.Worktree, target: str) -> list[str] | None:
+    """What going back to `target` would undo beside mentat's own work. None: it is there already."""
+    risks: list[str] = []
     _, head = worktree_mod.git(wt.path, "rev-parse", "HEAD")
     dirty = worktree_mod.dirty(wt)
     if head == target and not dirty:
-        return {"target": None, "risks": [], "note": ""}
+        return None
     if dirty:
         _, out = worktree_mod.git(wt.path, "status", "--porcelain")
         n = len([ln for ln in out.splitlines() if ln.strip()])
@@ -99,7 +115,7 @@ def plan(orchestrator, entry: dict) -> dict:
     code, pushed = worktree_mod.git(wt.path, "rev-list", "--count", f"{target}..@{{u}}")
     if code == 0 and pushed.strip() not in ("", "0"):
         risks.append(f"{wt.branch} was pushed after this message.")
-    return {"target": target, "risks": risks, "note": ""}
+    return risks
 
 
 def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, str]:
@@ -112,6 +128,7 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
         note = p.get("note", "")
         if p["target"] is not None:
             ok, msg = worktree_mod.restore(orchestrator.worktree, p["target"])
+            orchestrator._save_worktree()
             if not ok:
                 return False, msg
             note = "files rolled back" if not msg.startswith("already") else ""

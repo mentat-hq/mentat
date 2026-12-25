@@ -465,10 +465,8 @@ class Orchestrator:
 
     def clear(self) -> None:
         # A new chat starts on a fresh worktree; the old one stays (its branch has the work) unless it is empty.
-        if self.worktree is not None and worktree_mod.unused(self.worktree):
-            worktree_mod.remove(self.worktree,
-                                delete_branch=(not self.worktree.detached
-                                               and self.worktree.branch.startswith("mentat/")))
+        if self.worktree is not None:
+            worktree_mod.drop_unused(self.worktree)
         self.worktree = None
         self.target_branch = ""
         self._save_worktree()
@@ -527,14 +525,13 @@ class Orchestrator:
             ws.asked = self.asked  # the note about git in its rules follows it (#1007)
             ws.branch_hint = self.job_title
             ws.target_branch = self.target_branch
-            if self.worktree is not None and self.target_branch and self.worktree.branch != self.target_branch:
-                if worktree_mod.unused(self.worktree):
-                    worktree_mod.remove(self.worktree,
-                                        delete_branch=(not self.worktree.detached
-                                                       and self.worktree.branch.startswith("mentat/")))
+            if self.worktree is not None and self.target_branch and not worktree_mod.made_for(self.worktree, self.target_branch):
+                worktree_mod.drop_unused(self.worktree)
                 self.worktree = None
                 self._save_worktree()
-            if self.worktree is not None and worktree_mod.adopt(self.worktree.to_dict()) is not None:
+            if self.worktree is not None and (found := worktree_mod.adopt(self.worktree.to_dict())) is not None:
+                if not isinstance(found, worktree_mod.Worktree):
+                    self.worktree = found   # without a project whose worktree is gone
                 ws.adopt_worktree(self.worktree)
                 emit = getattr(self.ui, "emit", None)
                 if callable(emit):  # a reloaded window doesn't know it yet, and file links open its copy (#801)
@@ -1337,6 +1334,8 @@ class Orchestrator:
         n = len(worktree_mod.list_checkpoints(wt, mentat_only=True)) if callable(getattr(self.ui, "emit", None)) else 0
         # Only the panel's steps can undo, and only mentat's own checkpoints, not a commit the worker made (#311).
         undo = f"; {n} checkpoint{'' if n == 1 else 's'}, each one can be undone from the worker's steps" if n else ""
+        if not isinstance(wt, worktree_mod.Worktree):
+            return f"(mentat: the changes are in a worktree of each project: {wt.line()}{undo}.)"
         rel = wt.path.relative_to(wt.home) if wt.home in wt.path.parents else wt.path
         if wt.detached:
             return (f"(mentat: the changes are in the detached worktree {rel}, at branch {wt.branch}'s tip; "
@@ -1349,9 +1348,10 @@ class Orchestrator:
             if self.busy:
                 return False, "a worker is running; stop it first, then undo"
         wt = self.worktree
-        if wt is None:
+        if wt is None or not sha:
             return False, "no worktree in this chat"
         ok, msg = worktree_mod.restore(wt, sha)
+        self._save_worktree()   # an undo over several projects is a new point
         emit = getattr(self.ui, "emit", None)
         if ok and callable(emit):
             cps = worktree_mod.list_checkpoints(wt)
@@ -1379,11 +1379,11 @@ class Orchestrator:
         if plan is not None and with_plan:
             out.append("Where it stopped (accepted plan, [x] done):\n" + plan.text(done))
         root = self._work_root()
-        base = self.worktree.base if self.worktree is not None and self.worktree.base else ""
         merged: dict[str, tuple[int, int]] = {}
         try:
-            for p, a, r in (pr_mod.diff_facts(root, base).get("files") or []):
-                merged[p] = (a, r)
+            for name, folder, base in worktree_mod.parts(self.worktree, root):
+                for p, a, r in (pr_mod.diff_facts(folder, base).get("files") or []):
+                    merged[self.worktree.named(name, p) if name else p] = (a, r)
         except Exception:  # noqa: BLE001 - no git, no base: just leave the line out
             pass
         if getattr(self, "_undo_all", None):
@@ -1441,8 +1441,8 @@ class Orchestrator:
         """One disposable worker run. Returns (summary, the plan it worked to).
         kind/title label the run in the panel: new, restart, retry, step N."""
         self._last_worker_dirty = False
-        root_before = self._work_root()
-        scratch_before = set(worktree_mod.scratch_files(root_before))  # the person's own files stay
+        # the person's own files stay
+        scratch_before = {f: set(worktree_mod.scratch_files(f)) for _, f, _ in worktree_mod.parts(self.worktree, self.root)}
         worker = self._spawn_worker()
         if hasattr(worker, "stepwise"):
             worker.stepwise = True
@@ -1478,10 +1478,8 @@ class Orchestrator:
                 if self.worktree is not ws.worktree:
                     self.worktree = ws.worktree
                     self._save_worktree()
-            root = self._work_root()
-            gone = worktree_mod.remove_scratch(
-                root, self.worktree.base if self.worktree is not None else "", brief,
-                keep=scratch_before if root == root_before else frozenset())
+            gone = [f"{name}/{g}" if name else g for name, folder, base in worktree_mod.parts(self.worktree, self.root)
+                    for g in worktree_mod.remove_scratch(folder, base, brief, keep=scratch_before.get(folder, frozenset()))]
             if gone:
                 summary = f"{summary}\n\nRemoved scratch files the worker left: {', '.join(gone)}."
                 self.actions.append({"kind": "edit", "what": ", ".join(gone), "status": "ok",
@@ -1546,7 +1544,8 @@ class Orchestrator:
         done = "; ".join(f"{a.get('kind')} {a.get('what')} ({a.get('status')})"
                          for a in self.actions[-12:]) or "nothing yet"
         base_hint = (f" and `git diff {self.worktree.base}..HEAD`"
-                     if self.worktree is not None and self.worktree.base else "")
+                     if isinstance(self.worktree, worktree_mod.Worktree) and self.worktree.base else
+                     " (both in each project's own folder)" if self.worktree is not None else "")
         where = self._where_stopped(with_plan=not step)  # a step's request holds the plan, with the finished steps ticked
         what = "step" if step else "request"
         if note == FRESH_NOTE:  # the brief is the request, not the failure that used up the restarts

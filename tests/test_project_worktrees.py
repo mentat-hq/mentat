@@ -163,7 +163,7 @@ def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):
 def ws(made: Trees):
     from test_projects import _agent
     w = _agent(made.home).ws
-    w.use_worktree = w.many_worktrees = True
+    w.use_worktree = True
     w.task_hint = "add a total"
     return w
 
@@ -243,7 +243,7 @@ def test_a_second_worker_goes_on_and_an_edit_can_be_undone(ws, made: Trees):
     from test_projects import _agent
     ws.write_file("etl/run.py", "x = 2\n")
     two = _agent(made.home).ws
-    two.use_worktree = two.many_worktrees = True
+    two.use_worktree = True
     two.adopt_worktree(ws.worktree)
     two.write_file("etl/run.py", "x = 3\n")
     two.write_file("frontend/src/main.js", "let x = 3\n")
