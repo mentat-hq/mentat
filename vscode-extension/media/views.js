@@ -6683,7 +6683,7 @@
   var _tmpl$55 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$210 = /* @__PURE__ */ template(`<div><!><!>`);
   var _tmpl$310 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
-  var _tmpl$410 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path d="M3 3.5 7.5 8 3 12.5M8.5 3.5 13 8l-4.5 4.5"stroke-width=1.6>`);
+  var _tmpl$410 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z"></path><path d="M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4"></path><circle cx=10.2 cy=5.8 r=.8 fill=currentColor stroke=none>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<div class=mode-note role=status><span>`);
   var _tmpl$65 = /* @__PURE__ */ template(`<div class=mcp-note>`);
   var _tmpl$75 = /* @__PURE__ */ template(`<div class="mode-note rewind-note"role=status><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M3 3v4h4"></path><path d="M3.5 7A5 5 0 1 1 5 11.5"></path></svg><span>`);
@@ -7517,14 +7517,15 @@
   var _tmpl$67 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round>`);
   var _tmpl$215 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$314 = /* @__PURE__ */ template(`<button class=mp-add>`);
-  var _tmpl$413 = /* @__PURE__ */ template(`<div class=mp-row role=checkbox tabindex=0><!><span class=mp-path>`);
-  var _tmpl$510 = /* @__PURE__ */ template(`<div class=mp-title><span class=mp-title-t>Works without asking in</span><span class="mp-ico mp-info"role=img data-tip="Paths outside them still ask"aria-label="Paths outside them still ask">`);
+  var _tmpl$413 = /* @__PURE__ */ template(`<div class=mp-row role=checkbox tabindex=0><!><span class=mp-path><span></span><b>`);
+  var _tmpl$510 = /* @__PURE__ */ template(`<div class=mp-title><span class=mp-title-t>Hands-off</span><span class="mp-ico mp-info"role=img data-tip="Works without asking in ticked folders"aria-label="Works without asking in ticked folders">`);
   var _tmpl$68 = /* @__PURE__ */ template(`<div class=mp-list role=group>`);
   var _tmpl$77 = /* @__PURE__ */ template(`<div class=mp-warn id=mpWarn>`);
-  var _tmpl$87 = /* @__PURE__ */ template(`<div class=mp-foot><button class=mp-go data-tip="Start Hands-off"aria-label="Start Hands-off"><span>Start`);
-  var _tmpl$96 = /* @__PURE__ */ template(`<button class="mp-row mp-chip"><!><!>`);
-  var _tmpl$105 = /* @__PURE__ */ template(`<span class=mp-name>`);
-  var _tmpl$115 = /* @__PURE__ */ template(`<div class=mp-strip><span class=mp-sep></span><!>`);
+  var _tmpl$87 = /* @__PURE__ */ template(`<div class=mp-foot><!><button class=mp-go data-tip="Start Hands-off"aria-label="Start Hands-off">`);
+  var _tmpl$96 = /* @__PURE__ */ template(`<button class=mp-page data-tip="More folders"> / <!>`);
+  var _tmpl$105 = /* @__PURE__ */ template(`<button class="mp-row mp-chip"><!><!>`);
+  var _tmpl$115 = /* @__PURE__ */ template(`<span class=mp-name>`);
+  var _tmpl$125 = /* @__PURE__ */ template(`<div class=mp-strip><span class=mp-sep></span><!>`);
   var pop2 = byId("modePop");
   var asked = "";
   var home = "";
@@ -7532,6 +7533,8 @@
     kind: "",
     folders: [],
     refused: [],
+    page: 0,
+    per: 8,
     presets: [],
     current: ""
   });
@@ -7575,10 +7578,13 @@
   function onWormMenu(ev) {
     if (ev.home) home = ev.home;
     if (asked !== "worm") return;
+    const room = (pop2.parentElement ?? pop2).getBoundingClientRect().top - 12;
     put3((x) => {
       x.kind = "worm";
       x.folders = ev.items ?? [];
       x.refused = [];
+      x.page = 0;
+      x.per = Math.max(1, Math.min(8, Math.floor((room - 110) / 24)));
     });
     pop2.className = "mode-pop worm open";
     place(modeBtn["shai-hulud"]);
@@ -7590,6 +7596,7 @@
         const old = x.folders.find((f) => f.path === it.path);
         if (old) old.on = true;
         else x.folders.push(it);
+        x.page = Math.floor(x.folders.findIndex((f) => f.path === it.path) / x.per);
       }
       x.refused = ev.refused ?? [];
     });
@@ -7609,16 +7616,13 @@
     folder: FOLDER,
     git: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="4.5" r="1.5"/><path d="M4.5 5v6M11.5 6c0 3-7 2.5-7 5"/>',
     download: '<path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/>',
-    temp: '<circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/>',
-    cache: '<path d="M2 3h12v3H2zM3 6v7h10V6M6.5 9h3"/>',
     add: '<path d="M1.5 4.5v8a1 1 0 0 0 1 1h6M14.5 8V6a1 1 0 0 0-1-1H7.5L6 3.5H2.5a1 1 0 0 0-1 1M12.5 10v4.5M10.25 12.25h4.5"/>',
     check: '<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>',
     info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4M8 4.9v.1"/>',
     shield: '<path d="M8 1.5 13 3.5v4c0 3.2-2.2 5.5-5 7-2.8-1.5-5-3.8-5-7v-4z"/>',
     flame: '<path d="M8 14.5c-2.5 0-4.5-1.8-4.5-4.3 0-2.8 2.5-4 2.5-7.7 2 1.2 3 3 3 4.5.6-.5 1-1.4 1-2.2 1.6 1.4 2.5 3.2 2.5 5.4 0 2.5-2 4.3-4.5 4.3z"/>',
     person: '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5"/>',
-    edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>',
-    worm: '<path d="M3 3.5 7.5 8 3 12.5M8.5 3.5 13 8l-4.5 4.5" stroke-width="1.6"/>'
+    edit: '<path d="M10.5 2.5l3 3L6 13H3v-3z"/>'
   };
   var Svg = (p) => (() => {
     var _el$ = _tmpl$67();
@@ -7657,9 +7661,9 @@
     });
     return _el$3;
   })();
-  function shortPath(p) {
-    const t = home && (p === home || p.startsWith(home + "/")) ? "~" + p.slice(home.length) : p;
-    return t.length > 38 ? "…" + t.slice(-37) : t;
+  function parts(p) {
+    const t = home && p.startsWith(home + "/") ? "~" + p.slice(home.length) : p, cut = t.lastIndexOf("/");
+    return [t.slice(0, cut), t.slice(cut)];
   }
   var flip = (path) => put3((x) => {
     for (const f of x.folders) if (f.path === path) f.on = !f.on;
@@ -7668,6 +7672,8 @@
     var _el$4 = _tmpl$413();
     var _el$5 = _el$4.firstChild;
     var _el$6 = _el$5.nextSibling;
+    var _el$7 = _el$6.firstChild;
+    var _el$8 = _el$7.nextSibling;
     _el$4.addEventListener("keydown", (e) => {
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
@@ -7682,8 +7688,11 @@
     insert(_el$4, createComponent(Ico, { get name() {
       return p.it.kind || "folder";
     } }), _el$6);
-    insert(_el$6, () => {
-      return shortPath(p.it.path);
+    insert(_el$7, () => {
+      return parts(p.it.path)[0];
+    });
+    insert(_el$8, () => {
+      return parts(p.it.path)[1];
     });
     effect2(() => {
       return {
@@ -7700,6 +7709,7 @@
   })();
   var Worm = () => {
     const picked = () => m.folders.filter((f) => f.on).map((f) => f.path);
+    const pages = () => Math.ceil(m.folders.length / m.per);
     const start = () => {
       const folders = picked();
       if (!folders.length) return;
@@ -7712,51 +7722,76 @@
     };
     return [
       (() => {
-        var _el$7 = _tmpl$510();
-        var _el$8 = _el$7.firstChild;
-        var _el$9 = _el$8.nextSibling;
-        insert(_el$7, createComponent(Ico, { name: "worm" }), _el$8);
-        insert(_el$9, createComponent(Svg, { name: "info" }));
-        return _el$7;
+        var _el$9 = _tmpl$510();
+        var _el$10 = _el$9.firstChild;
+        var _el$11 = _el$10.nextSibling;
+        insert(_el$11, createComponent(Svg, { name: "info" }));
+        return _el$9;
       })(),
       (() => {
-        var _el$10 = _tmpl$68();
-        insert(_el$10, createComponent(For, {
+        var _el$12 = _tmpl$68();
+        insert(_el$12, createComponent(For, {
           get each() {
-            return m.folders;
+            return m.folders.slice(m.page * m.per, (m.page + 1) * m.per);
           },
           keyed: (f) => f.path,
           children: (f) => createComponent(Folder, { get it() {
             return f();
           } })
         }));
-        return _el$10;
-      })(),
-      (() => {
-        var _el$11 = _tmpl$77();
-        insert(_el$11, () => {
-          return m.refused.map((r) => "Not allowed: " + r).join(" · ");
+        effect2(() => pages() > 1 ? m.per * 24 - 1 + "px" : "", (_v$) => {
+          setStyleProperty(_el$12, "min-height", _v$);
         });
-        return _el$11;
+        return _el$12;
       })(),
       (() => {
-        var _el$12 = _tmpl$87();
-        var _el$13 = _el$12.firstChild;
-        var _el$14 = _el$13.firstChild;
-        insert(_el$12, createComponent(IconBtn, {
+        var _el$13 = _tmpl$77();
+        insert(_el$13, () => {
+          return m.refused.map((r) => "Not allowed: " + r.split(": ").at(-1)).join(" · ");
+        });
+        effect2(() => m.refused.map((r) => r.split(": ")[0]).join("\n") || void 0, (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$13, "data-tip", _v$);
+        });
+        return _el$13;
+      })(),
+      (() => {
+        var _el$14 = _tmpl$87();
+        var _el$15 = _el$14.firstChild;
+        var _el$16 = _el$15.nextSibling;
+        insert(_el$14, createComponent(IconBtn, {
           icon: "add",
           label: "Add folder",
           onGo: () => post({ type: "worm_add_folder" })
-        }), _el$13);
-        _el$13.addEventListener("click", start);
-        insert(_el$13, createComponent(Ico, {
-          name: "worm",
-          cls: "mp-bico"
-        }), _el$14);
+        }), _el$15);
+        insert(_el$14, (() => {
+          var _c$ = memo(() => {
+            return pages() > 1;
+          });
+          return () => {
+            return _c$() ? (() => {
+              var _el$17 = _tmpl$96();
+              var _el$18 = _el$17.firstChild;
+              var _el$19 = _el$18.nextSibling;
+              _el$17.addEventListener("click", () => put3((x) => {
+                x.page = (x.page + 1) % pages();
+              }));
+              insert(_el$17, () => {
+                return m.page + 1;
+              }, _el$18);
+              insert(_el$17, pages, _el$19);
+              effect2(() => `More folders, page ${m.page + 1} of ${pages()}`, (_v$, _$p) => {
+                _v$ !== _$p && setAttribute(_el$17, "aria-label", _v$);
+              });
+              return _el$17;
+            })() : void 0;
+          };
+        })(), _el$16);
+        _el$16.addEventListener("click", start);
+        insert(_el$16, createComponent(HandsOffIcon, {}));
         effect2(() => !picked().length, (_v$, _$p) => {
-          _v$ !== _$p && setAttribute(_el$13, "disabled", _v$);
+          _v$ !== _$p && setAttribute(_el$16, "disabled", _v$);
         });
-        return _el$12;
+        return _el$14;
       })()
     ];
   };
@@ -7769,29 +7804,29 @@
   };
   var PresetBtn = (p) => {
     const own2 = () => p.it.id !== "default" && !p.it.hot, cur = () => p.it.id === m.current;
-    var _el$15 = _tmpl$96();
-    var _el$16 = _el$15.firstChild;
-    var _el$17 = _el$16.nextSibling;
-    _el$15.addEventListener("click", () => choose(p.it.id));
-    insert(_el$15, createComponent(Ico, { get name() {
+    var _el$20 = _tmpl$105();
+    var _el$21 = _el$20.firstChild;
+    var _el$22 = _el$21.nextSibling;
+    _el$20.addEventListener("click", () => choose(p.it.id));
+    insert(_el$20, createComponent(Ico, { get name() {
       return memo(() => {
         return p.it.id === "default";
       })() ? "shield" : p.it.hot ? "flame" : "person";
-    } }), _el$16);
-    insert(_el$15, (() => {
-      var _c$ = memo(() => {
+    } }), _el$21);
+    insert(_el$20, (() => {
+      var _c$2 = memo(() => {
         return !!own2();
       });
       return () => {
-        return _c$() ? (() => {
-          var _el$18 = _tmpl$105();
-          insert(_el$18, () => {
+        return _c$2() ? (() => {
+          var _el$23 = _tmpl$115();
+          insert(_el$23, () => {
             return p.it.label;
           });
-          return _el$18;
+          return _el$23;
         })() : void 0;
       };
-    })(), _el$17);
+    })(), _el$22);
     effect2(() => {
       return {
         e: !!cur(),
@@ -7802,20 +7837,20 @@
         n: cur() ? "true" : void 0
       };
     }, ({ e, t, a, o, i, n }, _p$) => {
-      e !== _p$?.e && _el$15.classList.toggle("cur", e);
-      t !== _p$?.t && _el$15.classList.toggle("hot", t);
-      a !== _p$?.a && _el$15.classList.toggle("own", a);
-      o !== _p$?.o && setAttribute(_el$15, "data-tip", o);
-      i !== _p$?.i && setAttribute(_el$15, "aria-label", i);
-      n !== _p$?.n && setAttribute(_el$15, "aria-current", n);
+      e !== _p$?.e && _el$20.classList.toggle("cur", e);
+      t !== _p$?.t && _el$20.classList.toggle("hot", t);
+      a !== _p$?.a && _el$20.classList.toggle("own", a);
+      o !== _p$?.o && setAttribute(_el$20, "data-tip", o);
+      i !== _p$?.i && setAttribute(_el$20, "aria-label", i);
+      n !== _p$?.n && setAttribute(_el$20, "aria-current", n);
     });
-    return _el$15;
+    return _el$20;
   };
   var Presets = () => (() => {
-    var _el$19 = _tmpl$115();
-    var _el$20 = _el$19.firstChild;
-    var _el$21 = _el$20.nextSibling;
-    insert(_el$19, createComponent(For, {
+    var _el$24 = _tmpl$125();
+    var _el$25 = _el$24.firstChild;
+    var _el$26 = _el$25.nextSibling;
+    insert(_el$24, createComponent(For, {
       get each() {
         return m.presets;
       },
@@ -7823,13 +7858,13 @@
       children: (x) => createComponent(PresetBtn, { get it() {
         return x();
       } })
-    }), _el$20);
-    insert(_el$19, createComponent(IconBtn, {
+    }), _el$25);
+    insert(_el$24, createComponent(IconBtn, {
       icon: "edit",
       label: "Add or edit presets",
       onGo: () => choose("__edit")
-    }), _el$21);
-    return _el$19;
+    }), _el$26);
+    return _el$24;
   })();
   function mountModePop() {
     render(() => createComponent(Switch, { get children() {
@@ -9027,7 +9062,7 @@
   var _tmpl$98 = /* @__PURE__ */ template(`<span class=stat-add>`);
   var _tmpl$106 = /* @__PURE__ */ template(`<span class=stat-del>`);
   var _tmpl$116 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$125 = /* @__PURE__ */ template(`<wbr>`);
+  var _tmpl$126 = /* @__PURE__ */ template(`<wbr>`);
   var _tmpl$134 = /* @__PURE__ */ template(`<button type=button class=more-lines>`);
   var _tmpl$143 = /* @__PURE__ */ template(`<button class=primary>Once`);
   var _tmpl$153 = /* @__PURE__ */ template(`<button class=outline>Session`);
@@ -9315,7 +9350,7 @@
             return pieces(l().text || " ");
           },
           keyed: false,
-          children: (part4) => [memo(part4), _tmpl$125()]
+          children: (part4) => [memo(part4), _tmpl$126()]
         }));
         effect2(() => {
           return {
@@ -10057,7 +10092,7 @@
   var _tmpl$99 = /* @__PURE__ */ template(`<span class=pr-age>`);
   var _tmpl$107 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
   var _tmpl$117 = /* @__PURE__ */ template(`<svg><circle class=trunk-node cx=14 r=3.5></svg>`, 2);
-  var _tmpl$126 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
+  var _tmpl$127 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
   var _tmpl$135 = /* @__PURE__ */ template(`<svg><circle class=halo r=7.5></svg>`, 2);
   var _tmpl$144 = /* @__PURE__ */ template(`<svg><circle class="node installing"r=5.5></svg>`, 2);
   var _tmpl$154 = /* @__PURE__ */ template(`<svg class=graph aria-hidden=true><path class=trunk></path><path class=trunk d="M10 10 L14 3 L18 10"></path><circle class="node base"cx=14 r=5>`);
@@ -10448,7 +10483,7 @@
         return memo(() => {
           return !at2().busy;
         })() ? [(() => {
-          var _el$18 = _tmpl$126();
+          var _el$18 = _tmpl$127();
           effect2(() => {
             return {
               e: !!p.it.on,
@@ -10673,7 +10708,7 @@
   var _tmpl$910 = /* @__PURE__ */ template(`<div>`);
   var _tmpl$108 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
   var _tmpl$118 = /* @__PURE__ */ template(`<button class=turn-dot>`);
-  var _tmpl$127 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$128 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$136 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite>`);
   var _tmpl$145 = /* @__PURE__ */ template(`<span class=chips-turn><span></span><!>`);
   var _tmpl$155 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
@@ -10984,7 +11019,7 @@
             }
           ],
           children: (b) => (() => {
-            var _el$20 = _tmpl$127();
+            var _el$20 = _tmpl$128();
             effect2(() => {
               return {
                 e: b.w + "%",
@@ -11328,7 +11363,7 @@
   var _tmpl$911 = /* @__PURE__ */ template(`<section class=section role=tabpanel>`);
   var _tmpl$109 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
   var _tmpl$119 = /* @__PURE__ */ template(`<button class=bar-btn><span></span><!>`);
-  var _tmpl$128 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$129 = /* @__PURE__ */ template(`<i>`);
   var PR_ROW = "action:try_pr";
   var root;
   var part2 = (id) => {
@@ -11589,7 +11624,7 @@
       });
       return () => {
         return _c$7() ? (() => {
-          var _el$27 = _tmpl$128();
+          var _el$27 = _tmpl$129();
           insert(_el$27, createComponent(Icon2, { name: "away" }));
           return _el$27;
         })() : void 0;
@@ -11846,7 +11881,7 @@
   var _tmpl$912 = /* @__PURE__ */ template(`<div class="up-row up-sec"><span>Chats using the most</span><span>`);
   var _tmpl$1010 = /* @__PURE__ */ template(`<div class=up-chat><span class=dot></span><span class=t></span><span class=v>`);
   var _tmpl$1110 = /* @__PURE__ */ template(`<div class=up-head><strong>Usage</strong><span class=up-acts><button id=upDetails data-tip="Stats for Nerds"aria-label="Stats for Nerds"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M1.5 8.5h3l2-5 3 9 2-4h3">`);
-  var _tmpl$129 = /* @__PURE__ */ template(`<span class=stats-k>`);
+  var _tmpl$1210 = /* @__PURE__ */ template(`<span class=stats-k>`);
   var _tmpl$137 = /* @__PURE__ */ template(`<span class=stats-v>`);
   var _tmpl$146 = /* @__PURE__ */ template(`<div class=up-head><strong>Stats for Nerds</strong><span class=up-acts style=margin-left:auto><button id=closeStatsPop data-tip=Close>✕`);
   var _tmpl$156 = /* @__PURE__ */ template(`<div class=stats-grid><div class=stats-sec>Session</div><!><!><!><!><div class=stat-bar-wrap><div class=stat-bar-track><div></div></div></div><!><!><!><div class=stats-sec>All-Time (local)</div><!><!><!><!><!>`);
@@ -12139,7 +12174,7 @@
     })
   ];
   var Cell = (p) => [(() => {
-    var _el$32 = _tmpl$129();
+    var _el$32 = _tmpl$1210();
     insert(_el$32, () => {
       return p.k;
     });
@@ -13575,9 +13610,9 @@
     const sec = Math.max(0, now / 1e3 - (at2 || 0));
     return sec < 60 ? "now" : sec < 3600 ? Math.floor(sec / 60) + " m" : sec < 86400 ? Math.floor(sec / 3600) + " h" : Math.floor(sec / 86400) + " d";
   }
-  var parts = (path) => path.replace(/\/+$/, "").split("/");
-  var cxBase = (path) => parts(path).pop() || path;
-  var cxDir = (path) => parts(path).slice(0, -1).join("/");
+  var parts2 = (path) => path.replace(/\/+$/, "").split("/");
+  var cxBase = (path) => parts2(path).pop() || path;
+  var cxDir = (path) => parts2(path).slice(0, -1).join("/");
   var capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   var ruleRows = (d) => d.rules.map((r, i) => ({
     key: "rules:" + i,
@@ -15285,21 +15320,21 @@
     if (!acts?.length) return null;
     const cmds = acts.filter((a) => a.kind !== "edit"), edits2 = acts.filter((a) => a.kind === "edit");
     const bad = (xs, st2) => xs.filter((a) => a.status === st2).length;
-    const parts2 = [];
+    const parts3 = [];
     if (cmds.length) {
       let t = cmds.length + (cmds.length === 1 ? " command" : " commands");
       const f = bad(cmds, "failed") + bad(cmds, "timed out"), d = bad(cmds, "declined");
       if (f) t += ", " + f + " failed";
       if (d) t += ", " + d + " not run";
-      parts2.push({ t, bad: f + d > 0 });
+      parts3.push({ t, bad: f + d > 0 });
     }
     if (edits2.length) {
       const ok = edits2.filter((a) => a.status === "ok").length;
-      parts2.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits2.length ? ", " + (edits2.length - ok) + " rejected" : ""), bad: ok < edits2.length });
+      parts3.push({ t: ok + (ok === 1 ? " edit" : " edits") + (ok < edits2.length ? ", " + (edits2.length - ok) + " rejected" : ""), bad: ok < edits2.length });
     }
     const mark2 = { ok: "✓", failed: "✗", "timed out": "✗", declined: "–", stopped: "■" };
     const title = acts.map((a) => (mark2[a.status] || "·") + " " + a.what + (a.status !== "ok" ? " (" + a.status + ")" : "")).join("\n");
-    return { parts: parts2, title };
+    return { parts: parts3, title };
   }
   function addFoot(how, acts) {
     add({
@@ -15545,8 +15580,8 @@
   }
   function onFiles(ev) {
     if (ev.reveal !== void 0) {
-      const parts2 = ev.reveal.split("/");
-      setOpen4((x) => [.../* @__PURE__ */ new Set([...x, ...parts2.map((_, i) => parts2.slice(0, i + 1).join("/"))])]);
+      const parts3 = ev.reveal.split("/");
+      setOpen4((x) => [.../* @__PURE__ */ new Set([...x, ...parts3.map((_, i) => parts3.slice(0, i + 1).join("/"))])]);
       flush();
       if (leftHidden()) fsToggle("left");
       turn2(true);

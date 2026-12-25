@@ -28,9 +28,10 @@ export const ReplyHead = (p: { item: Of<"head"> }) => (
   </button>
 );
 
+/** A rocket, picked by the person. The mode switch has the same one (panel.html). */
 export const HandsOffIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3 3.5 7.5 8 3 12.5M8.5 3.5 13 8l-4.5 4.5" stroke-width="1.6" /></svg>
+  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z" /><path d="M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4" /><circle cx="10.2" cy="5.8" r=".8" fill="currentColor" stroke="none" /></svg>
 );
 
 // A mode change is a status line in the chat, not something the assistant said.
