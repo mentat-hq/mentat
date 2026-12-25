@@ -9390,6 +9390,20 @@
       ...m2
     });
   }
+  var hereAt = 0;
+  var here = () => {
+    if (Date.now() - hereAt < 2e3 || !s.log.some((i) => i.k === "card" && i.state === "open")) return;
+    hereAt = Date.now();
+    post({ type: "here" });
+  };
+  for (const what of [
+    "pointerdown",
+    "keydown",
+    "wheel"
+  ]) window.addEventListener(what, here, { passive: true });
+  window.addEventListener("pointermove", (e) => {
+    if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) here();
+  });
   function skipCard(req) {
     const card2 = s.log.find((i) => i.k === "card" && i.ev.id === req);
     if (card2) drop(card2.id);
