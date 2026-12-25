@@ -1882,16 +1882,13 @@ class Agent:
         if not self.checkpoints:
             return "no checkpoint to restore"
         msg_idx, undo_idx = self.checkpoints.pop()
-        reverted: list[str] = []
-        while len(self.ws.undo) > undo_idx:
-            rel = self.ws.undo_last()
-            if rel:
-                reverted.append(rel)
+        reverted, note = self.ws.undo_to(undo_idx)
+        note = f"; {note}" if note else ""
         self.messages = self.messages[:msg_idx or None]  # 0: guards.condense took its messages
         self.save_session()
         if reverted:
-            return f"rolled back turn (reverted {', '.join(dict.fromkeys(reverted))})"
-        return "rolled back last turn (no file edits to revert)"
+            return f"rolled back turn (reverted {', '.join(reverted)}{note})"
+        return f"rolled back last turn (no file edits to revert{note})"
 
     @staticmethod
     def _chat_tokens(msgs) -> int:
@@ -2446,8 +2443,7 @@ def repl(agent: Agent, first_task: str | None = None, once: bool = False, last: 
         if cmd == "/mode" or cmd.startswith("/mode "):
             ui.info(switch.command(task, piped=not sys.stdin.isatty()))
         elif cmd == "/undo":
-            undone = agent.ws.undo_last()
-            ui.info(f"reverted {undone}" if undone else "nothing to undo")
+            ui.info(agent.ws.undo_step())
         elif cmd == "/rollback":
             ui.info(agent.rollback_turn())
         elif cmd.startswith("/add-folder "):
@@ -2933,8 +2929,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.emit({"type": "access", "read_folders": folders, "env_trusted": agent.access.env_trusted(),
                      "env_read_allowed": agent.access.env_allowed()})
         elif kind == "undo":
-            undone = agent.ws.undo_last()
-            ui.emit({"type": "info", "text": f"reverted {undone}" if undone else "nothing to undo"})
+            ui.emit({"type": "info", "text": agent.ws.undo_step()})
         elif kind == "rollback":
             ui.emit({"type": "info", "text": agent.rollback_turn()})
         elif kind == "edit_message":

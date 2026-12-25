@@ -474,7 +474,10 @@ class Workspace:
     root: Path
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
-    undo_raw: dict[int, str] = field(default_factory=dict)  # undo's index -> the old text with its own line endings
+    # undo's index -> the text before and after that edit, as on disk (None: no file)
+    undo_raw: dict[int, tuple[str | None, bytes | None]] = field(default_factory=dict)
+    branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
+    unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
     stash: str | None = None  # content from a write_file call that failed for a missing path
     cancel: "threading.Event | None" = None
@@ -656,11 +659,15 @@ class Workspace:
         return "\n".join(out) or "(no files)"
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
-        lines = self.path(path).read_text(errors="replace").splitlines()
+        p = self.path(path)
+        lines = p.read_text(errors="replace").splitlines()
         if not lines:
+            self.unread.discard(p)
             return "(empty file)"
         s = max(1, int(start or 1))
         default_end = min(len(lines), s + 299) if end is None else min(len(lines), int(end))
+        if s == 1 and default_end == len(lines):
+            self.unread.discard(p)
         body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
         if end is None and default_end < len(lines):
             body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
@@ -752,6 +759,7 @@ class Workspace:
               "added": sum(x.startswith("+") for x in diff), "removed": sum(x.startswith("-") for x in diff)})
 
     def _write(self, p: Path, new: str) -> str:
+        started = self.root
         raw = lineends.read(p) if p.exists() else None
         old = None if raw is None else lineends.plain(raw)
         if raw is not None:
@@ -768,28 +776,43 @@ class Workspace:
                 self.ui.auto_edit = saved_auto
         if not ok:
             return "The person rejected this change. Ask what they want instead, or try another approach."
-        branch_note = ""
         if not outside:
-            before = self.root
             moved, branch_note = self.ensure_worktree() if self.use_worktree else self.ensure_branch()
             if not moved:
                 return branch_note
-            if self.root != before and (p == before or before in p.parents):
-                p = (self.root / p.relative_to(before)).resolve()  # the write lands in the new worktree
+            self.branch_note = branch_note or self.branch_note   # said once, so it waits for the first edit that stays
+            if self.root != started and (p == started or started in p.parents):
+                p = (self.root / p.relative_to(started)).resolve()  # the write lands in the new worktree
         p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
             return "STOPPED by the person, nothing was written."
+        # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
+        # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
+        now = lineends.read(p) if p.exists() else None
+        there = None if now is None else lineends.plain(now)
+        if there != old and not (there is None and self.root != started):
+            self.unread.add(p)
+            return (f"error: nothing written. {self.rel(p)} is not the text this edit was made on: it was changed meanwhile, or "
+                    "this branch has another version of it. Read it again with read_file and make the edit on that text.")
         if old is not None:
-            if p.exists():
-                raw = lineends.read(p)   # git may have checked it out into the worktree with other line endings
-            self.undo_raw[len(self.undo)] = lineends.keep(raw, old)
+            raw = raw if now is None else now
+        written = new if old is None else lineends.keep(raw, new)
+        before = None if old is None else lineends.keep(raw, old)
         self.undo.append((p, old))
-        lineends.write(p, new if old is None else lineends.keep(raw, new))
+        lineends.write(p, written)
+        self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
+        if old is None:
+            self.unread.discard(p)
+        changed = ""
         if tx is not None:
             broke = tx.after(p, new, state)
-            if broke:
+            if not (p.exists() and lineends.read(p) == written):
+                self.unread.add(p)
+                changed = (f"\nwarning: {self.rel(p)} was changed during the check of this edit and may not hold it any more. "
+                           "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
+            elif broke:
                 self.undo_last()   # the file is back as it was (a new file is removed)
                 msg = tx.note(self.rel(p), broke)
                 self.edit_reverts.append(tx.reverted[-1])
@@ -797,7 +820,7 @@ class Workspace:
                 self._tell_edit(p, old, new, undone=True)
                 return msg
         self._tell_edit(p, old, new)
-        note = self._syntax_note(p, new)
+        note = changed + self._syntax_note(p, new)
         if tx is not None and tx.last_warning:
             note += tx.last_warning
         if tx is not None and self._stopped():
@@ -815,6 +838,7 @@ class Workspace:
             dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
             if dlines:
                 diff_snippet = "\nDiff:\n" + "\n".join(dlines[:12])
+        branch_note, self.branch_note = self.branch_note, ""
         return f"{'updated' if old is not None else 'created'} {self.rel(p)}" + diff_snippet + note + branch_note
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
@@ -924,6 +948,8 @@ class Workspace:
 
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True, new=True)
+        if p in self.unread and p.is_file():
+            return f"error: nothing written. {self.rel(p)} was changed by someone else. Read it with read_file first."
         created_here = any(up == p and old is None for up, old in self.undo)
         if p.is_file() and not created_here:
             try:
@@ -1103,6 +1129,7 @@ class Workspace:
                     argv = approved_argv(command, self.root)
                 if self.retry is not None:
                     self.retry.clear()   # asked for before this command started, so it was not about this command
+                mine = self._as_mentat_left()
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
@@ -1163,6 +1190,9 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
+                if i in self.undo_raw:
+                    self.undo_raw[i] = (self.undo_raw[i][0], _on_disk(p))
             if why == "retry":
                 tail = "".join(chunks).strip()[-1500:]
                 return (f"INTERRUPTED after {int(time.monotonic() - start)} seconds: the step was retried because it "
@@ -1343,16 +1373,45 @@ class Workspace:
     def rules_for(self, rules: str) -> str:
         return worktree_mod.strip_git_rules(rules, self.asked, self.target_branch) if self.use_worktree else rules
 
-    def undo_last(self) -> str | None:
-        if not self.undo:
-            return None
+    def _undo_one(self) -> tuple[str, bool]:
+        """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
         p, old = self.undo.pop()
         self._forget_checks_of_undone_code()
-        if old is None:
+        before, after = self.undo_raw.pop(len(self.undo), (old, ...))
+        if after is not ... and _on_disk(p) != after:
+            self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
+            self.checks_epoch.clear()
+            self.checks_seen.clear()
+            return self.rel(p), False
+        if before is None:
             p.unlink(missing_ok=True)
         else:
-            lineends.write(p, self.undo_raw.pop(len(self.undo), old))
-        return self.rel(p)
+            lineends.write(p, before)
+        return self.rel(p), True
+
+    def undo_last(self) -> str | None:
+        return self._undo_one()[0] if self.undo else None
+
+    def undo_to(self, n: int) -> tuple[list[str], str]:
+        """Take back every edit after the first n: the files put back, and a note on those left alone."""
+        files: dict[str, bool] = {}   # the earliest edit of a file says how it ended
+        while len(self.undo) > n:
+            rel, done = self._undo_one()
+            files[rel] = done
+        left = [f for f, done in files.items() if not done]
+        return [f for f, done in files.items() if done], f"kept {', '.join(left)}, changed after mentat's edit" if left else ""
+
+    def undo_step(self) -> str:
+        """/undo, and what to say about it."""
+        if not self.undo:
+            return "nothing to undo"
+        done, note = self.undo_to(len(self.undo) - 1)
+        return note or f"reverted {done[0]}"
+
+    def _as_mentat_left(self) -> dict[int, Path]:
+        """The last edit of each file that nobody changed since: its index in undo."""
+        last = {p: i for i, (p, _) in enumerate(self.undo) if i in self.undo_raw}
+        return {i: p for p, i in last.items() if _on_disk(p) == self.undo_raw[i][1]}
 
     def _forget_checks_of_undone_code(self) -> None:
         """A check of an edit that is now undone says nothing about the next edit, which gets the same len(undo)."""
@@ -1364,6 +1423,13 @@ class Workspace:
         for name in [n for n, at in self.checks_epoch.items() if at > now]:
             del self.checks_epoch[name]
             self.checks_seen.pop(name, None)
+
+def _on_disk(p: Path) -> bytes | None:
+    try:
+        return p.read_bytes()
+    except OSError:
+        return None
+
 
 _OWN_SRC = Path(__file__).resolve().parent.parent  # the src/ folder this mentat runs from
 

@@ -15,6 +15,7 @@ const files = require("./files");
 const { setting } = require("./own");
 const { Follow } = require("./follow");
 const { Tab } = require("./tab");
+const unsaved = require("./unsaved");
 const { Chats } = require("./chats");
 const { buildPanelHtml, buildWorkerHtml, buildChatsHtml } = require("./webview");
 
@@ -639,6 +640,7 @@ class MentatViewProvider {
         // Died mid-task (crash, OOM, killed): never leave the panel spinning. Say so, then start a fresh
         // agent, which restores the chat and notes where the task stopped (edits stay on disk).
         this._taskRunning = false;
+        this._held = null;
         if (!this._view) this._notice("mentat stopped unexpectedly.");
         this._post({ type: "cancelled", gone: true, text: `mentat's agent stopped unexpectedly (${signal || "exit code " + code + why()}) `
           + "in the middle of the task. Edits it already made are kept. Restarting it now; say \"continue\" to pick up where it stopped." });
@@ -658,9 +660,25 @@ class MentatViewProvider {
     }
     this._proc = null;
     this._agentUp = false;
+    this._held = null;  // meant for the agent that just stopped
+  }
+
+  /* Send obj once the unsaved files are on disk. What is sent meanwhile (Stop, a mode) waits behind it, in order. */
+  _sendSaved(obj) {
+    const saving = !this._held && unsaved.save();
+    if (!saving) { this._send(obj); return; }
+    this._ensureProcess();  // Stop looks for a running agent
+    const held = this._held = [obj];
+    saving.then((left) => {
+      if (this._held !== held) return;
+      if (left.length) this._post({ type: "info", text: `Not saved: ${left.join(", ")}. mentat reads the copy on disk.` });
+      this._held = null;
+      held.forEach((m) => this._send(m));
+    });
   }
 
   _send(obj) {
+    if (this._held) { this._held.push(obj); return; }
     this._ensureProcess();
     if (this._proc && this._proc.stdin && !this._proc.killed) {
       this._proc.stdin.write(JSON.stringify(obj) + "\n");
@@ -1364,9 +1382,10 @@ class MentatViewProvider {
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
-      if (!this._taskRunning) this._follow.reset();
+      const idle = !this._taskRunning;  // a save during a run could go under an edit whose card waits
+      if (idle) this._follow.reset();
       this._taskRunning = true;
-      this._send(payload);
+      if (idle) this._sendSaved(payload); else this._send(payload);
     } else if (msg.type === "approval") {
       const diff = this._pendingDiffs.get(msg.id);
       if (diff) {
