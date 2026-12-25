@@ -24,6 +24,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote
 
+from . import links
 from .cmdrules import covers
 
 MASK = "••••"
@@ -258,8 +259,13 @@ class Access:
             return True
         return bool(_SECRET_NAMES.match(p.name))
 
+    @property
+    def folders(self) -> list[Path]:
+        """The project's real folders: root, or in a folder of links the folders they lead to, without root."""
+        return list(links.of(self.root).values()) or [self.root]
+
     def where(self, p: Path) -> str:
-        if _under(p, self.root):
+        if _under(p, self.root) or any(_under(p, f) for f in self.folders):
             return "project"
         if any(_under(p, f) for f in self.read_folders()):
             return "extra"

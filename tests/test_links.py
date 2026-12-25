@@ -1,0 +1,96 @@
+"""mentat's folder as a folder of links to projects that lie anywhere: paths, edits, commands and git per project."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from mentat import agent, approvals, checks, facts, links, projects, secretscan
+from test_projects import _agent, _git, _repo
+
+
+@pytest.fixture
+def linked(tmp_path: Path, monkeypatch) -> Path:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("MENTAT_ALLOW_MAIN", raising=False)
+    etl = _repo(tmp_path / "work" / "etl", {
+        "AGENTS.md": "Amounts are whole cents.", "pkg/__init__.py": "", "pkg/total.py": "def total(xs):\n    return sum(xs)\n",
+        "tests/test_total.py": "from pkg.total import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n", ".gitignore": "__pycache__/\n"})
+    front = _repo(tmp_path / "play" / "frontend", {"src/format.js": "export function money(x) { return x }\n"})
+    for d in (etl, front):
+        _git(d, "branch", "-m", "main")
+    return links.folder([front, etl])
+
+
+def test_the_same_projects_always_get_the_same_folder(linked: Path, tmp_path: Path):
+    etl, front = tmp_path / "work" / "etl", tmp_path / "play" / "frontend"
+    assert links.of(linked) == {"etl": etl, "frontend": front}
+    assert links.folder([etl, front]) == links.folder([front, etl / "pkg", etl, etl]) == linked
+    assert links.folder([etl]) == links.folder([etl, etl / "pkg"]) == etl and links.of(etl) == {}
+    assert links.folder([etl, front, tmp_path]) == tmp_path
+    (linked / "etl").unlink()
+    assert links.of(links.folder([etl, front])) == {"etl": etl, "frontend": front}
+
+
+def test_names_that_are_the_same_or_look_like_an_option(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    dirs = [tmp_path / x for x in ("a/app", "b/app", "-P", ".dotfiles", "build")]
+    for d in dirs:
+        d.mkdir(parents=True)
+    root = links.folder(dirs)
+    assert sorted(links.of(root)) == ["P", "a-app", "b-app", "build", "dotfiles"] == sorted(projects.inside(root))
+
+
+def test_files_are_named_through_the_links(linked: Path, tmp_path: Path):
+    ws = _agent(linked).ws
+    real = tmp_path / "work" / "etl" / "pkg" / "total.py"
+    assert ws.rel(ws.raw_path("etl/pkg/total.py")) == ws.rel(ws.raw_path(str(real))) == "etl/pkg/total.py"
+    assert "def total" in ws.read_file(str(real)) and "total" in ws.outline("etl/pkg/total.py")
+    listed = ws.list_files().splitlines()
+    assert "etl/pkg/total.py" in listed and "frontend/src/format.js" in listed
+    assert "frontend/src/format.js" in ws.search("money") and "etl/pkg/total.py" in ws.search("def total", "etl")
+    seen = projects.context(linked)
+    assert "each a git repository of its own: etl and frontend." in seen and "\netl/AGENTS.md:\nAmounts" in seen
+    assert "etl/pkg/total.py (3 lines)" in seen and "frontend/src/format.js" in seen
+
+
+def test_an_edit_lands_in_the_project_on_its_own_branch(linked: Path, tmp_path: Path):
+    a = _agent(linked)
+    etl = tmp_path / "work" / "etl"
+    a.ws.replace_in_file("etl/pkg/total.py", "return sum(xs)", "return sum(xs) + 0")
+    assert "+ 0" in (etl / "pkg" / "total.py").read_text() and a.ws.edit_check.root == linked / "etl"
+    assert _git(etl, "branch", "--show-current").startswith("mentat/")
+    assert _git(tmp_path / "play" / "frontend", "branch", "--show-current") == "main"
+    assert [f["path"] for f in facts.gather(linked, [], a.ws.undo)["files"]] == ["etl/pkg/total.py"]
+    assert a._run_checks(["etl/pkg/total.py"]) == []
+    a.ws.undo_last()
+    assert "+ 0" not in (etl / "pkg" / "total.py").read_text()
+
+
+def test_nothing_is_written_beside_the_links(linked: Path):
+    ws = _agent(linked).ws
+    for path in ("notes.md", "docs/notes.md"):
+        assert ws.write_file(path, "x\n").startswith("error: [fix-arg] nothing written. This folder only links the projects etl, frontend")
+    assert sorted(p.name for p in linked.iterdir()) == ["etl", "frontend"]
+
+
+def test_commands_ask_and_are_guarded_as_in_the_project_alone(linked: Path, tmp_path: Path):
+    a = _agent(linked)
+    ui, etl = a.ui, tmp_path / "work" / "etl"
+    ui.allow, ui.access, ui.hands_off = agent.default_allow(), a.access, []
+    for ok in ("cd etl && python3 -m pytest -q", "cat etl/pkg/total.py", f"cat {etl}/pkg/total.py"):
+        assert approvals._auto_allowed(ui, ok), ok
+    assert not approvals._auto_allowed(ui, "cat etl/../../../work/secret.txt")
+    assert approvals.list_zones(ui) == approvals.auto_zones(ui) == [etl, tmp_path / "play" / "frontend"]
+    assert a.access.where(etl / "x") == "project" and a.access.where(tmp_path / "work" / "other") == "outside"
+    for bad in ("cd etl && git commit -m x", "git -C etl push origin main"):   # no remote, so it could pass for a scratch repository
+        assert "NOT RUN" in a.ws.main_git_guard(bad), bad
+    (etl / "new.py").write_text("x = 1\n")
+    assert secretscan.scan_command("cd etl && git add new.py && git commit -m x", linked, inside=projects.inside(linked)) == []
+
+
+def test_a_pinned_file_keeps_its_name_in_the_workspace(linked: Path, tmp_path: Path):
+    from mentat.context import Store
+    assert Store(linked)._rel(str(tmp_path / "work" / "etl" / "AGENTS.md")) == Store(linked)._rel("etl/AGENTS.md") == "etl/AGENTS.md"
+    assert checks.detect(linked, ["etl/pkg/total.py"], scoped=True)[-1][1] == "cd etl && python3 -m pytest -q -x tests/test_total.py"

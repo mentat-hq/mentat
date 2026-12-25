@@ -9,7 +9,7 @@ import re
 import shlex
 from pathlib import Path
 
-from . import context as context_mod
+from . import context as context_mod, links
 from .repomap import repo_map
 from .workspace import SKIP_DIRS
 
@@ -19,7 +19,10 @@ SHOWN = 6           # with more projects than this (a folder of everything), no 
 
 
 def inside(root: Path) -> list[str]:
-    """The names of the repositories directly in root, sorted. [] when root is a repository itself."""
+    """The names of the repositories directly in root, sorted: every project in a folder of links (links.py). [] when root
+    is a repository itself."""
+    if linked := links.of(root):
+        return list(linked)
     if (root / ".git").exists():
         return []
     try:
@@ -97,7 +100,8 @@ def context(root: Path) -> str:
     names = inside(root)
     if len(names) > 1:
         shown = f": {', '.join(names[:-1])} and {names[-1]}" if len(names) <= SHOWN else ""
-        parts.append(f"\nThis folder holds {len(names)} projects, each a git repository of its own{shown}.")
+        git = ", each a git repository of its own" if all((root / name / ".git").exists() for name in names) else ""
+        parts.append(f"\nThis folder holds {len(names)} projects{git}{shown}.")
     if len(names) <= SHOWN:
         for name in names:
             left = min(RULES_EACH, RULES_ALL // len(names))
