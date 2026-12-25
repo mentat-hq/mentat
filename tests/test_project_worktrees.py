@@ -55,19 +55,22 @@ def test_what_has_no_worktree_stays_as_it_is(made: Trees, tmp_path: Path):
 def test_a_branch_that_only_one_project_has(made: Trees, tmp_path: Path):
     etl = tmp_path / "work" / "etl"
     _git(etl, "branch", "mentat/old")
-    assert made.ensure("etl", "go on", "mentat/old")[0] and made.ensure("frontend", "go on", "mentat/old")[0]
+    made.target = "mentat/old"
+    assert made.ensure("etl", "go on")[0] and made.ensure("frontend", "go on")[0]
     assert (made.trees["etl"].branch, made.trees["frontend"].branch) == ("mentat/old", "mentat/go-on")
     made.remove(delete_branch=True)
     assert "mentat/old" in _git(etl, "branch") and "mentat/" not in _git(tmp_path / "play" / "frontend", "branch")
 
 
 def test_work_on_a_branch_open_elsewhere_is_found_again(made: Trees, tmp_path: Path):
-    made.ensure("etl", "x", "main")   # the person has it checked out, so the worktree is on no branch
+    _git(tmp_path / "work" / "etl", "switch", "-qc", "mine")
+    made.target = "mine"   # the person has it checked out, so the worktree is on no branch
+    made.ensure("etl", "x")
     _write(made, "x = 2\n")
     made.checkpoint("one")
     saved = made.to_dict()
     shutil.rmtree(made.trees["etl"].path)
-    assert _text(adopt(saved, made.home))[0] == "x = 2\n"
+    assert _text(adopt(saved))[0] == "x = 2\n"
 
 
 def test_two_projects_of_one_repository_share_a_worktree(made: Trees, tmp_path: Path):
@@ -139,7 +142,7 @@ def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):
     other = tmp_path / "away"
     _git(tmp_path / "play" / "frontend", "worktree", "add", "-q", str(other))
     other.rename(tmp_path / "unplugged")
-    again = adopt(saved, made.home)
+    again = adopt(saved)
     assert again.root == made.root and _text(again) == ("x = 3\n", "let x = 2\n")
     (tmp_path / "unplugged").rename(other)
     assert _git(other, "status", "--short") == ""   # the person's own worktree on a drive that was away
@@ -148,8 +151,8 @@ def test_a_chat_gets_its_worktrees_back(made: Trees, tmp_path: Path):
     assert again.trees["frontend"].branch == "mentat/x" and again.restore(cp["sha"])[0] and _text(again)[0] == "x = 2\n"
     for t in again.each().values():
         assert worktree.remove(t, delete_branch=True)[0]
-    assert adopt(saved, made.home) is None and adopt({}, made.home) is None
-    assert adopt({**saved, "root": str(made.home)}, made.home) is None
+    assert adopt(saved) is None and adopt({}) is None
+    assert adopt({**saved, "path": str(made.home)}) is None
     (made.home.parent / f"{made.home.name}-a-file").write_text("")
     assert again.root.exists()
     links.folder(list(links.of(made.home).values()))

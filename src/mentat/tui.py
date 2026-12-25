@@ -340,17 +340,17 @@ class InputBox:
             return [*self.menu.rule(w), ("", "\n"), *self.menu.row(w)]
         return [("class:rule", "─" * w + "\n"), ("bold", "┃ ")]
 
-    def _toolbar(self):
+    def _toolbar(self, keys: str = ""):
         from .menu import COLORS
         w, mode = self._width(), self.switch.mode
         if self.menu:
             return [("class:rule", "─" * w + "\n"), *self.menu.status(w, self.note)]
         left = f" {self.switch.label()}"
-        hint = f" · {self.note}" if self.note else f" (shift+tab {'leaves' if mode == 'hands-off' else 'to cycle'})"
+        hint = f" · {self.note}" if self.note else f" ({keys})" if keys else f" (shift+tab {'leaves' if mode == 'hands-off' else 'to cycle'})"
         right = self.right + " "
         if len(left) + len(hint) + len(right) >= w:  # too narrow: the mode and the note matter more than the model's name
             right = ""
-        if len(left) + len(hint) > w and not self.note:
+        if len(left) + len(hint) > w and not (self.note or keys):
             hint = " (shift+tab)" if len(left) + 12 <= w else ""
         gap = max(1, w - len(left) - len(hint) - len(right))
         return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[mode]}", left),

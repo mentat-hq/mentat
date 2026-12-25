@@ -8,7 +8,7 @@
 | small | `qwen3.5:4b` (Vision) | 3.4 GB | 6–9 GB | 16k |
 | small+ | `qwen3.5:9b` (Vision) | 6.6 GB | 10–11 GB | 16k |
 | medium | `gemma4:12b` (Vision) | 9.6 GB | 12–15 GB | 32k |
-| large | `qwen3.8:27b-q3` (Vision) | 14.1 GB | 16 GB+ | 32k |
+| large | `qwen3.8:27b-q3` (Vision) | 14.1 GB | 16 GB+ | 32k, 6k of it for answers while a worker runs |
 
 `auto` (the default) picks the largest tier that fits your GPU. `mentat models` shows what fits your machine and what's downloaded. With `auto`, setup and the chat read the same table (`src/mentat/models.py`), so the model that was downloaded is the one that runs. The name under the chat box says which model runs.
 

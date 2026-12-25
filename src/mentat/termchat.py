@@ -20,11 +20,17 @@ from prompt_toolkit.formatted_text import FormattedText
 from prompt_toolkit.input import DummyInput
 from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
+from prompt_toolkit.utils import get_cwidth as wide
 
-from .answer import Answer, ran
-from .banner import DIM, _c
 from . import stopping
+from .answer import Answer, ran
+from .asking import CARDS, OVER, Ask
+from .banner import DIM, _c
+from .menu import cut
 from .screen import BOX, MIN_COLS, MIN_ROWS, Screen, clip
+
+QUIET_S = 1.0       # a question takes the row of a half-typed message once nothing was typed for this long
+HERE_S = 1.0        # at most one "the person is here" in this time
 
 
 def fits() -> bool:
@@ -49,6 +55,10 @@ class Chat:
         self.taken_back: list[int] = []     # queued messages that Stop gives back
         self.said = False                   # text since the last tool call
         self.queued: dict[int, str] = {}    # sent during the run, not read yet
+        self.asks: list[Ask] = []           # questions of the session; the first is asked
+        self.asking = False                 # it has the input row
+        self.draft = None                   # what was in the row before
+        self.keyed = self.told = self.opened = 0.0  # the last key, the last "here" sent, when the question took the row
         self.failed: BaseException | None = None
         self._steers = 0
         self._keys()
@@ -123,14 +133,13 @@ class Chat:
             self._do("thinking")
         elif kind == "check_diagnostics":       # only an editor has them
             self.send(type="diagnostics", id=ev.get("id"), errors=[])
-        elif kind in ("approve_edit", "approve_command", "approve_access", "ssh_prompt"):
-            self._info(f"refused: {ev.get('path') or ev.get('command') or ev.get('host')} (this screen can't ask yet)")
-            self.send(type="approval", id=ev.get("id"), approved=False)
-        elif kind == "ask":
-            self._info(f"{ev.get('question')} (this screen can't ask yet)")
-            self.send(type="answer", id=ev.get("id"), text="(no answer: decide yourself)")
+        elif kind in CARDS:
+            self._ask(Ask(ev))
+        elif kind == "skipped":                 # Hands-off waited long enough
+            self._asked(ev.get("id"), late=True)
         elif kind in ("done", "cancelled", "error"):
             self.screen.write(self.answer.end())
+            self._asked(late=True)
             self._give_back()
             if kind != "done":
                 self._info("stopped" if kind == "cancelled" else text) if not ev.get("idle") else None
@@ -141,6 +150,78 @@ class Chat:
                 self.began = 0.0
             self.doing, self.stopping, self.said = "", False, False
         self.app.invalidate()
+
+    # ---- questions: one takes the input row, so the box keeps its height
+
+    def _ask(self, ask: Ask) -> None:
+        self.screen.write(self.answer.end())
+        self.screen.line(ask.text)
+        if rule := ask.cut_rule(self.screen.width):
+            self.screen.line(_c(DIM, rule, True))
+        if self.stopping:
+            return      # the Stop is on its way: nobody waits for the answer
+        self.asks.append(ask)
+        self._open()
+
+    def _open(self, now: bool = False) -> None:
+        """Give the first question the input row. A half-typed message keeps it for as long as somebody types, and against a
+        question that is answered by typing until Tab: the rest of the message would be the answer."""
+        if not self.asks or self.asking:
+            return
+        buf = self.session.default_buffer
+        if buf.text and self.keyed and not now:
+            if self.asks[0].options:
+                if (wait := self.keyed + QUIET_S - time.monotonic()) > 0:
+                    self.loop.call_later(wait, self._open)
+                    return
+            else:
+                return
+        layout = self.app.layout
+        layout.focus(buf)       # not in a search of old messages
+        layout.search_links.clear()
+        self.asking, self.draft, self.box.menu, self.box._reading, self.box.note = True, buf.document, None, None, ""
+        self.opened = time.monotonic()
+        buf.reset()
+        self.app.invalidate()
+
+    def _asked(self, req_id=None, late: bool = False) -> None:
+        """This question is over, or without an id all of them. What was typed before it comes back. `late`: it ended by
+        itself, so somebody may still be typing the answer."""
+        first = self.asks[0] if self.asks else None
+        self.asks = [a for a in self.asks if (req_id is not None and a.id != req_id) or (late and a.id == OVER)]
+        if self.asking and first not in self.asks:
+            if late and (first.secret or self.keyed > self.opened):
+                self.asks.insert(0, Ask.over())
+                self.session.default_buffer.reset()
+                return
+            self.session.default_buffer.reset(self.draft)   # also drops what was typed, and its undo steps
+            self.asking, self.draft, self.box._reading, self.box.note = False, None, None, ""
+            self.since = time.monotonic()
+        self._open()
+
+    def _reply(self, reply: dict | None) -> None:
+        if reply is None:
+            return
+        ask = self.asks[0]
+        if ask.kind == "ask" and reply:
+            self._sent(reply["text"])
+        self.keyed = 0.0        # these keys were the answer: the next question needn't wait for them
+        self._asked(ask.id)
+        if reply:
+            self.send(type="answer" if ask.kind == "ask" else "approval", id=ask.id, **reply)
+        self.app.invalidate()
+
+    def _enter(self) -> None:
+        """Enter on a typed answer. One right after the question came was meant for something else."""
+        ask, text = self.asks[0], self.session.default_buffer.text
+        if text or time.monotonic() - self.opened > QUIET_S:
+            self._reply(ask.typed(text))
+
+    def _key_pressed(self, _) -> None:
+        self.keyed = time.monotonic()
+        if self.asks and self.keyed - self.told > HERE_S:   # Hands-off gives them the time again
+            self.told = self.keyed
+            self.send(type="here")
 
     # ---- the box
 
@@ -176,6 +257,7 @@ class Chat:
         self.send(type="task", text=text, images=images)
 
     def stop(self) -> None:
+        self._asked()
         self.stopping, self.stopped, self.taken_back = True, time.monotonic(), list(self.queued)
         for i in self.taken_back:
             self.send(type="unsteer", id=i)
@@ -207,7 +289,32 @@ class Chat:
         kb.add("s-tab", filter=runs)(lambda e: note(e, "the mode can change after this run"))
         kb.add("enter", filter=runs & Condition(lambda: text().startswith("/")))(
             lambda e: note(e, f"{text().split()[0]} works after this run"))
-        kb.add("c-l")(lambda e: self.screen.clear())
+        kb.add("c-l")(lambda e: None if self.asks else self.screen.clear())
+
+        pick = Condition(lambda: self.asking and bool(self.asks[0].options))
+        type_ = Condition(lambda: self.asking and not self.asks[0].options)
+        waits = Condition(lambda: bool(self.asks) and not self.asking)
+        secret = Condition(lambda: self.asking and self.asks[0].secret)
+        self._picks, self._secret = pick, secret
+        mine = {"c-c", "c-d", Keys.SIGINT.value, Keys.CPRResponse.value, Keys.Ignore.value, Keys.Any.value}
+        edits = {"c-h", "delete", "left", "right", "home", "end", "c-a", "c-e", "c-u", Keys.BracketedPaste.value}
+        for k in Keys:      # nothing else reaches the row: no letter picks, no old message or file name stands in for a password
+            if k.value not in mine:
+                kb.add(k, filter=pick, eager=True)(lambda e: None)
+                if k.value not in edits:
+                    kb.add(k, filter=secret, eager=True)(lambda e: None)
+        for k in ("up", "down", "c-l", "c-r", "c-s"):
+            kb.add(k, filter=type_, eager=True)(lambda e: None)
+        kb.add(Keys.Any, filter=pick)(lambda e: None)
+        kb.add(Keys.BracketedPaste, filter=secret, eager=True)(lambda e: e.current_buffer.insert_text(e.data.strip("\r\n")))
+        kb.add("c-u", filter=secret, eager=True)(lambda e: e.current_buffer.reset())     # its own Ctrl-U keeps what it cuts
+        for k in ("left", "right", "up", "down", "enter", "c-j"):
+            name = {"up": "left", "down": "right", "c-j": "enter"}.get(k, k)
+            kb.add(k, filter=pick, eager=True)(lambda e, name=name: self._reply(self.asks[0].key(name)))
+            if name == "enter":
+                kb.add(k, filter=type_, eager=True)(lambda e: self._enter())
+        kb.add("c-c", filter=pick & ~runs)(lambda e: self._asked())
+        kb.add("tab", filter=waits)(lambda e: self._open(now=True))
 
         @kb.add(Keys.CPRResponse, eager=True)
         def _(event):
@@ -219,13 +326,27 @@ class Chat:
 
     def _message(self):
         width, left, right = self.screen.width, "", ""
-        if self.doing:
+        if self.asking:
+            left = cut(self.asks[0].question, width - 2)
+        elif self.asks:
+            left = cut("mentat has a question" + ("" if self.asks[0].options else ": tab answers it"), width - 2)
+        elif self.doing:
             left = f"{'stopping' if self.stopping else self.doing} · {int(time.monotonic() - self.since)}s"
             right = f"{len(self.queued)} queued" if self.queued else ""
         left = left[:max(0, width - len(right) - 2)]
-        row = (left + " " * (width - 1 - len(left) - len(right)) + right).rstrip()
-        self.screen.live = len(row)
-        return FormattedText([("class:hint", row + "\n"), *self.box._message()])
+        row = (left + " " * (width - 1 - wide(left) - len(right)) + right).rstrip()
+        self.screen.live = wide(row)
+        box = [("class:rule", "─" * width + "\n"), *self.asks[0].row(width)] if self._picks() else self.box._message()
+        return FormattedText([("ansiyellow" if self.asks else "class:hint", row + "\n"), *box])
+
+    def _toolbar(self):
+        width = self.screen.width
+        if not self.asking:
+            return FormattedText(self.box._toolbar())
+        about, keys = self.asks[0].status(width)
+        if not about:       # the mode stays in its place, with this hint after it
+            return FormattedText(self.box._toolbar(keys))
+        return FormattedText([("class:rule", "─" * width + "\n"), ("", f" {about}"), ("class:hint", " " * (width - wide(about) - len(keys) - 2) + keys)])
 
     def run(self, task: str | None = None) -> int:
         app, screen = self.app, self.screen
@@ -236,6 +357,10 @@ class Chat:
         self.session.layout.current_window.height = 1           # of several lines, the one with the cursor
         self.session.prompt_continuation = FormattedText([("bold", "┃ ")])
         self.session.default_buffer.accept_handler = self.accept
+        self.session.is_password = self._secret
+        window = self.session.layout.current_window
+        window.always_hide_cursor = window.always_hide_cursor | self._picks
+        app.key_processor.before_key_press += self._key_pressed
         app.erase_when_done = True
         app.cpr_not_supported_callback = lambda: None           # its warning would be printed into the chat
         draw = app._redraw
@@ -251,7 +376,7 @@ class Chat:
 
         screen.clear("\n".join(clip(row, screen.width) for row in self.banner.split("\n")) + "\n")
         try:
-            self.session.prompt(self._message, bottom_toolbar=lambda: FormattedText(self.box._toolbar()),
+            self.session.prompt(self._message, bottom_toolbar=self._toolbar,
                                 reserve_space_for_menu=0, refresh_interval=0.2, pre_run=begin)
         except (EOFError, KeyboardInterrupt):
             pass

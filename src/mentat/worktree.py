@@ -14,6 +14,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import links
+
 DIR = ".mentat/worktrees"
 CHECKPOINT_PREFIX = "mentat checkpoint: "
 _EXCLUDE_LINE = "/.mentat/worktrees/"
@@ -71,7 +73,30 @@ def project_of(root: Path) -> Path:
     for p in (root, *root.parents):
         if p.parent.as_posix().endswith(f"/{DIR}"):
             return p.parents[2] / root.relative_to(p)
-    return root
+    return links.workspace(root)
+
+
+# A chat that works in several projects has a worktrees.Trees: it answers the same questions for all of them.
+def head(wt: Worktree) -> "str | dict[str, str]":
+    """Where it stands now: a commit, one per project in a Trees."""
+    return git(wt.path, "rev-parse", "HEAD")[1] if isinstance(wt, Worktree) else wt.heads()
+
+
+def parts(wt: "Worktree | None", root: Path) -> list[tuple[str, Path, str]]:
+    """[(project, its folder, the commit it started from)]. "" is mentat's folder itself, `root` when there is no worktree."""
+    if wt is None or isinstance(wt, Worktree):
+        return [("", wt.root, wt.base) if wt else ("", root, "")]
+    return [(name, t.root, t.base) for name, t in wt.trees.items()]
+
+
+def made_for(wt: Worktree, branch: str) -> bool:
+    return branch == wt.branch if isinstance(wt, Worktree) else wt.made_for(branch)
+
+
+def drop_unused(wt: Worktree) -> None:
+    """Take a worktree away that holds no work, with the branch mentat made for it."""
+    if unused(wt):
+        remove(wt, delete_branch=not isinstance(wt, Worktree) or not wt.detached and wt.branch.startswith("mentat/"))
 
 
 def _exclude(top: Path) -> None:
@@ -158,6 +183,9 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
 
 def adopt(info: dict) -> Worktree | None:
     """A Worktree from to_dict(), if it still exists on disk."""
+    if "trees" in info:
+        from . import worktrees   # late: it imports this module
+        return worktrees.adopt(info)
     try:
         wt = Worktree(path=Path(info["path"]), branch=str(info["branch"]), base=str(info["base"]),
                       home=Path(info["home"]), prefix=str(info.get("prefix") or ""),
@@ -178,12 +206,16 @@ def _identity(path: Path) -> list[str]:
 
 
 def dirty(wt: Worktree) -> bool:
+    if not isinstance(wt, Worktree):
+        return wt.dirty()
     code, out = git(wt.path, "status", "--porcelain")
     return code == 0 and bool(out.strip())
 
 
 def checkpoint(wt: Worktree, label: str, trailer: str = "") -> dict | None:
     """Commit everything changed in the worktree as one checkpoint. None when nothing changed (or it failed)."""
+    if not isinstance(wt, Worktree):
+        return wt.checkpoint(label, trailer)
     if not dirty(wt):
         return None
     git(wt.path, "add", "-A")
@@ -202,6 +234,8 @@ def checkpoint(wt: Worktree, label: str, trailer: str = "") -> dict | None:
 
 def list_checkpoints(wt: Worktree, mentat_only: bool = False) -> list[dict]:
     """The commits on the task's branch, oldest first. mentat_only: without the worker's own commits."""
+    if not isinstance(wt, Worktree):
+        return [{k: v for k, v in p.items() if k != "heads"} for p in wt.points if p["label"] or not mentat_only]
     code, out = git(wt.path, "log", "--reverse", "--format=%H%x09%s", f"{wt.base}..HEAD")
     if code != 0:
         return []
@@ -218,6 +252,8 @@ def list_checkpoints(wt: Worktree, mentat_only: bool = False) -> list[dict]:
 def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
     """Put the worktree's files back as they were at checkpoint `sha` (or the starting point when sha is the base),
     as a new commit, so nothing is lost and the undo can itself be undone."""
+    if not isinstance(wt, Worktree):
+        return wt.restore(sha)
     known = {c["sha"] for c in list_checkpoints(wt)} | {wt.base}
     full = git(wt.path, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")[1] if sha else ""
     if full not in known:
@@ -235,6 +271,8 @@ def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
 
 
 def remove(wt: Worktree, delete_branch: bool = False) -> tuple[bool, str]:
+    if not isinstance(wt, Worktree):
+        return wt.remove(delete_branch)
     code, out = git(wt.home, "worktree", "remove", "--force", str(wt.path), timeout=60)
     if code != 0:
         return False, out[:200]
@@ -245,11 +283,15 @@ def remove(wt: Worktree, delete_branch: bool = False) -> tuple[bool, str]:
 
 def unused(wt: Worktree) -> bool:
     """No checkpoints and no changes: the task never wrote anything, so the worktree can go."""
+    if not isinstance(wt, Worktree):
+        return wt.unused()
     return not dirty(wt) and git(wt.path, "rev-parse", "HEAD")[1] == wt.base
 
 
 def unpushed(wt: "Worktree") -> int:
     """Commits on the worktree's branch that its upstream doesn't have; 0 with no upstream (never pushed)."""
+    if not isinstance(wt, Worktree):
+        return wt.unpushed()
     code, out = git(wt.path, "rev-list", "--count", "@{u}..HEAD")
     try:
         return int(out) if code == 0 else 0

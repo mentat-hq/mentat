@@ -532,24 +532,26 @@ class Workspace:
         self.home = self.home or self.root
         self.worktree = wt
         self.root = wt.root
-        if self.access is not None and isinstance(wt, worktrees.Trees):
-            self.access.trees = [wt.root, *(t.path for t in wt.each().values())]
+        if isinstance(wt, worktrees.Trees):
+            self.no_worktree |= set(wt.plain)
+            if self.access is not None:
+                self.access.trees = [wt.root, *(t.path for t in wt.each().values())]
         if callable(self.on_reroot):
             self.on_reroot()
 
     def ensure_worktrees(self, names: list[str]) -> tuple[bool, str]:
         """ensure_worktree for these projects of a folder of links: before the first edit in one, or a command that may write."""
         home = self.home or self.root
-        trees, moved, notes = self.worktree or worktrees.Trees.start(home), [], ""
+        trees, moved, notes = self.worktree or worktrees.Trees.start(home, self.target_branch), [], ""
         for name in names:
             if name in trees.trees or name in self.no_worktree:
                 continue
-            target = "" if self.target_branch in ("main", "master") else self.target_branch
-            ok, why = trees.ensure(name, GHOST if self.ghost else self.branch_hint or self.task_hint, target)
+            ok, why = trees.ensure(name, GHOST if self.ghost else self.branch_hint or self.task_hint)
             if ok:
                 moved.append(name)
                 continue
             self.no_worktree.add(name)
+            trees.plain.append(name)
             if why != "not a git repository":
                 self.ui.info(f"(no worktree for {name}: {why}; working in the checkout)")
         if moved:
@@ -562,7 +564,7 @@ class Workspace:
             self.ui.info("(" + notes + ")")
             emit = getattr(self.ui, "emit", None)
             if callable(emit):
-                emit({"type": "worktree", "path": str(trees.root), "branch": trees.branch, "home": str(home)})
+                emit({"type": "worktree", **trees.to_dict()})
             notes = "\nnote: " + notes
         for name in names:
             if name in self.no_worktree:
@@ -612,9 +614,9 @@ class Workspace:
         """Commit the worktree's changes as one undo point and tell the panel. None when there is nothing new."""
         if self.worktree is None:
             return None
-        label_ = GHOST if self.ghost else label
-        cp = (self.worktree.checkpoint(label_, self.attribution) if isinstance(self.worktree, worktrees.Trees)
-              else worktree_mod.checkpoint(self.worktree, label_, self.attribution))
+        cp = worktree_mod.checkpoint(self.worktree, GHOST if self.ghost else label, self.attribution)
+        if cp and callable(self.on_worktree) and isinstance(self.worktree, worktrees.Trees):
+            self.on_worktree(self.worktree)   # the chat keeps its undo points
         if cp and self.ghost:
             cp["label"] = label  # the panel still names the step
         emit = getattr(self.ui, "emit", None)
