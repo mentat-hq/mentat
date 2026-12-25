@@ -115,21 +115,6 @@ def server_key(entry: dict, root: Path) -> str:
                                      sort_keys=True).encode()).hexdigest()[:24]
 
 
-def ask(ui, text: str, why: str, start: bool = False) -> bool:
-    """The person's yes to start a server or to call its tool. A server isn't a shell command and runs outside the sandbox,
-    so no mode answers this for them. In Hands-off the card waits like every other one, then it is skipped and listed.
-    A `start` is remembered only by server_key, never by the text on its card."""
-    from . import skipped
-    from .approvals import _remembered_exact
-    if not start and _remembered_exact(ui, text):  # "Allow for this chat" on the same call
-        return True
-    ui.ask_kind, ui.force_card, ui.ask_once = "mcp", why, start
-    try:
-        return skipped.outside_a_tool(ui, lambda: ui.approve_command(text), {"type": "approve_command", "command": text, "remember": {"why": why}})
-    finally:
-        ui.ask_kind, ui.force_card, ui.ask_once = "command", False, False
-
-
 def scan(root: Path, home: Path | None = None) -> list[dict]:
     """Every MCP server entry found, including skipped ones, with why. Starts nothing."""
     entries: list[dict] = []

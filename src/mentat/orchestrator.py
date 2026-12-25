@@ -398,7 +398,7 @@ class Orchestrator:
         ui=None,
         plan_only: bool = False,
         profile: str = "coder",
-        enable_mcp: bool = True,
+        enable_mcp: bool = False,  # does nothing: mentat has no MCP
         attribution: bool = True,
         worker_factory: Callable[..., agent_mod.Agent] | None = None,
         chat_fn: Callable | None = None,
@@ -413,7 +413,6 @@ class Orchestrator:
         self.ui = ui or agent_mod.TerminalUI()
         self.plan_only = plan_only
         self.profile = profile
-        self.enable_mcp = enable_mcp
         self.attribution = attribution
         self._worker_factory = worker_factory or agent_mod.Agent
         self._chat_fn = chat_fn or _default_chat
@@ -500,7 +499,6 @@ class Orchestrator:
             ui=self.ui,
             plan=self.plan_only,
             profile=self.profile,
-            enable_mcp=self.enable_mcp,
             attribution=self.attribution,
         )
         # The worker listens to the orchestrator's Stop and leaves clearing it to the orchestrator, so a

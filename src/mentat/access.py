@@ -179,7 +179,8 @@ class Access:
         """[{"kind": "exact"|"prefix", "rule": str}] remembered for this project."""
         rules = self._load().get("command_rules", {}).get(str(self.root), [])
         return [r for r in rules if isinstance(r, dict) and r.get("kind") in ("exact", "prefix")
-                and isinstance(r.get("rule"), str) and r["rule"]]
+                and isinstance(r.get("rule"), str) and r["rule"]
+                and not r["rule"].startswith("mcp:")]  # a yes to an MCP tool, from when mentat had them, is no command
 
     def add_command_rule(self, kind: str, rule: str) -> None:
         data = self._load()

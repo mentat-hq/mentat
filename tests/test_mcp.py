@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import io
 import json
 import sys
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, mcp, skipped
+from mentat import mcp
 
 SERVER = """\
 import json, os, sys
@@ -192,38 +191,6 @@ def test_online_risk_flags_package_runners():
     assert not mcp.online_risk("python3", ["/home/me/srv.py"])
 
 
-class _ApproveUI:
-    def __init__(self):
-        self.infos: list[str] = []
-        self.asked: list[str] = []
-
-    def approve_command(self, command: str) -> bool:
-        self.asked.append(command)
-        return True
-
-    def info(self, text: str) -> None:
-        self.infos.append(text)
-
-
-def test_agent_announces_mcp_once_and_stats_list_servers(env, monkeypatch):
-    root, home, srv = env
-    monkeypatch.setenv("HOME", str(home))
-    _write(root / ".mcp.json", {"mcpServers": {"s": _local(srv, "s")}})
-    a = agent.Agent(root, "m", agent.TerminalUI(color=False))
-    ui = _ApproveUI()
-    a.ui = ui  # type: ignore[assignment]
-    a.mcp.home = home
-    a.mcp.approvals = mcp._Approvals(home)
-    try:
-        a.tools()
-        a.tools()
-        assert len(ui.asked) == 1 and "start MCP server 's'" in ui.asked[0]
-        assert ui.infos == ["MCP: 1 server, 3 tools (s)"]
-        assert a.get_stats()["mcp_servers"] == ["s (3 tools)"]
-    finally:
-        a.mcp.close()
-
-
 def test_kirocrew_new_paths_and_legacy_precedence(env):
     root, home, srv = env
     _write(root / ".kiro" / "crew" / "mcp.json", {
@@ -310,59 +277,3 @@ def test_a_users_server_is_approved_per_project(env, tmp_path: Path):
         hub = mcp.MCPHub(folder, home=home, approve=lambda *_, yes=yes: yes)
         assert bool(hub.load()) == starts
         hub.close()
-
-
-@pytest.mark.parametrize("mode", ["hands-off", "aggressive"])
-@pytest.mark.parametrize("sandbox", [True, False])
-def test_no_mode_says_yes_to_a_server(env, monkeypatch, mode, sandbox):
-    root, home, _ = env
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setattr(approvals, "sandbox_ready", lambda: sandbox)
-    monkeypatch.setattr(skipped, "WAIT_S", 0.3)
-    (root / "srv.py").write_text(SERVER + "\n")
-    _write(root / ".mcp.json", {"mcpServers": {"s": {"command": "python3", "args": ["srv.py"]}}})
-    out = io.StringIO()
-    ui = agent.JsonUI(allow=agent.default_allow(), out=out)
-    a = agent.Agent(root, "m", ui)
-    a.mcp.home, a.mcp.approvals = home, mcp._Approvals(home)
-    said: list[dict] = [{}]
-    monkeypatch.setattr(ui, "_wait", lambda *_, **__: said[0])
-    if mode == "hands-off":
-        ui.hands_off = [root.resolve()]
-    else:
-        ui.auto_edit, ui.auto_preset = True, agent.auto_preset("aggressive")
-    try:
-        assert not a.mcp.load()
-        card = next(json.loads(x) for x in out.getvalue().splitlines() if '"approve_command"' in x)
-        assert "start MCP server 's'" in card["command"] and set(card["remember"]) == {"why"}
-        for _ in range(3 if mode == "hands-off" else 0):  # each worker has its own hub: no second card, and no stop
-            a.mcp._loaded = False
-            assert not a.mcp.load()
-        assert out.getvalue().count('"approve_command"') == 1 and not skipped.stuck(ui, a)
-        if mode == "hands-off":
-            assert "start MCP server 's'" in skipped.report(ui, "Done.")
-        a.mcp._loaded = False
-        skipped.here(ui)  # they wrote again
-        said[0] = {"approved": True}
-        assert len(a.mcp.load()) == 3
-        said[0] = {}
-        assert skipped.call(ui, a.call, "mcp__s__ping", {}).startswith("NOT RUN")
-        said[0] = {"approved": True}
-        skipped.here(ui)
-        assert skipped.call(ui, a.call, "mcp__s__ping", {}).startswith("echo:ping")
-        assert not ui.force_card and ui.ask_kind == "command"
-    finally:
-        a.mcp.close()
-
-
-def test_a_server_start_in_the_terminal_does_not_wait_for_good(env, monkeypatch):
-    ui = agent.TerminalUI(color=False)
-    ui.hands_off = [env[0]]
-    monkeypatch.setattr(skipped, "WAIT_S", 0.1)
-    monkeypatch.setattr(ui, "_yes", lambda *_: skipped.typed(ui))
-    monkeypatch.setattr(skipped.select, "select", lambda *_: ([], [], []))
-    assert not mcp.ask(ui, "start MCP server 's'", "why")
-    assert [s["text"] for s in skipped.of(ui).steps] == ["start MCP server 's'"]
-    skipped.here(ui)
-    ui.chat_rules = [{"kind": "exact", "rule": "start MCP server 's'"}]
-    assert not mcp.ask(ui, "start MCP server 's'", "why", start=True)  # its text alone is no approval

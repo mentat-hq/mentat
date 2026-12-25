@@ -441,8 +441,6 @@ def remember_options(ui, command: str) -> dict:
     why = always_ask_reason(cmd, acc)
     if why:
         return {"why": f"Asks every time: {why}"}
-    if getattr(ui, "ask_once", False):  # an MCP server's start: mcp.py remembers a yes itself
-        return {"why": str(ui.force_card)}
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     if _uploads(ui, cmd):

@@ -33,7 +33,7 @@ FIELDS = ("schema", "version", "run_id", "parent_id", "source", "mentat", "model
 ENDS = ("done", "unfinished", "max_turns", "loop_stop", "search_stop", "cancelled", "error")
 ERROR_CLASSES = ("", "ollama_http", "bad_tool_call", "tool_crash", "timeout", "context_overflow", "cancelled",
                  "unknown")
-APPROVAL_KINDS = ("edit", "command", "outside_folder", "ssh", "mcp")
+APPROVAL_KINDS = ("edit", "command", "outside_folder", "ssh")
 APPROVAL_DECISIONS = ("once", "always", "deny")
 
 
