@@ -27,6 +27,7 @@
   {"assert": "(() => { const st = window.__worker.state(), n = (a, t) => a.filter((x) => x.includes(t)).length; return n(st.says, 'Looking for the dot styles first') === 1 && n(st.steps, 'cat notes.txt') === 1; })()", "msg": "what already happened shows once"},
   {"assert": "getComputedStyle(document.querySelector('.wk-head')).display === 'flex'", "msg": "the tab has its styles"},
   {"workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /Make the rail dots amber/.test(t.textContent))", "msg": "VS Code's tab has the worker's title"},
+  {"workbenchAssert": "(() => { const t = [...document.querySelectorAll('.tab.active')].find((x) => /Make the rail dots amber/.test(x.textContent)), dark = !!document.querySelector('.monaco-workbench.vs-dark'); return [t, ...t.querySelectorAll('*')].some((e) => ['', '::before'].some((p) => getComputedStyle(e, p || null).backgroundImage.includes(dark ? 'icon-dark.svg' : 'icon-light.svg'))); })()", "msg": "the tab's icon fits the theme"},
   {"js": "(() => { const i = document.querySelector('.wk-input'); i.value = 'also the light theme'; i.dispatchEvent(new Event('input')); document.querySelector('.send-btn').click(); return document.querySelector('.wk-input').value; })()"},
   {"wait": "window.__worker.state().says.filter((t) => t.includes('also the light theme')).length === 1", "timeout": 15000},
   {"js": "document.querySelector('.wk-group > button').click(), 1"},

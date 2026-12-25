@@ -3,6 +3,7 @@
  "about": "Text you typed in the editor but didn't save is saved when you send a message, so mentat reads and edits it.",
  "files": {"a.py": "x = 1\ny = 5\n"},
  "open": ["a.py"],
+ "userSettings": {"mentat.autoEdit": false, "mentat.allowCommands": []},
  "orchestrator": true,
  "model": {
   "model": "fake:1b",
