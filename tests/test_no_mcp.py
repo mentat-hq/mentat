@@ -84,3 +84,15 @@ def test_a_saved_yes_to_an_mcp_tool_is_no_command_rule(old_setup):
     ui = agent.JsonUI(allow=[], out=io.StringIO())
     ui.access = acc
     assert approvals.remembered(ui, "make x") and not approvals.remembered(ui, 'mcp:mcp__s__ping {"a": "b"}')
+
+
+def test_the_model_hears_that_there_is_no_mcp_only_when_a_message_names_it():
+    from mentat import llm, nudges
+    system, tool = {"role": "system", "content": "S"}, {"role": "tool", "content": "mcp"}
+    says = {"role": "assistant", "content": "mcp"}
+    def sent(*words):
+        return llm.body("m", [system, *({"role": "user", "content": w} for w in words), says, tool], 8192)["messages"]
+    assert sent("add this MCP server")[0]["content"] == f"S\n\n{nudges.NO_MCP}" == sent("my mcps", "and now?")[0]["content"]
+    assert all(sent(w)[0] is not system for w in ('{"mcpServers": {}}', "fix mcp_server.py", "Model Context Protocol")) and len(nudges.NO_MCP) < 500
+    assert sent("what can you do?", "gcc -mcpu=native")[0] is system and system["content"] == "S"  # a file that names it doesn't count, the chat keeps no line
+    assert llm.body("m", [], 8192)["messages"] == []
