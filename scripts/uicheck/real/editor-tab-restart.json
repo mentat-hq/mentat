@@ -1,0 +1,25 @@
+{
+ "files": {"cart.py": "x = 1\n"},
+ "model": {"model": "qwen3.8:27b-q3", "turns": [], "default": "Done. `total` in cart.py adds up the prices."},
+ "git": true,
+ "about": "VS Code starts the extensions again without a reload when a second folder is added or the first one changes. The chat on screen belongs to nobody then: a live one takes its place, in the same column, and answers.",
+ "uiLimits": false,
+ "size": "1920x1010",
+ "start": "tab",
+ "name": "editor-tab-restart",
+ "open": ["cart.py"],
+ "steps": [
+  {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!([...document.querySelectorAll('.editor-group-container')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join('+')).join(' | ') === 'mentat | cart.py'); if (v || Date.now() - t0 > 8000) { clearInterval(iv); ok(v); } }, 100); })", "msg": "mentat on the left, the file beside it"},
+  {"frame": "tab", "timeout": 20000},
+  {"wait": "document.activeElement.id === 'input'", "timeout": 15000},
+  {"workbenchAssert": "(() => { document.querySelectorAll('iframe.webview').forEach((f) => { f.dataset.old = '1'; }); document.body.dataset.widths = [...document.querySelectorAll('.editor-group-container')].map((g) => Math.round(g.getBoundingClientRect().width)).sort().join(); return true; })()"},
+  {"command": "Developer: Restart Extension Host"},
+  {"workbenchAssert": "new Promise((ok) => { const t0 = Date.now(); const iv = setInterval(() => { const v = !!(!document.querySelector('iframe.webview[data-old]') && [...document.querySelectorAll('.editor-group-container')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((g) => [...g.querySelectorAll('.tab')].map((t) => t.textContent.trim()).join('+')).join(' | ') === 'mentat | cart.py'); if (v || Date.now() - t0 > 20000) { clearInterval(iv); ok(v); } }, 100); })", "timeout": 25000, "msg": "the old pages are gone, and there is one mentat in its place"},
+  {"workbenchAssert": "document.body.dataset.widths === [...document.querySelectorAll('.editor-group-container')].map((g) => Math.round(g.getBoundingClientRect().width)).sort().join()", "msg": "the columns keep their widths"},
+  {"frame": "tab", "timeout": 20000},
+  {"wait": "document.activeElement.id === 'input'", "timeout": 15000},
+  {"send": "What does total do?"},
+  {"wait": "!window.__mentat.state().busy && document.body.innerText.includes('adds up the prices')", "timeout": 20000},
+  {"workbenchAssert": "document.querySelector('.part.auxiliarybar').getBoundingClientRect().width === 0", "msg": "no second mentat in the side bar"}
+ ]
+}

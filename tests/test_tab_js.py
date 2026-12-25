@@ -194,20 +194,32 @@ def test_a_reload_that_brings_the_tab_back_is_told_from_a_new_start():
       groups.all[0].activeTab = t; return [...out, Tab.returns()];""") == [False, False, True]
 
 
+def test_tabs_left_by_a_restart_of_the_extensions_make_room_for_a_live_chat_in_the_same_column():
+    out = run("""groups.all = [group(["a.py"]), group()]; old("mentat.details", groups.all[0]); old("mentat.chat", groups.all[1]);
+      await tab.replace(); const all = columns().map((g) => g.tabs.map((t) => t.label));
+      return [all, tab.on, made.length, names(), (await tab.replace(), made.length)];""")
+    assert out == [[["a.py"], ["mentat"]], True, 1, ["setContext", "pinEditor"], 1]  # no column was added, moved or resized
+
+
+def test_a_chat_that_was_closed_stays_closed_when_the_extensions_restart():
+    assert run("await tab.replace(); return [made.length, tab.taken];") == [0, False]
+
+
 def test_vs_codes_welcome_page_makes_room():
     out = run("""groups.all = [group(["Welcome"])]; await tab.open(); return [columns().map((g) => g.tabs.map((t) => t.label)), names()];""")
     assert out == [[["mentat"]], ["setContext", "pinEditor", "lockEditorGroup"]]
 
 
-@pytest.mark.parametrize("env, loose, returns, did", [
-    ("side", False, False, "side"), ("", True, False, "side"), ("", False, True, ""), ("", False, False, "tab")])
-def test_start_picks_the_tab_the_side_bar_or_nothing(env, loose, returns, did):
+@pytest.mark.parametrize("env, loose, returns, window, did", [
+    ("side", False, False, "", "side"), ("", True, False, "", "side"), ("", False, True, "", ""), ("", False, False, "", "tab"),
+    ("", False, True, "seen", "replace"), ("", False, False, "seen", "replace")])
+def test_start_picks_the_tab_the_side_bar_or_nothing(env, loose, returns, window, did):
     src = TAB.with_name("extension.js").read_text()
     body = src[src.index("  start() {"):src.index("  /** A click in mentat's section")]
     code = f"""let did = ""; const showOnce = () => {{ did = "side"; }}, Tab = {{ loose: () => {json.dumps(loose)}, returns: () => {json.dumps(returns)} }};
-      let closed = 0; const seen = {{}}, runQuiet = (c) => {{ closed += c === "workbench.action.closeAuxiliaryBar"; }};
-      class P {{ {body} async _openTab() {{ did = "tab"; this._tab.on = true; }} }} process.env.MENTAT_START = {json.dumps(env)};
-      const p = new P(); p._context = {{ workspaceState: {{ get: (k) => seen[k], update: (k, v) => {{ seen[k] = v; }} }} }};
+      let closed = 0, windows = ["seen"]; const vscode = {{ env: {{ get sessionId() {{ return {json.dumps(window)} || "new" + windows.length; }} }} }}, seen = {{}}, runQuiet = (c) => {{ closed += c === "workbench.action.closeAuxiliaryBar"; }};
+      class P {{ {body} async _openTab(how = "tab") {{ did = how; this._tab.on = true; }} }} process.env.MENTAT_START = {json.dumps(env)};
+      const p = new P(); p._context = {{ globalState: {{ get: () => windows, update: (_, v) => {{ windows = v; }} }}, workspaceState: {{ get: (k) => seen[k], update: (k, v) => {{ seen[k] = v; }} }} }};
       let placed = 0, back = 0; p._chats = {{ place: async () => !placed++, wait: async () => {{}} }}; p._tab = {{ on: {json.dumps(returns)}, open: () => {{ back++; }} }};
       p.start(); p.start(); setTimeout(() => process.stdout.write(did + closed + " " + placed + back));"""
     got = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30, check=True).stdout
