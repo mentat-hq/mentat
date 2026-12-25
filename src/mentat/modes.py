@@ -12,6 +12,7 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
     Refused Hands-off folders come back with their reason; with none left, or no such preset, the mode falls back to edit."""
     m = str(mode or "edit").strip().lower()
     zones, refused = [], []
+    was = agent.plan, agent.ws.ui.hands_off
     if m == "hands-off":
         for f in folders or []:
             why = access_mod.hands_off_folder_refusal(str(f))
@@ -26,7 +27,8 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
         m, refused = "edit", [f"no Auto preset named {preset}"]
     agent.ws.ui.auto_edit = m in ("auto", "hands-off")
     agent.ws.ui.hands_off = zones
-    agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the unlocked folders
+    if was != (m == "ask", zones):  # else a run under way would read its whole chat again for nothing
+        agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the unlocked folders
     agent.ws.ui.auto_preset = p
     return m, zones, refused, p
 
