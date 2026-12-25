@@ -21,8 +21,10 @@ _seen: dict[Path, dict[str, Path]] = {}
 
 def folder(dirs: list[Path]) -> Path:
     """The folder for these projects: always the same one for the same set, whatever their order. With one left, after
-    leaving out folders inside another, that folder itself. ValueError for one that holds mentat's own folders."""
+    leaving out folders inside another, that folder itself. ValueError for one that holds mentat's own folders or is one."""
     real = sorted({d.expanduser().resolve() for d in dirs})
+    if own := next((d for d in real if d == home() or home() in d.parents), None):
+        raise ValueError(f"{own} is mentat's own folder. Open the projects themselves")
     real = [d for d in real if not any(other in d.parents for other in real)]
     if len(real) == 1:
         return real[0]
@@ -97,6 +99,11 @@ def of(root: Path) -> dict[str, Path]:
         return {}
     _seen[root] = {p.name: _target(p) for p in sorted(root.iterdir()) if p.is_symlink()}
     return _seen[root]
+
+
+def projects(root: Path) -> list[Path]:
+    """The real folders mentat works in from root: the linked ones, or root itself."""
+    return list(of(root).values()) or [root]
 
 
 def back(root: Path, p: Path) -> Path:

@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, llamacpp, llm, offline, ollama, ollama_removal, other_agents, switches, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, switches, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 from .working import WorkingUI
@@ -713,10 +713,16 @@ def cmd_agent(args: argparse.Namespace) -> int:
         os.environ["MENTAT_HW"] = args.hardware
     hw = hardware.detect()
     hardware.apply_env(hw, simulated=bool(os.environ.get("MENTAT_HW") or os.environ.get("MENTAT_VRAM_GB")))
-    root = Path(args.dir).expanduser().resolve()
-    if not root.is_dir():
-        bad(f"not a folder: {root}")
+    dirs = [Path(d).expanduser().resolve() for d in args.dir or ["."]]
+    if missing := next((d for d in dirs if not d.is_dir()), None):
+        bad(f"not a folder: {missing}")
         return 1
+    try:
+        root = links.folder(dirs)
+    except (OSError, ValueError) as e:
+        bad(str(e))
+        return 1
+    projects = links.projects(root)
     last, name = getattr(args, "last", False), getattr(args, "resume", None)
     name = name if name is None else name.strip()
     if why := _cannot_start_with(args, last, name):
@@ -729,7 +735,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     chat = not args.json
     if chat and banner.is_tty() and sys.stdin.isatty():
         from . import tui
-        if not tui.trust_check(root):
+        if not all(tui.trust_check(d) for d in projects):
             return 0
         print("\033[2J\033[H", end="", flush=True)  # the chat starts on a clean screen, like `claude`
     # piped stdout carries only the answer (#375): the banner goes to stderr
@@ -1120,7 +1126,8 @@ def build_parser() -> argparse.ArgumentParser:
                         description="Chat with the local-only coding agent in this folder (talks only to the model server on 127.0.0.1).")
     p.chat = ag
     ag.add_argument("task", nargs="?", help="optional first task to run")
-    ag.add_argument("--dir", "-C", default=".", help="project folder (default: current directory)")
+    ag.add_argument("--dir", "-C", action="append",
+                    help="project folder (default: current directory); repeat it to work in several projects at once")
     ag.add_argument("--model", "-m", help="model name (default: tier default)")
     ag.add_argument("--context", type=int, help="context window in tokens (default: this computer's tier)")
     ag.add_argument("--plan", action="store_true", help="start in PLAN mode (read-only)")

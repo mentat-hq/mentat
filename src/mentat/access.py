@@ -99,11 +99,13 @@ def hands_off_folder_refusal(folder: str | Path, home: Path | None = None) -> st
 
 def hands_off_folders(root: Path, saved: list[str] | None = None, home: Path | None = None) -> list[dict]:
     """The folders the Hands-off menu offers, in the terminal and in VS Code: {path, kind, why, on}, ticked ones first.
-    Only a git project starts ticked, since deletes elsewhere can't be undone. `saved` (the last pick) wins over that."""
-    home, git, out = (home or Path.home()).resolve(), (root / ".git").exists(), {}
+    Only a git project starts ticked, since deletes elsewhere can't be undone, and none in a folder of links: commands there
+    still run in the person's own checkouts. `saved` (the last pick) wins over that."""
+    home, out = (home or Path.home()).resolve(), {}
     picked = [str(Path(x).expanduser().resolve()) for x in saved or [] if not hands_off_folder_refusal(x, home)]
     for folder, kind, why, on in [
-            (root, "git" if git else "folder", "This project. Git keeps what's committed" if git else "This project. No git, no undo", git),
+            *((p, "git", "This project. Git keeps what's committed", not links.of(root)) if (p / ".git").exists() else
+              (p, "folder", "This project. No git, no undo", False) for p in links.projects(root)),
             (home / "Downloads", "download", "Deletes here can't be undone", False),
             *((x, "folder", "Picked last time", True) for x in picked)]:
         if not hands_off_folder_refusal(folder, home) and str(path := Path(folder).resolve()) not in out:
@@ -262,7 +264,7 @@ class Access:
     @property
     def folders(self) -> list[Path]:
         """The project's real folders: root, or in a folder of links the folders they lead to, without root."""
-        return list(links.of(self.root).values()) or [self.root]
+        return links.projects(self.root)
 
     def where(self, p: Path) -> str:
         if _under(p, self.root) or any(_under(p, f) for f in self.folders):

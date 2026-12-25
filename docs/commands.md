@@ -2,6 +2,7 @@
 
 ```
 mentat [--dir PATH] [--model NAME] [--plan] [--sysops] [--auto-edit] [--once] [TASK]   chat in this folder
+mentat --dir A --dir B     one chat for several projects, each with its own rules, tests and branch
 mentat --hands-off PATH    work without asking inside PATH (repeatable)
 mentat --auto-preset NAME  start in Auto mode with this preset: default, aggressive or one of your own
 mentat --incognito         don't save this chat
