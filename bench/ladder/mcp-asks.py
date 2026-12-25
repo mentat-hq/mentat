@@ -14,6 +14,7 @@ without the line (`plain`): right there means "Drop it", wrong there too says no
 The .mcp.json ask names mentat's own file name on purpose: doing that edit is right, because the person asked for the file.
 Whoever reads a "Drop" reads the answer too. If only the grader was wrong, it is fixed and the test runs once more. This is the last
 version of the line: after a "Drop" there is no third wording, and the README says that mentat has no MCP.
+Result (Actions run 51851358889, on ac99f59): "Keep the line", 10 of 10 asks and 3 of 3 pieces of normal work right.
 """
 import json
 import os
