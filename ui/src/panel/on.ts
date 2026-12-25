@@ -13,8 +13,6 @@ import { addCard, skipCard } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
-import { onFiles } from "./views/FileList";
-import { onFile } from "./views/FilePage";
 import { chatsAct, fsToggle, onSessions, takeKeyboard } from "./views/FullScreen";
 import { onHosts, onSshActivity } from "./views/Hosts";
 import { onProgress, renderLive, TOOL_LABELS, waitingOnPerson } from "./views/LiveLine";
@@ -51,8 +49,6 @@ export function on(ev: Msg): void {
     case "ssh_job_end": return;  // the extension shows a notice when the panel is hidden
     case "context": case "context_changed": onContext(ev); return;
     case "settings": onSettings(ev.msg); return;
-    case "file": onFile(ev); return;
-    case "files": onFiles(ev); return;
     case "details": onDetails(ev); return;
     case "details_act": onDetailsAct(ev.key); return;
     case "details_show": if (ev.tab === "cx") cxOpen(); else ovOpen(ev.tab); return;

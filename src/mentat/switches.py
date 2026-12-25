@@ -2,7 +2,6 @@
 turned on (docs/self-hosting-benchmark.md, "Harness switches"). Turn one on with MENTAT_<NAME>=1 (workers the
 orchestrator starts inherit it) or bench/selfhost/run.py --switch NAME. None of them depends on the model.
 
-  STILL_TERMINAL: not for the bench. The terminal chat on the panel's session, its input box open during a run (termchat.py).
   (Graduated to default ON: SLIM_TOOLS — trims worker tool schemas to core coding tools, loading SSH and
    gpu_status only when named (#483); MENTAT_SLIM_TOOLS=0 opts out.)
 """
@@ -14,7 +13,7 @@ import re
 
 # Every experiment ends: name -> the last day for its deciding test, "YYYY-MM-DD" (UTC), at most two weeks after it is added.
 # Past that day scripts/ci_guards.py and the tests fail until the switch is on for good or deleted.
-ENDS: dict[str, str] = {"STILL_TERMINAL": "2027-01-07"}
+ENDS: dict[str, str] = {}
 NAMES = list(ENDS)
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 

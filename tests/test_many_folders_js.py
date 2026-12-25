@@ -50,24 +50,17 @@ def test_every_folder_goes_to_mentat_and_names_lead_both_ways(two, tmp_path: Pat
     assert out["names"] == ["etl/lib/b.py", "frontend/new.js", "etl/run.py", "/elsewhere/x.py"]
 
 
-def test_the_files_list_and_the_diff_cover_every_project(two):
+def test_uncommitted_changes_and_the_context_cover_every_project(two):
     dirs, root = two
+    (dirs[1] / "src" / "main.js").write_text("let z\n")
     out = node(dirs, root, """
-      await provider._files({ op: "list", dirs: ["etl", "frontend/src"] });
-      const list = posted.pop(); provider._fullScreen = true; provider._view = { visible: true };
-      await provider._files({ op: "diff", path: "etl/run.py" });
-      const file = posted.pop();
+      posted.length = 0;
       provider._onWebviewMessage({ type: "attach_diff" }); provider._sendRepoHints(); await new Promise((r) => setTimeout(r, 500));
       provider._onAgentEvent({ type: "context", context: { root: ROOT, pins: [] } });
-      console.log(JSON.stringify({ list, file, rest: posted }));""")
-    got = out["list"]
-    assert got["root"] == str(root) and sorted(got["changed"]) == ["etl/run.py", "frontend/new.js"]
-    assert got["dirs"][""] == [{"path": "etl", "dir": True}, {"path": "frontend", "dir": True}]
-    assert [r["path"] for r in got["dirs"]["etl"]] == ["etl/lib", "etl/run.py"] and got["dirs"]["frontend/src"] == [{"path": "frontend/src/main.js", "dir": False}]
-    assert out["file"]["path"] == "etl/run.py" and out["file"]["file"] == f"{root}/etl/run.py" and "+x = 2" in out["file"]["diff"]
-    kinds = {m["type"]: m for m in out["rest"]}
-    assert "# etl\ndiff --git" in kinds["insert_input"]["text"] and "frontend" not in kinds["insert_input"]["text"]
-    assert kinds["repo_hints"]["dirtyCount"] == 2 and kinds["context"]["context"]["root"] == "etl, frontend"
+      console.log(JSON.stringify(Object.fromEntries(posted.map((m) => [m.type, m]))));""")
+    text = out["insert_input"]["text"]
+    assert text.index("# etl\n") < text.index("+x = 2") < text.index("# frontend\n") < text.index("+let z")
+    assert out["repo_hints"]["dirtyCount"] == 3 and out["context"]["context"]["root"] == "etl, frontend"
 
 
 def test_one_folder_stays_as_it_was(two):
@@ -88,30 +81,24 @@ def test_folders_reached_through_a_link_or_gone_or_inside_another(two, tmp_path:
     assert out == [["--json", "--dir", str(opened[0]), "--dir", str(opened[1]), "--orchestrator"], f"{opened[0]}/run.py", "etl/run.py", "etl"]
     out = node([dirs[0] / "lib", dirs[0]], links.folder([dirs[0] / "lib", dirs[0]]), """
       const [lib, etl] = JSON.parse(process.argv[2]);
-      await provider._files({ op: "list", dirs: [] });
-      console.log(JSON.stringify([ROOT === etl, provider._named(lib + "/b.py"), provider._named(etl + "/run.py"), posted.pop().root]));""")
-    assert out == [True, "lib/b.py", "run.py", str(dirs[0])]
+      console.log(JSON.stringify([ROOT === etl, provider._named(lib + "/b.py"), provider._named(etl + "/run.py")]));""")
+    assert out == [True, "lib/b.py", "run.py"]
 
 
-def test_a_chats_worktrees_are_listed_and_shown_from_where_they_are(two):
+def test_a_chats_files_open_from_its_worktrees(two):
     dirs, root = two
     trees = [d / ".mentat" / "worktrees" / "one" for d in dirs]
     for d, tree in zip(dirs, trees):
         subprocess.run(["git", "-C", str(d), "worktree", "add", "-q", "-b", "one", str(tree)], check=True)
     chat = links.fill(root.with_name(root.name + "-12345678"), {"etl": trees[0], "frontend": trees[1]})
-    (trees[1] / "src" / "main.js").write_text("let z\n")
     out = node(dirs, root, f"""
+      const seen = []; vscode.workspace.openTextDocument = async (u) => seen.push(u.fsPath); vscode.window.showTextDocument = async () => {{}};
+      vscode.Position = vscode.Range = class {{}};
       provider._onAgentEvent({{ type: "worktree", path: {json.dumps(str(chat))}, branch: "one" }});
-      await provider._files({{ op: "list", dirs: [] }}); const list = posted.pop();
-      const shown = []; vscode.Uri.from = (u) => ({{ ...u, fsPath: u.path }}); provider._diffProvider = {{ set() {{}} }}; vscode.commands.executeCommand = async (c, a, b) => shown.push(c, b && b.fsPath);
-      provider._tab = {{ on: true, beside: 2 }};
-      await provider._files({{ op: "diff", path: "frontend/src/main.js" }});
-      require("fs").unlinkSync({json.dumps(str(chat / "etl"))});
-      await provider._files({{ op: "list", dirs: [] }}); const less = posted.pop();
-      console.log(JSON.stringify({{ list, shown, less }}));""")
-    assert out["list"]["root"] == str(chat) and out["list"]["changed"] == ["frontend/src/main.js"]
-    assert out["shown"] == ["vscode.diff", str(trees[1] / "src" / "main.js")]
-    assert out["less"]["dirs"][""] == [{"path": "frontend", "dir": True}]
+      await provider._openFile("frontend/src/main.js"); await provider._openFile("frontend/new.js");
+      require("fs").unlinkSync({json.dumps(str(chat / "etl"))}); await provider._openFile("etl/run.py");
+      console.log(JSON.stringify(seen));""")
+    assert out == [str(trees[1] / "src" / "main.js"), str(dirs[1] / "new.js"), str(dirs[0] / "run.py")]
 
 
 def test_other_folders_bring_their_own_chat(two):
@@ -122,12 +109,3 @@ def test_other_folders_bring_their_own_chat(two):
       provider._onAgentEvent({ type: "ready", model: "m", root: "/other" });
       console.log(JSON.stringify([same, posted.map((m) => m.type).slice(same.length), provider._workRoot]));""")
     assert "cleared" not in out[0] and out[1].index("cleared") < out[1].index("ready") and out[2] is None
-
-
-def test_both_projects_diffs_are_attached(two):
-    dirs, root = two
-    (dirs[1] / "src" / "main.js").write_text("let z\n")
-    out = node(dirs, root, """
-      provider._onWebviewMessage({ type: "attach_diff" }); await new Promise((r) => setTimeout(r, 500));
-      console.log(JSON.stringify(posted.pop().text));""")
-    assert out.index("# etl\n") < out.index("+x = 2") < out.index("# frontend\n") < out.index("+let z")

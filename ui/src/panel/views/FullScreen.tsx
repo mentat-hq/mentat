@@ -12,15 +12,14 @@ import { inTab, isDetails } from "../place";
 import { all, put, s, v } from "../store";
 import { input } from "./Composer";
 import { cxClose } from "./Context";
-import { fileHide, fileOpen } from "./FilePage";
 import { chat } from "./Log";
 import { ovClose, ovPress, tabsOpen, waiting } from "./Overview";
 import { closeSettings, openSettings, settingsOpen } from "./Settings";
 
-type RightPage = "wv-open" | "ov-open" | "cx-open" | "fl-open";
+type RightPage = "wv-open" | "ov-open" | "cx-open";
 
 const NARROW = 600;
-const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];  // and a file over them, in full screen only
+const RIGHT: readonly RightPage[] = ["wv-open", "ov-open", "cx-open"];
 const fsMq = matchMedia(byId("fullCss").getAttribute("media") ?? "");  // the width full.css starts at
 const body = document.body.classList;
 let leaving = false;
@@ -28,11 +27,11 @@ const [faded, setFaded] = createSignal(false);  // behind Settings, as this page
 const [chats, setChats] = createSignal<ChatRow[] | null>(null);  // null: the agent hasn't said yet
 
 export const fullScreen = (): boolean => fsMq.matches;
-/** Is the list of chats or files away? mentat's tab has none: its chats are a section of VS Code's Explorer. */
-export const leftHidden = (): boolean => !fsMq.matches || body.contains("fs-noleft");
-const rightHas = (): boolean => RIGHT.some((c) => body.contains(c)) || fileOpen();
+/** Is the list of chats away? mentat's tab has none: its chats are a section of VS Code's Explorer. */
+const leftHidden = (): boolean => !fsMq.matches || body.contains("fs-noleft");
+const rightHas = (): boolean => RIGHT.some((c) => body.contains(c));
 /** Opens the right column on a page. Call sideSync() when the page is ready. */
-export function showRight(page: RightPage): void { v.rightHidden = false; if (page !== "fl-open") fileHide(); body.add(page); }
+export function showRight(page: RightPage): void { v.rightHidden = false; body.add(page); }
 // Beside the chat, Esc closes the column only when the keyboard is in it; over the chat (narrow), always.
 export const escFor = (id: string, e: KeyboardEvent): boolean =>
   window.innerWidth < NARROW || (e.target instanceof Node && byId(id).contains(e.target)) || e.target === document.body || e.target === document;
@@ -66,7 +65,7 @@ function fsSync(): void {
   btn("fsRight", (v.rightHidden || !has ? "Show" : "Hide") + " right side", mac ? "⇧⌃⌘B" : "Alt+Shift+B", has);
   btn("fsWide", body.contains("fs-full") ? "Back to half" : "Full width", mac ? "⌃⌘M" : "Alt+M", has && !v.rightHidden);
   byId("ovBtn").classList.toggle("open", tabsOpen());
-  byId("fsOv").classList.toggle("on", tabsOpen() && !fileOpen());
+  byId("fsOv").classList.toggle("on", tabsOpen());
 }
 export function fsToggle(what: string): void {
   if (inTab && what === "left") { post({ type: "show_chats" }); return; }
@@ -81,7 +80,7 @@ export function fsToggle(what: string): void {
   if (what === "left" || !has) return;
   if (v.rightHidden) { if (!on || on.closest(".ov, .worker-view")) input.focus(); }
   else if (body.contains("fs-full")) {
-    const right = byId(fileOpen() ? "filePage" : body.contains("cx-open") ? "cxPage" : body.contains("ov-open") ? "overview" : "workerView");
+    const right = byId(body.contains("cx-open") ? "cxPage" : body.contains("ov-open") ? "overview" : "workerView");
     if (right.id === "workerView") workerView.focus();
     if (!right.contains(document.activeElement)) (right.querySelector<HTMLElement>(".tb.on") ?? right.querySelector("button"))?.focus();
   }
@@ -125,7 +124,7 @@ const ghostChat = (): void => { if (s.busy) return; closeSettings(); post({ type
 function overview(): void {
   const back = settingsOpen();
   closeSettings();
-  if (tabsOpen() && v.rightHidden && !fileOpen()) fsToggle("right"); else if (!back || !tabsOpen()) ovPress();
+  if (tabsOpen() && v.rightHidden) fsToggle("right"); else if (!back || !tabsOpen()) ovPress();
 }
 function openChat(id: string, del: boolean): void {
   if (!id) { closeSettings(); return; }  // the open chat
@@ -174,12 +173,11 @@ export function mountFullScreen(): void {
   }
   // big: mentat most likely fills the window. In a small or zoomed one that is under 1200 px, too narrow for the full screen layout.
   const bigMq = matchMedia("(min-width: 900px)");
-  const tellHost = () => post({ type: "full_screen", on: fsMq.matches, big: bigMq.matches });
+  const tellHost = () => post({ type: "full_screen", big: bigMq.matches });
   tellHost();
   bigMq.addEventListener("change", tellHost);
   fsMq.addEventListener("change", () => {
-    tellHost();
-    if (!fsMq.matches && v.rightHidden) { closeSplit(true); ovClose(); cxClose(); fileHide(); }  // narrow has one column: the chat, not what was put away
+    if (!fsMq.matches && v.rightHidden) { closeSplit(true); ovClose(); cxClose(); }  // narrow has one column: the chat, not what was put away
     sideSync(); if (fsMq.matches) fsAsk();
   });
   fsSync();

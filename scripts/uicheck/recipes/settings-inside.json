@@ -6,7 +6,7 @@
  "size": "1700x900",
  "orchestrator": true,
  "tryStub": "scripts/uicheck/real/stubs/mentat-try.sh",
- "fixed": ["#fsLeft", "#fsFiles", "#fsRight", "#fsWide", "#fsSet"],
+ "fixed": ["#fsLeft", "#fsRight", "#fsWide", "#fsSet"],
  "model": {"model": "gemma4:12b", "default": "OK.", "turns": [
   {"when": "^Delete the old", "steps": [{"say": "On it."}, {"tool": {"name": "dispatch_worker", "arguments": {"notes": "old-notes", "title": "Delete the old folder"}}}]},
   {"when": "old-notes", "steps": [{"hold": "go"}, {"tool": {"name": "run_command", "arguments": {"command": "rm -r old"}}}]}

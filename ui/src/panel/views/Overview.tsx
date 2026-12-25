@@ -12,7 +12,6 @@ import { all, itemEl, jobOf, ofLog, ovPending, put, s, v } from "../store";
 import type { Job } from "../store";
 import { input } from "./Composer";
 import { cxClose, cxIsOpen } from "./Context";
-import { fileOpen } from "./FilePage";
 import type { Ev } from "../events";
 import { post } from "../host";
 import { inTab, isDetails } from "../place";
@@ -193,7 +192,7 @@ export function ovOpen(at: "ov" | "hosts" = "ov", focus = true): void {
 }
 export function ovClose(): void { document.body.classList.remove("ov-open"); sideSync(); setOpen(false); flush(); }
 /** The Overview's button in the mode strip. */
-export function ovPress(): void { if (tabsOpen() && !fileOpen()) { ovClose(); cxClose(); } else ovOpen(); }
+export function ovPress(): void { if (tabsOpen()) { ovClose(); cxClose(); } else ovOpen(); }
 
 export function mountOverview(): void {
   createRoot(() => {

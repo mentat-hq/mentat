@@ -1,6 +1,6 @@
 """The terminal chat on the panel's session: typing works while mentat thinks and answers.
 
-Off unless MENTAT_STILL_TERMINAL=1 (switches.py). `json_repl` runs on a thread and its messages and events go through memory
+`json_repl` runs on a thread and its messages and events go through memory
 instead of pipes. This thread owns the screen (screen.py): it turns the events into text and what is typed into the messages
 the panel sends.
 """
@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import queue
-import shutil
+import sys
 import threading
 import time
 
@@ -37,7 +38,11 @@ HERE_S = 1.0        # at most one "the person is here" in this time
 
 def fits() -> bool:
     """Can this chat be shown here? The box needs parts of prompt_toolkit that a later version may rename."""
-    size, app = shutil.get_terminal_size((0, 0)), Application(input=DummyInput(), output=DummyOutput())
+    try:
+        size = os.get_terminal_size(sys.stdout.fileno())    # as the box does, whatever COLUMNS and LINES say
+    except (OSError, ValueError):
+        return False
+    app = Application(input=DummyInput(), output=DummyOutput())
     return (size.lines >= MIN_ROWS and size.columns >= MIN_COLS and hasattr(app, "_redraw") and hasattr(app, "_on_resize")
             and hasattr(app.renderer, "_min_available_height") and hasattr(app.renderer, "_cursor_pos"))
 
@@ -206,7 +211,8 @@ class Chat:
             self._asked(late=True)
             self._give_back()
             if kind != "done":
-                self._info("stopped" if kind == "cancelled" else text) if not ev.get("idle") else None
+                hint = ". Is it running? (mentat doctor)" if text.startswith("error talking to") else ""
+                self._info("stopped" if kind == "cancelled" else text + hint) if not ev.get("idle") else None
             elif not self.said and text:        # the session wrote this one itself: a run that was cut short, for one
                 self.screen.line(text)
             began = self.began
@@ -469,8 +475,9 @@ class Chat:
 
         # a double press must not clear what is typed or was just given back; on an empty row it leads out, as always
         again = Condition(lambda: bool(text()) and (self.stopping or time.monotonic() - self.stopped < 1))
-        kb.add("c-c", filter=again)(lambda e: note(e, "stopping" if self.stopping else "stopped"))
-        kb.add("c-c", filter=runs & Condition(lambda: not self.stopping))(lambda e: self.stop())
+        for k in ("c-c", Keys.SIGINT):      # the key, or `kill -INT`
+            kb.add(k, filter=again)(lambda e: note(e, "stopping" if self.stopping else "stopped"))
+            kb.add(k, filter=runs & Condition(lambda: not self.stopping))(lambda e: self.stop())
         kb.add("c-d", filter=runs)(lambda e: note(e, "Ctrl-C stops the run"))
         later = Condition(lambda: bool(self.doing) and text().startswith("/") and not _during(text()))
         kb.add("enter", filter=later)(lambda e: note(e, f"{text().split()[0]} works after this run"))
@@ -529,6 +536,10 @@ class Chat:
         box = [("class:rule", "─" * width + "\n"), *self.asks[0].row(width)] if self._picks() else self.box._message()
         return FormattedText([("ansiyellow" if self.asks else "class:hint", row + "\n"), *box])
 
+    def _placeholder(self):
+        fresh = len(self.agent.messages) < 2 and not (self.doing or self.asking or self.box.menu)
+        return FormattedText([("class:placeholder", 'Try "fix the failing test"' if fresh else "")])
+
     def _toolbar(self):
         width = self.screen.width
         if not self.asking:
@@ -538,8 +549,8 @@ class Chat:
             return FormattedText(self.box._toolbar(keys))
         return FormattedText([("class:rule", "─" * width + "\n"), ("", f" {about}"), ("class:hint", " " * (width - wide(about) - len(keys) - 2) + keys)])
 
-    def run(self, task: str | None = None, last: bool = False, name: str | None = None) -> int:
-        """`last`, `name`: which older chat to open (-c, -r). An empty name shows the list."""
+    def run(self, task: str | None = None, last: bool = False, name: str | None = None, said=()) -> int:
+        """`last`, `name`: which older chat to open (-c, -r). An empty name shows the list. `said`: lines from the start."""
         app, screen = self.app, self.screen
         self.agent.ui._out = self
         # the mark of a task under way is the panel's: it would report this chat's run as cut short
@@ -562,6 +573,8 @@ class Chat:
         def begin() -> None:
             self.loop = app.loop                                # the app forgets it when it ends
             app.renderer._min_available_height = BOX            # it is at the bottom already: no need to ask where
+            for text in said:
+                self._info(text)
             if name == "":
                 self.box.note = "" if self.box._list() else "no saved chat in this folder yet"
             elif last or name is not None:
@@ -576,7 +589,7 @@ class Chat:
         typed, self.box.typed = self.box.typed, ""
         screen.clear("\n".join(clip(row, screen.width) for row in self.banner.split("\n")) + "\n")
         try:
-            self.session.prompt(self._message, bottom_toolbar=self._toolbar,
+            self.session.prompt(self._message, bottom_toolbar=self._toolbar, placeholder=self._placeholder,
                                 reserve_space_for_menu=0, refresh_interval=0.2, pre_run=begin, default=typed)
         except (EOFError, KeyboardInterrupt):
             pass
