@@ -265,7 +265,7 @@ def text(snap):
 
 
 def available():
-    """True on a machine that uses the GPU lock (odin), so the gpu_status tool is offered only there."""
+    """True on a machine that uses the GPU lock, so the gpu_status tool is offered only there."""
     return os.path.exists(LOCK)
 
 

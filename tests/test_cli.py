@@ -535,7 +535,7 @@ def test_history_is_kept_across_sessions(fake, proj, term):
 
 
 def test_repo_map_stops_in_a_huge_folder(tmp_path):
-    """Started in a home folder, the first look at the project read every file under it (6 s on odin)."""
+    """Started in a home folder, the first look at the project read every file under it (6 s on one computer)."""
     from mentat import agent
     for i in range(30):
         d = tmp_path / f"d{i:02}"
