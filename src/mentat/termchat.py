@@ -537,6 +537,9 @@ class Chat:
                 self.loop.call_soon(self.fill, quoted)
                 self.box.note = "quoted, now write your message"
         elif name == "/compact":
+            if rewind.running(self.conductor):
+                self._info(rewind.RUNS)
+                return False
             self.answer = Answer()
             self._do("condensing the chat", local=True)
             self.send(type="compact")
