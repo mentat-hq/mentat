@@ -323,6 +323,8 @@ def _update_on_newest_commit(tmp_path, monkeypatch, listed, code="code", dry_run
     monkeypatch.setattr(vscode.subprocess, "run", run)
     monkeypatch.setattr(cli, "__version__", "0.2.9")
     monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
+    monkeypatch.setattr(cli, "detect_os", lambda: "linux")
+    monkeypatch.setattr("shutil.which", lambda name: name)
     monkeypatch.setattr(cli, "_installed_commit", lambda: "abc")
     monkeypatch.setattr(cli, "_remote_commit", lambda: "abc")
     monkeypatch.setattr(cli, "_models_after_update", lambda r: None)
@@ -368,3 +370,15 @@ def test_update_dry_run_on_the_newest_commit_changes_nothing(tmp_path, monkeypat
     _, ran = _update_on_newest_commit(tmp_path, monkeypatch, OSError("not asked"), dry_run=True)
     assert not daemons.stamp_path().exists()
     assert ran[0][:3] == ["uv", "tool", "install"]  # as before: a dry run never asks for the newest commit
+
+
+def test_a_stamp_from_before_the_start_restarts_nobody(tmp_path, monkeypatch):
+    """Update to 0.2.9, then the offline package of 0.2.10: that writes no stamp, and must not restart for good."""
+    monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path))
+    mine = {"version": "0.2.10", "commit": "", "channel": "prod"}
+    idle = SimpleNamespace()
+    daemons.write_installed_stamp({"version": "0.2.9", "commit": "", "channel": "prod"})
+    monkeypatch.setattr(daemons, "_STARTED", time.time() + 5)
+    assert not daemons.should_exit_for_update(mine, idle, idle)
+    monkeypatch.setattr(daemons, "_STARTED", time.time() - 5)
+    assert daemons.should_exit_for_update(mine, idle, idle)

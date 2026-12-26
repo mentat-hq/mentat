@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
-from .system import Machine, Runner, detect
+from .system import Machine, Runner, detect, detect_os
 
 
 def ok(msg: str) -> None:
@@ -584,7 +584,7 @@ def _remote_commit() -> str | None:
 
 def _extension_behind() -> bool:
     """VS Code is here, and its mentat extension is missing or not the bundled version."""
-    code = vscode.find_code(detect().os)
+    code = vscode.find_code(detect_os())
     have = vscode.extension_versions(code) if code else None
     return have is not None and have.get(vscode.MENTAT_EXT) != __version__
 

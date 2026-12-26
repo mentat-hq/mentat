@@ -22,6 +22,7 @@ from pathlib import Path
 from . import __version__, devchannel
 
 IDLE = object()
+_STARTED = time.time()
 
 
 def _cache_dir() -> Path:
@@ -263,4 +264,7 @@ def should_exit_for_update(my_build: dict[str, str], agent, ui, orchestrator=Non
     q = getattr(ui, "_q", None)
     if q is not None and not q.empty():
         return False
-    return is_stale(my_build)
+    try:  # only `mentat update` writes the stamp: one from before this start may be older than an offline install
+        return stamp_path().stat().st_mtime > _STARTED and is_stale(my_build)
+    except OSError:
+        return False

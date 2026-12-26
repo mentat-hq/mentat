@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from mentat import cli
+
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the Linux installer")
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "mentat-0.2.9-py3-none-any.whl"
@@ -115,6 +117,13 @@ def test_only_a_newer_mentat_of_ours_is_kept(box, have, help_text, kept):
     rc, out = run(text, env, "--yes")
     assert rc == 0 and ("own: setup --yes" in out) == kept and ("ran:" in out) != kept
     assert ("a different program" in out) == (help_text != OURS)
+
+
+def test_our_setup_has_the_option_the_installers_know_it_by(capsys):
+    """Installers already out there look for it: without it they would replace a newer mentat with their older one."""
+    with pytest.raises(SystemExit):
+        cli.main(["setup", "--help"])
+    assert "--skip-vscode" in capsys.readouterr().out
 
 
 def test_a_cut_off_download_runs_nothing(box):
