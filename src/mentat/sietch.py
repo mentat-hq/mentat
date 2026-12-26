@@ -416,7 +416,7 @@ def _cover(x: str, p: Path, home: Path, tmp: str, own: list[Path], zones: list[P
 
 def _small(p: Path) -> str:
     """The text of one of git's small files. A command can put a pipe or an endless device in its place."""
-    with open(p, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:  # also when it changes right now
+    with open(p, "rb", opener=lambda name, flags: os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))) as f:  # also when it changes right now
         if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
             raise OSError("not a file")
         return f.read(100_000).decode(errors="replace")
