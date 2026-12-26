@@ -277,7 +277,7 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     real_tmp = not scratch and not any(_in(_TMP, z) for z in own)
     bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES) if os.path.isdir(b) and not os.path.islink(b)]
     bases.sort(key=lambda b: len(Path(b).parts))  # the home folder can be on /mnt
-    front, _empty = [], _empty()
+    front: list[str] = []
     for b in bases:
         front += ["--tmpfs", b]
         for p in _real_tmp(command) if b == "/tmp" else []:
