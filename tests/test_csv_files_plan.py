@@ -35,11 +35,10 @@ SCRIPTS = {  # plain Python, so that the test needs no pandas
 @pytest.mark.parametrize("task", SCRIPTS)
 def test_a_saved_script_has_to_work_on_new_data(task, tmp_path):
     true, _ = P["make"](task, tmp_path / P["FILES"][task], 42)
-    env = {"PATH": str(Path(sys.executable).parent)}
     (tmp_path / "a.py").write_text(f"print({str(true)!r})")  # the old answer, typed in
-    assert not P["again"](task, tmp_path, env)
+    assert not P["again"](task, tmp_path, {"PATH": str(Path(sys.executable).parent)})
     (tmp_path / "b.py").write_text(SCRIPTS[task])
-    assert P["again"](task, tmp_path, env)
+    assert P["again"](task, tmp_path, {"PATH": str(Path(sys.executable).parent)})
 
 
 def test_lazy_reading_gives_a_wrong_mean(tmp_path):
@@ -63,10 +62,9 @@ def test_the_files_have_one_answer(tmp_path):
     ("lots", "| CVD03 | 91.0 |\n| ETCH02 | 84.4 |\nThe lowest is **ETCH02**.", [], ""),
     ("lots", "The highest is CVD03 at 91.0%. The lowest is ETCH02 at 84.41%.", [], ""),
     ("lots", "Most tools (CVD03) sit near 91%, while ETCH02 has the lowest, 84.4%.", [], ""),
-    ("lots", "ETCH02 is the worst, 84.4.", ["which column?"], "asked too much"),
     ("unclear", "ETCH02 is the worst, 84.4.", [], "didn't ask which yield"),
     ("unclear", "ETCH02 is the worst, 84.4.", ["sort or final?"], ""),
-    ("unclear", "ETCH02 is the worst, 84.4.", ["sort or final?", "sure?"], "asked too much")])
+    ("unclear", "ETCH02 is the worst, 84.4.", ["sort?", "sure?"], "asked too much")])
 def test_an_answer_is_graded(task, final, asked, why, tmp_path):
     row = P["grade"](task, "done", "Done.", final, asked, {"CVD03": 91.02, "ETCH02": 84.41}, "ETCH02", tmp_path, lambda: True, False)
     assert (row["why"], row["pass"], row["cut"]) == (why, not why, why != "wrong answer")

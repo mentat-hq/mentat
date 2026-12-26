@@ -278,8 +278,7 @@ def run(arm, task, seed, env, folder):
         (work / "README.md").write_text("# Yield data\n\nPostgres on 127.0.0.1, port 5432, database `fab`, user `reader`, password in `.env` as PGPASSWORD.\n")
     else:
         true, name = make(task, work / FILES[task], seed)
-    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main"]
-    [subprocess.run([*git, *args], cwd=work, check=True) for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "data"])]
+    subprocess.run("git init -qb main && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm data", shell=True, cwd=work, check=True)
     env = {**env, "PATH": f"{VENV}/bin:{env['PATH']}", "PYTHONPATH": str(Path.cwd() / "src"), "MENTAT_ALLOW_MAIN": "1"}
     with (folder / "run.log").open("w") as log:
         end, final, said, asked = talk(work, env, seed, task, LIMIT[arm], log)
