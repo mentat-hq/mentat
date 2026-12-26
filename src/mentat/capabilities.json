@@ -638,6 +638,17 @@
    ],
    "exempt": "ui-only",
    "reason": "how the panel's progress rail looks; a terminal has no rail"
+  },
+  {
+   "id": "web",
+   "cli": [
+    "web",
+    "web --dir",
+    "web --no-open"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "it opens mentat's screens in a browser: VS Code already shows them"
   }
  ]
 }

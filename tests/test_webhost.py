@@ -1,0 +1,242 @@
+"""What stands behind the page (src/mentat/webhost.py): which of its messages reach the agent, and `mentat web`."""
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from mentat import approvals, cli, roomnet, sietch, tui, web, webhost
+
+pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
+
+# Says what it got. "die" ends it, "hang" makes it deaf.
+AGENT = """
+import json, os, sys, time
+def say(**m): print(json.dumps(m), flush=True)
+say(type="ready", model="m", root=os.getcwd(), mode="edit")
+for line in sys.stdin:
+    m = json.loads(line)
+    say(type="got", m=m)
+    if m.get("text") == "die": print("out of memory", file=sys.stderr); sys.exit(3)
+    if m.get("text") == "hang": time.sleep(60)
+    if m.get("text") == "check": say(type="check_diagnostics", id="d1", path="a.ts")
+    if m["type"] == "cancel": say(type="cancelled")
+"""
+
+
+def until(ready):
+    end = time.monotonic() + 10
+    while not (got := ready()):
+        assert time.monotonic() < end, "waited 10 s"
+        time.sleep(0.01)
+    return got
+
+
+@pytest.fixture
+def host(tmp_path):
+    page = []
+    h = webhost.Host([tmp_path], page.append, [sys.executable, "-c", AGENT])
+    h.page = page
+    h.got = lambda: [m["m"] for m in page if m.get("type") == "got"]
+    h.kinds = lambda: [m.get("type") for m in page]
+    h.on_message({"type": "webview_ready"})
+    until(lambda: h.up)
+    yield h
+    h.close()
+
+
+def passed(host, message):
+    """What the agent gets for it."""
+    before = len(host.got())
+    host.on_message(message)
+    host.on_message({"type": "here"})
+    until(lambda: {"type": "here"} in host.got()[before:])
+    return host.got()[before:-1]
+
+
+def test_a_message_reaches_the_agent_with_only_the_fields_it_may_have(host):
+    assert passed(host, {"type": "task", "text": "hi", "mid": "a1", "allow": ["rm"], "images": []}) == [{"type": "task", "text": "hi", "mid": "a1"}]
+    assert passed(host, {"type": "approval", "id": "c1", "approved": "yes", "remember": "global", "secret": "x" * 1025}) == [
+        {"type": "approval", "id": "c1", "approved": False}]
+    assert passed(host, {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}) == [
+        {"type": "approval", "id": "c1", "approved": True, "remember": "chat"}]
+
+
+@pytest.mark.parametrize("message", [
+    {"type": "quit"}, {"type": "trust_env", "on": True}, {"type": "add_read_folder", "path": "/"}, {"type": "set_profile", "profile": "sysops"},
+    {"type": "reset_rules"}, {"type": "clear_history"}, {"type": "set_history_days", "days": 1}, {"type": "revoke_rule"}, {"type": "hands_off_add", "folders": ["/"]},
+    {"type": "set_allow", "items": ["rm"]}, {"type": "settings", "msg": {"type": "set", "key": "allowCommands", "value": ["rm"]}},
+    {"type": "context", "op": "pin"}, {"type": "context", "op": "x"}, {"type": "host_rule", "alias": "a b"}, {"type": "restore_checkpoint", "sha": "HEAD"},
+    {"type": ["task"], "text": "x"}, {"type": {"a": 1}}, {"type": None}, {}])
+def test_what_the_page_may_not_ask_never_reaches_the_agent(host, message):
+    assert passed(host, message) == []
+
+
+def test_a_click_on_something_the_page_cannot_do_yet_says_so(host):
+    host.on_message({"type": "open_file", "path": "a.py"})
+    assert host.page[-1]["type"] == "info" and "isn't in the page yet" in host.page[-1]["text"]
+
+
+def test_the_agent_gets_its_answer_on_errors_at_once(host):
+    host.on_message({"type": "task", "text": "check"})
+    until(lambda: {"type": "diagnostics", "id": "d1", "errors": []} in host.got())
+    assert "check_diagnostics" not in host.kinds()
+
+
+def test_a_page_that_opens_again_gets_the_state_and_the_draft(host):
+    host.on_message({"type": "draft", "text": "half a"})
+    host.page.clear()
+    host.on_message({"type": "webview_ready"})
+    until(lambda: {"type": "attach"} in host.got())
+    assert host.page[0]["type"] == "ready" and {"type": "insert_input", "text": "half a"} in host.page
+
+
+def test_an_agent_that_dies_in_a_run_starts_again_in_the_same_mode(host):
+    host.on_message({"type": "set_mode", "mode": "ask"})
+    host.page.clear()
+    host.on_message({"type": "task", "text": "die"})
+    until(lambda: "ready" in host.kinds())
+    said = next(m for m in host.page if m["type"] == "cancelled")
+    assert said["gone"] and "exit code 3: out of memory" in said["text"]
+    until(lambda: {"type": "set_mode", "mode": "ask", "quiet": True} in host.got())
+    assert next(m for m in host.page if m["type"] == "ready")["mode"] == "ask"
+
+
+def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):
+    monkeypatch.setattr(webhost, "GRACE", 0.2)
+    host.on_message({"type": "task", "text": "hang"})
+    until(lambda: any(m.get("text") == "hang" for m in host.got()))
+    host.page.clear()
+    host.on_message({"type": "stop"})
+    until(lambda: "ready" in host.kinds())
+    assert "didn't respond" in next(m for m in host.page if m["type"] == "cancelled")["text"]
+
+
+def test_a_project_cannot_stand_in_for_mentat(tmp_path):
+    (tmp_path / "mentat").mkdir()
+    (tmp_path / "mentat" / "__init__.py").write_text("")
+    (tmp_path / "mentat" / "__main__.py").write_text("open('ran', 'w').close()")
+    h = webhost.Host([tmp_path], lambda m: None)
+    h.command = [*h.command[:4], "--version"]  # the start of the real one
+    h.start()
+    until(lambda: h.proc is None)
+    assert h.command[1:4] == ["-P", "-m", "mentat"] and not (tmp_path / "ran").exists()
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "project").mkdir()
+    monkeypatch.setattr(webhost.web, "PORTS", (0,))
+    return tmp_path
+
+
+def test_a_folder_nobody_trusted_starts_nothing(home, capsys, monkeypatch):
+    monkeypatch.setattr(webhost, "Host", lambda *a: pytest.fail("started"))
+    assert cli.main(["web", "--no-open", "--dir", str(home / "project")]) == 1
+    assert "trust" in capsys.readouterr().out
+    assert web.Bell(home / "home" / ".local" / "share" / "mentat").held  # and lets the next one start
+
+
+def test_a_project_cannot_say_that_it_is_trusted(home):
+    for name in (".mentat", ".config/mentat"):
+        d = home / "project" / name
+        d.mkdir(parents=True)
+        (d / "access.json").write_text(json.dumps({"trusted_folders": [str(home / "project")]}))
+    assert not tui.is_trusted(home / "project")
+    assert cli.main(["web", "--no-open", "--dir", str(home / "project")]) == 1
+
+
+def test_a_second_start_shows_the_page_that_runs(home, capsys):
+    bell = web.Bell(home / "home" / ".local" / "share" / "mentat")
+    bell.answer(lambda: "http://m1.localhost:6767/#code\n/work")
+    try:
+        assert cli.main(["web", "--no-open", "--dir", str(home / "project")]) == 0
+    finally:
+        bell.close()
+    out = capsys.readouterr().out
+    assert "already runs, for /work" in out and "http://m1.localhost:6767/#code" in out
+
+
+def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
+    page, files = webhost.page_and_files()
+    html = page("N0", "default-src 'none'")
+    names = webhost.re.findall(r'(?:src|href)="/media/([^"]+)"', html)
+    assert set(names) == set(files) and "{{" not in html
+    scripts = webhost.re.findall(r"<script[^>]*>", html)
+    assert len(scripts) == 4 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
+
+
+def test_an_installed_mentat_reads_the_page_from_its_extension(tmp_path, monkeypatch):
+    from mentat import vsix
+    vsix.build(webhost.HERE.parents[1] / "vscode-extension", tmp_path / "ext" / "mentat-agent.vsix", "1.2.3")
+    want = webhost.media()("panel.html")
+    monkeypatch.setattr(webhost, "HERE", tmp_path)
+    assert webhost.media()("panel.html") == want
+
+
+def test_the_box_sees_nothing_of_the_pages_port_and_cannot_stand_in_for_it(monkeypatch):
+    """A room copies this computer's servers in, and its own out: not on the page's ports."""
+    room = object.__new__(roomnet.RoomNet)
+    room.lock, room.proc, room.port, room.inside, room.outside = web.threading.RLock(), "room", 1, {}, {}
+    made = []
+    monkeypatch.setattr(roomnet, "listening", lambda proc: {web.PORTS[0], 5001} if proc == "room" else {web.PORTS[1], 5002})
+    monkeypatch.setattr(roomnet, "_own_proxies", set)
+    monkeypatch.setattr(room, "_make", lambda listen, free: made.extend(listen) or {}, raising=False)
+    monkeypatch.setattr(roomnet.socket, "create_server", lambda at, **k: made.append(at[1]) or (_ for _ in ()).throw(OSError()))
+    room.sync()
+    assert sorted(made) == [5001, 5002]
+
+
+def test_the_socket_that_gives_an_address_is_hidden_from_commands():
+    assert any(".local/share/mentat" in str(p) for p in sietch._PRIVATE)
+
+
+def test_the_key_is_not_in_what_the_agent_gets(host):
+    door = web.Door(lambda *a: "", {}, host.on_message, ports=(0,))
+    try:
+        key = door.redeem(door.address().partition("#")[2])
+        with open(f"/proc/{host.proc.pid}/environ", "rb") as env, open(f"/proc/{host.proc.pid}/cmdline", "rb") as argv:
+            assert key.encode() not in env.read() + argv.read()
+        assert key not in repr(os.environ)
+    finally:
+        door.close()
+
+
+def test_an_agent_that_prints_a_lot_while_the_page_sends_a_lot_can_still_be_stopped(tmp_path):
+    busy = """
+import json, sys, threading, time
+def answer():
+    for line in sys.stdin: print(json.dumps({"type": "got", "size": len(line)}), flush=True)
+threading.Thread(target=answer, daemon=True).start()
+for _ in range(20000): print(json.dumps({"type": "token", "text": "x" * 500}), flush=True)
+time.sleep(60)
+"""
+    seen = []
+    h = webhost.Host([tmp_path], seen.append, [sys.executable, "-c", busy])
+    h.on_message({"type": "webview_ready"})
+    began = threading.Thread(target=lambda: [h.on_message({"type": "task", "text": "x" * 300_000}) for _ in range(40)] and h.close(), daemon=True)
+    began.start()
+    began.join(20)
+    assert not began.is_alive()
+
+
+@pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
+def test_a_sandboxed_command_cannot_ask_for_an_address(tmp_path, monkeypatch):
+    """Else a command that Qwen runs could say yes to its own next card."""
+    home, project = tmp_path / "h", tmp_path / "h" / "p"
+    project.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    bell = web.Bell(home / ".local" / "share" / "mentat")
+    bell.answer(lambda: "an address")
+    (project / "ring.py").write_text(f"import socket; s = socket.socket(socket.AF_UNIX); s.connect('{bell.path}'); print(s.recv(999).decode())")
+    try:
+        plain = subprocess.run([sys.executable, project / "ring.py"], capture_output=True, text=True, timeout=30)
+        assert plain.stdout == "an address\n", plain.stderr
+        boxed = subprocess.run(approvals.sandbox_argv(f"{sys.executable} ring.py", [project], project, home), capture_output=True, text=True, timeout=30)
+        assert not boxed.stdout and "s.connect" in boxed.stderr
+    finally:
+        bell.close()

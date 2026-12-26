@@ -139,6 +139,7 @@ jobs:
         run: |
           if command -v google-chrome >/dev/null 2>&1 || command -v chromium >/dev/null 2>&1 || command -v chromium-browser >/dev/null 2>&1; then
             node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4
+            if [ "${{ matrix.shard }}" = 1 ]; then node scripts/uicheck/page.mjs; fi
           else
             echo "Skipping uicheck: no Chromium/Chrome binary found"
           fi

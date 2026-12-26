@@ -1,0 +1,76 @@
+"use strict";
+// What VS Code's webview gives the panel, for mentat's own page: the panel's screens (ui/src) run here unchanged.
+// It enters with the one-time code behind the # (src/mentat/web.py), sends the panel's messages and hands it mentat's.
+(() => {
+  const KEY = "mentat-key", STATE = "mentat-state", MOST = 32 * 1024 * 1024;  // MAX_BODY in web.py
+  const code = location.hash.slice(1);
+  if (code) history.replaceState(null, "", "/");  // before anything else: gone from the address and from history
+
+  const light = matchMedia("(prefers-color-scheme: light)");
+  const theme = () => { document.body.classList.toggle("vscode-light", light.matches); document.body.classList.toggle("vscode-dark", !light.matches); };
+  theme();
+  light.addEventListener("change", theme);
+
+  let over = false;
+  // It never connects again by itself: once mentat has stopped, another program could stand at its address.
+  const end = async () => {
+    if (over) return;
+    over = true;
+    sessionStorage.removeItem(KEY);
+    if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));  // the panel starts on a whole page
+    const p = document.createElement("p");
+    p.className = "page-over";
+    p.textContent = "mentat stopped or went on in another tab. Open it again to use it here.";
+    document.body.replaceChildren(p);
+  };
+  const ask = async (path, body, key) => {
+    const r = await fetch(path, { method: "POST", body, headers: key ? { "X-Mentat-Key": key } : {} });
+    if (!r.ok) throw new Error(String(r.status));
+    return r;
+  };
+  // Marked as ours: the panel takes any message event, and a real one could come from another window.
+  const tell = (data) => window.dispatchEvent(new MessageEvent("message", { data }));
+  window.addEventListener("message", (e) => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
+
+  const listen = async (stream) => {
+    const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let rest = ""; ;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      const lines = (rest + value).split("\n");
+      rest = lines.pop();
+      for (const line of lines) if (line) tell(JSON.parse(line));
+    }
+  };
+  const enter = async () => {
+    if (code) sessionStorage.setItem(KEY, (await (await ask("/key", JSON.stringify({ code }))).json()).key);
+    const key = sessionStorage.getItem(KEY) || "";
+    listen(await ask("/events", "", key)).then(end, end);
+    return key;
+  };
+  let chain = enter();  // one message at a time, in order, and none before the answers have a way back
+  chain.catch(end);
+
+  window.acquireVsCodeApi = () => ({
+    postMessage(msg) {
+      const body = JSON.stringify(msg);
+      if (new Blob([body]).size > MOST) {
+        tell({ type: "error", text: "That message is too big. Attach fewer or smaller pictures." });
+        return;
+      }
+      chain = chain.then(async (key) => { await ask("/send", body, key); return key; });
+      chain.catch(end);
+    },
+    getState() { try { return JSON.parse(sessionStorage.getItem(STATE) || "null"); } catch { return null; } },
+    setState(s) { sessionStorage.setItem(STATE, JSON.stringify(s)); return s; },
+  });
+
+  // Links open beside mentat, and the site behind one learns nothing about this page.
+  document.addEventListener("click", (e) => {
+    const a = e.target instanceof Element && e.target.closest("a[href]");
+    if (!a) return;
+    e.preventDefault();
+    if (/^https?:$/.test(a.protocol)) window.open(a.href, "_blank", "noopener,noreferrer");
+  });
+  for (const kind of ["dragover", "drop"]) window.addEventListener(kind, (e) => e.preventDefault());  // a dropped file would replace the page
+})();
