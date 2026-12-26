@@ -338,7 +338,8 @@
         "",
         make("h2", "", test.name),
         table([test.cells.map(([label]) => label), test.cells.map(([label, said2]) => label === "p" ? chance(said2, test.clear) : said2)]),
-        ...test.said.map((line) => make("p", "", line))
+        ...test.said.map((line) => make("p", "", line)),
+        make("p", "note", `Method: ${test.name}, 95% level.`)
       ),
       pairs,
       means

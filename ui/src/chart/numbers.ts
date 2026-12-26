@@ -41,7 +41,7 @@ export function numbers(host: HTMLElement, p: Picture, choose: (group: number) =
   const test = p.test, pairs = make("section", "pairs");
   if (test) host.replaceChildren(
     make("section", "", "", make("h2", "", test.name), table([test.cells.map(([label]) => label), test.cells.map(([label, said]) => (label === "p" ? chance(said, test.clear) : said))]),
-      ...test.said.map((line) => make("p", "", line))), pairs, means);
+      ...test.said.map((line) => make("p", "", line)), make("p", "note", `Method: ${test.name}, 95% level.`)), pairs, means);
   else host.replaceChildren(means);
 
   const show = (group: number): void => {
