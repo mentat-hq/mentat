@@ -10,7 +10,7 @@ import difflib
 import json
 import re
 
-from . import duck
+from . import duck, tall
 from .columns import MANY, Column
 
 PAGE = """Describe the chart as one JSON object. mentat computes and draws it, so never compute or invent numbers.
@@ -44,7 +44,7 @@ def listed(columns: Columns) -> str:
     return "\n".join(f"  {name}: {c.says()[:300]}" for name, c in list(columns.items())[:LISTED]) + more
 
 
-def problem(d: object, columns: Columns) -> str:
+def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
     """What is wrong with this description, said so that a model can fix it; empty if nothing is."""
     if not isinstance(d, dict):
         return "The description is one JSON object."
@@ -70,6 +70,8 @@ def problem(d: object, columns: Columns) -> str:
         return f'"x" has to be a time for {"a line" if chart == "line" else "per"}, {d["x"]} is {_a(columns[d["x"]])}.' + (' Use "bar".' if chart == "line" else ' Leave "per" out.')
     where = d.get("where") or []
     if wrong := _where(where, columns):
+        return wrong
+    if long and (wrong := tall.wrong(d, long, *parameters(where, long, columns))):
         return wrong
     for f in ("group", "x"):
         col = d.get(f)
@@ -150,13 +152,27 @@ TESTS = {"=": lambda x, v: x == v, "!=": lambda x, v: x != v, "in": lambda x, v:
          ">": lambda x, v: x > v, ">=": lambda x, v: x >= v}
 
 
+def parameters(where: list, long: tall.Tall, columns: Columns) -> tuple[int, list[str] | None]:
+    """How many parameters of a tall table pass the filters, and which, where that is known."""
+    c, ops = columns[long.parameter], {op for name, op, _ in where if name == long.parameter}
+    left = min(_left(where, other, columns) for other in (long.parameter, *long.also))
+    kept = [_text(x) for x in c.values if _passes(where, long.parameter, x, c)] if c.values is not None else None
+    if kept is not None and left < len(kept):  # a filter on the column beside it
+        kept = None
+    return left + (1 if c.empty and ops == {"!="} else 0), kept
+
+
+def _passes(where: list, col: str, x: object, c: Column) -> bool:
+    same = _number if c.kind == "number" else _text
+    return all(TESTS[op](same(x), [same(y) for y in v] if op == "in" else same(v)) for name, op, v in where if name == col)
+
+
 def _left(where: list, col: str, columns: Columns) -> int:
     """How many different values of a column pass the filters on it; for one with many values a guess."""
     c, mine = columns[col], [(op, v) for name, op, v in where if name == col]
     if c.values is None or c.kind == "time":
         return min([c.different, *(len(v) if op == "in" else 1 for op, v in mine if op in ("=", "in"))])
-    same = _number if c.kind == "number" else _text
-    return sum(all(TESTS[op](same(x), [same(y) for y in v] if op == "in" else same(v)) for op, v in mine) for x in c.values)
+    return sum(_passes(where, col, x, c) for x in c.values)
 
 
 def rows(where: list | None, columns: Columns) -> str:

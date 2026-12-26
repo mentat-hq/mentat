@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import data, duck, picture, points, spec, stats
+from . import data, duck, picture, points, spec, stats, tall
 
 SHOWN = 20  # rows of a table in the text
 CELLS = 200_000  # groups times shared times
@@ -44,14 +44,14 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
     table = data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
-        return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns)}" + "".join(f"\n{n}" for n in notes))
+        return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns)}" + (f"\n{tall.says(table.tall)}" if table.tall and table.tall.sure else "") + "".join(f"\n{n}" for n in notes))
     try:
         d = json.loads(description) if isinstance(description, str) else description
     except ValueError as e:
         raise duck.DataError(f"The description is one JSON object, and this isn't valid JSON: {e}.") from None
     if isinstance(d, dict) and isinstance(d.get("ask"), str):
         return Answer(f"Ask the user: {d['ask']}")
-    if wrong := spec.problem(d, table.columns):
+    if wrong := spec.problem(d, table.columns, table.tall):
         raise duck.DataError(wrong)
     used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
 
@@ -59,6 +59,8 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
         return duck.query(sql, table.files, stopped=stopped, say=say)
     found = KINDS[d["chart"]](d, table, ask)
     found.more += [f"Note: {n}." for n in table.notes if n.split(": ")[0] in used or ": " not in n]
+    if table.tall and (odd := tall.note(d, table.tall, *spec.parameters(d.get("where") or [], table.tall, table.columns))):
+        found.more.append(f"Note: {odd}")
     if draw and d["chart"] != "compare":
         found.more.append("Only compare has a picture so far, this one is text.")
     elif draw:
@@ -86,7 +88,8 @@ def num(x: float | None) -> str:
 
 
 def chance(p: float) -> str:
-    return "p < 0.001" if p < 0.001 else f"p = {math.floor(p * 1000) / 1000 if p < stats.LIMIT else p:.3f}" if p < 0.1 else f"p = {p:.2f}"
+    """Rounded, but never up to the limit: 0.0497 as 0.050 would look like it isn't below 0.05."""
+    return "p < 0.001" if p < 0.001 else f"p = {min(p, 0.049) if p < stats.LIMIT else p:.3f}" if p < 0.1 else f"p = {p:.2f}"
 
 
 def short(x: float) -> str:

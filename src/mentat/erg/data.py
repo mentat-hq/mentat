@@ -16,10 +16,10 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from . import columns, duck
+from . import columns, duck, tall
 from .columns import MANY, Column
 
-FORMAT = 1  # of the copy: a higher one makes all copies again
+FORMAT = 2  # of the copy: a higher one makes all copies again
 KEEP = 30
 TIMEOUT = 3600  # seconds to read a file, once
 READS = (".csv", ".tsv", ".txt", ".parquet")
@@ -36,6 +36,7 @@ class Table:
     rows: int
     columns: dict[str, Column]
     notes: list[str]  # how it was read, for the answer
+    tall: tall.Tall | None = None  # one column says what was measured in each row
 
 
 def folder() -> Path:
@@ -77,7 +78,7 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
     file = path if about["direct"] else place / "table.parquet"
     fixed = ", ".join(f"{sql} AS {duck.name(c)}" for c, sql in about["fixes"].items())
     return Table(f"(SELECT * {f'REPLACE ({fixed}) ' if fixed else ''}FROM read_parquet({duck.file(file)}))", [file], str(path), about["rows"],
-                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"])
+                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], tall.Tall(**about["tall"]) if about["tall"] else None)
 
 
 def _saved(place: Path) -> dict | None:
@@ -216,4 +217,5 @@ def _about(source: str, file: Path, zones: dict[str, str], ask: Callable) -> dic
             values.sort(key=float)
         found[c] = asdict(Column(what, whole, len(values) if values is not None else min(rows, int(different)), rows - int(full),
                                  *(columns.short(x, what, whole) for x in (low, high)), values, zones.get(c, "")))
-    return {"rows": rows, "columns": found}
+    one = tall.find(source, {c: Column(**about) for c, about in found.items()}, rows, lambda sql: ask(sql, [file]))
+    return {"rows": rows, "columns": found, "tall": asdict(one) if one else None}
