@@ -5572,6 +5572,29 @@
     icon.style.setProperty("--from-t", now3.transform);
   }
 
+  // src/shared/textclick.ts
+  function textClick(e, post2) {
+    const link2 = closest(e, ".file-link");
+    if (link2) {
+      e.preventDefault();
+      post2({ type: "open_file", path: link2.dataset.path || "", line: Number(link2.dataset.line || 1) });
+      return;
+    }
+    const btn = closest(e, ".copy-btn");
+    if (!btn) return;
+    const code = decodeURIComponent(btn.dataset.code || "");
+    if (btn.matches(".run-code-btn")) {
+      if (code) post2({ type: "run_in_terminal", command: code });
+      return;
+    }
+    navigator.clipboard?.writeText(code).then(() => {
+      btn.innerHTML = window.mentatMd.CHECK_SVG;
+      setTimeout(() => {
+        btn.innerHTML = window.mentatMd.COPY_SVG;
+      }, 1200);
+    });
+  }
+
   // src/worker/model.ts
   var emptyLog = () => ({ items: [], seq: 0, last: 0, lastGroup: 0, cur: null, held: [], lastEnd: 0 });
   var STEP_VERB = {
@@ -6329,6 +6352,7 @@
               }) : void 0;
             };
           })(), _el$19);
+          _el$19.addEventListener("click", (e) => textClick(e, (m2) => opts.post?.(m2)));
           ref(() => {
             return (el) => {
               logEl = el;
@@ -10275,37 +10299,9 @@
     return _el$2;
   })();
   function onClick(e) {
-    const link2 = closest(e, ".file-link");
-    if (link2) {
-      e.preventDefault();
-      post({
-        type: "open_file",
-        path: link2.dataset.path,
-        line: Number(link2.dataset.line || 1)
-      });
-      return;
-    }
     const full2 = closest(e, ".full-report"), job = full2 && jobOf(Number(full2.dataset.job));
-    if (job) {
-      openSplit(job.id);
-      return;
-    }
-    const btn = closest(e, ".copy-btn");
-    if (!btn) return;
-    const code = decodeURIComponent(btn.dataset.code || "");
-    if (btn.matches(".run-code-btn")) {
-      if (code) post({
-        type: "run_in_terminal",
-        command: code
-      });
-      return;
-    }
-    navigator.clipboard?.writeText(code).then(() => {
-      btn.innerHTML = window.mentatMd.CHECK_SVG;
-      setTimeout(() => {
-        btn.innerHTML = window.mentatMd.COPY_SVG;
-      }, 1200);
-    });
+    if (job) openSplit(job.id);
+    else textClick(e, post);
   }
   function mountLog() {
     render(() => [memo(() => {
@@ -15145,7 +15141,7 @@
   }
   var workerViewEl = document.getElementById("workerView") ?? document.body;
   var workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
-    post: (m2) => post({ type: "worker_steer", job: m2.job, text: m2.text }),
+    post: (m2) => post(m2.type === "worker_reply" ? { type: "worker_steer", job: m2.job, text: m2.text } : m2),
     onBack: () => closeSplit(),
     onNeeds: () => {
       const card2 = itemEl.get(ovPending().pop()?.id ?? 0);

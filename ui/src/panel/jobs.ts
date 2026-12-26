@@ -183,7 +183,7 @@ export function stepWaiting(on: boolean): void {
 // display:none, so the empty transcript covered the chat on every load.
 export const workerViewEl = document.getElementById("workerView") ?? document.body;
 export const workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
-  post: (m) => post({ type: "worker_steer", job: m.job, text: m.text }),
+  post: (m) => post(m.type === "worker_reply" ? { type: "worker_steer", job: m.job, text: m.text } : m),
   onBack: () => closeSplit(),
   onNeeds: () => {  // its question waits in the chat: go to that card
     const card = itemEl.get(ovPending().pop()?.id ?? 0);
