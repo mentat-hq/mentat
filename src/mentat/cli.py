@@ -114,15 +114,21 @@ def cmd_use(args: argparse.Namespace) -> int:
         model = download_model(r, model)
         if model is None:
             return 1
-    if not r.dry_run:
-        settings.load()  # the first time it takes over what VS Code has
-        try:
-            settings.save({"model": model})
-        except (OSError, ValueError) as e:
-            bad(str(e))
-            return 1
+    if not r.dry_run and not _keep_model(model):
+        return 1
     ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and in VS Code.")
     return 0
+
+
+def _keep_model(model: str) -> bool:
+    """Save it as the model of the terminal and VS Code."""
+    settings.load()  # the first time it takes over what VS Code has
+    try:
+        settings.save({"model": model})
+    except (OSError, ValueError) as e:
+        bad(str(e))
+        return False
+    return True
 
 
 # ---------- downloading ----------
@@ -265,6 +271,9 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
+    # A picked one is kept, or the chat would go back to this computer's default. From Windows a pick comes as --model.
+    if (args.model or args.tier != "auto" and not args.from_windows) and not r.dry_run and not _keep_model(model):
+        return 1
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Mentat extension")
@@ -423,7 +432,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     print(f"mentat {__version__}")
     print(f"Machine: {describe(m)}")
     size = f"{tier.download_gb:g} GB download, " if tier.download_gb else ""
-    print(f"Tier:    {tier.name} -> {tier.model} ({size}{tier.context // 1024}k context)")
+    print(f"Tier:    {tier.name} -> {tier.model} ({size}{hardware.detect().context // 1024}k context)")  # the card decides the context, not the model
     if m.vram_gb is None:
         warn("no NVIDIA GPU found: the model will run on the CPU and be slow.")
     elif tier.min_vram_gb and m.vram_gb < tier.min_vram_gb:
@@ -443,7 +452,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
     was_offline = False
     try:
         if m.os == "windows":
-            forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
+            forward = ["--tier", tier.name, "--yes"]
+            if args.model or args.tier != "auto":  # picked: the Linux side keeps it
+                forward += ["--model", tier.model]
             forward += (["--skip-vscode"] if args.skip_vscode else [])
             forward += (["--fresh"] if args.fresh else [])
             return windows.setup(r, args.source, forward, make_ask(args), assume_yes=args.yes)
@@ -518,17 +529,21 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if m.os == "windows":
         windows.select_distro()
         dist = windows.distros()
+        problems += windows.DISTRO not in dist
         (ok if windows.DISTRO in dist else bad)(f"WSL distro {windows.DISTRO}: {'found' if windows.DISTRO in dist else 'missing'}")
         code = vscode.find_code()
+        problems += not code
         (ok if code else bad)(f"VS Code: {code or 'missing'}")
         if code:
             has = vscode.REMOTE_WSL in vscode.extensions(code)
+            problems += not has
             (ok if has else bad)("WSL extension " + ("installed" if has else "missing"))
         if windows.DISTRO in dist:
             why = windows.wsl_probe()
+            problems += bool(why)
             (bad if why else ok)("WSL internet access (github.com, model registry)" + (f": {why}" if why else ""))
-        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/uvx mentat doctor")
-        return 0
+        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/mentat doctor")
+        return int(problems > 0)
 
     problems += _doctor_engine(args)
     from . import boxsetup, sietch
@@ -592,6 +607,11 @@ def _extension_behind() -> bool:
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
+    if engine.behind() and not offline.is_on() and os.environ.get("MENTAT_MODEL_ENSURE", "").lower() != "off":
+        try:
+            ok(f"{engine.install()}. It's used from the engine's next start.")
+        except (OSError, RuntimeError, ValueError) as e:
+            warn(f"the newer llama.cpp couldn't be installed, so the older one stays: {e}")
     if ensure_defaults(r) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
 
@@ -838,20 +858,20 @@ def cmd_agent(args: argparse.Namespace) -> int:
         conductor = None
         if args.orchestrator is not False:
             args.worktrees = args.worktrees is not False
-            given = {"read_dirs": args.read_dir, **({"context": ctx} if args.context else {})}
-            conductor = _conductor(args, root, model, ui, plan, profile, sfile, worker_factory=functools.partial(agent.Agent, **given))
+            conductor = _conductor(args, root, model, ui, plan, profile, sfile)
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
                            history=None if a.incognito else tui.history_file(), chats=resume.Chats(a, conductor))
         return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan), conductor, args.notify).run(args.task, last, name, said, once=args.once)
     return plain.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 
-def _conductor(args, root, model: str, ui, plan: bool, profile: str, sfile, **more):
+def _conductor(args, root, model: str, ui, plan: bool, profile: str, sfile):
     from .orchestrator import Orchestrator
     ghost = getattr(args, "incognito", False)
+    given = {"read_dirs": args.read_dir, **({"context": args.context} if args.context else {})}  # for each worker too
     it = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile, attribution=getattr(args, "attribution", True),
                       transcript_dir=None if ghost else agent.worker_log_dir(sfile), auto_checks=getattr(args, "checks", True),
-                      worktrees=bool(args.worktrees), **more)
+                      worktrees=bool(args.worktrees), worker_factory=functools.partial(agent.Agent, **given))
     it.ghost = ghost
     return it
 

@@ -37,6 +37,13 @@ def binary() -> str | None:
     return str(max(own, key=lambda p: p.stat().st_mtime)) if own else shutil.which("llama-server")
 
 
+def behind() -> bool:
+    """The server that would start is an older build of mentat's own. One the person named or has on PATH is theirs."""
+    own, server = DIR / "llama.cpp", binary()
+    return bool(server and not os.environ.get("MENTAT_LLAMA_SERVER", "").strip()
+                and Path(server).is_relative_to(own) and not Path(server).is_relative_to(own / enginebuild.BUILD))
+
+
 def install() -> str:
     """Install the pinned llama-server build. A running server keeps the old one until it restarts."""
     with _lock("install.lock"):
