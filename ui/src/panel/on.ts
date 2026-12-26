@@ -84,7 +84,7 @@ export function on(ev: Msg): void {
       break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
     case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
-    case "keyboard": takeKeyboard(); return;
+    case "keyboard": takeKeyboard(ev.late); return;
     case "chats_shown": document.body.classList.toggle("chats-away", !ev.on); return;
     case "rail_style": onRailStyle(ev.value); break;
 
