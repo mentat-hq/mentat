@@ -12,7 +12,7 @@ on:
       pr: {description: "Pull request the code is on: its evals share $5 in total. Empty: $10 a day for all others"}
       only: {description: "tasks: ids, comma-separated, at most 7"}
       plan: {description: "decision-test: its plan, bench/ladder/NAME.py in that code"}
-      tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090"], default: low}
+      tier: {description: "Card", type: choice, options: [low, 4060ti, "3090", high, "5090", cores], default: low}
       model: {description: "Model (a decision test names its own, they must match)", default: "qwen3.8:27b-q3"}
       cap: {description: "Most it may cost, up to 1 dollar (a decision test needs 1)", default: "0.30"}
 

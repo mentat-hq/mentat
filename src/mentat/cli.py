@@ -749,6 +749,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True))
         a.hardware = {**hw.to_dict(), "model": model}
+        ui.saved_allow = args.allow is None
         a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
         a.prune_history()
         _start_mode(a, args)
@@ -758,7 +759,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
-    ui.other_agents = getattr(args, "other_agents", None)
+    ui.other_agents, ui.saved_allow = getattr(args, "other_agents", None), args.allow is None
     if args.orchestrator and not boxed:
         intro.done()
         orch = _conductor(args, root, model, ui, plan, profile, sfile)
@@ -1056,6 +1057,13 @@ def build_parser() -> argparse.ArgumentParser:
     en.add_argument("--json", action="store_true", help="with models: print JSON")
     en.set_defaults(func=cmd_engine)
 
+    si = sub.add_parser("sietch", help="what protects you from a wrong command, and the sites that mentat may send to")
+    si.add_argument("part", nargs="?", choices=["sites"], help="the trusted sites")
+    si.add_argument("what", nargs="?", default="list", choices=["list", "add", "remove"])
+    si.add_argument("site", nargs="?", help="such as harbor.corp:8443 or github.com/owner/repo")
+    si.add_argument("--every", action="store_true", help="with add: for every project, not only the one in this folder")
+    si.set_defaults(func=cmd_sietch)
+
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
     lp.add_argument("what", nargs="*", metavar="done TARGET",
                     help="`done <thread-or-PR>`: exit 0 only if its PRs are merged and its loops are closed")
@@ -1170,6 +1178,36 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--json", action="store_true", help="with --ollama: only say whether removing it can be offered (for the VS Code panel)")
     u.set_defaults(func=cmd_uninstall)
     return p
+
+
+def cmd_sietch(args) -> int:
+    from . import sietch, sites
+    from .access import Access
+    acc = Access(Path.cwd())
+    if args.what != "list":
+        if not args.site:
+            bad(f"name the site: mentat sietch sites {args.what} harbor.corp:8443")
+            return 2
+        if not sys.stdin.isatty():  # a command that mentat runs has no terminal: only the person changes this list
+            bad("run this yourself in a terminal")
+            return 1
+        try:
+            site = sites.change(acc, args.site, args.what == "add", not args.every)
+        except ValueError as e:
+            bad(f"{args.site}: {e}")
+            return 1
+        ok(f"{site} {'added' if args.what == 'add' else 'removed'}")
+        return 0
+    if not args.part:
+        why = sietch.missing()
+        (warn if why else ok)(f"Sandbox off. {why}" if why else "commands run in a closed box")
+    mine = sites._names(acc._load().get("sites"))
+    print("Trusted sites, where a command may send without asking:")
+    for site in sites.trusted(acc):
+        print(f"  {site}" + ("" if site in mine else "  (this project)"))
+    if not sites.trusted(acc):
+        print("  none yet. Add one: mentat sietch sites add harbor.corp:8443")
+    return 0
 
 
 def cmd_loops(args) -> int:

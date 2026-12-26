@@ -16,10 +16,11 @@ import tempfile
 import threading
 import tomllib
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .approvals import each_command
+from . import sietch
+from .approvals import _HEREDOC, each_command
 
 # Rule names as in gitleaks, so one name means the same in scripts/secret-scan.sh and in .gitleaks.toml.
 RULES = {name: re.compile(rx) for name, rx in {
@@ -142,7 +143,7 @@ def scan_diff(diff: Iterable[str], root: Path) -> list[Finding]:
 def _git(cwd: Path, *args: str, env: dict | None = None) -> Iterator[str]:
     """git's output, line by line. Raises OSError when git fails or takes too long."""
     with tempfile.TemporaryFile() as err, subprocess.Popen(
-            ["git", "-c", "core.quotePath=false", "-c", "core.fsmonitor=false", *args], cwd=cwd, stdout=subprocess.PIPE,
+            sietch.git_words(("-c", "core.quotePath=false", "-c", "core.fsmonitor=false", *args), cwd, Path(env["GIT_INDEX_FILE"]).parent if env else None), cwd=cwd, stdout=subprocess.PIPE,
             stderr=err, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})}) as p:
         late = threading.Event()
         timer = threading.Timer(SECONDS, lambda: (late.set(), p.kill()))
@@ -166,13 +167,49 @@ def _repo(folder: Path) -> Path | None:
     return next((d for d in (folder, *folder.parents) if (d / ".git").exists()), None)
 
 
+def _store(repo: Path) -> Path:
+    """The .git folder that holds a project's commits: one for all of its worktrees."""
+    at = repo / ".git"
+    if at.is_file():
+        at = (repo / at.read_text().removeprefix("gitdir:").strip()).resolve()
+    return at.parent.parent if at.parent.name == "worktrees" else at
+
+
 DIFF = ("--no-color", "--no-ext-diff", "--no-textconv", "-U0", "--src-prefix=a/", "--dst-prefix=b/")
 _ADD_FLAGS = {"-A", "--all", "-u", "--update", "-f", "--force", "--no-ignore-removal"}
+_REDIRECT = re.compile(r"\d*&?[<>]+&?")
+_MARKS = re.compile(_HEREDOC.pattern + r"|\\.|\$\(|[()'\"#\n]", re.S | re.M)
+
+
+def _marked(command: str) -> str:
+    """The command with the words '(' and ')' where each (...) and $(...) begins and ends: a `cd` holds until there."""
+    quote, before = "", []
+
+    def mark(m: re.Match) -> str:
+        nonlocal quote
+        t = m[0]
+        if quote in ("'", "#"):
+            if t[-1] == ("'" if quote == "'" else "\n"):
+                quote = ""
+        elif t == '"':
+            quote = "" if quote else t
+        elif t == "$(" or t == "(" and not quote:
+            before.append(quote)
+            quote = ""
+            return t + "'(';"
+        elif t == ")" and not quote and before:
+            quote = before.pop()
+            return ";')')"
+        elif not quote and (t == "'" or t == "#" and not command[m.start() - 1:m.start()].strip()):
+            quote = t
+        return t
+    return _MARKS.sub(mark, command) if "(" in command else command
 
 
 def _commands(command: str, deep: int = 2) -> Iterator[list[str]]:
-    """The words of each command in a line, also inside `bash -c "..."` and `eval`."""
-    for part, _ in each_command(command):
+    """The words of each command in a line, also inside `bash -c "..."` and `eval`. ["("] and [")"] stand around what runs
+    in a shell of its own."""
+    for part, _ in each_command(_marked(command)):
         try:
             words = shlex.split(part)
         except ValueError:
@@ -183,35 +220,100 @@ def _commands(command: str, deep: int = 2) -> Iterator[list[str]]:
             continue
         words[0] = os.path.basename(words[0])
         if deep and words[0] in ("bash", "sh", "zsh", "eval") and len(words) > 1:
-            yield from _commands(words[-1], deep - 1)
+            if words[0] == "eval":
+                yield from _commands(" ".join(words[1:]), deep - 1)
+                continue
+            yield ["("]
+            yield from _commands(next((w for opt, w in zip(words, words[1:]) if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", opt)), ""), deep - 1)
+            yield [")"]
         else:
             yield words
 
 
+_HERE = re.compile(r"(?:\$\(|`)\s*(pwd|git rev-parse --show-toplevel)\s*(?:2>\s*/dev/null\s*)?[)`]")
+
+
+def _typed(word: str, cwd: Path, old: Path) -> str:
+    """A folder in a command, with what is known filled in: $PWD, $OLDPWD, `~`, and the project's top as `${PWD:top}`. Any
+    other variable or `$(...)` keeps its `$` and can be every open project: see _places."""
+    word = re.sub(r"\$(?:\{(OLD)?PWD(:top)?\}|(OLD)?PWD\b)", lambda m: str(
+        _repo(cwd.resolve()) or cwd if m[2] else old if m[1] or m[3] else cwd), word)
+    return os.path.expanduser(re.sub(r"\$\((?:.*\)|.*)|`(?:.*`|.*)", "$", word, flags=re.S))
+
+
+def _cd(at: Path, to: str, physical: bool) -> Path:
+    """Where `cd` leads: `..` drops the last name as typed, also one that is a link. bash tries the real folder next."""
+    path = at / to
+    named = Path(os.path.normpath(path))
+    return path.resolve() if physical or not os.path.isdir(named) and os.path.isdir(path) else named
+
+
+_DOES = ("add", "commit", "push", "init", "clone")
+
+
 def git_steps(command: str, root: Path) -> list[tuple[Path, str, list[str]]]:
-    """(folder, "add", "commit" or "push", its words) in a command line, following `cd` and `git -C`."""
-    cwd, steps = root, []
+    """(real folder, what git does: one of _DOES, its words) in a command line, following `cd`, `pushd` and git's options."""
+    cwd, old, dirs, outer, steps = root, root, [], [], []
+    command = _HERE.sub(lambda m: "${PWD}" if m[1] == "pwd" else "${PWD:top}", command)
     for words in _commands(command):
-        if words[0] == "cd":
-            to = next((w for w in words[1:] if not w.startswith("-")), "")
-            if not re.search(r"[$`]", to):   # else unknown: most likely the project's own top folder
-                cwd = (cwd / os.path.expanduser(to)).resolve()
+        if words[0] == "(":
+            outer.append((cwd, old, dirs[:]))
+        elif words[0] == ")" and outer:
+            cwd, old, dirs = outer.pop()
+        elif words[0] in ("cd", "pushd", "popd"):
+            to = next((w for w in words[1:] if w == "-" or w[:1] not in "-+"), "")
+            if words[0] == "popd" or words[0] == "pushd" and not to:
+                new = dirs.pop() if dirs else cwd
+            else:
+                new = old if to == "-" else _cd(cwd, _typed(to or "~", cwd, old), "-P" in words)
+            if words[0] == "pushd":
+                dirs.append(cwd)
+            cwd, old = new, cwd
         elif words[:3] == ["gh", "pr", "create"]:
-            steps.append((cwd, "push", []))
+            steps.append((cwd.resolve(), "push", []))
+        elif words[:3] == ["gh", "repo", "clone"]:
+            steps.append((cwd.resolve(), "clone", []))
         elif words[0] == "git":
-            at, i = cwd, 1
+            at, store, i = cwd.resolve(), "", 1
             while i < len(words) and words[i].startswith("-"):
-                if words[i] == "-C" and i + 1 < len(words):
-                    at = (at / words[i + 1]).resolve()
-                i += 2 if words[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
-            if i < len(words) and words[i] in ("add", "commit", "push"):
+                opt, same_word, value = words[i].partition("=")
+                if not same_word and opt in ("-C", "-c", "--git-dir", "--work-tree"):
+                    i += 1
+                    value = words[i] if i < len(words) else ""
+                if opt == "-C":   # the system follows it, so `..` is the real folder's parent
+                    at = (at / _typed(value, cwd, old)).resolve()
+                elif opt == "--git-dir":
+                    store = value
+                i += 1
+            if store:
+                top = (at / _typed(store, cwd, old)).resolve()
+                top = top.parent if top.name == ".git" else top
+                at = at if at.is_relative_to(top) else top
+            if i < len(words) and words[i] in _DOES:
                 steps.append((at, words[i], words[i + 1:]))
     return steps
 
 
-def _staged(steps: list[tuple[Path, str, list[str]]]) -> Iterator[str]:
-    """What the commits in these steps would add, worked out on a copy of the index."""
-    at = next(cwd for cwd, sub, _ in steps if sub == "commit")
+def _places(folder: Path, root: Path, projects: dict[str, Path]) -> list[Path]:
+    """The folders a step may run in: one, unless the line alone doesn't say, as in a loop over `$p`. Then the nearest one
+    that is there, and the projects named in the path or, after a `$`, all of them."""
+    if os.path.isdir(folder):
+        return [folder]
+    parts = folder.parts
+    var = next((i for i, part in enumerate(parts) if "$" in part), None)
+    near = Path(*(part for part in parts if "$" not in part)).resolve()
+    near = next(d for d in (near, *near.parents) if os.path.isdir(d))
+    named = [top for name, top in projects.items() if name in parts[var or 0:]]
+    if not named and (var is not None or near == root):
+        named = list(projects.values())
+    return [near] * (near != root or not named) + [top for top in named if not near.is_relative_to(top)]
+
+
+def _staged(steps: list[tuple[Path, str, list[str]]], at: Path, unseen: list[list[str]],
+            missed: list[str]) -> Iterator[str]:
+    """What the commits in these steps, all in the project `at`, would add, worked out on a copy of the index. `unseen`
+    gets the words of each `git add` of something that isn't there now or that only the shell can name, `missed` what
+    git said when it ran out of time: the rest is still looked at."""
     top = Path(next(_git(at, "rev-parse", "--show-toplevel")))
     index = at / next(_git(at, "rev-parse", "--git-path", "index"))
     objects = (at / next(_git(at, "rev-parse", "--git-path", "objects"))).resolve()
@@ -222,8 +324,13 @@ def _staged(steps: list[tuple[Path, str, list[str]]]) -> Iterator[str]:
         if index.is_file():
             shutil.copyfile(index, f"{tmp}/index")
         for cwd, sub, words in steps:
-            paths = [w for w in words if not w.startswith("-") and "$" not in w and "`" not in w]
-            flags = [w for w in words if w in _ADD_FLAGS]
+            if sub == "add":   # without `2>&1` and `> log`
+                args = [w for prev, w in zip(["", *words], words) if not (_REDIRECT.match(w) or _REDIRECT.fullmatch(prev))]
+            else:
+                args = words
+            unknown = [w for w in args if "$" in w or "`" in w]
+            paths = [w for w in args if not w.startswith("-") and w not in unknown]
+            flags = [w for w in args if w in _ADD_FLAGS]
             if sub == "commit":
                 values = {w for opt, w in zip(words, words[1:]) if re.fullmatch(r"-[a-z]*[mFCct]", opt)}
                 paths = [w for w in paths if w not in values and (cwd / w).exists()]
@@ -232,12 +339,19 @@ def _staged(steps: list[tuple[Path, str, list[str]]]) -> Iterator[str]:
                     cwd, paths = top, []
             elif sub != "add":
                 continue
+            elif unknown:
+                unseen.append(words)
             if not paths and not flags:
                 continue
             try:
                 list(_git(cwd, "add", *flags, "--", *paths, env=env))
-            except OSError:
-                continue   # git will refuse it the same way when the command runs
+            except OSError as e:
+                if "too large" in str(e):
+                    missed.append(str(e))
+                    Path(f"{tmp}/index.lock").unlink(missing_ok=True)   # git was stopped, and the next one needs the index
+                # What is there and refused, such as an ignored file, git refuses too when the command runs.
+                elif sub == "add" and not unknown and not all(os.path.lexists(cwd / w) for w in paths):
+                    unseen.append(words)
         yield from _git(top, "diff", "--cached", *DIFF, env=env)
 
 
@@ -245,21 +359,65 @@ class PushApart(Exception):
     """The command commits and pushes at once, so the push can't be looked at first."""
 
 
+class PartlyScanned(OSError):
+    """No secret in what was scanned, but a part of the command could not be."""
+
+
+def _named(file: str, repo: Path, tops: list[tuple[str, Path]]) -> str:
+    """A file as mentat names it: in a folder of projects, with its project in front."""
+    for name, top in tops:
+        if (repo / file).is_relative_to(top):
+            return (name / (repo / file).relative_to(top)).as_posix()
+    return f"{repo.name}/{file}" if tops else file
+
+
 def scan_command(command: str, root: Path, home: Path | None = None, inside: list[str] | tuple[str, ...] = ()) -> list[Finding]:
-    """The secrets a command would commit or send. Raises OSError when git can't say. git only runs in the project (with
-    `home`, a worktree's checkout, and `inside`, the repositories in a folder of projects): another repo's config can name
-    programs, and nobody approved the command yet."""
-    steps = git_steps(command, root)
-    commits, pushes = (any(sub == want for _, sub, _ in steps) for want in ("commit", "push"))
-    if not commits and not pushes:
+    """The secrets a command would commit or send, in every project it does so in, each by its own .gitleaks.toml. Raises
+    OSError when git can't say, PartlyScanned when that holds for a part. git only runs in the project (with `home`, a
+    worktree's checkout, and `inside`, the repositories in a folder of projects): another repo's config can name programs,
+    and nobody approved the command yet."""
+    every = git_steps(command, root)
+    steps = [step for step in every if step[1] not in ("init", "clone")]
+    if all(sub == "add" for _, sub, _ in steps):
         return []
-    ours = {_repo(top) for top in (root, home, *((root / name).resolve() for name in inside)) if top}
-    if any(_repo(cwd) not in ours for cwd, _, _ in steps):
-        raise OSError("it works in another git project")
-    if commits and pushes:
+    tops = [(name, (base / name).resolve()) for base in (root, home) if base for name in inside]
+    projects = dict(tops[:len(inside)])
+    ours = {_repo(top) for top in (root, home, *(top for _, top in tops)) if top}   # None: root is in no repository
+    work: dict[Path | None, list[tuple[Path, str, list[str]]]] = {}
+    places = [_places(folder, root, projects) for folder, _, _ in steps]
+    # A folder that isn't there, in a command that makes a project, is that project, not the one around it. After `pushd` it
+    # can be either: sh doesn't know that word and stays.
+    makes = len(every) > len(steps) and "pushd" not in command
+    new = [makes and not os.path.isdir(folder) and "$" not in str(folder) for folder, _, _ in steps]
+    missed = ["it works in a project that isn't there yet"] * any(n and sub != "add" for n, (_, sub, _) in zip(new, steps))
+    stores: dict[str, set[Path | None]] = {"add": set(), "commit": set(), "push": set()}
+    for (_, sub, words), ats, n in zip(steps, places, new):
+        for at in [*ats, root] if n else ats:   # when a new one can't be made, `cd` stays where it was
+            if (repo := _repo(at)) in ours:
+                stores[sub].add(repo and _store(repo))
+            if not n:
+                work.setdefault(repo, []).append((at, sub, words))
+    # A push in one project can go before or after a commit in another: only commits it could send matter.
+    if stores["commit"] & stores["push"]:
         raise PushApart
-    if commits:
-        return scan_diff(_staged(steps), root)
-    # Every branch and tag: which one goes out is not always in the command.
-    return scan_diff(_git(steps[0][0], "log", "-p", "--format=commit %H", *DIFF, "--branches", "--tags", "HEAD", "--not",
-                          "--remotes"), root)
+    does = {repo: {sub for _, sub, _ in todo} for repo, todo in work.items() if any(sub != "add" for _, sub, _ in todo)}
+    known = [repo for repo in does if repo and repo in ours]
+    found, scanned, unseen = [], 0, []
+    missed += [f"it works {'in another' if repo else 'outside a'} git project" for repo in does if repo not in known]
+    for repo in known:
+        # Every branch and tag: which one goes out is not always in the command.
+        diff = _staged(work[repo], repo, unseen, missed) if "commit" in does[repo] else _git(
+            repo, "log", "-p", "--format=commit %H", *DIFF, "--branches", "--tags", "HEAD", "--not", "--remotes")
+        try:
+            found += [replace(f, file=_named(f.file, repo, tops)) for f in scan_diff(diff, repo)]
+            scanned += 1
+        except OSError as e:
+            missed.append(str(e))
+    # With nothing else in the command that could make the file, or lead elsewhere, git won't find it either.
+    plain = all(os.path.isdir(folder) for folder, _, _ in steps) and len(steps) == sum(1 for _ in _commands(command))
+    for (_, _, words), ats in zip(steps, places):
+        if len(ats) == sum(w is words for w in unseen) and not (plain and not re.search("[$`{~]", " ".join(words))):
+            missed.append("what a `git add` in it takes isn't known yet")
+    if missed and not found:
+        raise (PartlyScanned if scanned else OSError)(", ".join(dict.fromkeys(missed)))
+    return list(dict.fromkeys(found))

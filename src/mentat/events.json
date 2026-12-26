@@ -342,6 +342,7 @@
   ],
   "note": [
    "agent",
+   "extension",
    "panel"
   ],
   "orch_reply": [
@@ -398,6 +399,10 @@
   ],
   "reaction": [
    "agent",
+   "panel"
+  ],
+  "queue": [
+   "extension",
    "panel"
   ],
   "ready": [
@@ -463,6 +468,7 @@
   ],
   "run_start": [
    "agent",
+   "extension",
    "panel"
   ],
   "saved": [
@@ -538,7 +544,14 @@
    "extension"
   ],
   "card_answered": [
-   "agent"
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "sites": [
+   "agent",
+   "extension",
+   "panel"
   ],
   "skipped": [
    "agent",

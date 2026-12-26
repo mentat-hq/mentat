@@ -1,24 +1,24 @@
-import { createStore, flush, Show } from "solid-js";
+import { createSignal, createStore, flush, Show } from "solid-js";
 import { clearLog } from "../chat";
-import { LogoShapes } from "../../shared/chat/Logo";
 import { lessMotion } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
-import { MENTAT_QUOTES, pickQuote } from "../quotes";
+import { TAGLINE } from "../quotes";
 import { put, s } from "../store";
 import { fitInput, syncHint, wrap } from "./Composer";
 import { chat } from "./Log";
 import { HandsOffIcon } from "./Notes";
+import { sigil } from "./Sigil";
 
 // The start screen: the logo, the ghost beside it, the line under the wordmark, and the slide on the first message.
 
 interface Note { text: string; handsOff: boolean; folders: string[] }
 // ghost follows s.incognito, but only once the line's room is held (see hold).
-const [w, setW] = createStore<{ quote: string; ghost: boolean; note: Note | null; height: string; width: string }>({ quote: "", ghost: false, note: null, height: "", width: "" });
+const [w, setW] = createStore<{ ghost: boolean; note: Note | null; height: string; width: string }>({ ghost: false, note: null, height: "", width: "" });
 type State = typeof w;
 function set(change: (x: State) => void): void { setW((x) => { change(x); }); flush(); }
-const line = () => (w.ghost ? "Nothing in this chat is saved." : w.quote);
-let box: HTMLElement | undefined, sub: HTMLElement | undefined, logo: SVGSVGElement | undefined;
+const line = () => (w.ghost ? "Nothing in this chat is saved." : TAGLINE);
+let box: HTMLElement | undefined, sub: HTMLElement | undefined;
 
 /** The line under the wordmark keeps the room of its first text, so another text there (ghost, a mode notice) never
  *  moves the logo: its height where it is under the wordmark, its width (panel.css --sub-w) where it is beside it. */
@@ -28,39 +28,13 @@ function hold(): void {
   set((x) => { x.height = height; x.width = width; });
 }
 
-// The logo starts as </> and makes a half turn into itself (panel.css): once when mentat loads, once per new chat, and
-// on hover, again after LOGO_REST while the pointer stays. In a ghost chat the ghost haunts it: once when ghost turns on,
-// after the half turn, and on hover. Reduced motion (the system's, or VS Code's own setting) gets a fade instead, and
-// no repeat.
-const LOGO_REST = 3000;
-let resting = 0, plays = 0;
-function playLogo(hover: boolean): void {
-  if (!logo?.isConnected || logo.dataset.play) return;
-  clearTimeout(resting);
-  plays++;
-  const calm = lessMotion();
-  if (calm) runLogo(hover ? "fade-hover" : w.ghost ? "haunt-fade" : "fade");
-  else runLogo((w.ghost ? "haunt" : "turn") + (hover ? "-hover" : ""));
-}
-/** Plays what panel.css has for this name, the ghost beside the logo included, then goes back to rest. A half turn that
- *  runs already goes on when the new name has it too. */
-function runLogo(play: string): void {
-  const it = logo, slot = it?.parentElement;
-  if (!it || !slot) return;
-  it.dataset.play = play;
-  void Promise.allSettled(slot.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => {
-    if (it.dataset.play !== play) return;  // ghost was switched meanwhile
-    delete it.dataset.play;
-    if (!lessMotion()) resting = window.setTimeout(() => { if (slot.matches(":hover")) playLogo(true); }, LOGO_REST);
-  });
-}
+// The logo plays once when mentat loads, once per new chat, and on hover (Sigil.tsx). In a ghost chat the ghost haunts it:
+// once when ghost turns on, after the half turn, and on hover.
+const logo = sigil((hover, calm) => calm ? (hover ? "fade-hover" : w.ghost ? "haunt-fade" : "fade") : (w.ghost ? "haunt" : "turn") + (hover ? "-hover" : ""));
 /** For __mentat: is the logo moving, and how often did it play. */
-export const logoPlaying = (): boolean => !!logo?.isConnected && !!logo.dataset.play;
-export const logoPlays = (): number => plays;
+export const logoPlaying = (): boolean => !!logo.name();
+export const logoPlays = logo.plays;
 
-const Sigil = () => <svg ref={(e) => { logo = e; }} class="w-sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="butt">
-  <LogoShapes />
-</svg>;
 // A ghost chat is still mentat: the logo and wordmark stay. A small ghost haunts the logo, then stays at its corner as
 // a badge, and the line under the wordmark says what it means.
 const Ghost = () => <svg class="w-ghost" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
@@ -68,7 +42,7 @@ const Ghost = () => <svg class="w-ghost" aria-hidden="true" viewBox="0 0 16 16" 
   <ellipse cx="6" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" /><ellipse cx="10" cy="7.6" rx="1" ry="1.3" fill="currentColor" stroke="none" />
 </svg>;
 export const WelcomeBox = () => <div ref={(e) => { box = e; }} class={["welcome", { ghost: w.ghost }]}>
-  <span class="w-sigil-slot" onPointerEnter={() => playLogo(true)}><Sigil /><Ghost /></span>
+  <span class="w-sigil-slot" onPointerEnter={() => logo.play(true)}>{logo.view()}<Ghost /></span>
   <div class="welcome-title">mentat</div>
   <div ref={(e) => { sub = e; }} class={["welcome-sub", { note: !!w.note, "hands-off": !!w.note?.handsOff }]} role={w.note ? "status" : undefined} data-tip={w.note?.folders.join("\n") || undefined}
     style={{ "min-height": w.height || undefined, "--sub-w": w.width || undefined }}>
@@ -76,14 +50,20 @@ export const WelcomeBox = () => <div ref={(e) => { box = e; }} class={["welcome"
   </div>
 </div>;
 
+/** Which new chat is open: a number of its own until its first message, else 0. The empty Overview's logo plays with it. */
+const [freshChat, setFreshChat] = createSignal(0);
+export { freshChat };
+let chats = 0;
+
 /** fresh: mentat just loaded or a new chat was opened (not a redraw), so the logo plays. */
 export function showWelcome(fresh: boolean): void {
   if (s.log.length) clearLog();
-  if (s.welcome) paintWelcomeGhost();  // already on screen: its quote stays and a playing logo is not cut
+  if (s.welcome) paintWelcomeGhost();  // already on screen: a playing logo is not cut
   else {
     for (const a of wrap.getAnimations()) a.cancel();  // a new chat right after the first message
     for (const e of document.querySelectorAll(".welcome.leaving")) e.remove();
-    set((x) => { x.quote = pickQuote(); x.ghost = s.incognito; x.note = null; x.height = x.width = ""; });
+    set((x) => { x.ghost = s.incognito; x.note = null; x.height = x.width = ""; });
+    setFreshChat(0);
     put((x) => { x.welcome = true; });
   }
   syncHint();
@@ -91,11 +71,15 @@ export function showWelcome(fresh: boolean): void {
   chat.syncJump();
   post({ type: "list_sessions" });
   post({ type: "get_starters" });
-  if (fresh) playLogo(false);
+  if (!fresh) return;
+  logo.play(false);
+  setFreshChat(++chats);
+  flush();
 }
 export function clearWelcome(): void {
   if (!s.welcome) return;
   clearTimeout(noteTimer);
+  setFreshChat(0);
   put((x) => { x.welcome = false; });
   syncHint();
   fitInput();
@@ -119,7 +103,7 @@ export function leaveWelcome(): void {
 }
 
 let noteTimer = 0;
-/** A short mode notice: it takes the tagline's place (same height, one line), then the quote comes back. Nothing moves
+/** A short mode notice: it takes the tagline's place (same height, one line), then the tagline comes back. Nothing moves
  *  and nothing is added to the chat. */
 export function flashWelcomeNote(ev: Ev<"mode_note">): void {
   if (!s.welcome) return;
@@ -133,13 +117,13 @@ export function paintWelcomeGhost(): void {
   if (!s.welcome || w.ghost === s.incognito) return;
   if (!w.note) hold();
   set((x) => { x.ghost = s.incognito; });
-  const now = logo?.dataset.play;
-  if (!now) { if (w.ghost) playLogo(false); }
-  else if (w.ghost) runLogo(lessMotion() ? "haunt-fade" : "haunt");
-  else runLogo(lessMotion() ? "fade" : "turn");  // the ghost is gone: a first half turn ends, the rest stops at once
+  const now = logo.name();
+  if (!now) { if (w.ghost) logo.play(false); }
+  else if (w.ghost) logo.run(lessMotion() ? "haunt-fade" : "haunt");
+  else logo.run(lessMotion() ? "fade" : "turn");  // the ghost is gone: a first half turn ends, the rest stops at once
 }
-/** __mentat.pin(): the first quote, at its own height. */
+/** __mentat.pin(): the line at its own height. */
 export function pinWelcome(): void {
-  set((x) => { x.quote = MENTAT_QUOTES[0] ?? ""; if (!x.note) x.height = x.width = ""; });
+  set((x) => { if (!x.note) x.height = x.width = ""; });
 }
 export function mountWelcome(): void { showWelcome(true); }

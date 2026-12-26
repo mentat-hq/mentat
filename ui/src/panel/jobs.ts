@@ -146,8 +146,8 @@ function apply(j: Job, ev: JobEvent, at: number): void {
   } else if (ev.type === "run_start") {
     if (ev.model) j.model = ev.model;
   } else if (ev.type === "worktree") {
-    j.branch = ev.branch || "";
-    j.base = ev.base || "";
+    if (ev.branch) j.branch = ev.branch;  // none: the worktree is used again, and shows with this worker's first checkpoint
+    j.base ||= ev.base || "";  // a restarted worker's request still began where its first one did
   } else if (ev.type === "checkpoint") {
     j.cps.push({ sha: ev.sha || "", label: ev.label || "", n: Number(ev.n) || j.cps.length + 1 });
     if (ev.branch) j.branch = ev.branch;
@@ -212,6 +212,7 @@ export function openSplit(id: number): void {
   put((x) => { x.splitJob = id; });
   sideSync();
   workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
+  workerView.play(s.live.play);
   updatePlanBtn();
   requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
   renderLive();

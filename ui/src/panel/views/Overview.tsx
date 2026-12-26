@@ -20,14 +20,18 @@ import { askHosts, busyHosts, hasHosts, hostError, hostRows, Hosts } from "./Hos
 import type { HostRow } from "./Hosts";
 import { Icon } from "./OvParts";
 import type { IconName } from "./OvParts";
+import { sigil } from "./Sigil";
 import { hidePop } from "./StepPop";
 import { focusTab, Tabs } from "./Tabs";
+import { freshChat } from "./Welcome";
 import { closeUsage } from "./Usage";
 
 /** What hangs under a row: the pull request it opened, else the branch it works on. */
 interface Hang { ico: "pr" | "branch"; t: string; s: string; url: string }
 export interface OvRow { key: string; k: string; ico: IconName; t: string; s: string; at: number; act: string; hang?: Hang; open?: () => void }
 export type OvRows = Record<"now" | "queue" | "done", OvRow[]>;
+/** What the chat's page tells Details. fresh: which new chat this is, 0 once it has a message (Welcome.tsx freshChat). */
+export interface OvSent { rows: OvRows; fresh: number }
 interface OvModel extends OvRows { waits: number; hosts: HostRow[]; hostError: string }
 type SecId = "ovWork" | "ovQueue" | "ovDone";
 
@@ -39,6 +43,8 @@ const [open, setOpen] = createSignal(false);
 const [onHosts, setOnHosts] = createSignal(false);
 const tab = (): "ov" | "hosts" => (onHosts() && hasHosts() ? "hosts" : "ov");
 const [sent, setSent] = createSignal<OvRows>({ now: [], queue: [], done: [] });  // Details: the rows, from the chat's page
+const [told, setTold] = createSignal(!isDetails);  // Details shows no empty page before it knows
+const [sentFresh, setSentFresh] = createSignal(0);
 const [shut, setShut] = createSignal<readonly SecId[]>([]);
 
 const ovAgo = (t: number): string => (t ? shortDur((s.now - t) / 1000) : "");
@@ -105,6 +111,7 @@ function ovRows(hosts: HostRow[] = hostRows()): OvRows {
 export function onDetails(ev: Ev<"details">): void {
   const mine = (rows: OvRow[]) => rows.map((r): OvRow => ({ ...r, open: r.act ? () => post({ type: "details_act", key: r.key }) : undefined }));
   setSent({ now: mine(ev.rows.now), queue: mine(ev.rows.queue), done: mine(ev.rows.done) });
+  setSentFresh(ev.fresh); setTold(true);
 }
 export function onDetailsAct(key: string): void { Object.values(ovRows()).flat().find((r) => r.key === key)?.open?.(); }
 
@@ -158,13 +165,21 @@ export function ovNewChat(): void { setShowAll(false); }
 const More = (): JSX.Element =>
   <Show when={left() && !shut().includes("ovDone")}><button class="ov-more" onClick={more}>Show more <span>{"· " + left()}</span></button></Show>;
 
-const Top = (p: { m: OvModel }): JSX.Element => <>
+// Nothing to list: the logo and one line in the middle, as on the start screen beside it. It plays once per new chat.
+const rest = sigil();
+export const restPlaying = (): boolean => !!rest.name();
+export const restPlays = rest.plays;
+const isEmpty = (m: OvModel): boolean => !m.now.length && !m.queue.length && !m.done.length;
+const Empty = (): JSX.Element => <div class="ov-empty"><span class="w-sigil-slot" onPointerEnter={() => rest.play(true)}>{rest.view()}</span><span>No worker yet</span></div>;
+
+const Lists = (p: { m: OvModel }): JSX.Element => <>
   {/* At rest the worker's own status icon stands still where its spinner will be. */}
   <Show when={p.m.now.length} fallback={<div class="ov-sec ov-rest"><span class="ov-ico" role="img" aria-label="Nothing running" data-tip="Nothing running"><Icon name="idle" /></span></div>}>
     <List id="ovWork" name={p.m.waits ? "Waiting on you" : "Working"} count={p.m.waits} rows={p.m.now} /></Show>
   <List id="ovQueue" name="Queued" rows={p.m.queue} />
   <List id="ovDone" name="Done" rows={p.m.done} more={<More />} />
 </>;
+const Top = (p: { m: OvModel }): JSX.Element => <Show when={isEmpty(p.m)} fallback={<Lists m={p.m} />}><Show when={told()}><Empty /></Show></Show>;
 const Page = (p: { m: OvModel }): JSX.Element =>
   <Show when={tab() === "hosts"} fallback={<Top m={p.m} />}><div id="ovHosts"><Hosts hosts={p.m.hosts} error={p.m.hostError} /></div></Show>;
 
@@ -184,9 +199,9 @@ function ovTip(): string {
 export function ovOpen(at: "ov" | "hosts" = "ov", focus = true): void {
   if (inTab) { post({ type: "details_show", tab: at }); return; }
   hidePop(); closeUsage(); cxClose();
+  showRight("ov-open"); sideSync();  // before the state: a page that isn't shown yet can't play its logo
   setOnHosts(at === "hosts"); setShowAll(false); setOpen(true);
   put((x) => { x.now = Date.now(); });
-  showRight("ov-open"); sideSync();
   askHosts();
   if (focus) focusTab("overview");
 }
@@ -201,6 +216,9 @@ export function mountOverview(): void {
     render(() => <Show when={model()}>{(m) => <Page m={m()} />}</Show>, byId("ovBody"));
     render(() => <Tabs on={tab()} />, byId("ovTabs"));
     watch(() => [model(), shut(), showAll(), tab()], fitDone);
+    // A memo, since a watch runs again on every update, also when its value is the same.
+    const shown = createMemo(() => { const m = model(); return open() && told() && tab() === "ov" && !!m && isEmpty(m) ? (isDetails ? sentFresh() : freshChat()) : 0; });
+    watch(shown, (n) => { if (n) rest.play(false); });
   });
   flush();  // fitDone sets state, which Solid forbids inside the next view's own drawing
   new ResizeObserver(() => { if (ovIsOpen()) fitDone(); }).observe(byId("ovBody"));
@@ -212,7 +230,7 @@ export function mountOverview(): void {
     queueMicrotask(() => { if (ovIsOpen() && document.activeElement === document.body) focusTab("overview"); });
   });
   watch(ovTip, (tip) => { ovBtn.dataset.tip = tip; });
-  if (inTab) watch(() => JSON.stringify(ovRows()), (text) => { const rows: OvRows = JSON.parse(text); post({ type: "details", rows }); });
+  if (inTab) watch(() => JSON.stringify({ rows: ovRows(), fresh: freshChat() } satisfies OvSent), (text) => { const sent: OvSent = JSON.parse(text); post({ type: "details", ...sent }); });
   if (isDetails) { ovOpen("ov", false); return; }  // it has no chat to go back to
   ovBtn.onclick = (e) => { e.stopPropagation(); ovPress(); };
   ovBtn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); ovPress(); } };

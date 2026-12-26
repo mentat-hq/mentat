@@ -32,7 +32,7 @@ export interface Job {
 export interface Secret { file: string; line: number; rule: string; commit: string }
 
 /** What a card waits for, as the Overview lists it. */
-export interface Waits { kind: string; title: string; at: number; job: string }
+export interface Waits { kind: string; title: string; at: number; job: string; shown: number }  // shown: by performance.now(), which no clock change moves
 export type CardEvent = Ev<"approve_edit"> | Ev<"approve_command"> | Ev<"approve_access"> | Ev<"ask"> | Ev<"ssh_prompt">;
 /** "open" waits for the person; any other state is the line that takes the buttons' place. */
 export type CardState = "open" | "accepted" | "rejected" | "replied" | "cancelled";
@@ -106,7 +106,7 @@ export function put(change: (x: State) => void): void { set((x) => { change(x); 
 
 /** Remembered, never drawn. The names are the ones panel.js had. */
 interface Remembered {
-  isPlan: boolean; pickedMode: Mode | undefined; clearsDrawn: number; quotePin: number; lastEventAt: number; runStart: number; workStart: number;
+  isPlan: boolean; pickedMode: Mode | undefined; clearsDrawn: number; quotePin: number; lastEventAt: number; runStart: number; workStart: number; runAsk: number;
   curPhase: string; toolName: string; toolCmd: string; cmdOpen: boolean; curReply: number; curRaw: string; curShown: number; pendingThink: string;
   cpJob: number; ovFrom: boolean; pinnedLook: boolean | null;
 }
@@ -116,6 +116,7 @@ export const v: Remembered = {
   clearsDrawn: 0,             // chats the panel emptied itself, before the agent's own "cleared" comes back
   quotePin: saved().quotePin ?? -1,  // set by __mentat.pin(), so mockups and their real renders show the same quote
   lastEventAt: Date.now(), runStart: 0, workStart: 0,
+  runAsk: 0,                  // the message (an item) that began the run, 0 while nothing runs
   curPhase: "", toolName: "", toolCmd: "", cmdOpen: false,
   curReply: 0,                // the reply being streamed (an item), 0 for none
   curRaw: "",                 // its text so far

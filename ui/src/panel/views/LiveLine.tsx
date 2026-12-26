@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
-import { Live } from "../../shared/chat";
+import { Live, playFrom, turnDue, WORK_TURN } from "../../shared/chat";
+import type { Turns } from "../../shared/chat";
 import { firstLine, fmtElapsed } from "../../shared/format";
 import { byId, lessMotion, watch } from "../../shared/dom";
 import type { Progress } from "../events";
@@ -33,12 +34,8 @@ const LOAD_SHOWN = 500, READY = 650;  // ms; READY: the turn (0.6 s) has ended
 let loading = false, play = "", playTimer = 0;
 function setPlay(next: string): void {
   clearTimeout(playTimer);
-  const icon = document.querySelector<SVGElement>("#liveStatus .work-icon");
-  if (icon && next) {  // start from how the running animation looks right now
-    const now = getComputedStyle(icon);
-    icon.style.setProperty("--from-o", now.opacity);
-    icon.style.setProperty("--from-t", now.transform);
-  }
+  if (next) playFrom(document.querySelector<SVGElement>("#liveStatus .work-icon"));
+  if (s.splitJob || !next) workerView.play(next);  // the worker's line beside the chat has the same mark
   play = next;
   put((x) => { x.live.play = next; });
 }
@@ -52,14 +49,25 @@ function modelLoading(on: boolean, ready: boolean): void {
     playTimer = window.setTimeout(() => setPlay(lessMotion() ? "still" : "code"), LOAD_SHOWN);
   } else if (ready && (play === "code" || play === "still")) {
     setPlay(play === "code" ? "turn" : "fade");
+    turns.last = Date.now();
     playTimer = window.setTimeout(() => setPlay(""), READY);
   } else setPlay("");
+}
+
+const turns: Turns = { last: 0, act: "" };
+function workTurn(act: string, rest: boolean): void {
+  const due = turnDue(turns, act, v.runStart, !rest && !play);
+  if (rest && play === "work") setPlay("");
+  if (!due) return;
+  setPlay("work");
+  playTimer = window.setTimeout(() => setPlay(""), WORK_TURN);
 }
 
 /** A run starts: the line begins with a quote. */
 export function startLive(): void {
   v.runStart = v.lastEventAt = Date.now();
   lastProgress = null; lastProgressAt = 0;
+  turns.last = 0; turns.act = "";
   v.curPhase = ""; v.toolCmd = "";
   put((x) => { x.curAction = "Thinking"; x.live = { action: "Thinking", label: pickQuote(), detail: false, time: "", needs: false, play }; });
 }
@@ -118,6 +126,7 @@ export function renderLive(): void {
   }
   const stale = s.stopping ? "" : staleNote();
   if (stale) say([detail ? label : "", stale].filter(Boolean).join(" · "));
+  workTurn(action, needs || s.stopping || v.curPhase === "loading");  // first: ending a turn clears the timer they share
   // "reading" after "loading" is a new request, not a model that is ready.
   modelLoading(v.curPhase === "loading" && !needs && !s.stopping, v.curPhase !== "reading" && !needs && !s.stopping);
   const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1000)));

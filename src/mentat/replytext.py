@@ -17,6 +17,7 @@ _EMPTY_FIELD = re.compile(r"\s*\b[A-Z][\w /-]{0,30}:\s*\Z")   # a label with not
 _EMPTY_INLINE = re.compile(r"[ \t]*\b[A-Z][\w /-]{0,30}:[ \t]*(?:\.[ \t]*)+(?=\s|$)")
 _PATH = re.compile(r"(?<![\w/`])(?:[\w.-]+/)+([\w.-]+\.\w+)\b")   # a/b/c.py -> c.py in a bullet
 _SENT_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`*(\"'])")
+_TABLE_ROW = re.compile(r"^\s*\|.*\|", re.M)
 _CODE_FENCE = re.compile(r"^\s*```", re.M)
 _CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", re.S)   # `code`, or ``code with a ` in it``
 
@@ -35,11 +36,16 @@ def _code_apart(text: str) -> list[str]:
 
 def split_text(rx: re.Pattern, text: str) -> list[str]:
     """rx.split, but never inside a piece of code: the ". " in `round(... * 100)` ends no sentence."""
+    return split_keep(rx, text)[::2]
+
+
+def split_keep(rx: re.Pattern, text: str) -> list[str]:
+    """split_text with what stood between the pieces: piece, joint, piece, ..."""
     code = [m.span() for m in _CODE.finditer(text)]
     out, at = [], 0
     for m in rx.finditer(text):
         if not any(a < m.start() < b for a, b in code):
-            out.append(text[at:m.start()])
+            out += [text[at:m.start()], m.group(0)]
             at = m.end()
     return [*out, text[at:]]
 
@@ -61,6 +67,8 @@ def _semi_parts(block: str) -> list[str]:
     if "\n" in block.strip() or _CODE_FENCE.search(block):
         return []
     parts = [p.strip() for p in split_text(re.compile(r";\s+"), block) if p.strip()]
+    if any(len(sentences(re.sub(r"^\d+[.)]\s*", "", p))) > 1 for p in parts[1:-1]):
+        return []  # sentences that each hold a semicolon, no list
     return parts if len(parts) >= SEMI_LIST_MIN else []
 
 
@@ -75,7 +83,7 @@ def _bulletize(block: str) -> str:
 
 def _split_long(block: str, limit: int) -> list[str]:
     """A long prose paragraph -> its first sentence(s) under `limit`, then the rest as its own paragraph."""
-    if len(block) <= limit or _CODE_FENCE.search(block) or _is_listish(block):
+    if len(block) <= limit or _CODE_FENCE.search(block) or _is_listish(block) or _TABLE_ROW.search(block):
         return [block]
     sents = sentences(block)
     head = ""

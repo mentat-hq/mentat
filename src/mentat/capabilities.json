@@ -157,8 +157,7 @@
     "setting:mentat.allowCommands",
     "command:mentat.allowedCommands",
     "event:get_allow",
-    "event:set_allow",
-    "event:add_allow"
+    "event:set_allow"
    ]
   },
   {
@@ -591,6 +590,17 @@
    ],
    "exempt": "ui-only",
    "reason": "marks in VS Code's editor: a terminal has none, and git diff HEAD...@{u} shows the same"
+  },
+  {
+   "id": "sietch",
+   "cli": [
+    "sietch",
+    "sietch --every"
+   ],
+   "ui": [
+    "settings:sandbox",
+    "settings:sites"
+   ]
   },
   {
    "id": "settings-page",

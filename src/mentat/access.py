@@ -7,7 +7,7 @@ Rules (agreed with the person, Dec 2026):
 - Anywhere else: reading asks once ("once" / "always allow this folder" / "no").
 - Writes outside the project always ask, in every mode.
 - Credentials (~/.ssh, cloud CLIs, keys, .netrc...): ask every time, never remembered.
-- .env / .envrc: reading asks once per project. Values from .env files and direnv are masked
+- .env / .envrc: reading asks once per project, and every time outside it. Values from .env files and direnv are masked
   (KEY=••••) in everything the model sees, so they never land in chat history, files or commits,
   unless the person turns on "trust this project" (shows real values).
 - Commands run with the project's direnv environment when direnv is installed and allowed.
@@ -15,12 +15,15 @@ Rules (agreed with the person, Dec 2026):
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
 import shlex
 import shutil
 import subprocess
+import threading
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -30,7 +33,7 @@ from .cmdrules import covers
 MASK = "••••"
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 _SECRET_DIRS = (".ssh", ".aws", ".gnupg", ".azure", ".kube", ".config/gcloud", ".docker", ".password-store",
-                ".config/gh", ".config/vastai", ".oci")
+                ".config/gh", ".config/vastai", ".oci", ".config/mentat")  # the last: mentat's own settings and approvals
 _SECRET_FILES = (".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc")
 _SECRET_NAMES = re.compile(r"^(id_(rsa|dsa|ecdsa|ed25519)(_sk)?|.*\.(pem|key|p12|pfx|kdbx|keystore|jks))$", re.I)
 _ENV_SAFE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
@@ -69,6 +72,26 @@ def file_args(word: str, at: bool = True) -> list[str]:
         out += [text[i:], *re.split(r"[;,]", text[i:])]
     out = [x.strip(" '\"\\") for x in out]
     return [x for x in dict.fromkeys(out) if x and not re.match(r"~\d*(?:$|[.^~:])", x)]  # git's @~1
+
+
+CHANGING = threading.RLock()  # around reading, changing and saving access.json: the panel can change it while a command runs
+
+
+def _alone(f):
+    @functools.wraps(f)
+    def g(*args, **kwargs):
+        with CHANGING:
+            return f(*args, **kwargs)
+    return g
+
+
+def write_json(path: Path, data: dict) -> None:
+    """In one step: a menu or a second mentat reading now must not see half a file and take it for empty."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    real = path.resolve()
+    new = real.with_name(f"{real.name}.{os.getpid()}.{threading.get_ident()}.new")
+    new.write_text(json.dumps(data, indent=2))
+    os.replace(new, real)
 
 
 def _under(p: Path, folder: Path) -> bool:
@@ -121,13 +144,18 @@ class Access:
         self.extra_read = [Path(x).expanduser().resolve() for x in (extra_read or []) if x]
         self.session_ok: set[Path] = set()
         self.trees: list[Path] = []   # in a folder of links: the chat's own one, and its worktrees
+        self.runs_in: Path | None = None  # the folder of the command being judged: a worktree's files can differ from root's
         self._secrets: list[str] | None = None
+        self.env_seen: set[Path] = set()  # .env files elsewhere that the person let mentat read: masked too
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
-        # Older builds saved "Always allow" prefixes for every project under allowed_commands.
-        self.allowed_commands = [x for x in self._load().get("allowed_commands", []) if isinstance(x, str)]
 
     # ---------- persisted settings ----------
+
+    @property
+    def allowed_commands(self) -> list[str]:
+        """Commands that run without asking in every project, as the file has them now: any window may change them."""
+        return [x for x in self._load().get("allowed_commands", []) if isinstance(x, str)]
 
     def _load(self) -> dict:
         try:
@@ -138,15 +166,11 @@ class Access:
 
     def _save(self, data: dict) -> None:
         try:
-            self.store.parent.mkdir(parents=True, exist_ok=True)
-            # In one step: a menu or a second mentat reading now must not see half a file and take it for empty.
-            real = self.store.resolve()
-            new = real.with_name(f"{real.name}.{os.getpid()}.new")
-            new.write_text(json.dumps(data, indent=2))
-            os.replace(new, real)
+            write_json(self.store, data)
         except OSError:
             pass
 
+    @_alone
     def _add(self, key: str, value: str) -> None:
         data = self._load()
         items = [x for x in data.get(key, []) if isinstance(x, str)]
@@ -154,14 +178,14 @@ class Access:
             items.append(value)
         data[key] = items
         self._save(data)
-        if key == "allowed_commands":
-            self.allowed_commands = [x for x in data.get(key, []) if isinstance(x, str)]
 
+    @_alone
     def _remove(self, key: str, value: str) -> None:
         data = self._load()
         data[key] = [x for x in data.get(key, []) if x != value]
         self._save(data)
 
+    @_alone
     def hands_off_picked(self, folders: list[str] | None = None) -> list[str]:
         """The Hands-off folders picked last time in this project; `folders` saves a new pick."""
         data = self._load()
@@ -182,6 +206,7 @@ class Access:
                 and isinstance(r.get("rule"), str) and r["rule"]
                 and not r["rule"].startswith("mcp:")]  # a yes to an MCP tool, from when mentat had them, is no command
 
+    @_alone
     def add_command_rule(self, kind: str, rule: str) -> None:
         data = self._load()
         allp = data.get("command_rules") if isinstance(data.get("command_rules"), dict) else {}
@@ -200,6 +225,7 @@ class Access:
         data["command_rules"] = allp
         self._save(data)
 
+    @_alone
     def remove_command_rule(self, kind: str, rule: str) -> bool:
         data = self._load()
         allp = data.get("command_rules") if isinstance(data.get("command_rules"), dict) else {}
@@ -210,26 +236,36 @@ class Access:
         self._save(data)
         return len(new) < len(cur)
 
+    @_alone
     def remove_global_command(self, rule: str) -> bool:
-        before = list(self.allowed_commands)
+        had = rule in self.allowed_commands
         self._remove("allowed_commands", rule)
-        self.allowed_commands = [x for x in before if x != rule]
-        return len(self.allowed_commands) < len(before)
+        return had
 
     def command_touches_secrets(self, command: str) -> bool:
         """Any path-like word (or a word inside a quoted remote command) that is credentials or .env."""
-        words = re.findall(r"[^\s'\"=<>|;&()`,]+", command)
-        for w in words:
-            for r in dict.fromkeys([w, *self.path_readings(w)]):
-                if not ("/" in r or r.startswith("~") or "." in r):
-                    continue
+        return any(self.is_secret(p) or is_env_file(p) for p in self._named(command))
+
+    def saw_envs(self, command: str) -> None:
+        """Before a command runs: the values of a .env elsewhere that it names, also after a `cd`, are masked in what it prints."""
+        command, folders = os.path.expandvars(command), [self.root]
+        for m in re.finditer(r"""\bcd\s+(?:-\S*\s+)*(?:'([^']+)'|"([^"]+)"|([^\s;&|()'"]+))""", command):
+            to = Path(os.path.expanduser(m[1] or m[2] or m[3]))
+            folders += [self.root / to, folders[-1] / to]
+        for p in self._named(command, dict.fromkeys(folders)):
+            if is_env_file(p) and self.where(p) != "project":
+                self.saw_env(p)
+
+    def _named(self, command: str, after_cd: Iterable[Path] = ()) -> Iterator[Path]:
+        words = dict.fromkeys(re.findall(r"[^\s'\"=<>|;&()`,]+", command))
+        for r in dict.fromkeys(r for w in words for r in [w, *self.path_readings(w)]):
+            if not ("/" in r or r.startswith("~") or "." in r):
+                continue
+            for base in after_cd or [self.root]:
                 try:
-                    p = (self.root / Path(r).expanduser()).resolve()
+                    yield (base / Path(r).expanduser()).resolve()
                 except (OSError, ValueError, RuntimeError):
                     continue
-                if self.is_secret(p) or is_env_file(p):
-                    return True
-        return False
 
     def read_folders(self) -> list[Path]:
         saved = [Path(x).expanduser().resolve() for x in self._load().get("read_folders", []) if isinstance(x, str)]
@@ -285,12 +321,14 @@ class Access:
             if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
                 raise PermissionError(f"the person did not allow access to {p} (credentials)")
             return
-        if is_env_file(p) and not write and not self.env_allowed():
-            ans = ui.approve_access(str(p), "env", ["once", "always"])
+        if is_env_file(p) and not write and not (place == "project" and self.env_allowed()):
+            ans = ui.approve_access(str(p), "env", ["once", "always"] if place == "project" else ["once"])
             if ans == "always":
                 self._add("env_read_projects", str(self.root))
             elif ans != "once":
                 raise PermissionError(f"the person did not allow reading {p.name}")
+            if place != "project":
+                return self.saw_env(p)
         if place == "project":
             return
         if write:
@@ -306,6 +344,11 @@ class Access:
             self.session_ok.add(p)
         else:
             raise PermissionError(f"the person did not allow reading {p} (outside the project)")
+
+    def saw_env(self, p: Path) -> None:
+        if p not in self.env_seen:
+            self.env_seen.add(p)
+            self._secrets = None
 
     # ---------- shell commands ----------
 
@@ -401,7 +444,7 @@ class Access:
         if self._secrets is not None:
             return self._secrets
         vals: set[str] = set()
-        for f in [self.root / ".env", self.root / ".envrc", *sorted(self.root.glob(".env.*"))]:
+        for f in [self.root / ".env", self.root / ".envrc", *sorted(self.root.glob(".env.*")), *sorted(self.env_seen)]:
             if not f.is_file() or not is_env_file(f):
                 continue
             try:
@@ -435,8 +478,8 @@ class Access:
 
 
 def _mask_env_line(line: str) -> str:
-    # read_file adds "    12 " line numbers; keep them
-    m = re.match(r"^(\s*\d+\s)?(\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(.+)$", line)
+    # read_file adds "    12 " line numbers, search "12:" or "file:12:"; keep them
+    m = re.match(r"^((?:[^\s=]*:)?\s*\d+[\s:])?(\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(.+)$", line)
     if not m or not m.group(3).strip():
         return line
     return (m.group(1) or "") + m.group(2) + MASK

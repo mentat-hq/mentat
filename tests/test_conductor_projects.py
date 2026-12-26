@@ -102,6 +102,19 @@ def test_the_panels_undo_is_kept_with_the_chat(window):
     assert o.restore_checkpoint(points[1]["sha"])[0] and _text(o.worktree)[0] == "x = 3\n"
 
 
+def test_each_worker_says_where_it_started_and_the_panel_can_go_back_there(window):
+    opened, ask = window
+    a, o = opened()
+    told = []
+    a.ui.emit = lambda ev: told.append(ev["base"]) if ev["type"] == "worktree" else None
+    ask(a, o, "one", _edit("x = 2\n"))
+    ask(a, o, "two", _edit("x = 3\n", "let x = 3\n"))
+    first = worktree.list_checkpoints(o.worktree)[0]["sha"]
+    assert told[:2] == ["start", first]
+    assert o.restore_checkpoint(first)[0] and _text(o.worktree) == ("x = 2\n", "let x = 1\n")
+    assert o.restore_checkpoint("start")[0] and _text(o.worktree) == ("x = 1\n", "let x = 1\n")
+
+
 def test_a_filed_chat_gets_back_only_what_is_still_its_own(window):
     opened, ask = window
     a, o = opened()

@@ -1,9 +1,9 @@
 # Hands-off rental evals
 
-Start a rented eval from GitHub: [Without odin](#without-odin). It needs no computer of ours, and nobody watches it.
+Start a rented eval [from GitHub](#from-github). It needs no computer of ours, and nobody watches it.
 
 The older way below runs a batch of eval issues from a computer with the `vastai` key. Nothing starts it by itself: its timers
-were not installed on odin when checked on Dec 24 2026, and their installer is gone (#926). Plans of $5 or less are pre-approved, bigger ones wait for a 👍 on the batch issue.
+were not installed on the maintainer's PC when checked on Dec 24 2026, and their installer is gone (#926). Plans of $5 or less are pre-approved, bigger ones wait for a 👍 on the batch issue.
 
 ## A batch by hand
 1. **Queue.** An open issue of Type **Eval**, opened by the repo owner, with an `eval` spec block (below). The last
@@ -56,7 +56,7 @@ blocked: why        # optional: skipped until removed
 - `python3 bench/remote/evals.py status`: the last batches and each eval's run.
 - Logs: `~/.cache/mentat-bench/evals/` (`bundle.log`, `tick.log`, `batch-<n>.log`, `state.json`).
 
-## Without odin
+## From GitHub
 `.github/workflows/evals.yml` runs one rented eval from start to saved result with no computer of ours on. Start it by
 hand (Actions, "evals", Run workflow), up to $1: an install test, tasks by id, or a decision test whose
 plan file (`bench/selfhost/ladder.py`) is in `bench/ladder/`.
@@ -77,11 +77,11 @@ changes `evals.yml` or what it calls gets `needs-review`, unarmed.
   a mistyped plan, counts nothing. It waits a minute before counting, so that runs
   started together see each other. It refuses a re-run, which it couldn't count.
 - **Steps:** check that the bucket answers, rent, run, destroy, then encrypt and store with `scripts/bench_store.sh`.
-- **Several at once:** each run labels its boxes `mentat-gh-<run id>-...` and destroys only those. Odin's `sweep` leaves
+- **Several at once:** each run labels its boxes `mentat-gh-<run id>-...` and destroys only those. A `sweep` from a PC leaves
   them alone.
 - **If GitHub's machine dies:** the box destroys itself after 30 minutes without contact. One that never finished starting can't,
   so each run first destroys the boxes of GitHub runs that have ended (`vast.py sweep --github`).
-  Until a next run starts, nothing else does: odin leaves them alone.
+  Until a next run starts, nothing else does: a PC's `sweep` leaves them alone.
 - **Red** means a refusal, a failed install test, tasks without a result, or a decision test without a verdict. A verdict is green, also when it says no.
 - **Logs are public**, so they show only the outcome, cost, verdict, one line per run and an install test's steps (`public_result.py`). Each
   finished run's line shows in the step that rents within a minute or two. GitHub hands a log to Claude only once the job ends, so

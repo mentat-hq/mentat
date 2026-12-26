@@ -20,6 +20,7 @@ def repo(tmp_path):
     _git(tmp_path, "init", "-q", "-b", "main", "repo")
     _git(root, "config", "user.name", "t")
     _git(root, "config", "user.email", "t@t")
+    _git(root, "config", "core.hooksPath", str(root / ".git" / "hooks"))  # not the person's own global hooks folder
     _git(root, "add", ".")
     _git(root, "commit", "-q", "-m", "init")
     return root

@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import modes as modes_mod
+from . import sites
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
 from . import steer as steer_mod
@@ -32,7 +33,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, skipped, stopping, switches, typedanswer
+from . import gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -104,7 +105,7 @@ def _is_activity(event: dict) -> bool:
         if event.get("phase") == "drafting":
             gpu = event.get("gpu")
             return gpu is None or gpu >= 10  # no GPU reading yet, or still generating
-        return False  # reading / loading: counted by the watchdog's own limit
+        return False  # reading / loading: the engine's own reading progress counts (_chat_once), these ticks don't
     if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
         return False  # the watchdog's own actions aren't progress
     return kind not in ("usage", "stats", "sessions", "trace", "note")
@@ -557,7 +558,7 @@ def with_tip(result: str, tip: str) -> str:
 ACCESS_QUESTIONS = {
     "outside": "Read {path}? It's outside the project.",
     "env": "Read {path}? It may hold secrets. Values are masked unless you trust this project.",
-    "credentials": "Read {path}? This looks like credentials (asked every time).",
+    "credentials": "Use {path}? It holds credentials or mentat's own settings (asked every time).",
 }
 
 
@@ -582,7 +583,7 @@ class TerminalUI:
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
-        self.allow = allow or []
+        self.allow, self.saved_allow = allow or [], True  # saved_allow: the saved allowed commands count too (not with --allow)
         self.auto_edit, self.edit_outside = auto_edit, False
         self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
         self.auto_preset: dict | None = None  # Auto mode's preset (AUTO_PRESETS or the person's own)
@@ -656,6 +657,8 @@ class TerminalUI:
             f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?")
         if always:
             self.info(remember(self, "project", rule))
+        if (site := opts.get("site")) and (always := self._yes(f"Trust {site} in this project?")):
+            self.info(remember(self, "site", None, site))
         self.answered("command", "always" if always else "once")
         return True
 
@@ -767,7 +770,7 @@ def git_status_note(root: Path) -> str:
     if not (root / ".git").exists():
         return ""
     try:
-        st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        st = subprocess.run(sietch.git_words(("status", "--short"), root), cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
         return ("\n\n(Current git status:\n" + st[:1000] + ")") if st else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -905,10 +908,6 @@ class Agent:
         self.access = access_mod.Access(self.ws.root, extra_read=read_dirs)
         self.ws.access = self.access
         ui.access = self.access
-        # Sync ui.allow with ui.access.allowed_commands
-        for cmd in ui.access.allowed_commands:
-            if cmd not in ui.allow:
-                ui.allow.append(cmd)
         self.model, self.ui, self.context, self.plan = model, ui, hardware.max_ctx(context), plan
         self.profile = "sysops" if sysops else (profile if profile in PROFILES else "coder")
         self.sysops = self.profile == "sysops"
@@ -1250,7 +1249,7 @@ class Agent:
         task = str(info.get("task") or "the last task").strip()
         when = time.strftime("%H:%M", time.localtime(float(info.get("started") or time.time())))
         try:
-            st = subprocess.run(["git", "status", "--short"], cwd=self.ws.root, capture_output=True,
+            st = subprocess.run(sietch.git_words(("status", "--short"), self.ws.root), cwd=self.ws.root, capture_output=True,
                                 text=True, timeout=5).stdout.rstrip("\n")
         except (OSError, subprocess.SubprocessError):
             st = ""
@@ -1345,6 +1344,7 @@ class Agent:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
         credentials and dangerous commands ask every time, read-only hosts refuse writes."""
         host = str(args.get("host") or "").strip()
+        host = h.alias if (h := self.ssh.host(host)) else host  # as ~/.ssh/config spells it: ssh minds the case
         self.ssh.prompt, self.ssh.cancel = self.ui.ssh_prompt, self.cancel  # host-key, password and sudo prompts become cards
         if name == "remote_job_status":
             if self.ssh.host(host) is None:
@@ -1554,8 +1554,10 @@ class Agent:
                     _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
-            if "progress" in chunk:  # reading the prompt: slow on a CPU, but not silent
+            if "progress" in chunk:  # reading the prompt, or in line for the GPU (gputurn): slow, but not silent
                 prog.last = time.monotonic()
+                if hasattr(self.ui, "last_activity"):
+                    self.ui.last_activity = prog.last  # nor stuck, for the conductor's watchdog
             if "drafting" in chunk:  # llama-server streams tool-call arguments; Ollama goes silent
                 prog.drafted = chunk["drafting"] // 4  # characters to tokens, roughly
                 prog.chunk("drafting")
@@ -2048,7 +2050,11 @@ class Agent:
                 if fn:
                     fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
                 self.trace.compaction()
-                self.compact(quiet=True)
+                try:
+                    self.compact(quiet=True)
+                except RetryStep:  # the summary is a model call too: ask for it again, don't end the run
+                    self.ui.info("(retrying this step)")
+                    continue
                 last_read_key, loops = None, LoopGuard()
                 guards.after_compaction(self)   # stale per-message maps (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")
@@ -2240,7 +2246,7 @@ class Agent:
                     elif name in ("replace_in_file", "replace_lines", "write_file", "append_file", "run_command"):
                         last_read_key = None
                         reads.edited(safe_args.get("path"))
-                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name == "read_file" else None
+                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline") else None
                 result = self.access.mask(result, src)
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
@@ -2389,6 +2395,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
+                elif kind == "sites":  # at once, for Settings
+                    sites.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
                     threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
@@ -2542,11 +2550,11 @@ class JsonUI(TerminalUI):
         return self._answer("edit", self._card({"type": "approve_edit", "path": path, "diff": diff, "old": old or "", "new": new or ""},
                                                f"approve the edit to {path}"))
 
-    def _answer(self, kind: str, msg: dict) -> bool:
+    def _answer(self, kind: str, msg: dict, site: str = "") -> bool:
         """The card's answer. An empty reply means the run stopped while the card waited: nobody answered."""
         approved = bool(msg.get("approved"))
         if msg:
-            always = approved and msg.get("remember") in ("chat", "project")
+            always = approved and msg.get("remember") in ("chat", "project", *(["site"] if site else []))
             self.answered(kind, "always" if always else "once" if approved else "deny")
         return approved
 
@@ -2563,9 +2571,9 @@ class JsonUI(TerminalUI):
         elif isinstance(forced, str) and forced:
             opts.setdefault("why", forced)
         msg = self._card({"type": "approve_command", "command": command, "remember": opts}, f"approve the command: {command}")
-        approved = self._answer("command", msg)
-        if approved and msg.get("remember") in ("chat", "project"):
-            note = remember(self, str(msg["remember"]), opts.get("project"))
+        approved = self._answer("command", msg, opts.get("site", ""))
+        if approved and msg.get("remember") in ("chat", "project", "site"):
+            note = remember(self, str(msg["remember"]), opts.get("project"), opts.get("site", ""))
             if note:
                 self.emit({"type": "info", "text": note})
         return approved
@@ -2697,13 +2705,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             break
         if kind == "set_mode":
             modes_mod.set_mode_message(ui, agent, msg)
-        elif kind == "add_allow":
-            prefix = str(msg.get("prefix") or "").strip()
-            if prefix:
-                if prefix not in agent.ws.ui.allow:
-                    agent.ws.ui.allow.append(prefix)
-                if agent.ws.ui.access:
-                    agent.ws.ui.access._add("allowed_commands", prefix)
         elif kind == "set_profile":
             prof = str(msg.get("profile") or "coder").strip().lower()
             if agent.set_profile(prof):

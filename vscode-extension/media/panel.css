@@ -92,7 +92,7 @@
   .w-sigil-slot svg.w-ghost { display: none; position: absolute; left: 100%; bottom: -2px; width: 13px; height: 13px; opacity: 1; pointer-events: none; }  /* beside the logo, never over it at rest */
   .welcome.ghost .w-sigil-slot svg.w-ghost { display: block; }
   .w-sigil-slot svg { width: 28px; height: 28px; opacity: 0.9; color: var(--mode-accent); }
-  /* The logo plays (Welcome.tsx playLogo, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
+  /* The logo plays (Sigil.tsx play, issue 679): its tails trim to < and >, a slash makes it </>, and a half turn lands on
      the same logo, since the mark looks the same upside down. At rest none of this applies. */
   .lg-turn { transform-origin: 12px 12px; }
   .lg-slash, .lg-code { opacity: 0; }
@@ -108,7 +108,7 @@
   [data-play="fade"] .lg-code { animation: logo-fade-out 0.6s ease-in-out; }
   .w-sigil[data-play="fade-hover"] .lg-turn { animation: logo-dip 1.4s ease-in-out; }
   .w-sigil[data-play="fade-hover"] .lg-code { animation: logo-show 1.4s ease-in-out; }
-  /* The haunting (Welcome.tsx runLogo): after the half turn the ghost drifts in from the left and slips between the logo's
+  /* The haunting (Sigil.tsx run): after the half turn the ghost drifts in from the left and slips between the logo's
      halves, they part, shiver and flicker, and it settles at its corner. On hover it starts from the corner. Only
      transform, opacity and strokes, so nothing around it moves. */
   .w-sigil { z-index: 1; }
@@ -298,6 +298,18 @@
   @keyframes live-breathe { 50% { opacity: 0.5; } }
   @keyframes live-turn { from { opacity: var(--from-o); transform: none; } 30% { opacity: 1; transform: none; } to { opacity: 1; transform: scale(1.06); } }
   @keyframes live-hold { from, to { opacity: 1; transform: none; } }
+  /* A turn while mentat works (LiveLine.tsx workTurn): </>, a short hold, a half turn back. It lasts one pulse, which goes on
+     underneath, so the end meets it where the start left it. Keep the pulse as in .work-icon.active, or it restarts. */
+  .work-icon[data-play="work"] { animation: mentat-pulse 1.4s ease-in-out infinite, work-lift 1.4s; }
+  .work-icon[data-play="work"] .lg-turn { animation: work-turn 1.4s; }
+  .work-icon[data-play="work"] .lg-a { animation: work-a 1.4s; }
+  .work-icon[data-play="work"] .lg-b { animation: work-b 1.4s; }
+  .work-icon[data-play="work"] .lg-slash { animation: work-slash 1.4s; }
+  @keyframes work-lift { from, to { opacity: var(--from-o); transform: var(--from-t); } 18%, 82% { opacity: 1; transform: none; } }
+  @keyframes work-turn { 0%, 50% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { transform: none; } }
+  @keyframes work-a { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 18%, 50% { stroke-dasharray: 0 7.4 14 40; transform: translate(-2.1px, -2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes work-b { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 18%, 50% { stroke-dasharray: 0 7.4 14 40; transform: translate(2.1px, 2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes work-slash { 0%, 5% { opacity: 0; stroke-dasharray: 0 0.5 0 2; } 6% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 18%, 50% { opacity: 1; stroke-dasharray: 0 0 1 2; } 64% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 65%, to { opacity: 0; stroke-dasharray: 0 0.5 0 2; } }
   details.work {
     font-size: 11.5px; color: var(--vscode-descriptionForeground); margin-bottom: 6px;
   }
@@ -994,8 +1006,6 @@
   @media (min-width: 600px) {
     body.side-open { padding-right: 50%; }
     .worker-view, body.side-open .ov { left: 50%; border-left: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
-    /* Two inputs side by side: no line above either. Their tops differ (mode strip, stall bar, a growing input). */
-    body.wv-open .composer-wrap { border-top-color: transparent; }
     body.wv-open .worker-view { animation: none; }
   }
   /* "Replying to" line above a reply that lands after the person wrote again: curved connector + what it answers.
@@ -1078,6 +1088,7 @@
     background: transparent; border: 1px solid var(--vscode-panel-border); color: var(--vscode-foreground); opacity: 0.7; }
   .queue-item .q-mode.steer { color: var(--mode-soft); border-color: color-mix(in srgb, var(--mode-soft) 55%, transparent); opacity: 1; }
   .cmd-why { font-size: 11px; opacity: 0.7; margin: 2px 0 0; }
+  .cmd-site { margin: 2px 0 8px; font: 12.5px var(--vscode-editor-font-family, monospace); color: var(--vscode-foreground); overflow-wrap: anywhere; }
   .done-foot .acts-bad { color: var(--m-danger); }
   /* The right side (inbox icon in the mode strip): tabs for Overview, Context and Hosts. Over the chat, or beside it
      from 600px (.side-open above). */
@@ -1106,6 +1117,14 @@
   .ov-sec { margin-top: 8px; }
   #ovWork:not(.shut), .ov-rest { min-height: 88px; }  /* one worker with its branch: its end moves nothing below it */
   .ov-rest { display: flex; align-items: flex-start; box-sizing: border-box; padding: 29px 10px 0; }  /* where the first row's icon stands */
+  /* Nothing to list. --up: how far over the window's middle the logo starts, so it stands level with the start screen's,
+     which is higher where its name and line are under it. */
+  .ov-empty { --up: 156px; position: absolute; left: 0; right: 0; top: max(52px, calc(round(down, 50vh, 1px) - var(--up))); display: flex; flex-direction: column;
+    align-items: center; gap: 12px; font-size: 12.5px; white-space: nowrap; color: var(--vscode-descriptionForeground); }
+  .ov-empty .w-sigil-slot svg { color: var(--mode-soft); }
+  body.details .ov-empty { --up: 120px; }
+  @media (min-width: 640px) { body.details .ov-empty { --up: 69px; } }
+  @media (min-width: 1280px) { body.side-open .ov-empty { --up: 105px; } }
   .ov-sh { display: flex; align-items: center; gap: 4px; width: 100%; height: 24px; padding: 0 10px; margin: 0; border: 0; background: none;
     font: inherit; font-size: 11px; color: var(--vscode-descriptionForeground); cursor: pointer; text-align: left; }
   .ov-sh:hover, .ov-sh:focus-visible { color: var(--vscode-foreground); outline: none; }
@@ -1195,10 +1214,6 @@
     }
     body:not(.side-open) #log {
       width: 100%;
-      padding-left: calc(var(--m-gutter) + 14px);
-      padding-right: var(--m-gutter);
-    }
-    body:not(.side-open) #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
@@ -1235,10 +1250,6 @@
     }
     body.side-open #log {
       width: 100%;
-      padding-left: calc(var(--m-gutter) + 14px);
-      padding-right: var(--m-gutter);
-    }
-    body.side-open #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }

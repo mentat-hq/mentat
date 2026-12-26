@@ -9,7 +9,7 @@ import { emptyChat, ensureWork, keepSaid, renderStable, resetAssistant, setBusy,
 import { add, all, curJob, drop, jobEvents, put, putItem, putJob, s, v } from "./store";
 import { onAllowList, openAllow } from "./views/Allowed";
 import { addPendingImage, onRepoHints, onStarters, onStartersMenuRequest } from "./views/Attach";
-import { addCard, skipCard } from "./views/Cards";
+import { addCard, dropOpen, skipCard, typedAnswer } from "./views/Cards";
 import { forgetPrompts, input, remember, sendTask, setInput, setReplyQuote, syncHint } from "./views/Composer";
 import { cxOpen, onContext } from "./views/Context";
 import { onDetails, onDetailsAct, ovNewChat, ovOpen } from "./views/Overview";
@@ -39,7 +39,7 @@ const { renderMarkdown } = window.mentatMd;
 // agent reads the next message only after "cleared".
 const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "note", "orch_reply", "steered", "think", "say",
   "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
-  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped",
+  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped", "card_answered",
   "cancelled", "error", "done"]);
 
 export function on(ev: Msg): void {
@@ -84,7 +84,7 @@ export function on(ev: Msg): void {
       break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
     case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
-    case "keyboard": takeKeyboard(); return;
+    case "keyboard": takeKeyboard(ev.late); return;
     case "chats_shown": document.body.classList.toggle("chats-away", !ev.on); return;
     case "rail_style": onRailStyle(ev.value); break;
 
@@ -136,7 +136,7 @@ export function on(ev: Msg): void {
     case "worktree": case "checkpoint": {
       // Undo points: each lands on the job that made it; an undo after the run lands on the last one.
       const id = s.curJob || v.cpJob;
-      if (id) { jobEvent(id, ev); v.cpJob = id; }
+      if (id) { jobEvent(id, ev); if (ev.type === "checkpoint" || ev.branch) v.cpJob = id; }
       break;
     }
     case "worker_reply": jobEvent(Number(ev.job), { type: "reply", text: ev.text || "" }); break;
@@ -153,7 +153,7 @@ export function on(ev: Msg): void {
       break;
     case "tool_end": v.cmdOpen = false; jobEvent(s.curJob, ev); break;
     case "tool_output": { const text = cleanOut(ev.text); if (text) jobEvent(s.curJob, { type: "tool_output", text }); break; }
-    case "run_start": if (s.busy) jobEvent(ensureJob(), ev); break;
+    case "run_start": dropOpen(); if (s.busy) jobEvent(ensureJob(), ev); break;
     case "heartbeat":
       if (ev.what === "person" && v.curPhase !== "person") waitingOnPerson();
       renderLive();
@@ -162,6 +162,7 @@ export function on(ev: Msg): void {
 
     case "approve_edit": case "approve_command": case "approve_access": case "ask": case "ssh_prompt": addCard(ev); break;
     case "skipped": skipCard(ev.id); seen(); break;
+    case "card_answered": typedAnswer(ev); seen(); break;
     case "cancelled": onCancelled(ev); break;
     case "error":
       if (s.editing) cancelEdit();
@@ -220,12 +221,20 @@ function dropRuns(): void {
   put((x) => { x.queuedTasks = []; x.queuePaused = false; });
 }
 function onRestored(ev: Ev<"restored">): void {
+  // mentat starts (again, for a changed setting) with the saved chat, which lacks a message sent just before.
+  const at = !ev.run && s.busy ? s.log.findIndex((i) => i.id === v.runAsk) : -1, sent = at < 0 ? [] : s.log.slice(at);
+  if (at > 0 && s.log.slice(0, at).some((i) => i.k === "user")) return;  // the chat stands here already
   if (ev.run?.length) { dropRuns(); clearLog(); }  // this view just opened: what came before this answer is in the run too
   if (ev.run?.length || ev.messages?.length) dropFirst();
-  if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); }
+  if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages, sent); }
   setPastJobs(ev.chat);
   const off = ev.now ? Date.now() - ev.now : 0;  // the agent's clock can differ (Remote-SSH)
   replay(() => { for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off })); });
+  // With no run nothing takes them any more, so the person sends them.
+  if (ev.queue?.length) put((x) => {
+    x.queuedTasks = (ev.queue ?? []).map((t) => ({ ...t, sent: t.sent && s.busy }));
+    x.queuePaused = !!ev.paused || !s.busy;
+  });
 }
 /** The agent dropped the edited message and everything after it, and put the files back: redraw the chat as it now is,
  *  then send the edited text as a new message. */

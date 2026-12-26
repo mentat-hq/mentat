@@ -30,7 +30,8 @@
 // {"key": "Control+P"} (Ctrl with one letter or digit), {"insert": "text"} (typed where the keyboard is, also outside the panel),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click(); "times": 2 double-clicks, "to": "#b" drags there),
 // {"key": "Escape"}.
-// Recipe "vscodeSettings": {...} adds VS Code settings to the workspace, "userSettings" to the person's own; "files" and "model" work as in uicheck.
+// Recipe "vscodeSettings": {...} adds VS Code settings to the workspace (mentat's go to the person's own: VS Code ignores a project's),
+// "userSettings" to the person's own, "projectSettings" to the workspace whatever they are; "files" and "model" work as in uicheck.
 // Recipe "behind" (with "git": true) lets the branch stand one commit behind origin/main: {"remote": {file: text}, "edited": {file: text}}.
 // Recipe "sshHosts": "/tmp/mentat-ssh-hosts" points mentat at throwaway SSH hosts (scripts/ssh-test-hosts.sh).
 // Step {"command": "View: Split Editor Down"} runs a command from the Command Palette by its title.
@@ -280,21 +281,21 @@ async function startSandbox(theme, recipe = {}) {
     "update.mode": "none", "extensions.autoCheckUpdates": false, "extensions.autoUpdate": false, "workbench.enableExperiments": false,
     "workbench.tips.enabled": false };
   let profile = "clean profile";
+  const asked = Object.entries({ "mentat.model": model, "mentat.orchestrator": !!recipe.orchestrator, ...(recipe.vscodeSettings || {}), ...extraSettings });
+  const part = (own) => Object.fromEntries(asked.filter(([k]) => k.startsWith("mentat.") === own));
   if (myProfile) {
     // Your settings win (theme, fonts, zoom, AI features, sidebars); only update/trust/telemetry noise is off.
     const mine = copyMyProfile(ud, exts, !installed);
-    const s = { ...mine.settings, ...quiet, ...(recipe.userSettings || {}), ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
+    const s = { ...mine.settings, ...quiet, ...part(true), ...(recipe.userSettings || {}), ...(themeOpt ? { "workbench.colorTheme": themeName } : {}) };
     fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify(s, null, 1));
     profile = `your profile (copy: ${mine.extensions} extensions, theme ${s["workbench.colorTheme"] || "VS Code default"}, zoom ${s["window.zoomLevel"] ?? 0})`;
   } else {
     fs.writeFileSync(path.join(ud, "User", "settings.json"), JSON.stringify({
       "workbench.colorTheme": themeName, "window.zoomLevel": 0, ...quiet,
-      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden", ...(recipe.userSettings || {}),
+      "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden", ...part(true), ...(recipe.userSettings || {}),
     }, null, 1));
   }
-  fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({
-    "mentat.model": model, "mentat.orchestrator": !!recipe.orchestrator, ...(recipe.vscodeSettings || {}), ...extraSettings,
-  }, null, 1));
+  fs.writeFileSync(path.join(work, ".vscode", "settings.json"), JSON.stringify({ ...part(false), ...(recipe.projectSettings || {}) }, null, 1));
   // Recipe "git": true makes the workspace a git repo with one commit (worktrees, checkpoints).
   if (recipe.git) {
     const g = (...a) => execFileSync("git", a, { cwd: work, stdio: "ignore" });
@@ -334,7 +335,7 @@ async function startSandbox(theme, recipe = {}) {
   const home = fs.mkdtempSync(path.join(homes, "mentat-home-"));
   const env = { ...process.env, ...homeEnv(home, recipe.real), ...engineEnv(ext.devRoot || ROOT, server, recipe.real) };
   if (recipe.prefill) writePrefill(home, work, recipe.prefill);
-  delete env.MENTAT_DEV_ROOT; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
+  delete env.MENTAT_DEV_ROOT; delete env.MENTAT_RUNS_THIS; delete env.ELECTRON_RUN_AS_NODE; delete env.VSCODE_IPC_HOOK_CLI;
   if (ext.devRoot) env.MENTAT_DEV_ROOT = ext.devRoot;
   if (recipe.start !== "tab") env.MENTAT_START = "side";  // recipe "start": "tab" opens as a person's own window does, "open": ["a.py"] with that file
   if (installed) {  // the extension looks for the installed `mentat` in ~/.local/bin
@@ -561,6 +562,8 @@ async function runOne(recipe, theme) {
         } }
       }
       else if ("key" in step) await c.key(step.key, step.shift);
+      else if ("terminal" in step) execFileSync("python3", ["-m", "mentat", ...step.terminal], { stdio: "ignore",  // `mentat ...`, as if typed in a terminal
+        env: { ...process.env, HOME: sb.home, USERPROFILE: sb.home, XDG_CONFIG_HOME: "", MENTAT_RUNS_THIS: "", PYTHONPATH: path.join(ROOT, "src") } });
       else if ("insert" in step) await c.cdp("Input.insertText", { text: step.insert });
       else if ("frame" in step) await c.useFrame(step.frame, ms);
       else if ("workbench" in step) {
@@ -706,6 +709,7 @@ async function takeSlot() {
 }
 let slot = "";
 const needsSlot = argv.length > 0 && !["_hold", "eval", "shot", "measure", "stop"].includes(argv[0]);
+if (needsSlot && process.env.MENTAT_GUARD_LOG) { console.error("GIVE UP: a real VS Code can't start in mentat's sandbox. Ask the person to run this check."); process.exit(3); }
 if (needsSlot && process.env.MENTAT_REAL_NO_GUARD !== "1") {
   slot = await takeSlot();
   process.on("exit", () => { if (slot) fs.rmSync(slot, { force: true }); });

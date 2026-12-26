@@ -6,7 +6,7 @@ import type { Ev } from "../events";
 import { post } from "../host";
 import { finishWork, resetAssistant } from "../run";
 import type { CardEvent, Item, Waits } from "../store";
-import { add, drop, itemEl, putItem, s } from "../store";
+import { add, drop, itemEl, ovPending, putItem, s } from "../store";
 import { personAnswered, waitingOnPerson } from "./LiveLine";
 import { chat, scroll } from "./Log";
 import { clearWelcome } from "./Welcome";
@@ -49,7 +49,7 @@ export function addCard(ev: CardEvent): void {
   clearWelcome();
   const [kind, title] = about(ev);
   const job = s.jobs.filter((j) => j.status === "working" || j.status === "needs").pop();
-  const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "" };
+  const waits: Waits = { kind, title: title.replace(/\s+/g, " ").trim().slice(0, 200), at: Date.now(), job: job?.title ?? "", shown: performance.now() };
   const id = add({ k: "card", ev, waits, state: "open", answer: "" });
   scroll();
 }
@@ -186,6 +186,21 @@ export function skipCard(req: string): void {
   personAnswered();
 }
 
+/** The person answered by typing in the chat: the card ends as its own buttons end it. */
+export function typedAnswer(ev: Ev<"card_answered">): void {
+  const card = s.log.find((i) => i.k === "card" && i.ev.id === ev.id && i.state === "open");
+  if (card?.k !== "card") return;
+  const type = card.ev.type;
+  if (type === "approve_edit" || type === "ask") chat.still(() => { putItem(card.id, "card", (c) => { c.state = ev.state; c.answer = ev.text ?? ""; }); flush(); });
+  else drop(card.id);
+  if (type === "ask") resetAssistant();
+  personAnswered();
+}
+/** A new worker starts: nobody waits on the cards of the one before. */
+export function dropOpen(): void {
+  for (const c of ovPending()) drop(c.id);
+}
+
 // ---- A command: once, for this chat, always, or not.
 const CommandCard = (p: { item: Card; ev: Ev<"approve_command"> }) => {
   const rule = () => p.ev.remember?.project, prefix = () => (rule()?.kind === "prefix" ? rule()?.rule : undefined);
@@ -198,8 +213,10 @@ const CommandCard = (p: { item: Card; ev: Ev<"approve_command"> }) => {
       <Show when={command(p.ev).label}><div class={["cmd-label", { "host-label": !!p.ev.host }]}><Show when={p.ev.host}><HostIcon /></Show>{command(p.ev).label}</div></Show>
       <pre class="wrap">{command(p.ev).body}</pre>
       <Show when={p.ev.remember?.why}><div class="cmd-why">{p.ev.remember?.why}</div></Show>
+      <Show when={p.ev.remember?.site}><div class="cmd-site">{p.ev.remember?.site}</div></Show>
       <Buttons item={p.item}>
         <button class="primary" onClick={() => resolve(true)}>Once</button>
+        <Show when={p.ev.remember?.site}><button class="outline" data-tip="Always send there, this project" onClick={() => resolve(true, "site")}>Trust site</button></Show>
         <Show when={p.ev.remember?.chat}><button class="outline" data-tip={chatTip()} onClick={() => resolve(true, "chat")}>Session</button></Show>
         <Show when={rule()}><button class="outline" data-tip={alwaysTip()} onClick={() => resolve(true, "project")}>Always</button></Show>
         <button class="outline" onClick={() => resolve(false)}>Decline</button>

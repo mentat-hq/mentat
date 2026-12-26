@@ -1,0 +1,19 @@
+{
+  "name": "restart-keeps-message",
+  "about": "mentat starts again for a changed setting and sends the saved chat just after a message was sent: the message, its answer and what the chat showed stay (issue 1246). In a panel that just opened, the saved chat goes above the message.",
+  "model": {"model": "fake:1b", "turns": [], "default": "Fresh answer."},
+  "steps": [
+    {"wait": "document.getElementById('ovBtn')", "timeout": 8000},
+    {"js": "window.saved = () => window.postMessage({type: 'restored', messages: [{role: 'user', content: 'Earlier question', mid: 'm1'}, {role: 'assistant', content: 'Earlier answer'}], chat: {jobs: []}}, '*'); window.texts = () => document.getElementById('log').textContent; window.count = (t) => texts().split(t).length - 1; 1"},
+    {"js": "__mentat.send('Newer question'); saved(); 1"},
+    {"wait": "count('Earlier answer') === 1", "timeout": 5000},
+    {"assert": "count('Newer question') === 1 && /Earlier answer[^]*Newer question/.test(texts())", "msg": "the saved chat goes above the message"},
+    {"wait": "!s.busy && /Newer question[^]*Fresh answer/.test(texts())", "timeout": 5000},
+    {"js": "__mentat.send('Third question'); saved(); 1"},
+    {"sleep": 200},
+    {"assert": "count('Earlier answer') === 1 && count('Newer question') === 1 && count('Third question') === 1", "msg": "a chat that stands there already isn't drawn again"},
+    {"wait": "!s.busy && /Third question[^]*Fresh answer/.test(texts())", "timeout": 5000},
+    {"js": "saved(); 1"},
+    {"wait": "count('Third question') === 0 && count('Earlier answer') === 1", "timeout": 5000}
+  ]
+}

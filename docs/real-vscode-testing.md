@@ -16,7 +16,7 @@ Use it for any UI change before calling it done, and to reproduce a UI bug someo
 
 Needs: VS Code (the Electron binary, e.g. `/usr/share/code/code`; set `MENTAT_VSCODE` if elsewhere,
 in a cloud container to `usr/share/code/code` of the unpacked `.deb` from packages.microsoft.com),
-Node 22+, python3. Pillow is optional (only for `zoom`). Works on odin; one run takes about 10 s.
+Node 22+, python3. Pillow is optional (only for `zoom`). One run takes about 10 s.
 `--my-profile` needs the person's own machine, so a cloud container can only do the first run.
 
 ## Run a recipe
@@ -143,7 +143,8 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
 - `{"frame": "settings"}`: waits until the Settings page is open in the panel; `{"click": "#setBack"}` goes back to the chat.
   `{"frame": "worker"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the editor tab with a worker's transcript (read it with
   `window.__worker.state()`); `{"frame": "panel"}` goes back to the chat. Outside the chat `s` is `{}`.
-- Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace.
+- Recipe `"vscodeSettings": {"mentat.railStyle": "dots"}`: settings for the test workspace; mentat's own go to the user settings. `"projectSettings"` puts them in the project, where they must not count.
+- Step `{"terminal": ["config", "autoEdit", "off"]}`: runs `mentat config autoEdit off` in the same throwaway home, as from a terminal.
 - Recipe `"sshHosts": "/tmp/mentat-ssh-hosts"`: mentat talks to the throwaway SSH hosts from
   `scripts/ssh-test-hosts.sh up` (never `~/.ssh/config`), and the Hosts view lists them. See docs/ssh.md.
 

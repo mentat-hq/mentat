@@ -15,6 +15,7 @@ from unittest import mock
 import pytest
 
 from mentat import agent, chatdates, cli, vscode
+from mentat.chatswitch import STAYS
 
 
 class FakeUI(agent.TerminalUI):
@@ -435,6 +436,17 @@ def test_extension_js_badge_behavior():
     provider._onAgentEvent({{ type: "ready", model: "m" }});
     provider._onWebviewMessage({{ type: "webview_ready" }});
     assert(sent.includes("attach"));
+    const keys = [], exec = vscode.commands.executeCommand;  // nothing leaves a chat while its worker runs
+    vscode.commands.executeCommand = async (c, k, v) => {{ if (k === "mentat.running") keys.push(v); }};
+    posted.length = sent.length = 0;
+    provider._taskRunning = true; provider._workRoot = "/work";
+    provider.newChat(); provider.newGhostChat();
+    provider._onAgentEvent({{ type: "cleared", idle: true }});  // drawn again, not over
+    assert.deepStrictEqual([sent, posted.map((m) => m.text || m.type), provider._workRoot], [[], [{STAYS!r}, {STAYS!r}, "cleared"], "/work"]);
+    provider._onAgentEvent({{ type: "done", text: "ok" }});
+    provider.newChat();
+    assert.deepStrictEqual([sent, keys], [["clear"], [true, false]]);
+    vscode.commands.executeCommand = exec;
     provider._send = send;
     provider._attachActiveContext(false);
     assert(posted[posted.length - 1].text.includes("In calc.py:"));
@@ -461,6 +473,12 @@ def test_extension_js_badge_behavior():
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
+
+
+def test_the_panel_says_the_agents_words_when_a_chat_must_stay():
+    root = Path(__file__).parent.parent
+    for f in ("vscode-extension/extension.js", "ui/src/panel/views/Composer.tsx"):
+        assert f'"{STAYS}"' in (root / f).read_text()
 
 
 def test_extension_allow_commands_list_and_migration():
@@ -1501,6 +1519,33 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
     assert len(tool_outputs) == 1
     assert "Already read" not in tool_outputs[0]
     assert "x = 1" in tool_outputs[0]
+
+
+def test_retry_while_compacting_asks_for_the_summary_again(tmp_path: Path, monkeypatch):
+    """The conductor's retry reached the summary call and ended the run with an empty "error:"."""
+    (tmp_path / "f.py").write_text("x = 1\n")
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
+    a.ws.branch_guard = False
+    for i in range(6):
+        a.messages.append({"role": "user" if i % 2 == 0 else "assistant", "content": f"old {i}"})
+    summaries = []
+
+    def fake_chat():
+        if a.condensing:
+            summaries.append(a.messages[-1]["content"])
+            if len(summaries) == 1:
+                raise agent.RetryStep()
+            return {"role": "assistant", "content": "- f.py read"}
+        if not summaries:
+            a.last_prompt_tokens = 90000
+            return _call("read_file", path="f.py")
+        return {"role": "assistant", "content": "done"}
+
+    monkeypatch.setattr(a, "chat", fake_chat)
+    assert a.run("inspect f.py") == "done"
+    assert len(summaries) == 2 and summaries[0] == summaries[1]
+    assert not any(m["content"] == summaries[0] for m in a.messages)  # asked twice, left in the chat never
 
 
 def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):

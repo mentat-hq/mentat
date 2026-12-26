@@ -2,7 +2,7 @@ import { addUserMsg, clearLog, ensureReply, newMid } from "./chat";
 import { post } from "./host";
 import { closeSplit, finishJob } from "./jobs";
 import { put, putItem, s, v } from "./store";
-import { forgetPrompts, restoreDraft, setReplyQuote } from "./views/Composer";
+import { forgetPrompts, restoreDraft, setReplyQuote, type CardFor } from "./views/Composer";
 import { listChats, turnChats } from "./views/Side";
 import { nextQuote, putLive, resetLoading, startLive } from "./views/LiveLine";
 import { chat, scroll } from "./views/Log";
@@ -21,7 +21,7 @@ export function setBusy(on: boolean): void {
   if (s.busy !== on) setTimeout(() => turnChats(on), 0);
   resetLoading();
   if (on) startLive();
-  else { v.runStart = 0; finishWork(); }
+  else { v.runStart = v.runAsk = 0; finishWork(); }
   put((x) => {
     x.busy = on;
     if (on) return;
@@ -78,7 +78,7 @@ export function keepSaid(): void {
   if (v.curReply && out) settleReply(renderMarkdown(out, false), out);
 }
 
-export function submitTask(text: string, imgs: string[], ctx: string): void {
+export function submitTask(text: string, imgs: string[], ctx: string, re?: CardFor): void {
   setFirst("");  // used up
   const mid = newMid(), more = s.busy && s.hasOrchestrator;  // the conductor takes a message at any time
   if (!more) resetAssistant();
@@ -86,7 +86,7 @@ export function submitTask(text: string, imgs: string[], ctx: string): void {
   if (!more) leaveWelcome();
   addUserMsg(text, imgs, mid);
   if (!more) { setBusy(true); ensureWork(); }
-  post({ type: "task", text, images: imgs, ...(ctx ? { ctx } : {}), mid });
+  post({ type: "task", text, images: imgs, ...(ctx ? { ctx } : {}), ...(re === undefined ? {} : { re }), mid });
 }
 
 /** fresh: the panel empties the chat itself, before the agent's own "cleared" comes back. Until then a run that was

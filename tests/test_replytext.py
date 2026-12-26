@@ -99,3 +99,13 @@ def test_tooltips_stay_short():
     assert not long, long
     from mentat import agent
     assert all(len(p["short"]) <= 70 for p in agent.AUTO_PRESETS.values())
+
+
+def test_a_long_table_stays_in_one_piece():
+    table = "| Tool | Yield |\n|---|---|\n" + "\n".join(f"| ETCH{i:02} | {90 + i / 10:.1f}% of all its lots |" for i in range(30))
+    assert replytext.tidy(table) == table and replytext.tidy(f"Per tool:\n\n{table}") == f"Per tool:\n\n{table}"
+
+
+def test_sentences_with_semicolons_are_no_list():
+    text = "All 58 were compared; sensor_31 is next. All rows were used; none was empty. One column was skipped; it holds text."
+    assert replytext.tidy(text) == text

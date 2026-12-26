@@ -326,3 +326,19 @@ def test_allowed_commands_inside_the_project_still_run(dirs, cmd, sandbox, monke
     _agent(dirs[1], ui)
     ui.allow = [*ui.allow, *ALLOWED]
     assert agent._auto_allowed(ui, cmd)
+
+
+def test_allowed_commands_of_another_window_count_at_once_but_not_with_allow(tmp_path):
+    from types import SimpleNamespace
+
+    from mentat import access, agent
+    (tmp_path / "proj").mkdir()
+    acc = access.Access(tmp_path / "proj", home=tmp_path)
+    ui = SimpleNamespace(allow=[], access=acc, hands_off=[], auto_preset=None)
+    assert not agent._auto_allowed(ui, "make")
+    file = tmp_path / ".config/mentat/access.json"
+    access.write_json(file, {"allowed_commands": ["make"]})
+    assert agent._auto_allowed(ui, "make")
+    ui.saved_allow = False  # --allow
+    assert not agent._auto_allowed(ui, "make")
+    assert acc.is_secret(file) and agent.always_ask_reason(f"sed -i s/a/b/ {file}", acc)  # mentat's own folder always asks

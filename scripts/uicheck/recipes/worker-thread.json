@@ -59,7 +59,7 @@
     {"wait": "s.split === 1", "timeout": 3000},
     {"sleep": 300},
     {"assert": "s.worker.says.filter((x) => x.includes('returns 0 for an empty list')).length === 1 && s.worker.says.some((x) => x.includes('returns 0 for an empty list') && x.includes('Changed:'))", "msg": "the answer shows once, with the facts mentat adds"},
-    {"assert": "!s.worker.live && !document.querySelector('.worker-view .composer-card').offsetHeight && /^Done \\u00b7 \\d+s$/.test(document.querySelector('.wk-end').textContent) && s.worker.model === 'gemma4:12b'", "msg": "finished: a closing line, no input, the model still named"},
+    {"assert": "!s.worker.live && !document.querySelector('.worker-view .composer-card').offsetHeight && /^Done \\u00b7 \\d+s \\u00b7 \\d+:\\d+ [AP]M$/.test(document.querySelector('.wk-end').textContent) && ['fontSize', 'opacity', 'lineHeight'].every((k) => getComputedStyle(document.querySelector('.wk-end'))[k] === getComputedStyle([...document.querySelectorAll('.done-foot')].at(-1))[k]) && s.worker.model === 'gemma4:12b'", "msg": "finished: a closing line, no input, the model still named"},
     {"assert": "!s.worker.groups.includes('Details')", "msg": "no empty line of details after the answer"},
     {"shot": "finished"},
     {"click": "#ovBtn"},

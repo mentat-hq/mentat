@@ -16,7 +16,7 @@ over Tailscale. Everything still runs on that machine; the phone is only a scree
 scripts/phone/setup.sh install
 ```
 
-It prints the phone address, for example `https://odin.tailXXXX.ts.net:8765/`. If Tailscale asks
+It prints the phone address, for example `https://your-pc.tailXXXX.ts.net:8765/`. If Tailscale asks
 for root, run the `sudo tailscale serve ...` line it prints once (or
 `sudo tailscale set --operator=$USER` once, then run the script again).
 
@@ -30,6 +30,9 @@ Settings, all optional: `MENTAT_PHONE_LOGIN` (who may come in, default your own 
 `MENTAT_PHONE_HTTPS_PORT` (8765), `MENTAT_PHONE_LOCAL_PORT` (8766), `MENTAT_PHONE_FOLDER` (this
 repo), `MENTAT_PHONE_MEMORY` (3G).
 
+New machine? The page has nothing to copy: run the setup there again. The rest of a lost machine is in
+[If this machine is lost](maintainers.md#if-this-machine-is-lost).
+
 ## How it is kept private
 
 ```
@@ -40,6 +43,9 @@ phone --(tailnet, HTTPS)--> Tailscale Serve :8765 --> auth gate 127.0.0.1:8766 -
   full VS Code (a shell on your machine) on the internet.
 - **The auth gate** (`scripts/phone/authproxy.mjs`) lets a request through only when Tailscale
   Serve says it comes from `MENTAT_PHONE_LOGIN`. Anything else gets 403, WebSockets included.
+  The connection must be opened by root, as Tailscale's are, and come from another device, so the page
+  doesn't open on the machine itself. A WebSocket must come from the page itself, not from another site.
+  After `git pull`, run `setup.sh install` again to get a newer gate.
 - **VS Code web listens on no port**, only on a socket in a folder only you can read, so it runs
   without a connection token.
 - If other people share your tailnet, they are refused by the gate. Tagged devices carry no

@@ -6,7 +6,7 @@ import { post } from "../host";
 import { ensureWork, resetAssistant, setBusy } from "../run";
 import type { Queued } from "../store";
 import { put, s } from "../store";
-import { input, setInput } from "./Composer";
+import { input, setInput, type CardFor } from "./Composer";
 import { chat } from "./Log";
 import { sentByHand } from "../fresh";
 
@@ -14,11 +14,11 @@ import { sentByHand } from "../fresh";
 // reply); "After" items wait until the run ends. Stop pauses the queue instead of clearing it.
 
 const change = (id: number, to: Partial<Queued>) => put((x) => { for (const t of x.queuedTasks) if (t.id === id) Object.assign(t, to); });
-export function postSteer(id: number): void {
+export function postSteer(id: number, re?: CardFor): void {
   const t = s.queuedTasks.find((x) => x.id === id);
   if (!t) return;
   change(id, { sent: true });
-  post({ type: "steer", id, text: t.text, images: t.images });
+  post({ type: "steer", id, text: t.text, images: t.images, ...(re === undefined ? {} : { re }) });
 }
 export function unsteer(id: number): void {
   if (!s.queuedTasks.find((x) => x.id === id)?.sent) return;
@@ -89,6 +89,12 @@ const Row = (p: { t: Queued }) => <div class="queue-item">
 export function mountQueueBar(): void {
   const bar = byId("queueBar");
   render(() => <Show when={s.queuedTasks.length}><Head /><For each={s.queuedTasks} keyed={(t) => t.id}>{(t) => <Row t={t()} />}</For></Show>, bar);
+  // The extension keeps the queue for a panel that opens later. Nothing at first: this one may be that panel.
+  let told = false;
+  watch(() => ({ items: s.queuedTasks.map((t) => ({ ...t, images: [...t.images] })), paused: s.queuePaused }), (q) => {
+    if (told || q.items.length) post({ type: "queue", ...q });
+    told = q.items.length > 0;
+  });
   watch(() => s.queuedTasks.length > 0, (on) => { bar.classList.toggle("has", on); });
   watch(() => s.queuePaused && s.queuedTasks.length > 0, (on) => { bar.classList.toggle("paused", on); });
 }

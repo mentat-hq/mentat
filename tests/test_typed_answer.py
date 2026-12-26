@@ -137,7 +137,7 @@ def test_a_second_yes_does_not_answer_the_next_card(chat):
     c = chat("command", {"message": {"content": "Fine."}})
     c.say("yes", re=c.id)
     c.say("yes", re=c.id)
-    assert _wait_for(lambda: len(c.asked) == 2) and c.got == [True] and len(c.events("card_answered")) == 1
+    assert _wait_for(lambda: len(c.asked) == 2 and c.got) and c.got == [True] and len(c.events("card_answered")) == 1
 
 
 @pytest.mark.parametrize("front, passed", [(tool("react", emoji="👍"), []), (tool("steer_worker", instruction="not the tests"), ["not the tests"])])
@@ -148,14 +148,14 @@ def test_a_thumbs_up_never_looks_like_a_yes(chat, front, passed):
     assert not [e for e in c.events("reaction") if e.get("mid") == "m1"] and c.ui.waiting
     assert ("It reads your message after that." in c.events("orch_reply")[0]["text"]) is bool(passed)
     c.say("yes", re=c.id)
-    assert _wait_for(lambda: c.got) and c.got == [True] and c.steers == passed
+    assert _wait_for(lambda: c.got and c.steers == passed) and c.got == [True]
 
 
 def test_a_card_answered_by_its_button_takes_no_words_and_the_other_way_round(chat):
     c = chat("command", {"message": {"content": "Fine."}})
     _send(c.feed, {"type": "approval", "id": c.id, "approved": False})
     c.say("yes", re=c.id)
-    assert _wait_for(lambda: len(c.asked) == 2) and c.got == [False] and not c.events("card_answered")
+    assert _wait_for(lambda: len(c.asked) == 2 and c.got) and c.got == [False] and not c.events("card_answered")
 
 
 def test_a_button_after_the_words_changes_nothing(chat):

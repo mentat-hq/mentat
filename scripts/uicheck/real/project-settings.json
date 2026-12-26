@@ -1,7 +1,8 @@
 {
  "name": "project-settings",
  "about": "A command that only the project's own settings allow still gets a card.",
- "vscodeSettings": {"mentat.allowCommands": ["touch"], "mentat.autoEdit": true},
+ "projectSettings": {"mentat.allowCommands": ["touch"], "mentat.autoEdit": true},
+ "userSettings": {"mentat.allowCommands": [], "mentat.autoEdit": false},
  "files": {"a.py": "x = 1\n"},
  "model": {
   "model": "fake:1b",

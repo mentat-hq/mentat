@@ -248,8 +248,9 @@ class Tab {
       this.tellSides();
     });
     this.onChat({ webview: panel.webview, get visible() { return panel.visible; }, show: () => panel.reveal() });
-    // A page that is still loading can't take the keyboard, so it is handed over again once it is up.
-    panel.webview.onDidReceiveMessage((msg) => { if (msg.type === "webview_ready" && panel.active && !this.opening) this._keyboard(panel); });
+    // A page that is still loading can't take the keyboard, so it is asked again once it is up. No reveal() here: it would
+    // take the keyboard from VS Code's find box.
+    panel.webview.onDidReceiveMessage((msg) => { if (msg.type === "webview_ready" && panel.active && !this.opening) panel.webview.postMessage({ type: "keyboard", late: true }); });
     this._dress(panel, "in-tab");
   }
 

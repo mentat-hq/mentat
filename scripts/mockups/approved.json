@@ -2,10 +2,150 @@
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 25 2026: every state moved to the commit that renamed the Hands-off mode's inner names (#1141). All 400 passed there against their older mockups; those counted the renamed button as missing.",
   "default": "7caf35587fc2f44c64fee78ed092cd372e744378",
   "states": {
+    "attach-menu/menu": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "auto-presets/aggressive": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "auto-presets/popover": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "demo-first-message/typed": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
     "editor-tab-chats/chats-away": {
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
       "date": "2026-12-25",
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+    },
+    "editor-tab-diff/beside": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "editor-tab-diff/new-file": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "editor-tab-swap/left": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "editor-tab-swap/right": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "editor-tab-worker/beside": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "editor-tab-worker/finished": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "editor-tab-worker/reply": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "follow-eye/off": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "follow-eye/on": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "follow-eye/waiting": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "hands-off-trust-site/card": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "Trust site button on the Hands-off card. The person approved its picture on Dec 25 2026."
+    },
+    "hands-off/popover": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "incognito-history/new-chat": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "incoming-lines/diff": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "incoming-lines/edited-too": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "incoming-lines/far-down": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "incoming-lines/one-line": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "new-chat-line/new-chat": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "overview-empty/beside-new-chat": {
+      "sha": "33add69c6abe66fd58fc7a97f1dd4fc80646da46",
+      "date": "2026-12-26",
+      "note": "The person asked for the logo with 'no worker yet' in the empty Overview, Fable picked the look (Dec 26 2026)"
+    },
+    "overview/badge": {
+      "sha": "33add69c6abe66fd58fc7a97f1dd4fc80646da46",
+      "date": "2026-12-26",
+      "note": "The person asked for the logo with 'no worker yet' in the empty Overview, Fable picked the look (Dec 26 2026)"
+    },
+    "overview/empty": {
+      "sha": "33add69c6abe66fd58fc7a97f1dd4fc80646da46",
+      "date": "2026-12-26",
+      "note": "The person asked for the logo with 'no worker yet' in the empty Overview, Fable picked the look (Dec 26 2026)"
+    },
+    "overview/open": {
+      "sha": "33add69c6abe66fd58fc7a97f1dd4fc80646da46",
+      "date": "2026-12-26",
+      "note": "The person asked for the logo with 'no worker yet' in the empty Overview, Fable picked the look (Dec 26 2026)"
+    },
+    "overview/past": {
+      "sha": "33add69c6abe66fd58fc7a97f1dd4fc80646da46",
+      "date": "2026-12-26",
+      "note": "The person asked for the logo with 'no worker yet' in the empty Overview, Fable picked the look (Dec 26 2026)"
+    },
+    "pasted-image/chip": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
     "pick-quote/code": {
       "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
@@ -27,55 +167,145 @@
       "date": "2026-12-25",
       "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
     },
+    "report-look/worker": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "secret-found/secret-found": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "secret-found/secret-more": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
     "settings-inside/access": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/agent": {
-      "sha": "fa08205a188876bb1ad28810eb5c76c19dafcf28",
-      "date": "2026-12-25",
-      "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/build": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/models": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/needs-you": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/project": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-narrow/agent": {
       "sha": "fa08205a188876bb1ad28810eb5c76c19dafcf28",
       "date": "2026-12-25",
       "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
     },
+    "settings-security/access": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
+    },
+    "settings-security/many": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
+    },
+    "settings-security/refused": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
+    },
+    "starters/hidden-one": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "starters/welcome": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "status-chips/idle": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "status-chips/live": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
     "step-line/done": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "step-line/looking": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "step-line/own-step": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "wide-chat/conversation-wide": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "wide-chat/welcome-wide": {
+      "sha": "8d167391e93d09f8facd02e33274e561068235fc",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "worker-chat/worker-live": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "worker-terminal/tail": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "worker-thread/details": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "worker-thread/finished": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "worker-thread/needs": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "worker-thread/running": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     }
   }
 }

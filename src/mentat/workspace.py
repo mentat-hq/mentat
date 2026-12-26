@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import difftext, edittx, lineends, links, main_guard, newfolders
+from . import sietch, signin, difftext, edittx, lineends, links, main_guard, newfolders
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import (ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, read_guard_log, runs_unasked,
-                        sandbox_argv, scratch_for, scratch_note, scratch_path)
+from .approvals import (ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, read_guard_log,
+                        runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -359,32 +359,44 @@ _SSH_OPTS_WITH_VALUE = set("BbcDEeFIiJLlmOoPpQRSWw")
 
 def ssh_target(command: str) -> tuple[str, str] | None:
     """(host, remote command) of a plain `ssh ... [user@]host [cmd]` command, else None."""
+    call = ssh_call(command)
+    return call and (call[0], call[2])
+
+def ssh_call(command: str) -> tuple[str, int, str] | None:
+    """The same with the port it names, 22 when it names none."""
     try:
         w = shlex.split(command)
     except ValueError:
         return None
-    if not w or w[0] != "ssh":
+    if not w or w[0].rsplit("/", 1)[-1] != "ssh":
         return None
-    i = 1
+    i, host, port, runs = 1, "", "", ""
     while i < len(w):
         a = w[i]
         if a == "--":
             i += 1
             break
         if a.startswith("-") and len(a) > 1:
-            if a[-1] in _SSH_OPTS_WITH_VALUE and len(a) == 2:
-                i += 2
-            else:
-                i += 1
+            opt = next((k for k, c in enumerate(a) if c in _SSH_OPTS_WITH_VALUE), 0)   # -p 22, -p22, -Tp 22
+            value = a[opt + 1:] or " ".join(w[i + 1:i + 2])
+            if opt and (a[opt] == "p" or a[opt] == "o" and re.match(r"(?i)\s*port\b", value)):
+                port = port or re.sub(r"\D", "", value)   # ssh keeps the first
+            if opt and a[opt] == "o" and (m := re.match(r"(?i)\s*remotecommand[\s=]+(.+)", value)):
+                runs = runs or m[1]
+            i += 2 if opt == len(a) - 1 else 1
             continue
-        break
-    if i >= len(w):
+        if host:
+            break
+        host, i = a, i + 1   # options may follow the host too
+    if not host and i < len(w):   # after --
+        host, i = w[i], i + 1
+    if not host:
         return None
-    host = w[i].split("@")[-1]
-    if host.startswith("ssh://"):
-        host = host[6:]
-    host = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-    return host, " ".join(w[i + 1:])
+    host = host.split("@")[-1].removeprefix("ssh://").rstrip("/")
+    if host.count(":") == 1 or "]:" in host:
+        host, _, at = host.rpartition(":")
+        port = port or at
+    return host.strip("[]"), int(port) if port.isdecimal() else 22, " ".join(w[i:]) or runs
 
 def ssh_batch_mode(command: str) -> str:
     """ssh can't answer password prompts here; BatchMode makes it fail fast and clearly instead."""
@@ -462,7 +474,7 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
     parts = []
     for p, old in first.items():
         try:
-            new = p.read_text(errors="replace") if p.exists() else ""
+            new = lineends.shown(p) if p.exists() else ""
         except OSError:
             continue
         try:
@@ -484,7 +496,7 @@ class Workspace:
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
     # undo's index -> the text before and after that edit, as on disk (None: no file)
-    undo_raw: dict[int, tuple[str | None, bytes | None]] = field(default_factory=dict)
+    undo_raw: dict[int, tuple[bytes | None, bytes | None]] = field(default_factory=dict)
     branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
     unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
@@ -618,7 +630,7 @@ class Workspace:
             self.ui.info("(" + notes + ")")
             emit = getattr(self.ui, "emit", None)
             if callable(emit):
-                emit({"type": "worktree", **trees.to_dict()})
+                emit({"type": "worktree", **trees.to_dict(), "base": "start"})
             notes = "\nnote: " + notes
         for name in names:
             if name in self.no_worktree:
@@ -669,6 +681,8 @@ class Workspace:
         if self.worktree is None:
             return None
         cp = worktree_mod.checkpoint(self.worktree, GHOST if self.ghost else label, self.attribution)
+        if cp is None and worktree_mod.dirty(self.worktree):
+            self.ui.info("mentat couldn't save an undo point for the last changes: git didn't take them.")
         if cp and callable(self.on_worktree) and isinstance(self.worktree, worktrees.Trees):
             self.on_worktree(self.worktree)   # the chat keeps its undo points
         if cp and self.ghost:
@@ -691,7 +705,7 @@ class Workspace:
 
     def _git(self, *args: str, cwd: Path | None = None) -> tuple[int, str]:
         try:
-            r = subprocess.run(["git", *args], cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
+            r = subprocess.run(sietch.git_words(args, cwd or self.root), cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
         return r.returncode, (r.stdout or r.stderr).strip()
@@ -804,7 +818,7 @@ class Workspace:
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
-        lines = p.read_text(errors="replace").splitlines()
+        lines = lineends.shown(p).splitlines()
         if not lines:
             self.unread.discard(p)
             return "(empty file)"
@@ -821,7 +835,7 @@ class Workspace:
 
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
-        return outline_mod.outline(self.rel(p), p.read_text(errors="replace"), start, end)
+        return outline_mod.outline(self.rel(p), lineends.shown(p), start, end)
 
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
         start = self.path(path)
@@ -830,12 +844,15 @@ class Workspace:
             cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
+            out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
+            out = "".join(ln for ln in out.splitlines(True) if start.is_file() or not self._env_elsewhere(ln.split(":", 1)[0]))
             return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
         rx, hits = re.compile(pattern), []
         glob_match = _compile_glob(glob) if glob else None
         files = [start] if start.is_file() else self.walk(start)
         for f in files:
+            if f != start and self._env_elsewhere(f):
+                continue
             if glob_match is not None:
                 rel_root = self.rel(f).replace(os.sep, "/")
                 if start.is_dir():
@@ -856,6 +873,10 @@ class Workspace:
             if len(hits) >= 200:
                 break
         return "\n".join(hits) or "(no matches)"
+
+    def _env_elsewhere(self, f: str | Path) -> bool:
+        """A .env outside the project: searching its folder doesn't show it, only naming the file, which asks."""
+        return access_mod.is_env_file(Path(f)) and self.access.where(Path(f).resolve()) != "project" and not in_hands_off(self.ui, f)
 
     def _syntax_note(self, p: Path, content: str) -> str:
         """Instant stdlib syntax check after edits so local models fix typos immediately."""
@@ -904,10 +925,15 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         started = self.root
-        raw = lineends.read(p) if p.exists() else None
+        data = p.read_bytes() if p.exists() else None
+        raw, form = (None, lineends.UTF8) if data is None else lineends.decode(data)
         old = None if raw is None else lineends.plain(raw)
         if raw is not None:
             new = lineends.plain(new)   # an existing file keeps its own endings, whatever the model sends
+        try:
+            lineends.encode(new, form)   # before the card: nobody approves what can't be written
+        except ValueError as e:
+            return f"error: [fix-arg] nothing written. {self.rel(p)}: {e}. Use characters it has, or tell the person."
         linked = links.of(self.root)
         if linked and self.root in p.parents and (p.parent == self.root or p.relative_to(self.root).parts[0] not in linked):
             return (f"error: [fix-arg] nothing written. This folder only links the projects {', '.join(linked)}: "
@@ -941,7 +967,8 @@ class Workspace:
             return "STOPPED by the person, nothing was written."
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
-        now = lineends.read(p) if p.exists() else None
+        data = p.read_bytes() if p.exists() else None
+        now, form = (None, form) if data is None else lineends.decode(data)
         there = None if now is None else lineends.plain(now)
         if there != old and not (there is None and p.resolve() != was):
             self.unread.add(p)
@@ -949,17 +976,17 @@ class Workspace:
                     "this branch has another version of it. Read it again with read_file and make the edit on that text.")
         if old is not None:
             raw = raw if now is None else now
-        written = new if old is None else lineends.keep(raw, new)
-        before = None if old is None else lineends.keep(raw, old)
+        written = lineends.encode(new if old is None else lineends.keep(raw, new), form)
+        before = lineends.encode(raw, form) if data is None and old is not None else data
         self.undo.append((p, old))
-        lineends.write(p, written)
+        p.write_bytes(written)
         self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
         if old is None:
             self.unread.discard(p)
         changed = ""
         if tx is not None:
             broke = tx.after(p, new, state)
-            if not (p.exists() and lineends.read(p) == written):
+            if _on_disk(p) != written:
                 self.unread.add(p)
                 changed = (f"\nwarning: {self.rel(p)} was changed during the check of this edit and may not hold it any more. "
                            "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
@@ -996,7 +1023,7 @@ class Workspace:
         p = self.path(path, write=True)
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
-        text = p.read_text()
+        text = lineends.text(p)
         new, note = drop_line_numbers(new, text)
         n = text.count(old)
         if n == 1:
@@ -1037,7 +1064,7 @@ class Workspace:
 
     def replace_lines(self, path: str, start: int, end: int, first_line: str, new: str) -> str:
         p = self.path(path, write=True)
-        text = p.read_text()
+        text = lineends.text(p)
         lines = text.splitlines(keepends=True)
         try:
             start, end = int(start), int(end)
@@ -1114,14 +1141,14 @@ class Workspace:
                         "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
         content, note = self._content(content)
         if p.is_file():
-            content, dropped = drop_line_numbers(content, p.read_text(errors="replace"))
+            content, dropped = drop_line_numbers(content, lineends.shown(p))
             note += dropped
         return self._write(p, content) + note
 
     def append_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
         content, note = self._content(content)
-        old = p.read_text() if p.exists() else ""
+        old = lineends.text(p) if p.exists() else ""
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
@@ -1143,10 +1170,10 @@ class Workspace:
                 me = local_identity()
                 return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                         f"directly here instead" + (f": {tgt[1]}" if tgt[1] else ".") + rest)
-            if (tgt[1] or piped) and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
+            if (tgt[1] or piped) and (h := ssh_mod.SSHManager().host_at(tgt[0], ssh_call(part)[1])):
                 # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
                 return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
-                        f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1] or '...')}) so its rules and approvals apply." + rest)
+                        f"{json.dumps(h.alias)}, command={json.dumps(tgt[1] or '...')}) so its rules and approvals apply." + rest)
         bare = self._bare_file(command)
         if bare is not None:
             # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
@@ -1190,7 +1217,7 @@ class Workspace:
                         f"the project's folder and stay in it: `cd {name} && gh pr create ...`.")
             if missing := self._checks_missing(project, "open the PR"):
                 return missing
-            st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no", cwd=at)
+            st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty", cwd=at)
             if st_code == 0 and st_out:
                 return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
                         "changes before opening a PR.")
@@ -1250,6 +1277,8 @@ class Workspace:
             if self.attribution:
                 command = add_commit_trailer(command, self.attribution)
             self.ui.force_card = _ask
+            if self.access:
+                self.access.runs_in = self.root
             try:
                 approved = self.ui.approve_command(command)
             finally:
@@ -1272,9 +1301,19 @@ class Workspace:
                             env[k] = v
                 for k, dirs in self.check_env.items():
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
+                if self.access:
+                    self.access.saw_envs(command)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 scratch = scratch_for(self.ui, command)
-                argv = sandbox_argv(command, zones, self.root, scratch=scratch) if zones else None
+                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
+                argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
+                        or sandbox_argv(command, zones, self.root, **box))
+                if zones and argv is None and not isinstance(zones, ReadOnly):
+                    if sietch.stopped_working():
+                        return self.run_command(orig, timeout, _ask="mentat's sandbox stopped working")
+                    from .skipped import unboxed
+                    unboxed(self.ui)
+                had = sietch.repositories(zones) if argv and not isinstance(zones, ReadOnly) else None
                 stopped = guard_log() if argv else ""
                 if stopped:
                     env["MENTAT_GUARD_LOG"] = stopped
@@ -1287,7 +1326,7 @@ class Workspace:
                 mine = self._as_mentat_left()
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
+                    text=True, errors="replace", stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
                 )
             except OSError as e:
                 return f"error: [retry] could not start the command: {e}"
@@ -1345,6 +1384,9 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            if had is not None and (turned_off := sietch.settle(zones, had)):
+                self.ui.info(turned_off)
+                chunks.append(f"\n{turned_off}\n")
             for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
                 if i in self.undo_raw:
                     self.undo_raw[i] = (self.undo_raw[i][0], _on_disk(p))
@@ -1404,6 +1446,8 @@ class Workspace:
                         self.tests_ok_at = len(self.undo)
             out += warning_note(out)
             out += worktree_note + uv_note
+            if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it
+                out += sietch.note(out)
             if rc != 0:
                 if boxed and isinstance(zones, ReadOnly):
                     out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "
@@ -1414,7 +1458,7 @@ class Workspace:
                           or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
                     out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
                             f"Commit here and push with `git push origin HEAD:{br}`.")
-                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}"
+                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}{sietch.note(out) if boxed else ''}"
             if is_create:
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
                 if br_code == 0 and br.startswith("mentat/"):
@@ -1441,7 +1485,7 @@ class Workspace:
         """Files changed since HEAD that still hold conflict markers, when `command` makes a git commit."""
         if not self._COMMIT_RX.search(command):
             return []
-        code, out = self._git("diff", "HEAD", "--name-only", "--diff-filter=ACMRU")
+        code, out = self._git("diff", "--ignore-submodules=dirty", "HEAD", "--name-only", "--diff-filter=ACMRU")
         if code != 0:
             return []
         found = []
@@ -1462,7 +1506,8 @@ class Workspace:
             return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
                     "for secrets first. Nothing happened. Run the push as its own command.")
         except (OSError, StopIteration) as e:
-            self.ui.info(f"(no secret scan before this command: {str(e)[:120]})")
+            what = "for a part of" if isinstance(e, secretscan.PartlyScanned) else "before"
+            self.ui.info(f"(no secret scan {what} this command: {str(e)[:120]})")
             return ""
         if not found:
             return ""
@@ -1540,7 +1585,7 @@ class Workspace:
         """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
         p, old = self.undo.pop()
         self._forget_checks_of_undone_code()
-        before, after = self.undo_raw.pop(len(self.undo), (old, ...))
+        before, after = self.undo_raw.pop(len(self.undo), (None if old is None else old.encode(), ...))
         if after is not ... and _on_disk(p) != after:
             self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
             self.tests_ok_in.clear()
@@ -1550,7 +1595,7 @@ class Workspace:
         if before is None:
             p.unlink(missing_ok=True)
         else:
-            lineends.write(p, before)
+            p.write_bytes(before)
         return self.rel(p), True
 
     def undo_last(self) -> str | None:

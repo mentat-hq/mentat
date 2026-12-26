@@ -6,12 +6,22 @@ stop() {
   exit 77
 }
 here=${0%/*}
-case "$1 $2" in
+one='' two='' skip=''
+for a in "$@"; do  # the command's two words. An option before them takes the next word, as gh reads it, unless it has a =
+  if [ -n "$skip" ]; then skip=''; continue; fi
+  case $a in
+    --*=*) ;;
+    -?|--*) skip=1 ;;
+    -*) ;;
+    *) if [ -z "$one" ]; then one=$a; else two=$a; break; fi ;;
+  esac
+done
+case "$one $two" in
   "repo delete") stop repository ;;
   "release delete") stop release ;;
-  "pr close") for a in "$@"; do case $a in --delete-branch|--delete-branch=true|-d) stop branch ;; esac; done ;;
+  "pr close") for a in "$@"; do case $a in --delete-branch|--delete-branch=[1tT]*|-d*) stop branch ;; esac; done ;;
 esac
-if [ "$1" = api ]; then
+if [ "$one" = api ]; then
   delete='' gone='' prev=''
   for a in "$@"; do
     case "$prev $a" in
