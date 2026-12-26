@@ -1261,7 +1261,7 @@ class Workspace:
                     to = "origin" if "origin" in remotes.split() else remotes.split()[0]
                     return (f"error: [fix-arg] NOT RUN: {left} commit{'s are' if left != '1' else ' is'} not pushed yet. "
                             f"Run `git push -u {to} HEAD` first, then open the PR.")
-            bad_debug = pr_mod.debug_artifacts(at)
+            bad_debug = pr_mod.debug_artifacts(at, pr_mod.create_base(command))
             if bad_debug:
                 return (f"error: [fix-arg] NOT RUN: diff adds debug statements ({', '.join(bad_debug[:4])}). "
                         "Remove them, commit, re-run tests, and try again.")

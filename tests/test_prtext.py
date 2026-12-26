@@ -76,6 +76,32 @@ def _repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def test_the_base_is_the_one_asked_for_else_the_remotes_default(tmp_path):
+    run = lambda *a: subprocess.run(a, cwd=tmp_path, check=True, capture_output=True)
+    root = _repo(tmp_path)
+    run("git", "branch", "-m", "main", "trunk")
+    run("git", "switch", "-qc", "develop", "trunk")
+    (root / "app.js").write_text("console.log(1)\n")
+    run("git", "add", ".")
+    run("git", "commit", "-qm", "Log on develop")
+    run("git", "update-ref", "refs/remotes/origin/trunk", "trunk")
+    run("git", "update-ref", "refs/remotes/origin/develop", "develop")
+    run("git", "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+    for name in ("one.txt", "two.txt"):
+        (root / name).write_text("x\n")
+        run("git", "add", ".")
+        run("git", "commit", "-qm", name)
+    assert [f[0] for f in prtext.diff_facts(root)["files"]] == ["app.js", "one.txt", "two.txt"]
+    assert prtext.debug_artifacts(root) == ["app.js: console.log("]
+    for flag in ("--base develop", "--base=develop", "-B develop", "-Bdevelop"):
+        cmd = f"git push && {_gh_cmd()} {flag}"
+        assert prtext.create_base(cmd) == "develop"
+        assert prtext.debug_artifacts(root, prtext.create_base(cmd)) == []
+        _, body, err = prtext.rewrite_gh_create(cmd, root, {})
+        assert not err and "one.txt" in body and "two.txt" in body and "app.js" not in body
+    assert prtext.create_base(_gh_cmd()) == ""
+
+
 def test_rewrite_fills_template_from_facts(tmp_path):
     root = _repo(tmp_path)
     cmd = f'git push -u origin mentat/dots && gh pr create --base main --title "Dots rail: round dots" --body {PR127!r}'
