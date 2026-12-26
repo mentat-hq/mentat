@@ -30,16 +30,18 @@ def install(r: Runner, asked: bool = True) -> str:
     """Install bubblewrap if it is missing, then try the sandbox. Returns why it is off, or "". `asked`: the person ran setup
     or `mentat sietch on`, not an update. Never raises: mentat works without it."""
     why, mark = sietch.missing(), _declined()
-    if why and sys.platform.startswith("linux") and not shutil.which("bwrap") and not offline.is_on():
-        quiet = sudo_prefix()[:1] == ["sudo"] and not sys.stdin.isatty()
-        commands = _commands(quiet)
+    if why and sys.platform.startswith("linux") and not shutil.which("bwrap"):
+        password = sudo_prefix()[:1] == ["sudo"]
+        quiet = password and not sys.stdin.isatty()
+        commands = [] if offline.is_on() else _commands(quiet)
         if not commands:
-            return "Install the package bubblewrap, then run: mentat sietch on"
-        if not asked and not quiet and mark.exists():
+            return "Install the package bubblewrap to turn it on"
+        if not asked and password and not quiet and mark.exists():
             return why
         try:
             if not quiet and not r.dry_run:
                 print("  Sietch, the protection around commands, needs the package bubblewrap.")
+            if password and not quiet and not r.dry_run:
                 mark.parent.mkdir(parents=True, exist_ok=True)
                 mark.touch()  # before the password: closing the window counts as a no too
             for cmd in commands:

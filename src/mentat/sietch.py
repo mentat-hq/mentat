@@ -646,6 +646,7 @@ def missing() -> str:
         return "To turn it on, run: mentat sietch on"
     try:
         limit = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1" and Path("/etc/apparmor.d").is_dir()
+        limit = limit and not Path("/etc/apparmor.d/bwrap-userns-restrict").exists()  # with that profile it may start
     except OSError:
         limit = False
     return "Ubuntu's AppArmor blocks bubblewrap here" if limit else "This system doesn't let bubblewrap start"

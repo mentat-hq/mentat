@@ -12,6 +12,9 @@ To build it from the code: `python3 scripts/build_offline_bundle.py`.
 It doesn't hold the model server or a model. Copy both from a computer where mentat already works: the folders `engine` and
 `models` in `~/.local/share/mentat` (inside WSL on Windows).
 
+The closed box around commands needs the system's `bubblewrap` package: install it the way you install other packages there.
+`mentat sietch` says whether the box is on.
+
 ## Offline mode
 
 `mentat offline on|off|status` stops mentat's own downloads of models and the engine. llama.cpp's server runs as your

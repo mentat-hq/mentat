@@ -56,7 +56,7 @@ def unboxed(ui) -> None:
         return
     s.warned = True
     from . import sietch
-    s.unboxed = f"Commands ran without the sandbox. {sietch.missing()}."
+    s.unboxed = f"Commands ran without the sandbox. {sietch.missing()}"  # no full stop: it can end in a command
     ui.info(s.unboxed)
 
 

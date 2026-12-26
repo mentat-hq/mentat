@@ -45,8 +45,10 @@ def test_fedora_and_others(pc):
 def test_an_update_from_the_panel_never_waits_for_a_password(pc):
     pc.tty = False
     assert install(pc, asked=False) == "" and pc.ran == ["sudo -n apt-get install -y bubblewrap"]
-    pc.has, pc.ran, pc.root = {"apt-get"}, [], True  # setup from Windows, or a container: no password at all
+    pc.has, pc.ran, pc.root, pc.tty = {"apt-get"}, [], True, True  # setup from Windows, or a container: no password at all
     assert install(pc, asked=False) == "" and pc.ran == ["apt-get update -q", "apt-get install -y bubblewrap"]
+    pc.has, pc.stop = {"apt-get"}, OSError("no network")
+    assert install(pc, asked=False) and not boxsetup._declined().exists()  # nobody said no
 
 
 @pytest.mark.parametrize("stop", [KeyboardInterrupt(), OSError("no sudo")])
@@ -69,7 +71,7 @@ def test_a_system_that_blocks_it_is_left_as_it_is(pc):
 
 def test_offline_or_another_system_installs_nothing(pc, monkeypatch):
     pc.offline = True
-    assert install(pc) and not pc.ran
+    assert "Install the package" in install(pc) and not pc.ran
     pc.offline = False
     monkeypatch.setattr(boxsetup.sys, "platform", "darwin")
     assert "Linux" in install(pc) and not pc.ran
@@ -80,11 +82,19 @@ def test_a_dry_run_only_shows_the_commands(pc):
     assert install(pc) == "" and pc.ran and not boxsetup._declined().exists()
 
 
+def test_an_update_is_not_a_question(pc, monkeypatch):
+    seen = []
+    monkeypatch.setattr(boxsetup, "install", lambda r, asked=True: seen.append(asked) or "")
+    monkeypatch.setattr(cli, "ensure_defaults", lambda r: 1)
+    cli._models_after_update(pc)
+    assert seen == [False]
+
+
 def test_the_same_words_everywhere(pc, monkeypatch, capsys):
     said = []
     monkeypatch.setattr(boxsetup, "install", install)
     skipped.unboxed(types.SimpleNamespace(info=said.append))
-    assert sietch.missing() in said[0]
+    assert said[0].endswith("mentat sietch on") and sietch.missing() in said[0]
     pc.stop = OSError("no sudo")
     monkeypatch.setattr(cli, "Runner", lambda: pc)
     assert cli.main(["sietch", "on"]) == 1 and "Sandbox off. The package" in capsys.readouterr().out

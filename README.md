@@ -104,7 +104,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 A model can be wrong, and text it reads can try to trick it. Sietch, named after the hidden rock shelters in *Dune*, is the part of mentat that decides what a command may do and see. Its checks are ordinary code, not another model, so they can't be persuaded.
 
 **Today**
-- On Linux and WSL with `bwrap` (from the `bubblewrap` package), a command you haven't approved runs in a closed box. It can write only in your project, the folders you picked and a few cache folders.
+- It is on by default: a command you haven't approved runs in a closed box. Setup and update install the `bubblewrap` package that this needs, and ask for your password only if it is missing. The command can write only in your project, the folders you picked and a few cache folders.
 - In that box it can't see your other projects and folders in your home folder, unless the command itself names one. The common browsers, mail and chat apps, mentat's own files and Docker are out of its reach, and it can't see or stop your other running programs.
 - It can't use your GitHub sign-in or SSH keys. A plain `git push`, `git fetch` or `gh` command to a repository you trust still works, because mentat runs that one step outside the box.
 - It can't change git's hooks and settings, which could start a program later, outside the box.
@@ -116,7 +116,7 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 **Doesn't yet**
 - Limit the network. A command that runs can reach any site, and programs on this computer that listen on a port.
 - Hide what npm or a cloud tool signs in with.
-- Work on every Linux computer. Where the system doesn't let `bwrap` start, such as Ubuntu 24.04 outside WSL, there is no box, so mentat checks a command's text and asks more often. `mentat sietch` says whether it is on.
+- Work on every Linux computer. Where the system doesn't let `bwrap` start, such as Ubuntu 24.04 outside WSL, or where the package isn't installed, there is no box, so mentat checks a command's text and asks more often. `mentat sietch` says whether it is on, and `mentat sietch on` installs the package.
 
 It is a safety net, not a guarantee. For data that must never leave, use a computer without internet.
 
