@@ -1,4 +1,5 @@
 """The sandbox without a network of its own (roomnet.py): only the gate and this computer's servers. Nothing here leaves this computer."""
+import contextlib
 import socket
 import subprocess
 import sys
@@ -47,6 +48,8 @@ def server():
                 c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
     threading.Thread(target=serve, daemon=True).start()
     yield s.getsockname()[1], got
+    with contextlib.suppress(OSError):
+        s.shutdown(socket.SHUT_RDWR)  # wakes accept(), which else takes a later test's connections once its number is reused
     s.close()
 
 
@@ -201,6 +204,7 @@ def test_a_computer_where_it_never_works_says_so(chat, monkeypatch):
 
 def test_java_tools_get_the_gate_beside_the_own_settings(room, monkeypatch):
     monkeypatch.setenv("MAVEN_OPTS", "-Xmx2g -Dx='a b'"), monkeypatch.delenv("GRADLE_OPTS", raising=False)  # as a project's .envrc sets it
+    monkeypatch.delenv("JAVA_TOOL_OPTIONS", raising=False)  # a cloud container sets it
     maven, gradle, tool = room("import os; print(*(os.environ.get(k, '-') for k in ('MAVEN_OPTS', 'GRADLE_OPTS', 'JAVA_TOOL_OPTIONS')), sep='\\n')").split("\n")
     port = sietch.ROOM.net.port
     assert maven.startswith(f"-Xmx2g -Dx='a b' -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort={port} ") and gradle.startswith("-Dhttp.") and f"https.proxyPort={port}" in gradle

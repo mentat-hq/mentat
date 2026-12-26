@@ -1,4 +1,5 @@
 """The gate for commands without a network of their own (netgate.py). All servers here are on this computer."""
+import contextlib
 import socket
 import threading
 
@@ -48,7 +49,10 @@ def gate(monkeypatch):
     g = netgate.Gate(socket.create_server(("127.0.0.1", 0)), lambda: trusted)
     g.port, g.seen, g.list = server.getsockname()[1], seen, trusted
     yield g
-    g.close(), server.close()
+    g.close()
+    with contextlib.suppress(OSError):  # macOS and Windows: not connected
+        server.shutdown(socket.SHUT_RDWR)  # wakes accept(), which else takes a later test's connections once its number is reused
+    server.close()
 
 
 def ask(gate, *parts: bytes) -> bytes:
