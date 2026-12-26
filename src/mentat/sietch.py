@@ -168,7 +168,7 @@ def _points_at(folder: Path) -> list[Path]:
                 base = Path(m.group(1).strip()).resolve()
                 out += [base.parent] if base.name == "bin" and (base / "python3").exists() else []
             for pth in env.glob("lib/python*/site-packages/*.pth"):
-                src = [Path(x).resolve() for x in pth.read_text(errors="replace").splitlines() if x.startswith("/")]
+                src = [Path(x).resolve() for x in _small(pth).splitlines() if x.startswith("/")]
                 out += [p for p in src if any((d / f).is_file() for d in (p, p.parent) for f in ("pyproject.toml", "setup.py"))]
     except (OSError, RuntimeError, ValueError):
         pass
@@ -277,7 +277,7 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     real_tmp = not scratch and not any(_in(_TMP, z) for z in own)
     bases = [b for b in (*(["/tmp"] if real_tmp else []), str(home), *_BASES) if os.path.isdir(b) and not os.path.islink(b)]
     bases.sort(key=lambda b: len(Path(b).parts))  # the home folder can be on /mnt
-    front, empty = [], _empty()
+    front: list[str] = []
     for b in bases:
         front += ["--tmpfs", b]
         for p in _real_tmp(command) if b == "/tmp" else []:
@@ -336,20 +336,28 @@ def _cover(x: str, p: Path, home: Path, tmp: str, own: list[Path], zones: list[P
     return [*back, *mine, "--remount-ro", str(p)]
 
 
+def _small(p: Path) -> str:
+    """The text of one of git's small files. A command can put a pipe or an endless device in its place."""
+    if not stat.S_ISREG(p.lstat().st_mode):
+        raise OSError("not a file")
+    with p.open("rb") as f:
+        return f.read(100_000).decode(errors="replace")
+
+
 def git_folders(folder: Path, home: Path) -> list[Path]:
     """Where a worktree or a submodule keeps its git files: the main checkout's .git. Only when that place points back
     here, since a command can write any path into the .git file."""
     dotgit = folder / ".git"
     try:
-        m = re.match(r"gitdir:\s*(.+)", dotgit.read_text(errors="replace").strip()) if dotgit.is_file() else None
+        m = re.match(r"gitdir:\s*(.+)", _small(dotgit).strip()) if dotgit.is_file() else None
         if not m:
             return []
         at = (folder / m.group(1)).resolve()
         if at.parent.name == "worktrees":
-            back, repo = Path((at / "gitdir").read_text(errors="replace").strip()), at.parent.parent
+            back, repo = Path(_small(at / "gitdir").strip()), at.parent.parent
             back = (at / back).resolve()  # git can write it relative
         else:
-            w = re.search(r"(?m)^\s*worktree\s*=\s*(.+)$", (at / "config").read_text(errors="replace"))
+            w = re.search(r"(?m)^\s*worktree\s*=\s*(.+)$", _small(at / "config"))
             back, repo = (at / w.group(1).strip()).resolve() / ".git" if w else at, at
     except (OSError, RuntimeError, ValueError):
         return []
@@ -447,7 +455,7 @@ def repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
                 elif g.is_dir():
                     found.add((g, None))
                 elif g.is_file():
-                    found.add((g, g.read_text(errors="replace")[:5000]))
+                    found.add((g, _small(g)))
         except OSError:
             continue
     return found
@@ -464,7 +472,7 @@ def _keys(config: Path, at: Path) -> list[str]:
     def own_tree() -> bool:  # a submodule names its folder, and that one's .git names the submodule
         try:
             tree = (at / subprocess.run(["git", "config", "--no-includes", "-f", str(config), "core.worktree"], capture_output=True, text=True, timeout=20).stdout.strip()).resolve()
-            return (tree / (tree / ".git").read_text().partition("gitdir:")[2].strip()).resolve() == at.resolve()
+            return (tree / _small(tree / ".git").partition("gitdir:")[2].strip()).resolve() == at.resolve()
         except (OSError, RuntimeError, ValueError):
             return False
     r = subprocess.run(["git", "config", "--no-includes", "-f", str(config), "--name-only", "-z", "--list"], capture_output=True, text=True, timeout=20)
@@ -509,10 +517,10 @@ def settle(zones: list[Path], before: set) -> str:
                 off += [other] if _own_folder(g) else []
                 off += [x for at in (g, *_modules(g / "modules")) for x in _plain(at)]
                 continue
-            m = re.match(r"gitdir:\s*(.+)", g.read_text(errors="replace").strip()) if g.is_file() and not g.is_symlink() else None
+            m = re.match(r"gitdir:\s*(.+)", _small(g).strip()) if g.is_file() and not g.is_symlink() else None
             at = (g.parent / m.group(1)).resolve() if m else g
             own = [r for r in (*(g for g, _ in now), *(x for p in places for x in git_folders(p, Path.home()))) if r.is_dir() and not r.is_symlink()]
-            if any(_in(at, r / "worktrees") and (at / (at / "commondir").read_text().strip()).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
+            if any(_in(at, r / "worktrees") and (at / _small(at / "commondir").strip()).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
                 continue  # a worktree, with the settings of a repository that is taken care of
             if any(_in(at, r / "modules") for r in own):
                 off += _plain(at)

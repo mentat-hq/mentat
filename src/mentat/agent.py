@@ -105,7 +105,7 @@ def _is_activity(event: dict) -> bool:
         if event.get("phase") == "drafting":
             gpu = event.get("gpu")
             return gpu is None or gpu >= 10  # no GPU reading yet, or still generating
-        return False  # reading / loading: counted by the watchdog's own limit
+        return False  # reading / loading: the engine's own reading progress counts (_chat_once), these ticks don't
     if kind == "info" and str(event.get("text") or "").startswith(("(conductor", "(retrying this step")):
         return False  # the watchdog's own actions aren't progress
     return kind not in ("usage", "stats", "sessions", "trace", "note")
@@ -1552,8 +1552,10 @@ class Agent:
                     _record_historic(self.model, eval_tokens=ev_cnt, tok_s=tok_s)
                 if pf_ns > 0:
                     self.stats["last_prefill_s"] = round(pf_ns / 1e9, 2)
-            if "progress" in chunk:  # reading the prompt: slow on a CPU, but not silent
+            if "progress" in chunk:  # reading the prompt, or in line for the GPU (gputurn): slow, but not silent
                 prog.last = time.monotonic()
+                if hasattr(self.ui, "last_activity"):
+                    self.ui.last_activity = prog.last  # nor stuck, for the conductor's watchdog
             if "drafting" in chunk:  # llama-server streams tool-call arguments; Ollama goes silent
                 prog.drafted = chunk["drafting"] // 4  # characters to tokens, roughly
                 prog.chunk("drafting")
@@ -2044,7 +2046,11 @@ class Agent:
                 if fn:
                     fn({"phase": "compacting", "tokens": 0, "tok_s": 0, "silent": 0, "elapsed": 0})
                 self.trace.compaction()
-                self.compact(quiet=True)
+                try:
+                    self.compact(quiet=True)
+                except RetryStep:  # the summary is a model call too: ask for it again, don't end the run
+                    self.ui.info("(retrying this step)")
+                    continue
                 last_read_key, loops = None, LoopGuard()
                 guards.after_compaction(self)   # stale per-message maps (#382)
                 self.ui.info("(compacted the conversation to free up context; still working)")

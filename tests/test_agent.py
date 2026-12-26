@@ -1503,6 +1503,33 @@ def test_post_compaction_resets_last_read_key_and_loop_guard(tmp_path: Path, mon
     assert "x = 1" in tool_outputs[0]
 
 
+def test_retry_while_compacting_asks_for_the_summary_again(tmp_path: Path, monkeypatch):
+    """The conductor's retry reached the summary call and ended the run with an empty "error:"."""
+    (tmp_path / "f.py").write_text("x = 1\n")
+    monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
+    a = agent.Agent(tmp_path, "m", FakeUI(approve_edits=True), context=100000, auto_checks=False)
+    a.ws.branch_guard = False
+    for i in range(6):
+        a.messages.append({"role": "user" if i % 2 == 0 else "assistant", "content": f"old {i}"})
+    summaries = []
+
+    def fake_chat():
+        if a.condensing:
+            summaries.append(a.messages[-1]["content"])
+            if len(summaries) == 1:
+                raise agent.RetryStep()
+            return {"role": "assistant", "content": "- f.py read"}
+        if not summaries:
+            a.last_prompt_tokens = 90000
+            return _call("read_file", path="f.py")
+        return {"role": "assistant", "content": "done"}
+
+    monkeypatch.setattr(a, "chat", fake_chat)
+    assert a.run("inspect f.py") == "done"
+    assert len(summaries) == 2 and summaries[0] == summaries[1]
+    assert not any(m["content"] == summaries[0] for m in a.messages)  # asked twice, left in the chat never
+
+
 def test_same_read_suggests_search_and_range(tmp_path: Path, monkeypatch):
     (tmp_path / "f.py").write_text("x = 1\n")
     monkeypatch.setenv("MENTAT_SWA_TRIM", "0")
