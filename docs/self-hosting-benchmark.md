@@ -79,7 +79,7 @@ origin/main), runs `bench/selfhost/run.py` and
 rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` every 5 min and at the end,
 with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
 loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
-compare pass/fail with odin, never timings.
+compare pass/fail with a local run, never timings.
 
 Every box uses mentat's own engine: `mentat engine install` (the pinned llama.cpp build), `mentat engine get` for
 each model, `mentat engine models --json` saved as `models.txt` (every file's sha256), `mentat engine start`, then
@@ -176,7 +176,7 @@ harness change. Its results live next to mentat's in `results/`.
 ## Release gate (later)
 
 Once the suite is stable: a PR that touches `src/mentat/agent.py`, `orchestrator.py`, `plan.py`,
-`checks.py` or the tool prompts reruns the benchmark on odin, and the pass rate must not drop by more
+`checks.py` or the tool prompts reruns the benchmark on the baseline's kind of card, and the pass rate must not drop by more
 than one task. Target: 80% unattended pass on this suite (12 of 15).
 
 ## Status
@@ -187,9 +187,9 @@ than one task. Target: 80% unattended pass on this suite (12 of 15).
 - Runner additions (PR after 117): `steer_ends_run` category, `--no-steer`, `--summary DIR DIR` merges
   reruns, stops if the `--harness` folder disappears.
 
-## First baseline (Dec 17, odin, gemma4:12b, orchestrator on, harness = PR 116 / main aa3aa9b)
+## First baseline (Dec 17, local RTX 4060 Ti, gemma4:12b, orchestrator on, harness = PR 116 / main aa3aa9b)
 
-Results on odin: `~/.cache/mentat-bench/results/` (`mentat-gemma4-hangfix` = first 7 tasks,
+Results on that PC: `~/.cache/mentat-bench/results/` (`mentat-gemma4-hangfix` = first 7 tasks,
 `mentat-gemma4-main-rest` = last 8, rerun after the first harness folder was deleted mid-run; `claude`).
 
 | | mentat (gemma4:12b) | Claude (CLI default model) |
@@ -280,7 +280,7 @@ already covers it. Output: `RESULTS/proposed-rules.md`. `--apply` appends the ru
 while it stays under 3000 characters and lists the rest as over budget. Rules are reviewed in the PR before merge.
 
 
-### First run on the PR tasks (Dec 18, odin, gemma4:12b, harness 6c9cfec, review on)
+### First run on the PR tasks (Dec 18, local RTX 4060 Ti, gemma4:12b, harness 6c9cfec, review on)
 
 **0/6 passed.** Claude or agy solved each one in the merged PR. `~/.cache/mentat-bench/results/20261218-0041-prs-baseline`.
 
@@ -358,7 +358,7 @@ named failure uses the after-score below. Every model run here and in the score 
 
 - An idea that only saves time or context skips steps 4 and 5. Keep it if step 6's runs show the saving written down first and
   no solid task is broken, else delete.
-- One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On odin every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
+- One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On a shared PC every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
 - A new detector that stops runs early needs a replay with no stop in any saved pass. Two have failed that.
 
 **Early readout** (the person, Dec 23: "in general this should be the normal way of logic"). Every model test, comparisons included:
@@ -486,7 +486,7 @@ sets `MENTAT_HW`, `MENTAT_VRAM_GB` and `MENTAT_NUM_GPU=0` for the CPU tier. Resu
 
 - **Pass rate does not move with model size on this set.** gemma4:31b and gemma4:12b both pass 5/6, and
   plan-checkbox fails everywhere (wrong_fix). A bigger card buys speed: the 5090 is about 2.5x and the 3090 about
-  1.5x a 3060 12 GB. There is no comparable odin (4060 Ti) run of this exact set and harness.
+  1.5x a 3060 12 GB. There is no comparable local (4060 Ti) run of this exact set and harness.
 - **Tier cut-offs hold.** 10 GB with qwen3.5:9b matches the full tier at 5/6. 8 GB with qwen3.5:4b drops to 3/6,
   so it stays usable but weak.
 - **CPU tier:** every task failed with `error talking to Ollama: timed out` at 180 s. That was the orchestrator's

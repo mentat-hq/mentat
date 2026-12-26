@@ -2,7 +2,7 @@
 
 Every open issue needs a Type, Priority, Effort and Agent (native GitHub issue fields, see HANDOFF.md).
 `.github/workflows/issue-triage.yml` flags issues missing one with `needs-triage`. `scripts/dev/triage.py` fills the
-gaps on odin with the local model, so nobody has to.
+gaps on a maintainer's PC with the local model, so nobody has to.
 
 - **What it does:** for each open issue missing a field it asks the model (the one mentat runs on this machine, `TRIAGE_MODEL` or
   `--model` to change) for the four values plus a one-line reason, sets only the missing ones, comments with the
@@ -16,12 +16,12 @@ gaps on odin with the local model, so nobody has to.
 - **Agent** is `claude` or `agy`, never `mentat`: small fixes go to Claude since the self-fix trial ended with stop
   (docs/self-hosting-benchmark.md, Dec 24).
 - **Large issues:** for Effort L it also comments a one-line suggested split (steps in order).
-- **Why it is not a user feature:** it talks to GitHub through odin's `gh` login. As a user feature it would be an
+- **Why it is not a user feature:** it talks to GitHub through the maintainer's `gh` login. As a user feature it would be an
   explicit `mentat triage` command, off in offline mode, like Try PR. Decide that after measuring accuracy.
 - **Timer:** `scripts/dev/install-triage-timer.sh` installs `mentat-triage.timer` (every 30 min). Each tick first runs
   `triage.py --check` (no model, one `gh` call) and only joins the GPU queue (`gpu-run.sh`, so it waits for an idle
   Ollama and 6 GB free RAM, and is stopped by the RAM watcher) when there is work. `flock -n` stops ticks piling up.
-- **Reinstall after odin dies:** `scripts/gpu-wait.sh --install && scripts/dev/install-triage-timer.sh`
+- **Install on a new PC:** `scripts/gpu-wait.sh --install && scripts/dev/install-triage-timer.sh`
   (needs `gh auth login` with the `user` scope for issue fields). `--remove` uninstalls.
 - **Run by hand:** `scripts/dev/triage.py --dry-run` (prints, sets nothing), `--check`, `--eval` (asks the model about
   issues that are already fully set and prints its accuracy per field), `--limit N`, `--dry-run --all --out FILE` (picks for every open issue, as JSON lines, for spot checks).
