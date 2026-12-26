@@ -728,11 +728,12 @@ def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
 
 
 @real
-def test_repositories_without_end_do_not_keep_mentat(place):
+def test_repositories_without_end_do_not_keep_mentat(place, monkeypatch):
     home, proj = place
+    monkeypatch.setattr(sietch, "_PATIENCE", 1)
     try:
         had = sietch.repositories([proj])
-        subprocess.run(approvals.sandbox_argv("(i=0; while :; do i=$((i+1)); git init -q r$i; git config -f r1/.git/config core.fsmonitor /bin/x; done) > /dev/null 2>&1 & until [ -d r5 ]; do sleep 0.05; done", [proj], proj, home), timeout=30)
+        subprocess.run(approvals.sandbox_argv("for n in 1 2; do (i=$n; while :; do git init -q r$i; i=$((i+2)); git config -f r1/.git/config core.fsmonitor /bin/x; done) > /dev/null 2>&1 & done; until [ -d r9 ]; do sleep 0.05; done", [proj], proj, home), timeout=30)
         for _ in range(10):  # on a busy computer there can be a moment without a new one, and then it runs on until the next look
             start = time.monotonic()
             note = sietch.settle([proj], had)
@@ -740,9 +741,19 @@ def test_repositories_without_end_do_not_keep_mentat(place):
             if not sietch.ROOM.busy():
                 break
         assert not sietch.ROOM.busy() and "left running" in note
-        assert "fsmonitor" not in (proj / "r1/.git/config").read_text()  # set again after the first look
+        config = proj / "r1/.git/config"  # set again after the first look; out of the way if the program was ended while it wrote
+        assert "fsmonitor" not in (config.read_text() if config.exists() else "")
     finally:
         sietch.ROOM.end()
+
+
+def test_a_long_file_of_plain_settings_hides_nothing_behind_them(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    config = tmp_path / ".git/config"
+    assert sietch._keys(config, config.parent) == []
+    line = "\tbare = false\n"
+    config.write_text("[core]\n" + line * ((100_000 - 7) // len(line)) + "\t" + " " * 20 + "\n\tfsmonitor = /bin/x\n")
+    assert sietch._keys(config, config.parent) == ["core.fsmonitor"]
 
 
 @real

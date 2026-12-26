@@ -1,5 +1,6 @@
 """The sandbox without a network of its own (roomnet.py): only the gate and this computer's servers. Nothing here leaves this computer."""
 import contextlib
+import os
 import socket
 import subprocess
 import sys
@@ -200,6 +201,28 @@ def test_a_computer_where_it_never_works_says_so(chat, monkeypatch):
         assert [x for x in said if "can reach any site" in x] == ["Sietch can't limit the network here, so commands can reach any site."]
     finally:
         sietch.ROOM.failed = False
+
+
+@pytest.mark.parametrize("line, six", [("", 0), ("192.0.2.7 pc-7.corp.example PC-7 # the network's", 0), ("127.0.1.1 pc-7", 0), ("# pc-7", 0),
+                                       ("::1 localhost pc-7", 1), ("192.0.2.8 caf\udce9 pc-70", 0)])
+def test_the_own_name_leads_to_this_computer(room, server, monkeypatch, tmp_path, line, six):
+    file, real, read = tmp_path / "hosts", os.path.realpath, type(tmp_path).read_text
+    file.write_text(f"127.0.0.1 localhost\n{line}\n192.0.2.9 other.corp\n", encoding="utf-8", errors="surrogateescape")
+    monkeypatch.setattr(roomnet, "_COPY", str(tmp_path / "copy"))
+    monkeypatch.setattr(roomnet.socket, "gethostname", lambda: "pc-7")
+    monkeypatch.setattr(type(tmp_path), "read_text", lambda self, *a, **k: read(file if str(self) in ("/etc/hosts", real("/etc/hosts")) else self, *a, **k))
+    ask = "import socket; print(socket.gethostbyname('pc-7'), socket.gethostbyname('other.corp')); socket.create_connection(('pc-7', %d), 3)"
+    assert room(ask % server[0]) == "127.0.0.1 192.0.2.9"
+    assert ("::1 localhost pc-7" in (tmp_path / "copy").read_text(errors="replace")) == bool(six)
+    assert ("pc-7.corp.example" in roomnet.variables(1)["no_proxy"].split(",")) == ("corp.example" in line)
+
+
+def test_without_a_hosts_file_nothing_is_put_in_its_place(monkeypatch, tmp_path):
+    def none(self, *a, **k):
+        raise FileNotFoundError
+    monkeypatch.setattr(roomnet, "_COPY", str(tmp_path / "copy"))
+    monkeypatch.setattr(type(tmp_path), "read_text", none)
+    assert roomnet.hosts() == [] and not (tmp_path / "copy").exists()
 
 
 def test_java_tools_get_the_gate_beside_the_own_settings(room, monkeypatch):
