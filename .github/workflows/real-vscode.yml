@@ -1,12 +1,13 @@
 name: real-vscode
 
 # The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
-# real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
-# A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it. All of src/mentat counts as UI: the
-# pictures show what the agent answers, and #1276 changed that unseen (issue 1280).
+# real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py).
+# By hand only since Dec 26 2026: Actions, "real-vscode", Run workflow. The extension leaves with the web app, so no PR, merge queue
+# or push to main waits for it or uses the shared runners for it (the person's choice). The parts below for those events do
+# nothing now and go with the extension.
 # A UI run draws ALL recipes and scores ALL states, split across 12 parallel "draw i/12" jobs (each runs its
 # share of the recipes in real VS Code, dealt out by measured time, then draws those states'
-# approved mockups). The job named "real-vscode" (the required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
+# approved mockups). The job named "real-vscode" merges their folders, scores every state against its mockup (gate 90) and checks coverage,
 # exactly as one job would, and fails if any shard failed or did not finish.
 # The merge queue doesn't draw again what the PR already passed: if the queue commit has exactly the inputs of a run
 # that passed for that PR (scripts/ui_pass.py), that pass counts. If main changed any input since, it draws everything,
@@ -15,10 +16,6 @@ name: real-vscode
 # for the fidelity-history branch and the mockup cache that every PR starts from.
 
 on:
-  pull_request:
-  merge_group:  # GitHub merge queue (docs/merge-queue.md): required checks must also run here
-  push:
-    branches: [main]  # only to add the merged UI's fidelity scores to the fidelity-history branch
   workflow_dispatch:
 
 permissions:
@@ -32,6 +29,7 @@ concurrency:
 
 jobs:
   changes:
+    name: real-vscode changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

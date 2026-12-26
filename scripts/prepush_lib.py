@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-# As the `changes` job in .github/workflows/real-vscode.yml, but of src/mentat only ext/: a push doesn't draw for the rest, CI does.
+# As the `changes` job in .github/workflows/real-vscode.yml, but of src/mentat only ext/: a push doesn't draw for the rest.
 UI_RE = re.compile(r"^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/mockups/|scripts/vscode-real-check\.mjs"
                    r"|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)")
 DOCS_RE = re.compile(r"(\.md$|^docs/|^LICENSE)")

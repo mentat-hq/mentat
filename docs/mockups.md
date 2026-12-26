@@ -3,8 +3,8 @@
 Every state of the chat panel has a mockup: a picture of it drawn from the real panel code with the fake model
 (`scripts/uicheck/run.mjs`). The mockups serve two purposes:
 
-1. **The spec for the real thing.** In CI (job `real-vscode`) every state drawn in real VS Code is scored 0-100
-   against its *approved* mockup. Under 90 fails the PR.
+1. **The spec for the real thing.** In CI (workflow `real-vscode`, only by hand since Dec 26 2026) every state drawn in real VS Code is scored 0-100
+   against its *approved* mockup. Under 90 fails the run.
 2. **A place to try ideas before building them.** A proposal is a recipe that draws a new idea over the real
    panel.
 
@@ -121,7 +121,7 @@ with the reason; the summary notes exempt ids that left the code.
 
 ### Where the scores go
 
-Every UI PR run of the real-vscode job writes:
+A run of the real-vscode workflow writes (the comment and the history only came with PRs and merges, until Dec 26 2026):
 
 - **Job summary**: the full table (state, score, structure, layout, style, SSIM, defects, worst region) and coverage.
 - **Sticky PR comment** (`<!-- mentat-ui-fidelity -->`, edited in place each run): pass or fail, the states under

@@ -1,7 +1,9 @@
 # GitHub merge queue
 
-The workflows "CI" (job `checks`) and "real-vscode" (job `real-vscode`) already run on the `merge_group` event, so
-the required checks report on the queue's temporary branch (`gh-readonly-queue/main/...`). Without that trigger a
+Since Dec 26 2026 "real-vscode" runs only by hand and is not required (the extension leaves with the web app). What this page
+says about its runs on PRs, in the queue and on main describes the time before.
+
+The workflow "CI" (job `checks`) runs on the `merge_group` event, so the required check reports on the queue's temporary branch (`gh-readonly-queue/main/...`). Without that trigger a
 queue would wait forever. The queue is **on** for main (seen on Dec 22: every merge goes through it), so an armed PR
 that passes its own checks is tested again there before it merges.
 
@@ -14,7 +16,7 @@ closed within 25 seconds of theirs).
 - Only **public repos owned by an organization** (or private ones on Enterprise Cloud). The repo moved from `reshdesu/mentat`
   (user-owned, no queue setting) to the free org as `mentat-hq/mentat` on Dec 19. Never recreate `reshdesu/mentat`:
   that would break GitHub's redirect for old installs.
-- After the transfer: re-check that branch protection (required checks `checks`, `real-vscode`, auto-merge, delete on
+- After the transfer: re-check that branch protection (required check `checks`, auto-merge, delete on
   merge) survived, update clone URLs (GitHub redirects the old ones), `gh` calls using the old name
   (scripts, workflows read `GITHUB_REPOSITORY`; `OWNER` in scripts/pr_size.py and tools/pr-stall-check.sh name the
   repo), the Vast timers on the maintainer's PC, and the Claude project's repo setting.

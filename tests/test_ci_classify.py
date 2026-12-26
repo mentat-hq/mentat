@@ -600,7 +600,16 @@ def test_sla_ignores_retried_check_and_fresh_failure():
     assert pw.enforce_sla(api, pr, dry=False, now=now) is True
     assert ("PATCH", "/repos/o/r/pulls/5", {"state": "closed"}) in api.calls
 
-    # 3. Workflow permission check.
+    # 3. The real VS Code check runs by hand and isn't required: red only there never closes, another red check beside it does.
+    by_hand = [{"id": n, "name": name, "status": "completed", "conclusion": "failure", "completed_at": _ts(12)}
+               for n, name in ((4, "draw 3/12"), (5, "real-vscode"), (7, "real-vscode changes"))]
+    api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {"check_runs": by_hand}
+    assert pw.stale_sla_reason(api, pr, now=now) is None
+    api.data[f"/repos/o/r/commits/{SHA}/check-runs"] = {
+        "check_runs": by_hand + [{"id": 6, "name": "checks", "status": "completed", "conclusion": "failure", "completed_at": _ts(12)}]}
+    assert (pw.stale_sla_reason(api, pr, now=now) or "").endswith("(checks)")
+
+    # 4. Workflow permission check.
     wf = (ROOT / ".github" / "workflows" / "conflict-poll.yml").read_text()
     assert "checks: read" in wf
 
