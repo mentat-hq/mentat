@@ -19,7 +19,7 @@ _ROLE = {"tool", "tools", "eqp", "equipment", "machine", "chamber", "recipe", "i
 _FIRST = {"in", "start", "started", "begin", "from"}
 _LAST = {"out", "end", "ended", "finish", "finished", "stop", "to"}
 _MEASURED = {"meas", "measure", "measured", "measurement", "test", "tested", "result", "sample", "sampled", "value", "val"}
-_BUSINESS = {"created", "updated", "modified", "inserted", "loaded", "released", "received", "shipped", "packed", "delivered", "planned", "due"}  # dates of the whole row
+_BUSINESS = {"created", "updated", "modified", "inserted", "loaded", "released", "received", "shipped", "packed", "delivered", "planned", "due", "ordered", "expiry", "expires", "expired"}  # dates of the whole row
 _WORD = re.compile(r"[^\W\d_]+|\d+")
 UNIT = 1.5  # readings per unit at least, else every row is its own
 

@@ -148,6 +148,8 @@ def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
         notes.insert(0, "it has damaged letters, shown as \ufffd")
     if "header=false" in how:
         notes.insert(0, "its first line holds no names, so the columns are called column0, column1 and so on")
+    if names[0].startswith("# "):
+        notes.insert(0, "its first line starts with # and was read as the names of the columns")
     if above:
         notes.insert(0, f"the first {f'{above} lines aren' if above > 1 else 'line isn'}'t part of the table and {'were' if above > 1 else 'was'} left out")
     return {"direct": False, **_about(duck.file(to), to, {}, more, notes, ask)}

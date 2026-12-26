@@ -4,7 +4,8 @@ Batches made one after another resemble each other, so a tool that happened to r
 guard against that. Every batch is held against the ones around it, in the order of that step's own date. And the results
 are shifted along the calendar SHIFTS times: a find counts only if fewer than 5% of the shifts give one as strong, over all
 columns at once. A few wild readings would hide everything else, so they count as CLIP spreads and no more. Which tool they
-come from is a search of its own, and each of the two then gets 2.5%. tests/test_erg_search.py checks it, bench/erg/search_check.py counts false alarms and misses.
+come from is a search of its own, and each of the two then gets 2.5%. They can all lie in one bad stretch, so that search
+also has to stand out when the readings are shuffled within stretches of STRETCH batches. tests/test_erg_search.py checks it, bench/erg/search_check.py counts false alarms and misses.
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ ALIKE = 0.85  # correlation from which two tools ran the same batches
 SAME = 0.9  # and from which two numbers say the same, or one drives the other
 CLIP = 3  # spreads from the batches around, and a reading counts as no more than that
 FAR = 5  # spreads, and it is a wild one
+STRETCH = 40
 WILD = 5  # wild ones, to look for where they come from
 NOTHING = 2.6  # a score that chance gives one time in a hundred
 KEPT = 12  # steps to say more about, and as many numbers
@@ -59,8 +61,11 @@ class Find:
     test: stats.Groups | None = None  # the second round, on the differences to the batches around
     line: stats.Line | None = None  # for a number
     same: list[str] = field(default_factory=list)  # columns that go with the same batches, so that nobody can tell which it is
+    maybe: list[str] = field(default_factory=list)  # stronger finds that explain a part of it, and maybe all
+    odd: Tool | None = None  # the tool with more far readings than the others, also where the usual level is the finding
     wild: bool = False  # the tool has more far readings than the others; else its usual level is off
     behind: str = ""  # the stronger find that explains this one: with it held fixed nothing is left
+    units: int = 0  # for a number: batches where it is filled
     near: float = 0.0  # correlation of a number that nearly is the measurement: the same reading twice, or the main driver
 
 
@@ -68,6 +73,7 @@ class Find:
 class Result:
     units: int
     searched: int  # columns
+    shifts: int  # tries with the calendar shifted
     finds: list[Find]  # the strongest first, the clear ones and the best of the rest
     turns: list[str]  # columns that change too seldom to be told from time
     visible: float  # the gap that a tool with a quarter of the batches needs to be found
@@ -112,43 +118,48 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
     sums, shifts = ", ".join(f"sum(w * s{i})" for i in range(len(offsets))), ", ".join(f"vs[(pos + {off}) % {n} + 1] s{i}" for i, off in enumerate(offsets))
     twice = ", ".join(f"({i}, {every.index(c)})" for i, c in enumerate(every) if every.index(c) != i) or "(-1, -1)"  # press 1 to 5 is searched as tools and as a number
     kin = ", ".join(str(i) for i, c in enumerate(every) if _about(y) and _about(c) == _about(y)) or "-1"
+    mixed = ", ".join(["vs[pos + 1] s0", *(f"vs[ps[{i}]] s{i}" for i in range(1, len(offsets)))])
     sql.append(f"""CREATE TEMP TABLE raw AS SELECT o, u, pos, y - median(y) OVER (PARTITION BY o ORDER BY pos ROWS BETWEEN {NEAR} {about}) d FROM path JOIN unit USING (u);
       CREATE TEMP TABLE line AS SELECT o, u, pos, d, far, v - avg(v) OVER (PARTITION BY o) v, f - avg(f) OVER (PARTITION BY o) f FROM
         (SELECT * EXCLUDE (v), v - coalesce(avg(v) OVER near, 0) v, far::INT - coalesce(avg(far::INT) OVER near, 0) f FROM (SELECT o, u, pos, d, wide > 0 AND abs(d - middle) > {FAR / CLIP} * wide far, CASE WHEN wide > 0 THEN least(greatest(d, middle - wide), middle + wide) ELSE d END v
          FROM raw JOIN (SELECT o, median(d) middle, {CLIP} * coalesce(nullif(1.4826 * mad(d), 0), (quantile_cont(d, 0.9) - quantile_cont(d, 0.1)) / 2.56) wide FROM raw GROUP BY o) USING (o)) WINDOW near AS (PARTITION BY o ORDER BY pos ROWS BETWEEN {NEAR} {about}));
-      CREATE TEMP TABLE spread AS SELECT 0 kind, o, stddev_pop(v) sd FROM line GROUP BY o UNION ALL SELECT 1, o, stddev_pop(f) FROM line GROUP BY o HAVING sum(far::INT) >= {WILD};
-      CREATE TEMP TABLE cell AS SELECT *, sum(turn) OVER (PARTITION BY c) < {TURNS} seldom FROM (SELECT c, o, u, pos, lev, x,
+      CREATE TEMP TABLE spread AS SELECT 0 kind, o, stddev_pop(v) sd FROM line GROUP BY o UNION ALL SELECT unnest([1, 2]), o, stddev_pop(f) FROM line GROUP BY o HAVING sum(far::INT) >= {WILD};
+      CREATE TEMP TABLE cell AS SELECT *, sum(turn) OVER (PARTITION BY c) < {TURNS} seldom FROM (SELECT c, o, u, pos, lev, x, e,
           CASE WHEN lev IS NOT NULL THEN 1 ELSE coalesce((place - avg(place) OVER one) / nullif(stddev_pop(place) OVER one * sqrt(count(x) OVER one / {n}.0), 0), 0) END w,
           CASE WHEN lev IS NULL THEN {TURNS} ELSE (lev <> lag(lev) OVER (PARTITION BY c ORDER BY pos))::INT END turn
-        FROM (SELECT *, CASE WHEN x IS NOT NULL THEN rank() OVER (PARTITION BY c ORDER BY x) END place FROM told JOIN path USING (o, u)) WINDOW one AS (PARTITION BY c));
+        FROM (SELECT *, NULL::DOUBLE e, NULL::BIGINT place FROM told JOIN path USING (o, u) WHERE lev IS NOT NULL UNION ALL SELECT *, CASE WHEN x IS NOT NULL THEN rank() OVER (PARTITION BY c ORDER BY e) END
+          FROM (SELECT *, x - coalesce(median(x) OVER (PARTITION BY c ORDER BY pos ROWS BETWEEN {NEAR} {about}), x) e FROM told JOIN path USING (o, u) WHERE lev IS NULL)) WINDOW one AS (PARTITION BY c));
       CREATE TEMP TABLE shifted AS SELECT 0 kind, o, u, {shifts} FROM line JOIN (SELECT o, list(v ORDER BY pos) vs FROM line GROUP BY o) USING (o);
       INSERT INTO shifted SELECT 1, o, u, {shifts} FROM line JOIN (SELECT o, list(f ORDER BY pos) vs FROM line GROUP BY o HAVING sum(far::INT) >= {WILD}) USING (o);
+      INSERT INTO shifted SELECT 2, o, u, {mixed} FROM line JOIN (SELECT o, list(f ORDER BY pos) vs FROM line GROUP BY o HAVING sum(far::INT) >= {WILD}) USING (o)
+        JOIN (SELECT pos, list(p + 1 ORDER BY i) ps FROM (SELECT i, p, row_number() OVER (PARTITION BY i ORDER BY p // {STRETCH}, hash(p, i)) - 1 pos FROM range({n}) a(p), range({len(offsets) - 1}) b(i)
+          WHERE (SELECT count(*) FROM spread WHERE kind = 1) > 0) GROUP BY pos) USING (pos);
       CREATE TEMP TABLE scored AS WITH sums AS (SELECT kind, c, lev, any_value(o) o, count(*) m, [{sums}] s FROM cell JOIN shifted USING (o, u) WHERE NOT seldom AND (kind = 0 OR lev IS NOT NULL)
             GROUP BY kind, c, lev HAVING lev IS NULL OR m BETWEEN {FEW} AND {n - FEW}),
           r AS (SELECT kind, c, lev, unnest(range({len(offsets)})) i, unnest(s) / ({n} * nullif(sd, 0) * CASE WHEN lev IS NULL THEN 1 ELSE sqrt(m / {n}.0 * (1 - m / {n}.0)) END) r FROM sums JOIN spread USING (kind, o))
-        SELECT kind, c, lev, i, abs(r) * sqrt({n - 2} / greatest(1 - r * r, 1e-12)) t FROM r WHERE r IS NOT NULL;
+        SELECT kind, c, lev, i, abs(r) * sqrt({n - 2} / greatest(1 - r * r, 1e-12)) t FROM r WHERE r IS NOT NULL AND (kind = 0 OR r > 0);
       CREATE TEMP TABLE highest AS SELECT kind, i, max(t) t FROM scored WHERE i > 0 GROUP BY kind, i;
       CREATE TEMP TABLE first AS SELECT c, max(t) t FROM scored WHERE i = 0 GROUP BY c;
       CREATE TEMP TABLE close AS SELECT c, coalesce(CASE WHEN min(x) < max(x) AND min(y) < max(y) THEN corr(y, x) END, 0) whole, coalesce(CASE WHEN min(e) < max(e) AND min(v) < max(v) THEN corr(v, e) END, 0) own FROM
-          (SELECT c, u, o, x, x - median(x) OVER (PARTITION BY c ORDER BY pos ROWS BETWEEN {NEAR} {about}) e FROM cell WHERE lev IS NULL AND c IN (SELECT c FROM first WHERE c >= {len(steps)} ORDER BY t DESC, c LIMIT {5 * KEPT}))
+          (SELECT c, u, o, x, e FROM cell WHERE lev IS NULL AND c IN (SELECT c FROM first WHERE c >= {len(steps)} ORDER BY t DESC, c LIMIT {5 * KEPT}))
           JOIN line USING (o, u) JOIN unit USING (u) WHERE x IS NOT NULL GROUP BY c;
       CREATE TEMP TABLE copy AS SELECT c, CASE WHEN 1 - whole * whole < 1e-4 THEN whole ELSE own END r FROM close WHERE 1 - whole * whole < 1e-4 OR abs(own) >= {SAME} AND c IN ({kin});
       CREATE TEMP TABLE best AS SELECT c FROM first WHERE c NOT IN (SELECT c FROM copy) AND c NOT IN (SELECT a FROM (VALUES {twice}) two(b, a) JOIN copy ON c = b)
         QUALIFY row_number() OVER (PARTITION BY c < {len(steps)} ORDER BY t DESC, c) <= {KEPT};
-      CREATE TEMP TABLE said AS SELECT kind, c, lev, t, least(1, (SELECT count(DISTINCT kind) FROM highest) * (1 + (SELECT count(*) FROM highest h WHERE h.kind = s.kind AND h.t >= s.t)) / {len(offsets)}.0)::DOUBLE p FROM scored s WHERE i = 0 AND c IN (SELECT c FROM best);
+      CREATE TEMP TABLE said AS SELECT kind, c, lev, t, least(1, (SELECT least(2, count(DISTINCT kind)) FROM highest) * (1 + (SELECT greatest(count(*) FILTER (h.kind = s.kind), count(*) FILTER (h.kind = 2 * s.kind AND s.kind > 0)) FROM highest h WHERE h.t >= s.t)) / {len(offsets)}.0)::DOUBLE p FROM scored s WHERE i = 0 AND kind < 2 AND c IN (SELECT c FROM best);
       CREATE TEMP TABLE term AS SELECT *, row_number() OVER (ORDER BY c, lev) id FROM (SELECT c, lev, row_number() OVER (PARTITION BY c ORDER BY t DESC, lev) = 1 top FROM said WHERE kind = 0 QUALIFY top OR p < {stats.LIMIT});
       CREATE TEMP TABLE held AS SELECT id, u, w FROM cell JOIN term ON cell.c = term.c AND cell.lev IS NOT DISTINCT FROM term.lev;
-      SELECT (SELECT count(DISTINCT c) FROM scored WHERE t > 0) searched, (SELECT [quantile_cont(t, {1 - stats.LIMIT}), quantile_cont(t, {1 - stats.LIMIT / 2})][(SELECT count(DISTINCT kind) FROM highest)] FROM highest WHERE kind = 0) cut, (SELECT sd FROM spread WHERE o = 0 AND kind = 0) sd,
+      SELECT (SELECT list(DISTINCT c) FROM scored WHERE t > 0) searched, (SELECT [quantile_cont(t, {1 - stats.LIMIT}), quantile_cont(t, {1 - stats.LIMIT / 2})][(SELECT least(2, count(DISTINCT kind)) FROM highest)] FROM highest WHERE kind = 0) cut, (SELECT sd FROM spread WHERE o = 0 AND kind = 0) sd,
         (SELECT list(DISTINCT c ORDER BY c) FROM cell WHERE seldom) seldom, (SELECT sum(far::INT)::INT FROM line WHERE o = 0) far, (SELECT list([c, r] ORDER BY abs(r) DESC, c) FROM copy) copies,
         (SELECT list(c ORDER BY c) FROM (SELECT c, {", ".join(f"avg((lev = l{b})::INT) a{b}" for b in range(1, ROUND + 1))} FROM (SELECT c, lev, {", ".join(f"lag(lev, {b}) OVER one l{b}" for b in range(1, ROUND + 1))}
           FROM cell WHERE lev IS NOT NULL AND NOT seldom AND pos < 400 WINDOW one AS (PARTITION BY c ORDER BY pos)) GROUP BY c) WHERE greatest({", ".join(f"a{b}" for b in range(2, ROUND + 1))}) >= greatest(0.9, a1 + 0.1)) rounds;
       SELECT * FROM said;
-      SELECT c, lev, count(*) n, avg(y)::DOUBLE mean, avg(d - middle)::DOUBLE v, coalesce(var_samp(d), 0)::DOUBLE var, stddev_samp(d)::DOUBLE sv, stddev_samp(x)::DOUBLE sx, CASE WHEN min(x) < max(x) AND min(d) < max(d) THEN corr(d, x) END r, sum(far::INT)::INT far, any_value(own) own
+      SELECT c, lev, count(*) n, avg(y)::DOUBLE mean, avg(d - middle)::DOUBLE v, coalesce(var_samp(d), 0)::DOUBLE var, stddev_samp(line.v)::DOUBLE sv, stddev_samp(e)::DOUBLE sx, CASE WHEN min(e) < max(e) AND min(line.v) < max(line.v) THEN corr(line.v, e) END r, sum(far::INT)::INT far, any_value(own) own
         FROM cell JOIN line USING (o, u) JOIN (SELECT o, avg(d) middle FROM line GROUP BY o) USING (o) JOIN unit USING (u) LEFT JOIN close USING (c) WHERE c IN (SELECT c FROM best) AND (lev IS NOT NULL OR x IS NOT NULL) GROUP BY 1, 2;
       SELECT id, term.c, term.lev, top, any_value(o) o, sum(w)::DOUBLE / {n} mean FROM term JOIN cell ON cell.c = term.c AND cell.lev IS NOT DISTINCT FROM term.lev GROUP BY ALL ORDER BY id;
       SELECT a.id a, b.id b, sum(a.w * b.w)::DOUBLE / {n} s FROM held a JOIN held b USING (u) WHERE a.id <= b.id GROUP BY 1, 2;
       SELECT id, o, sum(w * v)::DOUBLE / {n} s, any_value(sd) sd FROM held JOIN line USING (u) JOIN spread USING (o) WHERE kind = 0 GROUP BY 1, 2;""")
-    return _result(n, counted, every, *ask(sql)[-6:])
+    return _result(n, counted, len(offsets) - 1, every, *ask(sql)[-6:])
 
 
 def _about(name: str) -> set[str]:
@@ -169,7 +180,7 @@ def _parts(names: list[str]) -> list[list[int]]:
     return [f for f in found if f]
 
 
-def _result(n: int, of: int, every: list[str], about: list[dict], scored: list[dict], levels: list[dict], terms: list[dict], pairs: list[dict], hits: list[dict]) -> Result:
+def _result(n: int, of: int, shifts: int, every: list[str], about: list[dict], scored: list[dict], levels: list[dict], terms: list[dict], pairs: list[dict], hits: list[dict]) -> Result:
     about, said = about[0], {(r["kind"], r["c"], r["lev"]): (r["t"], r["p"]) for r in scored}
     cut, finds = about["cut"] or 0.0, {}
     for c in {r["c"] for r in scored}:
@@ -178,21 +189,22 @@ def _result(n: int, of: int, every: list[str], about: list[dict], scored: list[d
         if mine[0]["lev"] is None:
             r = mine[0]
             t, p = said[0, c, None]
-            finds[c] = Find(every[c], p, t, [], line=stats.line(r["n"], r["sx"], r["sv"], r["r"]) if r["r"] is not None and r["sx"] and r["sv"] else None, near=r["own"] if abs(r["own"] or 0) >= SAME else 0.0)
+            finds[c] = Find(every[c], p, t, [], line=stats.line(r["n"], r["sx"], r["sv"], r["r"]) if r["r"] is not None and r["sx"] and r["sv"] else None, units=r["n"], near=r["own"] if abs(r["own"] or 0) >= SAME else 0.0)
             continue
         kinds = [k for k in (0, 1) if any((k, c, r["lev"]) in said for r in mine)]
         kind = min(kinds, key=lambda k: (min(p for (a, b, _), (_, p) in said.items() if (a, b) == (k, c)), k))
-        tools = [Tool(r["lev"], r["n"], r["mean"], r["v"] * n / (n - r["n"]), r["far"], *said[kind, c, r["lev"]]) for r in mine if (kind, c, r["lev"]) in said]
-        tools.sort(key=lambda t: (-round(t.score, 6), t.units))  # of two alone, the one with fewer batches is the odd one
+        by = {k: sorted((Tool(r["lev"], r["n"], r["mean"], r["v"] * n / (n - r["n"]), r["far"], *said[k, c, r["lev"]]) for r in mine if (k, c, r["lev"]) in said),
+                        key=lambda t: (-round(t.score, 6), t.units)) for k in kinds}  # of two alone, the one with fewer batches is the odd one
+        tools = by[kind]
         groups = {r["lev"]: (r["n"], r["v"], r["var"]) for r in mine if r["n"] >= FEW}
-        finds[c] = Find(every[c], tools[0].p, tools[0].score, tools, test=stats.welch(groups) if len(groups) > 1 and kind == 0 else None, wild=kind == 1)
+        finds[c] = Find(every[c], tools[0].p, tools[0].score, tools, test=stats.welch(groups) if len(groups) > 1 and kind == 0 else None, wild=kind == 1, odd=by[1][0] if 1 in by and by[1][0].p < stats.LIMIT else None)
     order = sorted(finds, key=lambda c: (finds[c].p >= stats.LIMIT, -finds[c].score, every[c], c))
     _hold(n, cut, every, finds, order, terms, pairs, hits)
     found = {}
     for c in order:
         if every[c] not in found or found[every[c]].behind and not finds[c].behind:  # press 1 to 5 was searched as tools and as a number
             found[every[c]] = finds[c]
-    return Result(n, about["searched"], list(found.values()), list(dict.fromkeys(every[c] for c in about["seldom"] or [])), cut / math.sqrt(n - 2 + cut * cut) * (about["sd"] or 0) / math.sqrt(0.25 * 0.75),
+    return Result(n, len({every[c] for c in about["searched"] or []}), shifts, list(found.values()), list(dict.fromkeys(every[c] for c in about["seldom"] or [])), cut / math.sqrt(n - 2 + cut * cut) * (about["sd"] or 0) / math.sqrt(0.25 * 0.75),
                   of, about["far"] or 0, [(every[int(c)], r) for c, r in about["copies"] or []], [every[c] for c in about["rounds"] or []])
 
 
@@ -237,8 +249,7 @@ def _hold(n: int, cut: float, every: list[str], finds: dict[int, Find], order: l
                 finds[near].behind = f.column
                 del held[near]
             elif min(left, back) < cut and alike(top[near], mine) > 0.3:
-                f.same.append(every[near])
-                finds[near].same.append(f.column)
+                f.maybe.append(every[near])
         held[c] = terms_of
 
 

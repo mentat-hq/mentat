@@ -131,9 +131,10 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
 
 
 def _much_the_same(who: str, lot: str, rows: Callable[[str], str], ask: Callable) -> bool:
-    """Whether the lots of different operators differ no more than those of one, where a group had several. Then a group with a single one can be compared by lots."""
+    """Whether the lots of different operators differ no more than those of one, where a group had several. Then a group with a single one can be compared by lots.
+    Two operators on each of two tools can't show it, they are alike by chance too often."""
     t = _nested([f"(SELECT g, h[1] h, avg(y) y FROM {rows(f'[{_name(who)}, {_name(lot)}]')} WHERE y IS NOT NULL GROUP BY g, h)"], ask)[0]
-    return bool(t) and t["n"] > t["k"] > t["groups"] and stats.f_tail(_ratio(t), t["k"] - t["groups"], t["n"] - t["k"]) >= stats.ALIKE
+    return bool(t) and t["n"] > t["k"] >= t["groups"] + 4 and stats.f_tail(_ratio(t), t["k"] - t["groups"], t["n"] - t["k"]) >= stats.ALIKE
 
 
 def _ran(who: str, d: dict, columns: dict[str, Column], rows: Callable[[str], str], ask: Callable) -> list[str]:

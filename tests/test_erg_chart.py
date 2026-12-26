@@ -360,7 +360,7 @@ def test_with_the_operator_as_x_the_lots_still_count_once(of):
 def test_a_tool_that_only_one_operator_ran_is_compared_too(of):
     def rows(tools, habit=0):
         r = random.Random(6)
-        return _made("tool,operator,lot,y", [(t, o, f"L{t}{k}", round(level + r.gauss(0, .3), 2)) for t in tools for k in range(6) for o in ["Cy" if t == "C" else ("Ann", "Bo")[k % 2]]
+        return _made("tool,operator,lot,y", [(t, o, f"L{t}{k}", round(level + r.gauss(0, .3), 2)) for t in tools for k in range(6) for o in ["Cy" if t == "C" else ("Ann", "Bo", "Di")[k % 3]]
                                              for level in [r.gauss(20 + 6 * (t == "C") + habit * (o == "Bo"), 1)] for _ in range(3)])
     said = of(rows("ABC")).text()
     assert said.startswith("C runs ") and "p < 0.001" in said.split("\n")[0] and "Not every tool had more than one operator, so a difference can come from the operator alone." in said

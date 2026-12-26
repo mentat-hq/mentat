@@ -51,8 +51,8 @@ def test_what_only_goes_along_is_said_so(why):
         coater = r.choice(["C1", "C2", "C3"])
         return {"coater": coater, "rack": "R1" if r.random() < (0.75 if coater == "C2" else 0.15) else r.choice(["R2", "R3"]), "oven": coater.replace("C", "O"), "hardness": 100 + r.gauss(0, 1) - 2.5 * (coater == "C2"), "hardness_kg": ""}
     said = why(row, y="hardness").text()
-    assert "ran nearly the same rows, so nobody can tell from this file which of them it is" in said.split("\n")[0]
-    assert "rack looks bad too, but only because it goes with" in said
+    assert "go together almost everywhere, so nobody can tell from this file which of them it is" in said.split("\n")[0]
+    assert "rack stands out too, but only because it goes with" in said
 
 
 def test_what_is_asked_or_missing(why):
@@ -61,3 +61,36 @@ def test_what_is_asked_or_missing(why):
     assert "too few different values of" in why(tablets, n=30, y="hardness").head or "too few rows" in why(tablets, n=30, y="hardness").head
     with pytest.raises(duck.DataError, match='"why" has no "group"'):
         why(tablets, y="hardness", group="press")
+
+
+def test_wild_readings_are_told_as_they_are(why):
+    def row(i, r, of=("C1", "C2"), rate=0.12):
+        coater = r.choice(["C1", "C2", "C3"])
+        return {"coater": coater, "press": r.choice(["P1", "P2"]), "hardness": 100 + r.gauss(0, 1) + 60 * (coater in of and r.random() < rate)}
+    said = why(row, y="hardness").text()
+    assert "far off with coater C3" not in said and "with coater C3, more than its share" not in said
+    said = why(lambda i, r: row(i, r, ["C1"], 0.3), y="hardness").text()
+    assert ("values far off with coater C1 than with the others" in said or "are with coater C1, more than its share" in said) and "no tool has clearly more" not in said
+
+
+def test_one_wild_reading_does_not_turn_a_line_around(why):
+    said = why(lambda i, r: {"press": r.choice(["P1", "P2"]), "temp": (temp := round(r.gauss(200, 4), 1)), "hardness": 50 + 0.5 * temp + r.gauss(0, 1) - 5000 * (i == 77)}, y="hardness")
+    assert said.head.startswith("hardness rises by 0.")
+
+
+def test_a_number_that_drifts_with_it(why):
+    level = [200.0]
+
+    def row(i, r):
+        level[0] += r.gauss(0, 1)
+        return {"press": r.choice(["P1", "P2"]), "temp": round(level[0], 2), "hardness": 2 * level[0] + r.gauss(0, 1)}
+    assert "for each 1 more of temp" in why(row, y="hardness").head
+
+
+def test_filters_and_mixed_tables(why):
+    row = lambda i, r: {"coater": (c := r.choice(["C1", "C2", "C3"])), "press": r.choice(["P1", "P2"]), "hardness": 100 + r.gauss(0, 1) - 2 * (c == "C2")}
+    assert "lower with coater C2 than with C1" in why(row, n=400, y="hardness", where=[["coater", "in", ["C1", "C2"]]]).head
+    assert "coater" not in why(row, n=400, y="hardness", where=[["coater", "=", "C2"]]).text()
+    tall = lambda i, r: {"parameter": (p := ("thickness", "leakage")[i % 2]), "press": r.choice(["P1", "P2"]), "value": r.gauss(500, 5) if p == "thickness" else r.gauss(0.1, 0.01)}
+    with pytest.raises(duck.DataError, match="can't share a chart"):
+        why(tall)
