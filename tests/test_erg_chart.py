@@ -1,6 +1,7 @@
 """Charts as text (src/mentat/erg/chart.py), on made-up tablets: P3 presses them 6 N softer, and hardness falls with the blend time."""
 import json
 import random
+import re
 import sys
 
 import pytest
@@ -47,13 +48,13 @@ def test_shared_days_are_compared_day_by_day(ask):
     assert said.startswith("P3 runs 5.32 or more below every other press in hardness_N within the same day (")
     assert "ANOVA within each day: p < 0.001" in said and "within each of the 30 values of day they share" in said
     said = ask(chart="compare", y="hardness_N", group="press", x="batch", where=[["press", "!=", "P9"], ["batch", "in", [f"B0{d}P{p}{i}" for d in range(3) for p in (1, 3) for i in range(3)]]])
-    assert "don't share values of batch, so all readings were compared at once" in said
+    assert "No batch is shared by the groups" in said
 
 
 def test_no_difference_is_said_without_a_star(ask):
     said = ask(chart="compare", y="weight_mg", group="blender")
     assert said.startswith("The groups of blender can't be told apart in weight_mg (p = ") and "*" not in said and "| A |" not in said
-    assert "That doesn't prove that they are the same." in said
+    assert "That doesn't prove that they are the same: with this data a gap has to be about " in said
 
 
 def test_one_group_left(ask):
@@ -133,3 +134,124 @@ def test_both_ends_are_named():
     assert news(middle | {"H": (40, 90, 4.0), "L1": (40, 30, 4.0), "L2": (40, 31, 4.0)}) == "H runs 39 or more above every other tool in hardness, L1 and L2 run 19 or more below"
     loose = middle | {"H": (40, 90, 4.0), "M9": (6, 49, 60.0), "L": (40, 45, 4.0)}  # M9 is too uncertain to be clear of L
     assert news(loose) == "H runs 39 or more above every other tool in hardness, L is clearly below most others"
+
+
+@pytest.fixture
+def of(tmp_path, duckdb, monkeypatch):
+    def one(rows, **d):
+        f = tmp_path / "made.csv"
+        f.write_text("\n".join(rows) + "\n")
+        return chart.answer(f, {"chart": "compare", "y": "y", "group": "tool"} | d, tmp_path / "home")
+    return one
+
+
+def _lots(per=4, size=12, spread=1.5):
+    r, rows = random.Random(5), ["tool,lot,wafer,y"]
+    for t in "ABC":
+        for k in range(per):
+            level = r.gauss(20, spread)
+            rows += [f"{t},{t}{k},{i},{level + r.gauss(0, 1):.3f}" for i in range(size)]
+    return rows
+
+
+def test_readings_of_one_lot_count_once(of):
+    rows = _lots()
+    found, each = of(rows), of(rows, unit="reading")
+    assert each.test.p < 0.001 and each.count == "144 readings"
+    means = {t: [] for t in "ABC"}
+    for t in "ABC":
+        for k in range(4):
+            means[t].append(sum(float(x.split(",")[3]) for x in rows if f",{t}{k}," in x) / 12)
+    assert found.test.p == pytest.approx(stats.pooled({t: (4, sum(m) / 4, sum((v - sum(m) / 4) ** 2 for v in m) / 3) for t, m in means.items()}).p, rel=1e-6) and found.test.p > 0.05
+    assert found.count == "144 readings, 12 points" and "144 readings count as 12 points: one mean per lot and tool" in found.text()
+    assert of(rows, unit=["lot", "wafer"]).count == "144 readings"
+
+
+def test_one_lot_per_tool_is_no_comparison(of):
+    said = of(_lots(per=1))
+    assert said.test is None and said.head == "Each tool has only one lot, so nobody can tell whether the tool or the lot makes a difference in y."
+    assert of(_lots(per=1), unit="reading").test
+
+
+def test_a_material_lot_is_named_but_not_used(of):
+    rows = [r.replace("lot", "api_batch") for r in _lots(per=8)]
+    found = of(rows)
+    assert found.count == "288 readings" and '"unit": "api_batch" counts each api_batch once.' in found.text()
+
+
+def test_wafer_numbers_that_come_back_in_every_lot_need_the_lot(of):
+    r, rows = random.Random(1), ["tool,material_lot,wafer,y"]
+    for t, k, w in ((t, k, w) for t in "ABC" for k in range(5) for w in range(1, 6)):
+        level = r.gauss(20, 1.5)
+        rows += [f"{t},{t}{k},{w},{level + r.gauss(0, .5):.2f}" for _ in range(5)]
+    assert "one mean per material_lot, wafer and tool" in of(rows).text()
+
+
+def test_an_operator_who_measures_all_lots_does_not_hide_them(of):
+    rows = [f"{r},{'operator' if not i else f'O{i % 3}'}" for i, r in enumerate(_lots(per=6))]
+    assert "one mean per lot and tool" in of(rows).text()
+
+
+def test_minutes_are_compared_day_by_day(of):
+    r = random.Random(3)
+    rows = ["tool,at,y", *(f"T{r.randrange(4)},2026-03-{r.randrange(1, 15):02} {r.randrange(24):02}:{r.randrange(60):02},{r.gauss(20, 1):.2f}" for _ in range(300)), "T1,2026-03-20 10:00,21", "T2,2026-03-21 10:00,21", "T1,2026-03-04 10:00,", ",2026-03-04 10:00,20"]
+    said = of(rows, x="at").text()
+    used = int(re.search(r"within each of the \d+ days they share, with (\d+) of 302 readings", said)[1])
+    assert used == 300 and "Rows without y left out: 1." in said and "Rows without tool left out: 1." in said
+    assert "weeks they share" in of(rows, x="at", per="week").text()
+    apart = of([rows[0], *(f"T{i % 2},2026-0{1 + 3 * (i % 2)}-{i % 20 + 1:02} 10:00,{i % 7}" for i in range(60))], x="at").text()
+    assert "The groups don't share values of at, so all readings were compared at once: if all of them drift" in apart
+
+
+def test_shifts_keep_their_readings_and_lead_when_the_gaps_change(of):
+    r = random.Random(2)
+    cells = [(t, s, r.gauss(20 + (t == "A") * (s == "day") * 4 - (t == "A") * (s == "night") * 4, 1)) for t in "ABC" for s in ("day", "night") for _ in range(8)]
+    found = of(["tool,shift,y", *(f"{t},{s},{y}" for t, s, y in cells)], x="shift")
+    assert found.head.startswith("The gaps in y between the groups of tool change with shift, on average none stands out (p = ") and found.test.df == (2, 42)
+    found = of(["tool,day,y", *(f"{t},{s},{y}" for t, s, y in cells)], x="day")  # a day has a level of its own: one mean each
+    assert found.test.df == (2, 2)
+
+
+def _made(head, rows):
+    return [head, *(",".join(map(str, r)) for r in rows)]
+
+
+def test_the_outermost_holder_counts(of):
+    r, rows = random.Random(4), []
+    for t, b in ((t, b) for t in "ABC" for b in range(4)):
+        batch = r.gauss(20, 1)
+        for k in range(3):
+            lot = batch + r.gauss(0, 1)
+            rows += [(t, f"{t}{b}", f"{t}{b}{k}", f"O{i % 3}", round(lot + r.gauss(0, .5), 2)) for i in range(9)]
+    assert "one mean per batch and tool" in of(_made("tool,batch,LOTID,operator,y", rows)).text()
+    assert "one mean per LOTID and tool" in of(_made("tool,b,LOTID,o,y", rows)).text()
+
+
+def test_a_wafer_measured_at_center_and_edge_is_one_point(of):
+    r, rows = random.Random(4), []
+    for t, w in ((t, w) for t in "ABC" for w in range(6)):
+        level = r.gauss(20, 1)
+        rows += [(t, f"{t}{w}", z, round(level + (z == "edge") + r.gauss(0, .3), 2)) for z in ("center", "edge") for _ in range(5)]
+    found = of(_made("tool,wafer,zone,y", rows), x="zone")
+    assert found.test.df[0] == 2 and found.test.df[1] <= 15 and "What counts as one point has several values of zone" in found.text()
+
+
+def test_lots_as_x_that_ran_on_one_tool_each(of):
+    rows = _lots()
+    found = of(rows, x="lot")
+    assert found.test.p == of(rows).test.p and "No lot is shared by the groups" in found.text() and found.count == "144 readings, 12 points"
+
+
+def test_columns_that_say_no_more_than_the_group(of):
+    r = random.Random(4)
+    wafers = [(f"W{w}", f"L{w // 3}", round(20 + r.gauss(0, 1), 2)) for w in range(9) for _ in range(12)]
+    assert of(_made("wafer_id,lot,y", wafers), group="wafer_id").count == "108 readings"
+    people = [(o, f"n{o}", round(20 + r.gauss(0, 1), 2)) for o in range(4) for _ in range(12)]
+    assert of(_made("operator_id,operator_name,y", people), group="operator_id").test
+
+
+def test_the_same_samples_on_every_tool_point_to_x(of):
+    r = random.Random(4)
+    rows = [(t, f"S{s}", round(20 + 5 * s + r.gauss(0, 1), 2)) for t in "AB" for s in range(6) for _ in range(3)] + [("A", "", 30), ("B", "", 31)]
+    said = of(_made("tool,sample,y", rows)).text()
+    assert '"x": "sample" compares them within each sample.' in said and "2 without sample count one by one." in said

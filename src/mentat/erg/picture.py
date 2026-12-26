@@ -11,7 +11,6 @@ import hashlib
 import html
 import itertools
 import json
-import math
 import re
 import statistics
 import time
@@ -71,7 +70,7 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer)
     out = {
         "yName": d["y"], "groupName": d["group"], "y": y, "x": None, "each": each, "points": not d.get("x") or timed or bool(d.get("points")), "dots": [], "cells": [], "below": 0, "above": 0,
         "mean": sum(g["n"] * g["mean"] for g in groups) / span["readings"], "test": _test(found), "pairs": _pairs(test, at) if test else [],
-        "groups": [{"name": g["g"], "n": g["n"], "mean": g["mean"], **_range(g["n"], g["v"]), "tone": tone, "box": [g["low"], g["a"], g["mid"], g["b"], g["high"]] if g["n"] >= BOX else None,
+        "groups": [{"name": g["g"], "n": g["n"], "mean": test.means.get(g["g"], g["mean"]) if test else g["mean"], **_range(test, g["g"]), "tone": tone, "box": [g["low"], g["a"], g["mid"], g["b"], g["high"]] if g["n"] >= BOX else None,
                     "out": max([f["out"] for f in far if f["g"] == g["g"]], default=0) if g["n"] >= BOX else 0, "far": [[f["y"], f["side"]] for f in far if f["g"] == g["g"]],
                     "trend": [[t["p"], t["mean"], t["n"]] for t in trend if t["g"] == g["g"]] if timed else []} for g, tone in zip(groups, _tones(names, test, bool(d.get("x"))))]}
     out["title"], out["about"] = _words(d, found, span, said)
@@ -96,9 +95,10 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer)
     return out
 
 
-def _range(n: int, variance: float | None) -> dict:
-    """The mean's standard error, and how far its 95% range goes to each side, by the group's own spread. With few readings both are too rough to show."""
-    return {"error": math.sqrt(variance / n), "reach": stats.reach(n, variance)} if n >= stats.FEW else {"error": None, "reach": None}
+def _range(test: stats.Groups | None, g: str) -> dict:
+    """The standard error of a group's mean, and how far its 95% range goes to each side. By its own spread alone both are too rough to show with few points."""
+    known = test and g in test.errors and test.counts.get(g, stats.FEW) >= stats.FEW
+    return {"error": test.errors[g][0], "reach": test.reach(g)} if known else {"error": None, "reach": None}
 
 
 def _test(found: Answer) -> dict | None:
@@ -106,7 +106,7 @@ def _test(found: Answer) -> dict | None:
     from .chart import chance, num
     if not (test := found.test):
         return None
-    return {"name": test.test, "clear": test.p < stats.LIMIT, "said": found.said, "pairs": f"{'Games-Howell' if test.share is not None else 'Tukey'}: each p already allows for all {len(test.pairs):,} pairs." if len(test.pairs) > 1 else "",
+    return {"name": test.test, "clear": test.p < stats.LIMIT, "said": found.said, "pairs": f"{test.adjust}: each p already allows for all {len(test.pairs):,} pairs." if len(test.pairs) > 1 else "",
             "cells": [["F", num(test.f)], ["groups df", num(test.df[0])], ["error df", num(test.df[1])], *([["explained", f"{test.share:.0%}"]] if test.share is not None else []), ["p", chance(test.p)[2:].lstrip("= ")]]}
 
 
@@ -140,9 +140,9 @@ def _stretch(span: dict) -> tuple[str, int]:
 
 def _words(d: dict, found: Answer, span: dict, stretch: str) -> tuple[str, str]:
     from .chart import news
-    title = news(d, found.test, f" within the same {d['x']}" if found.test.test.startswith("ANOVA within") else "") if found.test else f"{d['y']} by {d['group']}"
+    title = news(d, found.test, found.same, found.moves) if found.test else found.head.rstrip(".")
     kept = "".join(f"{c} {op} {', '.join(map(str, v)) if isinstance(v, list) else v}, " for c, op, v in d.get("where") or [])
-    about = f"{kept}{span['readings']:,} reading{'s' * (span['readings'] > 1)}" + (f" ({DOTS:,} drawn)" if d.get("x") and span["placed"] > DOTS else "") + (f", a line's point is the mean of {stretch}." if stretch else ".")
+    about = f"{kept}{found.count}" + (f" ({DOTS:,} drawn)" if d.get("x") and span["placed"] > DOTS else "") + (f", a line's point is the mean of {stretch}." if stretch else ".")
     if d.get("x") and (lost := span["readings"] - span["placed"]):
         about += f" {lost:,} without {d['x']}, or with one far off, {'are' if lost > 1 else 'is'} only in the boxes on the right." if span["placed"] else f" No reading has a value of {d['x']}."
     return title, about

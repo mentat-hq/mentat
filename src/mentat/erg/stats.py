@@ -384,8 +384,3 @@ def line(n: int, sx: float, sy: float, r: float) -> Line:
     error = abs(sy / sx) * math.sqrt(rest / (n - 2))
     side = _solve(lambda t: t_tail(t, n - 2), LIMIT) * error
     return Line(r, t_tail(slope / error, n - 2), slope, slope - side, slope + side)
-
-
-def reach(n: int, variance: float) -> float:
-    """How far the 95% range of a mean goes to each side, by the group's own spread."""
-    return _solve(lambda t: t_tail(t, n - 1), LIMIT) * math.sqrt(variance / n)

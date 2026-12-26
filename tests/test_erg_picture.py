@@ -36,8 +36,8 @@ def _lots(n=400, low="P2", gap=3.0, minutes=300):
 
 def test_trend_and_boxes(show):
     p = show(_lots(), x="when")
-    assert p["title"] == "P2 runs 2.95 or more below every other press in hardness" and [g["tone"] for g in p["groups"]] == [2, 1, 3, 4]
-    assert "400 readings, a line's point is the mean of a week." in p["about"]
+    assert p["title"] == "P2 runs 2.95 or more below every other press in hardness within the same day" and [g["tone"] for g in p["groups"]] == [2, 1, 3, 4]
+    assert "400 readings, 398 compared, a line's point is the mean of a week." in p["about"]
     assert [(g["name"], g["n"]) for g in p["groups"]] == [("P1", 100), ("P2", 100), ("P3", 100), ("P4", 100)]
     p2 = p["groups"][1]
     assert sum(t[2] for t in p2["trend"]) == 100 and len(p2["trend"]) == 12
