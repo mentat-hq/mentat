@@ -253,7 +253,7 @@ async function connect(port) {
 // panel. It comes at any moment after the start, so it is closed as soon as it shows. Other notices stay.
 const CLOSE_ROOT_NOTICE = `(() => {
   const close = () => { for (const t of document.querySelectorAll(".notification-toast")) if (/as root user/.test(t.textContent)) t.querySelector(".codicon-notifications-clear")?.click(); };
-  new MutationObserver(close).observe(document.documentElement, { childList: true, subtree: true }); close();
+  new MutationObserver(close).observe(document, { childList: true, subtree: true }); close();
 })()`;
 // The text of a VS Code notice that lies over the panel ("" when none does).
 async function noticeOverPanel(c) {
@@ -504,6 +504,11 @@ const UI_LIMITS = `(() => {
 })()`;
 
 // ---------- one recipe in one theme ----------
+/** What the window holds, for the message of a failed workbenchAssert. */
+const WINDOW = `(() => { const n = (q) => document.querySelectorAll(q).length, a = document.activeElement;
+  const tabs = [...document.querySelectorAll(".editor-group-container")].map((g) => [...g.querySelectorAll(".tab")].map((t) => t.textContent.trim()).join("+")).join(" | ");
+  return "tabs " + tabs + ", " + n("iframe.webview") + " pages (" + n("iframe.webview[data-old]") + " old), keyboard on " + a.tagName + "." + a.className; })()`;
+
 /** Runs a command by its title, through the Command Palette. */
 async function palette(c, title) {
   const key = async (name, windowsVirtualKeyCode) => { for (const type of ["rawKeyDown", "keyUp"]) await c.cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode }); };
@@ -516,11 +521,25 @@ async function palette(c, title) {
     }
   };
   const open = () => key("F1", 112);
-  await open();
-  await until("document.activeElement.closest('.quick-input-widget') && document.activeElement.value === '>'", "it did not open", open);
-  await c.cdp("Input.insertText", { text: title });
-  await until(`(document.querySelector(".quick-input-widget .monaco-list-row.focused")?.getAttribute("aria-label") || "").startsWith(${JSON.stringify(title)})`, "the command is not on top");
-  await key("Enter", 13);
+  const top = `(document.querySelector(".quick-input-widget .monaco-list-row.focused")?.getAttribute("aria-label") || "").startsWith(${JSON.stringify(title)})`;
+  // mentat can take the keyboard while it starts. The palette then closes, but its rows stay in the page, and Enter goes
+  // to mentat. So the palette's own box has to hear the Enter; if it doesn't, the whole thing runs again.
+  for (let n = 1; ; n++) {
+    await open();
+    await until("document.activeElement.closest('.quick-input-widget') && document.activeElement.value === '>'", "it did not open", open);
+    await c.cdp("Input.insertText", { text: title });
+    await until(`${top} || !document.activeElement.closest('.quick-input-widget')`, "the command is not on top");
+    // Typed into another page, the title would stay there and show in later pictures.
+    if ((await c.top("document.querySelector('.quick-input-widget input').value")) !== ">" + title) throw new Error(`Command Palette, "${title}": the keyboard left before the title was typed`);
+    const ready = await c.top(`(() => { const e = document.activeElement; window.__paletteEnter = false;
+      if (!e.closest(".quick-input-widget") || !${top}) return false;
+      e.addEventListener("keydown", (k) => { if (k.key === "Enter") window.__paletteEnter = true; }, { capture: true, once: true }); return true; })()`);
+    // A window that reloads on this Enter no longer has the flag, or can't answer: it heard it too.
+    if (ready) { await key("Enter", 13); if ((await Promise.race([c.top("window.__paletteEnter").catch(() => null), sleep(3000)])) !== false) return; }
+    const at = await c.top("document.activeElement.tagName + '.' + document.activeElement.className");
+    if (n === 3) throw new Error(`Command Palette, "${title}": it lost the keyboard 3 times; keyboard on ${at}`);
+    log(`   Command Palette, "${title}": it lost the keyboard to ${at}, opening it again`);
+  }
 }
 
 async function runOne(recipe, theme) {
@@ -588,7 +607,7 @@ async function runOne(recipe, theme) {
         const until = Date.now() + ms;
         let ok;
         while (!(ok = await c.top(step.workbenchAssert)) && Date.now() < until) await sleep(100);
-        if (!ok) failures.push(`${label}: ${step.msg || "assert failed"}`);
+        if (!ok) failures.push(`${label}: ${step.msg || "assert failed"}; ${await c.top(WINDOW).catch(() => "the window did not answer")}`);
       }
       else if ("js" in step) { const v = await c.inPanel(step.js); if (v !== undefined && v !== null) log(`   js -> ${JSON.stringify(v).slice(0, 300)}`); }
       else if ("press" in step) {
