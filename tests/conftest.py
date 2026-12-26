@@ -68,7 +68,8 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     from mentat.erg import duck
     monkeypatch.setattr(boxsetup, "install", lambda r, asked=True, question=True: "")
     if sys.platform.startswith("linux"):  # not the person's own app menu, service or running page (tests/test_starter.py makes them up)
-        from mentat import starter, takeout
+        from mentat import starter, takeout, webnotify
+        monkeypatch.setattr(webnotify, "send", lambda *a: False)  # nor their notifications
         monkeypatch.setattr(takeout, "_sides", lambda wsl: [])  # nor the real VS Code (tests/test_takeout.py has its own)
         for name, nothing in {"program": lambda: None, "ask": lambda folders=(): None, "remove": lambda wsl: [], "renew": lambda: None}.items():
             monkeypatch.setattr(starter, name, nothing)

@@ -385,6 +385,7 @@
     "setup --tier",
     "setup --yes",
     "uninstall",
+    "uninstall --chats",
     "uninstall --dry-run",
     "uninstall --models",
     "uninstall --yes"

@@ -24,6 +24,11 @@ class Projects:
         self.host = host
         self.asked: Path | None = None  # the folder that the last question was about
 
+    @staticmethod
+    def saves(m: dict) -> bool:
+        """One after the other: a yes answers the question before it."""
+        return True
+
     def handle(self, m: dict) -> None:
         kind, answer = m["type"], {"id": m.get("id")}
         if kind == "projects":

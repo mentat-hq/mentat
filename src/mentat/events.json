@@ -344,7 +344,6 @@
    "agent"
   ],
   "notify": [
-   "agent",
    "extension",
    "panel"
   ],

@@ -26,7 +26,8 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, settings, starter, tui, web
+from . import demo, settings, starter, tui, web, webnotify
+from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
 from .webprojects import Projects
@@ -56,8 +57,9 @@ class Host:
         self.closed = self.stale = False  # stale: the agent runs with older settings
         self._work_in(folders)
         self.parts = [Projects(self), Settings(self), Engine(self), Files(self)]
-        self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-save")
+        self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
+        self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
 
     def _work_in(self, folders: list[Path]) -> None:
         self.empty = not folders  # no project yet: an empty folder of mentat's own, for Settings and such
@@ -278,9 +280,9 @@ class Host:
         elif kind == "edit":
             event = {k: v for k, v in event.items() if k != "old"}
         self.publish(event)
-        if news and settings.load()["notify"]:  # the page shows it only while you look at something else
+        if news and not (self.seen and self.shown()) and settings.load()["notify"] and not self.closed:
             name = "" if self.empty else self.folders[0].name
-            self.publish({"type": "notify", "title": " · ".join(filter(None, ("mentat", name))), "text": news, "ended": kind in ENDS})
+            self._jobs.submit(webnotify.send, " · ".join(filter(None, ("mentat", name))), news, detect_os() == "wsl")
 
     # ---------- the page ----------
 
@@ -302,6 +304,8 @@ class Host:
                 self.start()
                 if self.draft:
                     self.publish({"type": "insert_input", "text": self.draft})
+            elif kind == "seen":
+                self.seen = message.get("on") is True
             elif kind == "draft":
                 self.draft = _text(message)
             elif kind == "queue":
@@ -523,7 +527,7 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         except web.PortsTaken as e:
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1
-        host.port = door.server_port
+        host.port, host.shown = door.server_port, lambda: door._tab is not None
         if folders:
             host.state.opened(folders[0])
 
