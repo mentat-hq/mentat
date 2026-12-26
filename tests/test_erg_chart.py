@@ -250,8 +250,22 @@ def test_columns_that_say_no_more_than_the_group(of):
     assert of(_made("operator_id,operator_name,y", people), group="operator_id").test
 
 
-def test_the_same_samples_on_every_tool_point_to_x(of):
+def test_samples_measured_on_every_tool_are_compared_within_each(of):
     r = random.Random(4)
-    rows = [(t, f"S{s}", round(20 + 5 * s + r.gauss(0, 1), 2)) for t in "AB" for s in range(6) for _ in range(3)] + [("A", "", 30), ("B", "", 31)]
-    said = of(_made("tool,sample,y", rows)).text()
-    assert '"x": "sample" compares them within each sample.' in said and "2 without sample count one by one." in said
+    rows = [(t, f"S{s}", round(20 + 5 * s + (t == "B") + r.gauss(0, .3), 2)) for t in "AB" for s in range(6) for _ in range(3)] + [("A", "", 30), ("B", "", 31)]
+    found = of(_made("tool,sample,y", rows))
+    assert found.test.p < 0.01 and "within the same sample" in found.head and "36 of 38 readings" in found.text() and 'add "unit": "sample".' in found.text()
+    assert of(_made("tool,sample,y", rows), unit="sample").test.p > 0.5
+
+
+def test_batches_numbered_from_one_in_every_group_are_no_batches(of):
+    r = random.Random(4)
+    rows = [(p, o, b, round(20 + (o == 4) + r.gauss(0, 1), 2)) for p in "WXYZ" for o in range(1, 5) for b in range(1, 4) for _ in range(4)]
+    found = of(_made("plant,operator,batch,y", rows), group="operator", x="plant")
+    assert found.count == "192 readings" and found.test.df == (3, 176) and "within each of the 4 values of plant" in found.text()
+
+
+def test_a_setting_called_time_is_no_day(of):
+    r = random.Random(4)
+    rows = [(m, t, round(20 + (m == 1) * (t - 150) / 25 + r.gauss(0, .5), 2)) for m in (1, 2) for t in (100, 150, 200) for _ in range(5)]
+    assert of(_made("tool,sinter_time,y", rows), x="sinter_time").head.startswith("The gaps in y between the groups of tool change with sinter_time")

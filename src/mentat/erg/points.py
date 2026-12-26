@@ -15,7 +15,7 @@ from .columns import Column
 
 OUTER = {"lot", "batch", "operator", "subgroup", "run", "cassette", "coil", "heat", "roll"}
 HOLDERS = OUTER | {"wafer", "sample", "panel", "serial", "plate", "board", "specimen", "tablet", "piece"}  # these often start at 1 again in every lot
-TIMES = {"time", "date", "hour", "day", "week", "month", "year"}
+DAYS = {"date", "day", "week", "month"}
 _PLAIN = {"id", "no", "nr", "nbr", "number", "num", "name", "key"}
 _JOINED = re.compile(rf"\b({'|'.join(sorted(HOLDERS))})({'|'.join(sorted(_PLAIN))})\b", re.IGNORECASE)  # LOTID
 _WORD = re.compile(r"[^\W\d_]+")
@@ -27,6 +27,7 @@ RESEMBLE = 0.1  # of the spread that a column has to explain before it is worth 
 class Points:
     by: list[str] = field(default_factory=list)  # the columns that name a holder. None: each reading is a point
     said: list[str] = field(default_factory=list)
+    within: str = ""  # every group has all of its holders, so the groups are compared within each
     alone: bool = False  # each group has a single holder, so nothing tells the two apart
 
 
@@ -46,7 +47,7 @@ def holds(name: str) -> bool:
 
 def level(name: str) -> bool:
     """Whether each value of this column has a level of its own, as a lot or a day does. Shifts and products mean the same each time they come back."""
-    return holds(name) or bool(words(name) & TIMES)
+    return holds(name) or bool(words(name) & DAYS)
 
 
 def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str], str], ask: Callable) -> Points:
@@ -60,6 +61,11 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
         return Points()
     tried = dict(zip(named, _nested([rows(_name(c)) for c in named], ask)))
     tried = {c: t for c, t in tried.items() if t and t["different"] > 1 and _apart(c, t, d["group"]) and t["n"] >= REPEATS * t["k"]}
+
+    def everywhere(c: str) -> bool:
+        return tried[c]["k"] == tried[c]["different"] * tried[c]["groups"]
+    for c in [c for c in tried if words(c) & OUTER and "operator" not in words(c) and columns[c].kind == "number" and columns[c].low == "1" and everywhere(c)]:
+        del tried[c]  # batch 1, 2 and 3 of every group are numbers on a list, not three batches
 
     def across(c: str, other: str) -> bool:
         """Whether one c of a group has several of the other."""
@@ -84,8 +90,8 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
             found.said = [f'Readings of the same {c} may belong together too: "unit": "{c}" counts each {c} once instead.' for c in others[:2]]
             if (share := _share(tried[best])) >= 0.005:
                 found.said.insert(0, f"{best} explains {share:.0%} of the spread inside a {d['group']}.")
-            if not d.get("x") and tried[best]["k"] == tried[best]["different"] * tried[best]["groups"]:
-                found.said.append(f'Every {d["group"]} has the same {best}s: "x": "{best}" compares them within each {best}.')
+            if not d.get("x") and everywhere(best):
+                return Points(within=best)
         return found
     for c in sorted(tried, key=lambda c: -_share(tried[c])):
         t = tried[c]

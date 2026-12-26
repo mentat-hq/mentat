@@ -96,6 +96,23 @@ def center_and_edge(r: random.Random, gap: float) -> Iterator[dict]:
                 yield {"tool": f"T{t}", "wafer": f"W{t}{w}", "at": ("center", "edge")[i % 2], "y": level + i % 2 + r.gauss(0, 0.5)}
 
 
+def every_operator(r: random.Random, gap: float) -> Iterator[dict]:
+    """Every operator works on every tool."""
+    who = [r.gauss(0, 1) for _ in range(5)]
+    for t in range(3):
+        for i in range(30):
+            yield {"tool": f"T{t}", "operator": f"O{i % 5}", "y": who[i % 5] + gap * (t == 0) + r.gauss(0, 1)}
+
+
+def numbered_operators(r: random.Random, gap: float) -> Iterator[dict]:
+    """Operators 1 to 5 are other people on every tool."""
+    for t in range(3):
+        for o in range(5):
+            level = r.gauss(gap * (t == 0), 1)
+            for _ in range(6):
+                yield {"tool": f"T{t}", "operator": o + 1, "y": level + r.gauss(0, 1)}
+
+
 KINDS = {  # rows, a gap to plant, and how often it has to be seen
     "6 lots a tool": (lots, 2.5, 0.85),
     "3 lots a tool": (lambda r, gap: lots(r, gap, 3), 4, 0.7),
@@ -106,6 +123,8 @@ KINDS = {  # rows, a gap to plant, and how often it has to be seen
     "lots in 2 shifts": (lots_in_shifts, 2, 0.7),
     "6 days": (days, 2, 0.8),
     "lots inside batches": (lots_in_batches, 4, 0.8),
+    "every operator, all tools": (every_operator, 1.2, 0.8),
+    "numbered operators": (numbered_operators, 3, 0.8),
     "center and edge": (center_and_edge, 2.5, 0.8),
 }
 

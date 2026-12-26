@@ -51,7 +51,7 @@ def show(page: Path, wait: float = WAIT) -> bool:
     except OSError:
         return False
     with server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
         # beside, because some wait for the browser's end, which waits for the page
         threading.Thread(target=browse, args=(f"http://127.0.0.1:{server.server_port}{path}",), daemon=True).start()
         over.wait(wait)
