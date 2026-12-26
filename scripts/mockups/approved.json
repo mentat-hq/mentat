@@ -7,6 +7,21 @@
       "date": "2026-12-25",
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
     },
+    "editor-tab-worker/beside": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "editor-tab-worker/finished": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "editor-tab-worker/reply": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
     "pick-quote/code": {
       "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
       "date": "2026-12-25",
@@ -26,6 +41,11 @@
       "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
       "date": "2026-12-25",
       "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
+    },
+    "report-look/worker": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
     },
     "settings-inside/access": {
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
@@ -76,6 +96,31 @@
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
       "date": "2026-12-25",
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+    },
+    "worker-chat/worker-live": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "worker-thread/details": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "worker-thread/finished": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "worker-thread/needs": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
+    },
+    "worker-thread/running": {
+      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "date": "2026-12-26",
+      "note": "The worker's side has the chat's line, input row, margins and background"
     }
   }
 }
