@@ -446,6 +446,9 @@ def remember_options(ui, command: str) -> dict:
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     if _uploads(ui, cmd):
+        from . import sites
+        if site := sites.on_card(ui, cmd):
+            return {"why": "Sends data to a site you haven't trusted:", "site": site}
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     prefix = command_prefix(cmd)
     if prefix and _auto_allowed(ui, cmd, [prefix]):
@@ -1589,8 +1592,11 @@ def remembered(ui, command: str) -> bool:
         return all(_auto_allowed(ui, p) or _auto_allowed(ui, p, [x for x in prefixes if covers(x, p)]) for p in parts)
     return False
 
-def remember(ui, choice: str, rule: dict | None) -> str:
+def remember(ui, choice: str, rule: dict | None, site: str = "") -> str:
     """Store an approval the person chose on the card; returns a short confirmation."""
+    if choice == "site" and site and getattr(ui, "access", None) is not None:
+        from . import sites
+        return f"Trusted in this project: {sites.change(ui.access, site, True)}"
     if not rule or choice not in ("chat", "project"):
         return ""
     parts = rule.get("parts") if rule["kind"] == "prefix" else None

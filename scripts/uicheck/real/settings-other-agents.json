@@ -1,6 +1,6 @@
 {
   "name": "settings-other-agents",
-  "about": "Real VS Code check: Settings > Access has a sliding switch for starting other AI agents in Hands-off (reject, ask, allow). A click or an arrow key moves the knob, nothing else moves. Person, Dec 25 2026: icons, no word beside it, the words on hover. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-other-agents.json --theme dark,light",
+  "about": "Real VS Code check: Settings > Security has a sliding switch for starting other AI agents in Hands-off (reject, ask, allow). A click or an arrow key moves the knob, nothing else moves. Person, Dec 25 2026: icons, no word beside it, the words on hover. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-other-agents.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -19,10 +19,10 @@
       "timeout": 8000
     },
     {
-      "click": "#secNav [data-sec=sec-access]"
+      "click": "#secNav [data-sec=sec-security]"
     },
     {
-      "js": "window.__at = () => [...document.querySelectorAll('#set-otherAgents .slide button')].map((b) => b.getAttribute('aria-checked') === 'true' ? 1 : 0).join(''); window.__boxes = () => JSON.stringify([...document.querySelectorAll('#sec-access .row, #sec-access .slide, #sec-access .slide button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })); window.__was = __boxes(); window.__knob = () => { const s = document.querySelector('.slide'); return new DOMMatrix(getComputedStyle(s, '::before').transform).e; }; 1"
+      "js": "window.__at = () => [...document.querySelectorAll('#set-otherAgents .slide button')].map((b) => b.getAttribute('aria-checked') === 'true' ? 1 : 0).join(''); window.__boxes = () => JSON.stringify([...document.querySelectorAll('#sec-security .row, #sec-security .slide, #sec-security .slide button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })); window.__was = __boxes(); window.__knob = () => { const s = document.querySelector('.slide'); return new DOMMatrix(getComputedStyle(s, '::before').transform).e; }; 1"
     },
     {
       "assert": "__at() === '100' && [...document.querySelectorAll('#set-otherAgents .slide button')].map((b) => b.dataset.tip).join('|') === 'Reject, list it at the end|Ask, wait 15 seconds|Allow without asking' && document.querySelector('#set-otherAgents .slide').textContent === ''",

@@ -167,7 +167,7 @@ class MentatViewProvider {
     this._pendingDiffs = new Map();
     if (vscode.window.tabGroups) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => this._diffShown()));
     if (vscode.window.onDidChangeWindowState) context.subscriptions.push(vscode.window.onDidChangeWindowState(() => this._tellLooking()));
-    this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
+    this._settings = new Settings((msg) => this._post({ type: "settings", msg }), (msg) => this._send(msg));
     // The mode picked in this window, Hands-off's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
     this._liveMode = null;
@@ -1229,6 +1229,7 @@ class MentatViewProvider {
       clearTimeout(this._stopTimer);
       this._stopTimer = null;
     }
+    if (ev.type === "sites") { this._settings.setSites(ev); return; }
     if (ev.type === "open_path" && ev.path) {
       vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, this._beside({ preview: true })), () => {});
       return;
@@ -1412,7 +1413,7 @@ class MentatViewProvider {
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
       if (typeof msg.choice === "string") reply.choice = msg.choice;
       if (typeof msg.secret === "string" && msg.secret.length <= 1024) reply.secret = msg.secret;  // ssh/sudo password card: straight to the agent, never logged
-      if (msg.remember === "chat" || msg.remember === "project") reply.remember = msg.remember;
+      if (["chat", "project", "site"].includes(msg.remember)) reply.remember = msg.remember;
       this._send(reply);
     } else if (msg.type === "attach_context") {
       this._attachActiveContext(Boolean(msg.selectionOnly));

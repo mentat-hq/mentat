@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import modes as modes_mod
+from . import sites
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog
 from . import steer as steer_mod
@@ -656,6 +657,8 @@ class TerminalUI:
             f"Always allow {rule['rule']}{' ...' if rule['kind'] == 'prefix' else ''} in this project?")
         if always:
             self.info(remember(self, "project", rule))
+        if (site := opts.get("site")) and (always := self._yes(f"Trust {site} in this project?")):
+            self.info(remember(self, "site", None, site))
         self.answered("command", "always" if always else "once")
         return True
 
@@ -2379,6 +2382,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
+                elif kind == "sites":  # at once, for Settings
+                    sites.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
                     threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
@@ -2532,11 +2537,11 @@ class JsonUI(TerminalUI):
         return self._answer("edit", self._card({"type": "approve_edit", "path": path, "diff": diff, "old": old or "", "new": new or ""},
                                                f"approve the edit to {path}"))
 
-    def _answer(self, kind: str, msg: dict) -> bool:
+    def _answer(self, kind: str, msg: dict, site: str = "") -> bool:
         """The card's answer. An empty reply means the run stopped while the card waited: nobody answered."""
         approved = bool(msg.get("approved"))
         if msg:
-            always = approved and msg.get("remember") in ("chat", "project")
+            always = approved and msg.get("remember") in ("chat", "project", *(["site"] if site else []))
             self.answered(kind, "always" if always else "once" if approved else "deny")
         return approved
 
@@ -2553,9 +2558,9 @@ class JsonUI(TerminalUI):
         elif isinstance(forced, str) and forced:
             opts.setdefault("why", forced)
         msg = self._card({"type": "approve_command", "command": command, "remember": opts}, f"approve the command: {command}")
-        approved = self._answer("command", msg)
-        if approved and msg.get("remember") in ("chat", "project"):
-            note = remember(self, str(msg["remember"]), opts.get("project"))
+        approved = self._answer("command", msg, opts.get("site", ""))
+        if approved and msg.get("remember") in ("chat", "project", "site"):
+            note = remember(self, str(msg["remember"]), opts.get("project"), opts.get("site", ""))
             if note:
                 self.emit({"type": "info", "text": note})
         return approved

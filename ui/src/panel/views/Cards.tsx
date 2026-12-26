@@ -213,8 +213,10 @@ const CommandCard = (p: { item: Card; ev: Ev<"approve_command"> }) => {
       <Show when={command(p.ev).label}><div class={["cmd-label", { "host-label": !!p.ev.host }]}><Show when={p.ev.host}><HostIcon /></Show>{command(p.ev).label}</div></Show>
       <pre class="wrap">{command(p.ev).body}</pre>
       <Show when={p.ev.remember?.why}><div class="cmd-why">{p.ev.remember?.why}</div></Show>
+      <Show when={p.ev.remember?.site}><div class="cmd-site">{p.ev.remember?.site}</div></Show>
       <Buttons item={p.item}>
         <button class="primary" onClick={() => resolve(true)}>Once</button>
+        <Show when={p.ev.remember?.site}><button class="outline" data-tip="Always send there, this project" onClick={() => resolve(true, "site")}>Trust site</button></Show>
         <Show when={p.ev.remember?.chat}><button class="outline" data-tip={chatTip()} onClick={() => resolve(true, "chat")}>Session</button></Show>
         <Show when={rule()}><button class="outline" data-tip={alwaysTip()} onClick={() => resolve(true, "project")}>Always</button></Show>
         <button class="outline" onClick={() => resolve(false)}>Decline</button>

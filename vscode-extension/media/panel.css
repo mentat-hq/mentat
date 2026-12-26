@@ -1090,6 +1090,7 @@
     background: transparent; border: 1px solid var(--vscode-panel-border); color: var(--vscode-foreground); opacity: 0.7; }
   .queue-item .q-mode.steer { color: var(--mode-soft); border-color: color-mix(in srgb, var(--mode-soft) 55%, transparent); opacity: 1; }
   .cmd-why { font-size: 11px; opacity: 0.7; margin: 2px 0 0; }
+  .cmd-site { margin: 2px 0 8px; font: 12.5px var(--vscode-editor-font-family, monospace); color: var(--vscode-foreground); overflow-wrap: anywhere; }
   .done-foot .acts-bad { color: var(--m-danger); }
   /* The right side (inbox icon in the mode strip): tabs for Overview, Context and Hosts. Over the chat, or beside it
      from 600px (.side-open above). */

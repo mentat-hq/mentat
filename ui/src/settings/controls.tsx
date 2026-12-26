@@ -1,6 +1,6 @@
 // One control per kind of setting. Each gets its row's spec and writes back with setValue or send.
 import { type Component, createEffect, createSignal, flush, For, onSettled, Show } from "solid-js";
-import { type Option, send, type Spec } from "./messages";
+import { type Option, send, sitesOf, type Spec } from "./messages";
 import { DOWN, LineIcon } from "../shared/chat/icons";
 import { ComboArrow, Turn, Icon, XIcon } from "./icons";
 import { Prs } from "./prs";
@@ -122,12 +122,15 @@ function RailPreview(p: { value: string }) {
 }
 
 const low = matchMedia("(max-height: 519px)"), LINES = () => (low.matches ? 2 : 4), LINE = 28;  // of commands in the box, and the height of one (settings.css .chips)
-const Chips: Control = (p) => {
+interface Chip { text: string; tip?: string; mark?: string }
+/** A box of names with a field above it that adds one. `add` gets what was typed, in pieces, without what is there already;
+ *  its answer is whether the field can be emptied. */
+const ChipBox = (p: { items: Chip[]; what: string; label: string; placeholder?: string; turned?: string; add: (names: string[]) => boolean; remove: (at: number) => void; ref?: (el: HTMLInputElement) => void }) => {
   let input!: HTMLInputElement, box!: HTMLElement;
-  const items = () => list(p.spec.value);
+  const items = () => p.items.map((x) => x.text);
   // The box never grows: it shows LINES() lines of the commands, and two arrows turn to the next ones.
   const [pages, setPages] = createSignal<number[]>([]);  // which page each command is on
-  const [turned, setTurned] = createSignal<number>(() => { visits(); return 0; });
+  const [turned, setTurned] = createSignal<number>(() => { visits(); p.turned; return 0; });
   const last = () => Math.max(0, ...pages()), page = () => Math.min(turned(), last());
   const measure = () => {
     const tops = Array.from(box.querySelectorAll<HTMLElement>(".chip"), (c) => c.offsetTop), lines = [...new Set(tops)];
@@ -153,30 +156,67 @@ const Chips: Control = (p) => {
       if (el) { el.classList.add("flash"); el.scrollIntoView({ block: "nearest" }); setTimeout(() => el.classList.remove("flash"), 700); }
       else if (!fresh.includes(c)) fresh.push(c);
     }
-    input.value = "";
     input.focus();
-    if (!fresh.length) return;
-    setValue(p.spec, [...have, ...fresh]);
-    turnTo(have.length + fresh.length - 1);
+    if (!fresh.length || p.add(fresh)) input.value = "";
+    if (fresh.length && items().length > have.length) turnTo(items().length - 1);
   };
   const remove = (at: number) => {
-    setValue(p.spec, items().filter((_, i) => i !== at));
+    p.remove(at);
     (box.querySelectorAll<HTMLElement>(".chip:not(.away) button")[Math.max(0, at - pages().indexOf(page()) - 1)] || input).focus();
   };
   return <div>
-    <Show when={last() > 0}><span class="chips-turn"><Arrow by={-1} label="Commands before" /><span>{range()}</span><Arrow by={1} label="More commands" /></span></Show>
+    <Show when={last() > 0}><span class="chips-turn"><Arrow by={-1} label={p.what + " before"} /><span>{range()}</span><Arrow by={1} label={"More " + p.what.toLowerCase()} /></span></Show>
     <div class="chips-add">
-      <input type="text" spellcheck="false" autocomplete="off" placeholder={p.spec.placeholder || ""} aria-label={"Add to " + p.spec.label}
-        ref={(el) => { input = el; }} onKeyDown={(e) => {
+      <input type="text" spellcheck="false" autocomplete="off" placeholder={p.placeholder || ""} aria-label={"Add to " + p.label}
+        ref={(el) => { input = el; p.ref?.(el); }} onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); add(); }
           else if (e.key === "Escape" && input.value) { e.preventDefault(); input.value = ""; }
         }} />
       <button onClick={add}>Add</button>
     </div>
     <div class="chips" aria-live="polite" style={{ "--up": page() * -LINES() * LINE + "px" }} ref={(el) => { box = el; }}>
-      <For each={items()}>{(cmd, i) => <span class={["chip", { away: pages()[i()] !== page() }]} data-tip={cmd}><span>{cmd}</span>
-        <button data-tip={"Remove " + cmd} aria-label={"Remove " + cmd} onClick={() => remove(i())}><XIcon /></button></span>}</For>
+      <For each={items()}>{(name, i) => <span class={["chip", { away: pages()[i()] !== page() }]} data-tip={p.items[i()]?.tip || name}><Show when={p.items[i()]?.mark}>{(m) => <i class="mark"><Icon name={m()} /></i>}</Show><span>{name}</span>
+        <button data-tip={"Remove " + name} aria-label={"Remove " + name} onClick={() => remove(i())}><XIcon /></button></span>}</For>
     </div>
+  </div>;
+};
+
+const Chips: Control = (p) => <ChipBox items={list(p.spec.value).map((text) => ({ text }))} what="Commands" label={p.spec.label} placeholder={p.spec.placeholder}
+  add={(names) => { setValue(p.spec, [...list(p.spec.value), ...names]); return true; }} remove={(at) => setValue(p.spec, list(p.spec.value).filter((_, i) => i !== at))} />;
+
+// Whether commands run in the sandbox. The line under it is always there, so the reason moves nothing.
+const State: Control = (p) => {
+  const why = () => sitesOf(p.spec)?.sandbox;
+  return <><span class={["state", { off: Boolean(why()) }]}>{why() === undefined ? "…" : why() ? "Off" : "On"}</span><p class="why">{why()}</p></>;
+};
+
+// The trusted sites. The agent keeps both lists and checks each name, so a chip shows once it has answered.
+const TrustedSites: Control = (p) => {
+  let input: HTMLInputElement | undefined;
+  const all = () => sitesOf(p.spec);
+  const [where, setWhere] = createSignal<"project" | "every">("project");
+  const [error, setError] = createSignal("");
+  let asked = 0, typed: string | undefined;
+  createEffect(all, (now) => {
+    if (typed === undefined || now?.id !== String(asked)) return;
+    const [first, ...more] = now.refused;
+    setError(first ? `${first.site}: ${first.why}${more.length ? `, and ${more.length} more` : ""}` : "");
+    if (typed && input?.value === typed) input.value = now.refused.map((x) => x.site).join(", ");
+    typed = undefined;
+  });
+  const change = (act: "add" | "remove", names: string[]) => {
+    typed = act === "add" ? input?.value || "" : "";
+    send({ type: "sites", act, names, every: where() === "every", id: String(++asked) });
+  };
+  return <div class="sites">
+    <div class="seg" role="group" aria-label="Which projects">
+      <For each={["project", "every"] as const}>{(w) => <button aria-pressed={tf(where() === w)} onClick={() => { setWhere(w); setError(""); flush(); }}>
+        {(w === "project" ? "This project " : "Every project ") + (all()?.[w].length ?? "")}</button>}</For>
+    </div>
+    <ChipBox items={(all()?.[where()] || []).map((x) => ({ text: x.site, ...(x.remote ? { tip: "This project's git remote", mark: "build" } : {}) }))} what="Sites" label={p.spec.label}
+      placeholder={p.spec.placeholder} turned={where()} ref={(el) => { input = el; el.addEventListener("input", () => { setError(""); flush(); }); }}
+      add={(names) => { change("add", names); return false; }} remove={(at) => change("remove", [all()?.[where()][at]?.site || ""])} />
+    <Show when={error()}><p class="sites-no" role="alert">{error()}</p></Show>
   </div>;
 };
 
@@ -223,4 +263,4 @@ const Version: Control = (p) => {
   </div>;
 };
 
-export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, slide: Slide, chips: Chips, action: Action, version: Version, service: Service, unload: Unload, prs: Prs };
+export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, slide: Slide, chips: Chips, state: State, sites: TrustedSites, action: Action, version: Version, service: Service, unload: Unload, prs: Prs };
