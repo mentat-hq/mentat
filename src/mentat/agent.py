@@ -1456,7 +1456,7 @@ class Agent:
                 if attempt == 2:
                     raise ctxguard.ContextOverflow(str(e)) from None
                 # llama-server says how many tokens it was: "request (87977 tokens) exceeds the available context
-                # size". The next try goes by that exact count (measured on odin: number-dense text is ~1.9 chars/token).
+                # size". The next try goes by that exact count (measured: number-dense text is ~1.9 chars/token).
                 m = re.search(r"\((\d+) tokens\)", str(e))
                 self.ctx_cal.refused(self.messages, self.tools(), int(m.group(1)) if m else 0)
                 self.ui.info("(the request was too long for the context window; shortening it and asking again)")

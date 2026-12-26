@@ -21,7 +21,7 @@ def mgr(tmp_path):
     cfg = tmp_path / "ssh_config"
     cfg.write_text("Host box\n  HostName 10.0.0.5\n")
     ssh.ACTIVITY.clear()
-    yield SSHManager(config_path=cfg, rules_path=tmp_path / "hosts.json", local_hosts={"odin"},
+    yield SSHManager(config_path=cfg, rules_path=tmp_path / "hosts.json", local_hosts={"desk"},
                      control_dir=tmp_path / "sock", known_hosts_path=tmp_path / "kh")
     ssh.ACTIVITY.clear()
 
