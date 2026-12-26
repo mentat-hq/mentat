@@ -168,7 +168,7 @@ def test_a_worker_still_reading_its_prompt_is_not_stuck(base, monkeypatch, tmp_p
 
     srv = fake_llama.serve(monkeypatch, Reading)
     ui = agent.JsonUI(out=(shown := io.StringIO()))
-    a = agent.Agent(tmp_path, "m", ui, context=8192, auto_checks=False)
+    a = agent.Agent(tmp_path, "m", ui, context=32768, auto_checks=False)
     a.messages.append({"role": "user", "content": "hi"})
     ui.last_activity = start = time.monotonic()
     try:

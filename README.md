@@ -99,6 +99,26 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
   update checks and extension auto-updates, and offers to disable Copilot.
 - A machine that has no internet at all can be set up from files you copy to it: see [Offline install](docs/offline.md).
 
+## Sietch, the protection layer
+
+A model can be wrong, and text it reads can try to trick it. Sietch, named after the hidden rock shelters in *Dune*, is the part of mentat that decides what a command may do and see. Its checks are ordinary code, not another model, so they can't be persuaded.
+
+**Today**
+- On Linux and WSL with `bwrap` (the `bubblewrap` package, which setup doesn't install), a command you haven't approved runs in a closed box. It can write only in your project, the folders you picked and a few cache folders.
+- In that box it can't see your other projects and folders in your home folder, unless the command itself names one. The common browsers, mail and chat apps, mentat's own files and Docker are out of its reach, and it can't see or stop your other running programs.
+- It can't change git's hooks and settings, which could start a program later, outside the box.
+- A force push, and deleting a repository, release or branch on GitHub, ask every time in every mode that runs commands, where mentat can see them in the command. "Always allow" doesn't skip them.
+- Values from your project's `.env` files are masked in what the model reads. mentat asks before it opens a credentials file itself, such as an SSH key.
+- A git commit or push holding what looks like an API key, a private key or a long random password is stopped. mentat names the file and line, never the value.
+- In Hands-off, `curl`, `wget` and similar tools ask before they send data to another computer in the usual ways. A script that sends isn't seen.
+
+**Doesn't yet**
+- Limit the network. A command that runs can reach any site, and programs on this computer that listen on a port.
+- Hide your keys and logins from commands, because git and `gh` still need them.
+- Work on macOS, on Windows without WSL, or without `bwrap`. There is no box there, so mentat checks a command's text and asks more often.
+
+It is a safety net, not a guarantee. For data that must never leave, use a computer without internet.
+
 ## You stay in control
 
 mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Hands-off has its own button in VS Code, which asks for the folders; in the terminal you pick it with `/mode` or start with `mentat --hands-off PATH`.
@@ -108,9 +128,9 @@ mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Hands-off has its 
 - **Auto**: edits project files without asking and runs the same list; it asks before other commands. An optional preset, Aggressive, runs most commands inside the project and still asks for risky ones and before it starts another AI agent.
 - **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, before deleting a repository, a release or a branch on GitHub, and before `curl`, `wget` and similar tools send data to another computer. It doesn't start another AI agent, such as `claude`, because that sends your code out and uses your plan: the step is listed at the end. You can change that in Settings under Access, or with `--other-agents` (`reject`, `ask` or `allow`) in the terminal. A question that nobody answers within 15 seconds is skipped and listed at the end. On Linux with `bwrap` installed, commands run in a sandbox that blocks writes outside those folders. Without it, mentat also asks for any command it can't check.
 
-On Linux with `bwrap` installed, commands that run without asking can write only in your project, the folders you picked and a few cache folders. They can still read other files and use the network. `docker` and `ssh` are the exception: if you allow them, they work outside this sandbox.
+`docker` and `ssh` run outside Sietch if you allow them, and so does a command you approve on a card.
 
-There, a calculation on your project's files with `awk`, `bc` or a few lines of Python also runs without asking, in a stricter sandbox. It can read only your project (not its `.env`) and the system's programs. It can't write files and has no network.
+On Linux with `bwrap`, a calculation on your project's files with `awk`, `bc` or a few lines of Python also runs without asking, in a stricter sandbox. It can read only your project (not its `.env`) and the system's programs. It can't write files and has no network.
 
 In VS Code a proposed edit opens as a side-by-side comparison, and you can undo the last change or roll back the last turn. This puts back the files mentat edited, not what a command did.
 
