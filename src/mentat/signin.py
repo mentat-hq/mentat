@@ -10,6 +10,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from . import prtext, sietch, sites
@@ -26,6 +27,23 @@ _GH_OPTIONS = set("title body base head label json limit state search assignee r
                   "fill log log-failed job branch workflow status add-label remove-label add-assignee remove-assignee add-reviewer author name-only "
                   "watch required reason comment jq body-file".split())
 _LASTS = {"cd", "export", "source", ".", "pushd", "popd", "alias", "set", "unset", "eval", "exec", "trap", "exit", "umask", "read"}  # these change the shell itself
+
+
+LAST = threading.local()  # workers run their commands at the same time
+
+
+def _no(why: str) -> None:
+    """All of the command stays in the sandbox. `why` is for the note, in case it then misses a sign-in."""
+    LAST.why = why
+
+
+def why() -> str:
+    """Why this thread's last command got no sign-in, or what to do when it had one."""
+    return getattr(LAST, "why", "") or _ALONE
+
+
+_ALONE = ("scripts and chains here have no sign-in for git, gh or ssh. Run `git push origin HEAD`, `git fetch` or the `gh` command "
+          "by itself, not in a script or with other options.")
 
 
 def _steps(command: str) -> list[str] | None:
@@ -72,7 +90,7 @@ def _at(words: list[str], cwd: Path) -> Path:
     return cwd
 
 
-def _plain(words: list[str], cwd: Path, access) -> bool:
+def _plain(words: list[str], cwd: Path, access, zones: list[Path] = ()) -> bool:
     if any("$" in w or "`" in w for w in words):
         return False  # only the shell knows what it says
     if words[0] == "git":
@@ -94,16 +112,16 @@ def _plain(words: list[str], cwd: Path, access) -> bool:
             return False  # jq can print the sign-in from the environment
         if name in ("-F", "--body-file") and value not in prtext.OWN_BODY_FILES:
             p = (cwd / value).resolve()
-            if not p.is_relative_to(access.root.resolve()) or access.is_secret(p):
+            if not any(p.is_relative_to(Path(z).resolve()) for z in (access.root, *zones)) or access.is_secret(p):
                 return False
     return True
 
 
-def _known(cwd: Path, access, path: str) -> bool:
-    """Whether every remote of the repository here is a site that the person trusts."""
+def _known(around: list[str], cwd: Path, access, path: str) -> bool:
+    """Whether every remote of the repository here is a site that the person trusts. Asked just as the command will run."""
     try:
-        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "-C", str(cwd), "config", "--local", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True, text=True,
-                           errors="replace", timeout=10)
+        r = subprocess.run([*around, shutil.which("git", path=path) or "/usr/bin/git", "config", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True, text=True,
+                           errors="replace", timeout=10, cwd=cwd)
         addresses, mine = [ln.partition(" ")[2] for ln in r.stdout.splitlines()], sites.trusted(access)
         return bool(addresses) and all(any(sites.covers(s, "https://" + sites._remote(a)) for s in mine) for a in addresses)
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -111,16 +129,44 @@ def _known(cwd: Path, access, path: str) -> bool:
 
 
 def _held(top: Path, zones: list[Path]) -> bool:
-    """Whether commands can't change this repository's settings: a project's own, the one it is a part of, or a submodule."""
-    if top in sietch._places(zones) or any(top in sietch._repository(Path(z), Path.home()) for z in zones):
-        return True
+    """Whether commands can't change this repository's settings: a project's own, the one it is a part of, a worktree of
+    these in the project, or a submodule."""
+    tops = {p.resolve() for p in (*sietch._places(zones), *(r for z in zones for r in sietch._repository(Path(z), Path.home())))}
     own = next(iter(sietch.git_folders(top, Path.home())), None)
-    return own is not None and not sietch.ROOM.busy() and any(own.is_relative_to(Path(z).resolve() / ".git/modules") for z in zones) and not sietch._keys(own / "config", own)
+    if top in tops:
+        return _shares(top, own, _path(zones))
+    if own is None or not any(top.is_relative_to(Path(z).resolve()) for z in zones):
+        return False
+    if own in {(p / ".git").resolve() for p in tops} | {g for z in zones for g in sietch.git_folders(Path(z), Path.home())}:
+        return _shares(top, own, _path(zones))
+    return not sietch.ROOM.busy() and any(own.is_relative_to(Path(z).resolve() / ".git/modules") for z in zones) and not sietch._keys(own / "config", own)
+
+
+_SPARSE = {"core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse"}  # what `git sparse-checkout` writes
+
+
+def _shares(top: Path, own: Path | None, path: str) -> bool:
+    """Whether all of the settings are in the repository's one file, which commands can't change. With extensions.worktreeConfig
+    each worktree can have more in its own folder. The main one's file is held in place too, once it exists: with the settings of `git sparse-checkout` alone it is fine."""
+    try:
+        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", f"--git-dir={own or top / '.git'}", "config", "--type=bool", "extensions.worktreeConfig"],
+                           capture_output=True, text=True, timeout=10)
+        if r.stdout.strip() != "true":
+            return r.returncode == 1 or r.stdout.strip() == "false"  # 1: not set
+        more = top / ".git/config.worktree"
+        if own is not None or not more.is_file() or more.is_symlink() or sietch.ROOM.busy():
+            return False
+        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "config", "--no-includes", "-f", str(more), "--name-only", "--list"], capture_output=True, text=True, timeout=10)
+        return r.returncode == 0 and set(r.stdout.split()) <= _SPARSE
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def _was_there(top: Path) -> bool:
-    """Not a repository that a command made while its programs still run: they can change its settings at any moment."""
-    return all(any(g == top / ".git" for g, _ in before) for before in sietch.ROOM.pending.values())
+    """Not a repository that a command made while its programs still run: they can change its settings at any moment.
+    A worktree has the settings of its main one."""
+    mine = {(top / ".git").resolve(), *sietch.git_folders(top, Path.home())}
+    return all(any(g.resolve() in mine for g, _ in before) for before in sietch.ROOM.pending.values())
 
 
 def _tail(step: list[tuple[str, bool]]) -> tuple[list[str], str] | None:
@@ -151,6 +197,7 @@ def _body(words: list[str]) -> str:
 def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, str] | None = None, **box) -> list[str] | None:
     """The command with its plain git and gh steps outside the sandbox and the rest in it. None: all of it runs in the sandbox.
     `env`: what the command gets, with the project's own variables."""
+    LAST.why = ""
     steps = _steps(command)
     if not steps or access is None:
         return None
@@ -169,17 +216,23 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
         got = _tail(step)
         if got and _needs(got[0]):
             words, tail = got
-            at = _at(words, cwd)
+            at = _at(words, cwd).resolve()  # with several projects open, `cd etl` follows mentat's link to it
             top = next((p for p in (at, *at.parents) if os.path.lexists(p / ".git")), None)
             if top is None:
                 return None
             sietch.git_words(("rev-parse",), at)  # turns off what a program left there that has ended
             # only a repository whose settings no command could change: a deeper one could hold a program to start
-            if not _held(top, zones) or not (_plain(words, at, access) and _known(at, access, _path(zones)) and _was_there(top)):
+            if not _plain(words, at, access, zones):
                 return None
+            if not _held(top, zones):
+                return _no("the repository here isn't the project's own, or commands could change its settings, so git and gh get no sign-in in it.")
             around = _env(top, zones, env)
             if around is None:
                 return None
+            if not _known(around, at, access, _path(zones)):
+                return _no("a remote of this repository isn't a trusted site, or it has none, so git and gh get no sign-in. The person can add it under Trusted sites.")
+            if not _was_there(top):
+                return _no("a program that a command left running could change this repository, so git and gh get no sign-in. Stop it first.")
             rest = _after(words) if words[0] == "git" else words[1:]
             if rest[0] == "push":
                 remote = next((w for w in rest[1:] if not w.startswith("-")), "origin")
@@ -203,12 +256,14 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
         ops = {w for w, op in step if op}
         if _LASTS & set(words) or re.match(r"\w+=", text) or n and ops & {";", "||", "&", "\n"} or any(_needs(words[i:]) for i in range(len(words))):
             return None
-        boxed = sandbox_argv(text, zones, cwd, **box)
+        boxed = sandbox_argv(text, zones, cwd if cwd == root else cwd.resolve(), **box)
         if boxed is None:
             return None
         out.append(shlex.join(boxed))
     if not found or max(map(len, out)) > _WORD or sum(map(len, out)) > 8 * _WORD:
         return None
+    if len(steps) == 1:
+        _no("this ran with the person's own sign-in, and the server didn't take it, or there is none. Tell the person to try the same command in a terminal.")
     return ["/bin/sh", "-c", " && ".join(f'eval "${{{n}}}"' for n in range(1, len(out) + 1)), "sh", *out]  # each step a word of its own
 
 

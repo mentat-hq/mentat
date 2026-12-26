@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, sietch, skipped
+from mentat import agent, approvals, sietch, signin, skipped
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
 
@@ -166,6 +166,7 @@ def test_no_sign_in_for_git_gh_and_ssh(place, monkeypatch):
 
 def test_a_missing_sign_in_says_what_to_run():
     for out in ("To get started with GitHub CLI, please run:  gh auth login", "git@github.com: Permission denied (publickey).", "fatal: could not read Username for 'https://x'"):
+        signin.LAST.why = ""
         assert "git push origin HEAD" in sietch.note(out)
 
 

@@ -385,6 +385,8 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
         if at.parent.name == "worktrees":
             back, repo = Path(_small(at / "gitdir").strip()), at.parent.parent
             back = (at / back).resolve()  # git can write it relative
+            if (at / _small(at / "commondir").strip()).resolve() != repo:
+                return []
         else:
             w = re.search(r"(?m)^\s*worktree\s*=\s*(.+)$", _small(at / "config"))
             back, repo = (at / w.group(1).strip()).resolve() / ".git" if w else at, at
@@ -685,8 +687,8 @@ def note(out: str, home: Path | None = None) -> str:
     if re.search(r"docker\.sock|docker daemon|Docker Desktop is", out):
         return "\nnote: scripts here can't reach Docker. Run the docker command by itself, so the person can allow it."
     if _NO_SIGNIN.search(out):
-        return ("\nnote: scripts and chains here have no sign-in for git, gh or ssh. Run `git push origin HEAD`, `git fetch` or the `gh` command "
-                "by itself, not in a script or with other options. For another site the person can add it under Trusted sites.")
+        from . import signin
+        return f"\nnote: {signin.why()}"
     if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
