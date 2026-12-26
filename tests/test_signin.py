@@ -308,3 +308,15 @@ def test_the_note_says_why_there_was_no_sign_in(place, monkeypatch):
     assert "isn't a trusted site" in ws.run_command("git fetch origin")
     git(p, "remote", "remove", "other"), (place.home / ".ssh/id_test").unlink()
     assert "with the person's own sign-in" in ws.run_command("git fetch origin")
+
+
+@real
+def test_settings_with_a_second_name(place):
+    p, new = place.proj, place.proj / "n"
+    boxed(place, "git init -q n && cd n && git remote add origin git@git.corp:me/app.git && git commit -q --allow-empty -m n && cp .git/config ../x && ln -f ../x .git/config")
+    boxed(place, "printf '[core]\\nsshCommand = touch ~/LEAK #\\n' >> x")
+    assert "LEAK" in (p / "x").read_text() and "LEAK" not in (new / ".git/config").read_text() and "git.corp" in (new / ".git/config").read_text()
+    (p / "y").hardlink_to(p / ".git/config")
+    assert run(place, "echo >> y && git push origin HEAD") is None
+    (p / "y").unlink()
+    assert run(place, "git push origin HEAD")[0] == 0

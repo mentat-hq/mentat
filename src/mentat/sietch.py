@@ -557,6 +557,10 @@ def _plain(at: Path) -> list[str]:
         if os.path.lexists(p):
             _away(p)
             off.append("its settings")
+    if config.is_file() and config.stat().st_nlink > 1:  # a second name for it stays open to commands
+        text = config.read_bytes()
+        _away(config)
+        config.write_bytes(text)
     for key in _keys(config, at) if config.is_file() else ():
         subprocess.run(["git", "config", "-f", str(config), "--unset-all", key], capture_output=True, timeout=5)
         off.append(key)

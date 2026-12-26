@@ -155,6 +155,11 @@ def _held(top: Path, zones: list[Path]) -> bool:
     these in the project, or a submodule."""
     tops = {p.resolve() for p in (*sietch._places(zones), *(r for z in zones for r in sietch._repository(Path(z), Path.home())))}
     own = next(iter(sietch.git_folders(top, Path.home())), None)
+    try:
+        if ((own or top / ".git") / "config").stat().st_nlink > 1:
+            return False  # a second name for the file stays open to commands
+    except OSError:
+        return False
     if top in tops:
         return _shares(top, own, _path(zones))
     if own is None or not any(top.is_relative_to(Path(z).resolve()) for z in zones):
