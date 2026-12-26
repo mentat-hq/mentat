@@ -426,6 +426,15 @@ def test_the_clean_up_stays_in_the_project(place):
 
 
 @real
+def test_the_clean_up_does_not_wait_for_a_pipe(place):
+    home, proj = place
+    run(place, "mkdir w n p && mkfifo w/.git p/.git && git init -q n && git init -q x && mkdir n/.git/modules && mv x/.git n/.git/modules/m && git config -f n/.git/modules/m/config core.worktree ../../../../w")
+    run(place, "rm -f p/.git && echo 'gitdir: ../n/.git/worktrees/q' > p/.git && mkdir -p n/.git/worktrees/q && mkfifo n/.git/worktrees/q/gitdir n/.git/worktrees/q/commondir")
+    sietch.git_folders(proj / "p", home)
+    assert "worktree" not in (proj / "n/.git/modules/m/config").read_text()
+
+
+@real
 def test_a_new_submodule_is_nothing_to_report(place):
     home, proj = place
     _repo(proj)
