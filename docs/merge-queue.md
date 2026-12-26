@@ -26,6 +26,13 @@ Auto-merge plus "merge main in, re-run CI" by hand. The queue tests each PR on t
 so a PR that would conflict or break with its neighbours fails in the queue, not on main. It does not stop textual
 conflicts before queueing (see the conflict poller), and a queue run costs one CI per PR.
 
+The CI checks run once if they can. GitHub runs a PR's checks on the PR merged into main. When main hasn't moved since,
+the queue commit holds exactly the same files (the same git tree), so the queue takes over that pass
+(`scripts/ci_pass.py`). It counts only from the PR's own run on its current head, from this repo, passed at the first try
+(live SSH tests included), on the same UTC day and at most 6 hours ago. One file different anywhere, or any doubt, and
+everything runs again. What can still differ is what the files don't pin: GitHub's machine image, the uv version and
+minor Node and Python versions. The live SSH tests aren't required and always run.
+
 The real VS Code check runs once if it can. When a PR passes, its run leaves an artifact `ui-pass-<hash>`, the hash
 of the code a picture or its score depends on: the extension, the agent, the recipes, the approved mockups, the
 drawing scripts, the workflow and the VS Code version (`INPUTS` in `scripts/ui_pass.py`). In the queue that pass counts
