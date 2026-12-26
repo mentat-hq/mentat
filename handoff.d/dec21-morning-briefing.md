@@ -12,7 +12,7 @@
 - `#609` (`#580`): KiroCrew `~/.kiro/crew/` (`KIROCREW_HOME`) + `~/.kiro/agents/*.json` MCP discovery.
 
 ## Local branches ready
-- `agy/wide-chat` (`2ef6e45`, `#526`): Carbon High approved, 1224 pytest + 74/74 uicheck + 3/3 real VS Code (`--my-profile`) + `approved.json` (`ui-approved` label ready). Push blocked only by odin `/tmp` user quota (`<8 MB` free from desktop apps).
+- `agy/wide-chat` (`2ef6e45`, `#526`): Carbon High approved, 1224 pytest + 74/74 uicheck + 3/3 real VS Code (`--my-profile`) + `approved.json` (`ui-approved` label ready). Push blocked only by the maintainer's PC's `/tmp` user quota (`<8 MB` free from desktop apps).
 - `agy/ui-mockup-proposals` (`93ac7bf`): All 4 user-approved UI proposals (`active-turn`, `wide-chat`, `status-unified`, `worker-unified`); other 3 held post-M1.
 
 ## Vast M1 evals (credit `$17.46`)
