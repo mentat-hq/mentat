@@ -80,7 +80,7 @@
     "hands-off-trust-site/card": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "Trust site button on the Hands-off card, part of the trusted sites the person asked for. Shown to them on Dec 25 2026, no answer about the card itself."
+      "note": "Trust site button on the Hands-off card. The person approved its picture on Dec 25 2026."
     },
     "hands-off/popover": {
       "sha": "8d167391e93d09f8facd02e33274e561068235fc",
@@ -185,32 +185,32 @@
     "settings-inside/access": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/agent": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/build": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/models": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/needs-you": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/project": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-narrow/agent": {
       "sha": "fa08205a188876bb1ad28810eb5c76c19dafcf28",
@@ -220,17 +220,17 @@
     "settings-security/access": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-security/many": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
     },
     "settings-security/refused": {
       "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
       "date": "2026-12-26",
-      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the layout on Dec 25 2026."
+      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
     },
     "starters/hidden-one": {
       "sha": "8d167391e93d09f8facd02e33274e561068235fc",
