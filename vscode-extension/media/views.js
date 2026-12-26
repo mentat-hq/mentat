@@ -6624,6 +6624,7 @@
   }
 
   // src/panel/quotes.ts
+  var TAGLINE = "I compute. You command.";
   var MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
     "Walk without rhythm.",
@@ -7273,7 +7274,6 @@
   var _tmpl$36 = /* @__PURE__ */ template(`<div class=welcome><span class=w-sigil-slot><!><!></span><div class=welcome-title>mentat</div><div class=welcome-sub>`);
   var _tmpl$46 = /* @__PURE__ */ template(`<span>`);
   var [w, setW] = createStore2({
-    quote: "",
     ghost: false,
     note: null,
     height: "",
@@ -7285,7 +7285,7 @@
     });
     flush();
   }
-  var line = () => w.ghost ? "Nothing in this chat is saved." : w.quote;
+  var line = () => w.ghost ? "Nothing in this chat is saved." : TAGLINE;
   var box;
   var sub;
   var logo;
@@ -7399,7 +7399,6 @@
       for (const a of wrap2.getAnimations()) a.cancel();
       for (const e of document.querySelectorAll(".welcome.leaving")) e.remove();
       set2((x) => {
-        x.quote = pickQuote();
         x.ghost = s.incognito;
         x.note = null;
         x.height = x.width = "";
@@ -7481,7 +7480,6 @@
   }
   function pinWelcome() {
     set2((x) => {
-      x.quote = MENTAT_QUOTES[0] ?? "";
       if (!x.note) x.height = x.width = "";
     });
   }

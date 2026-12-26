@@ -4,7 +4,7 @@ import { LogoShapes } from "../../shared/chat/Logo";
 import { lessMotion } from "../../shared/dom";
 import type { Ev } from "../events";
 import { post } from "../host";
-import { MENTAT_QUOTES, pickQuote } from "../quotes";
+import { TAGLINE } from "../quotes";
 import { put, s } from "../store";
 import { fitInput, syncHint, wrap } from "./Composer";
 import { chat } from "./Log";
@@ -14,10 +14,10 @@ import { HandsOffIcon } from "./Notes";
 
 interface Note { text: string; handsOff: boolean; folders: string[] }
 // ghost follows s.incognito, but only once the line's room is held (see hold).
-const [w, setW] = createStore<{ quote: string; ghost: boolean; note: Note | null; height: string; width: string }>({ quote: "", ghost: false, note: null, height: "", width: "" });
+const [w, setW] = createStore<{ ghost: boolean; note: Note | null; height: string; width: string }>({ ghost: false, note: null, height: "", width: "" });
 type State = typeof w;
 function set(change: (x: State) => void): void { setW((x) => { change(x); }); flush(); }
-const line = () => (w.ghost ? "Nothing in this chat is saved." : w.quote);
+const line = () => (w.ghost ? "Nothing in this chat is saved." : TAGLINE);
 let box: HTMLElement | undefined, sub: HTMLElement | undefined, logo: SVGSVGElement | undefined;
 
 /** The line under the wordmark keeps the room of its first text, so another text there (ghost, a mode notice) never
@@ -79,11 +79,11 @@ export const WelcomeBox = () => <div ref={(e) => { box = e; }} class={["welcome"
 /** fresh: mentat just loaded or a new chat was opened (not a redraw), so the logo plays. */
 export function showWelcome(fresh: boolean): void {
   if (s.log.length) clearLog();
-  if (s.welcome) paintWelcomeGhost();  // already on screen: its quote stays and a playing logo is not cut
+  if (s.welcome) paintWelcomeGhost();  // already on screen: a playing logo is not cut
   else {
     for (const a of wrap.getAnimations()) a.cancel();  // a new chat right after the first message
     for (const e of document.querySelectorAll(".welcome.leaving")) e.remove();
-    set((x) => { x.quote = pickQuote(); x.ghost = s.incognito; x.note = null; x.height = x.width = ""; });
+    set((x) => { x.ghost = s.incognito; x.note = null; x.height = x.width = ""; });
     put((x) => { x.welcome = true; });
   }
   syncHint();
@@ -119,7 +119,7 @@ export function leaveWelcome(): void {
 }
 
 let noteTimer = 0;
-/** A short mode notice: it takes the tagline's place (same height, one line), then the quote comes back. Nothing moves
+/** A short mode notice: it takes the tagline's place (same height, one line), then the tagline comes back. Nothing moves
  *  and nothing is added to the chat. */
 export function flashWelcomeNote(ev: Ev<"mode_note">): void {
   if (!s.welcome) return;
@@ -138,8 +138,8 @@ export function paintWelcomeGhost(): void {
   else if (w.ghost) runLogo(lessMotion() ? "haunt-fade" : "haunt");
   else runLogo(lessMotion() ? "fade" : "turn");  // the ghost is gone: a first half turn ends, the rest stops at once
 }
-/** __mentat.pin(): the first quote, at its own height. */
+/** __mentat.pin(): the line at its own height. */
 export function pinWelcome(): void {
-  set((x) => { x.quote = MENTAT_QUOTES[0] ?? ""; if (!x.note) x.height = x.width = ""; });
+  set((x) => { if (!x.note) x.height = x.width = ""; });
 }
 export function mountWelcome(): void { showWelcome(true); }
