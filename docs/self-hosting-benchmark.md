@@ -330,6 +330,21 @@ count in the trace. The deciding test replays about 60 made-up commands with the
 - **On for good** otherwise, after one real read-only install per package manager on CI.
 - A computer where the shared sandbox can't start gives no verdict.
 
+Run it with `uv run --group dev python scripts/dev/netgate_replay.py`. mentat runs each command itself in Hands-off, twice off and twice
+on, in turns. A command that fails or changes its answer with the switch off means no verdict.
+
+First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
+
+- All 48 commands without network use ended the same, with no extra question and 13 to 21 ms more per command (median).
+- 2 of 24 installs and downloads failed: one that starts with an empty environment, and a program that doesn't look at the proxy
+  variables. Such programs lose the network under this switch.
+- With `--real`, uv, pip, npm, cargo, a git clone and a Hugging Face file each installed from the real servers, off and on.
+- Not tried: ssh, `git lfs`, Java, `dig`, and databases on another computer.
+
+The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
+account can still send to GitHub, npm or Hugging Face. A limit on bytes there was built and dropped: any password fits under it, and
+a long session could use it up.
+
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.
