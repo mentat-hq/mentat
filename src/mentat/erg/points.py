@@ -11,11 +11,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from . import duck, stats
-from .columns import Column
+from .columns import MANY, Column
 
 OUTER = {"lot", "batch", "operator", "subgroup", "run", "cassette", "coil", "heat", "roll"}
 HOLDERS = OUTER | {"wafer", "sample", "panel", "serial", "plate", "board", "specimen", "tablet", "piece"}  # these often start at 1 again in every lot
 DAYS = {"date", "day", "week", "month"}
+SPLITS = OUTER | DAYS | {"shift", "plant", "line", "machine"}  # a batch has one of each
 _PLAIN = {"id", "no", "nr", "nbr", "number", "num", "name", "key"}
 _JOINED = re.compile(rf"\b({'|'.join(sorted(HOLDERS))})({'|'.join(sorted(_PLAIN))})\b", re.IGNORECASE)  # LOTID
 _WORD = re.compile(r"[^\W\d_]+")
@@ -64,25 +65,34 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
 
     def everywhere(c: str) -> bool:
         return tried[c]["k"] == tried[c]["different"] * tried[c]["groups"]
-    for c in [c for c in tried if words(c) & OUTER and "operator" not in words(c) and columns[c].kind == "number" and columns[c].low == "1" and everywhere(c)]:
-        del tried[c]  # batch 1, 2 and 3 of every group are numbers on a list, not three batches
 
-    def across(c: str, other: str) -> bool:
-        """Whether one c of a group has several of the other."""
+    def across(some: list[str], other: str) -> bool:
+        """Whether what these columns name together has several of the other, inside one group."""
         return ask(f"""SELECT count(DISTINCT (g, h)) < count(DISTINCT (g, h, b)) crossed
-          FROM (SELECT g, h[1] h, h[2] b FROM {rows(f'[{_name(c)}, {_name(other)}]')} WHERE y IS NOT NULL)""")[0][0]["crossed"]
+          FROM (SELECT g, h[:-2] h, h[-1] b FROM {rows(f'[{", ".join(map(_name, [*some, other]))}]')} WHERE y IS NOT NULL)""")[0][0]["crossed"]
+    numbered = [c for c in tried if words(c) & OUTER and "operator" not in words(c) and columns[c].kind == "number" and columns[c].low == "1" and everywhere(c)]
+    if d.get("x") and numbered:  # batch 1, 2 and 3 of every group are other batches at each x, and on each shift
+        tried = {c: t for c, t in tried.items() if c not in numbered}
+        if not any(holds(c) and words(c) & OUTER for c in tried) and not (columns[d["x"]].kind == "time" or level(d["x"])):
+            key = [d["x"], numbered[0]]
+            for c in [c for c, about in columns.items() if c not in used and c not in numbered and words(c) & SPLITS and about.different <= MANY]:
+                if across(key, c):
+                    key.insert(1, c)
+            t = _nested([rows(f"[{', '.join(map(_name, key))}]")], ask)[0]
+            if t and t["n"] >= REPEATS * t["k"]:
+                return Points(key)
     plain, found = [c for c in tried if holds(c)], Points()
     outer = [c for c in plain if words(c) & OUTER]
     for c in plain if not outer else ():  # wafer 7 comes back in every lot, whatever the lot's column is called
-        if lot := next((other for other in tried if words(other) & OUTER and across(c, other)), None):
+        if lot := next((other for other in tried if words(other) & OUTER and across([c], other)), None):
             pair = _nested([rows(f"[{_name(lot)}, {_name(c)}]")], ask)[0]
             if pair and pair["n"] >= REPEATS * pair["k"]:
                 return Points([lot, c])
             plain = [one for one in plain if one != c]
     if plain:
         best = min(outer or plain, key=lambda c: tried[c]["k"])  # the coarsest covers the finer ones inside it
-        crossed = [c for c in outer if c != best and tried[best]["many"] and across(c, best)]
-        crossed = [c for c in crossed if all(tried[o]["k"] >= tried[c]["k"] or across(c, o) for o in crossed)]  # lots inside a batch: the batch
+        crossed = [c for c in outer if c != best and tried[best]["many"] and across([c], best)]
+        crossed = [c for c in crossed if all(tried[o]["k"] >= tried[c]["k"] or across([c], o) for o in crossed)]  # lots inside a batch: the batch
         # An operator's mean over all lots would hide how much lots differ. So lots that ran on one tool only come first, then what explains more
         best, *others = sorted([best, *crossed], key=lambda c: (tried[c]["different"] < tried[c]["k"], -_share(tried[c])))
         found.by, found.alone = [best], tried[best]["many"] == 0

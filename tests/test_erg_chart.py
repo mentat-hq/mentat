@@ -261,8 +261,21 @@ def test_samples_measured_on_every_tool_are_compared_within_each(of):
 def test_batches_numbered_from_one_in_every_group_are_no_batches(of):
     r = random.Random(4)
     rows = [(p, o, b, round(20 + (o == 4) + r.gauss(0, 1), 2)) for p in "WXYZ" for o in range(1, 5) for b in range(1, 4) for _ in range(4)]
-    found = of(_made("plant,operator,batch,y", rows), group="operator", x="plant")
+    rows = [(*row[:3], i % 4 + 1, row[3]) for i, row in enumerate(rows)]
+    found = of(_made("plant,operator,batch,shift,y", rows), group="operator", x="plant")
     assert found.count == "192 readings" and found.test.df == (3, 176) and "within each of the 4 values of plant" in found.text()
+
+
+    rows = [(o, p, b, round(level + r.gauss(0, .5), 2)) for o in range(1, 5) for p in "WXY" for b in range(1, 4) for level in [r.gauss(20, 1)] for _ in range(4)]
+    found = of(_made("operator,plant,batch,y", rows), group="operator", x="plant")
+    assert found.count == "144 readings, 36 points" and "one mean per plant, batch and operator" in found.text()
+    assert "within the same batch" in of(_made("operator,plant,batch,y", rows), group="operator").head
+
+
+def test_most_readings_without_an_operator(of):
+    r = random.Random(4)
+    rows = [(t, f"O{i % 5}" if i % 5 < 2 else "", round(20 + r.gauss(0, 1), 2)) for t in "ABC" for i in range(50)]
+    assert "all readings were compared" not in of(_made("tool,operator,y", rows)).text()
 
 
 def test_a_setting_called_time_is_no_day(of):

@@ -2,7 +2,7 @@
 
 `{"chart": "compare", "y": ..., "group": ...}` picks the test by itself. The answer always says which one it took and on how many readings.
 
-1. A point is one reading. Where a column says that readings belong together (lot, batch, operator, wafer), a point is the mean of one lot inside one group, because its readings resemble each other. An operator or a sample that every group has is compared within itself instead, as a block.
+1. A point is one reading. Where a column says that readings belong together (lot, batch, operator, wafer), a point is the mean of one lot inside one group, because its readings resemble each other. An operator or a sample that every group has is compared within itself instead, as a block. Batches numbered 1, 2, 3 in every group are other batches on each shift and at each `x`.
 2. Without `x`, the groups are compared on their points: Welch's ANOVA with Games-Howell pairs, or one ANOVA with Tukey pairs when the groups have only two to four points each.
 3. With a time as `x`, it is cut to hours, days, weeks or months, the finest at which all groups share at least half of the readings. The groups are then compared within each day, one mean per group and day.
 4. With `x` such as a shift or a product, the points inside each shift count. If the gaps change with the shift, the headline says so.

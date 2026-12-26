@@ -113,6 +113,8 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
     group, held = d["group"], points.find(d, table.columns, table.rows, lambda h: _rows(d, table, h=h), ask)
     if held.within:
         found = _compare(d | {"x": held.within, "unit": "reading"}, table, ask)
+        if not found.same:
+            return _compare(d | {"unit": held.within}, table, ask)
         if found.test:
             line = f'If the same {held.within} means something else in every {group}, add "unit": "{held.within}".'
             found.said.insert(2, line)
@@ -184,7 +186,7 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
     grain = next((g for g in cut if shared[g]["places"] > 1 and 2 * shared[g]["n"] >= every), None)
     if grain is None or shared[grain]["places"] * len(names) > CELLS:
         most = max(shared.values(), key=lambda r: r["n"])
-        some = f"Only {most['n']:,} of {every:,} readings have a {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
+        some = f"Only {most['n']:,} of {every:,} readings have a value of {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
         return None, f"{some}, so all {'points' if held else 'readings'} were compared at once" + (": if all of them drift over time, part of a difference can come from that." if timed else "."), ""
     level = timed or points.level(x)  # days and lots have a level of their own; shifts come back and mean the same each time
     if held and not level:
@@ -215,7 +217,11 @@ def call(group: str, *names: str) -> str:
     """Names for a sentence: "P2 and P4", or "codes 4, 8 and 15" where a bare number wouldn't say what it is."""
     names = sorted(names, key=lambda g: (0, float(g), g) if re.fullmatch(r"\d+(\.\d+)?", g) else (1, 0, g))
     said = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
-    return said if all(re.search(r"[^\W\d_]", g) for g in names) else f"{group}{('es' if group.endswith(('s', 'x', 'ch', 'sh')) else 's') if len(names) > 1 and group.isalpha() else ''} {said}"
+    if all(re.search(r"[^\W\d_]", g) for g in names):
+        return said
+    if len(names) > 1 and group.isalpha():
+        group = f"{group[:-1]}ies" if re.search("[^aeiou]y$", group) else f"{group}es" if group.endswith(("s", "x", "ch", "sh")) else f"{group}s"
+    return f"{group} {said}"
 
 
 def news(d: dict, test: stats.Groups, more: str = "", moves: bool = False) -> str:
@@ -237,7 +243,7 @@ def news(d: dict, test: stats.Groups, more: str = "", moves: bool = False) -> st
                 return f"{who} {'is' if len(one.groups) == 1 else 'are each'} clearly {one.side} most others"
             return f"{who} {'runs' if len(one.groups) == 1 else 'run'} {short(one.gap)} or more {one.side}"
         said = f"{told(split[0])} {rest} in {d['y']}{more}" + "".join(f", {told(one)}" for one in split[1:]) + but
-        return said[0].upper() + said[1:] if group.isalpha() and said.startswith(group) else said
+        return said[0].upper() + said[1:] if group.isalpha() and re.match(rf"{group}(e?s)? |{group[:-1]}ies ", said) else said
     if pair := next((p for p in clear if set(p) <= set(solid)), None):
         return f"{call(group, pair[0])} runs {short(test.pair(*pair).gap)} above {call(group, pair[1])} in {d['y']}{more}{but}"
     return f"{d['y']} differs between the groups of {group}{more}, but no single pair {f'with enough {test.of} ' if clear else ''}is clear"
