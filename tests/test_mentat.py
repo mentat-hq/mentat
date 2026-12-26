@@ -651,14 +651,17 @@ def test_own_source_reads_uv_direct_url(monkeypatch):
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="runs the Linux side's shell")
-@pytest.mark.parametrize("have, runs", [("0.2.10", "kept"), ("0.2.9", "uvx"), ("0.2.8", "uvx"), ("", "uvx")])
-def test_release_wheel_never_replaces_a_newer_mentat_in_linux(tmp_path, have, runs):
+@pytest.mark.parametrize("have, usage, runs", [
+    ("0.2.10", "--skip-vscode", "kept"), ("0.2.9", "--skip-vscode", "uvx"), ("0.2.8", "--skip-vscode", "uvx"), ("", "", "uvx"),
+    ("1.0.5", "[paths ...]", "uvx"), ("1.0.5", "[paths ...]'; exit 2; '", "uvx")])  # PyPI's other mentat
+def test_release_wheel_never_replaces_a_newer_mentat_of_ours_in_linux(tmp_path, have, usage, runs):
     import subprocess
     bin_dir = tmp_path / ".local" / "bin"
     bin_dir.mkdir(parents=True)
     (bin_dir / "uvx").write_text('#!/bin/sh\necho "uvx $*"\n')
     if have:
-        (bin_dir / "mentat").write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo {have} || echo "kept $*"\n')
+        (bin_dir / "mentat").write_text(
+            f"#!/bin/sh\ncase \"$*\" in\n--version) echo {have} ;;\n'setup --help') echo '{usage}' ;;\n*) echo \"kept $*\" ;;\nesac\n")
     for f in bin_dir.iterdir():
         f.chmod(0o755)
     wheel = windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl"
@@ -667,6 +670,7 @@ def test_release_wheel_never_replaces_a_newer_mentat_in_linux(tmp_path, have, ru
     last = out.splitlines()[-1]
     assert last.startswith(runs) and "setup --from-windows --yes" in last
     assert (f"--source {wheel}" in last) == (runs == "uvx")
+    assert ("a different program" in out) == (have == "1.0.5")
 
 
 def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1000"), uid1000=""):

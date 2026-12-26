@@ -736,9 +736,13 @@ def setup_command(src: str, forward: list[str]) -> str:
     if not wheel:
         return fetch
     return (
-        f"new={wheel[1]}; have=$(\"$HOME/.local/bin/mentat\" --version 2>/dev/null) || have=; "
+        f"new={wheel[1]}; have=$(\"$HOME/.local/bin/mentat\" --version 2>/dev/null) || have=; newer=; "
         "if [ -n \"$have\" ] && [ \"$have\" != \"$new\" ] "
         "&& [ \"$(printf '%s\\n' \"$new\" \"$have\" | sort -V | tail -n 1)\" = \"$have\" ]; then "
+        # PyPI has another program named mentat, at 1.x: only ours has this option
+        "case \"$(\"$HOME/.local/bin/mentat\" setup --help </dev/null 2>/dev/null || :)\" in *--skip-vscode*) newer=1 ;; "
+        "*) echo \"Replacing ~/.local/bin/mentat ($have) in Linux: it is a different program with the same name.\" ;; esac; fi; "
+        "if [ -n \"$newer\" ]; then "
         "echo \"Keeping mentat $have in Linux: it is newer than the release ($new).\"; "
         f"\"$HOME/.local/bin/mentat\" setup --from-windows{args}; else {fetch}; fi"
     )
