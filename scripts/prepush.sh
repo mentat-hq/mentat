@@ -93,8 +93,8 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
     [ "$want" = true ] && real=1 || real=0
   fi
   if command -v google-chrome chromium chromium-browser >/dev/null 2>&1; then
-    # Two recipes per core, at most 8: they mostly wait. On 4 cores 166 recipes took 167 s this way, 320 s with one per core.
-    pages=$(python3 -c 'import os; print(min(8, 2 * (os.cpu_count() or 1)))')
+    # They mostly wait: on 4 cores 166 recipes took 167 s with 8 at a time, 320 s with 4. A bigger PC keeps run.mjs's 6.
+    pages=$(python3 -c 'import os; n = os.cpu_count() or 1; print(6 if n >= 6 else min(8, 2 * n))')
     MENTAT_UICHECK_SOLID_DEV=1 node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --jobs "${pages:-4}" || fail "uicheck"
   else
     echo "prepush: no Chromium here, skipped uicheck"

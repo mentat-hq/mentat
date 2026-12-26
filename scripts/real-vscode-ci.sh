@@ -107,11 +107,14 @@ run_lane() {
 }
 mkdir -p "$(dirname "$out")"
 status=0 pids=() parts=()
+shown=0
+# Stopped (GitHub's time limit): what the lanes printed so far still says where they were.
+trap 'kill "${pids[@]}" 2>/dev/null; for ((l = shown; l < lanes; l++)); do cat "$out.$l.log"; done; exit 1' INT TERM
 for ((l = 0; l < lanes; l++)); do run_lane "$l" >"$out.$l.log" 2>&1 & pids+=($!); done
 # Each lane's output in one piece: mixed lines would name the wrong recipe beside a failure.
 for l in "${!pids[@]}"; do
   wait "${pids[$l]}" || status=1
-  cat "$out.$l.log"
+  cat "$out.$l.log"; shown=$((l + 1))
 done
 for ((l = 0; l < lanes; l++)); do
   for theme in dark light; do [ ! -d "$out.$l.$theme" ] || parts+=("$out.$l.$theme"); done

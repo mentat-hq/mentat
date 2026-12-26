@@ -3,7 +3,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -42,7 +44,7 @@ LOG = """
 const a = process.argv.slice(2), out = a[a.indexOf('--out') + 1], theme = a[a.indexOf('--theme') + 1];
 const recipes = a.filter((x) => x.endsWith('.json'));
 fs.mkdirSync(out, { recursive: true });
-fs.writeFileSync(out + '/report.json', JSON.stringify({ results: [] }));
+fs.writeFileSync(out + '/report.json', '[]');
 for (const r of recipes) console.log('RAN ' + theme + ' ' + r);
 """
 
@@ -52,10 +54,31 @@ def test_two_lanes_run_the_shard_once_and_a_failing_lane_turns_the_job_red(tmp_p
     shard, want = next((s, w) for s, w in plans.items() if not any("/ssh-" in x for x in w))  # SSH recipes start hosts
     ok = run(tmp_path, LOG, "--shard", shard)
     ran = [line[4:] for line in ok.stdout.splitlines() if line.startswith("RAN ")]
-    assert sorted(ran) == sorted(want), ok.stdout + ok.stderr
-    last = want[-1].split(" ", 1)[1]
-    bad = run(tmp_path, LOG + f"if (recipes.includes('{last}')) process.exit(3);", "--shard", shard)
-    assert bad.returncode == 1
+    assert ok.returncode == 0 and sorted(ran) == sorted(want), ok.stdout + ok.stderr
+    for w in (want[0], want[-1]):  # the first lane's first recipe, the last lane's last
+        theme, recipe = w.split(" ", 1)
+        bad = run(tmp_path, LOG + f"if (theme === '{theme}' && recipes.includes('{recipe}')) process.exit(3);", "--shard", shard)
+        assert bad.returncode == 1, w
+
+
+def test_a_stopped_run_still_shows_what_its_lanes_printed(tmp_path):
+    shard = next(s for s in (f"{i}/12" for i in range(1, 13)) if not any("/ssh-" in x for x in work("--shard", s, lanes=2)))
+    (tmp_path / "check.mjs").write_text("console.log('STARTED'); setTimeout(() => {}, 30000);")
+    env = os.environ | {"MENTAT_REAL_LANES": "2", "MENTAT_REAL_CHECK": str(tmp_path / "check.mjs"), "MENTAT_KEEP_SSH_HOSTS": "1"}
+    p = subprocess.Popen(["bash", "scripts/real-vscode-ci.sh", "--shard", shard, "--out", str(tmp_path / "out")], cwd=ROOT, env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+    try:
+        end = time.time() + 20
+        while time.time() < end and not all((f := tmp_path / f"out.{n}.log").exists() and "STARTED" in f.read_text() for n in (0, 1)):
+            time.sleep(0.1)
+        p.terminate()
+        out = p.communicate(timeout=20)[0]
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    assert p.returncode == 1 and out.count("STARTED") == 2
 
 
 def test_lanes_must_be_a_small_number():
