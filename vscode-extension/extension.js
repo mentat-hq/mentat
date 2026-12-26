@@ -521,18 +521,28 @@ class MentatViewProvider {
   /** Without a folder in the window an empty one of mentat's own, for Settings and such: never the person's home folder. */
   _folders() { return folders.open().length ? folders.open() : [NO_FOLDER]; }
   _workspaceRoot() { return this._folders()[0]; }
-  /** Where mentat works: the project, or with several folders open its own folder with a link to each, once it runs. */
+  /** The folders of the running mentat. After a change in the window they stay as they are until its run ends. */
+  _worksIn() { return (this._proc && this._dirs) || this._folders(); }
+  _foldersChanged() { return Boolean(this._proc && this._window) && this._window !== windowFolders(); }
+  /** The window's folders changed: an idle mentat starts again for them, with their chat. Queued messages were written
+   *  for the chat on screen, so they go first. */
+  _foldersNow(ended) {
+    if (!this._foldersChanged() || this._taskRunning || this._queue.items.length) return;
+    this._restartIdle();
+    if (ended && !this._incognito) vscode.window.showInformationMessage("The folders of this window changed, so mentat opened their chat. The last one comes back with its folders.");
+  }
+  /** Where mentat works: the project, or with several folders its own folder with a link to each, once it runs. */
   _root() {
-    const ready = folders.open().length > 1 && this._lastReady && this._lastReady.root;
-    return ready || this._workspaceRoot();
+    const dirs = this._worksIn(), ready = dirs.length > 1 && this._lastReady && this._lastReady.root;
+    return ready || dirs[0];
   }
   /** {name: folder} when mentat works in several, else {}. */
   _projects() { return folders.linked(this._root()); }
   /** A file as VS Code knows it: not by mentat's link to its project. */
-  _real(file) { return folders.open().length > 1 ? folders.shown(file) : file; }
+  _real(file) { return this._worksIn().length > 1 ? folders.shown(file) : file; }
   /** A file as the agent finds it: from the project, or the whole path when it is in another folder of the window. */
   _named(file) {
-    const to = folders.open().length > 1 ? folders.real(file) : file;
+    const to = this._worksIn().length > 1 ? folders.real(file) : file;
     for (const [name, root] of [...Object.entries(this._projects()), ["", this._root()]]) {
       if (files.inside(root, to)) return path.join(name, path.relative(root, to)).split(path.sep).join("/").replace(/^\.$/, "") || file;
     }
@@ -608,13 +618,15 @@ class MentatViewProvider {
     if (this._waiting || (this._proc && !this._proc.killed)) return;
     const cmd = resolveMentatCommand(setting("command", "mentat"));
     this._restartPending = false;
-    const root = this._workspaceRoot();
+    this._dirs = this._folders();
+    this._window = windowFolders();
+    const root = this._dirs[0];
     if ((vscode.workspace.workspaceFolders || []).length > 1 && !folders.canLink() && !this._oneTold) {
       this._oneTold = true;
       vscode.window.showWarningMessage(`mentat works only in ${path.basename(root)}. Turn on Developer Mode in Windows, then it can work in all folders of this window.`);
     }
 
-    const args = ["--json", "--saved", ...this._folders().flatMap((d) => ["--dir", d])];  // it reads your settings itself (shared.js)
+    const args = ["--json", "--saved", ...this._dirs.flatMap((d) => ["--dir", d])];  // it reads your settings itself (shared.js)
     if (this._model) args.push("--model", this._model);
     if (this._incognito) args.push("--incognito");
     // The strict value counts from the moment you pick it here, before the file has it.
@@ -1236,7 +1248,11 @@ class MentatViewProvider {
       (ok ? vscode.window.showInformationMessage(msg) : vscode.window.showWarningMessage(msg));
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
-    if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
+    if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") {
+      this._taskRunning = false;
+      // Once the panel has the answer. Not on "error": that one can also come in the middle of a run.
+      if (ev.type !== "error" && this._foldersChanged()) setImmediate(() => this._foldersNow(true));
+    }
     if (ev.type === "steered") {
       this._taskRunning = true;  // sent at the very end of a run, it began the next one
       this._queue = { ...this._queue, items: this._queue.items.filter((t) => !(ev.ids || []).includes(t.id)) };
@@ -1300,10 +1316,17 @@ class MentatViewProvider {
       if (ev.adopted) ev = { type: ev.type, base: ev.base };  // the panel drew it when it was made: only this worker's start is new
     }
     if (ev.type === "cleared" && !ev.idle) this._workRoot = null;  // idle: the run goes on, only the page is drawn again
+    // The chat came back, after a rollback, a reload or a switch: so does its worktree, for file links.
+    const tree = ev.type === "restored" && ev.chat && ev.chat.worktree;
+    if (tree && tree.path) this._workRoot = path.join(String(tree.path), String(tree.prefix || ""));
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
-      if (!this._incognito && this._restartPending) this._stopProcess(); // apply settings held back
+      if (!this._incognito && this._restartPending) { // apply settings held back
+        const moved = this._foldersChanged();
+        this._stopProcess();
+        if (moved) this._ensureProcess();  // now, not with the next message: other folders bring another chat
+      }
     }
     if (ev.type === "check_diagnostics") {
       this._replyDiagnostics(ev.id, ev.path);
@@ -1417,8 +1440,8 @@ class MentatViewProvider {
     } else if (msg.type === "task") {
       this._draft = "";  // sent: a page that opens this moment doesn't offer it again
       // pick up changed settings between turns; an incognito chat lives only in the running agent,
-      // so its restart waits until the chat leaves incognito.
-      if (this._restartPending && !this._incognito && !this._taskRunning) this._stopProcess();
+      // so its restart waits until the chat leaves incognito. Other folders bring another chat: that waits for the run's end.
+      if (this._restartPending && !this._incognito && !this._taskRunning && !this._foldersChanged()) this._stopProcess();
       const payload = { type: "task", text: starterContext(msg.ctx, msg.text, (uri) => this._named(uri.fsPath)) };
       if (Array.isArray(msg.images) && msg.images.length > 0) payload.images = msg.images;
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) payload.mid = msg.mid;
@@ -1710,6 +1733,11 @@ class MentatViewProvider {
 
 // What mentat.railStyle offered before: they are gone, so they become the default.
 const RAIL_STYLE_MIGRATION = { sandworm: "line", worm: "line", head: "line" };
+/** The window's folders as VS Code lists them, also one that isn't there any more: only a change in the window counts. */
+function windowFolders() {
+  return (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath).join("\n");
+}
+
 function normalizeRailStyle(v) {
   return ["dots", "stars", "resonance", "stitch"].includes(v) ? v : "line";
 }
@@ -1872,7 +1900,7 @@ function activate(context) {
       try { await vscode.commands.executeCommand("workbench.action.closeModalEditor"); } catch {}
       await viewProvider.openSettings(typeof focusKey === "string" ? focusKey : "");
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => viewProvider._restartIdle()),   // mentat works in all of them
+    vscode.workspace.onDidChangeWorkspaceFolders(() => viewProvider._foldersNow()),   // mentat works in all of them
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("mentat")) viewProvider._settings.postState();
       if (e.affectsConfiguration("mentat")) shared.changed();

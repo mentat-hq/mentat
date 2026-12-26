@@ -133,3 +133,55 @@ def test_a_file_that_is_no_text_opens_in_its_viewer(two):
       await provider._openFile("etl/yield.png"); await provider._openFile("etl/gone.png");
       console.log(JSON.stringify(asked));""")
     assert out == [["vscode.open", str(dirs[0] / "yield.png"), True]]
+
+
+@pytest.mark.parametrize("queued", [False, True])
+def test_a_folder_removed_during_a_run_waits_for_its_end(two, queued):
+    """File links keep working, and what was typed meanwhile goes to the chat on screen (issue 1212)."""
+    dirs, root = two
+    out = node(dirs, root, f"""
+      const queued = {json.dumps(queued)}, seen = [], sent = [], started = [], tick = () => new Promise((r) => setTimeout(r, 30));
+      vscode.workspace.openTextDocument = async (u) => seen.push(u.fsPath); vscode.window.showTextDocument = async () => {{}};
+      vscode.Position = vscode.Range = class {{}}; vscode.window.showInformationMessage = async () => {{}};
+      Object.assign(vscode.workspace, {{ textDocuments: [], notebookDocuments: [] }});
+      const ensure = provider._ensureProcess.bind(provider), first = provider._proc;
+      provider._ensureProcess = () => {{ const had = provider._proc; ensure(); if (provider._proc !== had) started.push(spawned.slice(0, 4)); }};
+      provider._send = (m) => {{ provider._ensureProcess(); sent.push([m.text, spawned.filter((a) => a === "--dir").length]); }};
+      provider._onWebviewMessage({{ type: "task", text: "one" }}); await tick();
+      vscode.workspace.workspaceFolders = vscode.workspace.workspaceFolders.slice(0, 1); provider._foldersNow();
+      await provider._openFile("etl/run.py"); const name = provider._named(JSON.parse(process.argv[2])[1] + "/new.js");
+      const next = {{ id: 1, text: "two", mode: "after" }};
+      if (queued) provider._onWebviewMessage({{ type: "queue", items: [next] }});
+      provider._onAgentEvent({{ type: "done", text: "" }}); await tick();
+      const before = started.length;
+      if (queued) {{
+        provider._onWebviewMessage({{ type: "queue", items: [] }}); provider._onWebviewMessage({{ type: "task", text: "two", queued: true }}); await tick();
+        provider._onAgentEvent({{ type: "done", text: "" }}); await tick();
+      }}
+      provider._onWebviewMessage({{ type: "task", text: "three" }}); await tick();
+      console.log(JSON.stringify({{ seen, name, before, started, sent }}));""")
+    etl = str(dirs[0])
+    assert out["seen"] == [etl + "/run.py"] and out["name"] == "frontend/new.js"
+    assert out["before"] == (0 if queued else 1) and out["started"] == [["--json", "--saved", "--dir", etl]]
+    assert out["sent"] == [["one", 2], *([["two", 2]] if queued else []), ["three", 1]]
+
+
+@pytest.mark.parametrize("many", [False, True])
+def test_file_links_find_the_worktree_when_a_chat_comes_back(two, many):
+    """After a rollback, a reload or a switch, mentat sends the chat again, with its worktree (issue 1214)."""
+    dirs, root = two
+    opened = dirs if many else dirs[:1]
+    trees = [d / ".mentat" / "worktrees" / "one" for d in opened]
+    for d, tree in zip(opened, trees):
+        subprocess.run(["git", "-C", str(d), "worktree", "add", "-q", "-b", "one", str(tree)], check=True)
+        (tree / "added.py").write_text("z = 1\n")
+    chat = links.fill(root.with_name(root.name + "-12345678"), dict(zip(["etl", "frontend"], trees))) if many else trees[0]
+    name = "etl/added.py" if many else "added.py"
+    out = node(opened, root if many else dirs[0], f"""
+      const seen = []; vscode.workspace.openTextDocument = async (u) => seen.push(u.fsPath); vscode.window.showTextDocument = async () => {{}};
+      vscode.Position = vscode.Range = class {{}};
+      const back = (worktree) => {{ provider._onAgentEvent({{ type: "cleared" }}); provider._onAgentEvent({{ type: "restored", messages: [], chat: {{ worktree }} }}); }};
+      back({{ path: {json.dumps(str(chat))} }}); await provider._openFile({json.dumps(name)});
+      back(null); await provider._openFile({json.dumps(name)});
+      console.log(JSON.stringify(seen));""")
+    assert out == [str(trees[0] / "added.py")]
