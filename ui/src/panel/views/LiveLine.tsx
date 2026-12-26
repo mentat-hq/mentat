@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
-import { Live } from "../../shared/chat";
+import { Live, playFrom, turnDue, WORK_TURN } from "../../shared/chat";
+import type { Turns } from "../../shared/chat";
 import { firstLine, fmtElapsed } from "../../shared/format";
 import { byId, lessMotion, watch } from "../../shared/dom";
 import type { Progress } from "../events";
@@ -33,12 +34,8 @@ const LOAD_SHOWN = 500, READY = 650;  // ms; READY: the turn (0.6 s) has ended
 let loading = false, play = "", playTimer = 0;
 function setPlay(next: string): void {
   clearTimeout(playTimer);
-  const icon = document.querySelector<SVGElement>("#liveStatus .work-icon");
-  if (icon && next) {  // start from how the running animation looks right now
-    const now = getComputedStyle(icon);
-    icon.style.setProperty("--from-o", now.opacity);
-    icon.style.setProperty("--from-t", now.transform);
-  }
+  if (next) playFrom(document.querySelector<SVGElement>("#liveStatus .work-icon"));
+  if (s.splitJob || !next) workerView.play(next);  // the worker's line beside the chat has the same mark
   play = next;
   put((x) => { x.live.play = next; });
 }
@@ -52,22 +49,16 @@ function modelLoading(on: boolean, ready: boolean): void {
     playTimer = window.setTimeout(() => setPlay(lessMotion() ? "still" : "code"), LOAD_SHOWN);
   } else if (ready && (play === "code" || play === "still")) {
     setPlay(play === "code" ? "turn" : "fade");
-    lastTurn = Date.now();
+    turns.last = Date.now();
     playTimer = window.setTimeout(() => setPlay(""), READY);
   } else setPlay("");
 }
 
-// While mentat works, the logo now and then trims to </> and turns back: on a new phase or tool, or after a long quiet
-// stretch. One short play each time: an endless one would keep the page drawing, rests included, beside the model.
-const FIRST_TURN = 3000, STEP_TURN = 8000, QUIET_TURN = 20000, WORK_TURN = 1450;  // ms; WORK_TURN: the play (1.4 s) has ended
-let lastTurn = 0, lastAct = "";
+const turns: Turns = { last: 0, act: "" };
 function workTurn(act: string, rest: boolean): void {
-  const now = Date.now(), changed = act !== lastAct;
-  lastAct = act;
-  if (rest) { if (play === "work") setPlay(""); return; }
-  if (play || document.hidden || lessMotion()) return;
-  if (lastTurn ? now - lastTurn < (changed ? STEP_TURN : QUIET_TURN) : now - v.runStart < FIRST_TURN) return;
-  lastTurn = now;
+  const due = turnDue(turns, act, v.runStart, !rest && !play);
+  if (rest && play === "work") setPlay("");
+  if (!due) return;
   setPlay("work");
   playTimer = window.setTimeout(() => setPlay(""), WORK_TURN);
 }
@@ -76,7 +67,7 @@ function workTurn(act: string, rest: boolean): void {
 export function startLive(): void {
   v.runStart = v.lastEventAt = Date.now();
   lastProgress = null; lastProgressAt = 0;
-  lastTurn = 0; lastAct = "";
+  turns.last = 0; turns.act = "";
   v.curPhase = ""; v.toolCmd = "";
   put((x) => { x.curAction = "Thinking"; x.live = { action: "Thinking", label: pickQuote(), detail: false, time: "", needs: false, play }; });
 }
