@@ -147,6 +147,7 @@ def parent(tmp_path, monkeypatch):
     "git clone -q URL zz && cd zz && git push origin main",
     "cd etl && git push origin $(git branch --show-current)",
     "cd etl && git push 2>&1 | tail -3",
+    "bash <<'EOF'\ncd etl\ngit commit -am x\nEOF", "(cd etl && bash <<'EOF'\ngit commit -am x\nEOF\n)",
 ])
 def test_main_is_guarded_in_a_folder_that_holds_projects(parent, cmd):
     assert parent.main_git_guard(cmd).startswith("NOT RUN")
@@ -163,6 +164,7 @@ def test_main_is_guarded_in_a_folder_that_holds_projects(parent, cmd):
     "bash -c 'cd etl && git status' && cd web && git commit -am x",
     "cd etl && git switch -c mentat/x main && git push -u origin mentat/x",
     "echo 'git push origin main' > web/notes.txt",
+    "cd web && cat > notes.txt <<'EOF'\ncd etl && git push origin main\nEOF",
     "(cd etl && git status) > /dev/null; cd web && git commit -am x",
     'cd web && cd "$(git rev-parse --show-toplevel)" && git commit -am x',
     "cd web/src && git -C $(git rev-parse --show-toplevel) commit -am x",

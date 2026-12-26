@@ -2230,7 +2230,7 @@ class Agent:
                     elif name in ("replace_in_file", "replace_lines", "write_file", "append_file", "run_command"):
                         last_read_key = None
                         reads.edited(safe_args.get("path"))
-                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name == "read_file" else None
+                src = self.ws.raw_path(str(safe_args.get("path") or ".")) if name in ("read_file", "search", "outline") else None
                 result = self.access.mask(result, src)
                 if len(result) > MAX_TOOL_OUTPUT:
                     result = result[:MAX_TOOL_OUTPUT] + "\n...(cut; read a smaller part)"
