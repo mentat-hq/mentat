@@ -5191,7 +5191,7 @@
   });
 
   // src/shared/chat/Composer.tsx
-  var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send>`);
+  var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send></button></div></div><!>`);
   var MAX_HEIGHT = 140;
   function Composer(p) {
     const [text2, setText] = createSignal2("");
@@ -5217,6 +5217,10 @@
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$2.nextSibling;
+    insert(_el$, () => {
+      return p.top;
+    }, _el$2);
     _el$3.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
@@ -5246,7 +5250,7 @@
     }));
     insert(_el$, () => {
       return p.children;
-    }, null);
+    }, _el$6);
     effect2(() => {
       return {
         e: readShallow(["composer-card", p.cls.card]),
@@ -5364,14 +5368,14 @@
     const turnSel = opts.turns || ".msg.user";
     let auto = true;
     let pinned = null;
-    const turns = () => Array.from(log2.querySelectorAll(turnSel));
+    const turns2 = () => Array.from(log2.querySelectorAll(turnSel));
     function turnLabel(t) {
       let x = String(t && (t.dataset.turn || t.dataset.tip || t.textContent) || "").replace(/\s+/g, " ").trim();
       if (x.length > 60) x = x.slice(0, 60).replace(/\s+\S*$/, "") + "…";
       return x || "Jump to this turn";
     }
     function sync() {
-      const ts = turns();
+      const ts = turns2();
       const n = ts.length;
       const lr = log2.getBoundingClientRect();
       const on2 = n >= 2 && lr.height >= 40;
@@ -5382,13 +5386,8 @@
         return;
       }
       rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
-      if (log2.id === "log" && window.innerWidth >= 640 && lr.width >= 640) {
-        const padLeft = parseFloat(getComputedStyle(log2).paddingLeft) || 0;
-        const colLeft = lr.left + padLeft;
-        rail.style.left = Math.max(6, Math.round(colLeft - 18)) + "px";
-      } else {
-        rail.style.left = Math.round(lr.left + 5) + "px";
-      }
+      const pad = parseFloat(getComputedStyle(log2).paddingLeft) || 0;
+      rail.style.left = Math.round(lr.left + Math.max(5, pad - 20)) + "px";
       const cls = document.body.classList, pitch = cls.contains("rail-dots") ? 10 : cls.contains("rail-stars") ? 12 : cls.contains("rail-resonance") ? 8 : 9;
       const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
       const per = Math.ceil(n / maxDots);
@@ -5402,7 +5401,7 @@
           d.className = "turn-dot" + (per > 1 ? " range" : "");
           d.dataset.tip = turnLabel(ts[a]) + (b > a ? "  (+" + (b - a) + " more)" : "");
           d.onclick = () => {
-            const t = turns()[a];
+            const t = turns2()[a];
             pinned = a;
             if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
             sync();
@@ -5548,6 +5547,26 @@
         pinned = null;
       }
     };
+  }
+
+  // src/shared/chat/turns.ts
+  var FIRST_TURN = 3e3;
+  var STEP_TURN = 8e3;
+  var QUIET_TURN = 2e4;
+  var WORK_TURN = 1450;
+  function turnDue(t, act2, start, free2) {
+    const now2 = Date.now(), changed = act2 !== t.act;
+    t.act = act2;
+    if (!free2 || document.hidden || lessMotion()) return false;
+    if (t.last ? now2 - t.last < (changed ? STEP_TURN : QUIET_TURN) : now2 - start < FIRST_TURN) return false;
+    t.last = now2;
+    return true;
+  }
+  function playFrom(icon) {
+    if (!icon) return;
+    const now2 = getComputedStyle(icon);
+    icon.style.setProperty("--from-o", now2.opacity);
+    icon.style.setProperty("--from-t", now2.transform);
   }
 
   // src/worker/model.ts
@@ -6018,13 +6037,14 @@
   var _tmpl$63 = /* @__PURE__ */ template(`<div><span>`);
   var _tmpl$73 = /* @__PURE__ */ template(`<div class=wk-model>`);
   var _tmpl$83 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$93 = /* @__PURE__ */ template(`<i>`);
-  var _tmpl$103 = /* @__PURE__ */ template(`<header class=wk-head><span class=wk-title></span><!>`);
-  var _tmpl$113 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
-  var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
-  var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
-  var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
+  var _tmpl$93 = /* @__PURE__ */ template(`<div class=mode-strip>`);
+  var _tmpl$103 = /* @__PURE__ */ template(`<span class=status-cluster><span class=ctx-usage role=img><span>`);
+  var _tmpl$113 = /* @__PURE__ */ template(`<header class=wk-head><!><!><!>`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
+  var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-title>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
   var STEPS_SHOWN = 6;
   var TOUCH_MS = 4e3;
   var isOpen = (m2) => !!m2 && (m2.status === "working" || m2.status === "needs");
@@ -6133,34 +6153,56 @@
         return !!p.name;
       });
       return () => {
-        return _c$() ? [
-          createComponent(ModelIcon, { get name() {
-            return p.name;
-          } }),
-          (() => {
-            var _el$9 = _tmpl$83();
-            insert(_el$9, () => {
-              return p.name.split("/").pop();
-            });
-            effect2(() => p.name, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$9, "data-tip", _v$);
-            });
-            return _el$9;
-          })(),
-          (() => {
-            var _el$10 = _tmpl$93();
-            insert(_el$10, createComponent(Ring, { get pct() {
-              return p.pct;
-            } }));
-            effect2(() => "Context: " + Math.round(p.pct * 100) + "%", (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$10, "data-tip", _v$);
-            });
-            return _el$10;
-          })()
-        ] : void 0;
+        return _c$() ? [createComponent(ModelIcon, { get name() {
+          return p.name;
+        } }), (() => {
+          var _el$9 = _tmpl$83();
+          insert(_el$9, () => {
+            return p.name.split("/").pop();
+          });
+          effect2(() => p.name, (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$9, "data-tip", _v$);
+          });
+          return _el$9;
+        })()] : void 0;
       };
     })());
     return _el$8;
+  }
+  function Strip(p) {
+    const label = () => Math.round(p.pct * 100) + "%";
+    var _el$10 = _tmpl$93();
+    insert(_el$10, (() => {
+      var _c$2 = memo(() => {
+        return !!p.on;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$11 = _tmpl$103();
+          var _el$12 = _el$11.firstChild;
+          var _el$13 = _el$12.firstChild;
+          insert(_el$12, createComponent(Ring, { get pct() {
+            return p.pct;
+          } }), _el$13);
+          insert(_el$13, label);
+          effect2(() => {
+            return {
+              e: !!(p.pct >= 0.7 && p.pct < 0.85),
+              t: !!(p.pct >= 0.85),
+              a: "Context: " + label(),
+              o: "Context: " + label()
+            };
+          }, ({ e, t, a, o }, _p$) => {
+            e !== _p$?.e && _el$12.classList.toggle("warn", e);
+            t !== _p$?.t && _el$12.classList.toggle("crit", t);
+            a !== _p$?.a && setAttribute(_el$12, "aria-label", a);
+            o !== _p$?.o && setAttribute(_el$12, "data-tip", o);
+          });
+          return _el$11;
+        })() : void 0;
+      };
+    })());
+    return _el$10;
   }
   function mountWorker(root2, opts = {}) {
     const [s3, set5] = createStore2({
@@ -6171,7 +6213,8 @@
         on: false,
         act: "Thinking",
         detail: void 0,
-        time: ""
+        time: "",
+        play: ""
       },
       loads: 0
     });
@@ -6201,67 +6244,79 @@
       });
       return [
         (() => {
-          var _el$11 = _tmpl$103();
-          var _el$12 = _el$11.firstChild;
-          var _el$13 = _el$12.nextSibling;
-          insert(_el$11, (() => {
-            var _c$2 = memo(() => {
+          var _el$14 = _tmpl$113();
+          var _el$15 = _el$14.firstChild;
+          var _el$16 = _el$15.nextSibling;
+          var _el$17 = _el$16.nextSibling;
+          insert(_el$14, (() => {
+            var _c$3 = memo(() => {
               return !!opts.onBack;
             });
             return () => {
-              return _c$2() ? (() => {
-                var _el$20 = _tmpl$123();
-                _el$20.addEventListener("click", () => opts.onBack?.());
-                insert(_el$20, createComponent(LineIcon, {
+              return _c$3() ? (() => {
+                var _el$24 = _tmpl$132();
+                _el$24.addEventListener("click", () => opts.onBack?.());
+                insert(_el$24, createComponent(LineIcon, {
                   d: LEFT,
                   w: 1.4
                 }));
-                return _el$20;
+                return _el$24;
               })() : void 0;
             };
-          })(), _el$12);
-          insert(_el$12, (() => {
-            var _c$3 = memo(() => {
-              return !!s3.meta;
-            });
-            return () => {
-              return _c$3() ? title() || "Worker" : "";
-            };
-          })());
-          insert(_el$11, (() => {
+          })(), _el$15);
+          insert(_el$14, (() => {
             var _c$4 = memo(() => {
-              return !!opts.onPopOut;
+              return !opts.standalone;
             });
             return () => {
               return _c$4() ? (() => {
-                var _el$21 = _tmpl$132();
-                _el$21.addEventListener("click", () => opts.onPopOut?.(jobId));
-                insert(_el$21, createComponent(LineIcon, {
+                var _el$25 = _tmpl$14();
+                insert(_el$25, (() => {
+                  var _c$8 = memo(() => {
+                    return !!s3.meta;
+                  });
+                  return () => {
+                    return _c$8() ? title() || "Worker" : "";
+                  };
+                })());
+                effect2(() => s3.meta ? title() : void 0, (_v$, _$p) => {
+                  _v$ !== _$p && setAttribute(_el$25, "data-tip", _v$);
+                });
+                return _el$25;
+              })() : void 0;
+            };
+          })(), _el$16);
+          insert(_el$14, (() => {
+            var _c$5 = memo(() => {
+              return !!opts.onPopOut;
+            });
+            return () => {
+              return _c$5() ? (() => {
+                var _el$26 = _tmpl$15();
+                _el$26.addEventListener("click", () => opts.onPopOut?.(jobId));
+                insert(_el$26, createComponent(LineIcon, {
                   d: "M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5",
                   w: 1.5
                 }));
-                return _el$21;
+                return _el$26;
               })() : void 0;
             };
-          })(), _el$13);
-          effect2(() => s3.meta ? title() : void 0, (_v$, _$p) => {
-            _v$ !== _$p && setAttribute(_el$12, "data-tip", _v$);
-          });
-          return _el$11;
+          })(), _el$17);
+          return _el$14;
         })(),
         (() => {
-          var _el$14 = _tmpl$113();
-          var _el$15 = _el$14.firstChild;
-          var _el$16 = _el$15.firstChild;
-          var _el$17 = _el$16.nextSibling;
-          var _el$18 = _el$17.nextSibling;
-          var _el$19 = _el$15.nextSibling;
-          insert(_el$14, (() => {
-            var _c$5 = memo(() => {
+          var _el$18 = _tmpl$123();
+          var _el$19 = _el$18.firstChild;
+          var _el$20 = _el$19.firstChild;
+          var _el$21 = _el$20.nextSibling;
+          var _el$22 = _el$21.nextSibling;
+          var _el$23 = _el$19.nextSibling;
+          insert(_el$18, (() => {
+            var _c$6 = memo(() => {
               return !!steps().length;
             });
             return () => {
-              return _c$5() ? createComponent(Steps, {
+              return _c$6() ? createComponent(Steps, {
                 get steps() {
                   return steps();
                 },
@@ -6270,13 +6325,13 @@
                 }
               }) : void 0;
             };
-          })(), _el$15);
+          })(), _el$19);
           ref(() => {
             return (el) => {
               logEl = el;
             };
-          }, _el$15);
-          insert(_el$16, createComponent(Live2, {
+          }, _el$19);
+          insert(_el$20, createComponent(Live2, {
             get on() {
               return s3.live.on;
             },
@@ -6289,8 +6344,8 @@
             get time() {
               return s3.live.time;
             },
-            get icon() {
-              return _tmpl$14();
+            get play() {
+              return s3.live.play;
             },
             get button() {
               return memo(() => {
@@ -6301,24 +6356,24 @@
               if (s3.meta?.status === "needs") opts.onNeeds?.();
             }
           }));
-          insert(_el$15, createComponent(Transcript, {
+          insert(_el$19, createComponent(Transcript, {
             get items() {
               return s3.log.items;
             },
             toggle: toggle2
-          }), _el$17);
-          insert(_el$15, (() => {
-            var _c$6 = memo(() => {
+          }), _el$21);
+          insert(_el$19, (() => {
+            var _c$7 = memo(() => {
               return !!s3.empty;
             });
             return () => {
-              return _c$6() ? _tmpl$15() : void 0;
+              return _c$7() ? _tmpl$16() : void 0;
             };
-          })(), _el$18);
-          insert(_el$14, createComponent(Rail, { ref: (el) => {
+          })(), _el$22);
+          insert(_el$18, createComponent(Rail, { ref: (el) => {
             railEl = el;
-          } }), _el$19);
-          return _el$14;
+          } }), _el$23);
+          return _el$18;
         })(),
         createComponent(Composer, {
           placeholder: "Reply to worker",
@@ -6332,6 +6387,16 @@
             input: "wk-input",
             send: "wk-send"
           },
+          get top() {
+            return createComponent(Strip, {
+              get on() {
+                return !!model();
+              },
+              get pct() {
+                return pct();
+              }
+            });
+          },
           onSend: (text2) => opts.post?.({
             type: "worker_reply",
             job: jobId,
@@ -6341,14 +6406,9 @@
             composer = h;
           },
           get children() {
-            return createComponent(Model, {
-              get name() {
-                return model();
-              },
-              get pct() {
-                return pct();
-              }
-            });
+            return createComponent(Model, { get name() {
+              return model();
+            } });
           }
         })
       ];
@@ -6394,8 +6454,31 @@
       if (row2 && d.log.cur) row2.time = since(d.log.cur.start);
     }
     const timer2 = setInterval(() => {
-      if (root2.isConnected && root2.offsetParent !== null) put5(tick);
+      if (root2.isConnected && root2.offsetParent !== null) {
+        put5(tick);
+        workTurn2();
+      }
     }, 1e3);
+    const turns2 = {
+      last: 0,
+      act: ""
+    };
+    let playTimer2 = 0;
+    function play2(next) {
+      clearTimeout(playTimer2);
+      if (next) playFrom(root2.querySelector(".wk-live .work-icon"));
+      put5((d) => {
+        d.live.play = next;
+      });
+    }
+    function workTurn2() {
+      if (!opts.standalone) return;
+      const rest = !s3.live.on || s3.meta?.status === "needs", due = turnDue(turns2, s3.live.act, s3.meta?.start || 0, !rest && !s3.live.play);
+      if (rest && s3.live.play) play2("");
+      if (!due) return;
+      play2("work");
+      playTimer2 = window.setTimeout(() => play2(""), WORK_TURN);
+    }
     function setLive(d, line2) {
       if (!line2 || !isOpen(d.meta)) {
         d.live.on = false;
@@ -6447,6 +6530,7 @@
           metaChanged(d);
         }
       });
+      workTurn2();
       chat2.scroll();
       chat2.syncSoon();
     }
@@ -6456,7 +6540,7 @@
       const live = root2.querySelector(".live-status.on");
       return {
         job: jobId,
-        title: root2.querySelector(".wk-title")?.textContent || "",
+        title: opts.standalone ? document.title : root2.querySelector(".wk-title")?.textContent || "",
         status: s3.meta ? s3.meta.status : "",
         check: all2(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
         model: root2.querySelector(".wk-model")?.textContent || "",
@@ -6481,6 +6565,7 @@
       // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
       // so the view shows what the model is doing between steps instead of sitting still. null hides it.
       live: (line2) => put5((d) => setLive(d, line2)),
+      play: play2,
       sync: () => {
         flush();
         chat2.sync();
@@ -6494,6 +6579,7 @@
       },
       stop: () => {
         clearInterval(timer2);
+        clearTimeout(playTimer2);
         dispose2();
       }
     };
@@ -6598,7 +6684,7 @@
   }
 
   // src/panel/views/StepPop.tsx
-  var _tmpl$16 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<div class="wp-head wp-cphead"><span class=wp-title>Checkpoints</span><span class="wp-count wp-branch">`);
   var _tmpl$26 = /* @__PURE__ */ template(`<div class=wp-cp><span class=wp-cpn></span><span class=wp-tx>`);
   var _tmpl$34 = /* @__PURE__ */ template(`<button class=wp-undo>Undo to here`);
   var _tmpl$44 = /* @__PURE__ */ template(`<div class=wp-head><span class=wp-title></span><span class=wp-count>`);
@@ -6652,7 +6738,7 @@
       hidePop();
     };
     return [(() => {
-      var _el$ = _tmpl$16();
+      var _el$ = _tmpl$17();
       var _el$2 = _el$.firstChild;
       var _el$3 = _el$2.nextSibling;
       insert(_el$3, () => {
@@ -6877,12 +6963,8 @@
   var playTimer = 0;
   function setPlay(next) {
     clearTimeout(playTimer);
-    const icon = document.querySelector("#liveStatus .work-icon");
-    if (icon && next) {
-      const now2 = getComputedStyle(icon);
-      icon.style.setProperty("--from-o", now2.opacity);
-      icon.style.setProperty("--from-t", now2.transform);
-    }
+    if (next) playFrom(document.querySelector("#liveStatus .work-icon"));
+    if (s.splitJob || !next) workerView.play(next);
     play = next;
     put2((x) => {
       x.live.play = next;
@@ -6901,26 +6983,18 @@
       playTimer = window.setTimeout(() => setPlay(lessMotion() ? "still" : "code"), LOAD_SHOWN);
     } else if (ready && (play === "code" || play === "still")) {
       setPlay(play === "code" ? "turn" : "fade");
-      lastTurn = Date.now();
+      turns.last = Date.now();
       playTimer = window.setTimeout(() => setPlay(""), READY);
     } else setPlay("");
   }
-  var FIRST_TURN = 3e3;
-  var STEP_TURN = 8e3;
-  var QUIET_TURN = 2e4;
-  var WORK_TURN = 1450;
-  var lastTurn = 0;
-  var lastAct = "";
+  var turns = {
+    last: 0,
+    act: ""
+  };
   function workTurn(act2, rest) {
-    const now2 = Date.now(), changed = act2 !== lastAct;
-    lastAct = act2;
-    if (rest) {
-      if (play === "work") setPlay("");
-      return;
-    }
-    if (play || document.hidden || lessMotion()) return;
-    if (lastTurn ? now2 - lastTurn < (changed ? STEP_TURN : QUIET_TURN) : now2 - v.runStart < FIRST_TURN) return;
-    lastTurn = now2;
+    const due = turnDue(turns, act2, v.runStart, !rest && !play);
+    if (rest && play === "work") setPlay("");
+    if (!due) return;
     setPlay("work");
     playTimer = window.setTimeout(() => setPlay(""), WORK_TURN);
   }
@@ -6928,8 +7002,8 @@
     v.runStart = v.lastEventAt = Date.now();
     lastProgress = null;
     lastProgressAt = 0;
-    lastTurn = 0;
-    lastAct = "";
+    turns.last = 0;
+    turns.act = "";
     v.curPhase = "";
     v.toolCmd = "";
     put2((x) => {
@@ -7081,7 +7155,7 @@
   }
 
   // src/panel/views/Notes.tsx
-  var _tmpl$17 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$27 = /* @__PURE__ */ template(`<div><!><!>`);
   var _tmpl$35 = /* @__PURE__ */ template(`<button class=re-head data-tip="Jump to the question"><svg class=re-curve viewBox="0 0 14 14"fill=none stroke=currentColor stroke-width=1.3 stroke-linecap=round><path d="M2.5 13V9.5a5 5 0 0 1 5-5H12"></path></svg><span class=re-title>`);
   var _tmpl$45 = /* @__PURE__ */ template(`<svg aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M13.6 2.4c-4.2 0-6.8 2.1-8.2 5.4l2.8 2.8c3.3-1.4 5.4-4 5.4-8.2z"></path><path d="M5.6 7.4 2.6 8 4.4 5.6 7 5.2M8.6 10.4 8 13.4l2.4-1.8.4-2.6M4.6 11.4 2.6 13.4"></path><circle cx=10.2 cy=5.8 r=.8 fill=currentColor stroke=none>`);
@@ -7098,7 +7172,7 @@
         return !!(p.lead || i > 0);
       })() ? " · " : void 0;
     }), (() => {
-      var _el$ = _tmpl$17();
+      var _el$ = _tmpl$18();
       insert(_el$, () => {
         return x().t;
       });
@@ -7193,7 +7267,7 @@
   })();
 
   // src/panel/views/Welcome.tsx
-  var _tmpl$18 = /* @__PURE__ */ template(`<svg class=w-sigil viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<svg class=w-sigil viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt>`);
   var _tmpl$28 = /* @__PURE__ */ template(`<svg class=w-ghost aria-hidden=true viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M2.5 14V7.5a5.5 5.5 0 0 1 11 0V14c-.9.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0-.85.9-1.9.9-2.75 0z"fill=currentColor fill-opacity=.16></path><ellipse cx=6 cy=7.6 rx=1 ry=1.3 fill=currentColor stroke=none></ellipse><ellipse cx=10 cy=7.6 rx=1 ry=1.3 fill=currentColor stroke=none>`);
   var _tmpl$36 = /* @__PURE__ */ template(`<div class=welcome><span class=w-sigil-slot><!><!></span><div class=welcome-title>mentat</div><div class=welcome-sub>`);
   var _tmpl$46 = /* @__PURE__ */ template(`<span>`);
@@ -7248,7 +7322,7 @@
   var logoPlaying = () => !!logo?.isConnected && !!logo.dataset.play;
   var logoPlays = () => plays;
   var Sigil2 = () => (() => {
-    var _el$ = _tmpl$18();
+    var _el$ = _tmpl$19();
     ref(() => {
       return (e) => {
         logo = e;
@@ -7415,7 +7489,7 @@
   }
 
   // src/panel/views/Cards.tsx
-  var _tmpl$19 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<svg class=host-ico viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round><rect x=2 y=2.5 width=12 height=4.5 rx=1.2></rect><rect x=2 y=9 width=12 height=4.5 rx=1.2>`);
   var _tmpl$29 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>✓ Accepted`);
   var _tmpl$37 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-danger)>✕ Rejected`);
   var _tmpl$47 = /* @__PURE__ */ template(`<span style=font-size:11px;color:var(--m-teal)>`);
@@ -7434,7 +7508,7 @@
   var _tmpl$172 = /* @__PURE__ */ template(`<button type=button class=more-lines>`);
   var _tmpl$182 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$192 = /* @__PURE__ */ template(`<wbr>`);
-  var _tmpl$20 = /* @__PURE__ */ template(`<div class=card-actions><!><!><!>`);
+  var _tmpl$202 = /* @__PURE__ */ template(`<div class=card-actions><!><!><!>`);
   var _tmpl$21 = /* @__PURE__ */ template(`<button class=primary>Once`);
   var _tmpl$222 = /* @__PURE__ */ template(`<button class=outline>Session`);
   var _tmpl$232 = /* @__PURE__ */ template(`<button class=outline>Always`);
@@ -7513,7 +7587,7 @@
     });
     scroll();
   }
-  var HostIcon = () => _tmpl$19();
+  var HostIcon = () => _tmpl$20();
   var Buttons = (p) => (() => {
     var _el$2 = _tmpl$56();
     insert(_el$2, createComponent(Switch, {
@@ -7825,7 +7899,7 @@
       });
       return () => {
         return _c$5() ? (() => {
-          var _el$29 = _tmpl$20();
+          var _el$29 = _tmpl$202();
           var _el$30 = _el$29.firstChild;
           var _el$31 = _el$30.nextSibling;
           var _el$32 = _el$31.nextSibling;
@@ -10238,7 +10312,7 @@
   var _tmpl$173 = /* @__PURE__ */ template(`<svg><circle cx=4 cy=12.2 r=1.5></svg>`, 2);
   var _tmpl$183 = /* @__PURE__ */ template(`<svg><circle cx=12 cy=12.2 r=1.5></svg>`, 2);
   var _tmpl$193 = /* @__PURE__ */ template(`<svg><path d="M4 5.3v5.4M12 10.7V6a2 2 0 0 0-2-2H7.8M9.5 2.2 7.7 4l1.8 1.8"></svg>`, 2);
-  var _tmpl$202 = /* @__PURE__ */ template(`<svg><path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"></svg>`, 2);
+  var _tmpl$203 = /* @__PURE__ */ template(`<svg><path d="M8 2.2 2.2 5.2 8 8.2l5.8-3z"></svg>`, 2);
   var _tmpl$2110 = /* @__PURE__ */ template(`<svg><path d="m2.2 8 5.8 3 5.8-3"></svg>`, 2);
   var _tmpl$223 = /* @__PURE__ */ template(`<svg><path d="m2.2 10.8 5.8 3 5.8-3"></svg>`, 2);
   var _tmpl$233 = /* @__PURE__ */ template(`<svg><path d="M2.5 9.5 4.2 3.5h7.6l1.7 6"></svg>`, 2);
@@ -10299,7 +10373,7 @@
       _tmpl$193()
     ],
     cx: () => [
-      _tmpl$202(),
+      _tmpl$203(),
       _tmpl$2110(),
       _tmpl$223()
     ],
@@ -13045,7 +13119,7 @@
   var _tmpl$176 = /* @__PURE__ */ template(`<span class=chip><span></span><button>`);
   var _tmpl$186 = /* @__PURE__ */ template(`<button class=act><span>`);
   var _tmpl$194 = /* @__PURE__ */ template(`<div class=acts>`);
-  var _tmpl$203 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
+  var _tmpl$204 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
   var Toggle = (p) => (() => {
     var _el$ = _tmpl$111();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
@@ -13705,7 +13779,7 @@
   };
   var Version = (p) => {
     const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
-    var _el$40 = _tmpl$203();
+    var _el$40 = _tmpl$204();
     var _el$41 = _el$40.firstChild;
     insert(_el$41, (() => {
       var _c$5 = memo(() => {
@@ -14774,6 +14848,7 @@
     });
     sideSync();
     workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
+    workerView.play(s.live.play);
     updatePlanBtn();
     requestAnimationFrame(() => {
       workerView.sync();
