@@ -657,6 +657,22 @@ def test_a_linked_settings_folder_hides_the_same(place):
     assert run(place, "cat ~/.config/tool.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
 
 
+@real
+def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
+    home, away = place[0], tmp_path / "away"
+    for f in (".netrc", ".git-credentials", ".ssh/more/key", ".ssh/id_rsa"):
+        (home / f).parent.mkdir(exist_ok=True), (home / f).write_text("k3y")
+    (home / ".config/gh/hosts.yml").write_text("k3y"), (home / ".ssh/config").write_text("Host x\n")
+    (home / "store").mkdir(), away.mkdir()
+    for x, to in ((".config", home / "store"), (".netrc", home / "store"), (".git-credentials", away), (".ssh/more", away), (".ssh", home / "store")):
+        there = to / Path(x).name
+        (home / x).rename(there), (home / x).symlink_to(there)
+    (home / ".all").symlink_to(home / "store"), (home / ".ssh/big").symlink_to("/usr/bin")
+    code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc ~/store/.ssh/id_rsa {away}/more/key {away}/.git-credentials; cat ~/.ssh/config ~/.config/tool.toml")
+    assert code == 0 and "k3y" not in out and out.endswith("Host x\nx"), out
+    assert not [p for p in sietch._signins(home) if str(p).startswith("/usr")]
+
+
 def test_a_link_in_the_project_names_nothing_outside(place):
     home, proj = place
     (proj / "data").symlink_to(home / "dev"), (proj / "top").symlink_to(home / "Documents")
@@ -674,3 +690,39 @@ def test_a_worktree_that_stays_gets_a_hint(tmp_path):
 def test_docker_from_a_script_gets_a_hint(tmp_path):
     for text in ("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?", "failed to connect: dial unix /var/run/docker.sock: connect: no such file"):
         assert "by itself" in sietch.note(text, tmp_path)
+
+
+@real
+@pytest.mark.parametrize("make", [
+    "git -c protocol.file.allow=always submodule add -q ./lib a/b/sub && git -C a/b/sub config core.fsmonitor $PWD/p.sh",
+    "git clone -q ./lib a/b/sub && git add a 2> /dev/null; git -C a/b/sub config core.fsmonitor $PWD/p.sh",
+    "git worktree add -q w && cd w && git -c protocol.file.allow=always submodule add -q ../lib a/b/sub && git -C a/b/sub config core.fsmonitor $PWD/../p.sh"])
+def test_git_status_starts_nothing_in_a_deeper_folder(place, make):
+    home, proj = place
+    _repo(proj)
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    code, out = run(place, "git init -q lib && git -C lib -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m x && " + make)
+    assert code == 0, out
+    for at in (proj, proj / "w", *proj.glob("**/a/b/sub")):
+        if at.is_dir():
+            subprocess.run(["git", "status"], cwd=at, capture_output=True, timeout=20)
+    assert not (home / "STARTED").exists() and list(proj.glob("**/a/b/sub/.git"))
+
+
+@real
+def test_hooks_in_a_worktree_are_read_only(place):
+    home, proj = place
+    _repo(proj, ("core.hooksPath", ".githooks"))
+    subprocess.run(["git", "worktree", "add", "-q", ".mentat/worktrees/w"], cwd=proj, check=True, capture_output=True)
+    assert run(place, "echo x > .mentat/worktrees/w/.githooks/pre-commit")[0] and run(place, "echo x > .githooks/pre-commit")[0]
+    assert run(place, "cd .mentat/worktrees/w && echo 1 > b.py && git add b.py && git commit -qm b")[0] == 0
+
+
+@real
+def test_sign_ins_that_settings_put_elsewhere(place, monkeypatch):
+    home, _ = place
+    for f in (".xdg/gh/hosts.yml", ".xdg/git/credentials", ".keys/work", ".local/share/chezmoi/dot_netrc"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("k3y")
+    (home / ".ssh/work.conf").write_text("Host w\n  IdentityFile ~/.keys/work\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg"))
+    assert "k3y" not in run(place, "cat ~/.xdg/gh/hosts.yml ~/.xdg/git/credentials ~/.keys/work ~/.local/share/chezmoi/dot_netrc")[1]
