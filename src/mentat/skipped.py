@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 import select
-import shutil
 import sys
 import time
 
@@ -56,9 +55,8 @@ def unboxed(ui) -> None:
     if s.warned:
         return
     s.warned = True
-    s.unboxed = "Commands ran without the sandbox: " + (
-        "there is none for this system yet." if not sys.platform.startswith("linux")
-        else "bubblewrap can't start here." if shutil.which("bwrap") else "install bubblewrap to turn it on.")
+    from . import sietch
+    s.unboxed = f"Commands ran without the sandbox. {sietch.missing()}."
     ui.info(s.unboxed)
 
 

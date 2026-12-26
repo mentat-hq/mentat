@@ -642,7 +642,13 @@ def missing() -> str:
         return "Needs Linux or WSL"
     if stopped_working():
         return "It stopped: commands ask first"
-    return "Bubblewrap can't start here" if shutil.which("bwrap") else "Install bubblewrap to turn it on"
+    if not shutil.which("bwrap"):
+        return "To turn it on, run: mentat sietch on"
+    try:
+        limit = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1" and Path("/etc/apparmor.d").is_dir()
+    except OSError:
+        limit = False
+    return "Ubuntu's AppArmor blocks bubblewrap here" if limit else "This system doesn't let bubblewrap start"
 
 
 def _empty() -> str:
