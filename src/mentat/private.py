@@ -43,7 +43,7 @@ _ADDRESS = re.compile(r"(?i)https?://[^\s'\"`<>|\\)]+")
 _LOCAL = re.compile(r"(?i)(?:https?://)?(?:localhost|[\w.-]+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?:[:/?]|$)")
 _BARE = re.compile(r"(?i)(?!-)(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?(?:[/?].*)?|\d+\.\d+\.\d+\.\d+(?::\d+)?(?:[/?].*)?")
 _NAMED_FILE = re.compile(r"(?i)[^/?]+\.(?:html?|txt|json|csv|tgz|gz|zip|png|pdf|md|py|sh|log|xml|whl|out|tmp)")
-_ISSUE = re.compile(r"(?<!\w)(?:[\w.-]+/[\w.-]+)?#\d{1,6}\b|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull|discussions)/\d+\b")
+_ISSUE = re.compile(r"(?<!\w)(?:[\w.-]{1,100}/[\w.-]{1,100})?#\d{1,6}\b|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull|discussions)/\d+\b")
 _PRINTS = re.compile(r"\b(?:cat|tac|nl|head|tail|sed|awk|grep|cut|sort|uniq|jq)\s([^;&|]*)")  # commands whose output is part of a file
 DATA_FILE = "\0a data file"  # one that goes out whole
 _LEAST, _MOST = 3, 200_000  # digits that count, numbers kept
@@ -178,7 +178,7 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
     text += [w for w in words[1:] if not re.fullmatch(r"\d+|https://\S+|/?repos/\S+", w)]  # not which issue it is
     piped = any(w in ("-", "/dev/stdin") or w.endswith("=@-") for w in words)
     text += [command.partition("<<")[2], *(_given(command) if "$" in "".join(text) or piped else [])]
-    files = _values(words, "F", "--body-file", "--notes-file", "--input") + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
+    files = _values(words, "F", "--field", "--body-file", "--notes-file", "--input") + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
     files += rest[2:] if rest[0] in ("gist", "release") else []
     if piped:
         files += re.findall(r"(?<!<)<(?![<(])\s*([^\s;&|]+)", command) + " ".join(_PRINTS.findall(command)).split()

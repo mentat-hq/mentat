@@ -66,7 +66,7 @@ def test_big_input_is_quick():
     import time
     s, t = Seen(), time.perf_counter()
     for text in ("7" * 2_000_000, "a" * 2_000_000, "ab.12-" * 300_000, "1,234," * 300_000, "1 234 " * 300_000, "12.34." * 300_000):
-        s.add(text, "x"), s.found(text[:200_000])
+        s.add(text, "x"), s.found(text[:200_000]), s.found(text[:200_000], True)
     assert time.perf_counter() - t < 20
 
 
@@ -139,7 +139,7 @@ def test_a_public_post_with_a_figure(chat):
     for c in ("gh issue -R other/repo create --title x --body 93.47", 'gh issue create -R other/repo --title x --body "$(cat body.md)"', "gh api repos/other/repo/issues -f title=x -f body='yield 93.47'",
               "cd sub && gh issue create -R other/repo --title x --body-file ../body.md", "gh release upload v1 body.md -R other/repo", "cat body.md | gh gist create -",
               "B='yield 93.47'; gh issue create -R other/repo --title x --body \"$B\"", "gh issue create -R other/repo --title x --body-file - < body.md", "gh issue create -R other/repo --title x -F /dev/stdin <body.md", "sed -n 1,5p body.md | gh gist create -", "head -5 other.csv | gh gist create -",
-              "gh api repos/other/repo/issues -f title=x -F body=@body.md", "gh issue create -R other/repo -t x -b'yield 93.47'", "gh issue create -R other/repo -t x --label 'yield 93.47'",
+              "gh api repos/other/repo/issues -f title=x -F body=@body.md", "gh api repos/other/repo/issues -f title=x --field body=@body.md", "gh issue create -R other/repo -t x -b'yield 93.47'", "gh issue create -R other/repo -t x --label 'yield 93.47'",
               "gh issue create -R other/repo -t x --body 'card #4111 1111 1111 1111'", "gh issue create -R other/repo -t x --body https://pay.corp.example/cards/4111111111111111",
               "gh issue create -R other/repo -t x --body 'Order #48271350'", "gh issue create -R other/repo -t x --body https://shop.corp.example/orders/48271350", "gh gist create other.csv", "gh release upload v1 other.xlsx -R other/repo"):
         assert stops(chat.seen, chat.access, c), c
