@@ -27,7 +27,7 @@ UNIT = 1.5  # readings per unit at least, else every row is its own
 class Layout:
     unit: str | None  # the column that names what was processed as one, or None: each row
     units: int
-    steps: list[str]  # text columns with 2 to MANY values: tools, machines, material lots
+    steps: list[str]  # text columns with 2 to MANY values, or one and gaps: tools, machines, material lots
     numbers: list[str]
     dates: dict[str, str]  # step or number: the date it goes by
     row_date: str | None  # the date of the whole row
@@ -98,7 +98,7 @@ def pair(order: list[str], steps: list[str], numbers: list[str], dates: list[str
 def read(table: Table, ask: Callable, answered: str = "") -> Layout:
     """The layout of this file. `ask` runs SQL on it."""
     of = table.columns
-    names = [c for c, about in of.items() if about.different > 1]
+    names = [c for c, about in of.items() if about.different + (about.kind == "category" and about.different > 0 and about.empty > 0) > 1]  # "yes" or nothing tells two apart
     steps = [c for c in names if of[c].kind == "category"]
     dates = [c for c in names if of[c].kind == "time"]
     numbers = [c for c in names if of[c].kind == "number"]

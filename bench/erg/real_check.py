@@ -2,6 +2,7 @@
 
   uv run python bench/erg/real_check.py secom ~/.cache/mentat-bench/real-data/secom
   uv run python bench/erg/real_check.py tablets ~/.cache/mentat-bench/real-data/tablets
+  uv run python bench/erg/real_check.py bosch ~/.cache/mentat-bench/real-data/bosch
 
 SECOM (UCI, CC BY 4.0): 1,567 rows from a chip factory, 590 sensors without names, a time, and 104 fails without a cause.
  1. Reading: all rows, the time as a time, all 590 sensors as numbers.
@@ -12,10 +13,16 @@ SECOM (UCI, CC BY 4.0): 1,567 rows from a chip factory, 590 sensors without name
     spread without outliers). Pass, the same bar as on made-up noise: at most 7% of the clean files blamed, and 85% of the causes found.
 Tablets (Scientific Data 2022, PMC8943063, CC BY 4.0): 1,005 batches of 25 products, no machine names. Pass: every batch is
 read and joined, and the product comes out as related to hardness, since the products differ by design. The rest is for reading.
+Bosch (Kaggle's rules: the data stays where it was downloaded): 1,183,747 parts, about 0.6% fails, and which of 52 stations each
+part passed. "Which station" is not "which tool at a step", and the file names no stations in cells: they are in the column
+names, and a part passed one if its cells there are filled. mentat doesn't see that by itself yet, so this script makes one
+column per station first. The known answer: 4.7% fails at station 32, about 0.6% elsewhere (arxiv.org/abs/1701.00705).
+Pass: asked for the fails alone, station 32 is the first find, and at most 2 of 10 copies with the fails moved in time give one.
 """
 from __future__ import annotations
 
 import argparse
+import collections
 import csv
 import datetime
 import os
@@ -182,6 +189,48 @@ def tablets(folder: Path) -> bool:
     return good
 
 
+def bosch(folder: Path) -> bool:
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        read = {}
+        for name in ("train_date.csv", "train_numeric.csv"):
+            began = time.time()
+            read[name] = t = data.table(folder / name, Path(tmp, "home"))
+            kinds = collections.Counter(c.kind for c in t.columns.values())
+            print(f"{name}: {t.rows:,} rows and {len(t.columns):,} columns read in {time.time() - began:.0f} s, {dict(kinds)}, notes: {t.notes[:3]}", flush=True)
+        dates, numbers = read.values()
+        stations = collections.defaultdict(list)
+        for c in dates.columns:
+            if m := re.match(r"(L\d+_S\d+)_D", c):
+                stations[m[1]].append(duck.name(c))
+        first = {s: f"coalesce({', '.join(cs)})" if len(cs) > 1 else cs[0] for s, cs in stations.items()}
+        parts, files = Path(tmp, "parts.parquet"), [*dates.files, *numbers.files]
+        duck.query(f"""COPY (SELECT TIMESTAMP '2000-01-01' + to_minutes((begun * 6)::BIGINT) AS begun, Response AS fail, {", ".join(f"CASE WHEN {s} IS NOT NULL THEN 'passed' END AS {s}" for s in first)}
+          FROM (SELECT Id, least({", ".join(first)}) begun, * EXCLUDE (Id) FROM (SELECT Id, {", ".join(f"{sql} AS {s}" for s, sql in first.items())} FROM {dates.rows_sql}))
+          JOIN (SELECT Id, Response FROM {numbers.rows_sql}) USING (Id) ORDER BY begun, Id) TO {duck.text(parts)} (FORMAT parquet)""", files, write=parts, timeout=1800)
+        t = data.table(parts, Path(tmp, "home"))
+        lay = layout.read(t, _ask(t))
+        print(lay.says())
+        rates = _ask(t)(f"SELECT avg(fail)::DOUBLE every, {', '.join(f'[count({s}), avg(fail) FILTER ({s} IS NOT NULL)]::DOUBLE[] {s}' for s in first)} FROM {t.rows_sql}")[0][0]
+        every = rates.pop("every")
+        print(f"fails: {every:.2%} of all; the highest: " + ", ".join(f"{s} {r:.2%} of {n:,.0f}" for s, (n, r) in sorted(rates.items(), key=lambda x: -(x[1][1] or 0))[:5]))
+        began = time.time()
+        found = search.search(t.rows_sql, lay, "fail", _ask(t))
+        print(f"related to the fails, {time.time() - began:.0f} s:")
+        _say(found, 10)
+        right = bool(found.clear()) and found.clear()[0].column.endswith("_S32") and max(found.finds[0].tools, key=lambda x: x.gap).name == "passed"
+        r, false, copy = random.Random(4), 0, Path(tmp, "moved.parquet")
+        for _ in range(10):
+            copy.unlink(missing_ok=True)
+            by = r.randrange(t.rows // 20, t.rows - t.rows // 20)
+            duck.query(f"""COPY (SELECT a.* EXCLUDE (num, fail), b.fail FROM (SELECT *, row_number() OVER () - 1 num FROM {t.rows_sql}) a
+              JOIN (SELECT fail, (row_number() OVER () - 1 + {by}) % {t.rows} num FROM {t.rows_sql}) b USING (num) ORDER BY num) TO {duck.text(copy)} (FORMAT parquet)""", t.files, write=copy, timeout=600)
+            moved = search.search(f"read_parquet({duck.file(copy)})", lay, "fail", lambda sql: duck.query(sql, [copy], timeout=600))
+            false += bool(moved.clear())
+    good = right and false <= 2
+    print(f"{'PASS' if good else 'FAIL'}: station 32 is {'' if right else 'not '}the first find; {false} of 10 copies with the fails moved in time give a find")
+    return good
+
+
 def _engine(folder: str | None) -> None:
     if folder:
         from mentat import engine
@@ -190,7 +239,7 @@ def _engine(folder: str | None) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("what", choices=("secom", "tablets"))
+    p.add_argument("what", choices=("secom", "tablets", "bosch"))
     p.add_argument("folder", type=Path)
     p.add_argument("--clean", type=int, default=1000)
     p.add_argument("--planted", type=int, default=100)
@@ -200,7 +249,8 @@ def main() -> int:
     a = p.parse_args()
     _engine(a.engine)
     _kept.update({"engine": a.engine} | ({"-v": True} if a.v else {}))
-    return 0 if (secom(a.folder.expanduser(), a.clean, a.planted, a.moved) if a.what == "secom" else tablets(a.folder.expanduser())) else 1
+    folder = a.folder.expanduser()
+    return 0 if (secom(folder, a.clean, a.planted, a.moved) if a.what == "secom" else {"tablets": tablets, "bosch": bosch}[a.what](folder)) else 1
 
 
 if __name__ == "__main__":

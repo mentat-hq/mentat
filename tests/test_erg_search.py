@@ -78,7 +78,7 @@ def test_tablets_of_one_batch_count_once(find):
 
 def test_empty_cells_are_a_level_and_too_few_batches_say_so(find):
     seen = find(lambda i, r: {"press": r.choice(["P1", "P2"]), "rework": "yes" if (bad := r.random() < 0.3) else "", "mode": "x" if bad else "z", "hardness": 100 - 2 * bad})
-    assert "rework" not in {f.column for f in seen.finds} or seen.finds[0].tools[0].name in ("yes", search.EMPTY)
+    assert {f.column for f in seen.clear()} == {"rework", "mode"} and {t.name for f in seen.clear() for t in f.tools} == {"yes", search.EMPTY, "x", "z"}
     assert find(lambda i, r: {"press": r.choice(["P1", "P2"]), "hardness": 100}, n=40) is None
 
 
@@ -103,5 +103,6 @@ def test_a_press_that_logs_no_date_is_not_blamed(find):
 
 def test_what_the_search_cannot_judge_is_named(find):
     """With presses in strict turn a shifted calendar looks the same, so a bad one can be missed."""
-    seen = find(lambda i, r: {"press": f"P{i % 3}", "coater": r.choice(["C1", "C2"]), "mixer": f"M{i // 2 % 4}", "hardness": 100 - 2 * (i % 3 == 1)})
-    assert seen.rounds == ["press", "mixer"] and seen.of == seen.units == 200
+    seen = find(lambda i, r: {"press": f"P{i % 3}", "coater": r.choice(["C1", "C2"]), "mixer": f"M{i // 2 % 4}", "rare": "" if r.random() < 0.9 else "yes", "seldom": "" if r.random() < 0.9 else "yes", "hardness": 100 - 2 * (i % 3 == 1)})
+    assert seen.rounds == ["press", "mixer"] and "rare" in {f.column for f in seen.finds} and seen.of == seen.units == 200
+    assert not [f for f in seen.finds if f.same]  # two marks that are nearly always empty aren't the same mark

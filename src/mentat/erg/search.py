@@ -20,8 +20,10 @@ NEAR = 10  # batches before and after that one is held against
 LEAST = 60  # batches, to search at all
 FEW = 3  # batches on a tool, to judge it
 TURNS = 20  # changes of tool along the way: with fewer it can't be told from time
-MOST = 5_000  # batches for the search; from more every k-th is taken, and with over 1,000 columns fewer still
+MOST = 20_000  # batches for the search; from more every k-th is taken
+CELLS = 2_500_000  # batches times columns, about a minute: with over 125 columns fewer batches
 ROUND = 20  # tools that take turns: with more, fewer than 5% of the shifts look the same
+ALIKE = 0.85  # correlation from which two tools ran the same batches
 KEPT = 12  # columns to say more about
 EMPTY = "(empty)"
 
@@ -67,7 +69,7 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
     every = steps + [c for c in layout.numbers if c not in (y, *leave)]
     key = duck.name(layout.unit) if layout.unit else "row_number() OVER ()"
     counted = ask(f"SELECT count(DISTINCT k) n FROM (SELECT {key} k, {duck.name(y)} y FROM {rows}) WHERE y IS NOT NULL")[0][0]["n"]
-    thin = max(1, -(-counted // min(MOST, max(MOST // 5, 1000 * MOST // max(1, len(every))))))
+    thin = max(1, -(-counted // min(MOST, max(1000, CELLS // max(1, len(every))))))
     n = -(-counted // thin)
     if n < LEAST or not every:
         return None
@@ -105,13 +107,14 @@ def search(rows: str, layout: Layout, y: str, ask: Callable, leave: tuple[str, .
       CREATE TEMP TABLE best AS SELECT c, max(t) t FROM scored WHERE i = 0 GROUP BY c ORDER BY t DESC, c LIMIT {KEPT};
       SELECT (SELECT count(DISTINCT c) FROM scored) searched, (SELECT quantile_cont(t, 0.95) FROM highest) cut, (SELECT sd FROM spread WHERE o = 0) sd, (SELECT list(DISTINCT c ORDER BY c) FROM cell WHERE seldom) seldom,
         (SELECT list(c ORDER BY c) FROM (SELECT c, {", ".join(f"avg((lev = l{b})::INT) a{b}" for b in range(1, ROUND + 1))} FROM (SELECT c, lev, {", ".join(f"lag(lev, {b}) OVER one l{b}" for b in range(1, ROUND + 1))}
-          FROM cell WHERE lev IS NOT NULL AND NOT seldom AND pos < 400 WINDOW one AS (PARTITION BY c ORDER BY pos)) GROUP BY c) WHERE a1 < 0.9 AND greatest({", ".join(f"a{b}" for b in range(2, ROUND + 1))}) >= 0.9) rounds;
+          FROM cell WHERE lev IS NOT NULL AND NOT seldom AND pos < 400 WINDOW one AS (PARTITION BY c ORDER BY pos)) GROUP BY c) WHERE greatest({", ".join(f"a{b}" for b in range(2, ROUND + 1))}) >= greatest(0.9, a1 + 0.1)) rounds;
       SELECT c, lev, t, (1 + (SELECT count(*) FROM highest h WHERE h.t >= s.t)) / {len(offsets)}.0::DOUBLE p FROM scored s WHERE i = 0 AND c IN (SELECT c FROM best);
       SELECT c, lev, count(*) n, avg(y)::DOUBLE mean, avg(v)::DOUBLE v, coalesce(var_samp(v), 0)::DOUBLE var, stddev_samp(v)::DOUBLE sv, stddev_samp(x)::DOUBLE sx, CASE WHEN min(x) < max(x) THEN corr(v, x) END r
         FROM cell JOIN line USING (o, u) JOIN unit USING (u) WHERE c IN (SELECT c FROM best) AND (lev IS NOT NULL OR x IS NOT NULL) GROUP BY 1, 2;
       WITH top AS (SELECT c, arg_max(lev, t) lev FROM scored WHERE i = 0 AND lev IS NOT NULL AND c IN (SELECT c FROM best) GROUP BY c), flag AS (SELECT c, u FROM cell JOIN top USING (c, lev)),
           size AS (SELECT c, count(*) n FROM flag GROUP BY c)
-        SELECT a.c a, b.c b FROM flag a JOIN flag b USING (u) WHERE a.c <> b.c GROUP BY 1, 2 HAVING count(*) >= 0.9 * (SELECT max(n) FROM size WHERE c IN (a.c, b.c)) ORDER BY 1, 2;""")
+        SELECT a.c a, b.c b FROM size a JOIN size b ON a.c <> b.c LEFT JOIN (SELECT a.c ac, b.c bc, count(*) ab FROM flag a JOIN flag b USING (u) GROUP BY 1, 2) ON ac = a.c AND bc = b.c
+          WHERE abs({n}.0 * coalesce(ab, 0) - a.n * b.n) >= {ALIKE} * sqrt(a.n * ({n}.0 - a.n) * b.n * ({n} - b.n)) ORDER BY 1, 2;""")
     about, scored, levels, twins = ask(sql)[-4:]
     return _result(n, counted, every, about[0], scored, levels, twins)
 
@@ -139,7 +142,7 @@ def _result(n: int, of: int, every: list[str], about: dict, scored: list[dict], 
             finds[c] = Find(every[c], p, t, [], line=stats.line(r["n"], r["sx"], r["sv"], r["r"]) if r["r"] is not None and r["sx"] and r["sv"] else None)
             continue
         tools = [Tool(r["lev"], r["n"], r["mean"], r["v"] * n / (n - r["n"]), *said[c, r["lev"]]) for r in mine if (c, r["lev"]) in said]
-        tools.sort(key=lambda t: -t.score)
+        tools.sort(key=lambda t: (-round(t.score, 6), t.units))  # of two alone, the one with fewer batches is the odd one
         groups = {r["lev"]: (r["n"], r["v"], r["var"]) for r in mine if r["n"] >= FEW}
         finds[c] = Find(every[c], tools[0].p, tools[0].score, tools, test=stats.welch(groups) if len(groups) > 1 else None)
     for t in twins:
