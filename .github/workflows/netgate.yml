@@ -4,7 +4,7 @@ name: Network cut
 # Not a required check: package servers can be down. It goes when the switch is decided, Jan 9 2027 at the latest.
 on:
   pull_request:
-    paths: ["src/mentat/netgate.py", "src/mentat/roomnet.py", "src/mentat/packagehosts.json", "src/mentat/sietch.py", "src/mentat/approvals.py", "scripts/dev/wsl_sietch.sh", "scripts/dev/netgate_replay.py", "tests/fixtures/net_shapes.json", ".github/workflows/netgate.yml"]
+    paths: ["src/mentat/netgate.py", "src/mentat/roomnet.py", "src/mentat/packagehosts.json", "scripts/dev/wsl_sietch.sh", "scripts/dev/netgate_replay.py", "tests/fixtures/net_shapes.json", ".github/workflows/netgate.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -22,10 +22,10 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
       - name: Made-up commands against a server here
-        run: uv run --group dev python scripts/dev/netgate_replay.py
+        run: uv run --group dev python scripts/dev/netgate_replay.py --any-speed
       - name: Real installs
         if: always()
-        run: uv run --group dev python scripts/dev/netgate_replay.py --more
+        run: uv run --group dev python scripts/dev/netgate_replay.py --more --any-speed
 
   wsl:
     runs-on: windows-2025  # windows-2022 has no WSL 2

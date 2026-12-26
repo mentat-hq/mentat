@@ -339,7 +339,8 @@ First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
 - 2 of 24 installs and downloads failed: one that starts with an empty environment, and a program that doesn't look at the proxy
   variables. Such programs lose the network under this switch.
 - With `--real`, uv, pip, npm, cargo, a git clone and a Hugging Face file each installed from the real servers, off and on.
-- With `--more`, Maven (3 and 4), Gradle, Go and `git lfs` each installed from the real servers. None of the real installs may fail.
+- With `--more`, Maven (3 and 4), Gradle, Go and `git lfs` each installed from the real servers on odin. None of the real installs may fail.
+- A command that sets `MAVEN_OPTS` or `GRADLE_OPTS` itself loses the network. The project's own values stay in front of the gate's.
 - Not working under this switch: ssh, `dig`, databases on another computer, `fetch()` in Node before version 24, and Java programs
   other than Maven and Gradle. A note says so.
 - Not tried: `git lfs` files on GitHub itself.

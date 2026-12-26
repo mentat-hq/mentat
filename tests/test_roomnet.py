@@ -199,12 +199,12 @@ def test_a_computer_where_it_never_works_says_so(chat, monkeypatch):
         sietch.ROOM.failed = False
 
 
-def test_java_tools_get_the_gate_beside_the_own_settings(monkeypatch):
-    from mentat import roomnet
-    monkeypatch.setenv("MAVEN_OPTS", "-Xmx2g")
-    v = roomnet.variables(4711)
-    assert v["MAVEN_OPTS"].startswith("-Xmx2g -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=4711") and "https.proxyPort=4711" in v["GRADLE_OPTS"]
-    assert "|" not in v["MAVEN_OPTS"] and "JAVA_TOOL_OPTIONS" not in v  # java prints a line for it, also in `java -version`
+def test_java_tools_get_the_gate_beside_the_own_settings(room, monkeypatch):
+    monkeypatch.setenv("MAVEN_OPTS", "-Xmx2g -Dx='a b'"), monkeypatch.delenv("GRADLE_OPTS", raising=False)  # as a project's .envrc sets it
+    maven, gradle, tool = room("import os; print(*(os.environ.get(k, '-') for k in ('MAVEN_OPTS', 'GRADLE_OPTS', 'JAVA_TOOL_OPTIONS')), sep='\\n')").split("\n")
+    port = sietch.ROOM.net.port
+    assert maven.startswith(f"-Xmx2g -Dx='a b' -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort={port} ") and gradle.startswith("-Dhttp.") and f"https.proxyPort={port}" in gradle
+    assert "|" not in maven and tool == "-"  # java prints a line for that one, also in `java -version`
 
 
 @pytest.mark.parametrize("line", ["psql: error: could not translate host name \"db.corp\" to address", "ERROR 2005 (HY000): Unknown MySQL server host 'db.corp'", ";; no servers could be reached",

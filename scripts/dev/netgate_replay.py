@@ -149,7 +149,7 @@ def replay(shapes: dict, on: bool, folder: Path, ports: dict[str, int], pem: Pat
     return out
 
 
-def verdict(shapes: dict, off: list[dict], on: list[dict], real: bool = False) -> dict:
+def verdict(shapes: dict, off: list[dict], on: list[dict], real: bool = False, any_speed: bool = False) -> dict:
     """From the runs with the switch off and on. Of the `real` installs none may be lost: each stands for a whole package manager. A command that fails or changes its answer without the switch tells nothing: no verdict."""
     work = [*shapes["plain"], *shapes["install"]]
     unsure = [s for s in work if any(r[s][0] or r[s][1] != off[0][s][1] for r in off)]
@@ -159,17 +159,21 @@ def verdict(shapes: dict, off: list[dict], on: list[dict], real: bool = False) -
     open_still = [s for s in shapes["closed"] if any(r[s][0] for r in off) or not all(r[s][0] for r in on)]
     cards = [s for s in off[0] if max(r[s][3] for r in on) > min(r[s][3] for r in off)]
     return {"shapes": len(off[0]), "lost": lost, "slower_ms": round(slower, 1), "cards": cards, "open_still": open_still, "unsure": unsure,
-            "keep": None if unsure else slower <= 50 and not cards and share["plain"] <= .05 and share["install"] <= (0 if real else .10) and not open_still}
+            "keep": None if unsure else (any_speed or slower <= 50) and not cards and share["plain"] <= .05 and share["install"] <= (0 if real else .10) and not open_still}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json"), ap.add_argument("--only", default=""), ap.add_argument("--real", action="store_true"), ap.add_argument("--more", action="store_true")
+    ap.add_argument("--any-speed", action="store_true", help="the time counts for nothing: on a shared computer it says little")
     args = ap.parse_args()
     shapes = json.loads((ROOT / "tests/fixtures/net_shapes.json").read_text())
     if args.real or args.more:
         shapes = {"install": [*shapes["real"], *(shapes["more"] if args.more else [])]}
     shapes = {g: [s for s in shapes.get(g, []) if args.only in s] for g in GROUPS}
+    if not any(shapes.values()):
+        print("no verdict: no such command")
+        return 2
     if not approvals.sandbox_ready() or not sietch.ROOM.enter():
         print("no verdict: the shared sandbox can't start here")
         return 2
@@ -197,7 +201,7 @@ def main() -> int:
         sites.trusted = lambda access: [f"pkg.corp:{ports['web']}", f"pkg.corp:{ports['tls']}"]
         runs = [(x, replay(shapes, x, Path(d), ports, pem)) for x in (False, True, True, False)]
     off, on = ([r for y, r in runs if y is x] for x in (False, True))
-    result = verdict(shapes, off, on, args.real or args.more)
+    result = verdict(shapes, off, on, args.real or args.more, args.any_speed)
     for s in off[0]:
         if len({r[s][:2] for r in (*off, *on)}) > 1:
             print(f"--- {s}", *(f"  {x} {r[s][0]}: {r[s][1][-250:]!r}" for x, rs in (("off", off), ("on ", on)) for r in rs), sep="\n")

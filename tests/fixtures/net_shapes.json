@@ -45,7 +45,7 @@
  "closed": ["python3 raw.py", "curl -sf {SECOND}/a.txt"],
  "more": [
   "mkdir -p mv && cd mv && mvn -q -B -Dmaven.repo.local=$PWD/r dependency:get -Dartifact=org.hamcrest:hamcrest:2.2 && ls r/org/hamcrest/hamcrest/2.2 | grep -c jar$",
-  "mkdir -p gr && cd gr && printf \"plugins { id 'java'; id 'com.github.ben-manes.versions' version '0.51.0' }\\nrepositories { mavenCentral() }\\ndependencies { implementation 'org.hamcrest:hamcrest:2.2' }\\ntasks.register('get') { doLast { println configurations.runtimeClasspath.files.size() } }\\n\" > build.gradle && touch settings.gradle && gradle -q --no-daemon -g $PWD/home get",
+  "mkdir -p gr && cd gr && printf \"plugins { id 'com.github.ben-manes.versions' version '0.51.0' }\\nrepositories { mavenCentral() }\\nconfigurations { runtimeClasspath }\\ndependencies { runtimeClasspath 'org.hamcrest:hamcrest:2.2' }\\ntasks.register('get') { doLast { println configurations.runtimeClasspath.files.size() } }\\n\" > build.gradle && touch settings.gradle && gradle -q --no-daemon -g $PWD/home get",
   "GOPATH=$PWD/gp GOCACHE=$PWD/gc GOFLAGS=-modcacherw go mod download rsc.io/quote@v1.5.2 && ls gp/pkg/mod/rsc.io",
   "git lfs version > /dev/null && git -c filter.lfs.smudge='git-lfs smudge -- %f' -c filter.lfs.process='git-lfs filter-process' -c filter.lfs.required=true clone -q --depth 1 https://huggingface.co/hf-internal-testing/tiny-random-gpt2 lf && test $(stat -c %s lf/pytorch_model.bin) -gt 1000 && echo ok"
  ]
