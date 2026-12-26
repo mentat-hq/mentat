@@ -1922,6 +1922,8 @@ class Agent:
         if not items:
             return False
         self.last_steer = " ".join(str(it.get("text") or "") for it in items)
+        if self.push.active:  # the message may ask for something else than an edit
+            self.push.stop()
         self.ws.issues_read.append(self.last_steer)
         for it in items:
             text = str(it.get("text") or "") or "Look at this image."
@@ -2034,7 +2036,7 @@ class Agent:
         checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
         bad, empties, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), 0, False
-        self.push = editpush.EditPush(sw["EDIT_PUSH"] and getattr(self.ws, "in_worker", False) and not self.plan, self.ws.undo)
+        self.push = editpush.EditPush(getattr(self.ws, "in_worker", False) and not (self.plan or hosts_note), self.ws.undo)  # over SSH no edit shows
         turns = hardware.max_turns(MAX_TURNS)
         for _ in range(turns):
             if self.cancel.is_set():
@@ -2113,6 +2115,8 @@ class Agent:
                     continue
                 steered = None
                 cut_off = done_reason == "length"
+                if not cut_off and self.push.answered(self.messages, self.ui, trip):
+                    continue
                 empty = None if (cut_off and nudges < MAX_NUDGES) else empty_answer(reply, asked=empty_nudged)  # #380
                 if empty == "ask":
                     empty_nudged = True
