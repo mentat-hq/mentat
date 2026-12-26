@@ -39,7 +39,7 @@ def test_anything_reaching_outside_still_asks(tmp_path: Path):
     other = tmp_path / "other"
     for cmd in ["rm -rf ~", "rm -rf /", "rm -rf ..", f"rm -rf {other}", "rm -rf $HOME", "rm -rf `echo ~`",
                 "cd .. && rm -rf proj", "cat list | xargs rm -rf", "bash -c 'rm -rf ~'", "python3 -c 'import os'",
-                "sudo rm -rf build", "scp x odin:/tmp/", "rsync -a --delete . odin:backup", f"ls {tmp_path}/*",
+                "sudo rm -rf build", "scp x server:/tmp/", "rsync -a --delete . server:backup", f"ls {tmp_path}/*",
                 "rm -rf ~/.ssh", "echo hi > ~/.bashrc", "cat <<EOF > x\nhi\nEOF", "env X=1 rm -rf ~"]:
         assert not agent.hands_off_ok(ui, cmd), cmd
 
