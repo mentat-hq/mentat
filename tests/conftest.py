@@ -67,6 +67,10 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     )
     from mentat.erg import duck
     monkeypatch.setattr(boxsetup, "install", lambda r, asked=True, question=True: "")
+    if sys.platform.startswith("linux"):  # not the person's own app menu, service or running page (tests/test_starter.py makes them up)
+        from mentat import starter
+        for name, nothing in {"program": lambda: None, "ask": lambda folders=(): None, "remove": lambda wsl: [], "renew": lambda: None}.items():
+            monkeypatch.setattr(starter, name, nothing)
 
     def no_download(repo):
         raise OSError(f"a test tried to download {repo}")

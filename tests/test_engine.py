@@ -328,7 +328,7 @@ def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
     for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
     assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
-    assert "[1/4] llama.cpp" in capsys.readouterr().out
+    assert "[1/5] llama.cpp" in capsys.readouterr().out
 
 
 def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
