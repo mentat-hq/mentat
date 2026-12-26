@@ -1,6 +1,7 @@
-"""Whether a command throws away data in a database, so that Hands-off asks first: DROP, TRUNCATE, a DELETE without WHERE, and
-what the same is called in tools that don't speak SQL. Reading, adding and changing rows never asks, nor does a database that
-is only a file (sqlite3, duckdb): `rm` on it doesn't either, and the sandbox keeps it to the folders.
+"""Whether a command throws away data in a database, so that Hands-off asks first: DROP, TRUNCATE, INSERT
+OVERWRITE, a DELETE or UPDATE of every row, and what the same is called in tools that don't speak SQL. Reading, adding and
+changing some rows never asks, nor does CREATE OR REPLACE TABLE, daily work in a warehouse, nor a database that is only a file
+(sqlite3, duckdb): `rm` on it doesn't either, and the sandbox keeps it to the folders.
 
 It reads what stands in the command, in its heredocs, and in the SQL files it names or pipes in. When the tool gets its code
 from somewhere that can't be read, it asks too. A script that connects by itself isn't seen.
@@ -23,7 +24,7 @@ _TOOLS = {name: (files.split(), codes.split(" ") if codes else []) for names, fi
 _FILE_ONLY = {"sqlite3", "duckdb"}
 _ELSEWHERE = re.compile(r"(?i)\battach\b|\b(?:md|motherduck|postgres(?:ql)?|mysql):")  # but these reach a real one
 # Tools that delete with a word or an option of their own. They read no code.
-_OWN_WAY = {"dropdb": r"^(?!--?(?:help|version)\b)\S", "mysqladmin": r"(?:^|\s)drop\s", "bq": r"^(?:-\S+\s+)*rm\s", "mongorestore": r"--drop\b", "mongoimport": r"--drop\b",
+_OWN_WAY = {"dropdb": r"^(?!--?(?:help|version)\b)\S", "mysqladmin": r"(?:^|\s)drop\s", "bq": r"^(?:-\S+\s+)*rm\s|(?:^|\s)--?replace(?:=true)?(?=\s|$)", "mongorestore": r"--drop\b", "mongoimport": r"--drop\b",
             "pg_restore": r"(?:^|\s)(?:-[1aCeOsvx]*c[1aCdeOsvx]*|--clean)(?=\s|$)", "influx": r"^(?:bucket\s+)?delete\b", "snow": r"\bstage\s+remove\b",
             "databricks": r"\b(?:tables|schemas|catalogs|volumes)\s+delete\b"}
 _NO_CODE = {"dropdb", "mysqladmin", "mongorestore", "mongoimport", "pg_restore"}
@@ -31,15 +32,22 @@ _TOOL = re.compile(r"(?i)(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _TOOLS)
 
 # A comment, but a text in quotes first: '--' starts none. MySQL runs what stands in /*! */.
 _COMMENT = re.compile(r"""'[^']*'|"[^"]*"|--[^\n]*|/\*(?!!).*?(?:\*/|\Z)""", re.S)
-_STATEMENT = re.compile(r"(?im);|^[ \t]*go[ \t]*$")
+_STATEMENT = re.compile(r"(?im)'[^']*'|\"[^\"]*\"|(;|^[ \t]*go[ \t]*$)")
 _KIND = r"(?:table|database|schema|keyspace|column|partition|tablespace|collection|measurement|series|owned|catalog|dataset|stage)"
 _GONE = re.compile(r"(?i)\bdrop\s+(?:(?:external|foreign|transient|dynamic|iceberg|hybrid)\s+)?" + _KIND + r"\b(?!\s+(?:if\s+exists\s+)?(?:#|tempdb\.))"
                    r"|\balter\s+table\b.{0,300}?\bdrop\s+(?!constraint|index|key|foreign|primary|check|default|not\b|expression|identity|row|clustering|search)"
                    r"|\btruncate\s+table\b(?!\s+#)|(?:^|['\"({\n]|\b(?:begin|then|else|do)\b)\s{0,99}truncate\s+(?!table\b|on\b|[-#(])[\w\"`\[]"
                    r"|\brestore\s+database\b.{0,300}?\breplace\b"
-                   r"|\bflush(?:all|db)\b|\.?\bdropDatabase['\"]?\s*[(:]|\.drop\(\s*[){]|\bdrop['\"]?\s*:\s*['\"]|\.(?:deleteMany|remove)\(\s*(?:\{\s*\})?\s*[,)]", re.S)
-_DELETE = re.compile(r"(?im)\bdelete\s+(?:top\s*\([^)]*\)\s*(?:percent\s+)?)?from\s+(?![#@])[^\s;]+|^[ \t]*delete[ \t]+(?!from\b|on\b|or\b|[#@])[\w\[\"`.]+")
-_NEXT = re.compile(r"(?i)\n\s*(?:select|insert|update|delete|exec|commit|begin|end|create|alter|print|if|use|set|declare|with|merge|drop|truncate|return)\b")
+                   r"|\b(?:create\s+or\s+)?replace\s+(?:schema|database)\b|\b(?:insert|load\s+data(?:\s.{0,300}?)?)\s+overwrite\s+(?!(?:local\s+)?directory\b)"
+                   r"|\bflush(?:all|db)\b|\.?\bdropDatabase['\"]?\s*[(:]|\.drop\(\s*[){]|\bdrop['\"]?\s*:\s*['\"]|\.(?:deleteMany|remove|updateMany)\(\s*(?:\{\s*\})?\s*[,)]", re.S)
+_ROWS = re.compile(r"(?im)\bdelete\s+(?:top\s*\([^)]*\)\s*(?:percent\s+)?)?from\s+(?![#@])[^\s;]+|^[ \t]*delete[ \t]+(?!from\b|on\b|or\b|where\b|[#@])[\w\[\"`.]+"
+                   r"|\bupdate\s+(?:only\s+)?(?![#@]|(?:set|of|on|statistics)\b)[\w.:\"`\[\]$]+(?:\s+(?:as\s+)?(?!set\b)\w+)?\s+set\s+(?:(?=\()|[^\s=(]+\s*=)"
+                   r"|\balter\s+table\s+\S+\s+(?:on\s+cluster\s+\S+\s+)?(?:delete|update)\b")
+_TEXT = re.compile(r"""'[^']*'|"[^"]*\"""")
+_TRUE = re.compile(r"(?i)\(\s*(?:1\s*=\s*1|true|1)\s*\)")
+_INSIDE = re.compile(r"(?is)\([^()]*\)|\bcase\b(?:(?!\bcase\b).)*?\bend\b")
+_OPEN = re.compile(r"(?i)\(|\bcase\b")
+_NEXT = re.compile(r"(?i)\n\s*(?:select|insert|update|delete|exec|commit|begin|end|create|alter|print|if|use|set|declare|with|merge|drop|truncate|return)\b(?!\s*=)")
 _SOME = re.compile(r"(?i)\b(?:where(?!\s*\(?\s*(?:1\s*=\s*1|true|1)\s*\)?\s*(?:$|returning))|using|join|limit)\b")
 _READS_IN = re.compile(r"(?im)^[ \t]*(?:\\(?:ir?|include|include_relative|\.)[ \t]+|\.read[ \t]+|:r[ \t]+|!?source[ \t]+(?=\S+\.(?:sql|cql)\b)|@@?(?=\S+\.sql\b))['\"]?([^\s;'\"]+)")
 
@@ -82,12 +90,30 @@ class _Unseen(Exception):
     pass
 
 
+def _flat(text: str) -> str:
+    """The text without its texts in quotes, what stands in brackets, and CASE ... END."""
+    text = _TRUE.sub(" 1 ", _TEXT.sub("''", text))
+    for _ in range(50):
+        text, n = _INSIDE.subn(" ", text)
+        if not n:
+            break
+    return text
+
+
+def _rest(text: str) -> str:
+    """What follows of the same statement. The next one starts on a line where no bracket and no CASE is open, at a ; outside quotes, or where its own bracket closes."""
+    for m in _NEXT.finditer(text):
+        if not _OPEN.search(head := _flat(text[:m.start()])):
+            return re.split("[);]", head)[0]
+    return re.split("[);]", _flat(text))[0]
+
+
 def _in(code: str, js: bool = False) -> str:
     """The first thing in this code that throws data away, or ""."""
     if not js:
         code = _COMMENT.sub(lambda m: m[0] if m[0][0] in "'\"" else " ", code)
-    for one in _STATEMENT.split(code):
-        found = _GONE.search(one) or not js and next((m for m in _DELETE.finditer(one) if not _SOME.search(_NEXT.split(one[m.end():m.end() + 9999], maxsplit=1)[0])), None)
+    for one in _STATEMENT.sub(lambda m: m[0] if m[1] is None else "\0", code).split("\0"):
+        found = _GONE.search(one) or not js and next((m for m in _ROWS.finditer(one) if not _SOME.search(_rest(one[m.end():m.end() + 9999]))), None)
         if found:
             return one[found.start():].lstrip(" \t\n.'\"({").split("\n")[0][:60].rstrip(" '\")}")
     return ""
@@ -264,5 +290,6 @@ def _look(command: str, folders: list[Path], depth: int) -> str:
             codes, names = [*codes, *more[0]], [*names, *more[1]]
         found = next(filter(None, (_in(w, js) for w in [line, *plain, *heredocs])), "") or check([*codes, *(h for h in heredocs if _READS_IN.search(h))], names, i, js)
         if found:
-            return f"it deletes data in a database: {found}"
+            every = re.match(r"(?i)(?:alter\s+table\s+\S+\s+(?:on\s+cluster\s+\S+\s+)?)?update", found)
+            return f"it {'changes every row of a database table' if every else 'deletes data in a database'}: {found}"
     return ""
