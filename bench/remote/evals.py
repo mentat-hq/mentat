@@ -234,7 +234,7 @@ def result_comment(item: dict, dest: Path, code: int, logtail: str) -> str:
         parts += ["", "**summary.md**", "", (dest / "summary.md").read_text()[:25000]]
     else:
         parts += ["", "No summary was written. Last lines of the run log:", "```", logtail[-3000:], "```"]
-    parts += ["", f"Full results on odin: `{dest}`. Scoring is left for the next Claude check-in."]
+    parts += ["", f"Full results on the PC that ran this: `{dest}`. Scoring is left for the next Claude check-in."]
     return "\n".join(parts)
 
 
