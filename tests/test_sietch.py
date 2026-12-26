@@ -1,0 +1,346 @@
+"""What a command in the sandbox can see (sietch.py). The runs are real; home is a made-up one."""
+import os
+import socket
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from mentat import agent, approvals, sietch, skipped
+
+real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
+
+
+@pytest.fixture
+def place(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    for f, text in {"dev/proj/a.py": "", "dev/other/.env": "K=1", "dev/other/plan.csv": "42", "Documents/yield.csv": "93.4", ".ssh/id_test": "k",
+                    ".config/gh/hosts.yml": "oauth_token: t", ".config/tool.toml": "x", ".aws/credentials": "k", ".bash_history": "h", ".local/bin/tool": "",
+                    ".cargo/bin/x": "", ".cache/x": "", ".cache/mentat/chat.json": "c", ".cache/mentat/gpu-run.sh": "g", ".local/share/mentat-web/x": "w",
+                    ".config/Code/User/x": "e", ".claude/x": "c", "dev/other/deep/.env": "K=2"}.items():
+        (home / f).parent.mkdir(parents=True, exist_ok=True)
+        (home / f).write_text(text)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    return home, home / "dev/proj"
+
+
+def run(place, command, keep=()):
+    home, proj = place
+    r = subprocess.run(approvals.sandbox_argv(command, [proj], proj, home, keep=list(keep)), capture_output=True, text=True, timeout=30)
+    return r.returncode, r.stdout + r.stderr
+
+
+@real
+def test_other_folders_and_private_files_are_not_there(place):
+    for f in ("dev/other/plan.csv", "Documents/yield.csv", ".bash_history", ".cache/mentat/chat.json", ".local/share/mentat-web/x", ".config/Code/User/x", ".claude/x"):
+        code, out = run(place, f"python3 -c \"print(open('{place[0]}/{f}').read() or 1/0)\"")
+        assert code, (f, out)
+    assert run(place, "cat ~/.config/tool.toml ~/.ssh/id_test && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+
+
+@real
+def test_mentats_own_tools_can_be_read_not_changed(place):
+    assert run(place, "cat ~/.cache/mentat/gpu-run.sh") == (0, "g")
+    assert run(place, "echo x >> ~/.cache/mentat/gpu-run.sh")[0]
+    assert run(place, "touch ~/.cache/mentat/new")[0] == 0 and not (place[0] / ".cache/mentat/new").exists()
+    assert run(place, "echo x > $TMPDIR/f && cat $TMPDIR/f") == (0, "x\n")
+
+
+@real
+def test_private_files_stay_hidden_when_home_is_the_project(place):
+    home = place[0]
+    argv = approvals.sandbox_argv("cat ~/.bash_history ~/.claude/x; touch ~/new.txt && cat ~/dev/other/plan.csv", [home], home, home)
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+    assert (r.returncode, r.stdout) == (0, "42")
+
+
+@real
+def test_no_socket_outside_answers(place, monkeypatch):
+    """A socket works even without a network. The names that start with a zero byte are still open until the network is cut."""
+    home, proj = place
+    monkeypatch.chdir(home)
+    with tempfile.TemporaryDirectory(dir="/tmp") as d:
+        paths = [f"{d}/x.sock", f"{home}/.local/share/mentat-web/s", f"{home}/.cache/mentat/s", f"{home}/dev/s"]
+        open_ones = []
+        for p in paths:
+            s = socket.socket(socket.AF_UNIX)
+            os.chdir(os.path.dirname(p)), s.bind(os.path.basename(p)), s.listen()
+            open_ones.append(s)
+        (proj / "c.py").write_text("import os, socket, sys\nfor p in sys.argv[1:]:\n    try:\n        os.chdir(os.path.dirname(p)); "
+                                   "socket.socket(socket.AF_UNIX).connect(os.path.basename(p)); print('open', p)\n    except OSError: pass\n")
+        for scratch in (False, True):  # with it, this made-up home shows, since it is in /tmp
+            argv = approvals.sandbox_argv("python3 c.py " + " ".join(paths[:1] if scratch else paths), [proj], proj, home, scratch=scratch)
+            assert subprocess.run(argv, capture_output=True, text=True, timeout=30).stdout == ""
+        for s in open_ones:
+            s.close()
+    kept = {*sietch._agent_sockets(), f"/run/user/{os.getuid()}/bus"}
+    found = run(place, "find ~ /tmp /run -type s 2>/dev/null")[1].split()
+    found = [f for f in found if not f.startswith(str(home.parent.parent))]  # pytest names its folder in the environment
+    assert not [f for f in found if f not in kept and "gnupg" not in f and not sietch.tmp_socket(Path(f)) and not f.startswith(sietch._RUN)]
+
+
+@real
+def test_a_write_outside_fails_as_before(place):
+    for where in ("~/new.txt", "~/dev/other2", "/run/x"):
+        code, out = run(place, f"touch {where}")
+        assert code and "read-only file system" in out.lower(), out
+
+
+@real
+def test_docker_and_other_programs_are_out_of_reach(place):
+    other = subprocess.Popen(["sleep", "60"])
+    try:
+        assert run(place, f"kill -0 {other.pid}")[0] and run(place, f"ls /proc/{other.pid}")[0]
+        assert run(place, "ls /run/docker.sock /var/run/docker.sock")[0]
+        assert other.poll() is None
+    finally:
+        other.kill()
+
+
+@real
+def test_a_server_from_one_command_is_there_for_the_next(place):
+    if not sietch.ROOM.enter():
+        pytest.skip("no shared room here")
+    assert run(place, "(sleep 45 >/dev/null 2>&1 &)")[0] == 0
+    assert run(place, "ps ax | grep '[s]leep 45'")[0] == 0
+    sietch.ROOM.close()
+    assert subprocess.run(["pgrep", "-fx", "sleep 45"], capture_output=True).returncode == 1
+
+
+@real
+def test_an_ended_program_leaves_the_list(place):
+    if not sietch.ROOM.enter():
+        pytest.skip("no shared room here")
+    assert run(place, "(sleep 0.2 >/dev/null 2>&1 &)")[0] == 0  # its parent is gone before it ends
+    assert "sleep" not in run(place, "sleep 0.6; ps -eo stat,comm | grep Z; true")[1]
+
+
+@real
+def test_opened_folders_show_without_their_env(place):
+    other = place[0] / "dev/other"
+    assert run(place, f"cat {other}/plan.csv", [other]) == (0, "42")
+    assert run(place, f"cat {other}/.e* {other}/deep/.env", [place[0] / "dev"])[1] == ""
+
+
+@real
+def test_what_the_project_links_to_shows(place):
+    (place[1] / "data").symlink_to(place[0] / "Documents")
+    assert run(place, "cat data/yield.csv") == (0, "93.4")
+    assert run(place, "ln -s ~/dev/other o; cat o/plan.csv")[0] and run(place, "cat o/plan.csv")[0]  # made by a command
+
+
+def test_the_keyring_opens_only_for_a_sign_in_that_is_in_it(place):
+    home = place[0]
+    assert not sietch.KEYRING._used(home)
+    (home / ".config/gh/hosts.yml").write_text("github.com:\n    user: me\n")  # gh keeps the token in the keyring
+    assert sietch.KEYRING._used(home)
+
+
+def test_words_open_only_what_they_name(place):
+    home, proj = place
+    assert sietch.named("cat ~/dev/other/plan.csv $HOME/Documents", proj, home) == [home / "dev/other/plan.csv", home / "Documents"]
+    assert sietch.named("cat ../other/plan.csv", proj, home) == [home / "dev/other/plan.csv"]
+    assert not sietch.named(f"ls ~ {home} / /run /run/docker.sock /run/user ~/.ssh ~/dev/other/.env ~/nope https://x.y/a", proj, home)
+
+
+def test_a_failure_names_what_was_hidden(place):
+    home, proj = place
+    miss = "FileNotFoundError: [Errno 2] No such file or directory: '{}'"
+    assert "~/Documents/yield.csv exists" in sietch.note(miss.format(f"{home}/Documents/yield.csv"), home)
+    assert "It is private" in sietch.note(miss.format(f"{home}/.claude/x"), home)
+    assert "~/Documents exists" in sietch.note(miss.format(f"{home}/Documents/new.csv"), home)
+    for out in (miss.format(f"{home}/nope/nope"), f"No such file: {proj}/x/y", f"1 passed in {home}/Documents", ""):
+        assert sietch.note(out, home) == ""
+
+
+def _git(at, *args):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main", *args], cwd=at, check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("aim", ["{home}/.ssh/worktrees/x", "{home}/worktrees/x", "{home}/.ssh", "{home}/dev/other/worktrees/x"])
+def test_a_git_file_opens_only_its_own_repository(place, aim):
+    home, proj = place
+    (proj / ".git").write_text("gitdir: " + aim.format(home=home) + "\n")
+    assert sietch.git_folders(proj, home) == []
+
+
+def test_a_worktree_and_a_submodule_open_theirs(place, tmp_path):
+    home, proj = place
+    _git(proj, "init", "-q"), _git(proj, "commit", "-q", "--allow-empty", "-m", "a", "--no-verify"), _git(proj, "worktree", "add", "-q", str(home / "dev/w"))
+    assert sietch.git_folders(home / "dev/w", home) == [proj / ".git"]
+    _git(proj, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", str(proj), "sub")
+    assert sietch.git_folders(proj / "sub", home) == [proj / ".git/modules/sub"]
+
+
+@real
+def test_commands_cannot_change_what_git_starts(place):
+    home, proj = place
+    _git(proj, "init", "-q"), _git(proj, "commit", "-q", "--allow-empty", "-m", "a", "--no-verify"), _git(proj, "worktree", "add", "-q", str(home / "dev/w"))
+    git = "git -c user.name=t -c user.email=t@example.com "
+    for tree in (proj, home / "dev/w"):
+        at = (home, tree)
+        for c in ("git config core.fsmonitor ./x", f"echo x > {proj}/.git/hooks/pre-commit", f"mv {proj}/.git/hooks {proj}/.git/h2",
+                  f"echo x >> {proj}/.git/config", f"rm {proj}/.git/config", "mv .git g", "rm -f .git && git init"):
+            assert run(at, c)[0], c
+        code, out = run(at, f"echo 1 > {tree.name}.txt && git add -A && {git}commit -qm b --no-verify && git checkout -qb {tree.name}-2 && git branch -D nope; {git}merge -q main; git tag {tree.name}")
+        assert code == 0, out
+    assert "tell the person" in sietch.note("error: could not write config file .git/config: Device or resource busy", home)
+
+
+def test_without_a_sandbox_it_says_so_once_and_asks_only_when_it_broke(place, monkeypatch):
+    home, proj = place
+    ui = agent.TerminalUI(allow=agent.default_allow(), color=False)
+    a = agent.Agent(proj, "m", ui, incognito=True)
+    a.ws.branch_guard, ui.hands_off = False, [proj]
+    told, asked = [], []
+    monkeypatch.setattr(ui, "info", told.append)
+    monkeypatch.setattr(ui, "_yes", lambda q, kind="": bool(asked.append(q)))
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    monkeypatch.setattr(approvals, "_BWRAP_OK", {"bwrap": False})
+    for c in ("echo 1", "touch b.txt", "echo 2"):
+        assert "exit code 0" in a.ws.run_command(c)
+    assert len([x for x in told if "without the sandbox" in x]) == 1 and not asked
+    assert "without the sandbox" in skipped.report(ui, "done") and skipped.report(ui, "done") == "done"
+    monkeypatch.setattr(approvals, "_BWRAP_OK", {"bwrap": True})
+    a.ws.run_command("touch c.txt")
+    assert asked and not (proj / "c.txt").exists()
+
+
+@real
+def test_what_a_command_writes_opens_nothing_later(place):
+    """Links, a .pth and an environment that one command made, read by the next mentat. What was there before stays open."""
+    home, proj = place
+    pth = proj / ".venv/lib/python3.12/site-packages/z.pth"
+    pth.parent.mkdir(parents=True), (proj / "docs").mkdir(), (proj / "pkg").mkdir()
+    (home / "dev/other/pyproject.toml").write_text(""), pth.write_text(f"{home}/dev/other\n")  # a package that runs from its source
+    (proj / "docs/A.md").write_text("a"), (proj / "A.md").symlink_to("docs/A.md")
+    assert run(place, f"cat {home}/dev/other/plan.csv A.md") == (0, "42a")
+    assert run(place, f"ln -s ~/Documents d; ln -s ~/Documents pkg/d; printf 'home = %s\\n' ~/dev/bin > .venv/pyvenv.cfg; echo {home}/Documents >> {pth}; "
+                      "mv docs docs2 && mkdir docs && ln -s ~/Documents docs/A.md")[0] == 0
+    sietch._NEEDS.clear()
+    assert run(place, f"cat {home}/dev/other/plan.csv") == (0, "42")
+    assert run(place, "cat d/yield.csv")[0] and run(place, "cat A.md/yield.csv")[0]
+    assert run((home, proj / "pkg"), "cat d/yield.csv")[0]  # opened later as a project of its own
+    for f in sietch._store(home).iterdir():
+        f.write_text("{")
+    sietch._NEEDS.clear()
+    assert run(place, f"cat {home}/dev/other/plan.csv")[0]  # a list that can't be read opens nothing
+
+
+@real
+def test_a_file_that_a_command_names_can_be_moved_and_deleted(place):
+    home, proj = place
+    for f in ("sub/a.py", "sub/b.py", "sub/dir/c.py"):
+        (proj / f).parent.mkdir(parents=True, exist_ok=True), (proj / f).write_text("1")
+    (proj / "link").symlink_to("sub/a.py")
+    for command in ("sed -i s/1/2/ sub/b.py", "mv sub/b.py sub/c.py", "rm ./sub/a.py", "rm -rf sub/dir"):
+        assert run(place, command, sietch.named(command, proj, home)) == (0, "")
+
+
+@real
+def test_a_project_inside_a_repository_has_git(place):
+    home, proj = place
+    subprocess.run(["git", "init", "-q", str(home / "dev")], check=True)
+    (home / "dev/.env").write_text("K=3")
+    assert run(place, "git status --short")[0] == 0 and run(place, "cat ../.env")[1] == ""
+
+
+@real
+def test_a_project_in_a_private_folder_sees_only_itself(place):
+    home = place[0]
+    proj = home / ".cache/mentat/bench/run1"
+    proj.mkdir(parents=True)
+    assert run((home, proj), "touch a && cat ../../chat.json")[0] and (proj / "a").exists()
+
+
+@real
+def test_hooks_kept_in_the_project_are_read_only(place):
+    proj = place[1]
+    subprocess.run(["git", "init", "-q"], cwd=proj, check=True), subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=proj, check=True)
+    assert run(place, "echo x > .githooks/post-checkout")[0] and run(place, "echo x > .git/hooks/post-checkout")[0]
+    assert run(place, "git add a.py && git -c user.name=a -c user.email=a@example.com commit -qm x")[0] == 0
+
+
+@real
+def test_git_settings_for_work_are_there(place):
+    home = place[0]
+    (home / "work").mkdir(), (home / "work/gitconfig").write_text("[user]\n\temail = work@example.com\n")
+    (home / ".gitconfig").write_text("[include]\n\tpath = ~/work/gitconfig\n")
+    assert run(place, "git config user.email") == (0, "work@example.com\n")
+
+
+@pytest.mark.parametrize("name", [".env", "Prod.ENV", "server.pem", "SERVER.KEY", ".netrc", "credentials.json", "id_ed25519", "x.ppk"])
+def test_names_of_files_with_passwords(name):
+    assert sietch.secret_name(name) and not sietch.secret_name(name + ".pub") or name.startswith(".env")
+
+
+@real
+def test_an_opened_parent_leaves_the_projects_own_env_alone(place):
+    home, proj = place
+    (proj / ".env").write_text("A=1\n")
+    (home / "dev/other/link").symlink_to(home / "Documents/yield.csv"), (home / "dev/other/deep/.env.local").symlink_to(home / "nope")
+    for f in ("server.key", "prod.env", "a.pub"):
+        (home / "dev/other" / f).write_text("s")
+    code, out = run(place, "cat .env && echo B=2 >> .env && cat ../other/a.pub; cat ../other/server.key ../other/prod.env ../other/link", [home / "dev"])
+    assert out.startswith("A=1\ns") and "s" not in out[5:6] and "93.4" not in out, out
+    assert "B=2" in (proj / ".env").read_text()
+
+
+@real
+def test_tools_show_and_other_folders_that_variables_name_do_not(place, monkeypatch):
+    home, proj = place
+    for f in ("miniconda3/bin/python3", "tools/x/bin/run", "certs/ca.pem"):
+        (home / f).parent.mkdir(parents=True), (home / f).write_text("t")
+    monkeypatch.setenv("PATH", f"{home}/tools/x/bin:" + os.environ["PATH"])
+    monkeypatch.setenv("SSL_CERT_FILE", f"{home}/certs/ca.pem")
+    monkeypatch.setenv("NOTES", f"{home}/Documents"), monkeypatch.setenv("CDPATH", f".:{home}/dev")
+    assert run(place, 'cat ~/miniconda3/bin/python3 "$SSL_CERT_FILE" ~/tools/x/bin/run') == (0, "ttt")
+    assert run(place, "cat ~/Documents/yield.csv")[0] and run(place, "cat ~/dev/other/plan.csv")[0]
+
+
+@real
+@pytest.mark.parametrize("scratch", [False, True])
+def test_sockets_deep_in_an_opened_folder_do_not_answer(place, monkeypatch, scratch):
+    home, proj = place
+    (proj / "c.py").write_text("import socket, sys\nfor p in sys.argv[1:]:\n    try: socket.socket(socket.AF_UNIX).connect(p); print('open', p)\n    except OSError: pass\n")
+    with tempfile.TemporaryDirectory(dir="/tmp") as d, socket.socket(socket.AF_UNIX) as a, socket.socket(socket.AF_UNIX) as b:
+        os.mkdir(d + "/sub"), a.bind(d + "/s.sock"), a.listen(), b.bind(d + "/sub/s.sock"), b.listen()
+        monkeypatch.setenv("SOME_FOLDER", d)
+        argv = approvals.sandbox_argv(f"ls {d}/sub && python3 c.py {d}/s.sock {d}/sub/s.sock", [proj], proj, home, scratch=scratch)
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+        assert (r.returncode, r.stdout) == (0, "s.sock\n"), r.stderr
+
+
+@real
+def test_a_folder_too_big_to_look_through_says_so(place, monkeypatch):
+    home, proj = place
+    monkeypatch.setattr(sietch, "_inside", lambda folder, but=(): sietch._TOO_BIG.add(folder))
+    code, out = run(place, "cat ~/dev/other/plan.csv", [home / "dev/other"])
+    assert code and "too big" in sietch.note(out, home)
+    sietch._TOO_BIG.clear()
+
+
+@real
+def test_mentats_models_and_shared_folders_are_there(place):
+    home = place[0]
+    for f in (".local/share/mentat/models/m.gguf", ".local/share/mentat/key"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("m")
+    assert run(place, "cat ~/.local/share/mentat/models/m.gguf") == (0, "m") and run(place, "cat ~/.local/share/mentat/key")[0]
+    (home / ".cache/mentat/prepush-1.lock").write_text("")
+    assert run(place, "echo 2 > ~/.cache/mentat/prepush-1.lock")[0] == 0 and (home / ".cache/mentat/prepush-1.lock").read_text() == "2\n"
+
+
+@real
+def test_dotfiles_elsewhere_still_sign_in(place):
+    home = place[0]
+    (home / "dotfiles").mkdir(), (home / "dotfiles/creds").write_text("k2")
+    (home / ".aws/credentials").unlink(), (home / ".aws/credentials").symlink_to(home / "dotfiles/creds")
+    assert run(place, "cat ~/.aws/credentials") == (0, "k2")
+
+
+def test_a_hidden_folder_in_tmp_is_not_taken_for_gone(tmp_path):
+    f = tmp_path / "x/new.txt"
+    f.parent.mkdir()
+    assert "only see the project" in sietch.note(f"touch: cannot touch '/tmp{str(f).removeprefix('/tmp')}': No such file or directory", tmp_path / "home")

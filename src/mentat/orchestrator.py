@@ -1434,7 +1434,7 @@ class Orchestrator:
         """Build a #87-style fresh-worker retry brief when a worker stopped mid-edit with uncommitted changes."""
         diff = ""
         try:
-            r = subprocess.run(["git", "diff"], cwd=self._work_root(), capture_output=True, text=True, timeout=10)
+            r = subprocess.run(["git", "diff", "--ignore-submodules=dirty"], cwd=self._work_root(), capture_output=True, text=True, timeout=10)
             if r.returncode == 0 and r.stdout.strip():
                 diff = r.stdout.strip()
         except Exception:  # noqa: BLE001 - non-git workspace or git unavailable

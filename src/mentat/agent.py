@@ -767,7 +767,7 @@ def git_status_note(root: Path) -> str:
     if not (root / ".git").exists():
         return ""
     try:
-        st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        st = subprocess.run(["git", "status", "--short", "--ignore-submodules=dirty"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
         return ("\n\n(Current git status:\n" + st[:1000] + ")") if st else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -1245,7 +1245,7 @@ class Agent:
         task = str(info.get("task") or "the last task").strip()
         when = time.strftime("%H:%M", time.localtime(float(info.get("started") or time.time())))
         try:
-            st = subprocess.run(["git", "status", "--short"], cwd=self.ws.root, capture_output=True,
+            st = subprocess.run(["git", "status", "--short", "--ignore-submodules=dirty"], cwd=self.ws.root, capture_output=True,
                                 text=True, timeout=5).stdout.rstrip("\n")
         except (OSError, subprocess.SubprocessError):
             st = ""

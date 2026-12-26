@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import difftext, edittx, lineends, links, main_guard, newfolders
+from . import sietch, difftext, edittx, lineends, links, main_guard, newfolders
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -1197,7 +1197,7 @@ class Workspace:
                         f"the project's folder and stay in it: `cd {name} && gh pr create ...`.")
             if missing := self._checks_missing(project, "open the PR"):
                 return missing
-            st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no", cwd=at)
+            st_code, st_out = self._git("status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty", cwd=at)
             if st_code == 0 and st_out:
                 return ("error: [fix-arg] NOT RUN: working tree has uncommitted changes. Commit and push your "
                         "changes before opening a PR.")
@@ -1283,7 +1283,12 @@ class Workspace:
                     self.access.saw_envs(command)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 scratch = scratch_for(self.ui, command)
-                argv = sandbox_argv(command, zones, self.root, scratch=scratch) if zones else None
+                argv = sandbox_argv(command, zones, self.root, scratch=scratch, keep=sietch.opened(self.ui, command, self.root)) if zones else None
+                if zones and argv is None and not isinstance(zones, ReadOnly):
+                    if sietch.stopped_working():
+                        return self.run_command(orig, timeout, _ask="mentat's sandbox stopped working")
+                    from .skipped import unboxed
+                    unboxed(self.ui)
                 stopped = guard_log() if argv else ""
                 if stopped:
                     env["MENTAT_GUARD_LOG"] = stopped
@@ -1423,7 +1428,7 @@ class Workspace:
                           or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
                     out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
                             f"Commit here and push with `git push origin HEAD:{br}`.")
-                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}"
+                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}{sietch.note(out) if boxed else ''}"
             if is_create:
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
                 if br_code == 0 and br.startswith("mentat/"):
@@ -1450,7 +1455,7 @@ class Workspace:
         """Files changed since HEAD that still hold conflict markers, when `command` makes a git commit."""
         if not self._COMMIT_RX.search(command):
             return []
-        code, out = self._git("diff", "HEAD", "--name-only", "--diff-filter=ACMRU")
+        code, out = self._git("diff", "--ignore-submodules=dirty", "HEAD", "--name-only", "--diff-filter=ACMRU")
         if code != 0:
             return []
         found = []

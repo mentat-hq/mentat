@@ -70,9 +70,9 @@ def test_files(root: Path, changed: list[str]) -> list[str]:
 def diff_files(root: Path, base: str = "") -> list[str]:
     """Files that differ from HEAD (tracked and untracked) or were committed since base, from git, not the action log."""
     try:
-        r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=root,
+        r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=dirty"], cwd=root,
                            capture_output=True, text=True, timeout=30)
-        since = subprocess.run(["git", "diff", "--name-only", base, "HEAD"], cwd=root, capture_output=True, text=True,
+        since = subprocess.run(["git", "diff", "--name-only", "--ignore-submodules=dirty", base, "HEAD"], cwd=root, capture_output=True, text=True,
                                timeout=30).stdout.splitlines() if base else []
     except (OSError, subprocess.SubprocessError):
         return []
@@ -133,11 +133,12 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
                 extra_args += ["--deselect", node]
     cmd = [*py, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *extra_args, *args]
     if zones:
-        from . import approvals
+        from . import approvals, sietch
         own = [code_root, code_root.parent] if code_root is not None else []
         # edittx's cache folder is in /tmp, read-only in there: 11 of mentat's own tests failed on that alone (#311).
         line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
-        cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root) or cmd
+        cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root,
+                                     keep=[Path(root), *sietch.named(line, Path(root), Path.home().resolve())]) or cmd
     try:
         r = stopping.run(cmd, cwd=code_root or root, timeout=TIMEOUT, cancel=cancel, env=env)
     except (OSError, subprocess.SubprocessError):

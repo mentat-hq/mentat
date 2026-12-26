@@ -268,7 +268,7 @@ def step_back(steps: list[tuple[str, str]], files) -> str | None:
 def dirty(wt: Worktree) -> bool:
     if not isinstance(wt, Worktree):
         return wt.dirty()
-    code, out = git(wt.path, "status", "--porcelain")
+    code, out = git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty")
     return code == 0 and bool(out.strip())
 
 

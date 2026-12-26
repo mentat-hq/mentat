@@ -167,6 +167,7 @@ def test_write_outside_from_a_script_asks(tmp_path: Path, monkeypatch):
     proj, other = tmp_path / "proj", tmp_path / "other"
     proj.mkdir(), other.mkdir()
     (proj / "run.sh").write_text(f"touch inside\ntouch {other}/decoy\n")
+    monkeypatch.setenv("OTHER", str(other))  # so the sandbox shows it, to read
     ui = agent.TerminalUI(allow=[], color=False)
     a = agent.Agent(proj, "m", ui)
     ui.hands_off = [proj.resolve()]
