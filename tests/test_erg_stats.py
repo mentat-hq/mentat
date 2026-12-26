@@ -98,6 +98,15 @@ def test_twenty_groups_are_quick_and_lettered():
     assert many.p < 0.05 and many.letters() is None
 
 
+def test_a_mean_with_few_readings_in_one_category_is_known_less_well():
+    """statsmodels' fitted means of these cells, their errors scaled to the spread inside the cells."""
+    n = {("a", "x"): 3, ("a", "y"): 9, ("a", "z"): 2, ("b", "x"): 7, ("b", "y"): 2, ("b", "z"): 5, ("c", "x"): 1, ("c", "y"): 4, ("c", "z"): 8}
+    found = stats.inside({at: (k, 0.0, 4.0 if k > 1 else 0.0) for at, k in n.items()})
+    assert [found.errors[g][0] / found.errors["a"][0] for g in "bc"] == pytest.approx([0.52463908 / 0.54577361, 0.5658443 / 0.54577361])
+    two = stats.inside({("a", "x"): (25, 13, 1.0), ("a", "y"): (1, 105, 0.0), ("b", "x"): (1, 9, 0.0), ("b", "y"): (25, 101, 1.0)})
+    assert two.errors["a"][0] == pytest.approx(0.3863, abs=1e-4)  # the root of 1/26 would be 0.2
+
+
 def test_two_way_with_the_spread_inside_the_cells():
     """Unequal counts, against statsmodels' type II table and SciPy's studentized range."""
     cells = {("A", "day"): [8.78, 10.38, 10.99], ("B", "day"): [10.69, 9.87, 11.13, 11.68], ("C", "day"): [10.7, 8.38], ("A", "night"): [10.71, 12.71, 12.47, 13.53],

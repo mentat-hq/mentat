@@ -58,6 +58,14 @@ def test_excel_names_the_separator(read):
     assert values(read("sep=;\nv;k\n1,5;a\n"), "v") == [1.5]
 
 
+def test_cells_between_semicolons(read):
+    t = read("Export, line 3\na;b\n0,1;1,25\n0,2;1,26\n")
+    assert values(t, "b") == [1.25, 1.26] and t.notes[0] == "the first line isn't part of the table and was left out"
+    assert list(read('tool,"width (um; mean)"\nA,1.5\nB,2.5\n', "quoted.csv").columns) == ["tool", "width (um; mean)"]
+    assert values(read("id,tags\n1,x;y\n2,y;z\n3,x;z\n", "tags.csv"), "tags") == ["x;y", "y;z", "x;z"]
+    assert values(read("a;b\n0,5;1,25\n0,7;1,5\n", "comma.csv"), "a") == [0.5, 0.7]
+
+
 def test_lines_above_the_names_and_no_names(read):
     t = read("Report of lot 7\n\na,b\n1,2\n3,4\n")
     assert list(t.columns) == ["a", "b"] and t.notes == ["the first 2 lines aren't part of the table and were left out"]

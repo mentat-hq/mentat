@@ -143,25 +143,37 @@ def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
     if "header=false" in how:
         notes.insert(0, "its first line holds no names, so the columns are called column0, column1 and so on")
     if above:
-        notes.insert(0, f"the first {above} lines aren't part of the table and were left out")
+        notes.insert(0, f"the first {f'{above} lines aren' if above > 1 else 'line isn'}'t part of the table and {'were' if above > 1 else 'was'} left out")
     return {"direct": False, "fixes": {}, "notes": notes, **_about(duck.file(to), to, zones, ask)}
 
 
 def _dialect(path: Path, ask: Callable) -> tuple[str, int]:
-    """How the cells are separated, and how many lines stand above the table. The first line decides between ; tab and | because
-    DuckDB takes 0,5;1,25 apart at the commas."""
+    """How the cells are separated, and how many lines stand above the table."""
     with path.open("rb") as f:
-        head = f.readline(1_000_000)
-    how = ""
-    if named := re.fullmatch(rb"\W*sep=(.)\s*", head):  # a line that Excel writes
+        head = f.read(1_000_000)
+    how, first = "", head.split(b"\n", 1)[0]
+    if named := re.fullmatch(rb"\W*sep=(.)\s*", first):  # a line that Excel writes
         how = f", delim={duck.text(named[1].decode('latin-1'))}, skip=1"
-    else:
-        most = max(b";", b"\t", b"|", key=head.count)
-        if head.count(most) and head.count(most) >= head.count(b","):
-            how = f", delim={duck.text(most.decode())}"
+    elif apart := _between(head):
+        how = f", delim={duck.text(apart)}"
     seen = ask(f"SELECT HasHeader h, SkipRows::INT s, Columns::VARCHAR c FROM sniff_csv({duck.file(path)}, comment=''{how})", [path])[0][0]
     header, above = seen["h"] or not re.search("'type': (?!VARCHAR)", seen["c"]), 0 if "skip=" in how else seen["s"]
     return how + (f", skip={above}" if above else "") + f", header={'true' if header else 'false'}", above
+
+
+def _between(head: bytes) -> str:
+    """; tab or | if one of them separates the cells, because DuckDB takes 0,5;1,25 apart at the commas. Told by the names, which may stand
+    under a title: they hold as many of them as most lines do, and no more commas than that."""
+    lines = [line for line in re.sub(rb'"[^"]*"', b"", head).splitlines()[:50] if line.strip()]
+    for sign in (b";", b"\t", b"|"):
+        counts = [line.count(sign) for line in lines]
+        most = max(set(counts) - {0}, key=counts.count, default=0)
+        if not most or 2 * counts.count(most) < len(lines):
+            continue
+        at = counts.index(most)
+        if lines[at].count(b",") <= most and not (at and lines[at].count(b",") and lines[at - 1].count(b",") == lines[at].count(b",")):
+            return sign.decode()
+    return ""
 
 
 def _is_utf8(head: bytes) -> bool:

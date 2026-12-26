@@ -282,7 +282,14 @@ def inside(cells: dict[tuple[str, str], tuple[int, float, float]]) -> Groups | N
         i, j = number.get(a), number.get(c)
         both = (back[i][i] if i is not None else 0) + (back[j][j] if j is not None else 0) - (2 * back[i][j] if i is not None and j is not None else 0)
         return math.sqrt(both * noise), df
-    errors = {g: (math.sqrt(noise / sum(cells[g, p][0] for p in places)), df) for g in groups}
+    # each mean is taken over the categories in equal parts, so where a group has few readings in one of them it is known less well
+    weight = [math.fsum(cells[g, p][0] / every[p] for p in places) / len(places) for g in free]
+    base_error = math.fsum(1 / n for n in every.values()) / len(places) ** 2
+
+    def own(g):
+        c = [(g == h) - w for h, w in zip(free, weight)]
+        return base_error + math.fsum(a * b * v for a, row in zip(c, back) for b, v in zip(c, row))
+    errors = {g: (math.sqrt(own(g) * noise), df) for g in groups}
     found = Groups("Two-way ANOVA", f, (k - 1, df), f_tail(f, k - 1, df), None, {g: base + gaps[g] for g in groups}, errors=errors)
     return _pairs(found, error)
 

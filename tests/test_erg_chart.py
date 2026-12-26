@@ -282,3 +282,22 @@ def test_a_setting_called_time_is_no_day(of):
     r = random.Random(4)
     rows = [(m, t, round(20 + (m == 1) * (t - 150) / 25 + r.gauss(0, .5), 2)) for m in (1, 2) for t in (100, 150, 200) for _ in range(5)]
     assert of(_made("tool,sinter_time,y", rows), x="sinter_time").head.startswith("The gaps in y between the groups of tool change with sinter_time")
+
+
+def test_a_tool_with_one_batch_does_not_stop_the_others(of):
+    rows = [(t, f"B{b}", 10 * b + 3 * (t == "B") + i / 5) for t in "AB" for b in range(1, 10) for i in range(2)] + [("C", "B1", 11), ("C", "B1", 11.2)]
+    said = of(["tool,batch,y", *(",".join(map(str, r)) for r in rows)], x="batch").text()
+    assert said.startswith("B runs 3 above A in y within the same batch") and "left out of the test: C." in said
+
+
+def test_one_value_per_lot_copied_to_every_wafer(of):
+    rows = [(t, f"L{t}{i}", f"C{t}{i}{j}", f"M{t}{i}", 10 + 3 * i + 4.5 * (t == "B")) for t in "AB" for i in range(3) for j in range(3) for _ in range(2)]
+    said = of(["tool,lot,cassette,api_batch,y", *(",".join(map(str, r)) for r in rows)]).text()
+    assert "one mean per lot and tool" in said and "p = 0.14" in said
+    assert "it explains 100% of the spread" in of(["tool,api_batch,y", *(f"{r[0]},{r[3]},{r[4]}" for r in rows)]).text()
+
+
+def test_operators_too_few_to_compare_leave_it_to_their_lots(of):
+    rows = [(t, "O2" if t == "B" and i > 2 else "O1", f"L{t}{i}", 10 + 20 * (t == "B") + i / 5 + j / 10) for t in "AB" for i in range(6) for j in range(2)]
+    said = of(["tool,operator,lot,y", *(",".join(map(str, r)) for r in rows)]).text()
+    assert said.startswith("B runs 20 above A") and "one mean per lot and tool" in said and "Too few operators" in said

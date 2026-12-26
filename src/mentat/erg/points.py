@@ -90,14 +90,20 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
                 return Points([lot, c])
             plain = [one for one in plain if one != c]
     if plain:
-        best = min(outer or plain, key=lambda c: tried[c]["k"])  # the coarsest covers the finer ones inside it
+        every = outer or plain
+        best = min(every, key=lambda c: tried[c]["k"])  # the coarsest covers the finer ones inside it
+        if tried[best]["many"] < 2 and tried[best]["different"] < tried[best]["k"] and (finer := [c for c in every if tried[c]["many"] > 1]):
+            # one operator ran all of tool A and half of B: operators leave nothing to compare, their lots do
+            found.said.append(f"Too few {best}s to count each one once, so part of a difference can come from the {best}.")
+            outer, plain = [c for c in outer if c in finer], finer
+            best = min(finer, key=lambda c: tried[c]["k"])
         crossed = [c for c in outer if c != best and tried[best]["many"] and across([c], best)]
         crossed = [c for c in crossed if all(tried[o]["k"] >= tried[c]["k"] or across([c], o) for o in crossed)]  # lots inside a batch: the batch
         # An operator's mean over all lots would hide how much lots differ. So lots that ran on one tool only come first, then what explains more
         best, *others = sorted([best, *crossed], key=lambda c: (tried[c]["different"] < tried[c]["k"], -_share(tried[c])))
         found.by, found.alone = [best], tried[best]["many"] == 0
         if not found.alone:
-            found.said = [f'Readings of the same {c} may belong together too: "unit": "{c}" counts each {c} once instead.' for c in others[:2]]
+            found.said += [f'Readings of the same {c} may belong together too: "unit": "{c}" counts each {c} once instead.' for c in others[:2]]
             if (share := _share(tried[best])) >= 0.005:
                 found.said.insert(0, f"{best} explains {share:.0%} of the spread inside a {d['group']}.")
             if not d.get("x") and everywhere(best):
@@ -126,12 +132,16 @@ def _nested(sources: list[str], ask: Callable) -> list[dict | None]:
 
 
 def _ratio(t: dict) -> float:
-    if t["k"] <= t["groups"] or t["n"] <= t["k"] or not t["inside"]:
+    if t["k"] <= t["groups"] or t["n"] <= t["k"]:
         return 0.0
+    if t["inside"] <= 1e-12 * t["apart"]:  # one value per lot, copied to each of its wafers
+        return math.inf if t["apart"] > 0 else 0.0
     return max(0.0, t["apart"]) / (t["k"] - t["groups"]) / (t["inside"] / (t["n"] - t["k"]))
 
 
 def _share(t: dict) -> float:
     """How much of the spread inside a group lies between its holders."""
     f = _ratio(t)
+    if f == math.inf:
+        return 1.0
     return max(0.0, (f - 1) / (f - 1 + t["size"])) if f else 0.0

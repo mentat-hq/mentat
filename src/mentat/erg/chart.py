@@ -187,6 +187,12 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
     shared = {r["grain"]: r for r in ask(" UNION ALL ".join(f"""SELECT '{g}' grain, count(*) places, coalesce(sum(n), 0)::BIGINT n FROM
       (SELECT count(*) n FROM {mine} GROUP BY {at} HAVING count(DISTINCT g) = {len(names)})""" for g, at in cut.items()))[0]}
     grain = next((g for g in cut if shared[g]["places"] > 1 and 2 * shared[g]["n"] >= every), None)
+    if grain is None and len(names) > 2:  # a tool that ran one batch must not stop the others from being compared within theirs
+        lone = [one["g"] for one in ask(f"SELECT g FROM {mine} GROUP BY g HAVING count(DISTINCT x) = 1 ORDER BY g")[0]]
+        if lone and len(names) - len(lone) > 1:
+            test, how, same = _over(d, table, ask, source, held, {g: v for g, v in groups.items() if g not in lone}, found)
+            if test:
+                return test, f"{how} Only one value of {x}, so left out of the test: {call(d['group'], *lone[:10])}.", same
     if grain is None or shared[grain]["places"] * len(names) > CELLS:
         most = max(shared.values(), key=lambda r: r["n"])
         some = f"Only {most['n']:,} of {every:,} readings have a value of {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
