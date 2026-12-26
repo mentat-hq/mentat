@@ -140,43 +140,59 @@ def test_ghost_chats_share_nothing_with_the_chats_around_them(repo, tmp_path):  
     assert not [f for f in tmp_path.rglob("*.json") if "secret.txt" in f.read_text()]
 
 
+LEAVE = {"new chat": {"type": "clear"}, "ghost chat": {"type": "set_incognito", "on": True},
+         "ghost off": {"type": "set_incognito", "on": False}, "a saved chat": {"type": "load_session"}}
+
+
 @pytest.mark.parametrize("ghost", [False, True])
-def test_new_chat_during_a_run_stops_it_and_keeps_its_report_out(repo, tmp_path, ghost):  # noqa: F811
+@pytest.mark.parametrize("way", LEAVE)
+def test_a_running_worker_keeps_its_chat_open(repo, tmp_path, way, ghost):  # noqa: F811
+    if way == "ghost off" and not ghost:
+        pytest.skip("there is no ghost chat to leave")
     h = Harness(repo, tmp_path, block=True)
+    _task_until_it_runs(h, "old.txt")
+    h.send({"type": "cancel"})
+    h.wait("cancelled")
+    _switch(h, {"type": "clear"})
     if ghost:
         _switch(h, {"type": "set_incognito", "on": True}, "incognito")
-    h.send({"type": "task", "text": "please write old.txt"})
+    _task_until_it_runs(h, "new.txt")
+    _allow(h.main)
+    wt, saved, seen = h.orch.worktree, h.main.list_sessions(), len(h.events())
+    msg = {**LEAVE[way], **({"id": saved[0]["id"]} if way == "a saved chat" else {})}
+    for tries in (1, 2):
+        _switch(h, msg, "note")
+        assert h.events("note")[-1]["text"] == "A worker is running: stop it first."
+        assert h.orch.busy and not h.main.cancel.is_set() and h.orch.worktree is wt and h.main.incognito == ghost
+        assert len({e["id"] for e in h.events("note")}) == tries  # each try is answered
+    new = h.events()[seen:]
+    assert len(_allowed(h.main)) == 3 and "new.txt" in _said(h.main.messages) and h.main.list_sessions() == saved
+    assert not [e for e in new if e["type"] == "cleared" and not e.get("idle")]
+    drawn = [e for e in new if e["type"] == "restored"]  # a panel that emptied itself gets the run back, now and later
+    assert len(drawn) == (2 if way in ("new chat", "ghost chat") else 0)
+    assert all("new.txt" in e["run"][0]["text"] for e in drawn) and h.main.ui.run_log.before is not None
+    h.send({"type": "cancel"})  # stopped: now it can be left, also before the worker has wound down
+    _switch(h, msg, "restored" if way == "a saved chat" else "cleared")
+    assert len(h.events("note")) == 2 and not h.orch.busy and not h.main.cancel.is_set() and h.orch.pending_steer == []
+    assert (h.orch.worktree is None or h.orch.worktree.path != wt.path)
+    assert "new.txt" not in _said(h.orch.messages) + _said(h.main.messages)
+    assert (wt.path / "new.txt").exists()  # its edits stay
+    h.close()
+    if ghost:
+        assert not [f for f in tmp_path.rglob("*.json") if "new.txt" in f.read_text()]
+        return
+    filed = [json.loads(f.read_text()) for f in (tmp_path / "s.history").glob("*.json")]
+    chat = next(c for c in filed if "new.txt" in str(c["messages"]))
+    assert "(stopped)" in chat["messages"][-1]["content"] and chat["chat"]["worktree"]["path"] == str(wt.path)
+    assert [j["state"] for j in chat["chat"]["jobs"]] == ["stopped"]
+
+
+def _task_until_it_runs(h, name):
+    h.send({"type": "task", "text": f"please write {name}"})
     end = time.time() + 10
-    while not (h.orch.worktree and (h.orch.worktree.path / "old.txt").exists()):
+    while not (h.orch.busy and h.orch.worktree and (h.orch.worktree.path / name).exists()):
         assert time.time() < end
         time.sleep(0.02)
-    wt = h.orch.worktree
-    h.orch.pending_steer.append({"id": None, "text": "for the old chat"})
-    _switch(h, {"type": "clear"})
-    assert not h.orch.busy and not h.main.cancel.is_set()
-    assert h.orch.worktree is None and h.orch.pending_steer == []
-    assert _said(h.orch.messages) == "" and _said(h.main.messages) == ""
-    assert (wt.path / "old.txt").exists()  # its edits stay
-    h.close()
-    filed = h.main.list_sessions()
-    if ghost:
-        assert filed == [] and not list(tmp_path.glob("logs/*"))
-    else:
-        saved = json.loads((tmp_path / "s.history" / f"{filed[0]['id']}.json").read_text())
-        assert "(stopped)" in saved["messages"][-1]["content"] and saved["chat"]["worktree"]["path"] == str(wt.path)
-        assert [j["state"] for j in saved["chat"]["jobs"]] == ["stopped"]
-
-
-def test_a_run_that_will_not_stop_keeps_its_chat(repo, tmp_path, monkeypatch):  # noqa: F811
-    h = Harness(repo, tmp_path)
-    _task(h, "a.txt")
-    _allow(h.main)
-    monkeypatch.setattr(rewind, "stop", lambda *a: False)
-    for msg in ({"type": "clear"}, {"type": "set_incognito", "on": True}, {"type": "load_session", "id": "1"}):
-        _switch(h, msg, "error")
-        assert "a.txt" in str(h.events("restored")[-1]["messages"])
-    h.close()
-    assert len(_allowed(h.main)) == 3 and "a.txt" in _said(h.main.messages) and not h.main.incognito
 
 
 def test_stop_waits_for_a_run_that_is_only_starting(tmp_path):
