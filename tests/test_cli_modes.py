@@ -184,6 +184,7 @@ def test_folders_ticked_under_the_old_name_are_kept(tmp_path: Path):
     """The saved ticks of every project were in "worm_folders" until Dec 2026."""
     a = _agent(tmp_path)
     store, here = a.access.store, str(a.access.root)
+    assert Path.home() not in store.parents  # never the person's own file: conftest.py
     store.parent.mkdir(parents=True, exist_ok=True)
     old = {"worm_folders": {here: ["/srv/shop"], "/other": ["/srv/x"]}, "allowed_commands": ["ls"]}
     store.write_text(json.dumps(old))
