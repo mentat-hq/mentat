@@ -1432,7 +1432,7 @@ class Agent:
                 g.masked(m)
 
     def trim(self) -> None:
-        """Chunked masking of old tool output (#85, #397): SWA batch-mask 75% -> 45% keeping last N=5 tools."""
+        """Chunked masking of old tool output (#85, #397): SWA batch-mask from swa_high_tokens -> 45% keeping last N=5 tools."""
         swa = ctxguard.swa_trim_enabled()
         tools = self.tools() if swa else None
         if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
@@ -1597,9 +1597,9 @@ class Agent:
         if profile not in PROFILES or profile == "coder":
             return f"error: unknown specialist {profile!r}; choose one of: ux, stats, sysops"
         msgs = [{"role": "system", "content": PROFILES[profile].strip()}, {"role": "user", "content": prompt}]
-        _, sent_chars, sent_est = ctxguard.prepare(msgs, self.context, cal=self.ctx_cal)
+        _, sent_chars, sent_est = ctxguard.prepare(msgs, self.context)
         data = llm.chat(llm.body(self.model, msgs, self.context), hardware.wait(300))
-        ctxguard.verify_reply(sent_chars, sent_est, data, self.context, self.ctx_cal,
+        ctxguard.verify_reply(sent_chars, sent_est, data, self.context, None,  # its prose says nothing about our code
                               lambda w: _log_overflow("specialist: " + w))
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 

@@ -33,6 +33,7 @@ from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
 
 _CAL = ctxguard.Calibration()
+_WIDE_CAL = ctxguard.Calibration()  # the big window counts without a margin; the small slot must not learn from it
 
 
 FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
@@ -52,6 +53,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     if beside and (small := hardware.conductor_ctx()):
         opts, slot = opts | {"num_ctx": small, "num_predict": small // 4}, {"slot": 1}
     num_ctx = opts["num_ctx"]
+    cal = _WIDE_CAL if ctxguard.wide(num_ctx) else _CAL
     # The orchestrator's chat only grows: fit a copy into the window (its stored history stays whole). The
     # server refuses a prompt that is still too long, it never drops old messages.
     whole, messages = messages, copy.deepcopy(messages)
@@ -59,7 +61,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     first = next((i for i, m in enumerate(messages) if m.get("role") == "user"), None)
     try:
         fitted, sent_chars, sent_est = ctxguard.prepare(
-            messages, num_ctx, tools, protect={first} if first is not None else set(), cal=_CAL)
+            messages, num_ctx, tools, protect={first} if first is not None else set(), cal=cal)
     except ctxguard.ContextOverflow:
         if not slot:
             raise
@@ -68,7 +70,7 @@ def _default_chat(model: str, messages: list[dict], tools: list[dict] | None = N
     # #429: streamed, so a warm model that goes silent with an idle GPU is asked once more, not waited on for 180 s
     data = silence.once_more(lambda: llm.chat_streamed(payload, hardware.wait(180), True,
                                                        silence.gpu_idle(agent_mod._gpu_util), stopped))
-    ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, _CAL,
+    ctxguard.verify_reply(sent_chars, sent_est, data, num_ctx, cal,
                           lambda w: agent_mod._log_overflow("orchestrator: " + w))
     ctxguard.note_sent(data, sent_chars, fitted)
     return data

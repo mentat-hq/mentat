@@ -333,6 +333,12 @@ count in the trace. The deciding test replays about 60 made-up commands with the
 Run it with `uv run --group dev python scripts/dev/netgate_replay.py`. mentat runs each command itself in Hands-off, twice off and twice
 on, in turns. A command that fails or changes its answer with the switch off means no verdict.
 
+### `WIDE_DROP`: old content is dropped later in a large window (ends Dec 31 2026)
+
+mentat drops old thinking and tool outputs when the chat fills the window, and the model then works out again what is gone. In 157
+saved Qwen runs that happened 7 times in a failed run and once in a passed one (median). With `MENTAT_WIDE_DROP=1` a window from 24,576
+tokens up drops at its size minus 5,120 instead of at 75%, sends at most its size minus 4,096, and counts what the server counted, not 5% more.
+
 First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
 
 - All 48 commands without network use ended the same, with no extra question and 13 to 21 ms more per command (median).
