@@ -681,6 +681,8 @@ class Workspace:
         if self.worktree is None:
             return None
         cp = worktree_mod.checkpoint(self.worktree, GHOST if self.ghost else label, self.attribution)
+        if cp is None and worktree_mod.dirty(self.worktree):
+            self.ui.info("mentat couldn't save an undo point for the last changes: git didn't take them.")
         if cp and callable(self.on_worktree) and isinstance(self.worktree, worktrees.Trees):
             self.on_worktree(self.worktree)   # the chat keeps its undo points
         if cp and self.ghost:
@@ -703,7 +705,7 @@ class Workspace:
 
     def _git(self, *args: str, cwd: Path | None = None) -> tuple[int, str]:
         try:
-            r = subprocess.run(sietch.git_words(args), cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
+            r = subprocess.run(sietch.git_words(args, cwd or self.root), cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
         return r.returncode, (r.stdout or r.stderr).strip()
@@ -1303,6 +1305,7 @@ class Workspace:
                         return self.run_command(orig, timeout, _ask="mentat's sandbox stopped working")
                     from .skipped import unboxed
                     unboxed(self.ui)
+                had = sietch.repositories(zones) if argv and not isinstance(zones, ReadOnly) else None
                 stopped = guard_log() if argv else ""
                 if stopped:
                     env["MENTAT_GUARD_LOG"] = stopped
@@ -1373,6 +1376,9 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            if had is not None and (turned_off := sietch.settle(zones, had)):
+                self.ui.info(turned_off)
+                chunks.append(f"\n{turned_off}\n")
             for i, p in mine.items():   # a formatter's changes are mentat's own, so they don't stop an undo
                 if i in self.undo_raw:
                     self.undo_raw[i] = (self.undo_raw[i][0], _on_disk(p))

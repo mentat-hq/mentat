@@ -8,6 +8,7 @@ a new commit, so the undo itself can be undone too. Nothing here pushes or touch
 """
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
@@ -23,7 +24,7 @@ _EXCLUDE_LINE = "/.mentat/worktrees/"
 
 def git(cwd: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
     try:
-        r = subprocess.run(sietch.git_words(args), cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(sietch.git_words(args, cwd), cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
     return r.returncode, (r.stdout if r.returncode == 0 else (r.stderr or r.stdout)).strip()
@@ -277,8 +278,9 @@ def _add_all(at: Path) -> None:
     from . import approvals
     try:
         if argv := approvals.sandbox_argv("git add -A", [at.resolve()], at.resolve()):
-            subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
-            return
+            r = subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
+            if not r.returncode or any(".git" in dirs + files and Path(top) != at for top, dirs, files in os.walk(at)):
+                return
     except (OSError, subprocess.SubprocessError):
         pass
     git(at, "add", "-A")
