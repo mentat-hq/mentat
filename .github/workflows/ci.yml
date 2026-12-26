@@ -32,7 +32,7 @@ jobs:
       - id: filter
         shell: bash
         run: |
-          regex='^(src/mentat/|vscode-extension/|ui/|scripts/uicheck/|scripts/mockups/|scripts/webcheck\.mjs|\.github/workflows/ci\.yml)'
+          regex='^(src/mentat/|vscode-extension/|ui/|scripts/uicheck/|scripts/mockups/|scripts/webcheck\.mjs|\.github/workflows/ci\.yml|\.github/actions/)'
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "run_uicheck=true" >> "$GITHUB_OUTPUT"
             exit 0

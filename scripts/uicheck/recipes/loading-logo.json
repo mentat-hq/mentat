@@ -28,6 +28,9 @@
             "ms": 60
           },
           {
+            "hold": "answer"
+          },
+          {
             "say": "Loaded."
           }
         ]
@@ -76,6 +79,7 @@
     {"js": "window.__still.on = false"},
     {"assert": "window.__still.frames > 60 && Object.entries(window.__still.seen).every(([, v]) => v.size === 1)", "msg": "nothing moves from before the load until after the turn"},
     {"assert": "window.__still.starts.filter((n) => n === 'logo-turn').length === 1", "msg": "and it does not turn again"},
+    {"release": "answer"},
     {"wait": "!s.busy", "timeout": 30000}
   ]
 }

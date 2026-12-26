@@ -1,5 +1,6 @@
 # setup-uv looks up uv's version list on every run, and one busy answer (503) there threw pull requests out of the merge
 # queue. So it gets a second try.
+# Used by ci.yml, which the merge queue needs; the other workflows can simply run again.
 name: uv
 description: Set up uv with its cache, in two tries
 runs:
