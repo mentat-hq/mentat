@@ -47,13 +47,34 @@ def empty(folder: Path | None) -> None:
             pass
 
 
+def _gathered(record) -> dict:
+    """What a record has that would be missed: its pull request, saved items and jobs."""
+    got = record if isinstance(record, dict) else {}
+    lists = {k: got[k] if isinstance(got.get(k), list) else [] for k in ("saved", "jobs")}
+    return {"pr": got.get("pr") or "", "saved": list(lists["saved"]),
+            "jobs": [j.get("n") for j in lists["jobs"] if isinstance(j, dict)]}
+
+
+def _holds(record: dict, messages: list[dict], old) -> bool:
+    """This chat has everything that the filed one has, so it can take its place."""
+    if not isinstance(old, dict) or not isinstance(old.get("messages"), list):
+        return True  # not a chat
+    then, said = ([(m.get("role"), m.get("content")) for m in ms if isinstance(m, dict)] for ms in (old["messages"], messages))
+    was, now = _gathered(old.get("chat")), _gathered(record)
+    return said[:len(then)] == then and was["pr"] in ("", now["pr"]) \
+        and all(x in now[k] for k in ("saved", "jobs") for x in was[k])
+
+
 def file_chat(hdir: Path, record: dict, messages: list[dict], ms: int) -> str | None:
-    """Put a chat in the history under its own id. ms: when it last changed."""
+    """Put a chat in the history under its own id, or under a new one if another window filed a version of it with
+    something that this one doesn't have. ms: when it last changed."""
     users = [m["content"] for m in messages if m.get("role") == "user" and m.get("content")]
     if not users:
         return None
     hdir.mkdir(parents=True, exist_ok=True)
     title = " ".join(str(users[0]).split())[:80] or "Untitled chat"
+    if not _holds(record, messages, _read(hdir / f"{record['id']}.json")):
+        record = {**record, "id": _new()["id"]}
     put(hdir / f"{record['id']}.json",
          {"id": record["id"], "ts": ms // 1000, "ms": ms, "title": title, "chat": record, "messages": messages})
     return record["id"]
@@ -92,6 +113,7 @@ class ChatRecord:
         self.agent = agent
         self.lock = threading.RLock()  # a run ends on its own thread
         self.stamp = None  # the messages file as this window last read or wrote it
+        self.known = _gathered(None)  # and what the record next to it had then
         self.start()
 
     def start(self) -> None:
@@ -131,14 +153,27 @@ class ChatRecord:
         got = _read(self._file())
         return isinstance(got, dict) and got.get("id") == self.data["id"]
 
+    def _moved(self) -> bool:
+        """Another window went on with the saved chat since this one last read or wrote it."""
+        return self._stamp() != self.stamp or _gathered(_read(self._file())) != self.known
+
+    def leave(self) -> None:
+        """Called before the open chat is filed. If another window went on with it, the saved chat is that window's: it
+        stays as it is, and this window's version is filed as a chat of its own."""
+        with self.lock:
+            if self.on_disk() and self._moved():
+                self.data["id"] = _new()["id"]
+
     def _write(self) -> None:
         with self.lock:
             put(self._file(), self.data)
+            self.known = _gathered(self.data)
 
     def _changed(self) -> None:
-        """Save a change made mid-run at once. A chat with nothing saved yet gets its record with its first message."""
+        """Save a change made mid-run at once. A chat with nothing saved yet gets its record with its first message,
+        and one that another window went on with gets its own when it is saved or filed."""
         try:
-            if self.on_disk():
+            if self.on_disk() and not self._moved():
                 self._write()
         except OSError:
             pass
@@ -149,6 +184,7 @@ class ChatRecord:
         ms = str(self.agent.session_file.stat().st_mtime_ns // 1_000_000)
         self.open(got, str(got.get("id")) if isinstance(got, dict) else ms)
         self.seen()
+        self.known = _gathered(got)
         if f and not isinstance(got, dict):
             self._write()
 
@@ -165,7 +201,7 @@ class ChatRecord:
         this one if another window went on with it: what is said here is then a chat of its own."""
         f = self.agent.session_file
         ours = self.on_disk()
-        if f.is_file() and not (ours and self._stamp() == self.stamp):
+        if f.is_file() and (not ours or self._moved()):
             other, old = _read(self._file()), _read(f)
             ms = f.stat().st_mtime_ns // 1_000_000
             if isinstance(old, list):

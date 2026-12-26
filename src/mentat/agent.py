@@ -979,6 +979,7 @@ class Agent:
         hdir = self._history_dir()
         if not hdir:
             return None
+        self.chat_record.leave()
         return chatrecord.file_chat(hdir, self.chat_record.view(), self.messages[1:],
                                     chatdates.filing_ms(self.session_file, self.history_days))
 
@@ -1064,7 +1065,8 @@ class Agent:
         self.save_session()
         chatdates.keep(self.session_file, int(data.get("ms") or session_id))
         self.chat_record.seen()
-        path.unlink(missing_ok=True)
+        if self.chat_record.data["id"] == session_id:  # else another window has it open, and its version is filed there now
+            path.unlink(missing_ok=True)
         return self._visible_messages()
 
     def reset(self, clear_saved: bool = True) -> None:
@@ -1268,7 +1270,8 @@ class Agent:
         if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
-        with self.save_lock:  # the main loop, a worker's end and a trouble note each save from their own thread
+        # The main loop, a worker's end and a trouble note each save from their own thread.
+        with self.save_lock, self.chat_record.lock:
             msgs = self._dehydrate_messages(self.messages[1:])
             self.chat_record.save(msgs)
             self.session_file.write_text(json.dumps(msgs))
