@@ -22,7 +22,7 @@ def _new(sid: str = "") -> dict:
     if not sid.isdigit():
         _last_id = max(_last_id + 1, int(time.time() * 1000))
         sid = str(_last_id)
-    return {"id": sid, "worktree": None, "pr": "", "jobs": [], "saved": [], "pictures": []}
+    return {"id": sid, "worktree": None, "pr": "", "request": None, "jobs": [], "saved": [], "pictures": []}
 
 
 def _read(path: Path | None):
@@ -254,6 +254,12 @@ class ChatRecord:
             self.data["saved"] = [name, *(n for n in self.data["saved"] if n != name)]
             self._changed()
 
+    def request(self, req: dict | None) -> None:
+        """The request that isn't finished yet, for "continue" (Orchestrator._start_job). None: it is."""
+        with self.lock:
+            self.data["request"] = req
+            self._changed()
+
     def job_start(self, n: int, title: str) -> None:
         ask = next((m for m in reversed(self.agent.messages) if m.get("role") == "user"), {})
         with self.lock:
@@ -282,3 +288,6 @@ class ChatRecord:
         with self.lock:
             for k in ("jobs", "pictures"):
                 self.data[k] = [x for x in self.data[k] if x.get("mid") not in gone]
+            if req := self.data["request"]:
+                self.data["request"] = None if req.get("mid") in gone else \
+                    {**req, "added": [a for a in req.get("added") or [] if a.get("id") not in gone]}

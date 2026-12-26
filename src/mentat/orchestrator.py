@@ -35,6 +35,9 @@ from .workspace import diff_from_undo
 _CAL = ctxguard.Calibration()
 
 
+ADDED = "\n\nAdded by the person while it ran:"
+MAX_KEPT_IMAGES = 4   # pictures that a "continue" passes on, the newest ones: they never make room for anything else
+COLD_AFTER_SECONDS = 3.0  # a call this slow may be loading its model: ask the engine, as the worker does
 FRONT_BEAT_SECONDS = 2.0  # how often a slow front-model call says it is still reading the prompt
 
 
@@ -432,6 +435,10 @@ class Orchestrator:
         self.worker_runs: int = 0
         self._undo_all: list = []
         self._edit_reverts: list = []  # edits the edit check undid in this request (edittx), for the report
+        self._request_lock = threading.RLock()
+        self._request: dict | None = None   # the unfinished request where the chat has no record
+        self._aside = False   # the latest job was a "go ahead" to a question of mentat's own, not the open request
+        self._request_images: tuple[str, list[str]] = "", []   # its text, and the pictures that came with it
         self.asked = ""   # how far this request asks to take the work: "commit", "push" or "pr" (facts.asked)
         self.jobs: int = 0  # dispatched requests; each is one worker line in the panel, however many runs it takes
         self.was_cancelled: bool = False
@@ -475,6 +482,8 @@ class Orchestrator:
         self.actions = []
         self.last_plan = None
         self._undo_all = []
+        self._request = None
+        self._aside = False
         self.reaction = None
         with self.lock:
             self.pending_steer = []
@@ -558,8 +567,9 @@ class Orchestrator:
             worker = self.active_worker
             if worker is None:
                 self.pending_steer.append(item)
-                return True
-        worker.add_steer(item)
+        self._added(item)
+        if worker is not None:
+            worker.add_steer(item)
         return True
 
     def remove_steer(self, item_id) -> bool:
@@ -570,7 +580,66 @@ class Orchestrator:
             worker = self.active_worker
         if worker is not None and hasattr(worker, "remove_steer"):
             taken = bool(worker.remove_steer(item_id)) or taken
+        if taken:
+            self._keep(lambda req: {**req, "added": [a for a in req["added"] if a["id"] != item_id]})
         return taken
+
+    # ---- the request a "continue" goes on with
+    @property
+    def request(self) -> dict | None:
+        """The latest request that isn't finished: its "text", and what the person "added" while it ran."""
+        return self.record.data["request"] if self.record is not None else self._request
+
+    def _keep(self, change: dict | None | Callable[[dict], dict]) -> None:
+        """A new open request, None when it is finished, or a change to the one that is open. A run ends on its own thread:
+        what comes in after that must not open its request again."""
+        with self._request_lock if self.record is None else self.record.lock:
+            before = self.request
+            if (callable(change) and before is None) or (self._aside and (callable(change) or change is None)):
+                return
+            req = change(before) if callable(change) else change
+            if self.record is not None:
+                self.record.request(req)
+            else:
+                self._request = req
+
+    def _said_mid(self) -> str:
+        """The id of the person's latest message in the chat."""
+        said = self.record.agent.messages if self.record else ()
+        return next((m.get("mid") or "" for m in reversed(said) if m.get("role") == "user"), "")
+
+    def _added(self, item: dict) -> None:
+        """A message went to the worker of the open request."""
+        images = list(item.get("images") or [])
+        if text := str(item.get("text") or "") or ("Look at this image." if images else ""):
+            self._keep(lambda req: {**req, "asked": self.asked, "added": [*req["added"], {"id": item.get("id") or self._said_mid(), "text": text}]})
+        self._request_images = self._request_images[0], [*self._request_images[1], *images][-MAX_KEPT_IMAGES:]
+
+    def _goes_on(self, text: str) -> bool:
+        """"continue" and the like: the last request is meant."""
+        return re.sub(r"^please\s+|[\s,]+please$", "", text.strip().lower().rstrip(".!")) in self._BARE_CONTINUATIONS
+
+    def _asked_back(self) -> str:
+        """Who asked the person something in the last answer: "worker" (its report ended with a question), "mentat" or ""."""
+        said = next((str(m.get("content") or "").strip() for m in reversed(self.messages[:-1]) if m.get("role") == "assistant"), "")
+        if (end := (self.request or {}).get("end")) and said.endswith(end):
+            return "worker" if self.request.get("asks") else ""
+        return "mentat" if said.endswith("?") else ""
+
+    def _open_request(self, text: str) -> dict | None:
+        """The unfinished request that a "continue" goes on with. A "go ahead" to a question of mentat's own answers that."""
+        yes = re.search(r"\b(go ahead|go on|proceed|next)\b", text, re.I)
+        return self.request if self._goes_on(text) and not self._aside and not (yes and self._asked_back() == "mentat") else None
+
+    def _resolve(self, user_text: str, notes: str, images: list[str] | None) -> tuple[str, str, list[str] | None]:
+        """(request, notes, pictures) for the worker. "continue" stands for the request that isn't finished yet."""
+        if not (req := self._open_request(user_text)):
+            return user_text, notes, images
+        kept = self._request_images[1] if self._request_images[0] == req["text"] else []
+        added = "".join(f"\n- {a['text']}" for a in req["added"])
+        there = f" Its pull request is open already ({req['pr']}): push to it, don't open another." if req.get("pr") else ""
+        now = f"The person now says: {user_text}\nPart of the request may be done: check `git status`, `git log` and `git diff` first.{there}"
+        return req["text"] + (added and ADDED + added), f"{notes}\n{now}".strip(), [*kept, *(images or [])] or None
 
     def retry_step(self, why: str = "") -> str:
         worker = self.active_worker
@@ -790,6 +859,7 @@ class Orchestrator:
         panel and the bench's silence check don't take it for a hang. The request's own timeout bounds a real one."""
         progress = getattr(self.ui, "progress", None)
         start = next_beat = time.monotonic()
+        there: list[bool | None] = [None]   # is the model in memory? What the engine last said, asked on a thread: it can take 2 seconds
         while th.is_alive():
             if self._stop_seen():
                 raise agent_mod.Cancelled()
@@ -797,7 +867,9 @@ class Orchestrator:
             now = time.monotonic()
             if progress and th.is_alive() and now >= next_beat:
                 next_beat = now + FRONT_BEAT_SECONDS
-                progress({"phase": "reading", "who": "orchestrator", "tokens": 0, "tok_s": 0,
+                if now - start > COLD_AFTER_SECONDS and there[-1] is not True:
+                    threading.Thread(target=lambda: there.append(llm.in_memory(self.front_model)), daemon=True).start()
+                progress({"phase": "loading" if there[-1] is False else "reading", "who": "orchestrator", "tokens": 0, "tok_s": 0,
                           "silent": round(now - start, 1), "elapsed": round(now - start, 1), "draft_est": 0,
                           "prompt_est": prompt_est, "gpu": None})
 
@@ -913,13 +985,15 @@ class Orchestrator:
     })
 
     @staticmethod
-    def build_worker_brief(original_request: str, notes: str = "", history: str = "", root: Path | None = None) -> str:
+    def build_worker_brief(original_request: str, notes: str = "", history: str = "", root: Path | None = None,
+                           go_on: bool = False) -> str:
         """Always pass the user's original request verbatim so edge-case requirements are never lost.
-        history: the last few turns, so "continue" or "fix that" means something to a fresh worker."""
+        history: the last few turns, so "continue" or "fix that" means something to a fresh worker. go_on: the request
+        is an earlier one that isn't finished."""
         notes = (notes or "").strip()
         parts = []
         if history:
-            if original_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
+            if go_on or original_request.strip().lower().rstrip(".!") in Orchestrator._BARE_CONTINUATIONS:
                 header = ("Earlier in this chat (the request below means: carry on with the latest unfinished "
                           "request here from where it stopped; reuse the files, paths and findings named here, "
                           "do not start over):\n")
@@ -1031,31 +1105,33 @@ class Orchestrator:
         name = call.get("name", "")
         args = call.get("arguments") or {}
 
-        if name == "steer_worker" and self.active_worker is not None:
+        if name == "steer_worker" and (worker := self.active_worker) is not None:   # read once: the run can end meanwhile
             instruction = str(args.get("instruction") or user_text).strip()
-            if hasattr(self.active_worker, "add_steer"):
-                self.active_worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
+            self._added({"text": user_text, "images": images})
+            if hasattr(worker, "add_steer"):
+                worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
             else:
-                self.active_worker.steer(instruction)
+                worker.steer(instruction)
             reply = f"Steered active worker: {instruction}"
             self.messages.append({"role": "assistant", "content": reply})
             return reply
 
         # Default tool path: dispatch_worker (fresh disposable context)
         notes = str(args.get("notes") or "").strip()
-        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
-        self._start_job(args, user_text, content)
+        request, notes, images = self._resolve(user_text, notes, images)
+        brief = self.build_worker_brief(request, notes, self.recent_history(), root=self._work_root(), go_on=self._goes_on(user_text))
+        self._start_job(args, user_text, content, images)
         started = time.time()
         summary, plan = self._run_worker(brief, images=images, take_early=True, title=user_text)
         if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
-            summary = self._run_steps(user_text, plan, summary)
+            summary = self._run_steps(request, plan, summary)
         elif self._late_for_retry(summary, started):
             pass
         elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
             # #87: one fresh-worker retry with a clean context after the repair loop gives up
             self.ui.info("(starting one fresh worker to fix remaining check failures)")
             retry_brief = (
-                f"Original request:\n{user_text}\n\n"
+                f"Original request:\n{request}\n\n"
                 f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
                 "Inspect the current diff/files and fix the remaining failure cleanly."
             )
@@ -1063,13 +1139,25 @@ class Orchestrator:
         elif self._last_worker_dirty and not self.was_cancelled:
             # #605: worker stopped mid-edit before running final checks; retry once with diff
             self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
-            summary, _ = self._run_worker(self._dirty_retry_brief(user_text, str(summary)),
+            summary, _ = self._run_worker(self._dirty_retry_brief(request, str(summary)),
                                           images=images, kind="retry", title=user_text)
+        self._is_done(summary)
         summary = self._factual(summary)
         summary = replytext.tidy(summary)
         summary = self._with_ends(summary)
         self.messages.append({"role": "assistant", "content": self._memory_note(summary)})
         return summary
+
+    def _is_done(self, summary: str) -> bool:
+        """Did the run finish its request? A "continue" has nothing to go on with then."""
+        from . import trace as trace_mod
+        clean = (not self.was_cancelled and not self.plan_only and trace_mod.end_of(summary) == "done"
+                 and not str(summary).startswith(("error:", "**Not finished"))
+                 and not str(summary).rstrip().endswith("?") and not skipped.of(self.ui).steps
+                 and not agent_mod.unfinished_edits(self.actions, self._work_root()))
+        self._keep(None if clean else lambda req: {**req, "asks": str(summary).rstrip().endswith("?")})
+        self._aside = self._aside and not clean   # done: a "continue" is about the open request again
+        return clean
 
     def submit(self, user_text: str, images: list[str] | None = None,
                on_done: Callable[[str, bool, list[dict]], None] | None = None,
@@ -1194,12 +1282,13 @@ class Orchestrator:
                     self.messages.append({"role": "assistant", "content": ctl})
                 return ctl, True
 
-        if name == "steer_worker" and self.active_worker is not None:
+        if name == "steer_worker" and (worker := self.active_worker) is not None:   # read once: the run can end meanwhile
             instruction = str(args.get("instruction") or user_text).strip()
-            if hasattr(self.active_worker, "add_steer"):
-                self.active_worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
+            self._added({"text": user_text, "images": images})
+            if hasattr(worker, "add_steer"):
+                worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
             else:
-                self.active_worker.steer(instruction)
+                worker.steer(instruction)
             return self._passed(f"Passed to the worker: {instruction}", waiting)
 
         if worker_active:
@@ -1209,18 +1298,20 @@ class Orchestrator:
                 worker = self.active_worker
                 if worker is None:
                     self.pending_steer.append({"id": None, "text": user_text, "images": images})
+            self._added({"text": user_text, "images": images})
             if worker is not None:
                 worker.add_steer({"id": None, "text": user_text, "images": images})
             return self._passed("Passed to the running worker.", waiting)
 
         notes = str(args.get("notes") or "").strip()
-        brief = self.build_worker_brief(user_text, notes, self.recent_history(), root=self._work_root())
+        request, notes, images = self._resolve(user_text, notes, images)
+        brief = self.build_worker_brief(request, notes, self.recent_history(), root=self._work_root(), go_on=self._goes_on(user_text))
         if self.reaction not in ("👀", "👍"):  # work that starts now can't be done or stopped yet
             self.reaction = "👍"
         self.on_note = on_note
         if on_start:
             on_start(self.reaction)
-        self._start_job(args, user_text, content)
+        self._start_job(args, user_text, content, images)
 
         def _bg() -> None:
             self.finished = False
@@ -1245,28 +1336,25 @@ class Orchestrator:
             threading.Thread(target=self._watchdog, daemon=True).start()
             summary = ""
             try:
-                summary, plan = self._run_restartable(f"Original request:\n{user_text}", brief, images=images,
+                summary, plan = self._run_restartable(f"Original request:\n{request}", brief, images=images,
                                                       take_early=True, title=user_text)
                 if plan is not None and plan.big and len(plan.steps) > 1 and not self.was_cancelled:
-                    summary = self._run_steps(user_text, plan, summary)
+                    summary = self._run_steps(request, plan, summary)
                 elif self._late_for_retry(summary, self.run_started):
                     pass
                 elif str(summary).startswith("NOT finished: checks still fail") and not self.was_cancelled:
                     self.ui.info("(starting one fresh worker to fix remaining check failures)")
                     retry_brief = (
-                        f"Original request:\n{user_text}\n\n"
+                        f"Original request:\n{request}\n\n"
                         f"Previous worker left failing checks:\n{summary[:1500]}\n\n"
                         "Inspect the current diff/files and fix the remaining failure cleanly."
                     )
                     summary, _ = self._run_restartable(retry_brief, retry_brief, images=images, kind="retry", title=user_text)
                 elif self._last_worker_dirty and not self.was_cancelled:
                     self.ui.info("(starting one fresh worker to finish uncommitted edits and run checks)")
-                    dirty_brief = self._dirty_retry_brief(user_text, str(summary))
+                    dirty_brief = self._dirty_retry_brief(request, str(summary))
                     summary, _ = self._run_restartable(dirty_brief, dirty_brief, images=images, kind="retry", title=user_text)
-                clean = (not self.was_cancelled and not self.plan_only and trace_mod.end_of(summary) == "done"
-                         and not str(summary).startswith(("error:", "**Not finished"))
-                         and not str(summary).rstrip().endswith("?") and not skipped.of(self.ui).steps
-                         and not agent_mod.unfinished_edits(self.actions, self._work_root()))
+                clean = self._is_done(summary)
                 summary = self._factual(summary)
                 self.finished = clean
             except agent_mod.Cancelled:
@@ -1295,19 +1383,30 @@ class Orchestrator:
         t.start()
         return None, True
 
-    def _start_job(self, args: dict, user_text: str, content: str) -> None:
+    def _start_job(self, args: dict, user_text: str, content: str, images: list[str] | None = None) -> None:
         """A request goes to a worker: the panel shows the conductor's one-line ack, then one fixed line for the
         worker (title + status mark); its transcript opens beside the chat."""
         self.jobs += 1
         title = job_title_for(args.get("title"), user_text)
         self.job_title = title
-        go_on = user_text.strip().lower().rstrip(".!") in self._BARE_CONTINUATIONS   # "continue" keeps the last one's
-        self.asked = facts_mod.asked(user_text, self.asked if go_on else "")
+        go_on = self._goes_on(user_text)   # "continue" keeps the last one's
+        req = self._open_request(user_text)
+        answers = self.request if not req and self._asked_back() == "worker" else None   # its question: the request is still the same
+        self.asked = facts_mod.asked(user_text, (req or answers).get("asked", "") if req or answers else self.asked if go_on else "")
+        self._aside = go_on and not req and not answers
         for it in list(self.pending_steer):  # typed while the conductor was still reading the request
             self.asked = facts_mod.asked(str(it.get("text") or ""), self.asked)
+        if answers:
+            self._added({"text": user_text, "images": images})
+        elif not go_on:
+            self._keep({"text": user_text, "mid": self._said_mid(), "added": []})
+            self._request_images = user_text, list(images or [])[-MAX_KEPT_IMAGES:]
+            for it in list(self.pending_steer):
+                self._added(it)
         self.target_branch = str(args.get("branch") or "").strip().removeprefix("refs/heads/")
         if self.target_branch and self.asked == "pr":
             self.asked = "push"  # that branch usually has its pull request already
+        self._keep(lambda req: {**req, "asked": self.asked, "end": "", "asks": False})
         ack = ack_line(content)
         with self.lock:
             self.messages.append({"role": "assistant", "content": f"{ack} (started a worker: {title})"})
@@ -1384,6 +1483,7 @@ class Orchestrator:
     def _memory_note(self, summary: str) -> str:
         """What the conductor remembers of a run. A stopped run also lists what it already did, so the next
         worker can see it as fact instead of redoing it from scratch."""
+        self._keep(lambda req: {**req, "end": str(summary or "").strip()[-80:]})
         summary = "fedaykin's report: " + str(summary or "")
         if not self.was_cancelled or not self.actions:
             return summary
@@ -1593,6 +1693,7 @@ class Orchestrator:
         out = facts_mod.report(str(summary), f)
         if f["git"]["prs"]:
             self.asked = ""  # opened: a later "continue" doesn't ask for a second one
+            self._keep(lambda req: {**req, "asked": "", "pr": f["git"]["prs"][-1]})
         return out
 
     def _unpushed(self) -> int:
