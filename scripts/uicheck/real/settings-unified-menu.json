@@ -22,7 +22,7 @@
       "sleep": 300
     },
     {
-      "assert": "JSON.stringify([...document.querySelectorAll('#secNav .tab')].map((e) => e.textContent.trim())) === JSON.stringify(['Agent', 'Access', 'Project', 'Models', 'Build']) && ![...document.querySelectorAll('.card h2')].some((e) => e.textContent === 'Other')",
+      "assert": "JSON.stringify([...document.querySelectorAll('#secNav .tab')].map((e) => e.textContent.trim())) === JSON.stringify(['Agent', 'Security', 'Project', 'Models', 'Build']) && ![...document.querySelectorAll('.card h2')].some((e) => e.textContent === 'Other')",
       "msg": "five tabs, no Other card"
     },
     {
