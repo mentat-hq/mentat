@@ -104,7 +104,7 @@ def test_download_failure_is_infra_and_retryable():
     text = ("2026-12-19T03:42:14.0Z curl: (56) Recv failure: Connection reset by peer\n"
             "2026-12-19T03:42:15.0Z No VS Code .deb (download failed and nothing cached)\n"
             "2026-12-19T03:42:15.1Z ##[error]Process completed with exit code 1.\n")
-    r = cc.classify_job(job="draw 1/6", conclusion="failure", log=text, failed_step="Install VS Code and Pillow")
+    r = cc.classify_job(job="draw 1/6", conclusion="failure", log=text, failed_step="Install VS Code")
     assert r.kind == "infra"
     assert r.may_retry
     assert "curl: (56)" in r.error_line
