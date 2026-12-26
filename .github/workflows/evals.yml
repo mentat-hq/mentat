@@ -2,7 +2,7 @@ name: evals
 run-name: "${{ inputs.run }} (${{ inputs.pr && format('PR {0}, ', inputs.pr) }}up to $${{ inputs.cap }})"  # the limits on spending read this
 
 # One rented eval from start to saved result, with nobody's computer on: rent, run, encrypt, store, destroy.
-# docs/rental-evals.md#without-odin. Started by hand; every secret sits in the environment `evals`, for main only.
+# docs/rental-evals.md#from-github. Started by hand; every secret sits in the environment `evals`, for main only.
 on:
   workflow_dispatch:
     inputs:
