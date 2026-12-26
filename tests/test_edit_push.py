@@ -1,9 +1,10 @@
 """The push to a first edit (src/mentat/editpush.py)."""
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from mentat import agent, editpush
+from mentat import agent, editpush, links, workspace
 from test_agent import FakeUI
 
 READ = ("read_file", {"path": "a.py"})
@@ -72,7 +73,7 @@ def test_a_message_from_the_person_ends_it(tmp_path, monkeypatch):
 
 
 def test_without_a_tool_result_it_asks_in_a_message():
-    push, chat = editpush.EditPush(True, []), [{"role": "user", "content": "(empty reply)"}]
+    push, chat = editpush.EditPush(True, SimpleNamespace(undo=[], root=Path())), [{"role": "user", "content": "(empty reply)"}]
     push.think("p" * editpush.THOUGHT + "the design")
     push.before_reply(chat, FakeUI(), lambda _name: None)
     assert push.active and chat[-1]["role"] == "user" and chat[-1]["content"].startswith(editpush.NOTE)
@@ -81,3 +82,25 @@ def test_without_a_tool_result_it_asks_in_a_message():
     push.before_reply(chat, FakeUI(), lambda _name: None)
     push.before_reply(chat, FakeUI(), lambda _name: None)
     assert len(chat) == 2
+
+
+@pytest.mark.parametrize("folders", [1, 2])
+def test_a_scratch_file_outside_the_project_is_no_first_edit(tmp_path, monkeypatch, folders):
+    monkeypatch.setattr(links, "home", lambda: tmp_path / "links")
+    dirs = [tmp_path / name for name in ("etl", "web")[:folders]]
+    for d in dirs:
+        d.mkdir()
+    ui = FakeUI()
+    ui.auto_edit = True
+    ws = workspace.Workspace(links.folder(dirs) if folders > 1 else dirs[0], ui)
+    push, trips, chat = editpush.EditPush(True, ws), [], [{"role": "tool", "content": "x"}]
+    push.think("p" * (editpush.THOUGHT + 1))
+    push.before_reply(chat, FakeUI(), trips.append)
+    ws.undo.append((tmp_path / "scratch.py", None))
+    push.before_reply(chat, FakeUI(), trips.append)
+    assert push.active and trips == ["edit_push"]
+    n = len(ws.undo)
+    ws.write_file("etl/run.py" if folders > 1 else "run.py", "x = 1\n")
+    assert len(ws.undo) == n + 1
+    push.before_reply(chat, FakeUI(), trips.append)
+    assert not push.active and trips == ["edit_push", "edit_push_edited"]
