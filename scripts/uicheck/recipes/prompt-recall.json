@@ -1,5 +1,6 @@
 {
   "name": "prompt-recall",
+  "pace": false,
   "fixed": [".model-line"],
   "about": "Up/Down in the input recalls the open chat's prompts, keeps the unsent draft, and forgets them when the chat is left (#673). Real key presses.",
   "files": {

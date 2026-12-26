@@ -19,7 +19,7 @@
   {"workbenchAssert": "document.querySelector('.part.sidebar').getBoundingClientRect().width > 100", "timeout": 5000, "msg": "Explorer is open"},
   {"wait": "innerWidth < 760", "timeout": 8000},
   {"workbench": ".activitybar .action-label.codicon-explorer-view-icon"},
-  {"wait": "document.getElementById('showChats').getClientRects().length === 1", "timeout": 8000},
+  {"wait": "innerWidth >= 760 && document.getElementById('showChats').getClientRects().length === 1", "timeout": 8000},
   {"workbench": ".activitybar .action-label.codicon-explorer-view-icon"},
   {"wait": "innerWidth < 760", "timeout": 8000},
   {"js": "(() => { const i = document.getElementById('input'); i.value = 'Half a thought'; i.dispatchEvent(new Event('input')); return 1; })()"},
