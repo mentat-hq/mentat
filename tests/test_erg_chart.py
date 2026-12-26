@@ -6,7 +6,7 @@ import sys
 import pytest
 
 from mentat import cli
-from mentat.erg import chart, data, duck
+from mentat.erg import chart, data, duck, stats
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -37,14 +37,14 @@ def test_without_a_description_it_lists_the_columns(ask):
 
 def test_the_group_that_stands_apart_is_the_headline(ask):
     said = ask(chart="compare", y="hardness_N", group="press")
-    assert said.startswith("P3 is lower than every other press in hardness_N: 5.") and "(p < 0.001*)" in said.split("\n")[0]
+    assert said.startswith("P3 runs 5.32 or more below every other press in hardness_N") and "(p < 0.001*)" in said.split("\n")[0]
     assert "| P3 | 90 |" in said and "| B |" in said and "Welch's ANOVA: p < 0.001 is below 0.05, so this is significant*." in said
     assert "each p already allows for all 6 pairs" in said and "Only one reading, too few to test: P9." in said
 
 
 def test_shared_days_are_compared_day_by_day(ask):
     said = ask(chart="compare", y="hardness_N", group="press", x="day")  # P9 with its one reading doesn't stand in the way
-    assert said.startswith("P3 is lower than every other press in hardness_N within the same day: ")
+    assert said.startswith("P3 runs 5.32 or more below every other press in hardness_N within the same day (")
     assert "ANOVA within each day: p < 0.001" in said and "within each of the 30 values of day they share" in said
     said = ask(chart="compare", y="hardness_N", group="press", x="batch", where=[["press", "!=", "P9"], ["batch", "in", [f"B0{d}P{p}{i}" for d in range(3) for p in (1, 3) for i in range(3)]]])
     assert "don't share values of batch, so all readings were compared at once" in said
@@ -89,7 +89,7 @@ def test_an_agent_reads_what_to_fix(ask, capsys):
     assert cli.main(["chart", f]) == 0 and "Next: mentat chart " in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("x, want", [(0, "0"), (6.0718, "6.072"), (1234567.8, "1,234,568"), (0.00012346, "0.0001235"), (-250.0, "-250"), (1.5e-12, "1.500e-12"), (99.96, "99.96")])
+@pytest.mark.parametrize("x, want", [(0, "0"), (6.0718, "6.072"), (1234567.8, "1,234,568"), (0.00012346, "0.0001235"), (-250.0, "-250"), (1.5e-12, "1.5e-12"), (99.96, "99.96")])
 def test_numbers(x, want):
     assert chart.num(x) == want
 
@@ -103,3 +103,24 @@ def test_columns_named_like_ours_and_empty_groups(tmp_path, duckdb):
     said = ask(chart="bar", x="g", y="v")
     assert "| 36 |" in said
     assert "(empty)" not in ask(chart="compare", y="v", group="g")
+
+
+def test_no_split_is_claimed_where_there_is_none():
+    r = random.Random(5)
+    chain = stats.welch({f"T{i}": (30, i * 1.5 + r.gauss(0, 0.1), 9.0) for i in range(8)})  # each overlaps with the next
+    assert chain.p < 0.001 and chain.split() is None
+    alone = stats.welch({f"T{i}": (30, i * 10.0, 9.0) for i in range(5)})  # each stands alone, so none is news
+    assert alone.split() is None
+
+
+def test_small_groups_carry_no_claim():
+    d = {"y": "hardness", "group": "tool"}
+
+    def told(**groups):
+        test = stats.welch(groups)
+        test.counts = {g: n for g, (n, _, _) in groups.items()}
+        return chart.news(d, test)
+    few = told(A=(30, 10, 1), B=(30, 10.3, 1), C=(30, 20, 1), E=(30, 20.2, 1), D=(3, 16, 1e-4), F=(3, 14.5, 1.5))
+    assert few == "C and E run 9.7 or more above the rest in hardness (groups with under 5 readings left out)"  # D and F differ from the other side, not from each other
+    assert told(A=(50, 10, 0.01), B=(50, 11, 0.01), C=(5, 12, 400)) == "B runs 1 above A in hardness"  # the highest isn't clear
+    assert told(A=(30, 10, 1), B=(3, 10.1, 1), C=(3, 20, 1)).endswith(" in hardness (some have under 5 readings)")

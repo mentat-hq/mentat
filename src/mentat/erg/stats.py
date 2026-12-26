@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 LIMIT = 0.05  # below it a result counts as significant
+FEW = 5  # readings: a group with fewer is no box, and no headline rests on it
 
 
 # ---- how likely by chance ----
@@ -128,6 +129,13 @@ class Pair:
 
 
 @dataclass
+class Split:
+    groups: list[str]  # the fewer ones
+    side: str  # above or below the rest
+    gap: float  # between the two means nearest to the split
+
+
+@dataclass
 class Groups:
     test: str  # its name for the answer
     f: float
@@ -136,6 +144,7 @@ class Groups:
     share: float | None  # of the variation between readings that the groups explain, 0 to 1. None where only means per block are known
     means: dict[str, float]
     pairs: dict[tuple[str, str], Pair] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)  # readings, where known
 
     def pair(self, a: str, b: str) -> Pair:
         if (a, b) in self.pairs:
@@ -148,6 +157,31 @@ class Groups:
         one = self.pair(a, b)
         reach = _reach(len(self.means), one.df) * one.error
         return one.gap - reach, one.gap + reach
+
+    def solid(self) -> list[str]:
+        """The groups a headline may rest on, lowest mean first: those with FEW readings or more, or all if that leaves fewer than two."""
+        order = sorted(self.means, key=self.means.get)
+        kept = [g for g in order if self.counts.get(g, FEW) >= FEW]
+        return kept if len(kept) > 1 else order
+
+    def split(self) -> Split | None:
+        """The groups that stand apart from all others with enough readings: every pair across is clear. The widest such place, if groups on one side of it can't
+        all be told apart, since otherwise each one stands alone."""
+        solid = self.solid()
+        clear = set(map(frozenset, self.clear()))
+        if all(frozenset((a, b)) in clear for i, a in enumerate(solid) for b in solid[:i]):
+            return None
+        cuts = [i for i in range(1, len(solid)) if all(frozenset((a, b)) in clear for a in solid[:i] for b in solid[i:])]
+        if not cuts:
+            return None
+        cut = max(cuts, key=lambda i: self.means[solid[i]] - self.means[solid[i - 1]])
+        low, high = solid[:cut], solid[cut:]
+        return Split(*((high, "above") if len(high) <= len(low) else (low, "below")), self.means[high[0]] - self.means[low[-1]])
+
+    def clear(self) -> list[tuple[str, str]]:
+        """The pairs that differ, the higher group first, the largest difference first."""
+        found = [(a, b) if one.gap > 0 else (b, a) for (a, b), one in self.pairs.items() if one.p < LIMIT] if self.p < LIMIT else []
+        return sorted(found, key=lambda pair: (-self.pair(*pair).gap, pair))
 
     def gaps(self) -> dict[str, float]:
         """How far each group lies from the middle of the others."""
@@ -271,6 +305,11 @@ class Line:
     high: float
 
 
+def reach(n: int, variance: float) -> float:
+    """How far the 95% range of a mean goes to each side, by the group's own spread."""
+    return _solve(lambda t: t_tail(t, n - 1), LIMIT) * math.sqrt(variance / n)
+
+
 def line(n: int, sx: float, sy: float, r: float) -> Line:
     """From the count, both standard deviations and the correlation."""
     if n < 3 or not sx or not sy or math.isnan(r):
@@ -280,5 +319,5 @@ def line(n: int, sx: float, sy: float, r: float) -> Line:
     if rest <= 1e-15:
         return Line(r, 0.0, slope, slope, slope)
     error = abs(sy / sx) * math.sqrt(rest / (n - 2))
-    reach = _solve(lambda t: t_tail(t, n - 2), LIMIT) * error
-    return Line(r, t_tail(slope / error, n - 2), slope, slope - reach, slope + reach)
+    side = _solve(lambda t: t_tail(t, n - 2), LIMIT) * error
+    return Line(r, t_tail(slope / error, n - 2), slope, slope - side, slope + side)

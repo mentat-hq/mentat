@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +23,7 @@ class Answer:
     table: list[list[str]] = field(default_factory=list)  # the first row names the columns
     more: list[str] = field(default_factory=list)  # what the test says, and what was decided on the way
     test: stats.Groups | None = None
+    said: list[str] = field(default_factory=list)  # those of `more` that explain the test
     page: Path | None = None  # the picture, to open in a browser
 
     def text(self) -> str:
@@ -75,13 +77,17 @@ def num(x: float | None) -> str:
         return "0" if x == 0 else str(x)
     digits = max(0, 3 - math.floor(math.log10(abs(x))))
     if digits > 9 or abs(x) >= 1e15:
-        return f"{x:.3e}"
+        return re.sub(r"\.?0*e([+-])0*", r"e\1", f"{x:.3e}")
     said = f"{x:,.{digits}f}"
     return said.rstrip("0").rstrip(".") if "." in said else said
 
 
 def chance(p: float) -> str:
     return "p < 0.001" if p < 0.001 else f"p = {math.floor(p * 1000) / 1000 if p < stats.LIMIT else p:.3f}" if p < 0.1 else f"p = {p:.2f}"
+
+
+def short(x: float) -> str:
+    return num(float(f"{abs(x):.3g}"))
 
 
 def _often(p: float) -> str:
@@ -115,19 +121,19 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
         same = f" within the same {d['x']}"
     else:
         same = ""
-    found.test = test
+    found.test, test.counts = test, {r["g"]: r["n"] for r in rows}
     found.head, letters = _headline(d, test, same), test.letters()
     if letters:
         found.table[0].append("same letter = can't be told apart")
         for r, line in zip(rows, found.table[1:]):
             line.append(letters.get(r["g"], ""))
-    found.more.append(_verdict(d["group"], test) + (f" {how}" if how else ""))
-    if test.p < stats.LIMIT:
-        found.more += _pairs(test)
-    if moved:
-        found.more.append(moved)
-    if few:
-        found.more.append(f"Only one reading, too few to test: {', '.join(few[:10])}.")
+    solid, equal = test.solid(), [r["g"] for r in rows if r["n"] > 1 and not r["v"]]
+    small = [g for g in groups if g not in solid]
+    found.said = [verdict(d["group"], test) + (f" {how}" if how else "")] + [moved] * bool(moved) + (
+        [f"Under {stats.FEW} readings, so the headline doesn't rest on them: {call(d['group'], *small[:10])}."] if small else []) + (
+        [f"All readings are the same in {call(d['group'], *equal[:10])}, so chance looks smaller there than it may be."] if equal else []) + (
+        [f"Only one reading, too few to test: {call(d['group'], *few[:10])}."] if few else [])
+    found.more += [found.said[0], *pairs(test), *found.said[1:]]
     return found
 
 
@@ -152,42 +158,63 @@ def _over(d: dict, table: data.Table, ask: Callable, groups: dict) -> tuple[stat
     return test, how, moved
 
 
+def call(group: str, *names: str) -> str:
+    """Names for a sentence: "P2 and P4", or "code 4, 8 and 15" where a bare number wouldn't say what it is."""
+    names = sorted(names, key=lambda g: (0, float(g), g) if re.fullmatch(r"\d+(\.\d+)?", g) else (1, 0, g))
+    said = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+    return said if all(re.search(r"[^\W\d_]", g) for g in names) else f"{group} {said}"
+
+
+def news(d: dict, test: stats.Groups, more: str = "") -> str:
+    """What the comparison found, in a few words, `more` right after them. It rests on groups with enough readings, and claims only what the pairs support."""
+    group, solid, clear = d["group"], test.solid(), test.clear()
+    if test.p >= stats.LIMIT:
+        return f"The groups of {group} can't be told apart in {d['y']}{more}"
+    thin = any(test.counts.get(g, stats.FEW) < stats.FEW for g in solid)
+    but = f" (some have under {stats.FEW} readings)" if thin else ""
+    if split := test.split():
+        who = call(group, *split.groups) if len(split.groups) <= 8 else f"{len(split.groups)} of the {len(test.means)} groups of {group}"
+        rest = f"every other {group}"
+        if len(solid) < len(test.means):
+            rest, but = "the rest", f" (groups with under {stats.FEW} readings left out)"
+        return f"{who} {'runs' if len(split.groups) == 1 else 'run'} {short(split.gap)} or more {split.side} {rest} in {d['y']}{more}{but}"
+    if pair := next((p for p in clear if set(p) <= set(solid)), None):
+        return f"{call(group, pair[0])} runs {short(test.pair(*pair).gap)} above {call(group, pair[1])} in {d['y']}{more}{but}"
+    return f"{d['y']} differs between the groups of {group}{more}, but no single pair {'with enough readings ' if clear else ''}is clear"
+
+
 def _headline(d: dict, test: stats.Groups, same: str) -> str:
-    order = sorted(test.means, key=test.means.get)
-    low, high = order[0], order[-1]
-    if test.p >= stats.LIMIT:
-        return f"The groups of {d['group']} can't be told apart in {d['y']}{same} ({chance(test.p)})."
-    if apart := test.apart():  # one that stands apart from all others is the news
-        one, near = apart
-        return f"{one} is {'lower' if one == low else 'higher'} than every other {d['group']} in {d['y']}{same}: {num(abs(test.pair(one, near).gap))} {'below' if one == low else 'above'} the nearest, {near} ({chance(test.p)}*)."
-    said = f"{d['y']} differs between the groups of {d['group']}{same} ({chance(test.p)}*): "
-    if test.pair(high, low).p >= stats.LIMIT:
-        return said + f"{high} is highest and {low} lowest, but no single pair is clear."
-    a, b = test.span(high, low)
-    return said + f"{high} is highest and {low} lowest, {num(test.pair(high, low).gap)} apart (95% range {num(a)} to {num(b)})."
+    solid = set(test.solid())
+    if not test.split() and (pair := next((p for p in test.clear() if set(p) <= solid), None)):
+        low, high = test.span(*pair)
+        same += f", 95% range {num(low)} to {num(high)}"
+    said, p = news(d, test, same), chance(test.p) + "*" * (test.p < stats.LIMIT)
+    return f"{said[:-1]}, {p})." if re.search(r"readings( left out)?\)$", said) else f"{said} ({p})."
 
 
-def _verdict(group: str, test: stats.Groups) -> str:
+def verdict(group: str, test: stats.Groups) -> str:
     if test.p >= stats.LIMIT:
-        return (f"{test.test}: {chance(test.p)} is above 0.05, so this is not significant. If all groups were the same, a difference this big would turn up "
+        return (f"{test.test}: {chance(test.p)} is above 0.05, so this is not significant. If all groups had the same mean, a difference this big would turn up "
                 f"{_often(test.p)}. That doesn't prove that they are the same.")
     small = ""
     if test.share is not None and test.share < 0.05:
         small = f" Significant but small: {group} explains {'under 1' if test.share < 0.01 else round(test.share * 100)}% of the variation."
-    return f"{test.test}: {chance(test.p)} is below 0.05, so this is significant*. If all groups were the same, a difference this big would turn up {_often(test.p)}.{small}"
+    return f"{test.test}: {chance(test.p)} is below 0.05, so this is significant*. If all groups had the same mean, a difference this big would turn up {_often(test.p)}.{small}"
 
 
-def _pairs(test: stats.Groups, most: int = 6) -> list[str]:
-    clear = sorted(((abs(p.gap) / p.error if p.error else math.inf, a, b) for (a, b), p in test.pairs.items() if p.p < stats.LIMIT), reverse=True)
-    if not clear or len(test.means) < 3:
+def pairs(test: stats.Groups) -> list[str]:
+    solid = test.solid()
+    clear = [pair for pair in test.clear() if set(pair) <= set(solid)]
+    told = clear[:6]
+    if not told or len(test.means) < 3:
         return []
     said = []
-    for _, a, b in clear[:most]:
-        a, b = (a, b) if test.pair(a, b).gap > 0 else (b, a)
+    for a, b in told:
         low, high = test.span(a, b)
         said.append(f"- {a} is {num(test.pair(a, b).gap)} above {b} (95% range {num(low)} to {num(high)}, {chance(test.pair(a, b).p)}*)")
-    rest = f", the {most} clearest of {len(clear)}" if len(clear) > most else ""
-    return [f"Pairs that differ{rest}; each p already allows for all {len(test.pairs):,} pairs:", *said]
+    rest = f", the {len(told)} largest of {len(clear)}" if len(clear) > len(told) else ""
+    few = f" between groups with {stats.FEW} readings or more" if len(solid) < len(test.means) else ""
+    return [f"Pairs that differ{rest}{few}; each p already allows for all {len(test.pairs):,} pairs ({'Games-Howell' if test.share is not None else 'Tukey'}):", *said]
 
 
 # ---- numbers against numbers, and one number alone ----

@@ -127,4 +127,4 @@ def test_the_numbers_stay_when_the_picture_fails(show, tmp_path, monkeypatch):
     show(_lots())
     monkeypatch.setattr(picture, "compare", lambda *a: 1 / 0)
     found = chart.answer(tmp_path / "lots.csv", {"chart": "compare", "y": "hardness", "group": "press"}, tmp_path / "home", draw=True)
-    assert found.page is None and found.text().startswith("P2 is lower") and "The picture couldn't be drawn" in found.text()
+    assert found.page is None and found.text().startswith("P2 runs 2.95 or more below") and "The picture couldn't be drawn" in found.text()
