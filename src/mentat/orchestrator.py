@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import badcalls, ctxguard, llm, sietch, skipped, sources, typedanswer
+from . import badcalls, ctxguard, llm, rewind, sietch, skipped, sources, typedanswer
 from .checks import deadline_low
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
@@ -533,7 +533,8 @@ class Orchestrator:
                 ws.adopt_worktree(self.worktree)
                 emit = getattr(self.ui, "emit", None)
                 if callable(emit):  # a reloaded window doesn't know it yet, and file links open its copy (#801)
-                    emit({"type": "worktree", **self.worktree.to_dict(), "adopted": True})
+                    # base: where this worker starts. "start" is before the first undo point of several projects, which is no commit.
+                    emit({"type": "worktree", **self.worktree.to_dict(), "adopted": True, "base": "start" if (at := rewind.code_mark(self)) == "" else at or ""})
             ws.on_worktree = self._remember_worktree
         if hasattr(worker, "_system") and hasattr(worker, "messages"):
             worker.role_note = agent_mod.WORKER_ROLE
@@ -1358,7 +1359,7 @@ class Orchestrator:
                 return False, "a worker is running; stop it first, then undo"
         if self.worktree is None or not sha:
             return False, "no worktree in this chat"
-        return self._back_to(sha)
+        return self._back_to("" if sha == "start" else sha)
 
     def undo_step(self) -> str:
         """/undo in a chat with a worktree."""
@@ -1434,7 +1435,7 @@ class Orchestrator:
         """Build a #87-style fresh-worker retry brief when a worker stopped mid-edit with uncommitted changes."""
         diff = ""
         try:
-            r = subprocess.run(sietch.git_words(("diff",), self._work_root()), cwd=self._work_root(), capture_output=True, text=True, timeout=10)
+            r = subprocess.run(sietch.git_words(("diff",), self._work_root()), cwd=self._work_root(), capture_output=True, text=True, errors="replace", timeout=10)
             if r.returncode == 0 and r.stdout.strip():
                 diff = r.stdout.strip()
         except Exception:  # noqa: BLE001 - non-git workspace or git unavailable

@@ -12,8 +12,11 @@ def saved_message(msg: dict, text: str, images: list[str] | None, orchestrator=N
         entry["images"] = images
     if isinstance(msg.get("mid"), str) and msg["mid"]:
         entry["mid"] = msg["mid"][:64]
+    busy = orchestrator is not None and orchestrator.busy   # read first: a run that ends in between has made its last commit by then
     if (cp := rewind.code_mark(orchestrator)) is not None:
         entry["cp"] = cp  # the code as it was: editing this message rolls back to here
+        if busy:
+            entry["mid_run"] = True  # the running request stays when this one is edited, so its work must too: done()
     return entry
 
 
@@ -66,10 +69,16 @@ class RequestInChat:
         title = getattr(self.orchestrator, "job_title", "")
         if isinstance(title, str) and title:
             report["re"] = title
+        for m in reversed(self.agent.messages):
+            if m is self.entry:
+                break
+            if m.pop("mid_run", False):
+                m["cp"] = rewind.code_mark(self.orchestrator)
         self.agent.messages.append(report)
         # By id only: without one the panel would mark the last message, maybe a newer one.
         # A run that didn't finish loses its "working on it".
         if mid := self.entry.get("mid"):
+            report["of"] = mid  # stays as long as its request does (rewind)
             self.entry["reaction"] = "✅" if self.orchestrator.finished else ""
             self.agent.ui.emit({"type": "reaction", "emoji": self.entry["reaction"], "mid": mid})
         self.agent.save_session()
