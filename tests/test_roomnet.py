@@ -167,7 +167,7 @@ def test_a_blocked_site_is_named_once(chat):
     assert "anyone can receive data at" in run("curl -sf http://webhook.site:81/x")
     run("for i in 1 2 3 4 5; do curl -s http://h$i.corp:81/; done")
     assert [x for x in said if "Blocked" in x] == ["Blocked: grafana.corp:3999", "Blocked: webhook.site:81", "Blocked: h1.corp:81, h2.corp:81, h3.corp:81 and 2 more"] and not asked
-    assert "This one may not look at that variable" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
+    assert "This one doesn't use it" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
     assert "note:" not in run("curl -s http://other.corp/ > /dev/null")
 
 
@@ -197,3 +197,17 @@ def test_a_computer_where_it_never_works_says_so(chat, monkeypatch):
         assert [x for x in said if "can reach any site" in x] == ["Sietch can't limit the network here, so commands can reach any site."]
     finally:
         sietch.ROOM.failed = False
+
+
+def test_java_tools_get_the_gate_beside_the_own_settings(room, monkeypatch):
+    monkeypatch.setenv("MAVEN_OPTS", "-Xmx2g -Dx='a b'"), monkeypatch.delenv("GRADLE_OPTS", raising=False)  # as a project's .envrc sets it
+    maven, gradle, tool = room("import os; print(*(os.environ.get(k, '-') for k in ('MAVEN_OPTS', 'GRADLE_OPTS', 'JAVA_TOOL_OPTIONS')), sep='\\n')").split("\n")
+    port = sietch.ROOM.net.port
+    assert maven.startswith(f"-Xmx2g -Dx='a b' -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort={port} ") and gradle.startswith("-Dhttp.") and f"https.proxyPort={port}" in gradle
+    assert "|" not in maven and tool == "-"  # java prints a line for that one, also in `java -version`
+
+
+@pytest.mark.parametrize("line", ["psql: error: could not translate host name \"db.corp\" to address", "ERROR 2005 (HY000): Unknown MySQL server host 'db.corp'", ";; no servers could be reached",
+                                  "java.net.UnknownHostException: db.corp", "dial tcp: lookup db.corp on 127.0.0.53:53: read: connection refused"])
+def test_what_programs_say_without_a_network(line):
+    assert sietch._NO_WAY.search(line)

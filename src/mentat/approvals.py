@@ -1199,7 +1199,11 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
-    return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
+    first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
+    if sietch.ROOM.net and room:
+        from . import roomnet
+        first += roomnet.java(sietch.ROOM.net.port)
+    return argv + ([first + 'exec /bin/sh -c "$1"', str(_GUARD), command] if first else [command])
 
 # A private /dev hides the graphics card, which training and model scripts need.
 _GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")
