@@ -88,7 +88,7 @@ It asks for a new password. Keep the file on another machine or disk, and the pa
 1. **mentat:** [install it](../README.md#try-it). Then close VS Code, unpack your copy with
    `gpg -d mentat-copy.tar.gz.gpg | tar -C ~ -xz`, and run `mentat doctor`. This replaces VS Code's settings and `~/.ssh/config` on the new machine.
    A chat belongs to its project's folder, so put your projects at the same paths.
-2. **Working on mentat:** steps 1 to 3 at the top of this page. For your branches: `git fetch unpushed.bundle 'refs/heads/*:refs/heads/saved/*'`.
+2. **Working on mentat:** steps 1 to 3 at the top of this page, then `git config mentat.realCheck true` if pushes should run the real VS Code check. For your branches: `git fetch unpushed.bundle 'refs/heads/*:refs/heads/saved/*'`.
    They come back with `saved/` in front of their names.
 3. **The phone page:** [phone.md](phone.md). The address changes if the machine's name does.
 4. **Taking turns on the GPU**, if several tools share it: `scripts/gpu-wait.sh --install` ([gpu-queue.md](gpu-queue.md)).
