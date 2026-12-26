@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import json
+import os
 import re
 import socket
 import subprocess
@@ -223,6 +224,26 @@ def variables(port: int) -> dict[str, str]:
     """What tells programs about the gate. One that doesn't look at these has no way out."""
     at = f"http://127.0.0.1:{port}"
     return {**{k: at for n in ("http_proxy", "https_proxy") for k in (n, n.upper())}, **{k: f"localhost,.localhost,127.0.0.1,0.0.0.0,::1,[::1],{socket.gethostname()}" for k in ("no_proxy", "NO_PROXY")}, "NODE_USE_ENV_PROXY": "1"}
+
+
+def hosts() -> list[str]:
+    """bwrap's options for a hosts file in which this computer's own name leads to itself: its address in the network, or a
+    name server that knows it, isn't there in the room."""
+    at, mine, name, found = Path(os.path.realpath("/etc/hosts")), Path.home() / ".cache/mentat/hosts", socket.gethostname(), False
+    try:
+        lines = at.read_text(errors="replace").splitlines()
+        for i, (address, *names) in enumerate(line.partition("#")[0].split() or [""] for line in lines):
+            if name.lower() in map(str.lower, names):
+                found = True
+                lines[i] = " ".join(["127.0.0.1", *names])  # also for Debian's 127.0.1.1: this computer's servers are at 127.0.0.1 in there
+        text = "\n".join([*lines, *([] if found else [f"127.0.0.1 {name}"])]) + "\n"
+        if not mine.exists() or mine.read_text(errors="replace") != text:
+            mine.parent.mkdir(parents=True, exist_ok=True)
+            new = mine.with_name(f"hosts.{os.getpid()}.{threading.get_ident()}")
+            new.write_text(text), new.replace(mine)
+        return ["--ro-bind", str(mine), str(at)]
+    except (OSError, RuntimeError):
+        return []
 
 
 def java(port: int) -> str:
