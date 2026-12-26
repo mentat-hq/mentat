@@ -16,8 +16,14 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read        # the PR's earlier run and its ci-pass artifact
+      pull-requests: read  # the queued PR's head commit
     outputs:
       run_uicheck: ${{ steps.filter.outputs.run_uicheck }}
+      tree: ${{ steps.tree.outputs.tree }}
+      reuse: ${{ steps.reuse.outputs.run }}
     steps:
       - uses: actions/checkout@v6
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -67,8 +73,27 @@ jobs:
           else
             echo "run_uicheck=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: The files this run tests
+        id: tree
+        if: github.event_name == 'pull_request'
+        run: |
+          tree=$(python3 scripts/ci_pass.py tree)
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      # Only in the queue: did this PR's own run pass on exactly these files (scripts/ci_pass.py)?
+      - name: Already passed on the PR?
+        id: reuse
+        if: github.event_name == 'merge_group'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          run=$(timeout 60 python3 scripts/ci_pass.py find "$GITHUB_REF") || { echo "::warning::Could not look for the PR's pass: running everything"; run=""; }
+          [[ "$run" =~ ^[0-9]+$ ]] || run=""
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "${run:+The PR passed on exactly these files in run $run}" | tee -a "$GITHUB_STEP_SUMMARY"
 
   python-and-syntax:
+    needs: changes
+    if: "!needs.changes.outputs.reuse"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -92,7 +117,7 @@ jobs:
 
   uicheck:
     needs: changes
-    if: needs.changes.outputs.run_uicheck == 'true'
+    if: needs.changes.outputs.run_uicheck == 'true' && !needs.changes.outputs.reuse
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -129,11 +154,28 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Verify required checks passed
+        env:
+          REUSE: ${{ needs.changes.outputs.reuse }}
         run: |
           echo "changes=${{ needs.changes.result }} python-and-syntax=${{ needs.python-and-syntax.result }} uicheck=${{ needs.uicheck.result }}"
           if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          if [ -n "$REUSE" ]; then
+            [ "$GITHUB_EVENT_NAME/${{ needs.python-and-syntax.result }}/${{ needs.uicheck.result }}" = "merge_group/skipped/skipped" ] || { echo "Took over a pass, but not in the merge queue or not with both jobs skipped"; exit 1; }
+            echo "Already passed on exactly these files: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$REUSE" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
           if [ "${{ needs.python-and-syntax.result }}" != "success" ]; then exit 1; fi
           if [ "${{ needs.uicheck.result }}" != "success" ] && [ "${{ needs.uicheck.result }}" != "skipped" ]; then exit 1; fi
+      # Only after everything above passed. The merge queue looks for it (scripts/ci_pass.py).
+      - name: Leave a pass for the merge queue
+        if: github.event_name == 'pull_request' && github.run_attempt == 1 && needs.changes.outputs.tree != ''
+        run: echo "${{ needs.changes.outputs.tree }}" > "$RUNNER_TEMP/ci-pass.txt"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.run_attempt == 1 && needs.changes.outputs.tree != ''
+        continue-on-error: true  # without it the queue runs everything, no more
+        with:
+          name: ci-pass-${{ needs.changes.outputs.tree }}
+          path: ${{ runner.temp }}/ci-pass.txt
+          retention-days: 1
 
   # mentat's SSH module against throwaway Docker sshd hosts (scripts/ssh-test-hosts.sh): real ssh,
   # ControlMaster, read-only rules, password and sudo prompts, tmux jobs. Never a real machine.
