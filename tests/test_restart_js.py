@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from mentat import settings
 from test_agent_stderr import JS
 
 EXT = Path(__file__).resolve().parents[1] / "vscode-extension" / "extension.js"
@@ -17,9 +18,12 @@ HEAD = JS[:JS.index("provider._ensureProcess();")].replace("stdin: { write() {},
 def test_every_setting_used_at_start_restarts_mentat():
     js = EXT.read_text()
     start = js[js.index("  _ensureProcess() {"):js.index("    this._proc = proc;")]
-    used = set(re.findall(r'\b(?:setting|cfg\.get)\("(\w+)"', start)) - {"historyKeep"}  # sent to the running mentat
+    in_panel = set(re.findall(r'\b(?:setting|cfg\.get)\("(\w+)"', start))
+    # mentat reads the others itself. historyKeep is sent to the running mentat, notify is the panel's own.
+    at_start = {s.key for s in settings.TABLE.values() if s.arg} - {"historyKeep", "notify"}
     listed = set(re.findall(r'"(\w+)"', re.search(r"const AGENT_START_SETTINGS = \[(.*?)\]", js)[1]))
-    assert "workerWorktrees" in used and used == listed
+    assert "workerWorktrees" in at_start and at_start == listed
+    assert in_panel <= listed | {"command"} and '["command", ...AGENT_START_SETTINGS].some(' in js
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
