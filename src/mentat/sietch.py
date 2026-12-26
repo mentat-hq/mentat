@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import switches
+from . import sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
@@ -69,6 +69,7 @@ _TMP = Path("/tmp")
 _DATABASE = re.compile(r"\.s\.PGSQL\.\d+|mysql.*\.sock|mongodb-.*\.sock|redis.*\.sock")
 _GONE = re.compile(r"no such file|not found|does not exist|doesn't exist|cannot find|can't open|cannot open|ENOENT", re.I)
 _NO_SIGNIN = re.compile(r"gh auth login|GH_TOKEN|could not read (Username|Password)|Permission denied \([a-z,-]*publickey|terminal prompts disabled|Could not read from remote repository")
+_NO_WAY = re.compile(r"Network is unreachable|name resolution|Could not resolve host|Name or service not known|ENETUNREACH|EAI_AGAIN|ENOTFOUND|dns error", re.I)
 _BIG = ("node_modules", ".git", ".venv", "venv", "__pycache__")
 
 
@@ -631,7 +632,7 @@ def _modules(folder: Path) -> list[Path]:
 def stopped_working() -> bool:
     """The sandbox worked before in this mentat and is gone now: then a command asks, instead of running without it."""
     from . import approvals
-    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready()
+    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and ROOM.closed
 
 
 PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"  # as Ubuntu names it
@@ -640,7 +641,7 @@ PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"  # as Ubuntu names it
 def missing() -> str:
     """Why commands run without the sandbox, in a few words. "": they run in it."""
     from . import approvals
-    if approvals.sandbox_ready():
+    if approvals.sandbox_ready() and not stopped_working():
         return ""
     if not sys.platform.startswith("linux"):
         return "Needs Linux or WSL"
@@ -702,6 +703,32 @@ def note(out: str, home: Path | None = None) -> str:
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
                     " It is private." if _private(p, home) or _in(p, Path("/run")) else " Give the path in the command itself to use it.")
     return ""
+
+
+def network(ui, out: str, failed: bool) -> str:
+    """After a command: the sites that it didn't get to. The person hears of each once a chat, the model when the command failed."""
+    told = ui.__dict__.setdefault("sietch_told", set())
+    net = ROOM.net  # another thread can close it meanwhile
+    if not net:
+        if switches.on("NETGATE") and ROOM.failed and not ROOM.closed and "open" not in told:
+            told.add("open")
+            ui.info("Sietch can't limit the network here, so commands can reach any site.")
+        return ""
+    lines, new = [], net.gate.news(told)
+    for at in new:
+        name = at.removesuffix(":443")
+        try:
+            sites.check(name)
+            why = f"it is not a trusted site. The person can add it in Settings under Security, or with `mentat sietch sites add {name}`"
+        except ValueError as e:
+            why = str(e)
+        lines.append(f"\nnote: commands here can't reach {name}: {why}.")
+    if new:
+        ui.info("Blocked: " + ", ".join(x.removesuffix(":443") for x in new[:3]) + (f" and {len(new) - 3} more" if len(new) > 3 else ""))
+    if failed and not lines and _NO_WAY.search(out):
+        lines.append("\nnote: programs here reach other computers only through the proxy in HTTPS_PROXY, and only trusted sites and package servers. "
+                     "This one may not look at that variable.")
+    return "".join(lines[:5]) if failed else ""
 
 
 # The room's first program. Ignoring SIGCHLD clears away ended programs whose parent is gone; without it they stay
