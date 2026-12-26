@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-26 17:53 UTC: 2808 finished runs, 161 failed jobs, 19 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-26 17:55 UTC: 2809 finished runs, 161 failed jobs, 20 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
@@ -22,3 +22,4 @@ Last 7 days, updated 2026-12-26 17:53 UTC: 2808 finished runs, 161 failed jobs, 
 | 1 | `python-and-syntax ` | `Run astral-sh/setup-uv@​v7 ` | test-fail | `##[error]Failed to fetch version data: 503 Backend.max_conn reached ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
 | 1 | `uicheck (3) ` | `UI self-test (uicheck shard 3/4) ` | test-fail | `FAIL loading-logo (dark) ` | [51934625393](https://github.com/mentat-hq/mentat/actions/runs/51934625393) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_sietch.py::test_repositories_without_end_do_not_keep_mentat - assert ((217.880845297 - 217.880458423) ` | [51968942350](https://github.com/mentat-hq/mentat/actions/runs/51968942350) |
+| 1 | `draw 8/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-narrow (light) ` | [51984244114](https://github.com/mentat-hq/mentat/actions/runs/51984244114) |
