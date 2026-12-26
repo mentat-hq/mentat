@@ -161,7 +161,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
     tmp = Path(tempfile.mkdtemp(prefix="mentat-430-base-"))
     wt = tmp / "base"
     try:
-        r = subprocess.run(["git", "worktree", "add", "-q", "--detach", str(wt), base or "HEAD"], cwd=root,
+        r = subprocess.run(sietch.git_words(("-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", str(wt), base or "HEAD"), root), cwd=root,
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             return Run(ok=None)
@@ -173,7 +173,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
     finally:
         for c in (["worktree", "remove", "--force", str(wt)], ["worktree", "prune"]):
             try:
-                subprocess.run(["git", *c], cwd=root, capture_output=True, timeout=60)
+                subprocess.run(sietch.git_words(tuple(c), root), cwd=root, capture_output=True, timeout=60)
             except (OSError, subprocess.SubprocessError):
                 pass
         shutil.rmtree(tmp, ignore_errors=True)
@@ -181,7 +181,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
 
 def _head(root: Path) -> str:
     try:
-        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(sietch.git_words(("rev-parse", "HEAD"), root), cwd=root, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.strip() if r.returncode == 0 else ""

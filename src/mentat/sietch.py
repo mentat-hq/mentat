@@ -16,6 +16,7 @@ import json
 import os
 import re
 import select
+import shlex
 import shutil
 import stat
 import subprocess
@@ -505,6 +506,26 @@ def _plain(at: Path) -> list[str]:
 def settle(zones: list[Path], before: set) -> str:
     """After a command in the sandbox: a repository that it made keeps no hooks or settings that start programs, since mentat,
     an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
+    key = tuple(map(str, zones))
+    before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
+    off = ROOM.found + _settle(zones, before)
+    ROOM.found = []
+    ended = bool(off) and ROOM.left()
+    if ended:  # what still runs could set it again
+        ROOM.end()
+        off += _settle(zones, before)
+    if ROOM.left():
+        ROOM.pending[key] = before
+    else:
+        ROOM.pending.pop(key, None)
+    if not off:
+        return ""
+    return ("mentat turned off what could start a program outside the sandbox, in a repository that this command made or changed: "
+            + ", ".join(dict.fromkeys(off))[:300] + ". The person can set it again."
+            + (" It also ended the programs that commands left running." if ended else ""))
+
+
+def _settle(zones: list[Path], before: set) -> list[str]:
     off: list[str] = []
     other = "a file that sends git to other settings"
     places = _places(zones)
@@ -530,20 +551,42 @@ def settle(zones: list[Path], before: set) -> str:
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
             _away(g)
             off.append("a .git that couldn't be read")
-    if not off:
-        return ""
-    return ("mentat turned off what could start a program outside the sandbox, in a repository that this command made or changed: "
-            + ", ".join(dict.fromkeys(off))[:300] + ". The person can set it again.")
+    return off
 
 
-def git_words(args: tuple, cwd: Path | str) -> list[str]:
+# With these, the commands below start no program, whatever the repository's settings say.
+_QUIET = [w for s in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "log.showSignature=false") for w in ("-c", s)]
+_READS = {"rev-parse", "rev-list", "symbolic-ref", "merge-base", "cat-file", "remote", "config"}
+
+
+def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list[str]:
     """git as mentat runs it itself, outside the sandbox: with the repository's own settings, and `git status` and `git diff`
-    don't look into a repository inside the project."""
+    don't look into a repository inside the project. While a program from the sandbox runs, it can change those settings at any
+    moment. Then git runs in the sandbox too, where it can write to the
+    project and `scratch`, or in a way that starts nothing."""
     at = Path(os.path.abspath(cwd))
     top = next((p for p in (at, *at.parents) if os.path.lexists(p / ".git")), at)
     for g in (top / ".git", *git_folders(top, Path.home())):
         _own_folder(g)
-    return ["git", *args[:1], *(["--ignore-submodules=dirty"] if args[:1] in (("status",), ("diff",)) else []), *args[1:]]
+    i = 0
+    while args[i:i + 1] == ("-c",):
+        i += 2
+    name = args[i] if i < len(args) else ""
+    words = [*args[:i + 1], *(["--ignore-submodules=dirty"] if name in ("status", "diff") else []), *args[i + 1:]]
+    if not ROOM.busy():
+        for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
+            ROOM.found += _settle([Path(z) for z in key], before)
+            ROOM.pending.pop(key, None)
+        return ["git", *words]
+    own = next(iter(git_folders(top, Path.home())), top / ".git")
+    quiet = ["env", "GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1", *([f"GIT_COMMON_DIR={own}", f"GIT_OBJECT_DIRECTORY={own / 'objects'}"] if own.is_dir() else []), "git", *_QUIET, *words]
+    removes = name == "worktree" and args[i + 1:i + 2] in (("remove",), ("prune",), ("list",))
+    if removes or name in _READS:
+        return quiet
+    from . import approvals
+    places = [top, *([scratch] if scratch else []), *(Path(a).parent for a in args[i + 1:] if name == "worktree" and os.path.isabs(a) and os.path.isdir(os.path.dirname(a)))]
+    plain = ["-c", "core.hooksPath=/dev/null"] if name == "switch" else []  # a hook that can't write outside would fail it
+    return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at) or quiet
 
 
 def _modules(folder: Path) -> list[Path]:
@@ -679,6 +722,8 @@ class _Room:
 
     def __init__(self) -> None:
         self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
+        self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
+        self.found: list[str] = []  # turned off since, not said yet
 
     def enter(self) -> list[str]:
         """The words before bwrap that put a command in the room. []: it can't be made here."""
@@ -717,6 +762,36 @@ class _Room:
                                "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], capture_output=True, timeout=10)
         if test.returncode:
             raise OSError("bwrap doesn't run in it")
+
+    def left(self) -> bool:
+        """Whether a program that a command left behind still runs: the room's first program took it over."""
+        try:
+            return self.proc is not None and self.proc.poll() is None and bool(Path(f"/proc/{self.pid}/task/{self.pid}/children").read_text().strip())
+        except OSError:
+            return True  # not to be seen here
+
+    def busy(self) -> bool:
+        """Whether anything runs in the room, also a command that hasn't ended."""
+        if self.proc is None or self.proc.poll() is not None:
+            return False
+        if self.left():
+            return True
+        try:
+            room = os.readlink(f"/proc/{self.pid}/ns/pid")
+            pids = [p for p in os.listdir("/proc") if p.isdigit() and int(p) != self.pid]
+        except OSError:
+            return True
+        for p in pids:
+            try:
+                if os.readlink(f"/proc/{p}/ns/pid") == room:
+                    return True
+            except OSError:
+                pass
+        return False
+
+    def end(self) -> None:
+        with self.lock:
+            self.close()
 
     def close(self) -> None:
         if self.proc is not None:

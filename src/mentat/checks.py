@@ -19,7 +19,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import links, projects, skipped, worktrees
+from . import links, projects, sietch, skipped, worktrees
 
 MAX_TRIES = 3          # repair rounds before giving up
 OUTPUT_TAIL = 3000     # characters of failing output sent back to the model
@@ -481,7 +481,7 @@ def _head_class_attrs(tree: ast.Module) -> set[str]:
 def _git_base_text(root: Path, base_ref: str, rel: str) -> str | None:
     try:
         proc = subprocess.run(
-            ["git", "show", f"{base_ref}:./{Path(rel).name}"],
+            sietch.git_words(("show", f"{base_ref}:./{Path(rel).name}"), (root / rel).parent),
             cwd=(root / rel).parent,   # its own repository, which root may only hold
             capture_output=True,
             text=True,
