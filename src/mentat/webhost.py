@@ -66,7 +66,7 @@ class Host:
             folders[0].mkdir(parents=True, exist_ok=True)
         self.folders = folders
         self.ready: dict | None = None
-        self.up = self.running = False
+        self.up = self.running = self.ghost = False  # ghost: a chat that saves nothing, also after its agent starts again
         self.began = 0.0
         mode, self.preset = self.state.mode(folders[0])
         self.mode: dict | None = self._mode(mode) if mode != "edit" else None  # for an agent that starts
@@ -114,7 +114,7 @@ class Host:
         """The agent reads them when it starts: now if it is idle, else before your next message."""
         with self.lock:
             self.stale = self.proc is not None
-            if self.stale and not self.running and not (self.ready or {}).get("incognito"):
+            if self.stale and not self.running and not self.ghost:
                 self._kill()
                 self.start()
 
@@ -127,7 +127,7 @@ class Host:
             self.stale = False
             env = dict(os.environ)
             env["PATH"] = os.pathsep.join([str(Path.home() / ".local" / "bin"), env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])
-            self.proc = proc = subprocess.Popen(self.command, cwd=self.folders[0], env=env, text=True, encoding="utf-8", errors="replace",
+            self.proc = proc = subprocess.Popen([*self.command, *(["--incognito"] if self.ghost else [])], cwd=self.folders[0], env=env, text=True, encoding="utf-8", errors="replace",
                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self._out = out = queue.SimpleQueue()
             threading.Thread(target=self._write, args=(proc, out), daemon=True).start()
@@ -245,8 +245,10 @@ class Host:
                                                                          {"preset": self.preset} if event["mode"] == "auto" else {})}
             if self.ready:
                 self.ready = {**self.ready, "mode": event["mode"], "plan": bool(event.get("plan"))}
-        elif kind == "incognito" and self.ready:
-            self.ready = {**self.ready, "incognito": bool(event.get("on"))}
+        elif kind == "incognito":
+            self.ghost = bool(event.get("on"))
+            if self.ready:
+                self.ready = {**self.ready, "incognito": self.ghost}
         elif kind == "worktree":
             self.work = _copy(event)
             if event.get("adopted"):  # the page drew it when it was made
@@ -255,7 +257,7 @@ class Host:
             self.work = None
         elif kind == "restored":
             self.work = _copy((event.get("chat") or {}).get("worktree")) or self.work
-            if event.get("run"):
+            if "run" in event:  # an empty one too: messages can wait without a run
                 event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
         elif kind == "edit":
             event = {k: v for k, v in event.items() if k != "old"}
@@ -307,7 +309,7 @@ class Host:
                 self.publish({"type": "project_needed"})
             elif allowed := self._from_page(kind, message):
                 if kind == "task":
-                    if self.stale and not self.running and not (self.ready or {}).get("incognito"):
+                    if self.stale and not self.running and not self.ghost:
                         self._kill()
                     if not self.running:
                         self.began = time.monotonic()
@@ -465,16 +467,21 @@ def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str],
 
 def open_browser(address: str, wsl: bool) -> bool:
     """In Windows' own browser from WSL. False when there is nothing to open it with."""
-    if wsl:
-        cmd, cwd = ["powershell.exe", "-NoProfile", "-Command", f"Start-Process '{address}'"], "/mnt/c"
+    if wsl:  # the address goes in by the back door: every account can read a command line
+        cmd, cwd = ["powershell.exe", "-NoProfile", "-Command", "Start-Process ([Console]::In.ReadLine())"], "/mnt/c"
     elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-        cmd, cwd = ["xdg-open", address], "/"
+        cmd, cwd = ["xdg-open", address], "/"  # the door refuses other accounts here, whatever they know
     else:
         return False
     if not shutil.which(cmd[0]):
         return False
-    subprocess.Popen(cmd, cwd=cwd if os.path.isdir(cwd) else "/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    proc = subprocess.Popen(cmd, cwd=cwd if os.path.isdir(cwd) else "/", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True, text=True)
+    try:
+        with proc.stdin or open(os.devnull, "w") as to:
+            to.write(address + "\n")
+    except OSError:
+        pass  # it doesn't read, as xdg-open
     return True
 
 
