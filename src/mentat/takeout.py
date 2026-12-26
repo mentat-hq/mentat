@@ -294,8 +294,9 @@ def _take_out(side: Side, ext: str, profile: str | None) -> str:
     return ""
 
 
-def run(wsl: bool, dry: bool = False) -> list[str]:
-    """What happened, one line each. Nothing when there is no mentat extension."""
+def run(wsl: bool, dry: bool = False, keep: bool = True) -> list[str]:
+    """What happened, one line each. Nothing when there is no mentat extension. Without `keep` nothing of it is moved to mentat:
+    mentat goes too."""
     lines, wrong, have = [], [], {}
     for side in _sides(wsl):
         try:
@@ -306,9 +307,9 @@ def run(wsl: bool, dry: bool = False) -> list[str]:
     if not have and not wrong:
         return []
     sides = list(have)
-    if any(not s.user and not s.away for s in sides):
+    if keep and any(not s.user and not s.away for s in sides):
         wrong.append("can't find VS Code's folder on Windows")
-    if not wrong:
+    if keep and not wrong:
         try:
             settings.may_change()
             lines = _move_settings(sides, dry)
@@ -316,9 +317,10 @@ def run(wsl: bool, dry: bool = False) -> list[str]:
             lines += said
         except (OSError, ValueError) as e:
             wrong.append(str(e))
-    lines += [f"{s.name}: {s.away} keeps the modes and starters picked there. mentat can't read them from here." for s in sides if s.away]
-    if wrong:
+    lines += [f"{s.name}: {s.away} keeps the modes and starters picked there. mentat can't read them from here." for s in sides if s.away and keep]
+    if wrong and keep:
         return [*lines, f"mentat's extension stays in VS Code for now: {'. '.join(wrong)}. Put that right, then run mentat update again."]
+    lines += [f"mentat couldn't look for its old VS Code extension: {w}" for w in wrong]
     for side, found in have.items():
         for ext, profile in found:
             where = f"{ext} in {side.name}" + (f", profile {profile}" if profile else "")

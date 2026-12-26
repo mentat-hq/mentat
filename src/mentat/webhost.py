@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, settings, tui, web
+from . import demo, settings, starter, tui, web
 from .webengine import Engine
 from .webfiles import Files
 from .webprojects import Projects
@@ -235,6 +235,8 @@ class Host:
             self.running = True  # sent at the very end of a run, it began the next one
             taken = event.get("ids") or []
             self.queue["items"] = [t for t in self.queue["items"] if t.get("id") not in taken]
+        elif kind == "run_start":  # a second message began it while the first one got its answer
+            self.running = True
         elif kind == "ready":
             if self.mode:
                 event = {**event, "mode": self.mode["mode"], "plan": self.mode["mode"] == "ask"}
@@ -465,29 +467,9 @@ def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str],
 
 # ---------- the command ----------
 
-def open_browser(address: str, wsl: bool) -> bool:
-    """In Windows' own browser from WSL. False when there is nothing to open it with."""
-    if wsl:  # the address goes in by the back door: every account can read a command line
-        cmd, cwd = ["powershell.exe", "-NoProfile", "-Command", "Start-Process ([Console]::In.ReadLine())"], "/mnt/c"
-    elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-        cmd, cwd = ["xdg-open", address], "/"  # the door refuses other accounts here, whatever they know
-    else:
-        return False
-    if not shutil.which(cmd[0]):
-        return False
-    proc = subprocess.Popen(cmd, cwd=cwd if os.path.isdir(cwd) else "/", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, start_new_session=True, text=True)
-    try:
-        with proc.stdin or open(os.devnull, "w") as to:
-            to.write(address + "\n")
-    except OSError:
-        pass  # it doesn't read, as xdg-open
-    return True
-
-
 def show(address: str, wsl: bool, browser: bool) -> None:
-    if browser and open_browser(address, wsl):
-        print("  mentat opens in your browser. If it doesn't, open this address within two minutes:")
+    if browser and starter.open_window(address, wsl):
+        print("  mentat opens in a window. If it doesn't, open this address within two minutes:")
     else:
         print("  Open this address in your browser within two minutes. It works once:")
     print(f"  {address}", flush=True)

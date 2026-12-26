@@ -235,10 +235,11 @@ class Door(ThreadingHTTPServer):
         if old is not None:
             old.lines.put(None)
 
-    def stream(self, write: Callable[[bytes], None]) -> None:
+    def stream(self, write: Callable[[bytes], None], begin: Callable[[], None] = lambda: None) -> None:
         tab = _Tab()
-        self._show(tab)
+        self._show(tab)  # before the page hears that it is in: what it asks for then must reach it
         try:
+            begin()
             write(b"\n")
             while True:
                 try:
@@ -337,9 +338,8 @@ class _Request(BaseHTTPRequestHandler):
         if self.path != "/key" and not self.server.has_key(self._one("X-Mentat-Key") or ""):
             return self._refuse()
         if self.path == "/events":
-            self._answer(200, kind="application/x-ndjson")
             self._clock.cancel()
-            return self.server.stream(self.wfile.write)
+            return self.server.stream(self.wfile.write, lambda: self._answer(200, kind="application/x-ndjson"))
         length = self._one("Content-Length") or ""
         most = 1024 if self.path == "/key" else MAX_BODY
         if self.path not in ("/key", "/send") or not (length.isascii() and length.isdigit()) or int(length) > most:

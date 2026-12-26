@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -351,19 +352,25 @@ class Files:
             out += [f"{name}/{p}" if name else p for p in (repo.files() if repo.there else _walk(folder))]
         return {"paths": out[:MOST_FILES], "more": len(out) > MOST_FILES}
 
-    def _file(self, path: str) -> dict:
+    def _look(self, path: str) -> tuple[Path, bytes, bool]:
+        """(the real file, its bytes, whether it is the project's own): every check on a path of the page is in here."""
         real, acc = self._find(path), access.Access(self.host.root())
         if acc.is_secret(real) and not self._mentats(path):
             raise Nope("That file holds keys or passwords, so it isn't shown here. Your editor can open it.")
-        data = _read(real, TEXT, PICTURE)
+        ours = [*self._now().values(), *self._projects().values()]
+        return real, _read(real, TEXT, PICTURE), any(real.is_relative_to(f) for f in ours) and ".git" not in real.parts
+
+    def _file(self, path: str) -> dict:
+        real, data, own = self._look(path)
         if kind := _picture(data):
             if len(data) > PICTURE:
                 raise Nope("That picture is too big to show here.")
             return {"picture": f"data:image/{kind};base64,{base64.b64encode(data).decode()}"}
-        text = _text(data)
-        if access.is_env_file(real) and not acc.env_trusted():
+        text, whole = _text(data), len(data) <= TEXT
+        if hidden := access.is_env_file(real) and not access.Access(self.host.root()).env_trusted():
             text = "\n".join(map(_hide, text.split("\n")))
-        return {"text": text, "more": len(data) > TEXT}
+        more = {"rev": hashlib.sha256(data).hexdigest()} if whole and not hidden else {}  # what a change of it starts from
+        return {"text": text, "more": not whole, "eol": lineends.kind(data), "write": bool(more) and own and lineends.exact(data), **more}
 
     # ---------- changes ----------
 

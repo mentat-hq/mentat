@@ -377,6 +377,27 @@ def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path,
     assert (tmp_path / "models" / "gemma4-12b").exists()  # only `--models` deletes those
 
 
+def test_uninstall_takes_the_program_and_asks_before_chats_and_models(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(offline, "turn_off", lambda r: None)
+    share, tool, asked = home.parent, tmp_path / "tools" / "mentat", []
+    (share / "sessions").mkdir(parents=True, exist_ok=True)
+    (share / "sessions" / "a.json").write_text("{}")
+    tool.mkdir(parents=True)
+    (tool / "uv-receipt.toml").write_text("")
+    monkeypatch.setattr(cli.sys, "prefix", str(tool))
+    ran, real = [], subprocess.run
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: ran.append(cmd[1:]) or subprocess.CompletedProcess(cmd, 0, "", "")
+                        if cmd[1:3] == ["tool", "uninstall"] else real(cmd, **kw))
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda q: asked.append(q) or ("y" if len(asked) == 1 else ""))
+    assert cli.main(["uninstall"]) == 0 and ran == [["tool", "uninstall", "mentat"]]
+    assert len(asked) == 3 and (share / "sessions" / "a.json").exists() and (tmp_path / "models" / "gemma4-12b").exists()
+    assert "your chats" in capsys.readouterr().out
+    assert cli.main(["uninstall", "--yes", "--chats", "--models"]) == 0  # a second time does no harm
+    assert not (share / "sessions").exists() and not (tmp_path / "models" / "gemma4-12b").exists()
+
+
 def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):
     monkeypatch.setattr(offline, "FLAG", tmp_path / "offline")  # an older mentat set the firewall rule, not the flag
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")

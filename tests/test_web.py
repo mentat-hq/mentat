@@ -314,7 +314,7 @@ def test_a_connection_closed_one_way_is_refused(monkeypatch, wsl):
 
 def test_a_long_home_folder_is_no_problem_for_the_socket(tmp_path):
     bell = web.Bell(tmp_path / ("long" * 30))
-    bell.answer(lambda: "an address")
+    bell.answer(lambda folders: "an address")
     assert bell.ask() == "an address"
     bell.close()
 

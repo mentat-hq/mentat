@@ -317,3 +317,19 @@ def test_the_host_hands_these_messages_over_and_the_agent_keeps_the_rest(host):
     host.on_message({"type": "context", "op": "open", "what": "pin", "index": 0})
     host.on_message({"type": "context", "op": "get"})
     assert done.wait(10) and got[0]["type"] == "context" and sent == [{"type": "context", "op": "get"}]
+
+
+def test_a_file_says_what_a_change_of_it_would_start_from(host, home):
+    import hashlib
+    crlf = host.project / "w.txt"
+    crlf.write_bytes(b"one\r\ntwo\r\n")
+    got = ask(host, "file", path="w.txt")
+    assert (got["text"], got["eol"], got["write"], got["rev"]) == ("one\ntwo\n", "crlf", True, hashlib.sha256(crlf.read_bytes()).hexdigest())
+    crlf.write_bytes(b"one\r\ntwo\n")
+    assert ask(host, "file", path="w.txt")["eol"] == "mixed" and ask(host, "file", path="a.py")["eol"] == "lf"
+    (host.project / "big.txt").write_text("x\n" * webfiles.TEXT)
+    (host.project / ".env").write_text("KEY=1\n")
+    for path in ("big.txt", ".env", ".git/config"):  # cut, hidden, git's own
+        got = ask(host, "file", path=path)
+        assert got.get("write", False) is False, path
+    assert "rev" not in ask(host, "file", path=".env") and "rev" not in ask(host, "file", path="big.txt")

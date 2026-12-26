@@ -286,8 +286,10 @@ def setup_app(r: Runner, m: Machine, ask: bool = False) -> None:
     `ask`: somebody can answer. Setup and every update run this."""
     if m.os not in ("linux", "wsl"):
         return
-    from . import starter
+    from . import starter, takeout
     wsl = m.os == "wsl"
+    for line in takeout.run(wsl, r.dry_run):
+        print(f"  {line}")
     if r.dry_run:
         print("  (would add mentat to your apps" + ("" if wsl else ", start it with the computer") + " and check its port)")
         return
@@ -525,13 +527,16 @@ def _doctor_engine(args: argparse.Namespace) -> int:
 
 
 def _doctor_app(wsl: bool, fix: bool) -> int:
-    from . import starter, web
+    from . import starter, takeout, web
     entry = starter.installed(wsl)
     if fix and not entry:
         for line in starter.install(wsl):
             print(f"  {line}")
         entry = starter.installed(wsl)
     (ok if entry else bad)("mentat in your apps: " + ("yes" if entry else "missing or out of date (run: mentat doctor --fix)"))
+    old = takeout.left(wsl)
+    for where in old:
+        bad(f"mentat's old VS Code extension is still there: {where} (run: mentat update)")
     ports = dict.fromkeys([settings.load().get("webPort") or web.PORTS[0], *web.PORTS])
     taken = {}
     if port := starter.running():
@@ -546,7 +551,7 @@ def _doctor_app(wsl: bool, fix: bool) -> int:
             bad("no port for mentat's page: " + ", ".join(f"{who} uses {port}" for port, who in taken.items()) + " (run: mentat setup --app-only)")
     if not wsl:
         print("  [info] starts with the computer: " + ("yes" if starter.boot() else "no (mentat web --boot on)"))
-    return (not entry) + (len(taken) == len(ports))
+    return (not entry) + bool(old) + (len(taken) == len(ports))
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -1045,22 +1050,58 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         return remove_ollama(r, args.yes)
     if ollama.installed():
         print("Ollama is still here too, and this leaves it. To remove both, run `mentat uninstall --ollama` first.")
-    if not confirm("Remove llama.cpp, its settings and offline mode" +
-                   (" and the downloaded models" if args.models else "") + "?", args.yes):
+    if not confirm("Remove mentat from this computer: the program, its engine, its icon and its start with the computer?", args.yes):
         return 1
+    share, wsl = engine.DIR.parent, detect_os() == "wsl"
+    models = engine.models()
+    chats = [p for name in CHATS if (p := share / name).exists()]
+    if not args.yes and not r.dry_run:  # with --yes only what a flag names
+        args.models = args.models or bool(models) and _yes(f"Delete the {len(models)} downloaded models too?")
+        args.chats = args.chats or bool(chats) and _yes("Delete your chats, notes and logs too? They can't be brought back.")
+    if sys.platform.startswith("linux"):
+        from . import starter, takeout
+        for line in [*([] if r.dry_run else starter.remove(wsl)), *takeout.run(wsl, r.dry_run, keep=False)]:
+            print(f"  {line}")
     offline.turn_off(r)
-    for m in engine.models() if args.models else []:
+    for m in models if args.models else []:
         print("  would remove " + m["name"] if r.dry_run else "  " + engine.remove(m["name"]))
     if not r.dry_run:
         engine.uninstall()
-        if sys.platform.startswith("linux"):
-            from . import starter
-            for line in starter.remove(detect_os() == "wsl"):
-                print(f"  {line}")
     if ollama.DROPIN.exists():
         ollama.remove_config(r)
-    print("Done." + ("" if args.models else f" The models stay in {engine.MODELS}.") + (" Ollama stays too." if ollama.installed() else ""))
+    for p in chats if args.chats else []:
+        print(f"  {'would delete' if r.dry_run else 'deleted'} {p}")
+        if not r.dry_run:
+            shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+    left = ([f"your settings and rules ({settings.folder()})"] if settings.folder().exists() else []) + (
+        [f"your chats ({share})"] if chats and not args.chats else []) + ([f"the models ({engine.MODELS})"] if models and not args.models else []) + (
+        ["Ollama"] if ollama.installed() else [])
+    gone = _remove_program(r)
+    print("Done." + (f" Still here: {', '.join(left)}." if left else "") + ("" if gone else " " + PROGRAM_STAYS))
     return 0
+
+
+CHATS = ("sessions", "context", "traces", "cli-history", "scratch", "data", "workspaces", "no-folder", "page.json", "prefill.json", "stats.json", "context-overflow.log")
+PROGRAM_STAYS = "The mentat command itself wasn't installed with uv, so remove it the way you installed it."
+
+
+def _yes(question: str) -> bool:
+    return sys.stdin.isatty() and input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def _remove_program(r: Runner) -> bool:
+    """The command, last: this process still runs from it. False when uv doesn't have it, as in a clone or with pip."""
+    where = Path(sys.prefix)
+    if where.name != "mentat" or not (where / "uv-receipt.toml").is_file():
+        return False
+    uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    if r.dry_run:
+        print("  would remove the mentat command")
+        return True
+    done = subprocess.run([uv, "tool", "uninstall", "mentat"], capture_output=True, text=True, check=False)
+    if done.returncode:
+        warn(f"uv didn't remove the mentat command: {done.stderr.strip()[-300:]}. Run: uv tool uninstall mentat")
+    return True
 
 
 def confirm_fresh(model: str, dry_run: bool) -> bool:
@@ -1278,8 +1319,9 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("--dry-run", action="store_true")
     o.set_defaults(func=cmd_offline)
 
-    u = sub.add_parser("uninstall", help="remove llama.cpp and its settings; --ollama removes Ollama")
-    u.add_argument("--models", action="store_true", help="also delete the tier models")
+    u = sub.add_parser("uninstall", help="remove mentat; it asks before it deletes chats or models. --ollama removes only Ollama")
+    u.add_argument("--models", action="store_true", help="also delete the downloaded models")
+    u.add_argument("--chats", action="store_true", help="also delete your chats, notes and logs")
     u.add_argument("--yes", "-y", action="store_true")
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--ollama", action="store_true", help="remove Ollama itself and its models from this computer; mentat stays")

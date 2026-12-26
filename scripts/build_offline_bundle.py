@@ -23,6 +23,7 @@ PAGE = ("page/host.js", "page/app.js", "page/theme.css", "page/icons/mentat.svg"
 
 INSTALL_SH = """#!/usr/bin/env bash
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"  # Windows starts this without your login's PATH
 DIR="$(cd "$(dirname "$0")" && pwd)"
 WHL="$(ls "$DIR"/mentat-*.whl | head -n 1)"
 

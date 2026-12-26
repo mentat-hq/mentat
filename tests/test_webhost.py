@@ -118,14 +118,11 @@ def test_messages_that_wait_without_a_run_come_back_with_the_page(host):
     assert host.page[-1]["queue"] == [{"id": 1, "text": "later"}] and host.page[-1]["paused"]
 
 
-def test_the_address_is_on_no_command_line_in_wsl(tmp_path, monkeypatch):
-    exe = tmp_path / "powershell.exe"
-    exe.write_text(f"#!/bin/sh\necho \"$@\" > {tmp_path}/args\ncat > {tmp_path}/in.new\nmv {tmp_path}/in.new {tmp_path}/in\n")
-    exe.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    assert webhost.open_browser("http://m1.localhost:6767/#code", wsl=True)
-    until((tmp_path / "in").exists)
-    assert (tmp_path / "in").read_text() == "http://m1.localhost:6767/#code\n" and "code" not in (tmp_path / "args").read_text()
+def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
+    host.on_message({"type": "task", "text": "one"})
+    for event in ({"type": "done"}, {"type": "run_start", "run": 1}):
+        host._from_agent(event)
+    assert host.busy()
 
 
 def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):
