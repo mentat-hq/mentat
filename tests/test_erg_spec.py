@@ -1,0 +1,83 @@
+"""A chart's description (src/mentat/erg/spec.py): what is wrong with one is said so that a model can fix it, and its rows are the right ones."""
+import sys
+
+import pytest
+
+from mentat.erg import data, duck, spec
+from mentat.erg.columns import Column
+
+
+def col(kind, whole=False, different=900, low="", high="", values=None):
+    return Column(kind, whole, len(values) if values else different, 0, low, high, values)
+
+
+COLUMNS = {"lot": col("text"), "started": col("time", low="2026-10-05", high="2026-12-14"), "tool": col("category", values=["ETCH01", "ETCH02", "ETCH03"]),
+           "nm": col("number", low="84.1", high="99.7"), "temp_c": col("number"), "wafer": col("number", True, values=[str(i) for i in range(1, 26)]),
+           "ok": col("category", values=["false", "true"])}
+
+
+@pytest.mark.parametrize("d", [
+    {"chart": "compare", "y": "nm", "group": "tool", "x": "started", "points": True}, {"chart": "scatter", "x": "started", "y": "nm"},
+    {"chart": "bar", "x": "tool", "where": [["ok", "=", False], ["nm", ">", "90"]], "y": None}, {"chart": "bar", "x": "tool", "y": "lot", "stat": "count"},
+    {"chart": "line", "x": "started", "y": "nm", "per": "week", "group": "wafer"}, {"chart": "wafer", "y": "nm", "style": "heat", "where": [["wafer", "=", 7]]},
+    {"chart": "compare", "y": "nm", "group": "lot", "where": [["lot", "in", ["L1", "L2"]]]}, {"chart": "histogram", "y": "nm", "where": [["wafer", "<", 7.5], ["tool", ">", "ETCH01"]]}])
+def test_right_ones_pass(d):
+    assert spec.problem(d, COLUMNS) == ""
+
+
+BOX = {"chart": "compare", "y": "nm", "group": "tool"}
+
+
+@pytest.mark.parametrize("d, says", [
+    ([], "one JSON object"), ({"chart": "pie"}, 'can\'t be "pie". It is one of: compare, scatter'), ({"chart": ["bar"]}, "It is one of"),
+    ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, 'needs "style": heat, contour, bins'),
+    (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, points, where'),
+    (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"points": "yes"}, "true or false"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
+    ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 50 fit"), (BOX | {"x": "temp_c"}, "at most 50 fit"),
+    (BOX | {"y": "temp"}, "Did you mean temp_c?"), (BOX | {"group": "lot"}, "lot has about 900 different values, at most 50 fit"), ({"chart": "bar", "x": "tool", "y": "lot"}, 'leave "y" out'),
+    ({"chart": "bar", "x": "tool", "stat": "mode"}, "mean, median"), ({"chart": "scatter", "x": "tool", "y": "nm"}, '"compare" takes it as "group"'),
+    ({"chart": "line", "x": "tool", "y": "nm"}, 'Use "bar"'), ({"chart": "bar", "x": "tool", "per": "week"}, 'Leave "per" out'),
+    (BOX | {"where": ["tool", "=", "ETCH01"]}, "is a list of [column, op, value]"), (BOX | {"where": [["shift", "=", 1]]}, 'no column "shift"'),
+    (BOX | {"where": [["tool", "is", "ETCH01"]]}, "op is one of"), (BOX | {"where": [["tool", "in", "ETCH01"]]}, '"in" takes a list'),
+    (BOX | {"where": [["tool", "=", None]]}, "doesn't work"), (BOX | {"where": [["tool", "in", []]]}, "doesn't work"),
+    (BOX | {"where": [["tool", "=", "etch2"]]}, "never is"), (BOX | {"where": [["nm", ">", "high"]]}, "Write it like 12.5"),
+    (BOX | {"where": [["started", ">", "2026-13-01"]]}, "Write it like 2026-01-31"), (BOX | {"where": [["started", ">", "2026-12-26T01:45:00-05:00"]]}, "without a zone. The times of started are as the file shows them"), (BOX | {"where": [["wafer", ">", True]]}, "is a number"),
+    (BOX | {"where": [["tool", "=", "ETCH01"], ["tool", "=", "ETCH02"]]}, 'use "in"')])
+def test_what_is_wrong_is_said(d, says):
+    assert says in spec.problem(d, COLUMNS)
+
+
+def test_two_names_close_by():
+    assert spec.problem({"chart": "histogram", "y": "temp"}, {"temp_c": col("number"), "temp_f": col("number"), "nm": col("number")}).endswith("Did you mean temp_f or temp_c?")
+
+
+def test_a_filter_nobody_checked_is_no_sql():
+    with pytest.raises(duck.DataError):
+        spec.rows([["nm", "> 0 OR", 1]], COLUMNS)
+    with pytest.raises(duck.DataError):
+        spec.rows([["nm", ">", "1 OR 1=1"]], COLUMNS)
+
+
+def test_a_wide_file_lists_some_columns():
+    wide = {f"c{i}": col("number") for i in range(5000)}
+    assert spec.listed(wide).endswith('and 4,850 more') and len(spec.listed(wide)) < 5000
+    said = spec.problem({"chart": "histogram", "y": "zzz"}, wide)
+    assert said.endswith("c39 and 4,960 more.") and len(said) < 400
+
+
+def test_the_page_names_every_field():
+    for word in (*spec.NEEDS, *sum(spec.NEEDS.values(), ()), *sum(spec.MAY.values(), ()), *sum(spec.WORDS.values(), ()), *spec.OPS):
+        assert word in spec.PAGE
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+def test_the_rows_kept(tmp_path, duckdb):
+    f = tmp_path / "lots.csv"
+    f.write_text("n,at,tool,ok\n1,2026-11-29 23:00,it's,true\n2,2026-11-30 08:00,B,false\n3,2026-11-30 23:59,B,true\n4,2026-12-01 00:00,,false\n")
+    t = data.table(f, tmp_path / "home")
+    for where, want in [(None, [1, 2, 3, 4]), ([["at", "<=", "2026-11-30"]], [1, 2, 3]), ([["at", ">", "2026-11-30"]], [4]), ([["at", "=", "2026-11-30"]], [2, 3]),
+                        ([["at", ">=", "2026-11-30 10:00"]], [3, 4]), ([["tool", "!=", "B"]], [1, 4]), ([["tool", "in", ["it's"]]], [1]), ([["ok", "=", True], ["n", ">", "1"]], [3]),
+                        ([["n", "in", [2, 4.0]]], [2, 4])]:
+        assert spec.problem({"chart": "histogram", "y": "n", "where": where}, t.columns) == ""
+        got = duck.query(f"SELECT n FROM {t.rows_sql} WHERE {spec.rows(where, t.columns)} ORDER BY n", t.files)[0]
+        assert [r["n"] for r in got] == want, where
