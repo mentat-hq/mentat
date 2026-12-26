@@ -2,10 +2,25 @@
 // No `vscode` import, so plain node can test it (tests/test_panel_engine.py).
 "use strict";
 const cp = require("child_process");
+const os = require("os");
+const path = require("path");
 
 // How to run mentat: [program, first arguments, environment]. extension.js sets it: a dev checkout, a channel or a setting.
 let mentat = () => ["mentat", [], process.env];
 const setMentat = (fn) => { mentat = fn; };
+
+/** The environment for running mentat: `base` plus `extra`, with ~/.local/bin (uv, mentat) first on the PATH.
+ *  VS Code started from the desktop may not have it there. */
+function mentatEnv(extra, base = process.env, platform = process.platform) {
+  const win = platform === "win32";
+  const p = win ? path.win32 : path.posix;
+  const env = { ...base, ...extra };
+  const key = (win && Object.keys(env).find((k) => k.toUpperCase() === "PATH")) || "PATH";  // Windows says "Path"
+  const bin = p.join(os.homedir(), ".local", "bin");
+  const had = env[key] || (win ? "" : "/usr/local/bin:/usr/bin:/bin");  // none: git and code must still be found
+  env[key] = [bin, ...(had ? had.split(p.delimiter).filter((d) => d !== bin) : [])].join(p.delimiter);
+  return env;
+}
 
 const label = () => "llama.cpp";
 
@@ -69,4 +84,4 @@ async function offerOllamaRemoval(ask, open) {
   else await cli("--keep-ollama").catch(() => {});
 }
 
-module.exports = { offerOllamaRemoval, setMentat, label, list, loaded, status, unload, remove, power };
+module.exports = { offerOllamaRemoval, mentatEnv, setMentat, label, list, loaded, status, unload, remove, power };
