@@ -5,6 +5,8 @@ name: WSL page
 on:
   pull_request:
     paths: ["src/mentat/web.py", "src/mentat/webhost.py", "src/mentat/page/**", "scripts/uicheck/page.mjs", "scripts/wsl_page_check.ps1", "scripts/dev/wsl_page.sh", ".github/workflows/wsl-page.yml"]
+  push:
+    branches: ["claude/project-thread-quqqo9"]
   workflow_dispatch:
 
 concurrency:
