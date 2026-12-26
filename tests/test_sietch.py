@@ -871,3 +871,118 @@ def test_sign_ins_that_settings_put_elsewhere(place, monkeypatch):
     (home / ".ssh/work.conf").write_text("Host w\n  IdentityFile ~/.keys/work\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg"))
     assert "k3y" not in run(place, "cat ~/.xdg/gh/hosts.yml ~/.xdg/git/credentials ~/.keys/work ~/.local/share/chezmoi/dot_netrc")[1]
+
+
+def _git(at, *a):
+    subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-C", str(at), *a], check=True, capture_output=True,
+                   env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+
+
+@pytest.fixture
+def nested(tmp_path):
+    """A repository that lists another one, sub."""
+    top = tmp_path / "a"
+    (top / "sub").mkdir(parents=True)
+    _git(top, "init", "-q"), _git(top / "sub", "init", "-q"), _git(top / "sub", "commit", "-q", "--allow-empty", "-m", "x"), _git(top, "add", "sub")
+    return top
+
+
+def test_a_new_repository_with_nothing_added_starts_no_git(nested, tmp_path, monkeypatch):
+    _git(tmp_path, "init", "-q", "new"), _git(tmp_path / "new", "init", "-q", "inner")
+    asked, real = [], subprocess.run
+    monkeypatch.setattr(sietch.subprocess, "run", lambda a, *r, **k: asked.append(a[a.index("-C") + 1]) or real(a, *r, **k))
+    assert sietch._linked([tmp_path / "new"]) == [] == asked
+    assert sietch._linked([nested]) == [nested / "sub"] and str(nested) in asked
+    # Added later, also while a command still runs: seen at the next look.
+    _git(tmp_path / "new/inner", "commit", "-q", "--allow-empty", "-m", "x"), _git(tmp_path / "new", "add", "inner")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/inner"]
+    # Another folder moved to its place, then an empty one: neither keeps what was read before.
+    (tmp_path / "new").rename(tmp_path / "old"), nested.rename(tmp_path / "new")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+    (tmp_path / "new/.git").rename(tmp_path / "kept"), _git(tmp_path / "new", "init", "-q")
+    assert sietch._linked([tmp_path / "new"]) == []
+    (tmp_path / "new/.git").rename(tmp_path / "gone"), (tmp_path / "kept").rename(tmp_path / "new/.git")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+
+
+@pytest.mark.parametrize("says", ["gitdir:  g\n", "gitdir: g \n", "gitdir: g\t\n"])
+def test_a_way_that_git_reads_otherwise_is_still_asked_about(nested, says):
+    """The folder that mentat reads in this line is new and empty, the one git reads lists sub."""
+    line = says[len("gitdir: "):].rstrip("\n")
+    (nested / ".git").rename(nested / line), _git(nested, "init", "-q")
+    (nested / ".git").rename(nested / "g"), (nested / ".git").write_text(says)
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+@pytest.mark.parametrize("spoil", ["empty", "HEAD", "no objects", "no refs", "linked HEAD", "closed objects"])
+def test_a_git_folder_that_git_passes_over_is_still_asked_about(nested, spoil):
+    """git then takes the folder itself, which is a repository's own folder too, and lists sub."""
+    for f in (nested / ".git").iterdir():
+        f.rename(nested / f.name)
+    _git(nested, "config", "-f", "config", "core.bare", "false"), _git(nested, "config", "-f", "config", "core.worktree", str(nested))
+    if spoil == "empty":
+        (nested / ".git").rmdir(), (nested / ".git").mkdir()
+    else:
+        (nested / ".git").rmdir(), _git(nested.parent, "init", "-q", "n"), (nested.parent / "n/.git").rename(nested / ".git")
+        if spoil == "HEAD":
+            (nested / ".git/HEAD").write_text("nothing\n")
+        elif spoil == "linked HEAD":
+            (nested / ".git/HEAD").unlink(), (nested / ".git/HEAD").symlink_to("nowhere")
+        elif spoil == "closed objects":
+            if os.geteuid() == 0:
+                pytest.skip("root can open it all the same")
+            (nested / ".git/objects").chmod(0)
+        else:
+            (nested / ".git" / spoil[3:]).rename(nested / "away")
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+def test_a_list_named_in_the_surroundings_is_still_asked_about(nested, tmp_path, monkeypatch):
+    (nested / ".git/index").rename(tmp_path / "list")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "list"))
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+_EVIL = "git config -f \"$at/config\" core.fsmonitor ~/dev/proj/p.sh"
+
+
+@real
+@pytest.mark.parametrize("commands", [
+    # Each says one folder to a reader that is lenient with blanks, and another one, with a program in its settings, to git.
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && at='p/ ../n/.git/modules/m' && git init -q --bare \"$at\" && git config -f \"$at/config\" --unset core.bare; "
+     + _EVIL + "; printf 'gitdir:  ../n/.git/modules/m\\n' > p/.git"],
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && at='n/.git/modules/m ' && git init -q --bare \"$PWD/x\" && git config -f x/config --unset core.bare; mkdir -p y/z && mv x 'y/z/m ' && at='y/z/m '; "
+     + _EVIL + "; ln -s '../../../y/z/m ' 'n/.git/modules/m '; printf 'gitdir: ../n/.git/modules/m \\n' > p/.git"],
+    ["git init -q n && git -C n -c user.name=x -c user.email=x@example.com commit -q --allow-empty -m x && git -C n worktree add -q ../w && at='n/.git/worktrees/.. ' && cp -r n/.git x && mv x \"$at\"; "
+     + _EVIL + "; echo '../.. ' > n/.git/worktrees/w/commondir"],
+    # A link on the way, which leads somewhere else later while the .git file stays the same.
+    ["git init -q n && mkdir -p p n/.git/modules && git init -q --bare n/.git/modules/m && git config -f n/.git/modules/m/config --unset core.bare; ln -s ../n/.git p/way && echo 'gitdir: way/modules/m' > p/.git",
+     "mkdir -p q/r/modules && git init -q --bare q/r/modules/m && at=q/r/modules/m && git config -f $at/config --unset core.bare; " + _EVIL + "; ln -sfn ../q/r p/way"]],
+    ids=["blank before", "blank after", "commondir", "link"])
+def test_a_git_file_leads_mentat_where_it_leads_git(place, commands):
+    home, proj = place
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    for c in commands:
+        assert not (home / "ran").exists()
+        code, out = run(place, c)
+        assert code == 0, out
+        for at in (proj / "p", proj / "w"):
+            if at.is_dir():
+                _outside(at)
+    assert not (home / "ran").exists()
+
+
+@pytest.mark.parametrize("text, to", [
+    ("gitdir: g\n", "g"), ("gitdir: g\r\n\n", "g"), ("gitdir: g", "g"), ("gitdir:  g\n", " g"), ("gitdir: g \n", "g "), ("gitdir: g\u00a0\n", "g\u00a0"), ("gitdir: g\nh\n", "g\nh"),
+    ("gitdir:g\n", None), ("gitdir: \n", None), (" gitdir: g\n", None), ("Gitdir: g\n", None), ("gitdir: g\udcff\n", None), ("gitdir: g\0h\n", None)])
+def test_a_git_file_reads_as_git_reads_it(tmp_path, text, to):
+    (tmp_path / ".git").write_bytes(text.encode(errors="surrogateescape"))
+    for d in {to or "g", "g"}:
+        _git(tmp_path.parent, "init", "-q", "--bare", str(tmp_path / d))
+    r = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "--absolute-git-dir"], capture_output=True)
+    if to is None:
+        with pytest.raises(ValueError):
+            sietch.leads_to(tmp_path / ".git")
+        assert r.returncode or "\0" in text  # git stops reading there
+    else:
+        assert sietch.leads_to(tmp_path / ".git") == tmp_path / to and r.stdout == f"{tmp_path / to}\n".encode()
