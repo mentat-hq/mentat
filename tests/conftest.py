@@ -10,20 +10,26 @@ from pathlib import Path
 import pytest
 
 _COUNT = itertools.count()
-_REAL = tuple(str(Path.home() / x) + os.sep for x in (".config/mentat", ".local/share/mentat"))
+_OWN = [Path.home() / x for x in (".config/mentat", ".local/share/mentat")]
+_REAL = tuple({f(p) + os.sep for p in _OWN for f in (os.path.abspath, os.path.realpath)})
+_CHANGES = {"os.remove": 1, "os.rename": 2, "os.mkdir": 1, "os.rmdir": 1, "os.truncate": 1, "os.symlink": 2, "os.link": 2, "shutil.rmtree": 1}  # how many paths
 
 
 def _stop_real_writes(event: str, args: tuple) -> None:
-    """A test that would change this person's own mentat settings or chats fails instead."""
+    """A test that changes this person's own mentat settings or chats fails. Not seen: a program that the test starts."""
     if event == "open":
         path, mode, flags = args
-        changes = isinstance(mode, str) and set(mode) & set("wax+") or isinstance(flags, int) and flags & (os.O_WRONLY | os.O_RDWR)
+        changes = isinstance(mode, str) and set(mode) & set("wax+") or isinstance(flags, int) and flags & (
+            os.O_WRONLY | os.O_RDWR | os.O_TRUNC | os.O_CREAT)
         paths = (path,) if changes else ()
     else:
-        paths = args[:2] if event == "os.rename" else args[:1] if event in ("os.remove", "shutil.rmtree") else ()
+        paths = args[:_CHANGES.get(event, 0)]
     for p in paths:
-        if isinstance(p, (str, bytes, os.PathLike)) and os.path.abspath(os.fsdecode(p)).startswith(_REAL):
-            raise RuntimeError(f"a test tried to change this person's own {os.fsdecode(p)}")
+        if isinstance(p, (str, bytes, os.PathLike)):
+            for at in {f(os.fsdecode(p)) + os.sep for f in (os.path.abspath, os.path.realpath)}:
+                above = event in ("os.rename", "shutil.rmtree", "os.rmdir") and any(real.startswith(at) for real in _REAL)
+                if above or at.startswith(_REAL):
+                    raise RuntimeError(f"a test tried to change this person's own {os.fsdecode(p)}")
 
 
 sys.addaudithook(_stop_real_writes)
@@ -67,7 +73,8 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def _not_the_persons_own_settings(monkeypatch, tmp_path_factory):
-    """Tests must never write to this person's own allowed commands, folders and SSH hosts. A home that a test makes up is fine."""
+    """Tests must never write to this person's own allowed commands, folders and SSH hosts. A home that a test
+    makes up is fine. Other files of mentat's in the real home have no place of their own here: changing one fails, see above."""
     from mentat import access, ssh
 
     real, own, start = Path.home().resolve(), tmp_path_factory.getbasetemp() / f"settings-{next(_COUNT)}", access.Access.__init__
