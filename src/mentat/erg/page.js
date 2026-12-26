@@ -81,7 +81,7 @@
   var NS = "http://www.w3.org/2000/svg";
   var GREY = "--quiet";
   var TONES = [GREY, "--g1", "--g2", "--g3", "--g4"];
-  var TOP = 34;
+  var TOP = 46;
   var FOOT = 50;
   function add(to, tag, attributes, text = "") {
     const e = document.createElementNS(NS, tag);
@@ -92,7 +92,10 @@
   }
   function writer(p2) {
     const step = 10 ** Math.floor(Math.log10((p2.y[1] - p2.y[0]) / 200));
-    return (v) => said(v, step);
+    return (v) => {
+      const text = said(v, step);
+      return /[1-9]/.test(text) ? text : text.replace(/^\u2212|^-/, "");
+    };
   }
   function trendBox(host, p2, chose) {
     const canvas = document.createElement("canvas"), svg = document.createElementNS(NS, "svg"), pen = canvas.getContext("2d");
@@ -107,7 +110,7 @@
       different[a]?.add(b);
       different[b]?.add(a);
     }
-    const tested = p2.groups.filter((g) => g.reach !== null).length;
+    const tested = p2.groups.filter((g) => g.n > 1).length;
     let points2 = p2.points, only = -1, over = -1, hover = () => {
     };
     const style = (name) => getComputedStyle(host).getPropertyValue(name).trim();
@@ -188,7 +191,7 @@
         const name = short(g.name, all ? slot * (rows > 1 ? 1.5 : 1) - 6 : Math.max(48, boxes / 2 - 6)), half = wide(name) / 2, row = (all ? i : named.indexOf(i)) % rows, at = Math.max(X0 + half, Math.min(x2, W - half - 2));
         if (at - half < (taken[row] ?? 0)) return;
         taken[row] = at + half + 4;
-        text(at, B + 17 + row * 13, name, { "text-anchor": "middle", opacity, ...i === about ? { class: "ink bold" } : {} });
+        text(at, B + 17 + row * 13, name, { "text-anchor": "middle", class: i === about ? "ink bold" : about >= 0 && opacity === 1 ? "ink" : "quiet" });
       });
       text(X0 + boxes / 2, H - 4, p2.groupName, { "text-anchor": "middle" });
       let x = LEFT;
@@ -215,6 +218,7 @@
         add(svg, "path", { d: `M${at + wide(marks) + 32} 11h18`, class: "all" });
         text(at + wide(marks) + 56, 15, mean);
       }
+      if (p2.pairs.length) text(W - 8, 32, about < 0 ? "Hover or click a group to compare it" : `faded: clearly different from ${short(p2.groups[about]?.name ?? "", 160)}`, { "text-anchor": "end", ...about < 0 ? {} : { class: "ink" } });
       for (const t of ay.ticks) text(LEFT - 8, Y(t.v) + 4, t.label, { "text-anchor": "end" });
       if (places) places.forEach((name, i) => {
         const room = X(1) - X(0), every = Math.ceil(Math.min(90, Math.max(...places.map(wide)) + 8) / room);
@@ -253,18 +257,23 @@
         } else if (mx >= X0) {
           const g2 = p2.groups[over], differ = different[over]?.size ?? 0;
           if (!g2) return;
-          [at, aside] = [X0 + (over + 0.5) * slot, w / 2 + 10];
+          at = X0 + (over + 0.5) * slot;
+          aside = 0;
           said2 = [
             `${p2.groupName} ${g2.name}`,
             `mean ${value(g2.mean)}${g2.reach === null ? "" : ` (95% range ${value(g2.mean - g2.reach)} to ${value(g2.mean + g2.reach)})`}`,
             ...g2.box ? [`median ${value(g2.box[2])}, middle half ${value(g2.box[1])} to ${value(g2.box[3])}`] : [],
             `${count(g2.n)} reading${g2.n > 1 ? "s" : ""}${g2.out ? `, ${count(g2.out)} outside` : ""}`,
-            ...p2.test ? [g2.reach === null ? "too few to test" : differ ? tested < 3 ? "clearly different from the other" : `clearly different from ${differ} of the ${tested - 1} others` : "not clearly different from any other"] : []
+            ...p2.test ? [g2.n < 2 ? "too few to test" : differ ? tested < 3 ? "clearly different from the other" : `clearly different from ${differ} of the ${tested - 1} others` : "not clearly different from any other"] : [],
+            ...g2.n > 1 && !g2.box ? ["with so few readings, take this with care"] : []
           ];
         }
         if (!said2.length) return;
-        const width = Math.max(...said2.map(wide)) + 18, left2 = Math.max(2, Math.min(W - width - 4, at > W / 2 ? at - width - aside : at + aside)), top = Math.max(0, Math.min(my - 10, H - said2.length * 16 - 12));
-        add(tip, "rect", { x: left2, y: top, width, height: said2.length * 16 + 10, rx: 5, class: "tip" });
+        const width = Math.max(...said2.map(wide)) + 18, height = said2.length * 16 + 10;
+        const left2 = Math.max(2, Math.min(W - width - 4, !aside ? at - width / 2 : at > W / 2 ? at - width - aside : at + aside));
+        const highest = aside ? 0 : Y(Math.max(...[p2.groups[over]?.box?.[4] ?? [], (p2.groups[over]?.far ?? []).map((q) => q[0])].flat())), lowest = aside ? 0 : Y(Math.min(...[p2.groups[over]?.box?.[0] ?? [], (p2.groups[over]?.far ?? []).map((q) => q[0])].flat()));
+        const top = Math.max(0, aside ? Math.min(my - 10, H - height - 2) : highest - height - 10 >= TOP ? TOP : Math.min(B - height, lowest + 10) > lowest ? B - height : TOP);
+        add(tip, "rect", { x: left2, y: top, width, height, rx: 5, class: "tip" });
         said2.forEach((line, i) => add(tip, "text", { x: left2 + 9, y: top + 17 + i * 16, class: i ? "ink" : "quiet" }, line));
       };
     }
@@ -328,7 +337,7 @@
         [p2.groupName, "Readings", "Mean", "Std error", "Lower 95%", "Upper 95%"],
         ...p2.groups.map((g, i) => [names[i] ?? "", g.n.toLocaleString("en"), value(g.mean), g.error ? said(g.error, exact) : fine(g.error), fine(g.reach === null ? null : g.mean - g.reach), fine(g.reach === null ? null : g.mean + g.reach)])
       ]),
-      make("p", "note", "The 95% range comes from each group's own spread.")
+      make("p", "note", "The 95% range comes from each group's own spread, with 5 readings or more.")
     );
     const test = p2.test, pairs = make("section", "pairs");
     if (test) host.replaceChildren(

@@ -97,8 +97,8 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer)
 
 
 def _range(n: int, variance: float | None) -> dict:
-    """The mean's standard error, and how far its 95% range goes to each side, by the group's own spread."""
-    return {"error": math.sqrt(variance / n), "reach": stats.reach(n, variance)} if n > 1 else {"error": None, "reach": None}
+    """The mean's standard error, and how far its 95% range goes to each side, by the group's own spread. With few readings both are too rough to show."""
+    return {"error": math.sqrt(variance / n), "reach": stats.reach(n, variance)} if n >= stats.FEW else {"error": None, "reach": None}
 
 
 def _test(found: Answer) -> dict | None:
@@ -120,14 +120,14 @@ def _pairs(test: stats.Groups, at: dict[str, int]) -> list:
 
 def _tones(names: list[str], test: stats.Groups | None, lines: bool) -> list[int]:
     """1 is the warm color, for what stands apart, 0 grey. Up to four groups with lines have a color each, else only those that the title names."""
-    split, clear = (test.split(), test.clear()) if test else (None, [])
-    apart = split.groups if split else []
+    ends = [one.groups for one in test.split()] if test else []
+    if not ends and test and not (lines and len(names) <= 4):
+        ends = [[g] for g in next((pair for pair in test.clear() if set(pair) <= set(test.solid())), ())]
+    tones = {g: i for i, groups in enumerate(ends, 1) for g in groups[:1 if lines and len(names) <= 4 else None]}
     if lines and len(names) <= 4:
-        first = sorted(names, key=lambda g: g not in apart)
-        tones = dict(zip(first, [1, 2, 3, 4] if apart else [2, 3, 4, 1]))
-        return [tones[g] for g in names]
-    ends = next((pair for pair in clear if set(pair) <= set(test.solid())), ()) if test and not apart else ()
-    return [1 if g in apart or g in ends[:1] else 2 if g in ends[1:] else 0 for g in names]
+        free = iter([i for i in (2, 3, 4, 1) if i not in tones.values()])
+        return [tones.get(g) or next(free) for g in names]
+    return [tones.get(g, 0) for g in names]
 
 
 def _stretch(span: dict) -> tuple[str, int]:

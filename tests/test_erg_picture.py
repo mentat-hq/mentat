@@ -80,7 +80,7 @@ def test_few_readings_are_no_box_and_rows_without_a_time_are_told(show):
 
 
 def test_groups_that_are_numbers_are_named(show):
-    assert show([r.replace(",P", ",") for r in _lots()])["title"] == "press 2 runs 2.95 or more below every other press in hardness"
+    assert show([r.replace(",P", ",") for r in _lots()])["title"] == "Press 2 runs 2.95 or more below every other press in hardness"
 
 
 def test_the_page_runs_only_its_own_code(show):
@@ -139,10 +139,10 @@ def _many(few):
 
 def test_what_stands_apart_from_many_groups(show, tmp_path):
     p = show(_many([]))
-    assert re.fullmatch(r"press 21, 22 and 23 run 2\d(\.\d+)? or more above every other press in hardness", p["title"])
+    assert re.fullmatch(r"Press 21, 22 and 23 run 2\d(\.\d+)? or more above every other press in hardness", p["title"])
     assert {g["name"] for g in p["groups"] if g["tone"] == 1} == {"21", "22", "23"} and {g["tone"] for g in p["groups"]} == {0, 1}
     p = show(_many([85, 97]))  # two readings: nobody can say where it belongs, and no headline or listed pair rests on it
-    assert p["title"].startswith("press 21, 22 and 23 run ") and p["title"].endswith(" the rest in hardness (groups with under 5 readings left out)")
+    assert p["title"].startswith("Press 21, 22 and 23 run ") and p["title"].endswith(" the rest in hardness (groups with under 5 readings left out)")
     assert "Under 5 readings, so the headline doesn't rest on them: press 9." in p["test"]["said"]
     said = chart.answer(tmp_path / "lots.csv", {"chart": "compare", "y": "hardness", "group": "press"}, tmp_path / "home").text()
     assert "between groups with 5 readings or more" in said and not re.search(r"^- 9 is|above 9 \(", said, re.MULTILINE)

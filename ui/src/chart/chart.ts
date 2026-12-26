@@ -29,7 +29,7 @@ export type Picture = {
   cells: [place: number, group: number, box: Box, n: number][];  // under 5 readings the box is flat, at their median
 };
 
-const NS = "http://www.w3.org/2000/svg", GREY = "--quiet", TONES = [GREY, "--g1", "--g2", "--g3", "--g4"], TOP = 34, FOOT = 50;
+const NS = "http://www.w3.org/2000/svg", GREY = "--quiet", TONES = [GREY, "--g1", "--g2", "--g3", "--g4"], TOP = 46, FOOT = 50;
 type Attributes = Record<string, string | number>;
 
 function add(to: Element, tag: string, attributes: Attributes, text = ""): Element {
@@ -43,7 +43,7 @@ function add(to: Element, tag: string, attributes: Attributes, text = ""): Eleme
 /** Numbers as the axis would write them. */
 export function writer(p: Picture): (v: number) => string {
   const step = 10 ** Math.floor(Math.log10((p.y[1] - p.y[0]) / 200));
-  return (v) => said(v, step);
+  return (v) => { const text = said(v, step); return /[1-9]/.test(text) ? text : text.replace(/^\u2212|^-/, ""); };
 }
 
 /** `chose` hears which group is clicked, or -1. */
@@ -57,7 +57,7 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
   const named = p.groups.map((_, i) => i).filter((i) => color[i] !== GREY), value = writer(p), count = (n: number) => n.toLocaleString("en");
   const different = p.groups.map(() => new Set<number>());  // per group those that clearly differ from it
   for (const [a, b, , , clear] of p.pairs) if (clear) { different[a]?.add(b); different[b]?.add(a); }
-  const tested = p.groups.filter((g) => g.reach !== null).length;
+  const tested = p.groups.filter((g) => g.n > 1).length;
   let points = p.points, only = -1, over = -1, hover: (x: number, y: number) => void = () => {};
   const style = (name: string) => getComputedStyle(host).getPropertyValue(name).trim();
   const wide = (text: string) => pen.measureText(text).width;
@@ -140,7 +140,7 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
       const name = short(g.name, all ? slot * (rows > 1 ? 1.5 : 1) - 6 : Math.max(48, boxes / 2 - 6)), half = wide(name) / 2, row = (all ? i : named.indexOf(i)) % rows, at = Math.max(X0 + half, Math.min(x, W - half - 2));
       if (at - half < (taken[row] ?? 0)) return;
       taken[row] = at + half + 4;
-      text(at, B + 17 + row * 13, name, { "text-anchor": "middle", opacity, ...(i === about ? { class: "ink bold" } : {}) });
+      text(at, B + 17 + row * 13, name, { "text-anchor": "middle", class: i === about ? "ink bold" : about >= 0 && opacity === 1 ? "ink" : "quiet" });
     });
     text(X0 + boxes / 2, H - 4, p.groupName, { "text-anchor": "middle" });
 
@@ -169,6 +169,7 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
       add(svg, "path", { d: `M${at + wide(marks) + 32} 11h18`, class: "all" });
       text(at + wide(marks) + 56, 15, mean);
     }
+    if (p.pairs.length) text(W - 8, 32, about < 0 ? "Hover or click a group to compare it" : `faded: clearly different from ${short(p.groups[about]?.name ?? "", 160)}`, { "text-anchor": "end", ...(about < 0 ? {} : { class: "ink" }) });
     for (const t of ay.ticks) text(LEFT - 8, Y(t.v) + 4, t.label, { "text-anchor": "end" });
     if (places) places.forEach((name, i) => {
       const room = X(1) - X(0), every = Math.ceil(Math.min(90, Math.max(...places.map(wide)) + 8) / room);
@@ -204,14 +205,19 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
       } else if (mx >= X0) {
         const g = p.groups[over], differ = different[over]?.size ?? 0;
         if (!g) return;
-        [at, aside] = [X0 + (over + 0.5) * slot, w / 2 + 10];
+        at = X0 + (over + 0.5) * slot;
+        aside = 0;
         said = [`${p.groupName} ${g.name}`, `mean ${value(g.mean)}${g.reach === null ? "" : ` (95% range ${value(g.mean - g.reach)} to ${value(g.mean + g.reach)})`}`,
           ...(g.box ? [`median ${value(g.box[2])}, middle half ${value(g.box[1])} to ${value(g.box[3])}`] : []), `${count(g.n)} reading${g.n > 1 ? "s" : ""}${g.out ? `, ${count(g.out)} outside` : ""}`,
-          ...(p.test ? [g.reach === null ? "too few to test" : differ ? tested < 3 ? "clearly different from the other" : `clearly different from ${differ} of the ${tested - 1} others` : "not clearly different from any other"] : [])];
+          ...(p.test ? [g.n < 2 ? "too few to test" : differ ? tested < 3 ? "clearly different from the other" : `clearly different from ${differ} of the ${tested - 1} others` : "not clearly different from any other"] : []), ...(g.n > 1 && !g.box ? ["with so few readings, take this with care"] : [])];
       }
       if (!said.length) return;
-      const width = Math.max(...said.map(wide)) + 18, left = Math.max(2, Math.min(W - width - 4, at > W / 2 ? at - width - aside : at + aside)), top = Math.max(0, Math.min(my - 10, H - said.length * 16 - 12));
-      add(tip, "rect", { x: left, y: top, width, height: said.length * 16 + 10, rx: 5, class: "tip" });
+      const width = Math.max(...said.map(wide)) + 18, height = said.length * 16 + 10;
+      // over a box: above or below it, so that its neighbours stay in sight
+      const left = Math.max(2, Math.min(W - width - 4, !aside ? at - width / 2 : at > W / 2 ? at - width - aside : at + aside));
+      const highest = aside ? 0 : Y(Math.max(...[p.groups[over]?.box?.[4] ?? [], (p.groups[over]?.far ?? []).map((q) => q[0])].flat())), lowest = aside ? 0 : Y(Math.min(...[p.groups[over]?.box?.[0] ?? [], (p.groups[over]?.far ?? []).map((q) => q[0])].flat()));
+      const top = Math.max(0, aside ? Math.min(my - 10, H - height - 2) : highest - height - 10 >= TOP ? TOP : Math.min(B - height, lowest + 10) > lowest ? B - height : TOP);
+      add(tip, "rect", { x: left, y: top, width, height: height, rx: 5, class: "tip" });
       said.forEach((line, i) => add(tip, "text", { x: left + 9, y: top + 17 + i * 16, class: i ? "ink" : "quiet" }, line));
     };
   }

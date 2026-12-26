@@ -131,7 +131,7 @@ class Pair:
 class Split:
     groups: list[str]  # the fewer ones
     side: str  # above or below the rest
-    gap: float  # between the two means nearest to the split
+    gap: float | None  # between the two means nearest to the split. None if each differs from most others, not from all
 
 
 @dataclass
@@ -163,19 +163,29 @@ class Groups:
         kept = [g for g in order if self.counts.get(g, FEW) >= FEW]
         return kept if len(kept) > 1 else order
 
-    def split(self) -> Split | None:
-        """The groups that stand apart from all others with enough readings: every pair across is clear. The widest such place, if groups on one side of it can't
-        all be told apart, since otherwise each one stands alone."""
-        solid = self.solid()
-        clear = set(map(frozenset, self.clear()))
+    def split(self) -> list[Split]:
+        """The groups that stand apart from all others with enough readings: every pair across is clear. First the end with the widest gap to the
+        rest, then the other end if it has such groups too, or some that differ from most. Nothing if all can be told apart, since then each one stands alone."""
+        solid, clear = self.solid(), set(map(frozenset, self.clear()))
+        k = len(solid)
         if all(frozenset((a, b)) in clear for i, a in enumerate(solid) for b in solid[:i]):
-            return None
-        cuts = [i for i in range(1, len(solid)) if all(frozenset((a, b)) in clear for a in solid[:i] for b in solid[i:])]
-        if not cuts:
-            return None
-        cut = max(cuts, key=lambda i: self.means[solid[i]] - self.means[solid[i - 1]])
-        low, high = solid[:cut], solid[cut:]
-        return Split(*((high, "above") if len(high) <= len(low) else (low, "below")), self.means[high[0]] - self.means[low[-1]])
+            return []
+        gaps = {i: self.means[solid[i]] - self.means[solid[i - 1]] for i in range(1, k) if all(frozenset((a, b)) in clear for a in solid[:i] for b in solid[i:])}
+        if not gaps:
+            return []
+        cut = max(gaps, key=gaps.get)
+        first = Split(solid[cut:], "above", gaps[cut]) if 2 * cut >= k else Split(solid[:cut], "below", gaps[cut])  # the fewer ones
+        if first.side == "above":  # at the other end as many as can be named that are still fewer than those between
+            other = max((i for i in gaps if i < cut - i), default=0)
+            second = Split(solid[:other], "below", gaps.get(other))
+        else:
+            other = min((i for i in gaps if k - i < i - cut), default=k)
+            second = Split(solid[other:], "above", gaps.get(other))
+        if not second.groups:  # no clean end there, but some may still differ from most
+            wins = [pair[first.side == "above"] for pair in self.clear() if set(pair) <= set(solid)]
+            most = [g for g in solid if g not in first.groups and 2 * wins.count(g) > k - 1]
+            second.groups = most if 2 * len(most) < k - len(first.groups) else []
+        return [first, second] if second.groups else [first]
 
     def clear(self) -> list[tuple[str, str]]:
         """The pairs that differ, the higher group first, the largest difference first."""

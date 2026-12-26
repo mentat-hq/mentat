@@ -173,11 +173,17 @@ def news(d: dict, test: stats.Groups, more: str = "") -> str:
     thin = any(test.counts.get(g, stats.FEW) < stats.FEW for g in solid)
     but = f" (some have under {stats.FEW} readings)" if thin else ""
     if split := test.split():
-        who = call(group, *split.groups) if len(split.groups) <= 8 else f"{len(split.groups)} of the {len(test.means)} groups of {group}"
         rest = f"every other {group}"
         if len(solid) < len(test.means):
             rest, but = "the rest", f" (groups with under {stats.FEW} readings left out)"
-        return f"{who} {'runs' if len(split.groups) == 1 else 'run'} {short(split.gap)} or more {split.side} {rest} in {d['y']}{more}{but}"
+
+        def told(one):
+            who = call(group, *one.groups) if len(one.groups) <= 8 else f"{len(one.groups)} of the {len(test.means)} groups of {group}"
+            if one.gap is None:
+                return f"{who} {'is' if len(one.groups) == 1 else 'are each'} clearly {one.side} most others"
+            return f"{who} {'runs' if len(one.groups) == 1 else 'run'} {short(one.gap)} or more {one.side}"
+        said = f"{told(split[0])} {rest} in {d['y']}{more}" + "".join(f", {told(one)}" for one in split[1:]) + but
+        return said[0].upper() + said[1:] if group.isalpha() and said.startswith(f"{group} ") else said
     if pair := next((p for p in clear if set(p) <= set(solid)), None):
         return f"{call(group, pair[0])} runs {short(test.pair(*pair).gap)} above {call(group, pair[1])} in {d['y']}{more}{but}"
     return f"{d['y']} differs between the groups of {group}{more}, but no single pair {'with enough readings ' if clear else ''}is clear"

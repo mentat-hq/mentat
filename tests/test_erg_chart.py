@@ -108,9 +108,9 @@ def test_columns_named_like_ours_and_empty_groups(tmp_path, duckdb):
 def test_no_split_is_claimed_where_there_is_none():
     r = random.Random(5)
     chain = stats.welch({f"T{i}": (30, i * 1.5 + r.gauss(0, 0.1), 9.0) for i in range(8)})  # each overlaps with the next
-    assert chain.p < 0.001 and chain.split() is None
+    assert chain.p < 0.001 and chain.split() == []
     alone = stats.welch({f"T{i}": (30, i * 10.0, 9.0) for i in range(5)})  # each stands alone, so none is news
-    assert alone.split() is None
+    assert alone.split() == []
 
 
 def test_small_groups_carry_no_claim():
@@ -124,3 +124,12 @@ def test_small_groups_carry_no_claim():
     assert few == "C and E run 9.7 or more above the rest in hardness (groups with under 5 readings left out)"  # D and F differ from the other side, not from each other
     assert told(A=(50, 10, 0.01), B=(50, 11, 0.01), C=(5, 12, 400)) == "B runs 1 above A in hardness"  # the highest isn't clear
     assert told(A=(30, 10, 1), B=(3, 10.1, 1), C=(3, 20, 1)).endswith(" in hardness (some have under 5 readings)")
+
+
+def test_both_ends_are_named():
+    def news(groups):
+        return chart.news({"y": "hardness", "group": "tool"}, stats.welch(groups))
+    middle = {f"M{i}": (40, 50 + i * 0.2, 4.0) for i in range(6)}
+    assert news(middle | {"H": (40, 90, 4.0), "L1": (40, 30, 4.0), "L2": (40, 31, 4.0)}) == "H runs 39 or more above every other tool in hardness, L1 and L2 run 19 or more below"
+    loose = middle | {"H": (40, 90, 4.0), "M9": (6, 49, 60.0), "L": (40, 45, 4.0)}  # M9 is too uncertain to be clear of L
+    assert news(loose) == "H runs 39 or more above every other tool in hardness, L is clearly below most others"

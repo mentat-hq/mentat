@@ -37,7 +37,7 @@ export function numbers(host: HTMLElement, p: Picture, choose: (group: number) =
   });
   const means = make("section", "", "", make("h2", "", "Means"), table([[p.groupName, "Readings", "Mean", "Std error", "Lower 95%", "Upper 95%"],
     ...p.groups.map((g, i) => [names[i] ?? "", g.n.toLocaleString("en"), value(g.mean), g.error ? written(g.error, exact) : fine(g.error), fine(g.reach === null ? null : g.mean - g.reach), fine(g.reach === null ? null : g.mean + g.reach)])]),
-    make("p", "note", "The 95% range comes from each group's own spread."));
+    make("p", "note", "The 95% range comes from each group's own spread, with 5 readings or more."));
   const test = p.test, pairs = make("section", "pairs");
   if (test) host.replaceChildren(
     make("section", "", "", make("h2", "", test.name), table([test.cells.map(([label]) => label), test.cells.map(([label, said]) => (label === "p" ? chance(said, test.clear) : said))]),
