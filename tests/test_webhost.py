@@ -167,7 +167,7 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     names = webhost.re.findall(r'(?:src|href)="/media/([^"]+)"', html)
     assert set(names) == set(files) and "{{" not in html
     scripts = webhost.re.findall(r"<script[^>]*>", html)
-    assert len(scripts) == 4 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
+    assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
 
 
 def test_an_installed_mentat_reads_the_page_from_its_extension(tmp_path, monkeypatch):

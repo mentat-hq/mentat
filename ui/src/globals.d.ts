@@ -17,6 +17,7 @@ interface MentatMd {
 declare const mentatMd: MentatMd;
 
 interface Window {
+  mentatPage?: { take(m: unknown): boolean };  // src/app, on mentat's own page only: page/host.js offers it each message first
   mentatMd: MentatMd;
   __mentat: unknown;  // for scripts/uicheck: the chat, and the worker's own page
   __worker: unknown;
