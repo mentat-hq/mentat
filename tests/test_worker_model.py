@@ -1,7 +1,7 @@
 """What the worker's transcript shows for a run's events (ui/src/worker/model.ts), without a page."""
 import json
-import shutil
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
