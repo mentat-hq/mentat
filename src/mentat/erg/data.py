@@ -19,7 +19,7 @@ from pathlib import Path
 from . import columns, duck, tall
 from .columns import MANY, Column
 
-FORMAT = 4  # of the copy: a higher one makes all copies again
+FORMAT = 5  # of the copy: a higher one makes all copies again
 KEEP = 30
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
@@ -259,6 +259,11 @@ def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], n
         if values and what == "number":
             values.sort(key=float)
             values = [str(int(float(v))) for v in values] if whole_one else values
+        if values and what == "category":
+            values, ranked = columns.in_order(values)
+            if ranked:
+                more[c] = {**more.get(c, {}), "ranked": True}
+                notes.append(f"{c}: its values were put in the order {', '.join(values)}")
         found[c] = asdict(Column(what, whole_one, len(values) if values is not None else min(rows, int(different)), rows - int(full),
                                  *(columns.short(x, what, whole_one) for x in (low, high)), values, **more.get(c, {})))
         if what == "category" and values and (alike := _alike(values)):

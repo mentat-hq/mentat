@@ -206,3 +206,21 @@ def test_a_wide_parquet_file_of_whole_decimals_can_be_compared(tmp_path, duckdb)
     assert all(c.whole for n, c in t.columns.items() if n not in ("tool", "of_count")) and t.columns["c2999"].values == list("0123456")
     assert t.notes == ["of_count: the file holds it as text, though it looks like numbers, so it stays text"]
     assert "c1" in chart.answer(f, {"chart": "compare", "y": "c1", "group": "tool"}, tmp_path / "home").head
+
+
+@pytest.mark.parametrize("words", ["very low,low,medium,high", "low,med,hi", "S,M,L,XL", "small,medium,large", "Mon,Tue,Wed,Thu,Fri", "January,February,March", "Q1,Q2,Q3,Q4", "Monday,Sat,Sun"])
+def test_words_with_a_known_order(words):
+    want = words.split(",")
+    assert columns.in_order(sorted(want)) == (want, True)
+
+
+@pytest.mark.parametrize("words", ["ETCH01,ETCH02,ETCH10", "Step 1,Step 2,Step 10", "M,N,S", "M,S", "high,low", "April,June,May,Rosa", "high,low,medium,unknown", "fail,pass", "02134,L,M,XL", "1st,2nd,3rd", "A,a,b"])
+def test_other_words_have_none_but_numbers_in_them_count(words):
+    want = words.split(",")
+    assert columns.in_order(sorted(want)) == (want, False)
+
+
+def test_what_a_column_is_used_for(seen):
+    t, _ = seen("uses", {"size": ["S", "L", "M"] * 5, "tool": ["T10", "T2", "T1"] * 5, "bin": ["1", "2", "3"] * 5, "n": [str(i) for i in range(15)], "nm": ["1.5", "2", "3"] * 5, "day": ["2026-11-02"] * 15})
+    assert [c.use for c in t.columns.values()] == ["ordered", "unordered", "ordered", "measured", "measured", "date"]
+    assert t.columns["tool"].values == ["T1", "T2", "T10"] and t.notes == ["size: its values were put in the order S, M, L"]
