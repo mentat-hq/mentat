@@ -1,3 +1,4 @@
+import type { Queued } from "./store";
 import type { OvSent } from "./views/Overview";
 import type names from "../../../src/mentat/events.json";
 import type { HostMsg } from "../settings/messages";
@@ -89,8 +90,8 @@ export interface Shapes {
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
   reply: { text: string };
   repo_hints: { dirtyCount?: number };
-  /** The chat; with "run" also what its run said so far, each event as it came and when. */
-  restored: { messages?: OldMessage[]; chat?: ChatRecord; run?: (Msg & { at: number })[]; now?: number };
+  /** The chat; with "run" also what its run said so far, each event as it came and when, and the messages that wait. */
+  restored: { messages?: OldMessage[]; chat?: ChatRecord; run?: (Msg & { at: number })[]; now?: number; queue?: Queued[]; paused?: boolean };
   asked: { text: string; images: string[]; mid: string; at: number; steered?: boolean };
   rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string; chat?: ChatRecord };
   run_init: object;

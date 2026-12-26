@@ -8930,8 +8930,8 @@
     return _el$3;
   })();
   function parts(p) {
-    const t = home && p.startsWith(home + "/") ? "~" + p.slice(home.length) : p, cut = t.lastIndexOf("/");
-    return [t.slice(0, cut), t.slice(cut)];
+    const t = home && p.startsWith(home + "/") ? "~" + p.slice(home.length) : p, cut2 = t.lastIndexOf("/");
+    return [t.slice(0, cut2), t.slice(cut2)];
   }
   var flip = (path) => put3((x) => {
     for (const f of x.folders) if (f.path === path) f.on = !f.on;
@@ -9839,13 +9839,13 @@
   var StepLine = (p) => {
     const ack = createMemo2(() => plain2(renderMarkdown2(p.ack, false)).trim());
     const line2 = createMemo2(() => stepLine(p.job, ack()));
-    const cut = (e) => {
+    const cut2 = (e) => {
       const el = e.currentTarget;
       if (el.scrollWidth > el.clientWidth) el.dataset.tip = line2();
       else delete el.dataset.tip;
     };
     var _el$7 = _tmpl$510();
-    _el$7.addEventListener("pointerover", cut);
+    _el$7.addEventListener("pointerover", cut2);
     insert(_el$7, line2);
     return _el$7;
   };
@@ -9985,7 +9985,7 @@
     scroll();
   }
   var Row = (p) => {
-    const cut = () => p.at.file.lastIndexOf("/") + 1;
+    const cut2 = () => p.at.file.lastIndexOf("/") + 1;
     var _el$ = _tmpl$69();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
@@ -9993,20 +9993,20 @@
     var _el$5 = _el$2.nextSibling;
     insert(_el$2, (() => {
       var _c$ = memo(() => {
-        return !!cut();
+        return !!cut2();
       });
       return () => {
         return _c$() ? (() => {
           var _el$6 = _tmpl$218();
           insert(_el$6, () => {
-            return p.at.file.slice(0, cut());
+            return p.at.file.slice(0, cut2());
           });
           return _el$6;
         })() : void 0;
       };
     })(), _el$3);
     insert(_el$3, () => {
-      return p.at.file.slice(cut());
+      return p.at.file.slice(cut2());
     });
     insert(_el$4, () => {
       return ":" + p.at.line;
@@ -14576,13 +14576,13 @@
     v.workStart = 0;
   }
   function renderStable() {
-    let cut = -1, pos = 0, fence = false;
+    let cut2 = -1, pos = 0, fence = false;
     for (const ln of v.curRaw.split("\n")) {
       if (/^\s*```/.test(ln)) fence = !fence;
-      else if (!fence && !ln.trim() && pos > 0) cut = pos;
+      else if (!fence && !ln.trim() && pos > 0) cut2 = pos;
       pos += ln.length + 1;
     }
-    const stable = cut > 0 ? v.curRaw.slice(0, cut).trim() : "";
+    const stable = cut2 > 0 ? v.curRaw.slice(0, cut2).trim() : "";
     if (v.curShown === stable.length) return;
     const fresh3 = firstText();
     v.curShown = stable.length;
@@ -14958,21 +14958,21 @@
     fitModel();
   }
   function fitModel() {
-    const name2 = s.modelName, at2 = name2.lastIndexOf(":"), cut = at2 > name2.lastIndexOf("/") ? at2 : name2.length;
+    const name2 = s.modelName, at2 = name2.lastIndexOf(":"), cut2 = at2 > name2.lastIndexOf("/") ? at2 : name2.length;
     const part4 = (cls, text3) => {
       const e = document.createElement("span");
       e.className = cls;
       e.textContent = text3;
       return e;
     };
-    const stem = part4("mn-stem", name2.slice(0, cut));
-    badge.replaceChildren(stem, part4("mn-tag", name2.slice(cut)));
+    const stem = part4("mn-stem", name2.slice(0, cut2));
+    badge.replaceChildren(stem, part4("mn-tag", name2.slice(cut2)));
     const text2 = document.createRange();
     const over = () => {
       text2.selectNodeContents(stem);
       return text2.getBoundingClientRect().width > stem.getBoundingClientRect().width + 0.05;
     };
-    if (over()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut) + 1, cut);
+    if (over()) stem.textContent = name2.slice(name2.lastIndexOf("/", cut2) + 1, cut2);
     for (let t = stem.textContent; t.length > 1 && over(); ) {
       t = t.slice(0, -1);
       stem.textContent = t + "…";
@@ -15189,6 +15189,20 @@
         } })
       })] : void 0;
     }), bar);
+    let told3 = false;
+    watch(() => ({
+      items: s.queuedTasks.map((t) => ({
+        ...t,
+        images: [...t.images]
+      })),
+      paused: s.queuePaused
+    }), (q) => {
+      if (told3 || q.items.length) post({
+        type: "queue",
+        ...q
+      });
+      told3 = q.items.length > 0;
+    });
     watch(() => s.queuedTasks.length > 0, (on2) => {
       bar.classList.toggle("has", on2);
     });
@@ -15322,9 +15336,9 @@
   var MAX_QUOTE = 600;
   function setReplyQuote(text2, code = false) {
     const own2 = code ? text2 : ownWords(text2) || text2.trim();
-    const cut = own2.length > MAX_QUOTE ? own2.slice(0, MAX_QUOTE).trimEnd() + "…" : own2;
+    const cut2 = own2.length > MAX_QUOTE ? own2.slice(0, MAX_QUOTE).trimEnd() + "…" : own2;
     put2((x) => {
-      x.quote = code && !cut.includes("```") ? "```\n" + cut + "\n```" : cut;
+      x.quote = code && !cut2.includes("```") ? "```\n" + cut2 + "\n```" : cut2;
     });
     syncSendState();
     if (own2) input.focus();
@@ -15403,7 +15417,7 @@
     if (!card2) return void 0;
     return plain3 && open3.length === 1 && began > card2.waits.shown + READ_MS ? card2.ev.id : null;
   }
-  var queueIds = 0;
+  var queueIds = Date.now();
   function sendTask(ctx = "", expanded = false) {
     const text2 = input.value.trim(), imgs = [...s.pendingImages];
     if (!text2 && !imgs.length) return;
@@ -15785,15 +15799,31 @@
   // src/panel/views/Report.ts
   var { renderMarkdown: renderMarkdown6 } = window.mentatMd;
   var REPORT_SHOW = 450;
+  var inCode = (text2) => text2.split("```").length % 2 === 0;
+  function whole(text2) {
+    const out = [];
+    for (const part4 of text2.split(/\n\s*\n/)) {
+      const last2 = out.at(-1);
+      if (last2 !== void 0 && inCode(last2)) out[out.length - 1] = last2 + "\n\n" + part4;
+      else out.push(part4);
+    }
+    return out;
+  }
+  function cut(text2) {
+    const start = text2.slice(0, 400).replace(/\s+\S*$/, "");
+    if (!inCode(start)) return start + "…";
+    const line2 = start.lastIndexOf("\n");
+    return (line2 > start.lastIndexOf("```") ? start.slice(0, line2) : start) + "\n…\n```";
+  }
   function reportHtml(text2, job) {
     const t = text2.trim();
     if (!job || t.length <= REPORT_SHOW) return renderMarkdown6(t, false);
-    const blocks = t.split(/\n\s*\n/);
+    const blocks = whole(t);
     let head = blocks[0] ?? "", i = 1;
     if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
     for (let b = blocks[i]; b !== void 0 && !/^```/.test(b) && head.length + b.length <= REPORT_SHOW; b = blocks[++i]) head += "\n\n" + b;
     if (i >= blocks.length) return renderMarkdown6(t, false);
-    if (head.length > 500 || /^```/.test(head)) head = head.slice(0, 400).replace(/\s+\S*$/, "") + "…";
+    if (head.length > 500) head = cut(head);
     return renderMarkdown6(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
 
@@ -16231,6 +16261,10 @@
     const off = ev.now ? Date.now() - ev.now : 0;
     replay(() => {
       for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off }));
+    });
+    if (ev.queue?.length) put2((x) => {
+      x.queuedTasks = (ev.queue ?? []).map((t) => ({ ...t, sent: t.sent && s.busy }));
+      x.queuePaused = !!ev.paused || !s.busy;
     });
   }
   function onRewound(ev) {

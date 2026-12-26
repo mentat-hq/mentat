@@ -172,6 +172,7 @@ class MentatViewProvider {
     // The mode picked in this window, Hands-off's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
     this._liveMode = null;
+    this._queue = { items: [], paused: false };  // the messages that wait for a run to end, as the panel last showed them
     this._outChannel = vscode.window.createOutputChannel ? vscode.window.createOutputChannel("mentat") : null;
   }
 
@@ -1233,7 +1234,11 @@ class MentatViewProvider {
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
-    if (ev.type === "steered") this._taskRunning = true;  // sent at the very end of a run, it began the next one
+    if (ev.type === "steered") {
+      this._taskRunning = true;  // sent at the very end of a run, it began the next one
+      this._queue = { ...this._queue, items: this._queue.items.filter((t) => !(ev.ids || []).includes(t.id)) };
+    }
+    if (ev.type === "restored" && ev.run) ev = { ...ev, queue: this._queue.items, paused: this._queue.paused };  // for a panel that just opened
     if (ev.type === "cancelled" || ev.type === "skipped" || ev.type === "card_answered" || ev.type === "run_start" || ev.type === "ready") {
       for (const [id, d] of this._pendingDiffs) {
         if (ev.id !== undefined && id !== ev.id) continue;
@@ -1381,6 +1386,10 @@ class MentatViewProvider {
       if (!text || !this._taskRunning) return;
       this._send({ type: "steer", id: "w" + Date.now(), text, via: "worker" });
       this._post({ type: "worker_reply", job: msg.job, text });
+      return;
+    }
+    if (msg.type === "queue") {
+      this._queue = { items: msg.items || [], paused: Boolean(msg.paused) };
       return;
     }
     if (msg.type === "worker_event") {
