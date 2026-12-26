@@ -658,22 +658,29 @@ def test_a_linked_settings_folder_hides_the_same(place):
     assert run(place, "cat ~/.config/tool.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
 
 
+# x lists a/b, that lists c, and git can't read the settings of the first two while they are looked at
+_NEST = ("git init -q x && cd x && for p in a/b/c a/b; do git init -q $p && git -C $p -c user.name=a -c user.email=a@b.c commit -q --allow-empty -m x; done; git -C a/b add c; git add a/b; "
+         "git -C a/b/c config core.fsmonitor $PWD/../p.sh; echo '[broken' > ../bad; git -C a/b config include.path $PWD/../bad; ")
+
+
 @real
 @pytest.mark.parametrize("make", [
     "git init -q x && cd x && mkdir -p d/e && echo 1 > d/e/f && echo 2 > top && git add . && git -c user.name=a -c user.email=a@b.c commit -qm x && git sparse-checkout set --cone --sparse-index nothing && "
     "t=$(git rev-parse HEAD:d) && rm -f .git/objects/$(echo $t | cut -c1-2)/$(echo $t | cut -c3-) && git config extensions.partialclone origin && git config remote.origin.url $PWD/../srv && "
     "git config remote.origin.promisor true && git config remote.origin.uploadpack $PWD/../p.sh",
     "git init -q --bare o.git && git --git-dir=o.git config --unset core.bare; git --git-dir=o.git config core.fsmonitor $PWD/p.sh && mkdir -p .git/modules/M sub && cp o.git/HEAD .git/modules/M/ && "
-    "echo $PWD/o.git > .git/modules/M/commondir && echo 'gitdir: ../.git/modules/M' > sub/.git"], ids=["missing files", "submodule"])
+    "echo $PWD/o.git > .git/modules/M/commondir && echo 'gitdir: ../.git/modules/M' > sub/.git",
+    _NEST + "git config include.path $PWD/../bad", _NEST + "git config core.repositoryformatversion 1 && git config extensions.nosuch 1",
+    "git worktree add -q w && git -C w config --worktree core.fsmonitor $PWD/p.sh"], ids=["missing files", "submodule", "unreadable", "unknown extension", "worktree"])
 def test_a_repository_with_a_gap_starts_nothing(place, make):
     home, proj = place
-    _repo(proj)
+    _repo(proj, ["extensions.worktreeConfig", "true"])
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
     had = sietch.repositories([proj])
     code, out = run(place, make)
     assert code == 0, out
     sietch.settle([proj], had)
-    for at in (proj, *(p for p in (proj / "x", proj / "sub") if p.is_dir())):
+    for at in (proj, *(p for p in (proj / "x", proj / "sub", proj / "w") if p.is_dir())):
         subprocess.run(["git", "status", "--short"], cwd=at, capture_output=True, timeout=20)
     assert not (home / "STARTED").exists()
 
@@ -733,9 +740,15 @@ def test_every_key_is_hidden_beside_large_folders(place, tmp_path):
     (many / "n0").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nk3y"), (many / "id_rsa").write_text("k3y"), (proj / "id_ed25519").write_text("k3y")
     for i in range(6):
         (home / f".ssh/k{i}").mkdir(), (home / f".ssh/k{i}/id").write_text("k3y")
+    vault = tmp_path / "vault"
+    for d in "abcdef":
+        (vault / d / "deep").mkdir(parents=True), (vault / d / "work").write_text("# mine\n-----BEGIN RSA PRIVATE KEY-----\nk3y")
+        for i in range(1500):
+            (vault / d / "deep" / str(i)).touch()
+    (home / ".ssh/vault").symlink_to(vault)
     for name, to in (("keys", keys), ("many", many), ("p", proj)):
         (home / ".ssh" / name).symlink_to(to)
-    code, out = run(place, f"cat ~/.ssh/k*/id ~/.ssh/old/7 {keys}/work {many}/n0 {many}/id_rsa id_ed25519; cat {many}/n7 && cat a.py")
+    code, out = run(place, f"cat ~/.ssh/k*/id ~/.ssh/vault/*/work ~/.ssh/old/7 {keys}/work {many}/n0 {many}/id_rsa id_ed25519; cat {many}/n7 && cat a.py")
     assert code == 0 and "k3y" not in out and out.startswith("open") and out == "open" + (proj / "a.py").read_text(), out
 
 

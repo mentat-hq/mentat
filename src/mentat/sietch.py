@@ -266,11 +266,11 @@ def _real(p: Path) -> Path:
 
 def _behind(folder: Path, home: Path, zones: list[Path], seen: list[Path]) -> list[Path]:
     """What a link in ~/.ssh to another folder leads to. All of a small folder. Of a big one, or one that the project has a
-    part in, only what is a key by its name or its first line: the rest is used for other things."""
+    part in, only what is a key by its name or its first lines: the rest is used for other things."""
     out, looked, end = [], 0, time.monotonic() + 1.5
     todo, some = [folder], any(_in(folder, Path(z).resolve()) or _in(Path(z).resolve(), folder) for z in zones)
-    while todo and looked < 5000 and time.monotonic() < end:
-        at = todo.pop()
+    while todo and looked < 20_000 and time.monotonic() < end:
+        at = todo.pop(0)  # what is near first
         if at in seen or at == home or at in home.parents:
             continue
         seen.append(at)
@@ -289,7 +289,7 @@ def _is_key(p: Path) -> bool:
         if not p.is_file():
             return False
         with p.open("rb") as f:
-            return bool(re.match(rb"-----BEGIN [A-Z ]*PRIVATE KEY|PuTTY-User-Key-File", f.read(100)))
+            return bool(re.search(rb"(?m)^(-----BEGIN [A-Z ]*PRIVATE KEY|PuTTY-User-Key-File)", f.read(2000)))
     except (OSError, RuntimeError):
         return False
 
@@ -592,17 +592,24 @@ def _swapped(before: set, off: list[str]) -> list[Path]:
         elif kind == "git":
             out.append(p)
         elif kind == "tree":
-            if (p / "commondir").is_symlink() or (p / _small(p / "commondir").strip()).resolve() != p.parent.parent:
-                _away(p / "commondir")
-                (p / "commondir").write_text("../..\n")
-                off.append("a worktree's way to other settings")
-            if os.path.lexists(more := p / "config.worktree") and (more.is_symlink() or _keys(more, p)):
-                _away(more)
-                off.append("a worktree's settings")
+            off += _tree(p)
         elif not p.is_dir() or any(p.iterdir()):
             _away(p)
             off.append(f"{p.name}, which was replaced")
     return out
+
+
+def _tree(at: Path) -> list[str]:
+    """Turn off what leads a worktree away from the settings of its repository. What was turned off."""
+    off = []
+    if (at / "commondir").is_symlink() or (at / _small(at / "commondir").strip()).resolve() != at.parent.parent:
+        _away(at / "commondir")
+        (at / "commondir").write_text("../..\n")
+        off.append("a worktree's way to other settings")
+    if os.path.lexists(more := at / "config.worktree") and (more.is_symlink() or more.stat().st_nlink > 1 or _keys(more, at)):
+        _away(more)
+        off.append("a worktree's settings")
+    return off
 
 
 def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
@@ -699,28 +706,31 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     places = _places(zones)
     for g in (*(p / ".git" for p in places), *(g for p in places for g in git_folders(p, Path.home()))):
         off += [other] if _own_folder(g) else []
-    swapped = _swapped(before, off)
-    now = _found(zones)
-    for g in sorted({*swapped, *(g for g, _ in now - before)}):
-        try:
-            if g.is_dir() and not g.is_symlink():
-                off += [other] if _own_folder(g) else []
-                off += [x for at in (g, *_submodules(g)) for x in _plain(at)]
-                continue
-            m = re.match(r"gitdir:\s*(.+)", _small(g).strip()) if g.is_file() and not g.is_symlink() else None
-            at = (g.parent / m.group(1)).resolve() if m else g
-            own = [r for r in (*(g for g, _ in now), *(x for p in places for x in git_folders(p, Path.home()))) if r.is_dir() and not r.is_symlink()]
-            if any(_in(at, r / "worktrees") and (at / _small(at / "commondir").strip()).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
-                continue  # a worktree, with the settings of a repository that is taken care of
-            if any(_in(at, r / "modules") or _in(at, r / "worktrees") and at.relative_to(r / "worktrees").parts[1:2] == ("modules",) for r in own):
-                off += [other] if _own_folder(at) else []
-                off += _plain(at)
-                continue
-            _away(g)
-            off.append("a .git that leads to another folder")
-        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-            _away(g)
-            off.append("a .git that couldn't be read")
+    swapped, now, done = _swapped(before, off), _found(zones), set()
+    while new := {*swapped, *(g for g, _ in now - before)} - done:
+        for g in sorted(new):
+            try:
+                if g.is_dir() and not g.is_symlink():
+                    off += [other] if _own_folder(g) else []
+                    off += [x for at in (g, *_submodules(g)) for x in _plain(at)]
+                    continue
+                m = re.match(r"gitdir:\s*(.+)", _small(g).strip()) if g.is_file() and not g.is_symlink() else None
+                at = (g.parent / m.group(1)).resolve() if m else g
+                own = [r for r in (*(g for g, _ in now), *(x for p in places for x in git_folders(p, Path.home()))) if r.is_dir() and not r.is_symlink()]
+                if any(_in(at, r / "worktrees") and (at / _small(at / "commondir").strip()).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
+                    off += _tree(at)  # a worktree, with the settings of a repository that is taken care of
+                    continue
+                if any(_in(at, r / "modules") or _in(at, r / "worktrees") and at.relative_to(r / "worktrees").parts[1:2] == ("modules",) for r in own):
+                    off += [other] if _own_folder(at) else []
+                    off += _plain(at)
+                    continue
+                _away(g)
+                off.append("a .git that leads to another folder")
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                _away(g)
+                off.append("a .git that couldn't be read")
+        done |= new
+        now = _found(zones)  # git can read a new repository only now, and list the ones in it
     return off
 
 
