@@ -46,7 +46,7 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
   `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
   scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.
-  CI (workflow real-vscode, only by hand since Dec 26 2026, start it on main: a red run closes the PR of its branch) runs `scripts/real-vscode-ci.sh`: every recipe in
+  CI (workflow real-vscode, only by hand since Dec 26 2026) runs `scripts/real-vscode-ci.sh`: every recipe in
   scripts/uicheck/{recipes,real} except `"real": true` and `"realSkip": "why"`, dark and light;
   screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
   The model server's log: `~/.local/share/mentat/engine/server.log`.
