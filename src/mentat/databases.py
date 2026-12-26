@@ -8,6 +8,7 @@ from somewhere that can't be read, it asks too. A script that connects by itself
 from __future__ import annotations
 
 import functools
+import os
 import re
 from pathlib import Path
 from typing import NamedTuple
@@ -44,7 +45,8 @@ _READS_IN = re.compile(r"(?im)^[ \t]*(?:\\(?:ir?|include|include_relative|\.)[ \
 
 _SAYS = {"echo", "printf"}
 _SHOWN = {"cat", "sed", "envsubst", "head", "tail", "grep", "tr", "sort", "tee", ""} | _SAYS  # what these pass on stands in the command or its files
-_LOOKS = _SHOWN - {"sed", "tee"} | {"ls", "wc", "test", "[", "git", "gh", "chmod", "diff", "file", "stat", "for", "cd"}  # these change no file they name
+_LOOKS = _SHOWN - {"tee"} | {"ls", "wc", "test", "[", "gh", "chmod", "diff", "file", "stat", "for", "cd"}  # these change no file they name
+_ALONE = re.compile(r"-[AtqXx1bLnSswNBrvHE]*\w")  # psql -tAc: letters that take nothing, and a last one
 _ASKED_ABOUT = {"which", "type", "man", "whereis", "command"}
 _VALUE = re.compile(r"\$(\w+)|\$\{(\w+)\}")
 _CAT = re.compile(r"\$\(\s*(?:cat\s|<)\s*([^\s()|;&]+)\s*\)")
@@ -53,15 +55,27 @@ _MOST = 5_000_000
 UNSEEN = "it runs database code that mentat can't read first"
 
 
+def _same(a: str, b: str) -> bool:
+    return os.path.normpath(a) == os.path.normpath(b)
+
+
 class _Part(NamedTuple):
     words: list[str]  # without the files that < and > name
     fed: list[str]
     out: list[str]
+    told: list[str]  # after <<<
     piped: bool
 
     @property
     def prog(self) -> str:
         return Path(self.words[0]).name if self.words else ""
+
+    def changes(self, name: str) -> bool:
+        """Whether it may write the file that it names among its words."""
+        looks = self.prog in _LOOKS or self.prog == "git" and self.words[1:2] in (["add"], ["status"], ["diff"], ["log"], ["show"])
+        if self.prog == "sed":
+            looks = not any(re.match(r"-\w*i|--in-place", w) for w in self.words)
+        return not looks and any(_same(w, name) for w in self.words[1:]) and not any(Path(w).name in _TOOLS for w in self.words)
 
 
 class _Unseen(Exception):
@@ -73,7 +87,7 @@ def _in(code: str, js: bool = False) -> str:
     if not js:
         code = _COMMENT.sub(lambda m: m[0] if m[0][0] in "'\"" else " ", code)
     for one in _STATEMENT.split(code):
-        found = _GONE.search(one) or next((m for m in _DELETE.finditer(one) if not _SOME.search(_NEXT.split(one[m.end():m.end() + 9999], maxsplit=1)[0])), None)
+        found = _GONE.search(one) or not js and next((m for m in _DELETE.finditer(one) if not _SOME.search(_NEXT.split(one[m.end():m.end() + 9999], maxsplit=1)[0])), None)
         if found:
             return one[found.start():].lstrip(" \t\n.'\"({").split("\n")[0][:60].rstrip(" '\")}")
     return ""
@@ -121,10 +135,10 @@ def _look(command: str, folders: list[Path], depth: int) -> str:
             tokens = a._tokenize(text)
         except ValueError:
             tokens = [(w, False) for w in text.split()]
-        words, fed, out = [], [], []
+        words, fed, out, told = [], [], [], []
         for (before, op), (w, is_op) in zip([("", False), *tokens], tokens):
             if not is_op and not (op and before == "<<"):  # that one is a heredoc's mark
-                (out if op and ">" in before else fed if op and before == "<" else words).append(w)
+                (out if op and ">" in before else fed if op and before == "<" else told if op and before == "<<<" else words).append(w)
         while words and (a._ASSIGN.match(words[0]) or words[0] in a._SHELL_KEYWORDS):
             words = words[1:]
         for w in (w for w, is_op in tokens if not is_op):
@@ -132,15 +146,18 @@ def _look(command: str, folders: list[Path], depth: int) -> str:
                 given.setdefault(w.partition("=")[0], []).append(w.partition("=")[2])
         if words[:1] == ["for"] and words[2:3] == ["in"]:
             given.setdefault(words[1], []).extend(words[3:])
-        parts.append(_Part(words, fed, out, piped))
+        parts.append(_Part(words, fed, out, told, piped))
 
     def filled(text: str) -> list[str]:
         """The text with the values that the command itself gives its variables."""
         done, todo = [], [text]
-        while todo and len(done) + len(todo) < 50:
+        for _ in range(50):  # then what is left still holds a $
+            if not todo:
+                break
             t = todo.pop()
             if m := next((m for m in _VALUE.finditer(t) if (m[1] or m[2]) in given), None):
-                todo += [t[:m.start()] + v + t[m.end():] for v in given[m[1] or m[2]] if m[0] not in v]
+                name = m[1] or m[2]
+                todo += [t[:m.start()] + re.sub(rf"\$(?:{name}\b|\{{{name}\}})", "", v) + t[m.end():] for v in given[name]]  # Q="$Q more": without itself
             else:
                 done.append(t)
         return done + todo
@@ -162,7 +179,7 @@ def _look(command: str, folders: list[Path], depth: int) -> str:
             raise _Unseen
         return codes, names
 
-    def check(codes: list[str], names: list[str], until: int, js: bool, base: tuple = ()) -> str:
+    def check(codes: list[str], names: list[str], until: int, js: bool, base: tuple = (), seen: frozenset = frozenset()) -> str:
         """What this code and these files throw away. Files that an earlier part wrote are looked at there."""
         for text in (t for c in codes for t in filled(c)):
             names = [*names, *_CAT.findall(text), *_READS_IN.findall(text)]
@@ -175,24 +192,22 @@ def _look(command: str, folders: list[Path], depth: int) -> str:
                 raise _Unseen
             known = _files(name, [*folders, *base])
             for k, part in enumerate(parts[:until]):
-                if name in part.out:
-                    if part.prog in _SHOWN and heredocs:
-                        known = known or [Path()]  # its text is looked at with the heredocs
+                if any(_same(name, o) for o in part.out):  # the text of a heredoc is looked at with the heredocs
                     if found := check(*source(k), k, js):
                         return found
                     known = known or [Path()]
-                elif part.prog not in _LOOKS and name in part.words[1:] and not any(Path(w).name in _TOOLS for w in part.words):
+                elif part.changes(name):
                     raise _Unseen
-            if not known or len(base) > 5:
+            if not known or len(base) > 9:
                 raise _Unseen
             for path in known:
                 try:
-                    if path.is_file():
+                    if path.is_file() and path.resolve() not in seen:
                         stat = path.stat()
                         if stat.st_size > _MOST:
                             raise _Unseen
                         found, more = _file(str(path), js, stat.st_mtime_ns, stat.st_size)
-                        if found or path.parent not in base and more and (found := check([], more, until, js, (*base, path.parent))):
+                        if found or more and (found := check([], more, until, js, (*base, path.parent), seen | {path.resolve()})):
                             return found
                 except OSError:
                     raise _Unseen from None
@@ -210,28 +225,30 @@ def _look(command: str, folders: list[Path], depth: int) -> str:
             continue
         args = words[named.index(tools[0]) + 1:]
         line = " ".join(args)
-        if set(tools) <= _FILE_ONLY and not _ELSEWHERE.search(" ".join([line, *heredocs])):
-            continue
+        if set(tools) <= _FILE_ONLY:
+            sql = [p for w in [*part.fed, *re.split(r"\s+", line)] if w.endswith(".sql") for p in _files(w, folders) if p.stat().st_size <= _MOST]
+            if not _ELSEWHERE.search(" ".join([line, *part.told, *heredocs, *(p.read_text("utf-8", "replace") for p in sql)])):
+                continue
         if tool := next((t for t in tools if t in _OWN_WAY and re.search(_OWN_WAY[t], line)), ""):
             return f"it deletes data in a database, with {tool}"
         if set(tools) <= _NO_CODE:
             continue
         file_flags, code_flags = ({f for t in tools for f in _TOOLS[t][n]} for n in (0, 1))
-        codes, names, plain, option = [], list(part.fed), [], ""
+        codes, names, plain, option = list(part.told), list(part.fed), [], ""
         for w in args:
             if option:
                 (names if option in file_flags else codes).append(w)
                 option = ""
                 continue
             long, eq, value = w.partition("=")
-            short = f"-{w[-1:]}" if re.fullmatch(r"-\w+", w) else w  # -tAc: the last one takes the next word
+            short = f"-{w[-1:]}" if _ALONE.fullmatch(w) else w  # -tAc: the last one takes the next word
             if eq and long in file_flags | code_flags:
                 (names if long in file_flags else codes).append(value)
-            elif len(w) > 2 and w[:2] in file_flags | code_flags and w not in file_flags | code_flags:  # -e'drop ...', -fx.sql
+            elif len(w) > 2 and "influx" not in tools and w[:2] in file_flags | code_flags and w not in file_flags | code_flags:  # -e'drop ...', -fx.sql
                 (names if w[:2] in file_flags else codes).append(w[2:])
             elif w in file_flags | code_flags or short in file_flags | code_flags:
                 option = w if w in file_flags | code_flags else short
-            elif "" in code_flags and not w.startswith("-"):
+            elif "" in code_flags and "query" in plain and not w.startswith("-"):  # bq query CODE
                 codes.append(w)
             else:
                 plain.append(w)

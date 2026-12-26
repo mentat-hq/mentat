@@ -10,7 +10,7 @@ def ui(tmp_path):
     ui = _ui(tmp_path)
     for name, text in {"reset.sql": "select 1;\n-- all of it\nTRUNCATE lots;", "read.sql": "-- drop table x\nselect 'drop' from lots where a = 1;", "in.sql": "\\i sub/reset.sql\n",
                        "sub/reset.sql": "DELETE FROM lots", "gone.sql": "\\i nowhere.sql", "wide.sql": "", "q.sql": "select 1", "sub/q.sql": "drop table lots", "go.sql": "USE prod\nGO\nDELETE lots\nGO", "two.sql": "DELETE FROM lots\nIF 1 = 1 SELECT 1 FROM x WHERE 1 = 0",
-                       "loop.sql": "\\i loop.sql\n" * 30 + "select 1", "fk.sql": "create table a (b int references c on delete cascade);\nGO\nselect 1"}.items():
+                       "a.sql": "\\i b.sql", "b.sql": "\\i c.sql", "c.sql": "drop table lots", "pg.sql": "attach 'postgres:db'; drop table lots", "clean.js": "const o = {a: 1};\ndelete o.a;", "loop.sql": "\\i loop.sql\n" * 30 + "select 1", "fk.sql": "create table a (b int references c on delete cascade);\nGO\nselect 1"}.items():
         (ui.access.root / name).parent.mkdir(exist_ok=True)
         (ui.access.root / name).write_text(text)
     (ui.access.root / "wide.sql").write_text("DROP TABLE lots", "utf-16")  # as SQL Server's own tools save it
@@ -32,7 +32,8 @@ def ui(tmp_path):
     "for f in $L; do psql -f \"$f\"; done", "cat \"$F\" | psql", "echo \"$Q\" | psql", "snow sql -q \"$Q\"", "bq query \"$Q\"", "psql -tAc \"$Q;\"", "ls *.sql | xargs psql -f", "psql -f ~nobody-here/x.sql",  # it can't be read
     "cd sub; psql -f q.sql", "(cd sub && psql -f q.sql)", "cp sub/q.sql q.sql && psql -f q.sql", "echo 'drop table lots' > q.sql; psql -f q.sql", "sed -i s/a/b/ q.sql && psql -f q.sql",
     "cat *.sql | psql", "Q='drop table lots'; echo \"$Q\" | psql", "Q='drop table a'; psql -c \"$Q\"; Q='select 1'; psql -c \"$Q\"", "psql <<EOF\n\\i reset.sql\nEOF", "cat > a.txt <<EOF\nhi\nEOF\npsql -f nowhere.sql",
-    "sqlcmd -Q 'USE prod\nDELETE lots'", "sqlcmd -i go.sql", "sqlcmd -i two.sql", "pg_restore -Fc -1c -d prod x.dump", "sqlplus me@db @reset.sql", "mongosh --eval 'i--; db.lots.drop()'",
+    "sqlcmd -Q 'USE prod\nDELETE lots'", "sqlcmd -i go.sql", "sqlcmd -i two.sql", "pg_restore -Fc -1c -d prod x.dump", "sqlplus me@db @reset.sql", "psql -f a.sql", "A=$B; B=$A; psql -c \"$A\"", "Q=\"$Q drop table lots;\"; psql -c \"$Q\"", "echo 'drop table lots' > ./q.sql; psql -f q.sql", "git checkout main -- q.sql && psql -f q.sql",
+    "mysql -uexample -e \"$Q\"", "psql <<< \"$Q\"", "duckdb -c '.read pg.sql'", "duckdb < pg.sql", "mysql -Ne \"$Q\"", "mongosh --eval 'i--; db.lots.drop()'",
 ])
 def test_it_asks(ui, command):
     why = approvals.hands_off_asks(ui, command)
@@ -49,7 +50,8 @@ def test_it_asks(ui, command):
     "psql -c 'select 1' | head -5", "truncate -s 0 redis-cli", "find sql -name '*.sql'", "echo \"insert into lots values " + "(1, 2), " * 99 + "(1, 2)\" | psql",
     "sqlite3 x.db 'drop table lots'", "duckdb x.db -c 'delete from lots'", "mysql -h \"$MYSQL_HOST\" -p\"$MYSQL_PW\" -e 'select 1'", "psql -c 'select 1' > reset.sql", "psql -f read.sql -o out.sql", "psql -f loop.sql",
     "sqlcmd -Q \"EXEC dbo.report\n  @from = 1\"", "psql -c 'select a,\n  source,\n  b from lots'", "mysql source_db -e 'select 1'", "python3 rows.py | psql -c 'copy lots from stdin'", "sqlcmd -Q 'TRUNCATE TABLE #t'",
-    "psql -c \"select * from lots where id = $ID\"", "cat > q.sql <<EOF\nselect 1;\nEOF\npsql -f q.sql", "which dropdb", "dropdb --help", "psql -c 'grant truncate on lots to me'", "psql -c 'drop materialized view a'"])
+    "psql -c \"select * from lots where id = $ID\"", "cat > q.sql <<EOF\nselect 1;\nEOF\npsql -f q.sql", "which dropdb", "sed s/a/b/ q.sql | psql", "psql -Ujeff -c 'select 1'", "influx -format csv -execute 'show databases'", "bq load ds.t \"$CSV\" schema.json", "bq show \"$T\"", "git add q.sql; psql -f q.sql",
+    "mongosh clean.js", "psql -f q.sql -f q.sql", "dropdb --help", "psql -c 'grant truncate on lots to me'", "psql -c 'drop materialized view a'"])
 def test_reading_and_changing_rows_does_not(ui, command):
     assert not approvals._destroys(ui, command)
 
