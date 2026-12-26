@@ -35,10 +35,15 @@ provider._ensureProcess();
 provider._taskRunning = true;
 proc.stderr.emit("data", Buffer.from("<unknown>:5: SyntaxWarning: invalid escape\\n"));
 const during = [...posted];
+const start = provider._ensureProcess;
 provider._ensureProcess = () => {};
 proc.stderr.emit("data", Buffer.from("Traceback\\nValueError: boom\\n"));
 proc.emit("exit", 1, null);
-console.log(JSON.stringify({ during, log: log.join(""), end: posted.at(-1) }));
+const end = posted.at(-1);
+start.call(provider);
+provider._taskRunning = true;
+proc.emit("error", new Error("ENOENT"));
+console.log(JSON.stringify({ during, log: log.join(""), end, stuck: provider._taskRunning }));
 process.exit(0);
 """
 
@@ -51,6 +56,7 @@ def test_a_warning_does_not_end_the_task_and_a_crash_says_why():
     assert out["during"] == []
     assert "SyntaxWarning" in out["log"]
     assert out["end"]["type"] == "cancelled" and "exit code 1: ValueError: boom" in out["end"]["text"]
+    assert out["stuck"] is False  # an agent that can't start runs nothing, so New chat is on
 
 
 def test_reading_a_command_prints_no_warning():

@@ -11,6 +11,8 @@ const act = (what: string, id = ""): void => { vscode.postMessage({ type: "chats
 const list = byId("list");
 const short = matchMedia("(max-height: 300px)");  // no day labels (chats.css)
 const [got, setGot] = createSignal<ChatRows>({ rows: [], waiting: false, busy: false, ghost: false, faded: false });
+const BUSY = "Stop the run first";  // on what would leave the open chat
+const leaves = [...document.querySelectorAll<HTMLElement>('[data-act="new"], [data-act="ghost"]')].map((b) => ({ b, tip: b.dataset.tip ?? "" }));
 const [high, setHigh] = createSignal(0);
 
 /** Only whole rows, and no scrolling: the rest is behind Search. The open chat always shows, if need be as the last one. */
@@ -33,6 +35,7 @@ function key(e: KeyboardEvent & { currentTarget: HTMLElement }, id: string): voi
 render(() => <For each={fit()} keyed={(c) => c.id}>{(c) => <>
   <Show when={c().head}><div class="day">{c().head}</div></Show>
   <div class={["row", "chat", { on: c().on }]} role="button" tabindex="0" aria-current={c().on ? "true" : undefined}
+    aria-disabled={got().busy && !c().on ? "true" : undefined} data-tip={got().busy && !c().on ? BUSY : undefined}
     onClick={(e) => press(e, c().id)} onKeyDown={(e) => key(e, c().id)}>
     <span>{c().title}</span>
     <Show when={c().on}><b class="state"><Show when={got().waiting}><i role="img" aria-label="Waiting for you" /></Show>
@@ -44,6 +47,7 @@ new ResizeObserver(() => setHigh(list.clientHeight)).observe(list);
 window.addEventListener("message", ({ data }: MessageEvent<ChatRows>) => {
   setGot(data);
   document.body.classList.toggle("busy", data.busy);
+  for (const { b, tip } of leaves) { b.dataset.tip = data.busy ? BUSY : tip; b.ariaDisabled = data.busy ? "true" : null; }
   document.body.classList.toggle("ghost", data.ghost);
   document.body.classList.toggle("faded", data.faded);
 });

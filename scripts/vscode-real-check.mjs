@@ -709,6 +709,7 @@ async function takeSlot() {
 }
 let slot = "";
 const needsSlot = argv.length > 0 && !["_hold", "eval", "shot", "measure", "stop"].includes(argv[0]);
+if (needsSlot && process.env.MENTAT_GUARD_LOG) { console.error("GIVE UP: a real VS Code can't start in mentat's sandbox. Ask the person to run this check."); process.exit(3); }
 if (needsSlot && process.env.MENTAT_REAL_NO_GUARD !== "1") {
   slot = await takeSlot();
   process.on("exit", () => { if (slot) fs.rmSync(slot, { force: true }); });

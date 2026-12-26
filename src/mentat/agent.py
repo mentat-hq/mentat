@@ -32,7 +32,7 @@ from .requestchat import RequestInChat, ask, saved_message
 from . import banner
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
-from . import gpuqueue, hardware, msgcmds, skipped, stopping, switches, typedanswer
+from . import gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
                      STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
@@ -768,7 +768,7 @@ def git_status_note(root: Path) -> str:
     if not (root / ".git").exists():
         return ""
     try:
-        st = subprocess.run(["git", "status", "--short"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        st = subprocess.run(sietch.git_words(("status", "--short"), root), cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
         return ("\n\n(Current git status:\n" + st[:1000] + ")") if st else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -1249,7 +1249,7 @@ class Agent:
         task = str(info.get("task") or "the last task").strip()
         when = time.strftime("%H:%M", time.localtime(float(info.get("started") or time.time())))
         try:
-            st = subprocess.run(["git", "status", "--short"], cwd=self.ws.root, capture_output=True,
+            st = subprocess.run(sietch.git_words(("status", "--short"), self.ws.root), cwd=self.ws.root, capture_output=True,
                                 text=True, timeout=5).stdout.rstrip("\n")
         except (OSError, subprocess.SubprocessError):
             st = ""
