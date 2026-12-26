@@ -13,5 +13,5 @@ wired in `approvals.sandbox_argv`. Tests: `tests/test_sietch.py`.
 - **Setup:** `boxsetup.py` installs bubblewrap in `mentat setup`, `mentat update` and `mentat sietch on`. Where AppArmor
   blocks it (Ubuntu 24.04 outside WSL), setup and `mentat sietch on` ask, yes by default (the person, Dec 26 2026), and load only Ubuntu's profile for `bwrap`.
 - **Next:** a log of what was blocked, without the text; a
-  `mentat doctor` check that tries the sandbox; cut the network except trusted sites; check searches and posts for private
-  numbers.
+  `mentat doctor` check that tries the sandbox; cut the network except trusted sites; the check on searches (`private.py`) also
+  for public posts with `gh`.

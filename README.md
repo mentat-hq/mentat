@@ -112,6 +112,7 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 - Values from your project's `.env` files are masked in what the model reads. mentat asks before it opens a credentials file itself, such as an SSH key.
 - A git commit or push holding what looks like an API key, a private key or a long random password is stopped. mentat names the file and line, never the value.
 - In Hands-off, `curl`, `wget` and similar tools ask before they send data to another computer in the usual ways. A script that sends isn't seen. A plain `curl` to a site you trust doesn't ask: your project's own repositories, taken from its git remotes the first time, and those you add on the card, in Settings or with `mentat sietch sites add harbor.corp:8443`. It can send your project's files, but `.env` and key files still ask.
+- In Hands-off, a search or an address that holds a number or an email address from the data mentat read in this chat doesn't run, unless you trust the site. It finds exact figures in data files and in what your scripts print, not rounded ones, and not what a script sends itself.
 
 **Doesn't yet**
 - Limit the network. A command that runs can reach any site, and programs on this computer that listen on a port.
