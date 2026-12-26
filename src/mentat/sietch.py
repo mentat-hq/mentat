@@ -416,9 +416,9 @@ def _cover(x: str, p: Path, home: Path, tmp: str, own: list[Path], zones: list[P
 
 def _small(p: Path) -> str:
     """The text of one of git's small files. A command can put a pipe or an endless device in its place."""
-    if not stat.S_ISREG(p.lstat().st_mode):
-        raise OSError("not a file")
-    with p.open("rb") as f:
+    with open(p, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:  # also when it changes right now
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise OSError("not a file")
         return f.read(100_000).decode(errors="replace")
 
 
@@ -651,8 +651,14 @@ _PLAIN = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupda
                     r"extensions\.(objectformat|refstorage|partialclone)|submodule\.(.*\.(url|active)|active)", re.I | re.S)
 
 
+# What `git init` writes, word for word: no need to start git for it.
+_NEW = re.compile(r"\[core\]\n(\t(repositoryformatversion|filemode|bare|logallrefupdates) = (0|1|true|false)\n)*")
+
+
 def _keys(config: Path, at: Path) -> list[str]:
     """The settings in this file that aren't plain."""
+    if len(text := _small(config)) < 1000 and _NEW.fullmatch(text):  # _small stops reading at some length: more could follow
+        return []
     def own_tree() -> bool:  # a submodule names its folder, and that one's .git names the submodule
         try:
             tree = (at / subprocess.run(["git", "config", "--no-includes", "-f", str(config), "core.worktree"], capture_output=True, text=True, timeout=20).stdout.strip()).resolve()
@@ -716,13 +722,16 @@ def settle(zones: list[Path], before: set) -> str:
             + (" It also ended the programs that commands left running." if ended else ""))
 
 
+_PATIENCE = 5  # seconds that a program may go on making repositories while mentat looks at them
+
+
 def _settle(zones: list[Path], before: set) -> list[str]:
     off: list[str] = []
     other = "a file that sends git to other settings"
     places = _places(zones)
     for g in (*(p / ".git" for p in places), *(g for p in places for g in git_folders(p, Path.home()))):
         off += [other] if _own_folder(g) else []
-    swapped, now, done, rounds, end = _swapped(before, off), _found(zones), set(), 0, time.monotonic() + 5
+    swapped, now, done, rounds, end = _swapped(before, off), _found(zones), set(), 0, time.monotonic() + _PATIENCE
     while new := {*swapped, *(g for g, _ in now - before)} - done:
         rounds += 1
         for g in sorted(new):
