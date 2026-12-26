@@ -17,7 +17,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from . import databases, access as access_mod, links
+from . import access as access_mod, databases, links
 from .cmdrules import GIT, command_prefix, covers
 
 
@@ -1662,7 +1662,10 @@ def _destroys(ui, command: str, here: Path | None = None) -> str:
     if not getattr(ui, "hands_off", None):
         return ""
     here = here or (acc.root if acc is not None else Path.cwd())
-    return databases.destroys(command, list(dict.fromkeys([here, *(d for ds in _folders_after_cd(ui, command, here).values() for d in ds)])))
+    try:
+        return databases.destroys(command, list(dict.fromkeys([here, *(d for ds in _folders_after_cd(ui, command, here).values() for d in ds)])))
+    except Exception:  # a command this can't take apart gets a card, not a crash
+        return databases.UNSEEN
 
 def runs_unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets

@@ -1,124 +1,251 @@
 """Whether a command throws away data in a database, so that Hands-off asks first: DROP, TRUNCATE, a DELETE without WHERE, and
-what the same is called in tools that don't speak SQL. Reading, adding and changing rows never asks.
+what the same is called in tools that don't speak SQL. Reading, adding and changing rows never asks, nor does a database that
+is only a file (sqlite3, duckdb): `rm` on it doesn't either, and the sandbox keeps it to the folders.
 
-It reads what stands in the command, in its heredocs, and in the SQL files it names or pipes in. When the tool gets its SQL
+It reads what stands in the command, in its heredocs, and in the SQL files it names or pipes in. When the tool gets its code
 from somewhere that can't be read, it asks too. A script that connects by itself isn't seen.
 """
 from __future__ import annotations
 
+import functools
 import re
 from pathlib import Path
+from typing import NamedTuple
 
-# Each tool, and its options that name a file to run.
-_TOOLS = {"psql": ("-f", "--file"), "pgcli": (), "usql": ("-f", "--file"), "sqlcmd": ("-i", "--input-file"), "osql": ("-i",), "mssql-cli": ("-i",), "bcp": (),
-          "snow": ("-f", "--filename"), "snowsql": ("-f", "--filename"), "mysql": (), "mariadb": (), "mycli": (), "mysqladmin": (), "sqlite3": ("-init",),
-          "duckdb": ("-f", "-init"), "clickhouse-client": ("--queries-file",), "clickhouse": ("--queries-file",), "cqlsh": ("-f", "--file"), "bq": (), "sqlplus": (),
-          "trino": ("-f", "--file"), "presto": ("-f", "--file"), "beeline": ("-f",), "hive": ("-f",), "databricks": (), "cockroach": ("-f", "--file"),
-          "mongosh": ("-f", "--file"), "mongo": (), "redis-cli": (), "valkey-cli": (), "influx": ("-f", "--file"), "dropdb": (), "pg_restore": (), "mongorestore": ()}
+# Each tool, its options that name a file to run, and those that give the code ("": a word without an option).
+_F, _C = "-f --file", "-c --command"
+_TOOLS = {name: (files.split(), codes.split(" ") if codes else []) for names, files, codes in (
+    ("psql pgcli usql", _F, _C), ("cockroach trino presto", _F, "-e --execute"), ("sqlcmd osql mssql-cli", "-i --input-file", "-Q -q --query"),
+    ("snow snowsql", "-f --filename", "-q --query"), ("mysql mariadb mycli mysqlsh", "", "-e --execute"), ("clickhouse-client clickhouse", "--queries-file", "-q --query"),
+    ("cqlsh beeline hive", _F, "-e --execute"), ("mongosh mongo", _F, "--eval"), ("bq", "", " "), ("influx", _F, "-execute"), ("sqlite3 duckdb", "-init -f", "-c -s"),
+    ("sqlplus redis-cli valkey-cli databricks dropdb mysqladmin pg_restore mongorestore mongoimport", "", "")) for name in names.split()}
+_FILE_ONLY = {"sqlite3", "duckdb"}
+_ELSEWHERE = re.compile(r"(?i)\battach\b|\b(?:md|motherduck|postgres(?:ql)?|mysql):")  # but these reach a real one
+# Tools that delete with a word or an option of their own. They read no code.
+_OWN_WAY = {"dropdb": r"^(?!--?(?:help|version)\b)\S", "mysqladmin": r"(?:^|\s)drop\s", "bq": r"^(?:-\S+\s+)*rm\s", "mongorestore": r"--drop\b", "mongoimport": r"--drop\b",
+            "pg_restore": r"(?:^|\s)(?:-[1aCeOsvx]*c[1aCdeOsvx]*|--clean)(?=\s|$)", "influx": r"^(?:bucket\s+)?delete\b", "snow": r"\bstage\s+remove\b",
+            "databricks": r"\b(?:tables|schemas|catalogs|volumes)\s+delete\b"}
+_NO_CODE = {"dropdb", "mysqladmin", "mongorestore", "mongoimport", "pg_restore"}
 _TOOL = re.compile(r"(?i)(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _TOOLS), key=len, reverse=True)) + r")(?:\.exe)?(?![\w-])")
-_GIVES = re.compile(r"-(?:c|e|Q)|--(?:command|execute|query|eval|sql)")  # the next word is the code
+
 # A comment, but a text in quotes first: '--' starts none. MySQL runs what stands in /*! */.
 _COMMENT = re.compile(r"""'[^']*'|"[^"]*"|--[^\n]*|/\*(?!!).*?(?:\*/|\Z)""", re.S)
-_KIND = r"(?:table|database|schema|keyspace|column|partition|tablespace|collection|measurement|materialized\s+view|catalog|dataset|stage)"
+_STATEMENT = re.compile(r"(?im);|^[ \t]*go[ \t]*$")
+_KIND = r"(?:table|database|schema|keyspace|column|partition|tablespace|collection|measurement|series|owned|catalog|dataset|stage)"
 _GONE = re.compile(r"(?i)\bdrop\s+(?:(?:external|foreign|transient|dynamic|iceberg|hybrid)\s+)?" + _KIND + r"\b(?!\s+(?:if\s+exists\s+)?(?:#|tempdb\.))"
-                   r"|\balter\s+table\b[^;]{0,300}?\bdrop\s+(?!constraint|index|key|foreign|primary|check|default|not\b|expression|identity|row|clustering|search)"
-                   r"|\btruncate\s+table\b(?!\s+#)|(?:^|[;'\"({]|\n|\b(?:begin|then|else|do)\b)\s{0,99}truncate\s+(?![-#(])[\w\"`\[]"
-                   r"|\bflush(?:all|db)\b|\.dropDatabase\(|\.drop\(\s*[){]|\.(?:deleteMany|remove)\(\s*(?:\{\s*\})?\s*[,)]")
-_DELETE = re.compile(r"(?i)\bdelete\s+(?:top\s*\([^)]*\)\s*(?:percent\s+)?)?from\s+(?!#)[^\s;]+|^\s*delete\s+(?!from\b|#|@)[\w\[\"`.]+")
-_NEXT = re.compile(r"(?i)\n\s*(?:go|select|insert|update|delete|exec|commit|begin|end|create|alter|print)\b")
-_SOME = re.compile(r"(?i)\b(?:where(?!\s*\(?\s*(?:1\s*=\s*1|true)\s*\)?\s*$)|using|join|limit)\b")
-_READS_IN = re.compile(r"(?im)^\s*(?:\\ir?|\\\.|\.read|:r|source|!source|@@?)\s*['\"]?([^\s;'\"]+)")
-_SHOWN = {"cat", "echo", "printf", "sed", "envsubst", "head", "tail", "grep", "tr", "sort", "tee", ""}  # what these pass on stands in the command or its files
-_VALUE = re.compile(r"\$(\w+)|\$\{(\w+)\}|\$\(\s*(?:cat|<)\s*([^\s()|;&]+)\s*\)|\$\(.*\)|`.*`", re.S)
-# Tools that delete with a word or an option of their own.
-_OWN_WAY = {"dropdb": "", "mysqladmin": r"(?:^|\s)drop\s", "bq": r"(?:^|\s)rm\s", "pg_restore": r"(?:^|\s)(?:-c|--clean)(?:\s|$)", "mongorestore": r"--drop\b"}
-_MOST = 10_000_000
-UNSEEN = "it runs SQL on a database that mentat can't read first"
+                   r"|\balter\s+table\b.{0,300}?\bdrop\s+(?!constraint|index|key|foreign|primary|check|default|not\b|expression|identity|row|clustering|search)"
+                   r"|\btruncate\s+table\b(?!\s+#)|(?:^|['\"({\n]|\b(?:begin|then|else|do)\b)\s{0,99}truncate\s+(?!table\b|on\b|[-#(])[\w\"`\[]"
+                   r"|\brestore\s+database\b.{0,300}?\breplace\b"
+                   r"|\bflush(?:all|db)\b|\.?\bdropDatabase['\"]?\s*[(:]|\.drop\(\s*[){]|\bdrop['\"]?\s*:\s*['\"]|\.(?:deleteMany|remove)\(\s*(?:\{\s*\})?\s*[,)]", re.S)
+_DELETE = re.compile(r"(?im)\bdelete\s+(?:top\s*\([^)]*\)\s*(?:percent\s+)?)?from\s+(?![#@])[^\s;]+|^[ \t]*delete[ \t]+(?!from\b|on\b|or\b|[#@])[\w\[\"`.]+")
+_NEXT = re.compile(r"(?i)\n\s*(?:select|insert|update|delete|exec|commit|begin|end|create|alter|print|if|use|set|declare|with|merge|drop|truncate|return)\b")
+_SOME = re.compile(r"(?i)\b(?:where(?!\s*\(?\s*(?:1\s*=\s*1|true|1)\s*\)?\s*(?:$|returning))|using|join|limit)\b")
+_READS_IN = re.compile(r"(?im)^[ \t]*(?:\\(?:ir?|include|include_relative|\.)[ \t]+|\.read[ \t]+|:r[ \t]+|!?source[ \t]+(?=\S+\.(?:sql|cql)\b)|@@?(?=\S+\.sql\b))['\"]?([^\s;'\"]+)")
+
+_SAYS = {"echo", "printf"}
+_SHOWN = {"cat", "sed", "envsubst", "head", "tail", "grep", "tr", "sort", "tee", ""} | _SAYS  # what these pass on stands in the command or its files
+_LOOKS = _SHOWN - {"sed", "tee"} | {"ls", "wc", "test", "[", "git", "gh", "chmod", "diff", "file", "stat", "for", "cd"}  # these change no file they name
+_ASKED_ABOUT = {"which", "type", "man", "whereis", "command"}
+_VALUE = re.compile(r"\$(\w+)|\$\{(\w+)\}")
+_CAT = re.compile(r"\$\(\s*(?:cat\s|<)\s*([^\s()|;&]+)\s*\)")
+_STARTS_UNSEEN = re.compile(r"(?:^|;)\s*[$`]")
+_MOST = 5_000_000
+UNSEEN = "it runs database code that mentat can't read first"
 
 
-def _in(code: str) -> str:
+class _Part(NamedTuple):
+    words: list[str]  # without the files that < and > name
+    fed: list[str]
+    out: list[str]
+    piped: bool
+
+    @property
+    def prog(self) -> str:
+        return Path(self.words[0]).name if self.words else ""
+
+
+class _Unseen(Exception):
+    pass
+
+
+def _in(code: str, js: bool = False) -> str:
     """The first thing in this code that throws data away, or ""."""
-    code = _COMMENT.sub(lambda m: m[0] if m[0][0] in "'\"" else " ", code)
-    if m := _GONE.search(code):
-        return m[0]
-    for one in code.split(";"):
-        for m in _DELETE.finditer(one):
-            if not _SOME.search(_NEXT.split(one[m.end():m.end() + 9999], maxsplit=1)[0]):
-                return m[0]
+    if not js:
+        code = _COMMENT.sub(lambda m: m[0] if m[0][0] in "'\"" else " ", code)
+    for one in _STATEMENT.split(code):
+        found = _GONE.search(one) or next((m for m in _DELETE.finditer(one) if not _SOME.search(_NEXT.split(one[m.end():m.end() + 9999], maxsplit=1)[0])), None)
+        if found:
+            return one[found.start():].lstrip(" \t\n.'\"({").split("\n")[0][:60].rstrip(" '\")}")
     return ""
+
+
+@functools.lru_cache(maxsize=256)
+def _file(path: str, js: bool, _changed: int, _size: int) -> tuple[str, list[str]]:
+    """What the file throws away, and the files it reads in."""
+    data = Path(path).read_bytes()
+    text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace")
+    return _in(text, js), _READS_IN.findall(text)
+
+
+def _files(name: str, folders: list[Path]) -> list[Path]:
+    """Every file this name may mean: it isn't known for sure in which folder the command runs."""
+    out = []
+    for d in folders:
+        try:
+            path = d / Path(name).expanduser()
+            if re.search(r"[*?\[]", name) and not path.is_absolute():
+                out += [p for p in sorted(d.glob(name))[:500] if p.is_file()]
+            elif path.is_file():
+                out.append(path)
+        except (OSError, ValueError, RuntimeError, NotImplementedError):  # too long, a NUL, ~nobody
+            pass
+    return out
 
 
 def destroys(command: str, folders: list[Path], _depth: int = 0) -> str:
     """Why this command needs a card, or ""."""
     if not _TOOL.search(command):
         return ""
+    try:
+        return _look(command, folders, _depth)
+    except _Unseen:
+        return UNSEEN
+
+
+def _look(command: str, folders: list[Path], depth: int) -> str:
     from . import approvals as a
     heredocs = [text for text, _ in a._heredocs(command)[1]]
-    parts = []  # the words, the files that < names, and whether a pipe feeds it
+    parts, given = [], {}
     for text, piped in a._commands(a.stdin_code(command)):
         try:
             tokens = a._tokenize(text)
         except ValueError:
             tokens = [(w, False) for w in text.split()]
-        fed = [w for (o, op), (w, more) in zip(tokens, tokens[1:]) if op and o == "<" and not more]
-        parts.append(([w for w, op in tokens if not op], fed, piped))
-    given = {name: value for words, _, _ in parts for w in words for name, eq, value in [w.partition("=")] if eq and name.isidentifier()}
-
-    def read(name: str, deep: int = 0) -> str | None:
-        """The code in this file and in those it reads in. None: it can't be read."""
-        for path in (d / Path(name).expanduser() for d in folders):
-            try:
-                if path.is_file() and path.stat().st_size <= _MOST:
-                    text = path.read_text("utf-16" if path.read_bytes()[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace")
-                    more = [read(n, deep + 1) for n in _READS_IN.findall(text)] if deep < 3 else []
-                    return None if None in more else "\n".join([text, *(m for m in more if m)])
-            except (OSError, ValueError):
-                pass
-        return None
-
-    for i, (words, fed, piped) in enumerate(parts):
+        words, fed, out = [], [], []
+        for (before, op), (w, is_op) in zip([("", False), *tokens], tokens):
+            if not is_op and not (op and before == "<<"):  # that one is a heredoc's mark
+                (out if op and ">" in before else fed if op and before == "<" else words).append(w)
         while words and (a._ASSIGN.match(words[0]) or words[0] in a._SHELL_KEYWORDS):
             words = words[1:]
-        prog = Path(words[0]).name if words else ""
-        if prog in a._PLAIN_PROGRAMS:
+        for w in (w for w, is_op in tokens if not is_op):
+            if a._ASSIGN.match(w):
+                given.setdefault(w.partition("=")[0], []).append(w.partition("=")[2])
+        if words[:1] == ["for"] and words[2:3] == ["in"]:
+            given.setdefault(words[1], []).extend(words[3:])
+        parts.append(_Part(words, fed, out, piped))
+
+    def filled(text: str) -> list[str]:
+        """The text with the values that the command itself gives its variables."""
+        done, todo = [], [text]
+        while todo and len(done) + len(todo) < 50:
+            t = todo.pop()
+            if m := next((m for m in _VALUE.finditer(t) if (m[1] or m[2]) in given), None):
+                todo += [t[:m.start()] + v + t[m.end():] for v in given[m[1] or m[2]] if m[0] not in v]
+            else:
+                done.append(t)
+        return done + todo
+
+    def source(i: int) -> tuple[list[str], list[str]]:
+        """The code, and the files with code, that the pipe up to this part passes on."""
+        codes, names, j = [], [], i
+        while True:
+            part = parts[j]
+            names += part.fed
+            if part.prog in _SAYS:
+                codes += [" ".join(part.words[1:]), *part.words[1:]]
+            else:
+                names += [w for w in part.words[1:] if not w.startswith("-") and (part.prog == "cat" or _files(w, folders))]
+            if not j or not part.piped:
+                break
+            j -= 1
+        if part.prog not in _SHOWN:
+            raise _Unseen
+        return codes, names
+
+    def check(codes: list[str], names: list[str], until: int, js: bool, base: tuple = ()) -> str:
+        """What this code and these files throw away. Files that an earlier part wrote are looked at there."""
+        for text in (t for c in codes for t in filled(c)):
+            names = [*names, *_CAT.findall(text), *_READS_IN.findall(text)]
+            if _STARTS_UNSEEN.search(_CAT.sub(" ", text)):
+                raise _Unseen
+            if found := _in(text, js):
+                return found
+        for name in (n for x in names for n in filled(x)):
+            if re.search(r"[$`]", name):
+                raise _Unseen
+            known = _files(name, [*folders, *base])
+            for k, part in enumerate(parts[:until]):
+                if name in part.out:
+                    if part.prog in _SHOWN and heredocs:
+                        known = known or [Path()]  # its text is looked at with the heredocs
+                    if found := check(*source(k), k, js):
+                        return found
+                    known = known or [Path()]
+                elif part.prog not in _LOOKS and name in part.words[1:] and not any(Path(w).name in _TOOLS for w in part.words):
+                    raise _Unseen
+            if not known or len(base) > 5:
+                raise _Unseen
+            for path in known:
+                try:
+                    if path.is_file():
+                        stat = path.stat()
+                        if stat.st_size > _MOST:
+                            raise _Unseen
+                        found, more = _file(str(path), js, stat.st_mtime_ns, stat.st_size)
+                        if found or path.parent not in base and more and (found := check([], more, until, js, (*base, path.parent))):
+                            return found
+                except OSError:
+                    raise _Unseen from None
+        return ""
+
+    for i, part in enumerate(parts):
+        words = part.words
+        if part.prog in a._PLAIN_PROGRAMS or part.prog in _ASKED_ABOUT:
             continue
         named = [Path(w).name.lower().removesuffix(".exe") for w in words]
         tools = [n for n in named if n in _TOOLS]
         if not tools:  # bash -c 'psql ...'
-            if why := next((y for w in words[1:] if _depth < 3 and re.search(r"\s", w) and (y := destroys(w, folders, _depth + 1))), ""):
+            if why := next((y for w in words[1:] if depth < 3 and re.search(r"\s", w) and (y := destroys(w, folders, depth + 1))), ""):
                 return why
             continue
-        args, flags = words[named.index(tools[0]) + 1:], [f for t in tools for f in _TOOLS[t]]
+        args = words[named.index(tools[0]) + 1:]
         line = " ".join(args)
+        if set(tools) <= _FILE_ONLY and not _ELSEWHERE.search(" ".join([line, *heredocs])):
+            continue
         if tool := next((t for t in tools if t in _OWN_WAY and re.search(_OWN_WAY[t], line)), ""):
             return f"it deletes data in a database, with {tool}"
-        codes, names = [line, *args, *heredocs], [*fed, *(n for c in args for n in _READS_IN.findall(c))]
-        for before, w in zip(["", *args], args):
-            option, eq, value = w.partition("=") if w.startswith("--") else (before, "", w)
-            if re.match(r"-\w.", w):  # -e'drop ...', -fx.sql
-                option, value = w[:2], w[2:]
-            codes.append(value)
-            if m := _VALUE.fullmatch(value):
-                if m[3]:
-                    names.append(m[3])
-                elif (known := given.get(m[1] or m[2] or "")) and "$" not in known and "`" not in known:
-                    codes.append(known)
-                elif _GIVES.fullmatch(option) or re.search(r"(?i)sql|query|stmt", m[1] or m[2] or ""):
-                    return UNSEEN
-            elif option in flags or re.search(r"(?i)^[^\s]+\.(?:sql|js|cql)$", value):
-                names.append(value.lstrip("@"))
-        j = i
-        while j and parts[j][2]:  # what is piped in
-            j -= 1
-            codes += [" ".join(parts[j][0]), *parts[j][0]]
-            names += [*parts[j][1], *(w for w in parts[j][0][1:] if any((d / w).is_file() for d in folders))]
-        if piped and (Path(parts[j][0][0]).name if parts[j][0] else "") not in _SHOWN:
-            return UNSEEN
-        for name in names:
-            code = read(name)
-            if code is None and not heredocs:  # one of them may be what writes that file
-                return UNSEEN
-            codes.append(code or "")
-        if found := next(filter(None, map(_in, codes)), ""):
-            return f"it deletes data in a database: {' '.join(found.split())[:60]}"
+        if set(tools) <= _NO_CODE:
+            continue
+        file_flags, code_flags = ({f for t in tools for f in _TOOLS[t][n]} for n in (0, 1))
+        codes, names, plain, option = [], list(part.fed), [], ""
+        for w in args:
+            if option:
+                (names if option in file_flags else codes).append(w)
+                option = ""
+                continue
+            long, eq, value = w.partition("=")
+            short = f"-{w[-1:]}" if re.fullmatch(r"-\w+", w) else w  # -tAc: the last one takes the next word
+            if eq and long in file_flags | code_flags:
+                (names if long in file_flags else codes).append(value)
+            elif len(w) > 2 and w[:2] in file_flags | code_flags and w not in file_flags | code_flags:  # -e'drop ...', -fx.sql
+                (names if w[:2] in file_flags else codes).append(w[2:])
+            elif w in file_flags | code_flags or short in file_flags | code_flags:
+                option = w if w in file_flags | code_flags else short
+            elif "" in code_flags and not w.startswith("-"):
+                codes.append(w)
+            else:
+                plain.append(w)
+        if option:  # xargs psql -f
+            raise _Unseen
+        js = any(t.startswith("mongo") for t in tools)
+        if js:
+            names += [w for w in plain if w.endswith(".js")]
+        if "sqlplus" in tools:
+            names += [w[1:] for w in plain if w.startswith("@")]
+        if part.piped and i and not codes and not names and "-x" not in plain:  # redis-cli -x: only a value
+            more = source(i - 1)
+            codes, names = [*codes, *more[0]], [*names, *more[1]]
+        found = next(filter(None, (_in(w, js) for w in [line, *plain, *heredocs])), "") or check([*codes, *(h for h in heredocs if _READS_IN.search(h))], names, i, js)
+        if found:
+            return f"it deletes data in a database: {found}"
     return ""
