@@ -47,6 +47,7 @@ def server():
                 c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
     threading.Thread(target=serve, daemon=True).start()
     yield s.getsockname()[1], got
+    s.shutdown(socket.SHUT_RDWR)  # wakes accept(), which else takes a later test's connections once its number is reused
     s.close()
 
 
