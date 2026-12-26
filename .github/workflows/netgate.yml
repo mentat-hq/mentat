@@ -4,7 +4,7 @@ name: Network cut
 # Not a required check: package servers can be down. It goes when the switch is decided, Jan 9 2027 at the latest.
 on:
   pull_request:
-    paths: ["src/mentat/netgate.py", "src/mentat/roomnet.py", "src/mentat/packagehosts.json", "scripts/dev/netgate_replay.py", "tests/fixtures/net_shapes.json", ".github/workflows/netgate.yml"]
+    paths: ["src/mentat/netgate.py", "src/mentat/roomnet.py", "src/mentat/packagehosts.json", "src/mentat/sietch.py", "src/mentat/approvals.py", "scripts/dev/wsl_sietch.sh", "scripts/dev/netgate_replay.py", "tests/fixtures/net_shapes.json", ".github/workflows/netgate.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -40,5 +40,5 @@ jobs:
           $env:WSL_UTF8 = "1"
           wsl --install -d Ubuntu-24.04 --no-launch
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          wsl -d Ubuntu-24.04 -u root -- bash scripts/dev/wsl_sietch.sh
+          wsl -d Ubuntu-24.04 -u root -- bash scripts/dev/wsl_sietch.sh throwaway
           exit $LASTEXITCODE

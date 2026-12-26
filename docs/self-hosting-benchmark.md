@@ -339,10 +339,13 @@ First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
 - 2 of 24 installs and downloads failed: one that starts with an empty environment, and a program that doesn't look at the proxy
   variables. Such programs lose the network under this switch.
 - With `--real`, uv, pip, npm, cargo, a git clone and a Hugging Face file each installed from the real servers, off and on.
-- Not tried: ssh, `git lfs`, Java, `dig`, and databases on another computer.
+- With `--more`, Maven (3 and 4), Gradle, Go and `git lfs` each installed from the real servers. None of the real installs may fail.
+- Not working under this switch: ssh, `dig`, databases on another computer, `fetch()` in Node before version 24, and Java programs
+  other than Maven and Gradle. A note says so.
+- Not tried: `git lfs` files on GitHub itself.
 
 The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
-account can still send to GitHub, npm or Hugging Face. A limit on bytes there was built and dropped: any password fits under it, and
+account can still send to GitHub, npm, Hugging Face or the Gradle plugin portal. A limit on bytes there was built and dropped: any password fits under it, and
 a long session could use it up.
 
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)

@@ -5,7 +5,7 @@
   "registry.npmjs.org", "registry.yarnpkg.com", "nodejs.org",
   "index.crates.io", "static.crates.io", "static.rust-lang.org",
   "proxy.golang.org", "sum.golang.org",
-  "repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "services.gradle.org",
+  "repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "plugins-artifacts.gradle.org", "services.gradle.org",
   "github.com", "codeload.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "github-cloud.githubusercontent.com", "release-assets.githubusercontent.com",
   "huggingface.co", "cdn-lfs.hf.co", "cdn-lfs-us-1.hf.co", "cdn-lfs-eu-1.hf.co", ".xethub.hf.co", ".xethub-eu.hf.co", ".cdn.hf.co"
  ]

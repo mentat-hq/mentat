@@ -197,3 +197,17 @@ def test_a_computer_where_it_never_works_says_so(chat, monkeypatch):
         assert [x for x in said if "can reach any site" in x] == ["Sietch can't limit the network here, so commands can reach any site."]
     finally:
         sietch.ROOM.failed = False
+
+
+def test_java_tools_get_the_gate_beside_the_own_settings(monkeypatch):
+    from mentat import roomnet
+    monkeypatch.setenv("MAVEN_OPTS", "-Xmx2g")
+    v = roomnet.variables(4711)
+    assert v["MAVEN_OPTS"].startswith("-Xmx2g -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=4711") and "https.proxyPort=4711" in v["GRADLE_OPTS"]
+    assert "|" not in v["MAVEN_OPTS"] and "JAVA_TOOL_OPTIONS" not in v  # java prints a line for it, also in `java -version`
+
+
+@pytest.mark.parametrize("line", ["psql: error: could not translate host name \"db.corp\" to address", "ERROR 2005 (HY000): Unknown MySQL server host 'db.corp'", ";; no servers could be reached",
+                                  "java.net.UnknownHostException: db.corp", "dial tcp: lookup db.corp on 127.0.0.53:53: read: connection refused"])
+def test_what_programs_say_without_a_network(line):
+    assert sietch._NO_WAY.search(line)
