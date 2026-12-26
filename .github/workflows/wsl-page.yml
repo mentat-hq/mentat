@@ -1,12 +1,11 @@
 name: WSL page
 
-# mentat's page in a Windows browser while mentat runs in WSL, in both of WSL's network modes. Not a required check.
+# mentat's page in a Windows browser while mentat runs in WSL. Not a required check. GitHub's machines have
+# only WSL's usual network mode, nat. In mirrored mode: `scripts/wsl_page_check.ps1 -network mirrored` on a spare Windows 11 computer.
 # Only when the page's server or this check changes, or by hand.
 on:
   pull_request:
     paths: ["src/mentat/web.py", "src/mentat/webhost.py", "src/mentat/page/**", "scripts/uicheck/page.mjs", "scripts/wsl_page_check.ps1", "scripts/dev/wsl_page.sh", ".github/workflows/wsl-page.yml"]
-  push:
-    branches: ["claude/project-thread-quqqo9"]
   workflow_dispatch:
 
 concurrency:
@@ -18,14 +17,8 @@ permissions:
 
 jobs:
   edge:
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025  # windows-2022 has no WSL 2
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: windows-2025, network: nat }
-          - { os: windows-11-arm, network: mirrored }
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,7 +27,6 @@ jobs:
         shell: powershell
         run: |
           $env:WSL_UTF8 = "1"
-          Set-Content "$env:USERPROFILE\.wslconfig" "[wsl2]`nnetworkingMode=${{ matrix.network }}" -Encoding ascii
           foreach ($try in 1..4) {  # its list of Linux versions can be out of reach for a moment
             wsl --install -d Ubuntu-24.04 --no-launch
             if ($LASTEXITCODE -eq 0) { break }
@@ -47,5 +39,5 @@ jobs:
         shell: powershell
         run: |
           $env:WSL_UTF8 = "1"
-          ./scripts/wsl_page_check.ps1 -network ${{ matrix.network }}
+          ./scripts/wsl_page_check.ps1
           exit $LASTEXITCODE
