@@ -1353,7 +1353,7 @@ class Workspace:
                         or sandbox_argv(command, zones, self.root, **box))
                 if zones and argv is None and not isinstance(zones, ReadOnly):
                     if sietch.stopped_working():
-                        return self.run_command(orig, timeout, _ask="mentat's sandbox stopped working")
+                        return self.run_command(orig, timeout, _ask=sietch.stopped_why())
                     from .skipped import unboxed
                     unboxed(self.ui)
                 had = sietch.repositories(zones) if argv and not isinstance(zones, ReadOnly) else None
@@ -1427,6 +1427,8 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            if boxed and not isinstance(zones, ReadOnly):
+                sietch.kept_from(self.ui, bool(why) or rc != 0)
             if had is not None and (turned_off := sietch.settle(zones, had)):
                 self.ui.info(turned_off)
                 chunks.append(f"\n{turned_off}\n")

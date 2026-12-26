@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import sites, switches
+from . import blocked as blocked_sites, scope, sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
@@ -859,6 +859,12 @@ def stopped_working() -> bool:
     return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and ROOM.closed
 
 
+def stopped_why() -> str:
+    """The same on the command's card."""
+    return f"the sandbox {OLD[0].lower() + OLD[1:]}" if scope.open_bus() else "mentat's sandbox stopped working"
+
+
+OLD = "Needs Linux 6.12 or later: saved passwords are in reach"
 PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"  # as Ubuntu names it
 
 
@@ -869,6 +875,8 @@ def missing() -> str:
         return ""
     if not sys.platform.startswith("linux"):
         return "Needs Linux or WSL"
+    if scope.open_bus():
+        return OLD
     if stopped_working():
         return "It stopped: commands ask first"
     if not shutil.which("bwrap"):
@@ -929,6 +937,12 @@ def note(out: str, home: Path | None = None) -> str:
     return ""
 
 
+def kept_from(ui, failed: bool) -> None:
+    """After every command, also one that was stopped: the sites it didn't get to, for the lines under the answer."""
+    if ROOM.net and (names := ROOM.net.gate.since()) and failed:
+        blocked_sites.add(ui, [x.removesuffix(":443") for x in names])
+
+
 def network(ui, out: str, failed: bool) -> str:
     """After a command: the sites that it didn't get to. The person hears of each once a chat, the model when the command failed."""
     told = ui.__dict__.setdefault("sietch_told", set())
@@ -943,7 +957,7 @@ def network(ui, out: str, failed: bool) -> str:
         name = at.removesuffix(":443")
         try:
             sites.check(name)
-            why = f"it is not a trusted site. The person can add it in Settings under Security, or with `mentat sietch sites add {name}`"
+            why = "it is not a trusted site. Only the person can trust it, under your answer or in Settings under Security"
         except ValueError as e:
             why = str(e)
         lines.append(f"\nnote: commands here can't reach {name}: {why}.")

@@ -298,10 +298,28 @@ _OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(
                  (re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+sietch(?:\s+(?:>\s+\S+|-\S*))*\s+(?:trust|sites)(?:\s+>\s+\S+)*\s+(?!list\b|off\b)[^\s;>]"), "changes the sites you trust"),
                  (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
 
+# Commands that print a password or key which a store keeps for the person: the output goes to the model.
+_ON = r"[^\n;|&]*"
+_FIRST = (r"(?:^|(?<=[;(`])|\s-exec\s)\s*(?:(?:[A-Za-z_]\w*=[^\s;]*|if|then|elif|else|do|while|until|!|\{|env|command|exec|time|timeout\s+\S+|nohup|uvx|uv\s+run|xargs|sudo|-[^\s;]+)\s+)*"
+          r"(?:[^\s;=]*/)?")
+_SHOWS_PASSWORD = [(re.compile(
+    r"(?<![\w.-])(?:secret-tool\s+(?:lookup|search)\b"
+    r"|kwallet-query\b(?=" + _ON + r"\s-(?:[a-zA-Z]*r|-read-password)\b)|kwalletcli\b(?=" + _ON + r"\s-\w*e\b)"
+    r"|keyctl\s+(?:print|pipe|read)\b"
+    r"|security\s+(?:find-(?:generic|internet)-password\b(?=" + _ON + r"\s-[a-zA-Z]*[wg][a-zA-Z]*\b)|dump-keychain\b(?=" + _ON + r"\s-[a-zA-Z]*d[a-zA-Z]*\b))"
+    r"|gpg2?\b(?=" + _ON + r"\s--export-secret-(?:sub)?keys?\b)"
+    r"|gh\s+auth\s+(?:token\b(?!\s+(?:-h|--help)\s*(?:$|;))|status\b(?=" + _ON + r"\s(?:-\w*t|--show-token)\b))"
+    r"|git(?:\s+-[cC]\s+\S+)*\s+credential(?:-[\w-]+)?\s+(?:fill|get)\b|git-credential-[\w-]+\s(?=" + _ON + r"\bget\b))"
+    r"|" + _FIRST + r"(?:(?:go)?pass\s+(?!(?:ls|list|insert|add|edit|generate|rm|remove|delete|mv|move|rename|cp|copy|git|init|help|version|find|search|-h|--help|--version)(?:\s|$)|[#;>|&]|"
+    + _ON + r"(?<=\s)(?:-c|--clip)\b)|keyring\s(?=" + _ON + r"\bget\s)|op\s+(?:read\b|item\s+get\b(?=" + _ON + r"\s--reveal\b))|bw\s+(?:get\s+(?:password|totp|notes|item)|list\s+items|export)\b)"
+    # inline Python, not a search for these words in files
+    r"|\A(?=[\s\S]*?(?<![\w.-])python[\d.]*\s)(?=[\s\S]*?(?:keyring|secretstorage|\bSecret\b))(?=[\s\S]*?(?:get_(?:password|credential|secret)\b|-m\s+keyring\s[^\n;|&]*\bget\s|password_lookup))"),
+    "prints a saved password into this chat")]
+
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
 def push_overwrites(command: str, depth: int = 0) -> str:
-    """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings, or "". Reads the words as the shell does, so quotes,
+    """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings or prints a password, or "". Reads the words as the shell does, so quotes,
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
@@ -312,7 +330,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS) if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS, *_SHOWS_PASSWORD) if rx.search(text)), ""):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
@@ -1184,13 +1202,13 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     exe = shutil.which("bwrap") or "bwrap"
     home = (home or Path.home()).resolve()
     tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
-    from . import sietch
+    from . import scope, sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
-    if not room and sietch.ROOM.closed:
-        return None  # its network was closed before: not open all at once
+    if not room and (sietch.ROOM.closed or not sandbox_ready()):
+        return None  # its network was closed before, or should be: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
-    argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
+    argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
@@ -1220,8 +1238,9 @@ _GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")
 
 def sandbox_ready() -> bool:
     """Whether commands can run in the write sandbox here."""
+    from . import scope
     exe = shutil.which("bwrap")
-    return bool(exe) and os.name != "nt" and _bwrap_works(exe)
+    return bool(exe) and os.name != "nt" and _bwrap_works(exe) and not scope.open_bus()
 
 _BWRAP_OK: dict[str, bool] = {}
 
@@ -1399,7 +1418,8 @@ def _stdlib_only(part: str) -> bool:
 
 def _read_only_works() -> bool:
     """Some machines can make the write sandbox but not one without a network."""
-    if not sandbox_ready():
+    exe = shutil.which("bwrap")  # not sandbox_ready: this one has a network of its own on any Linux
+    if not exe or os.name == "nt" or not _bwrap_works(exe):
         return False
     if "read-only" not in _BWRAP_OK:
         try:
