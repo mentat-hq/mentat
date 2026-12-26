@@ -1,10 +1,11 @@
 """Do WIDE_DROP and DEEP_DROP (src/mentat/ctxguard.py) save time by keeping mentat's window from filling up so often, at no cost in
 solved tasks? (rule by Fable, Dec 26 2026, before any run)
 
-    GitHub, Actions, "evals": decision-test, plan bench/ladder/window.py, run NAME-CARD, tier 4060ti, cap 0.62
+    GitHub, Actions, "evals": decision-test, plan bench/ladder/window.py, run NAME-CARD, tier 4060ti, cap 0.40
 
 Both switches against none, seed 42, 30 minutes a run, a task's two runs one after the other on one card.
-CARD is easy (tasks that usually pass). Only if it ends nothing: hard1 and hard2 (tasks that mostly run out of time).
+CARD is easy (tasks that usually pass). Only if it ends nothing: pr230, pr109, pr342 and pr150
+(tasks that mostly run out of time), a card each and all at once, which takes under 1.5 hours instead of 3.
 Lost seconds: reading prompts, plus replies cut off at the length limit. A drop: a prompt over 1,500 characters shorter than the one before,
 or a summary.
 Off and deleted, at once, over all finished pairs:
@@ -29,11 +30,12 @@ SWITCHES = "WIDE_DROP,DEEP_DROP"
 ARMS = {"none": {}, "both": {f"MENTAT_{n}": "1" for n in SWITCHES.split(",")}}
 BASE = ["--prs", "--limit", "1800", "--hang", "600"]
 ARGS = {"none": BASE, "both": [*BASE, "--switch", SWITCHES]}
-HOURS = 3.5
-CARDS = {"easy": ["pr257", "pr261", "pr264", "pr326"], "hard1": ["pr230", "pr109"], "hard2": ["pr342", "pr150"]}
+HOURS = 1.5
+CARDS = {"easy": ["pr257", "pr261", "pr264", "pr326"], **{t: [t] for t in ("pr230", "pr109", "pr342", "pr150")}}
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]).name if "--out" in sys.argv else ""
 CARD = OUT.rsplit("-", 1)[-1]
-TASKS = CARDS.get(CARD) or sum(CARDS.values(), [])
+ALL = sum(CARDS.values(), [])
+TASKS = CARDS.get(CARD) or ALL
 
 
 def check():
@@ -90,8 +92,8 @@ def step(rows):
         return f"Off: too many cut replies. {told}"
     if none["pass"] - both["pass"] >= 2:
         return f"Off: two solved tasks fewer. {told}"
-    for i, t in enumerate(TASKS):
-        for arm in ("none", "both") if i % 2 == 0 else ("both", "none"):
+    for t in TASKS:
+        for arm in ("none", "both") if ALL.index(t) % 2 == 0 else ("both", "none"):
             if (arm, t, 42) not in got:
                 return arm, t, 42
     for a, b in pairs:
