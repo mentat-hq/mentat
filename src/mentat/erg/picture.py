@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from .columns import Column
 
 DOTS = 4000  # readings drawn at most, spread evenly over groups and times
+LIT = 2000  # marked readings drawn at most
 FAR = 40  # readings beyond the whiskers, per group
 PLACES = 60  # different times that each get a point of their own on the trend; with more, one point stands for a stretch of time
 BOX = 5  # readings for a box; fewer are drawn as they are
@@ -91,18 +92,37 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer,
     if timed:
         slot = 0 if each or len(places) < 2 else statistics.median(b - a for a, b in itertools.pairwise(places))  # readings of one time stand side by side, group by group
         edge = slot * 0.6 or (span["b"] - span["a"]) * 0.015
-        out["x"] = {"name": d["x"], "range": [span["a"] - edge, span["b"] + edge], "places": None}
+        out["x"] = {"name": d["x"], "range": [span["a"] - edge, span["b"] + edge], "places": None, "slot": slot}
         for g in out["groups"] if each else []:  # the first and last stretch are cut off where the data ends
             g["trend"] = [[(max(p - each / 2, span["a"]) + min(p + each / 2, span["b"])) / 2, *more] for p, *more in g["trend"]]
     else:
         slot, number = 1, {p: i for i, p in enumerate(places)}
-        out["x"] = {"name": d["x"], "range": [-0.5, len(places) - 0.5], "places": [str(p) for p in places]}
+        out["x"] = {"name": d["x"], "range": [-0.5, len(places) - 0.5], "places": [str(p) for p in places], "slot": slot}
         out["cells"] = [[number[c["x"]], at[c["g"]], [c["low"], c["a"], c["mid"], c["b"], c["high"]] if c["n"] >= BOX else [c["mid"]] * 5, c["n"]] for c in got[5]]
     for r in dots:
         if y[0] <= r["y"] <= y[1]:
-            beside = slot * (((at[r["g"]] + 0.5 + r["side"] * 0.7) / len(names) - 0.5) * 0.84)
-            out["dots"] += [round((r["x"] if timed else number[r["x"]]) + beside, 3), r["y"], at[r["g"]]]
+            out["dots"] += [_beside(r["x"] if timed else number[r["x"]], slot, at[r["g"]], r["side"], len(names)), r["y"], at[r["g"]]]
     return out
+
+
+def _beside(x: float, slot: float, group: int, side: float, groups: int) -> float:
+    """Where a reading stands: in its group's part of the room that its time or category has."""
+    return round(x + slot * (((group + 0.5 + side * 0.7) / groups - 0.5) * 0.84), 3)
+
+
+def marked(p: dict, timed: bool, rows: str, ask: Callable) -> dict:
+    """The readings of `rows` as a second layer over the picture `p` of the same chart, in the places they have there. Nothing is tested: they were picked by eye."""
+    at, x = {g["name"]: i for i, g in enumerate(p["groups"])}, p["x"]
+    number = {name: i for i, name in enumerate(x["places"] or [])} if x else {}
+    keep = f"CREATE TEMP TABLE r AS SELECT i, {'epoch_ms(x)' if timed else 'x::VARCHAR'} AS x, y::DOUBLE AS y, g FROM {rows} WHERE y IS NOT NULL AND g <> '(empty)';"
+    counts, drawn = ask([keep, "SELECT g, count(*) n FROM r GROUP BY g;", f"SELECT x, y, g, (hash(i) % 1000) / 1000 - 0.5 side FROM r WHERE y BETWEEN {p['y'][0]!r} AND {p['y'][1]!r} ORDER BY hash(i), i LIMIT {LIT};"])
+    found = {r["g"]: r["n"] for r in counts}
+    points = []
+    for r in (r for r in drawn if r["g"] in at):
+        place = r["x"] if timed else number.get(r["x"])
+        there = x and place is not None and x["range"][0] <= place <= x["range"][1]
+        points.append([_beside(place, x["slot"], at[r["g"]], r["side"], len(at)) if there else None, r["y"], at[r["g"]], r["side"]])
+    return {"n": [found.get(g, 0) for g in at], "points": points}
 
 
 def _order(about: Column, values: list) -> list:

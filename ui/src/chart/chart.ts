@@ -17,7 +17,7 @@ export type Pair = [high: number, low: number, gap: number, p: string, clear: bo
 /** What mentat/erg/picture.py computes. Nothing is computed here but places on the screen. */
 export type Picture = {
   title: string; about: string; yName: string; groupName: string; y: [number, number];
-  x: { name: string; range: [number, number]; places: string[] | null } | null;  // places: categories, x is their number
+  x: { name: string; range: [number, number]; places: string[] | null; slot: number } | null;  // places: categories, x is their number
   each: number;  // milliseconds behind one point of a trend, 0: just its own time
   groups: Group[];
   mean: number;  // of all readings
@@ -28,6 +28,9 @@ export type Picture = {
   below: number; above: number;  // readings off the scale
   cells: [place: number, group: number, box: Box, n: number][];  // under 5 readings the box is flat, at their median
 };
+
+/** Marked readings, in the places they have in the picture: x (null without one), y, group, sideways place over the group's box. */
+export type Layer = { n: number[]; points: [x: number | null, y: number, group: number, side: number][] };
 
 const NS = "http://www.w3.org/2000/svg", GREY = "--quiet", TONES = [GREY, "--g1", "--g2", "--g3", "--g4"], TOP = 46, FOOT = 50;
 type Attributes = Record<string, string | number>;
@@ -47,7 +50,7 @@ export function writer(p: Picture): (v: number) => string {
 }
 
 /** `chose` hears which group is clicked, or -1. */
-export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) => void): { draw(): void; points(on: boolean): void; choose(group: number): void } {
+export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) => void): { draw(): void; points(on: boolean): void; choose(group: number): void; mark(layer: Layer | null): void } {
   const canvas = document.createElement("canvas"), svg = document.createElementNS(NS, "svg"), pen = canvas.getContext("2d");
   if (!pen) throw new Error("no canvas");
   svg.setAttribute("role", "img");
@@ -58,7 +61,7 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
   const different = p.groups.map(() => new Set<number>());  // per group those that clearly differ from it
   for (const [a, b, , , clear] of p.pairs) if (clear) { different[a]?.add(b); different[b]?.add(a); }
   const tested = p.groups.filter((g) => g.n > 1).length;
-  let points = p.points, only = -1, over = -1, hover: (x: number, y: number) => void = () => {};
+  let points = p.points, only = -1, over = -1, layer: Layer | null = null, hover: (x: number, y: number) => void = () => {}, show = () => {};
   const style = (name: string) => getComputedStyle(host).getPropertyValue(name).trim();
   const wide = (text: string) => pen.measureText(text).width;
   const short = (text: string, room: number) => {
@@ -84,8 +87,9 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
     const ax = p.x && axis(places ? "number" : "time", p.x.range[0], p.x.range[1], R - LEFT, (t) => wide(t) + 14), X = (v: number) => LEFT + (ax ? ax.at(v) : 0);
     const sharp = (v: number) => (Math.round(v * D) + 0.5) / D;
     const text = (x: number, y: number, words: string, more: Attributes = {}) => add(svg, "text", { x, y, class: "quiet", ...more }, words);
-    const about = over >= 0 ? over : only;  // the group under the mouse, or the clicked one: what differs from it fades
+    let about = -1;  // the group under the mouse, or the clicked one: what differs from it fades
     const faded = (g: number) => (about >= 0 && different[about]?.has(g) ? 0.18 : 1);
+    const parts: [Element, group: number, strength: number][] = [], own = (g: number, e: Element, strength = 1) => { parts.push([e, g, strength]); return e; };
 
     const inside = (id: string, from: number, to: number) => {  // what runs off the scale ends at the edge
       add(add(svg, "clipPath", { id }), "rect", { x: from, y: TOP - 2, width: Math.max(0, to - from), height: Math.max(0, B - TOP + 4) });
@@ -93,61 +97,81 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
     };
     const left = inside("left-part", LEFT, R), right = inside("right-part", X0, X0 + boxes);
 
-    // the grid, then the readings on it
-    pen.strokeStyle = style("--grid");
-    pen.beginPath();
-    for (const t of ay.ticks) for (const [from, to] of p.x ? [[LEFT, R], [X0, X0 + boxes]] : [[X0, X0 + boxes]]) {
-      pen.moveTo(from ?? 0, sharp(Y(t.v)));
-      pen.lineTo(to ?? 0, sharp(Y(t.v)));
-    }
-    pen.stroke();
-    if (points) for (let i = 0; i < p.dots.length; i += 3) {
-      const g = p.dots[i + 2] ?? 0;
-      pen.globalAlpha = (color[g] === GREY ? 0.35 : 0.6) * faded(g);
-      pen.fillStyle = style(color[g] ?? GREY);
+    // the grid, then the readings on it, and over them the marked ones
+    const paint = () => {
+      const paints = color.map(style), dot = (x: number, y: number, r: number, g: number, alpha: number) => {
+        pen.globalAlpha = alpha * faded(g);
+        pen.fillStyle = paints[g] ?? "";
+        pen.beginPath();
+        pen.arc(x, y, r, 0, 7);
+        pen.fill();
+      };
+      pen.globalAlpha = 1;
+      pen.clearRect(0, 0, W, H);
+      pen.strokeStyle = style("--grid");
       pen.beginPath();
-      pen.arc(X(p.dots[i] ?? 0), Y(p.dots[i + 1] ?? 0), 2, 0, 7);
-      pen.fill();
-    }
+      for (const t of ay.ticks) for (const [from, to] of p.x ? [[LEFT, R], [X0, X0 + boxes]] : [[X0, X0 + boxes]]) {
+        pen.moveTo(from ?? 0, sharp(Y(t.v)));
+        pen.lineTo(to ?? 0, sharp(Y(t.v)));
+      }
+      pen.stroke();
+      if (points) for (let i = 0; i < p.dots.length; i += 3) {
+        const g = p.dots[i + 2] ?? 0;
+        dot(X(p.dots[i] ?? 0), Y(p.dots[i + 1] ?? 0), 2, g, layer ? 0.15 : color[g] === GREY ? 0.35 : 0.6);
+      }
+      for (const [x, y, g, side] of layer?.points ?? []) {
+        if (x !== null) dot(X(x), Y(y), 2.6, g, 0.95);
+        dot(X0 + (g + 0.5) * slot + side * w * 1.4, Y(y), 2.2, g, 0.95);
+      }
+      pen.globalAlpha = 1;
+    };
 
     const box = (to: Element, x: number, w: number, q: Box, g: number) => {
       const [low, q1, mid, q3, high] = q.map((v) => sharp(Y(v))), c = sharp(x), l = sharp(x - w / 2), r = sharp(x + w / 2), a = sharp(x - w / 4), b = sharp(x + w / 4);
-      add(to, "path", { d: `M${l} ${q1}H${r}V${q3}H${l}ZM${l} ${mid}H${r}M${c} ${q1}V${low}M${c} ${q3}V${high}M${a} ${low}H${b}M${a} ${high}H${b}`,
-        style: `fill:var(${color[g]});stroke:var(${color[g]})`, class: g === about ? "box chosen" : "box", opacity: faded(g) });
+      own(g, add(to, "path", { d: `M${l} ${q1}H${r}V${q3}H${l}ZM${l} ${mid}H${r}M${c} ${q1}V${low}M${c} ${q3}V${high}M${a} ${low}H${b}M${a} ${high}H${b}`,
+        style: `fill:var(${color[g]});stroke:var(${color[g]})`, class: "box" }));
     };
     if (places) {
-      const slot = X(1) - X(0), w = (slot * 0.84) / k;
-      for (const [at, g, q] of p.cells) box(left, X(at) + (g + 0.5) * w - slot * 0.42, w * 0.78, q, g);
+      const room = X(1) - X(0), w = (room * 0.84) / k;
+      for (const [at, g, q] of p.cells) box(left, X(at) + (g + 0.5) * w - room * 0.42, w * 0.78, q, g);
     } else for (const g of p.groups.map((_, i) => i).sort((a, b) => named.indexOf(a) - named.indexOf(b))) {  // the grey ones first
       const d = (p.groups[g]?.trend ?? []).map((q, i) => `${i ? "L" : "M"}${X(q[0]).toFixed(1)} ${Y(q[1]).toFixed(1)}`).join("");
       if (!d) continue;
-      if (color[g] !== GREY) add(left, "path", { d, class: "halo", opacity: faded(g) });
-      add(left, "path", { d, class: "trend", style: `stroke:var(${color[g]});stroke-width:${color[g] === GREY ? 1.25 : 2.25}`, opacity: faded(g) });
+      if (color[g] !== GREY) own(g, add(left, "path", { d, class: "halo" }));
+      own(g, add(left, "path", { d, class: "trend", style: `stroke:var(${color[g]});stroke-width:${color[g] === GREY ? 1.25 : 2.25}` }));
     }
 
     // the boxes on the right with their means, and the mean of all readings across them
     const slot = boxes / k, w = Math.min(26, slot * 0.62), widest = Math.max(...p.groups.map((g) => wide(g.name))) + 6, rows = widest <= slot ? 1 : 2, all = widest <= slot * 2 || few;
     add(right, "path", { d: `M${X0} ${sharp(Y(p.mean))}H${X0 + boxes}`, class: "all" });
-    const taken = [0, 0];  // how far to the right each row of names goes
     p.groups.forEach((g, i) => {
-      const x = X0 + (i + 0.5) * slot, c = sharp(x), opacity = faded(i);
+      const x = X0 + (i + 0.5) * slot, c = sharp(x);
       if (g.box) box(right, x, w, g.box, i);
       for (const [v, side] of g.far) if (v >= p.y[0] && v <= p.y[1])
-        add(right, "circle", { cx: x + side * w * 0.6, cy: Y(v), r: g.box ? 1.6 : 2.2, style: `fill:var(${color[i]})`, opacity: opacity * 0.8 });
-      if (g.box && g.reach !== null) add(right, "path", { d: `M${c} ${Y(g.mean - g.reach)}V${Y(g.mean + g.reach)}`, class: "range", opacity });
-      if (g.box) add(right, "circle", { cx: c, cy: Y(g.mean), r: Math.min(3, w / 4), class: "mean", opacity });
-      if (!all && i !== about && (about >= 0 || color[i] === GREY)) return;
-      const name = short(g.name, all ? slot * (rows > 1 ? 1.5 : 1) - 6 : Math.max(48, boxes / 2 - 6)), half = wide(name) / 2, row = (all ? i : named.indexOf(i)) % rows, at = Math.max(X0 + half, Math.min(x, W - half - 2));
-      if (at - half < (taken[row] ?? 0)) return;
-      taken[row] = at + half + 4;
-      text(at, B + 17 + row * 13, name, { "text-anchor": "middle", class: i === about ? "ink bold" : about >= 0 && opacity === 1 ? "ink" : "quiet" });
+        own(i, add(right, "circle", { cx: x + side * w * 0.6, cy: Y(v), r: g.box ? 1.6 : 2.2, style: `fill:var(${color[i]})` }), 0.8);
+      if (g.box && g.reach !== null) own(i, add(right, "path", { d: `M${c} ${Y(g.mean - g.reach)}V${Y(g.mean + g.reach)}`, class: "range" }));
+      if (g.box) own(i, add(right, "circle", { cx: c, cy: Y(g.mean), r: Math.min(3, w / 4), class: "mean" }));
     });
+    const words = add(svg, "g", {});
+    const names = () => {
+      const taken = [0, 0];  // how far to the right each row of names goes
+      words.replaceChildren();
+      p.groups.forEach((g, i) => {
+        if (!all && i !== about && (about >= 0 || color[i] === GREY)) return;
+        const name = short(g.name, all ? slot * (rows > 1 ? 1.5 : 1) - 6 : Math.max(48, boxes / 2 - 6)), half = wide(name) / 2, row = (all ? i : named.indexOf(i)) % rows, at = Math.max(X0 + half, Math.min(X0 + (i + 0.5) * slot, W - half - 2));
+        if (at - half < (taken[row] ?? 0)) return;
+        taken[row] = at + half + 4;
+        add(words, "text", { x: at, y: B + 17 + row * 13, "text-anchor": "middle", class: i === about ? "ink bold" : about >= 0 && faded(i) === 1 ? "ink" : "quiet" }, name);
+      });
+      if (p.pairs.length) add(words, "text", { x: W - 8, y: 32, "text-anchor": "end", class: about < 0 ? "quiet" : "ink" }, about < 0 ? "Hover or click a group to compare it" : `faded: clearly different from ${short(p.groups[about]?.name ?? "", 160)}`);
+    };
     text(X0 + boxes / 2, H - 4, p.groupName, { "text-anchor": "middle" });
 
     // legend: whose color it is while that is short, and the marks
     let x = LEFT;
     const swatch = (name: string, tone: string, i = -1) => {
-      const e = add(svg, "g", i < 0 ? {} : { class: "key", opacity: faded(i) });
+      const e = add(svg, "g", i < 0 ? {} : { class: "key" });
+      if (i >= 0) own(i, e);
       add(e, "rect", { x: x - 4, y: 0, width: wide(name) + 23, height: 22, fill: "transparent" });
       add(e, "rect", { x, y: 6, width: 10, height: 10, rx: 2, style: `fill:var(${tone})` });
       add(e, "text", { x: x + 15, y: 15, class: "ink" }, name);
@@ -169,7 +193,6 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
       add(svg, "path", { d: `M${at + wide(marks) + 32} 11h18`, class: "all" });
       text(at + wide(marks) + 56, 15, mean);
     }
-    if (p.pairs.length) text(W - 8, 32, about < 0 ? "Hover or click a group to compare it" : `faded: clearly different from ${short(p.groups[about]?.name ?? "", 160)}`, { "text-anchor": "end", ...(about < 0 ? {} : { class: "ink" }) });
     for (const t of ay.ticks) text(LEFT - 8, Y(t.v) + 4, t.label, { "text-anchor": "end" });
     if (places) places.forEach((name, i) => {
       const room = X(1) - X(0), every = Math.ceil(Math.min(90, Math.max(...places.map(wide)) + 8) / room);
@@ -180,14 +203,24 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
     text(12, (TOP + B) / 2, p.yName, { "text-anchor": "middle", transform: `rotate(-90 12 ${(TOP + B) / 2})` });
     for (const [n, y] of [[p.above, TOP - 3], [p.below, B - 5]]) if (n) text(LEFT + 4, y ?? 0, `${count(n)} reading${n > 1 ? "s" : ""} off scale`);
 
+    show = () => {  // what a hover, a click or a mark changes; the rest stays as it is
+      about = over >= 0 ? over : only;
+      for (const [e, g, strength] of parts) {
+        e.setAttribute("opacity", String(faded(g) * strength));
+        if (e.classList.contains("box")) e.classList.toggle("chosen", g === about);
+      }
+      names();
+      paint();
+    };
+    show();
+
     // what is under the mouse
     const tip = add(svg, "g", {});
     hover = (mx, my) => {
       const g = mx >= X0 && mx < X0 + boxes && my > TOP && my < B + 32 ? Math.min(k - 1, Math.floor((mx - X0) / slot)) : -1;
       if (g !== over) {
         over = g;
-        draw();  // which makes a new hover for the new drawing
-        return hover(mx, my);
+        show();
       }
       tip.replaceChildren();
       if (my < TOP || my > B || mx < LEFT || mx > W) return;
@@ -226,9 +259,9 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
   host.addEventListener("click", () => { if (over >= 0) choose(over === only ? -1 : over); });
   function choose(group: number): void {
     only = group;
-    draw();
+    show();
     chose(group);
   }
   new ResizeObserver(draw).observe(host);
-  return { draw, points: (on) => { points = on; draw(); }, choose };
+  return { draw, points: (on) => { points = on; show(); }, choose, mark: (marks) => { layer = marks; show(); } };
 }

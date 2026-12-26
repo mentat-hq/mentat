@@ -190,3 +190,20 @@ def test_words_and_numbers_come_in_their_order(show):
     assert [g["name"] for g in p["groups"]] == ["S", "M", "L", "XL", "XXL"] and p["x"]["places"] == ["Step 1", "Step 2", "Step 10"]
     assert [g["name"] for g in show(rows, where=[["press", "in", ["XL", "S"]]])["groups"]] == ["S", "XL"]
     assert [g["name"] for g in show([f"{i % 12 + 1},{r.gauss(50 - i % 12, 1):.3f}" if i >= 0 else "press,hardness" for i in range(-1, 240)])["groups"]] == [str(i) for i in range(1, 13)]
+
+
+def test_marked_readings_stand_where_the_picture_has_them(tmp_path, duckdb):
+    f = tmp_path / "lots.csv"
+    f.write_text("\n".join([*_lots(), "L900,P9,,B1,88"]) + "\n")
+    t = data.table(f, tmp_path / "home")
+
+    def ask(sql):
+        return duck.query(sql, t.files)
+    for x, timed in (("when", True), ("batch", False), (None, False)):
+        d = {"chart": "compare", "y": "hardness", "group": "press"} | ({"x": x} if x else {})
+        p = picture.compare(d, t, chart._rows(d, t), ask, chart._compare(d, t, ask))
+        got = picture.marked(p, timed, chart._rows(d | {"where": [["press", "in", ["P2", "P9"]]]}, t), ask)
+        assert {g["name"]: n for g, n in zip(p["groups"], got["n"])} == {"P1": 0, "P2": 100, "P3": 0, "P4": 0, "P9": 1}
+        assert len(got["points"]) == 101
+        there = [tuple(q[:3]) for q in got["points"] if q[0] is not None]
+        assert len(there) == (0 if not x else 100 if timed else 101) and set(there) <= set(zip(*[iter(p["dots"])] * 3))
