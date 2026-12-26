@@ -28,7 +28,7 @@ const vscode = {
 };
 process.env.MENTAT_START = "side";
 Module._load = (name, ...rest) => (name === "vscode" ? vscode : load(name, ...rest));
-require(process.argv[1]).activate({ subscriptions: [] });
+require(process.argv[1]).activate({ subscriptions: [], workspaceState: { get: (k, d) => d, update() {} } });
 provider._post = (m) => posted.push(m);
 provider._view = {};
 provider._ensureProcess();
