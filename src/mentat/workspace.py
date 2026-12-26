@@ -1304,7 +1304,7 @@ class Workspace:
                 if self.access:
                     self.access.saw_envs(command)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
-                if self.access:
+                if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
                 box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
