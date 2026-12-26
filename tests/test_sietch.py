@@ -984,6 +984,37 @@ def test_what_a_command_changes_deeper_down_goes_back(place):
     assert sietch.settle([proj], had) == "" and "example.com" in (x / ".git/config").read_text()
 
 
+@real
+@pytest.mark.parametrize("swap", ["rm -rf a && ln -s $H a", "rm -rf a/x/.git/worktrees && ln -s $H/x/.git/worktrees a/x/.git/worktrees", "rm -rf a/x/.git/hooks && ln -s $H/x/.git/hooks a/x/.git/hooks",
+                                  "rm a/x/.git/config && ln -s $H/x/.git/config a/x/.git/config", "(while :; do mv a b; ln -s $H a; rm a; mv b a; done) > /dev/null 2>&1 & sleep 0.3; echo > a/x/.git/hooks/post-merge"])
+def test_a_link_leads_mentat_to_no_other_repository(place, swap):
+    home, proj = place
+    _repo(proj), _repo(home / "x", ["alias.s", "status"])
+    subprocess.run(["git", "worktree", "add", "-q", "../w"], cwd=home / "x", check=True, capture_output=True)
+    (home / "x/.git/hooks/pre-push").write_text("#!/bin/sh\n")
+    now = lambda: {p: (p.stat().st_mode, p.stat().st_ctime_ns) for p in (home / "x").rglob("*")}
+    was = now()
+    had = sietch.repositories([proj])
+    assert _alone(place, "mkdir -p a && git init -q a/x && cp /bin/true a/x/.git/hooks/pre-push && mkdir a/x/.git/worktrees")[0] == 0
+    sietch.settle([proj], had)
+    try:
+        for _ in range(3 if "while" in swap else 1):
+            had = sietch.repositories([proj])
+            _alone(place, swap.replace("$H", str(home)))
+            sietch.settle([proj], had)
+    finally:
+        sietch.ROOM.end()
+    assert now() == was
+
+
+def test_a_look_leaves_the_rights_of_a_folder(tmp_path):
+    for n, mode in (("shut", 0), ("unlisted", 0o300)):
+        (tmp_path / n / ".git").mkdir(parents=True), (tmp_path / n).chmod(mode)
+    assert sietch._walk(tmp_path)[0] == ([tmp_path / "unlisted"] if os.geteuid() else [tmp_path / "unlisted", tmp_path / "shut"])
+    assert [(tmp_path / n).stat().st_mode & 0o777 for n in ("shut", "unlisted")] == [0, 0o300]
+    (tmp_path / "shut").chmod(0o700)
+
+
 def test_a_folder_is_read_again_when_it_changed(tmp_path):
     top = tmp_path / "a/b/c"
     top.mkdir(parents=True)
