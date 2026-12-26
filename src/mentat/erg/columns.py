@@ -52,6 +52,27 @@ CREATE TEMP MACRO of_quarter(c) AS CASE WHEN regexp_matches(c, '{_QUARTER}') THE
 _CLOCK = ("", " %H:%M", " %H:%M:%S", " %H:%M:%S.%f", " %I:%M %p", " %I:%M:%S %p", " %I:%M%p", " %I.%M.%S.%f %p", " %I.%M.%S %p")
 
 
+FEW = 12
+RANKS = [[set(rank.split("/")) for rank in words.split()] for words in (
+    "very_low low/lo medium/med/mid high/hi very_high", "mon/monday tue/tues/tuesday wed/weds/wednesday thu/thur/thurs/thursday fri/friday sat/saturday sun/sunday",
+    "jan/january feb/february mar/march apr/april may jun/june jul/july aug/august sep/sept/september oct/october nov/november dec/december", "q1 q2 q3 q4")]
+
+
+def in_order(values: list[str]) -> tuple[list[str], bool]:
+    """Step 2 before Step 10; low, medium, high where all words belong to one such row and three ranks or more occur. That is then said to be an order."""
+    said = {v: v.strip().lower().replace(" ", "_") for v in values}
+    sizes = {v: re.fullmatch(r"(?:(\d?)(x+))?(s|small|m|medium|l|large)", word) for v, word in said.items()}
+    if all(sizes.values()):  # 3XL is XXXL
+        at = {v: {"s": -1, "m": 0, "l": 1}[m[3][0]] * (1 + int(m[1] or len(m[2] or ""))) for v, m in sizes.items()}
+        if len(set(at.values())) >= 3:
+            return sorted(values, key=lambda v: (at[v], v)), True
+    for ranks in RANKS:
+        at = {v: next((i for i, rank in enumerate(ranks) if word in rank), -1) for v, word in said.items()}
+        if len(set(at.values())) >= 3 and -1 not in at.values():
+            return sorted(values, key=lambda v: (at[v], v)), True
+    return sorted(values, key=lambda v: ([(0, int(part), "") if part.isdecimal() else (1, 0, part.lower()) for part in re.split(r"(\d+)", v) if part], v)), False
+
+
 @dataclass
 class Column:
     kind: str  # number, time, category or text (a category with more than MANY values)
@@ -64,6 +85,14 @@ class Column:
     zone: str = ""  # of a time, as the file says it: UTC, UTC-05:00, or nothing
     unit: str = ""  # that stood behind each number
     per: str = ""  # week, month or quarter, if its dates only name one: each stands for its first day
+    ranked: bool = False  # its words have a known order, which `values` follow
+
+    @property
+    def use(self) -> str:
+        """What a chart can do with it: measured numbers have means and fitted lines, groups one box each. Up to FEW whole numbers are groups in their order."""
+        if self.kind == "number":
+            return "ordered" if self.whole and self.different <= FEW else "measured"
+        return "date" if self.kind == "time" else "ordered" if self.ranked else "unordered"
 
     def says(self) -> str:
         """What the model reads about it."""
