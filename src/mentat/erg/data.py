@@ -164,7 +164,7 @@ def _dialect(path: Path, ask: Callable) -> tuple[str, int]:
         apart, lines = _between(head), head.splitlines()
         how = f", delim={duck.text(apart)}" if apart else ""
         notes, sign = next((i for i, line in enumerate(lines) if not line.startswith(b"#")), 0), (apart or ",").encode()
-        said = all(line.startswith(b"# ") for line in lines[:notes]) and (notes > 1 or not re.search(rb"(^|[,;|\t])[-+]?[\d.]", b"\n".join(lines[notes:notes + 1])))
+        said = all(line.startswith(b"# ") for line in lines[:notes]) and (notes > 1 or [bool(re.search(rb"(^|[,;|\t])[-+]?[\d.]", line)) for line in lines[notes:notes + 2]] == [False, True])
         if not said and all(line.count(sign) == lines[notes].count(sign) for line in lines[:notes]):  # a column is called #
             notes = 0
 

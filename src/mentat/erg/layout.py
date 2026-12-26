@@ -19,6 +19,7 @@ _ROLE = {"tool", "tools", "eqp", "equipment", "machine", "chamber", "recipe", "i
 _FIRST = {"in", "start", "started", "begin", "from"}
 _LAST = {"out", "end", "ended", "finish", "finished", "stop", "to"}
 _MEASURED = {"meas", "measure", "measured", "measurement", "test", "tested", "result", "sample", "sampled", "value", "val"}
+_BUSINESS = {"created", "updated", "modified", "inserted", "loaded", "released", "received", "shipped", "packed", "delivered", "planned", "due"}  # dates of the whole row
 _WORD = re.compile(r"[^\W\d_]+|\d+")
 UNIT = 1.5  # readings per unit at least, else every row is its own
 
@@ -63,12 +64,18 @@ def key(name: str) -> tuple[tuple[str, ...], str]:
     return tuple(w.lstrip("0") or "0" if w.isdigit() else w for w in words if w not in _DATE | _ROLE | _FIRST | _LAST), side
 
 
+def _stem(words: tuple[str, ...]) -> tuple[str, ...]:
+    """MIXED_AT is about the MIXER, "dried at" about the dryer."""
+    return tuple(re.sub(r"(?<=\w{3})((ed|er|or|ing|ion|e)(?=(ed|er|or|ing|ion|e)*$))+$", "", re.sub("i(ed|er|es)$", "y", w)) for w in words)
+
+
 def pair(order: list[str], steps: list[str], numbers: list[str], dates: list[str], answered: str = "") -> tuple[dict[str, str], str | None, str]:
     """Which date each step and number goes by, the date of the whole row, and the question if names leave two open.
     `order` is all columns as they stand in the file; `answered` is "step", "measurement" or "neither"."""
     keys = {c: key(c)[0] for c in [*steps, *numbers, *dates]}
     found, row, open_ = {}, [], []
-    same = {d: [c for c in [*steps, *numbers] if keys[c] == keys[d] and keys[d]] for d in dates}
+    stems = {c: _stem(k) for c, k in keys.items()}
+    same = {d: [c for c in [*steps, *numbers] if keys[c] == keys[d] and keys[d]] or [c for c in steps if stems[c] == stems[d] and keys[d] and not set(keys[d]) <= _MEASURED] for d in dates}
     for d in sorted(dates, key=lambda d: (not same[d], {"end": 0, "": 1, "start": 2}[key(d)[1]])):  # the same name first, the end of a step before its start
         k = keys[d]
         fits = same[d] or [c for c in [*steps, *numbers] if len(k) == 1 and k[0].isdigit() and keys[c][-1:] == k]
@@ -87,6 +94,12 @@ def pair(order: list[str], steps: list[str], numbers: list[str], dates: list[str
                 fits = []
         for c in fits:
             found.setdefault(c, d)
+    apart = {order.index(d) - order.index(c) for c, d in found.items()}
+    if len(found) > 1 and len(apart) == 1 and set(found) <= set(steps) and not open_:  # MIXER, MIXED_AT, COATER, COATED_AT, RACK, FORMED_AT: every step has its date beside it
+        for d in dates:
+            c = order[at] if 0 <= (at := order.index(d) - min(apart)) < len(order) else None
+            if d not in found.values() and d not in row and not _BUSINESS & set(keys[d]) and c in steps and c not in found and keys[c]:
+                found[c] = d
     question = ""
     if open_:
         d, step, number = open_[0]

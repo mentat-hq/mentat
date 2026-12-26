@@ -175,7 +175,6 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
     return found
 
 
-SAME = 0.25  # the usual level for treating gaps as the same everywhere: a real change is easily missed with few lots
 GRAINS = ("", "hour", "day", "week", "month")
 
 
@@ -230,7 +229,7 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
             how += f" {x} 1 may be someone else in each {d['group']}, so each {x} counts once."
         elif max(lots) >= 2 * min(lots):  # one shared spread would mislead
             how += f" One {d['group']} has far fewer {'points' if held else 'readings'} than another, so each {x} counts once."
-        elif each[2] >= SAME:
+        elif each[2] >= stats.ALIKE:
             test = pooled
             how += f" The gaps look the same for each {x} ({chance(each[2])}), so every {'point' if held else 'reading'} counts."
         elif each[2] >= stats.LIMIT:
@@ -405,4 +404,9 @@ def _wafer(d: dict, table: data.Table, ask: Callable) -> Answer:
     raise duck.DataError("Wafer maps can't be drawn yet. A histogram of the same column shows how its values are spread.")
 
 
-KINDS = {"compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar, "wafer": _wafer}
+def _why(d: dict, table: data.Table, ask: Callable) -> Answer:
+    from . import why  # it writes with the words of this file
+    return why.answer(d, table, ask)
+
+
+KINDS = {"why": _why, "compare": _compare, "scatter": _scatter, "histogram": _histogram, "bar": _bar, "line": _bar, "wafer": _wafer}

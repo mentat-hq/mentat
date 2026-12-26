@@ -3,7 +3,7 @@
   uv run python bench/erg/search_check.py --empty 1000 --planted 100
 
 Made-up tablets: 300 batches, 20 to 40 steps with 2 to 8 tools each, a blend time, and hardness. Tools change at random, in
-runs, or by blocks of the calendar. Hardness drifts, jumps, or moves with the calendar of one step. Batches overtake each
+runs, or by blocks of the calendar. Hardness drifts, jumps, or moves with the calendar of one step, and may have wild readings. Batches overtake each
 other between steps by up to 60 places. Bar: at most 70 of 1,000 empty files blamed, at least 85 of 100 causes (a tool with
 10 to 40% of the batches, 1.5 standard deviations low) found as the first find. Takes about 5 minutes on 4 cores.
 """
@@ -25,6 +25,7 @@ from mentat.erg.layout import Layout
 
 START = datetime.datetime(2026, 3, 1)
 TREND = ("flat", "drift", "jump", "one step's calendar")
+WILD = ("nothing wild", "wild readings", "a wild stretch")  # overload and the like: 3 in 100, or 3 in 10 for a fifth of the time
 DATES = ("a date per step", "one date", "no date")
 
 
@@ -51,6 +52,9 @@ def tablets(r: random.Random, planted: bool, n: int = 300) -> tuple[list[str], l
     if trend != "flat":
         own = at[r.randrange(steps)] if trend == TREND[3] else range(n)
         y = [v + walk[int(own[i]) + n] for i, v in enumerate(y)]
+    wild = r.choice(WILD)
+    if wild != WILD[0]:
+        y = [v + 40 * (r.random() < (0.03 if wild == WILD[1] else 0.3 * (0.5 * n <= i < 0.7 * n))) for i, v in enumerate(y)]
     cause = ""
     if planted:
         fits = [(s, t) for s in range(steps) for t in set(uses[s]) if 0.1 * n <= uses[s].count(t) <= 0.4 * n and sum(a != b for a, b in zip(uses[s], uses[s][1:])) > 60]
@@ -61,7 +65,7 @@ def tablets(r: random.Random, planted: bool, n: int = 300) -> tuple[list[str], l
     head = ["batch", *names, *(f"date step{s + 1}" for s in range(steps)), "blend_min", "hardness", "test date"]
     rows = [[f"B{i:04}", *(f"T{u[i] + 1}" for u in uses), *(clock(a[i] + 100) for a in at), f"{r.uniform(5, 15):.1f}", f"{y[i]:.3f}", clock(i + 200)] for i in range(n)]
     layout = Layout(None, n, names, ["blend_min", "hardness"], {f"tool step{s + 1}": f"date step{s + 1}" for s in range(steps)} if dates == DATES[0] else {}, None if dates == DATES[2] else "test date")
-    return head, rows, layout, cause, (trend, dates, f"overtaking {shuffle}")
+    return head, rows, layout, cause, (trend, dates, f"overtaking {shuffle}", wild)
 
 
 def one(job: tuple[int, bool]) -> tuple[bool, str, str, tuple]:

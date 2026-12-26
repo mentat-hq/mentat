@@ -19,6 +19,15 @@ def test_names_pair(step, date):
     assert pairs([f"s {step}", "s other", f"d {date}", "d shipped"]) == ({step: date}, None, "")
 
 
+def test_what_was_done_goes_with_the_tool_that_did_it():
+    assert pairs(["s MIXER", "d MIXED_AT", "s COATER", "d COATED_AT", "s RACK", "d FORMED_AT"])[0] == {"MIXER": "MIXED_AT", "COATER": "COATED_AT", "RACK": "FORMED_AT"}
+    assert pairs(["s dryer", "s granulator", "d dried", "d granulation time"])[0] == {"dryer": "dried", "granulator": "granulation time"}
+    assert pairs(["s MIXER", "d MIXED_AT", "d COATED_AT", "s COATER", "s RACK", "d FORMED_AT"])[0] == {"MIXER": "MIXED_AT", "COATER": "COATED_AT"}  # they don't stand alike
+    assert pairs(["s press", "d press date", "s coater", "d coater date", "s site", "d test date"])[1] == "test date"
+    assert pairs(["s press", "d press date", "s coater", "d coater date", "s site", "d shipped_at"])[0] == {"press": "press date", "coater": "coater date"}
+    assert pairs(["s press", "d press date", "s tester", "d tested at"])[1] == "tested at" and pairs(["s filter", "s order", "d filtered at", "d ordered"])[0] == {"filter": "filtered at", "order": "ordered"}
+
+
 def test_the_end_of_a_step_goes_before_its_start():
     assert pairs(["s press", "d press_in", "d press_out", "s coater", "d coater_in"])[0] == {"press": "press_out", "coater": "coater_in"}
 

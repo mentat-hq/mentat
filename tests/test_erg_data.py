@@ -159,6 +159,7 @@ def test_signs_inside_the_cells_and_lines_with_notes(read):
     assert list(read("#;y\n1;4,5\n2;5,5\n", "number.csv").columns) == ["#", "y"]
     said = "# Run on Dec 26, 2026\n# Checked by QA, fab 2\n"
     assert list(read(said + "tool,y\nA,4.5\nB,5.5\n", "commas.csv").columns) == ["tool", "y"]
+    assert list(read("# Sample,Result\nA1,pass\nA2,fail\nA3,pass\n", "header.csv").columns) == ["# Sample", "Result"]
     assert list(read(said[22:] + "tool,y\nA,4.5\nB,5.5\n", "comma.csv").columns) == ["tool", "y"]
     assert list(read("# of units,y\n5,4.5\n6,5.5\n", "units.csv").columns) == ["# of units", "y"]
     assert list(read("tool\tsteps (pre; main)\tyield\n" + "A\tpre;etch\t94.5\nB\tpre;ash\t97\n" * 4, "title.tsv").columns) == ["tool", "steps (pre; main)", "yield"]

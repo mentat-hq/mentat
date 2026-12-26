@@ -101,12 +101,12 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
         best = min(every, key=lambda c: tried[c]["k"])  # the coarsest covers the finer ones inside it
         many, groups = tried[best]["many"], tried[best]["groups"]
         if many < groups and (many or tried[best]["different"] < tried[best]["k"]) and (finer := [c for c in every if tried[c]["many"] > max(1, many)]):
-            if many < 2 or 3 * many <= 2 * groups:  # one operator ran all of tool A and half of B: operators leave little to compare, their lots do
+            lot = min(finer, key=lambda c: tried[c]["k"])
+            if many < 2 or _much_the_same(best, lot, rows, ask):  # one operator ran all of tool A and half of B: operators leave little to compare, their lots do
                 found.first = f"{('No', 'Only one')[many] if many < 2 else 'Not every'} {d['group']} had more than one {best}, so a difference can come from the {best} alone."
                 outer, plain = [c for c in outer if c in finer], finer
-                best = min(finer, key=lambda c: tried[c]["k"])
+                best = lot
             else:
-                lot = min(finer, key=lambda c: tried[c]["k"])
                 found.said.append(f'"unit": "{lot}" also tests each {d["group"]} that had only one {best}, but a difference there can come from the {best} alone.')
         crossed = [c for c in outer if c != best and tried[best]["many"] and across([c], best)]
         crossed = [c for c in crossed if all(tried[o]["k"] >= tried[c]["k"] or across([c], o) for o in crossed)]  # lots inside a batch: the batch
@@ -128,6 +128,12 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
             found.said.append(f'Readings with the same {c} resemble each other: it explains {_share(t):.0%} of the spread inside a {d["group"]}, so p is smaller than it should be. "unit": "{c}" counts each {c} once.')
             break
     return found
+
+
+def _much_the_same(who: str, lot: str, rows: Callable[[str], str], ask: Callable) -> bool:
+    """Whether the lots of different operators differ no more than those of one, where a group had several. Then a group with a single one can be compared by lots."""
+    t = _nested([f"(SELECT g, h[1] h, avg(y) y FROM {rows(f'[{_name(who)}, {_name(lot)}]')} WHERE y IS NOT NULL GROUP BY g, h)"], ask)[0]
+    return bool(t) and t["n"] > t["k"] > t["groups"] and stats.f_tail(_ratio(t), t["k"] - t["groups"], t["n"] - t["k"]) >= stats.ALIKE
 
 
 def _ran(who: str, d: dict, columns: dict[str, Column], rows: Callable[[str], str], ask: Callable) -> list[str]:

@@ -58,10 +58,12 @@ def _say(found: search.Result | None, most: int = 6) -> None:
     if not found:
         print("   too few rows to search")
         return
-    print(f"   {found.units:,} of {found.of:,} units, {found.searched} columns searched, {len(found.turns)} change too seldom, {len(found.rounds)} in strict turn, {len(found.clear())} clear")
+    print(f"   {found.units:,} of {found.of:,} units, {found.searched} columns searched, {len(found.turns)} change too seldom, {len(found.rounds)} in strict turn, {len(found.clear())} clear, {found.far} far readings")
+    if found.copies:
+        print("   the measurement again: " + ", ".join(f"{c} (r={r:+.4f})" for c, r in found.copies[:most]))
     for f in found.finds[:most]:
         what = ", ".join(f"{t.name} {t.gap:+.3g} (n={t.units}, p={t.p:.3f})" for t in f.tools[:3]) if f.tools else f"r={f.line.r:+.2f}" if f.line else ""
-        print(f"   {'*' if f.p < 0.05 else ' '} {f.column}: p={f.p:.3f}  {what}{f'  same rows as {f.same}' if f.same else ''}")
+        print(f"   {'*' if f.p < 0.05 else ' '} {f.column}: p={f.p:.3f}  {what}{f'  same rows as {f.same}' if f.same else ''}{f'  behind {f.behind}' if f.behind else ''}{'  by its far readings' if f.wild else ''}{f'  nearly the measurement, r={f.near:+.2f}' if f.near else ''}")
 
 
 def secom_rows(folder: Path) -> tuple[list[str], list[list[str]]]:

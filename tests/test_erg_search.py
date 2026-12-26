@@ -106,3 +106,83 @@ def test_what_the_search_cannot_judge_is_named(find):
     seen = find(lambda i, r: {"press": f"P{i % 3}", "coater": r.choice(["C1", "C2"]), "mixer": f"M{i // 2 % 4}", "rare": "" if r.random() < 0.9 else "yes", "seldom": "" if r.random() < 0.9 else "yes", "hardness": 100 - 2 * (i % 3 == 1)})
     assert seen.rounds == ["press", "mixer"] and "rare" in {f.column for f in seen.finds} and seen.of == seen.units == 200
     assert not [f for f in seen.finds if f.same]  # two marks that are nearly always empty aren't the same mark
+
+
+def test_a_rack_that_got_a_bad_coaters_batches_is_not_blamed_too(find):
+    def row(i, r, own=0.0):
+        coater = r.choice(["C1", "C2", "C3"])
+        rack = "R1" if r.random() < (0.75 if coater == "C2" else 0.15) else r.choice(["R2", "R3"])
+        return {"coater": coater, "rack": rack, "mixer": r.choice(["M1", "M2"]), "hardness": 100 - 2 * (coater == "C2") - own * (rack == "R1")}
+    seen = find(row, n=300)
+    rack = next(f for f in seen.finds if f.column == "rack")
+    assert [f.column for f in seen.clear()] == ["coater"] and rack.p < 0.05 and rack.behind == "coater"
+    assert {f.column for f in find(lambda i, r: row(i, r, own=1.5), n=300).clear()} == {"coater", "rack"}  # bad by itself as well
+
+
+def test_a_few_wild_readings_hide_nothing_and_are_looked_into_themselves(find):
+    def row(i, r, shift=1.5):
+        press = r.choice("1234")
+        return {"press": f"P{press}", "coater": (coater := r.choice(["C1", "C2", "C3"])), "hardness": 100 - shift * (press == "3") + 60 * (coater == "C2" and r.random() < 0.12)}
+    seen = find(row, n=300)
+    first = {f.column: f for f in seen.clear()}
+    assert set(first) == {"press", "coater"} and not first["press"].wild and first["press"].tools[0].name == "P3"
+    assert first["coater"].wild and first["coater"].tools[0].name == "C2" and first["coater"].tools[0].far >= seen.far - 1 >= 5
+    few = find(lambda i, r: {"press": r.choice(["P1", "P2"]), "coater": r.choice(["C1", "C2"]), "hardness": 100 + 60 * (i in (40, 120, 160))})
+    assert not few.clear() and few.far == 3
+
+
+def test_the_measurement_again_is_no_cause_but_a_driver_is(find):
+    def row(i, r):
+        press, drive = r.choice(["P1", "P2", "P3"]), r.gauss(0, 1000)
+        y = 9000 + 3 * drive + 900 * (press == "P2") + r.gauss(0, 800)
+        return {"press": press, "blend": round(drive), "hardness_kg": round(y / 9.81, 2), "hardness in": round(y + r.gauss(0, 700)), "load": round(y * 2), "hardness": round(y)}
+    seen = find(row, n=300)
+    assert {c for c, _ in seen.copies} == {"hardness_kg", "hardness in", "load"} and all(r > 0.9 for _, r in seen.copies)
+    assert not {c for c, _ in seen.copies} & {f.column for f in seen.finds}
+    assert seen.finds[0].column == "blend" and seen.finds[0].near > 0.9
+
+
+@pytest.mark.parametrize("y, driver", [("hardness value", "blend value"), ("coating thickness", "coating time"), ("zone 3 temp", "zone 2 temp"), ("hardness", "hardness target")])
+def test_a_driver_with_words_of_the_measurement_stays_a_find(find, y, driver):
+    seen = find(lambda i, r: {"press": r.choice(["P1", "P2"]), driver: round(d := r.gauss(0, 1000)), y: round(3 * d + r.gauss(0, 900))}, y=y, n=120)
+    assert not seen.copies and [(f.column, f.near > 0.9) for f in seen.clear()] == [(driver, True)]
+
+
+def test_a_rack_with_the_quieter_calendar_does_not_hide_the_coater(find):
+    """The rack goes by its own date and hardness drifts along it, so the rack looks sharper than the coater that is the cause."""
+    for seed in range(6):
+        w = random.Random(seed)
+        drift, x = [], 0.0
+        for _ in range(500):
+            drift.append(x := x + w.gauss(0, 0.5))
+
+        def row(i, r):
+            coater = w.choice(["C1", "C2"])
+            rack, at = coater.replace("C", "R") if w.random() < 0.9 else w.choice(["R1", "R2"]), i + w.randrange(80)
+            return {"coater": coater, "coater date": day(i), "rack": rack, "rack date": day(at), "mixer": w.choice(["M1", "M2"]), "hardness": 100 - 1.5 * (coater == "C2") + drift[at]}
+        assert next(f for f in find(row, n=300).finds if f.column == "coater").behind == ""
+
+
+def test_a_coater_that_ran_only_in_a_wild_stretch_is_not_blamed(find):
+    blamed = 0
+    for seed in range(16):
+        w = random.Random(seed)
+        blamed += bool(find(lambda i, r: {"coater": w.choice(["C2", "C3"]) if 200 <= i < 260 else w.choice(["C1", "C2"]), "press": w.choice(["P1", "P2"]),
+                                          "hardness": 100 + 40 * (200 <= i < 260 and w.random() < 0.3)}, n=400).clear())
+    assert blamed <= 3  # without the rate around them it is 6 or more
+
+
+def test_two_searches_share_the_five_percent(find):
+    def row(i, r, wild):
+        press = r.choice(["P1", "P2"])
+        return {"press": press, "hardness": 100 - 5 * (press == "P2") + 90 * (wild and i % 30 == 7)}
+    one, two = (find(lambda i, r: row(i, r, wild)).finds[0].p for wild in (False, True))
+    assert two == pytest.approx(2 * one)
+
+
+def test_twins_do_not_shield_what_only_follows_them(find):
+    def row(i, r):
+        coater = r.choice(["C1", "C2", "C3"])
+        return {"coater": coater, "oven": coater.replace("C", "O"), "rack": "R1" if r.random() < (0.75 if coater == "C2" else 0.15) else r.choice(["R2", "R3"]), "hardness": 100 - 2 * (coater == "C2")}
+    seen = find(row, n=300)
+    assert {f.column: f.same for f in seen.clear()} == {"coater": ["oven"], "oven": ["coater"]} and next(f for f in seen.finds if f.column == "rack").behind in ("coater", "oven")
