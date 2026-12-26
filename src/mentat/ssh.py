@@ -140,46 +140,50 @@ def parse_ssh_config(path: Path | None = None) -> list[HostEntry]:
 # normal:    read-only commands run, the rest asks (with Session / Always for this host)
 # read-only: only reads and read-only commands; writes and other commands are refused
 # ask:       every read, write and command asks, and nothing is remembered
+# With a damaged file, also one with a mode or key that mentat doesn't know, every host is "ask"
 
 DEFAULT_HOST_RULES_PATH = Path.home() / ".config" / "mentat" / "hosts.json"
 MODES = ("normal", "ask", "read-only")  # the strictest last
 
 
+def _no_twins(pairs: list) -> dict:
+    """json keeps the last of two equal keys, which would drop a rule without a word."""
+    if len(dict(pairs)) < len(pairs):
+        raise ValueError("a name is there twice")
+    return dict(pairs)
+
+
 def load_host_rules(path: Path | None = None, spell=str) -> dict[str, dict]:
-    """The rules by alias. Entries that `spell` gives one name become one: the strictest mode and every rule."""
+    """The rules by alias. Entries that `spell` gives one name become one: the strictest mode and every rule.
+    ValueError: the file isn't what mentat writes, so nobody can say what was meant."""
     p = path or DEFAULT_HOST_RULES_PATH
     try:
-        raw = json.loads(p.read_text())
-    except (OSError, ValueError):
-        return {}
-    hosts = raw.get("hosts") if isinstance(raw, dict) else None
-    if not isinstance(hosts, dict):
-        return {}
-    out: dict[str, dict] = {}
-    for alias, r in hosts.items():
-        if not isinstance(r, dict):
-            continue
-        clean = lambda xs: [" ".join(str(x).split()) for x in (xs or []) if isinstance(x, str) and x.strip()]  # noqa: E731
-        mode = r.get("mode") if r.get("mode") in MODES else "normal"
-        new = {"mode": mode, "allow": clean(r.get("allow")), "ask": clean(r.get("ask")), "exact": clean(r.get("exact"))}
-        old = out.get(spell(str(alias)))
-        out[spell(str(alias))] = new if old is None else {
-            "mode": max(old["mode"], mode, key=MODES.index), **{k: list(dict.fromkeys(old[k] + new[k])) for k in ("allow", "ask", "exact")}}
-    return out
+        raw = json.loads(p.read_text(), object_pairs_hook=_no_twins) if p.exists() or p.is_symlink() else {}
+        if raw and set(raw) != {"hosts"}:
+            raise ValueError("more or less than hosts in it")
+        out: dict[str, dict] = {}
+        for alias, r in raw.get("hosts", {}).items():
+            new = {"mode": r.get("mode", "normal"), **{k: r.get(k, []) for k in ("allow", "ask", "exact")}}
+            if new["mode"] not in MODES or set(r) - set(new) or not all(
+                    isinstance(new[k], list) and all(isinstance(x, str) for x in new[k]) for k in ("allow", "ask", "exact")):
+                raise ValueError(f"the entry of {alias}")
+            old = out.setdefault(spell(alias), {"mode": "normal", "allow": [], "ask": [], "exact": []})
+            old["mode"] = max(old["mode"], new["mode"], key=MODES.index)
+            for k in ("allow", "ask", "exact"):
+                old[k] = list(dict.fromkeys(old[k] + [" ".join(x.split()) for x in new[k] if x.strip()]))
+        return out
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError) as e:
+        raise ValueError(f"{p} is damaged") from e
 
 
 def _update_host(alias: str, path: Path | None, fn, spell=str) -> None:
     """Change one host's rules. With `spell`, what was saved under another spelling moves to that name."""
     p = path or DEFAULT_HOST_RULES_PATH
     with access.one_writer(p.with_suffix(".lock")):
-        if p.exists():
-            try:
-                raw = json.loads(p.read_text())
-            except ValueError:
-                raw = None
-            if not isinstance(raw, dict) or not isinstance(raw.get("hosts", {}), dict):
-                raise ValueError(f"not saved: {p} is damaged. Repair or delete it first")
-        rules = load_host_rules(p, spell)
+        try:
+            rules = load_host_rules(p, spell)
+        except ValueError as e:
+            raise ValueError(f"not saved: {e}. Repair or delete it first") from e
         fn(rules.setdefault(spell(alias), {"mode": "normal", "allow": [], "ask": [], "exact": []}))
         access.write_json(p, {"hosts": rules})
 
@@ -610,8 +614,12 @@ class SSHManager:
     # ----- rules -----
 
     def rules(self, alias: str) -> dict:
-        spell = self._spell()
-        return load_host_rules(self.rules_path, spell).get(spell(alias), {"mode": "normal", "allow": [], "ask": [], "exact": []})
+        """`damaged`: nobody knows what was set, so every host asks for everything until the file is repaired."""
+        spell, none = self._spell(), {"allow": [], "ask": [], "exact": []}
+        try:
+            return load_host_rules(self.rules_path, spell).get(spell(alias), {"mode": "normal", **none})
+        except ValueError as e:
+            return {"mode": "ask", **none, "damaged": str(e)}
 
     def mode(self, alias: str) -> str:
         return self.rules(alias)["mode"]
@@ -657,8 +665,14 @@ class SSHManager:
             return {"action": "refuse", "why": f"{alias!r} isn't a host in ~/.ssh/config. Use one of: "
                     + (", ".join(h.alias for h in self.list_hosts()) or "(none)") + "."}
         alias = h.alias
-        mode = self.mode(alias)
         r = self.rules(alias)
+        d = self._decide(alias, action, text, r)
+        if r.get("damaged"):
+            d["remember"]["why"] += f". The file with your host rules has to be repaired: {r['damaged']}"
+        return d
+
+    def _decide(self, alias: str, action: str, text: str, r: dict) -> dict:
+        mode = r["mode"]
         if action == "read":
             if remote_secret(text):
                 return {"action": "ask", "remember": {"why": "Asks every time: reads credentials or secrets"}}
@@ -794,14 +808,13 @@ class SSHManager:
 
     def hosts_snapshot(self) -> list[dict]:
         """For the Hosts view: every concrete host in ~/.ssh/config with its rule and live connection."""
-        rules = load_host_rules(self.rules_path, self._spell())
         out = []
         for h in self.list_hosts():
             if self._is_self(h.alias):
                 continue
             active = [{k: a[k] for k in ("id", "what", "kind", "since")} for a in ACTIVITY.snapshot() if a["host"] == h.alias]
             out.append({"alias": h.alias, "hostname": h.hostname, "user": h.user, "port": h.port,
-                        "mode": rules.get(h.alias, {}).get("mode", "normal"), "connected": self.connected(h.alias),
+                        "mode": self.mode(h.alias), "connected": self.connected(h.alias),
                         "active": active})
         return out
 
