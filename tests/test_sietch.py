@@ -679,6 +679,32 @@ def test_a_repository_with_a_gap_starts_nothing(place, make):
 
 
 @real
+@pytest.mark.parametrize("swap, at", [
+    ("cd .mentat/worktrees && mv w o && mkdir -p w/.hooks && cp o/.git w/ && cp $P w/.hooks/post-index-change", ".mentat/worktrees/w"),
+    ("mv tools o && mkdir -p tools/hooks && cp $P tools/hooks/post-index-change", "."), ("mkdir -p o/hooks && cp $P o/hooks/post-index-change && mv tools o2 && ln -s o tools", "."),
+    ("mv .git/modules/sub .git/o && cp -r .git/o .git/modules/sub && git --git-dir=.git/modules/sub config core.fsmonitor $P", "sub"),
+    ("cp -r .git o.git && git --git-dir=o.git config core.fsmonitor $P && mv .git/worktrees/w .git/w && cp -r .git/w .git/worktrees/w && echo $PWD/o.git > .git/worktrees/w/commondir", ".mentat/worktrees/w"),
+    ("mv inner o && git init -q inner && git -C inner config core.fsmonitor $P", "inner")], ids=["worktree hooks", "deep hooks", "link", "submodule", "worktree", "repository"])
+def test_a_folder_put_in_the_place_of_a_held_one_starts_nothing(place, swap, at):
+    home, proj = place
+    git = lambda *a, cwd=proj: subprocess.run(["git", "-c", "protocol.file.allow=always", *a], cwd=cwd, check=True, capture_output=True)
+    _repo(home / "dev/lib"), _repo(proj / "inner")
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    hooks = "tools/hooks" if "tools" in swap else ".hooks"
+    (proj / hooks).mkdir(parents=True), (proj / hooks / "note").write_text("")
+    (proj / ".gitignore").write_text("inner\n.mentat\n")
+    _repo(proj, ["core.hooksPath", hooks])
+    git("submodule", "add", "-q", str(home / "dev/lib"), "sub"), git("commit", "-qm", "sub"), git("worktree", "add", "-q", ".mentat/worktrees/w")
+    code, out = run(place, swap.replace("$P", f"{proj}/p.sh"))
+    assert code == 0, out
+    for words in (["status", "--short"], ["add", "-A"]):
+        subprocess.run(sietch.git_words(tuple(words), proj / at), cwd=proj / at, capture_output=True, timeout=20)
+        r = subprocess.run(["git", *words], cwd=proj / at, capture_output=True, text=True, timeout=20)
+    assert not (home / "STARTED").exists(), r
+    assert run(place, "git status --short")[0] == 0 and sietch.settle([proj], sietch.repositories([proj])) == ""
+
+
+@real
 def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
     home, away = place[0], tmp_path / "away"
     for f in (".netrc", ".git-credentials", ".ssh/more/key", ".ssh/id_rsa"):

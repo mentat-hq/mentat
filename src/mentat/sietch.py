@@ -10,6 +10,7 @@ before it runs. What git, gh and ssh sign in with is hidden too: a plain push or
 from __future__ import annotations
 
 import atexit
+import functools
 import glob
 import hashlib
 import json
@@ -485,9 +486,31 @@ def _trees(git: Path, zones: list[Path]) -> list[Path]:
     return out
 
 
+@functools.lru_cache(1)
+def _everywhere(second: int) -> list[Path] | None:
+    """What the person's settings for all repositories name: their files and an absolute folder of hooks. None: it depends on
+    the repository. Asked once a second at most."""
+    r = subprocess.run(["git", "config", "--show-origin", "--includes", "-z", "--list"], capture_output=True, text=True, timeout=5, cwd="/", env={**os.environ, "GIT_DIR": "/nope"})
+    parts, out = r.stdout.split("\0"), []
+    for origin, setting in zip(parts[::2], parts[1::2]):
+        key, _, value = setting.partition("\n")
+        hooks = [os.path.expanduser(value)] if key == "core.hookspath" and value else []
+        if key.startswith("includeif.") or hooks and not os.path.isabs(hooks[0]):
+            return None
+        out += [_real(Path(x)) for x in (*hooks, origin.removeprefix("file:"))]
+    return list(dict.fromkeys(out))
+
+
 def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list[Path]:
     """What git's settings name in the project: the folder of hooks (.githooks, made if it isn't there, as above), and
     files with more settings."""
+    try:
+        local = "".join(_small(f) for f in (git / "config", git / "config.worktree") if os.path.lexists(f)).lower()
+        if "hookspath" not in local and "include" not in local and (named := _everywhere(int(time.monotonic()))) is not None:
+            if not any(_in(p, z) for p in named for z in places):
+                return []  # the usual case, without a program for each repository
+    except (OSError, subprocess.SubprocessError):
+        pass
     try:
         r = subprocess.run(["git", f"--git-dir={git}", "config", "--show-origin", "--includes", "-z", "--list"], capture_output=True, text=True, timeout=5, cwd=git)
         parts, found = r.stdout.split("\0"), []
@@ -514,7 +537,7 @@ def _places(zones: list[Path]) -> list[Path]:
     out = []
     for z in map(Path, zones):
         # A worktree inside keeps its .git file free, so it can be removed. settle() sees when it changes.
-        out += [z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()), *(g.parent for g, text in repositories([z]) if text is None and g.name == ".git")]
+        out += [z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()), *(g.parent for g, text in _found([z]) if text is None and g.name == ".git")]
     return list(dict.fromkeys(out))
 
 
@@ -537,6 +560,52 @@ def _away(p: Path) -> None:
 
 
 def repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
+    """The repositories in the folders, to compare with after a command. With the number of each folder that stays as it is in
+    the sandbox: a command can't change what is in it, but can move the folder above and put another one there."""
+    found = _found(zones)
+    places, marks = _places(zones), set()
+    gits = {g for g, text in found if text is None}
+    for g in {*gits, *(r for z in zones for r in git_folders(Path(z), Path.home()))}:
+        marks |= {(g, f"git {_number(g)}"), *((t, f"tree {_number(t)}") for t in g.glob("worktrees/*") if t.is_dir() and not t.is_symlink())}
+        for p in _settings_in(g, [*places, *_trees(g, zones)]):
+            marks.add((p, f"settings {_number(p if p.is_dir() else p.parent)}"))
+    return found | marks
+
+
+def _number(folder: Path) -> int:
+    try:
+        return folder.stat().st_ino
+    except OSError:
+        return 0
+
+
+def _swapped(before: set, off: list[str]) -> list[Path]:
+    """The repositories that aren't the ones from before the command, and other folders dealt with, named in `off`."""
+    out = []
+    for p, (kind, _, number) in ((p, text.partition(" ")) for p, text in before if text and re.fullmatch(r"(git|tree|settings) \d+", text)):
+        link = next((x for x in (*reversed(p.parents), p) if x.is_symlink()), None)
+        if link:  # there was none: these paths are without links
+            _away(link)
+            off.append("a link in the place of a folder")
+        elif not _exists(p) or str(_number(p if p.is_dir() or kind != "settings" else p.parent)) == number:
+            continue
+        elif kind == "git":
+            out.append(p)
+        elif kind == "tree":
+            if (p / "commondir").is_symlink() or (p / _small(p / "commondir").strip()).resolve() != p.parent.parent:
+                _away(p / "commondir")
+                (p / "commondir").write_text("../..\n")
+                off.append("a worktree's way to other settings")
+            if os.path.lexists(more := p / "config.worktree") and (more.is_symlink() or _keys(more, p)):
+                _away(more)
+                off.append("a worktree's settings")
+        elif not p.is_dir() or any(p.iterdir()):
+            _away(p)
+            off.append(f"{p.name}, which was replaced")
+    return out
+
+
+def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
     """Each .git in the folders, directly below, and where git itself looks into one deeper: a submodule. And what it says
     when it isn't a folder, to compare with later."""
     found = set()
@@ -630,8 +699,9 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     places = _places(zones)
     for g in (*(p / ".git" for p in places), *(g for p in places for g in git_folders(p, Path.home()))):
         off += [other] if _own_folder(g) else []
-    now = repositories(zones)
-    for g in sorted({g for g, _ in now - before}):
+    swapped = _swapped(before, off)
+    now = _found(zones)
+    for g in sorted({*swapped, *(g for g, _ in now - before)}):
         try:
             if g.is_dir() and not g.is_symlink():
                 off += [other] if _own_folder(g) else []
@@ -689,19 +759,39 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
     return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at) or quiet
 
 
+_LISTED: dict[Path, tuple[tuple, list[str]]] = {}
+
+
+def _index(top: Path) -> tuple:
+    """Changes with each change of git's list of files here, also when a command sets its time back. (): not known, or it has a second part."""
+    try:
+        git = top / ".git"
+        git = git if git.is_dir() else (top / _small(git).partition("gitdir:")[2].strip()).resolve()
+        s = (git / "index").stat()
+        return () if any(git.glob("sharedindex.*")) else (str(git), s.st_ino, s.st_ctime_ns, s.st_size)
+    except FileNotFoundError:
+        return ("none",) if git.is_dir() and not os.path.lexists(git / "index") else ()
+    except (OSError, RuntimeError, ValueError):
+        return ()
+
+
 def _linked(tops: list[Path]) -> list[Path]:
     """The folders that these repositories list as another repository. `git status` looks into them."""
     out, todo = [], [t for t in tops if os.path.lexists(t / ".git")]
     while todo:
         top = todo.pop()
-        try:
-            # a command can have written this repository's settings: no way to fetch what is missing in it, which can start a program
-            r = subprocess.run(["git", *_QUIET, "-C", str(top), "ls-files", "-s", "-z", "--sparse"], capture_output=True, text=True, errors="replace", timeout=10,
-                               env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
-        except (OSError, subprocess.SubprocessError):
-            continue
-        new = [top / x.partition("\t")[2] for x in r.stdout.split("\0") if x.startswith("160000 ")]
-        new = [p for p in new if p not in out and os.path.lexists(p / ".git") and _in(p.resolve(), top.resolve())]
+        now, (then, names) = _index(top), _LISTED.get(top, ((), []))
+        if not now or now != then:
+            try:
+                # a command can have written this repository's settings: no way to fetch what is missing in it, which can start a program
+                r = subprocess.run(["git", *_QUIET, "-C", str(top), "ls-files", "-s", "-z", "--sparse"], capture_output=True, text=True, errors="replace", timeout=10,
+                                   env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+            except (OSError, subprocess.SubprocessError):
+                continue
+            names = [x.partition("\t")[2] for x in r.stdout.split("\0") if x.startswith("160000 ")]
+            if r.returncode == 0:
+                _LISTED[top] = now, names
+        new = [p for p in (top / n for n in names) if p not in out and os.path.lexists(p / ".git") and _in(p.resolve(), top.resolve())]
         out, todo = [*out, *new], [*todo, *new]
     return out
 
