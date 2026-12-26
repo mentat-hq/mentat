@@ -13,7 +13,7 @@ import pytest
 _COUNT = itertools.count()
 _OWN = [Path.home() / x for x in (".config/mentat", ".local/share/mentat")]
 _REAL = tuple({f(p) + os.sep for p in _OWN for f in (os.path.abspath, os.path.realpath)})
-_CHANGES = {"os.remove": 1, "os.rename": 2, "os.mkdir": 1, "os.rmdir": 1, "os.truncate": 1, "os.symlink": 2, "os.link": 2, "shutil.rmtree": 1}  # how many paths
+_CHANGES = {"os.remove": 1, "os.rename": 2, "os.mkdir": 1, "os.rmdir": 1, "os.truncate": 1, "os.symlink": 2, "os.link": 2, "shutil.rmtree": 1, "os.chmod": 1}  # how many paths
 
 
 def _stop_real_writes(event: str, args: tuple) -> None:
@@ -61,6 +61,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         newfolders,
         offline,
         ollama,
+        ownfolders,
         presets,
         settings,
     )
@@ -83,6 +84,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(settings, "vscode_file", lambda: None)
     shutil.rmtree(none / "config", ignore_errors=True)
     monkeypatch.setattr(gpuqueue, "LOCK", str(none / "gpu.lock"))  # not this machine's real GPU queue
+    monkeypatch.setattr(ownfolders, "close", lambda: None)  # nor close this person's folders: a program that a test starts does
     monkeypatch.setattr(newfolders, "STEP", 1e-6)  # no VS Code watches the tests' folders
     monkeypatch.setattr(dockerhub, "token", no_download)
     monkeypatch.setattr(enginebuild, "URL", "http://127.0.0.1:9/")
