@@ -44,6 +44,9 @@ _OWN_TOOLS = ("bin", "gpu-run.sh", "gpu-wait.sh", "gpu_queue.py", "gpu.lock")
 _OWN_SHARED = ("prepush-*",)
 # Private folders' parts that a command may read: a local eval loads a model.
 _READABLE = (".local/share/mentat/models",)
+# What git, gh and ssh find a sign-in with.
+SIGNIN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK",
+               "VSCODE_GIT_IPC_HANDLE", "VSCODE_GIT_ASKPASS_NODE", "VSCODE_GIT_ASKPASS_MAIN", "VSCODE_GIT_ASKPASS_EXTRA_ARGS", "VSCODE_IPC_HOOK_CLI")
 # Variables that say where a tool or a certificate is. Any other one opens nothing: NOTES=~/Documents is no tool.
 _TOOLS = ("PATH", "GOPATH", "GOROOT", "GOMODCACHE", "JAVA_HOME", "CONDA_PREFIX", "CONDA_EXE", "MAMBA_ROOT_PREFIX", "VIRTUAL_ENV", "PYTHONPATH",
           "PYTHONHOME", "NODE_PATH", "LD_LIBRARY_PATH", "LIBRARY_PATH", "CPATH", "PKG_CONFIG_PATH", "CMAKE_PREFIX_PATH", "CUDA_HOME", "CUDA_PATH",
@@ -714,7 +717,7 @@ KEYRING = _Keyring()
 
 # The room's first program. Ignoring SIGCHLD clears away ended programs whose parent is gone; without it they stay
 # listed, and a script that waits for one to end waits forever. sh can't pass that on to cat.
-_FIRST = "import os, signal; signal.signal(signal.SIGCHLD, signal.SIG_IGN); os.write(1, b'ready\\n'); os.execlp('cat', 'cat')"
+_FIRST = "import os, signal; signal.signal(signal.SIGCHLD, signal.SIG_IGN); os.write(1, b'ready\\n'); os.environ['PATH'] = '/usr/bin:/bin:/run/current-system/sw/bin'; os.execlp('cat', 'cat')"
 
 
 class _Room:

@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import sietch, difftext, edittx, lineends, links, main_guard, newfolders
+from . import sietch, signin, difftext, edittx, lineends, links, main_guard, newfolders
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -1305,7 +1305,9 @@ class Workspace:
                     self.access.saw_envs(command)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 scratch = scratch_for(self.ui, command)
-                argv = sandbox_argv(command, zones, self.root, scratch=scratch, keep=sietch.opened(self.ui, command, self.root)) if zones else None
+                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
+                argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
+                        or sandbox_argv(command, zones, self.root, **box))
                 if zones and argv is None and not isinstance(zones, ReadOnly):
                     if sietch.stopped_working():
                         return self.run_command(orig, timeout, _ask="mentat's sandbox stopped working")
