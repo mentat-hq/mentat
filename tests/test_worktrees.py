@@ -625,16 +625,24 @@ def test_a_cd_to_the_checkout_or_the_worktree_runs_in_the_worktree(repo):
     assert "NOT RUN" in w.run_command(f"cd {repo}/sub && cat ../a.py")
 
 
-def test_submodules_stay_in_a_new_worktree(ws, repo, tmp_path_factory):
+@pytest.mark.parametrize("dirty", [False, True])
+def test_submodules_stay_in_a_new_worktree(ws, repo, tmp_path_factory, dirty):
     lib = tmp_path_factory.mktemp("lib")
     _git(lib, "init", "-q", "-b", "main")
     _git(lib, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "lib")
     _git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(lib), "vendor/sub")
     _git(repo, "commit", "-qm", "with a submodule")
     _git(repo, "config", "submodule.recurse", "true")
+    if dirty:
+        (repo / "a.py").write_text("x = 5\n")
     ws.write_file("a.py", "x = 2\n")
     assert _git(ws.root, "status", "--porcelain") == "M a.py"
-    assert ws.checkpoint("one")["files"] == ["a.py"]
+    one = ws.checkpoint("one")
+    assert one["files"] == ["a.py"]
+    ws.write_file("a.py", "x = 3\n")
+    ws.checkpoint("two")
+    assert worktree.restore(ws.worktree, one["sha"])[0]
+    assert (ws.root / "a.py").read_text() == "x = 2\n" and _git(ws.root, "status", "--porcelain") == ""
     assert ws.worktree.path.joinpath("vendor/sub").is_dir() and "160000" in _git(ws.root, "ls-tree", "HEAD", "vendor/sub")
 
 

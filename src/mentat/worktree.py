@@ -23,6 +23,10 @@ ADD_FAILED = "git worktree add failed"
 _EXCLUDE_LINE = "/.mentat/worktrees/"
 
 
+# A submodule stays an empty folder here: filling it leaves a `.git` that points nowhere, and git then fails in this folder.
+_NO_RECURSE = ("-c", "submodule.recurse=false")
+
+
 def git(cwd: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
     try:
         r = subprocess.run(sietch.git_words(args, cwd), cwd=cwd, capture_output=True, text=True, timeout=timeout)
@@ -150,7 +154,7 @@ def _add(top: Path, path: Path, *how: str) -> tuple[int, str]:
     folders = [path / name for kind, _, name in entries if " tree " in kind and not name.startswith('"')]
     try:
         newfolders.make(folders)
-        code, out = git(path, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "checkout", "-q", "-f", timeout=120)
+        code, out = git(path, "-c", "core.hooksPath=/dev/null", *_NO_RECURSE, "checkout", "-q", "-f", timeout=120)
     except OSError as e:
         code, out = 1, str(e)
     if code != 0:
@@ -226,7 +230,7 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
     if start != head.strip():
         # Bring the uncommitted changes along as the files' starting state (not committed: the first checkpoint
         # includes them, which is what the person had when they asked).
-        git(wt.path, "read-tree", "-u", "--reset", start)
+        git(wt.path, *_NO_RECURSE, "read-tree", "-u", "--reset", start)
         git(wt.path, "update-ref", STARTED, start)
         git(wt.path, "reset", "-q")
     return wt, ""
@@ -385,7 +389,7 @@ def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
     kept = checkpoint(wt, "unsaved changes before an undo")
     if unsaved and not kept:
         return False, UNSAVED
-    code, out = git(wt.path, "read-tree", "-u", "--reset", _start(wt) if full == wt.base else full)
+    code, out = git(wt.path, *_NO_RECURSE, "read-tree", "-u", "--reset", _start(wt) if full == wt.base else full)
     if code != 0:
         return False, f"could not restore: {out[:200]}"
     label = "the start" if full == wt.base else next((c["label"] for c in list_checkpoints(wt) if c["sha"] == full), full[:7])
