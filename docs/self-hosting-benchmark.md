@@ -319,6 +319,17 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
+### `NETGATE`: the sandbox without a network of its own (ends Jan 9 2027)
+
+With `MENTAT_NETGATE=1`, commands in the sandbox reach the trusted sites, the package servers in `src/mentat/packagehosts.json`
+and this computer's own servers, except known proxies. A server here that fetches pages for others stays a way out. It is not a switch for the model, so no bench run decides it, and it has no
+count in the trace. The deciding test replays about 60 made-up commands with the switch off and on, against a fake server here:
+
+- **Dropped** when the median command takes over 50 ms longer, any command asks that didn't ask before, more than 5% of the
+  commands without network use end differently, or more than 10% of the package installs fail.
+- **On for good** otherwise, after one real read-only install per package manager on CI.
+- A computer where the shared sandbox can't start gives no verdict.
+
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.

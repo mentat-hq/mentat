@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import sietch, signin, difftext, edittx, lineends, links, main_guard, newfolders
+from . import sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
 from . import secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -1304,6 +1304,8 @@ class Workspace:
                 if self.access:
                     self.access.saw_envs(command)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
+                if self.access:
+                    sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
                 box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))

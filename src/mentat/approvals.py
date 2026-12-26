@@ -1179,12 +1179,16 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     from . import sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
+    if not room and sietch.ROOM.closed:
+        return None  # its network was closed before: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
     argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
+    if sietch.ROOM.net and room:
+        argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in sietch.ROOM.net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
