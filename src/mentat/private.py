@@ -30,7 +30,7 @@ _FILES = r"\.(?:csv|tsv|jsonl?|ndjson|txt|sql|xml|dat|xlsx?|parquet|db|sqlite3?|
 _DATA = re.compile(r"(?i).+" + _FILES)
 _READS = re.compile(r"(?i)\S" + _FILES + r"\b|(?:^|[\s;&|(])(?:sqlite3|psql|duckdb|mysql|jq|Rscript|node|(?:uv run )?python[\d.]*)\s+(?!-m\s+(?:pytest|unittest|pip|venv)|-V|--version)")
 _NO_DATA = re.compile(r"(?i)((dev|test|docs?)[-_])?(requirements|constraints)([-_.](dev|test|docs?|base|prod|lock))?\.txt|(CMakeLists|robots)\.txt|(package(-lock)?|composer|[jt]sconfig(\.\w+)?|(\w+\.)?config|manifest|settings|launch|tasks)\.jsonc?|licen[cs]es?(\.txt)?|pom\.xml")
-_VERSION = re.compile(r"(?i)\b(python|node|npm|java|jdk|go|rust|ruby|php|perl|gcc|clang|cmake|cuda|ubuntu|debian|fedora|postgres\w*|mysql|sqlite|redis|numpy|pandas|scipy|torch|pytorch|django|react|vue|angular|typescript|docker|kubernetes|linux|kernel|version|v)[ =@+]*v?\d+(\.\d+)+(?![\d.]*\s?(?:%|[KMGT]i?B\b))")
+_VERSION = re.compile(r"(?i)\b(python|node|npm|java|jdk|go|rust|ruby|php|perl|gcc|clang|cmake|cuda|ubuntu|debian|fedora|postgres\w*|mysql|sqlite|redis|numpy|pandas|scipy|torch|pytorch|django|react|vue|angular|typescript|docker|kubernetes|linux|kernel|version|v)[ =@+]*v?\d+(\.\d+){1,5}(?![\d.]*\s?(?:%|[KMGT]i?B\b))")
 _CODE = re.compile(r"(?i)\b(error|errno|code|status|sqlstate|port|line|pid|exit)\b(\W{0,3})\d+\b")  # what a search is for
 _FETCH = {"curl", "wget", "http", "https", "xh", "xhs", "lynx", "w3m", "links", "aria2c"}
 _FINDS = {"ddgr", "googler", "surfraw"}  # search programs, with no address in the command
