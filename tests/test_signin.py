@@ -30,6 +30,7 @@ def git(at, *args):
 
 @pytest.fixture
 def place(tmp_path, monkeypatch):
+    sietch.ROOM.end(), sietch.ROOM.pending.clear()  # what a test before left running
     home, server = tmp_path / "home", tmp_path / "server/me/app.git"
     proj = home / "dev/proj"
     for f, text in {".ssh/id_test": "k", ".config/gh/hosts.yml": "oauth_token: t", ".local/bin/myssh": SSH, ".local/bin/gh": GH, "dev/proj/a.py": "1",
