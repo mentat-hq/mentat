@@ -1,0 +1,147 @@
+"""How often a comparison of groups calls out a difference that isn't there, and how often it sees one that is: code alone, no model.
+
+  uv run python bench/erg/compare_check.py --runs 400
+
+Made-up files of the kinds that fool a plain ANOVA: wafers of one lot, one operator's readings, times to the minute that hardly ever
+repeat while everything drifts, shifts and lots together. Bar for every kind: at most 7.5% false alarms (5% is what p < 0.05 promises,
+and 400 runs scatter by 1.1), and a planted difference seen at least as often as KINDS says. Takes about 30 minutes on 4 cores.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import os
+import random
+import sys
+import tempfile
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from mentat.erg import chart
+
+START = datetime.datetime(2026, 3, 1)
+
+
+def lots(r: random.Random, gap: float, per: int = 6, size: int = 25, spread: float = 1.0) -> Iterator[dict]:
+    """Every tool has lots of its own."""
+    for t in range(3):
+        for k in range(per):
+            level = r.gauss(gap * (t == 0), spread)
+            for i in range(size):
+                yield {"tool": f"T{t}", "lot": f"L{t}{k}", "wafer": i + 1, "y": level + r.gauss(0, 1)}
+
+
+def operators(r: random.Random, gap: float) -> Iterator[dict]:
+    """The same operators and the same lots on every tool."""
+    who, what = [r.gauss(0, 0.5) for _ in range(4)], [[r.gauss(gap * (t == 0), 1) for _ in range(8)] for t in range(3)]
+    for t in range(3):
+        for k in range(8):
+            for i in range(12):
+                yield {"tool": f"T{t}", "lot": f"L{t}{k}", "operator": f"O{i % 4}", "y": what[t][k] + who[i % 4] + r.gauss(0, 1)}
+
+
+def minutes(r: random.Random, gap: float) -> Iterator[dict]:
+    """Days have a level of their own, and one tool runs more often late than early."""
+    level = [d * 0.1 + r.gauss(0, 0.5) for d in range(20)]
+    for _ in range(300):
+        t, d = r.randrange(4), r.randrange(20)
+        if t == 0 and r.random() < 0.6:
+            d = r.randrange(10, 20)
+        yield {"tool": f"T{t}", "at": f"{START + datetime.timedelta(days=d, minutes=r.randrange(1440)):%Y-%m-%d %H:%M}", "y": level[d] + gap * (t == 0) + r.gauss(0, 1)}
+
+
+def shifts(r: random.Random, gap: float) -> Iterator[dict]:
+    for t in range(3):
+        for s in range(2):
+            for _ in range(6):
+                yield {"tool": f"T{t}", "at": ("day", "night")[s], "y": 3 * s + gap * (t == 0) + r.gauss(0, 1)}
+
+
+def lots_in_shifts(r: random.Random, gap: float) -> Iterator[dict]:
+    for t in range(3):
+        for s in range(2):
+            for k in range(4):
+                level = r.gauss(3 * s + gap * (t == 0), 1)
+                for _ in range(10):
+                    yield {"tool": f"T{t}", "at": ("day", "night")[s], "lot": f"L{t}{s}{k}", "y": level + r.gauss(0, 1)}
+
+
+def days(r: random.Random, gap: float) -> Iterator[dict]:
+    """Tools react to each day in their own way, so the readings of one day say little."""
+    for d in range(6):
+        for t in range(3):
+            level = r.gauss(d + gap * (t == 0), 0.7)
+            for _ in range(8):
+                yield {"tool": f"T{t}", "at": f"{START + datetime.timedelta(days=d):%Y-%m-%d}", "y": level + r.gauss(0, 1)}
+
+
+def lots_in_batches(r: random.Random, gap: float) -> Iterator[dict]:
+    for t in range(3):
+        for b in range(4):
+            batch = r.gauss(gap * (t == 0), 1)
+            for k in range(3):
+                level = r.gauss(batch, 1)
+                for i in range(9):
+                    yield {"tool": f"T{t}", "batch": f"B{t}{b}", "lot": f"L{t}{b}{k}", "operator": f"O{i % 3}", "y": level + r.gauss(0, 1)}
+
+
+def center_and_edge(r: random.Random, gap: float) -> Iterator[dict]:
+    """Every wafer has readings of both, so its readings in one zone are no wafer of their own."""
+    for t in range(3):
+        for w in range(6):
+            level = r.gauss(gap * (t == 0), 1)
+            for i in range(10):
+                yield {"tool": f"T{t}", "wafer": f"W{t}{w}", "at": ("center", "edge")[i % 2], "y": level + i % 2 + r.gauss(0, 0.5)}
+
+
+KINDS = {  # rows, a gap to plant, and how often it has to be seen
+    "6 lots a tool": (lots, 2.5, 0.85),
+    "3 lots a tool": (lambda r, gap: lots(r, gap, 3), 4, 0.7),
+    "lots that don't differ": (lambda r, gap: lots(r, gap, spread=0), 0.8, 0.85),
+    "operators and lots": (operators, 2, 0.7),
+    "times to the minute": (minutes, 0.7, 0.8),
+    "2 shifts": (shifts, 1.6, 0.85),
+    "lots in 2 shifts": (lots_in_shifts, 2, 0.7),
+    "6 days": (days, 2, 0.8),
+    "lots inside batches": (lots_in_batches, 4, 0.8),
+    "center and edge": (center_and_edge, 2.5, 0.8),
+}
+
+
+def one(job: tuple[int, str, bool, str]) -> bool:
+    seed, kind, planted, engine = job
+    if engine:
+        from mentat import engine as home
+        home.DIR = Path(engine)
+    make, gap, _ = KINDS[kind]
+    rows = list(make(random.Random(seed), gap if planted else 0))
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp, "t.csv")
+        f.write_text("\n".join([",".join(rows[0]), *(",".join(map(str, r.values())) for r in rows)]) + "\n")
+        found = chart.answer(f, {"chart": "compare", "y": "y", "group": "tool"} | ({"x": "at"} if "at" in rows[0] else {}), Path(tmp, "home"))
+    return found.test is not None and found.test.p < 0.05
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--runs", type=int, default=400)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--engine", default="", help="folder of mentat's engine, if not the usual one")
+    p.add_argument("--only", default="", help="kinds whose name holds this")
+    a = p.parse_args()
+    ok = True
+    with ProcessPoolExecutor(os.cpu_count()) as pool:
+        for kind, (_, _, bar) in ((k, v) for k, v in KINDS.items() if a.only in k):
+            false = sum(pool.map(one, [(a.seed + i, kind, False, a.engine) for i in range(a.runs)], chunksize=4)) / a.runs
+            seen = sum(pool.map(one, [(a.seed + i, kind, True, a.engine) for i in range(a.runs // 4)], chunksize=4)) / (a.runs // 4)
+            good = false <= 0.075 and seen >= bar
+            ok &= good
+            print(f"{'ok  ' if good else 'FAIL'} {kind:24} false alarms {false:6.1%}   planted difference seen {seen:4.0%} (bar {bar:.0%})", flush=True)
+    print("PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

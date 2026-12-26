@@ -77,7 +77,8 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
         best = min(outer or plain, key=lambda c: tried[c]["k"])  # the coarsest covers the finer ones inside it
         crossed = [c for c in outer if c != best and tried[best]["many"] and across(c, best)]
         crossed = [c for c in crossed if all(tried[o]["k"] >= tried[c]["k"] or across(c, o) for o in crossed)]  # lots inside a batch: the batch
-        best, *others = sorted([best, *crossed], key=lambda c: -_share(tried[c]))  # an operator's mean over all lots would hide how much lots differ
+        # An operator's mean over all lots would hide how much lots differ. So lots that ran on one tool only come first, then what explains more
+        best, *others = sorted([best, *crossed], key=lambda c: (tried[c]["different"] < tried[c]["k"], -_share(tried[c])))
         found.by, found.alone = [best], tried[best]["many"] == 0
         if not found.alone:
             found.said = [f'Readings of the same {c} may belong together too: "unit": "{c}" counts each {c} once instead.' for c in others[:2]]
