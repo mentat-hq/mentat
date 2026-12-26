@@ -234,7 +234,7 @@ def report(ui, answer: str) -> str:
         out.append("**Skipped, these need your yes**\n\n" + "\n".join(todo) + "\n\nTell me which ones to do.")
     if agents:
         out.append("**Not run, Hands-off doesn't start other AI agents**\n\n" + "\n".join(lines[x] for x in lines if x in agents)
-                   + "\n\nYou can change this in Settings under Access, or with `--other-agents` in the terminal.")
+                   + "\n\nYou can change this in Settings under Security, or with `--other-agents` in the terminal.")
     if s.unboxed:
         out.append(s.unboxed)
         s.unboxed = ""

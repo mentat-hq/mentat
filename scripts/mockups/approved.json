@@ -77,6 +77,11 @@
       "date": "2026-12-26",
       "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
+    "hands-off-trust-site/card": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "Trust site button on the Hands-off card. The person approved its picture on Dec 25 2026."
+    },
     "hands-off/popover": {
       "sha": "8d167391e93d09f8facd02e33274e561068235fc",
       "date": "2026-12-26",
@@ -178,39 +183,54 @@
       "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
     "settings-inside/access": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/agent": {
-      "sha": "fa08205a188876bb1ad28810eb5c76c19dafcf28",
-      "date": "2026-12-25",
-      "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/build": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/models": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/needs-you": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-inside/project": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-narrow/agent": {
       "sha": "fa08205a188876bb1ad28810eb5c76c19dafcf28",
       "date": "2026-12-25",
       "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
+    },
+    "settings-security/access": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
+    },
+    "settings-security/many": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
+    },
+    "settings-security/refused": {
+      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "date": "2026-12-26",
+      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
     },
     "starters/hidden-one": {
       "sha": "8d167391e93d09f8facd02e33274e561068235fc",

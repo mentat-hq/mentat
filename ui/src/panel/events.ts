@@ -22,7 +22,7 @@ export interface SshHost { alias: string; hostname: string; user?: string; port?
 export interface HandsOffFolder { path: string; on?: boolean; why?: string; kind?: string }
 export interface AutoPreset { id: string; label: string; detail?: string; hot?: boolean }
 export interface Progress { phase: string; tok_s?: number; gpu?: number | null; silent: number }
-export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string }
+export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string; site?: string }
 export interface ContextRule { label: string; sub: string; rules?: number; tokens: number }
 export interface ContextPin { path: string; kind: string; start?: number; end?: number; how: string; tokens: number }
 export interface ContextNote { text: string; by: string; at: number }

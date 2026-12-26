@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+from . import plaincurl
 from .approvals import _SHELL_PROGS, _fill_text, _tokenize, each_command, stdin_code
 from .other_agents import started
 
@@ -37,7 +38,9 @@ _HTTPIE_ITEM = re.compile(r"[^=:@/]*(?::=|=@|=(?!=)|@)")
 
 
 def sends_to(ui, command: str) -> str:
-    """The other computer that this command sends data to, or ""."""
+    """The other computer that this command sends data to, or "". A trusted site doesn't count (plaincurl.py)."""
+    if getattr(ui, "access", None) is not None:
+        command = plaincurl.rest(ui.access, command)
     # Each $(...) is looked at by itself. In the command around it one word stands for it, so that
     # `V=$(curl -s URL | cut -d x)` isn't a curl with cut's words.
     text, found = re.sub(r"\$\(\([^()]*\)\)", "1", stdin_code(command)), []

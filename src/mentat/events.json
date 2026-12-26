@@ -544,6 +544,11 @@
    "extension",
    "panel"
   ],
+  "sites": [
+   "agent",
+   "extension",
+   "panel"
+  ],
   "skipped": [
    "agent",
    "extension",
