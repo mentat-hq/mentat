@@ -25,7 +25,6 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import modes as modes_mod
-from . import sites
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
 from . import steer as steer_mod
@@ -2403,11 +2402,8 @@ class JsonUI(TerminalUI):
                         agent.add_steer(item)
                 elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
-                elif kind == "sites":  # at once, for Settings
-                    sites.message(self, agent.access, msg)
-                    blocked.again(self)
-                elif kind == "blocked":  # at once, during a run too
-                    blocked.message(self, msg)
+                elif kind in ("sites", "blocked"):  # at once, during a run too
+                    blocked.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
                     threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
                 elif kind == "unsteer":
@@ -2480,10 +2476,7 @@ class JsonUI(TerminalUI):
     def emit(self, event: dict) -> None:
         if _is_activity(event):
             self.last_activity = time.monotonic()
-        if event.get("type") in ("done", "cancelled"):
-            event = blocked.ends(self, event)
-        elif event.get("type") == "error":
-            blocked.of(self).now = {}  # not under a later answer
+        event = blocked.ends(self, event)
         try:
             with self.run_log.lock:
                 self.run_log.add(event)

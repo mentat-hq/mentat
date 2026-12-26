@@ -27,7 +27,7 @@ def end(ui, *names, **event):
 
 
 def press(ui, act="trust", n=1):
-    blocked.message(ui, {"id": f"{blocked.of(ui).word}-{n}", "act": act})
+    blocked.message(ui, ui.access, {"id": f"{blocked.of(ui).word}-{n}", "act": act})
     return ui.said[-1]["sites"][0]
 
 
@@ -59,7 +59,7 @@ def test_a_site_that_no_line_can_trust(ui, name, why):
 def test_a_press_that_names_no_line_does_nothing(ui, msg):
     sites.allow(ui.access, True)
     end(ui, "a.corp")
-    blocked.message(ui, {k: v.replace("WORD", blocked.of(ui).word) if isinstance(v, str) else v for k, v in msg.items()})
+    blocked.message(ui, ui.access, {k: v.replace("WORD", blocked.of(ui).word) if isinstance(v, str) else v for k, v in msg.items()})
     assert not sites.trusted(ui.access)
 
 
@@ -68,7 +68,7 @@ def test_an_old_line_never_means_a_new_site(ui, tmp_path):
     old = end(ui, "grafana.corp")["sites"][0]["id"]
     after = make(tmp_path)  # mentat started again
     end(after, "evil.example")
-    blocked.message(after, {"id": old, "act": "trust"})
+    blocked.message(after, after.access, {"id": old, "act": "trust"})
     assert not sites.trusted(after.access) and after.said == [{"type": "blocked", "sites": [{"id": old, "trusted": False, "undo": False, "why": blocked.CHECK}]}]
 
 
@@ -84,6 +84,13 @@ def test_three_lines_and_a_number(ui):
 def test_a_stop_with_nothing_running_keeps_them(ui):
     assert end(ui, "a.corp", type="cancelled", idle=True) is None
     assert end(ui)["sites"][0]["site"] == "a.corp"
+
+
+def test_settings_move_the_lines_and_an_error_ends_them(ui):
+    end(ui, "a.corp")
+    blocked.message(ui, ui.access, {"type": "sites", "act": "allow", "on": True})
+    assert [x["type"] for x in ui.said] == ["sites", "blocked"] and ui.said[-1]["sites"][0]["why"] == ""
+    assert end(ui, "b.corp", type="error") is None and end(ui) is None
 
 
 def test_a_port_that_the_gate_refuses_is_not_trusted(ui):

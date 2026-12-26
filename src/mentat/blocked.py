@@ -92,8 +92,10 @@ def _later(ui) -> None:
 
 
 def ends(ui, event: dict) -> dict:
-    """The event that ends a run, with its lines."""
-    if event.get("idle") or event.get("reacted"):
+    """An event on its way to the panel: the one that ends a run gets its lines."""
+    if event.get("type") == "error":
+        of(ui).now = {}  # not under a later answer
+    if event.get("type") not in ("done", "cancelled") or event.get("idle") or event.get("reacted"):
         return event
     try:
         if numbers := _take(ui):
@@ -114,8 +116,12 @@ def again(ui) -> None:
         pass  # they are asked for again at the next press
 
 
-def message(ui, msg: dict) -> None:
-    """The person pressed a line's button. Never raises: this runs where the agent reads every message of the panel."""
+def message(ui, access, msg: dict) -> None:
+    """The person pressed a line's button, or changed the sites in Settings. Never raises: this runs where the agent reads
+    every message of the panel."""
+    if msg.get("type") == "sites":
+        sites.message(ui, access, msg)
+        return again(ui)
     try:
         b, at = of(ui), str(msg.get("id"))[:40]
         n = int(at.removeprefix(b.word + "-")) if re.fullmatch(rf"{b.word}-\d{{1,9}}", at) else 0
