@@ -26,6 +26,7 @@ def test_the_result_that_ends_it():
     assert not keep(on={"p0": bad, "p1": bad}) and not keep(on={"i0": bad, "i1": bad}) and not keep(ms=51.0)
     assert not keep(on={"p0": (0, "x", 9.0, 1)}) and not keep(on={"c": (0, "x", 9.0, 0)})
     assert keep(off={"p0": bad}) is None and keep(off={"i0": (0, "y", 9.0, 0)}) is None  # it failed without the switch too
+    assert not replay.verdict(SHAPES, *results(on={"i0": bad}), real=True)["keep"] and replay.verdict(SHAPES, *results(ms=90.0), any_speed=True)["keep"]
 
 
 def test_every_group_is_there():

@@ -583,6 +583,7 @@ class TerminalUI:
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
+        self.ssh_rules: list[dict] = []   # ssh approvals remembered until the chat is cleared
         self.allow, self.saved_allow = allow or [], True  # saved_allow: the saved allowed commands count too (not with --allow)
         self.auto_edit, self.edit_outside = auto_edit, False
         self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
@@ -913,7 +914,10 @@ class Agent:
         self.sysops = self.profile == "sysops"
         self.session_file = session_file
         ident = local_identity()
-        self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs)
+        if getattr(ui, "ssh_rules", None) is None:
+            ui.ssh_rules = []
+        # Shared on ui so every worker in the chat keeps ssh rules allowed "for this chat".
+        self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs, session_rules=ui.ssh_rules)
         if callable(getattr(ui, "emit", None)) and not getattr(ui, "_ssh_activity_on", False):
             # The Hosts view shows what runs over ssh right now, and a notice when a long job ends.
             ui._ssh_activity_on = True
@@ -957,7 +961,7 @@ class Agent:
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.think_off = False                        # the next reply comes without a thought
-        self.push = editpush.EditPush(False, [])      # a worker that only plans is asked for its first edit
+        self.push = editpush.EditPush(False)          # a worker that only plans is asked for its first edit
         self.effort = ""                              # orchestrator workers: the model's thinking level for coding
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
@@ -2040,7 +2044,7 @@ class Agent:
         checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
         bad, empties, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), 0, False
-        self.push = editpush.EditPush(getattr(self.ws, "in_worker", False) and not (self.plan or hosts_note), self.ws.undo)  # over SSH no edit shows
+        self.push = editpush.EditPush(getattr(self.ws, "in_worker", False) and not (self.plan or hosts_note), self.ws)  # over SSH no edit shows
         turns = hardware.max_turns(MAX_TURNS)
         for _ in range(turns):
             if self.cancel.is_set():
@@ -2198,7 +2202,7 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if focus is not None and focus.skipped:   # #430: name the tests the done-gate left alone
+                if focus is not None:   # #430: name the tests the done-gate left alone
                     reply["content"] = focus.disclosure() + str(reply.get("content") or "")
                 self.save_session()
                 return reply["content"]

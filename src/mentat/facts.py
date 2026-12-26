@@ -218,6 +218,8 @@ def unbacked(sentence: str, facts: dict) -> str:
             return "the tests did not run (see Checks)"
         if _ALL_TESTS.search(sentence) and any(d.startswith("NOT FINISHED") for d in facts.get("not_run", {}).values()):
             return "the run of all tests did not finish (see Checks)"
+        if _ALL_TESTS.search(sentence) and any("failed in the full run" in line for _, line in checks.values()):
+            return "some tests failed in the full run (see Checks)"
         if not all(ok for ok, _ in checks.values()):
             return "a check failed (see Checks)"
         if facts.get("ran") and _SAW.search(sentence) and not named:

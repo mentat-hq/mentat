@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from mentat import agent, checks, facts
+from mentat import agent, checks, facts, focused
 from test_agent import FakeUI
 
 
@@ -508,6 +508,8 @@ def test_a_full_run_that_only_ran_out_of_time_does_not_send_the_worker_back(tmp_
 
 
 def test_a_run_that_names_its_failure_or_the_changes_own_hanging_test_still_goes_back(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(focused, "on_base", lambda *a: focused.Run(ok=True))
+    monkeypatch.setattr(focused, "pytest", lambda *a, **k: focused.Run(ok=False, failed={"tests/test_b.py::test": "assert 0"}))   # still fails
     _, _, out = _pr_run(tmp_path, monkeypatch, "FAILED (exit code 1)\nFAILED tests/test_b.py::test - assert 0")
     assert out == "Again."   # it was sent back once
     named = tmp_path / "named"

@@ -143,7 +143,7 @@ Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
 - `steer_answered`, `steer_latency_s`: whether a mid-run message from the person was picked up
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
-- transcript (`events.jsonl`) and `diff.patch` saved for every task, and the end of the engine's `server.log` for one that fails
+- transcript (`events.jsonl`; `run_start` holds what each worker was told, the conductor's notes included) and `diff.patch` saved for every task, and the end of the engine's `server.log` for one that fails
 - `seed` and `env`: the sampling seed and every `MENTAT_` setting of the run, in `summary.json` next to the commit and
   the model's checksum. Names that look like a key, token, secret or password are left out
 - `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
@@ -339,10 +339,17 @@ First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
 - 2 of 24 installs and downloads failed: one that starts with an empty environment, and a program that doesn't look at the proxy
   variables. Such programs lose the network under this switch.
 - With `--real`, uv, pip, npm, cargo, a git clone and a Hugging Face file each installed from the real servers, off and on.
-- Not tried: ssh, `git lfs`, Java, `dig`, and databases on another computer.
+- With `--more`, Maven (3 and 4), Gradle, Go and `git lfs` each installed from the real servers on odin. None of the real installs may fail.
+- A command that sets `MAVEN_OPTS` or `GRADLE_OPTS` itself loses the network. The project's own values stay in front of the gate's.
+- Not working under this switch: ssh, `dig`, databases on another computer, `fetch()` in Node before version 24, and Java programs
+  other than Maven and Gradle. A note says so.
+- On GitHub (Dec 26 2026) the rules hold too: Linux and a new WSL Ubuntu each lost the same 2 of 24, and all 12 real installs
+  worked. On GitHub's Linux 2 of the 48 other commands failed as well: the computer's own name comes from a name server there, so
+  a command that looks itself up by name finds nothing.
+- Not tried: `git lfs` files on GitHub itself.
 
 The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
-account can still send to GitHub, npm or Hugging Face. A limit on bytes there was built and dropped: any password fits under it, and
+account can still send to GitHub, npm, Hugging Face or the Gradle plugin portal. A limit on bytes there was built and dropped: any password fits under it, and
 a long session could use it up.
 
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)

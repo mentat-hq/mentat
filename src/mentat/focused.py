@@ -6,7 +6,9 @@ the time limit. Haiku instead checked that the failing test already failed on ba
 A failing test is left alone, whatever else fails, only when it fails on base with the same message, is not in the
 changed files' test files and the task doesn't name it: a test the task is about must pass. The full pytest is re-run and
 may fail in those tests only, and the final reply names them. pytest's own --deselect would also leave out every test
-whose name starts the same (test_old, test_older). Base = where the worker started (its own commits count as the change),
+whose name starts the same (test_old, test_older). A failure that isn't old is run once more on the changed code,
+after the change's own tests: one that passes there failed only beside others (a full machine, something left behind). It is
+left alone too, and named apart, because such a break can still be the change's. Base = where the worker started (its own commits count as the change),
 checked out in a throwaway detached worktree (the working tree is never touched, so a kill or a second worker can't
 lose edits). Both runs get the write sandbox the failing check had: some tests fail only in there (#311).
 
@@ -218,6 +220,7 @@ class Focused:
         # {project: the base when there is no worktree}; "" is mentat's own folder, others are in a folder of projects
         self.start = {name: _head(root / name) for name in ("", *projects.inside(root))} if root is not None else {}
         self.skipped: list[str] = []     # node ids the done-gate left out
+        self.crowded: list[str] = []     # and those that failed in the full run only
         self.before: dict[str, dict[str, str]] = {}   # {project: what failed on base and how}, the same for the whole task
 
     def gate(self, agent, fails: list[tuple[str, str]], trip: Callable[[str], None]) -> list[tuple[str, str]]:
@@ -225,7 +228,7 @@ class Focused:
         full suite. With others beside them, the model is told about those others only."""
         left = []
         if any(projects.label_of(label)[1] == "pytest" for label, _ in fails):
-            self.skipped = []
+            self.skipped, self.crowded = [], []
         for label, result in fails:
             if projects.label_of(label)[1] == "pytest":
                 result = self._without_old(agent, label, result, trip)
@@ -246,7 +249,8 @@ class Focused:
         diff = diff_files(root, start)
         mine = set(test_files(root, diff)) | {f for f in diff if edittx.is_test_file(Path(f))}
         old: set[str] = set()
-        new_fails, said = dict(now.failed), result
+        crowded: set[str] = set()
+        new_fails, said, complete = dict(now.failed), result, False
         for _ in range(3):   # -x in _run_checks stops at the first failure; the full run may show more
             others = {t: m for t, m in new_fails.items()
                       if t.partition("::")[0] not in mine and t.split("::")[-1].split("[")[0] not in self.task}
@@ -254,34 +258,61 @@ class Focused:
                 agent.ui.info(f"→ check on base: {len(ask)} failing test(s)")
                 known |= on_base(root, ask, start, zones, agent.cancel).failed
             old |= {t for t, m in others.items() if same_failure(known.get(t), m)}
-            if left := {t: m for t, m in new_fails.items() if t not in old}:   # the change's own, or it touched them
-                return self._without(said or _summary(left), old) if old else result
-            agent.ui.info(f"→ check: pytest without {len(old)} pre-existing failure(s)")
+            left = {t: m for t, m in new_fails.items() if t not in old | crowded}
+            if again := [t for t in left if t in others]:
+                agent.ui.info(f"→ check: {len(again)} failing test(s) again, without the rest of the suite")
+                own = sorted(f for f in mine if (root / f).is_file())   # first, so that what they leave behind still shows
+                run = pytest(root, ["--maxfail=0", *own, *again], zones=zones, cancel=agent.cancel)
+                crowded |= (run.passed - run.failed.keys()) & set(again)   # one that breaks while it cleans up is in both
+                left = {t: m for t, m in left.items() if t not in crowded}
+            if left:   # the change's own, or it touched them
+                if not old | crowded:
+                    return result
+                return self._without(_summary(left) if crowded or not said else said, old, crowded)
+            if complete:
+                return self._leave(agent, project, label, old, crowded, trip)
+            agent.ui.info(f"→ check: pytest without {len(old | crowded)} failure(s) left aside")
             skip_non_tty = (
                 _NON_TTY_DESELECT not in self.task
                 and not any(Path(f).name in ("test_cli.py", "test_cli_e2e.py") for f in mine)
             )
             rest = pytest(root, ["--maxfail=0"], skip_non_tty=skip_non_tty, zones=zones,
                           cancel=agent.cancel)
-            if rest.ok is True or (rest.failed and not rest.unseen and old.issuperset(rest.failed)):
-                self.skipped += sorted(f"{project}/{t}" if project else t for t in old)
-                trip("pre_existing_skipped")
-                agent.actions.append({"kind": "command", "what": f"check: {label}", "status": "ok",
-                                      "detail": f"all but {len(old)} that failed before the change"})
-                return ""
-            new_fails = {t: m for t, m in rest.failed.items() if t not in old}
+            if rest.ok is True or (rest.failed and not rest.unseen and (old | crowded).issuperset(rest.failed)):
+                return self._leave(agent, project, label, old, crowded, trip)
+            complete = not rest.unseen
+            new_fails = {t: m for t, m in rest.failed.items() if t not in old | crowded}
             if rest.ok is None or not new_fails:
                 return self._without("exit code 1\nThe full run gave no clear result: it ran out of time, could not start, "
-                                     "or more tests failed than it names.", old)
+                                     "or more tests failed than it names.", old, crowded)
             said = ""
-        return self._without(_summary(new_fails), old)
+        return self._without(_summary(new_fails), old, crowded)
+
+    def _leave(self, agent, project: str, label: str, old: set[str], crowded: set[str], trip: Callable[[str], None]) -> str:
+        """Nothing is left for the model to fix: note which tests were left out, for the report."""
+        why = []
+        for tests, names, guard, text in ((crowded, self.crowded, "crowded_skipped", "failed in the full run and passed when run again"),
+                                          (old, self.skipped, "pre_existing_skipped", "that failed before the change")):
+            if tests:
+                names += sorted(f"{project}/{t}" if project else t for t in tests)
+                trip(guard)
+                why.append(f"{len(tests)} {text}")
+        agent.actions.append({"kind": "command", "what": f"check: {label}", "status": "ok", "detail": "all but " + " and ".join(why)})
+        return ""
 
     @staticmethod
-    def _without(said: str, old: set[str]) -> str:
-        return f"{said}\nLeave these alone, they failed the same way before your change: {', '.join(sorted(old))}"
+    def _without(said: str, old: set[str], crowded: set[str]) -> str:
+        if old:
+            said += f"\nLeave these alone, they failed the same way before your change: {', '.join(sorted(old))}"
+        if crowded:
+            said += f"\nLeave these alone, they passed when run again without the rest of the suite: {', '.join(sorted(crowded))}"
+        return said
 
     def disclosure(self) -> str:
+        """What the final reply says about the tests that were left out."""
+        crowded = (f"Note: {len(self.crowded)} test(s) failed when the whole suite ran and passed when run again without it: "
+                   f"{', '.join(self.crowded)}. That is often a full machine, but this change can still be the cause.\n\n") if self.crowded else ""
         if not self.skipped:
-            return ""
-        return (f"Note: the full test suite passes apart from {len(self.skipped)} test(s) that fail the same way "
+            return crowded
+        return crowded + (f"Note: the full test suite passes apart from {len(self.skipped)} test(s) that fail the same way "
                 f"on the base commit, so this change didn't cause them: {', '.join(self.skipped)}.\n\n")

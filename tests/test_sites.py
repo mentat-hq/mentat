@@ -60,6 +60,19 @@ def test_remotes_are_taken_over_once(acc):
     assert sites.record(acc) == [] and len(sites.trusted(acc)) == 2
 
 
+def test_a_site_for_every_project_leaves_the_remotes_to_be_taken_over(acc):
+    sites.change(acc, "harbor.corp", True, project=False), sites.change(acc, "loki.corp", True, project=False), sites.change(acc, "loki.corp", False, project=False, only=True)
+    subprocess.run(["git", "-C", str(acc.root), "remote", "add", "later", "https://git.corp/me/later.git"], check=True)
+    assert "git.corp/me/later" in sites.record(acc) and sites.trusts(acc, "https://git.corp/me/later")
+    subprocess.run(["git", "-C", str(acc.root), "remote", "add", "evil", "https://evil.example/x/y.git"], check=True)
+    sites.change(acc, "loki.corp", True, project=False)
+    assert sites.record(acc) == [] and not sites.trusts(acc, "https://evil.example/x/y")
+
+
+def test_a_remote_can_be_trusted_before_hands_off_ever_started(acc):
+    assert sites.change(acc, "github.com/me/app", True) == "github.com/me/app" and "github.com/me/app" in sites.trusted(acc)
+
+
 def test_the_list_changes_from_a_terminal_only(acc, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", SimpleNamespace(isatty=lambda: False))
     assert cli.main(["sietch", "sites", "add", "harbor.corp"]) == 1 and sites.trusted(acc) == []

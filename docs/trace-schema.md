@@ -131,6 +131,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `loop_nudge` | the same call kept giving the same result; asked to try something else |
 | `loop_stop` | the loop guard stopped the run |
 | `pre_existing_skipped` | the done-gate's pytest passed once pre-existing failures were deselected |
+| `crowded_skipped` | a test failed in the run of all tests and passed when run again after the change's own tests: left alone, and named in the reply |
 | `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
 | `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |
 

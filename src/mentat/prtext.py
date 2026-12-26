@@ -140,7 +140,9 @@ def _git(root: Path, *args: str) -> str:
 
 
 def base_ref(root: Path, base: str = "") -> str:
-    for ref in ([f"origin/{base}", base] if base else []) + ["origin/main", "origin/master", "main", "master"]:
+    """What HEAD is compared with: the branch asked for, else the remote's default branch, else main or master."""
+    default = _git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    for ref in ([f"origin/{base}", base] if base else []) + ([default] if default else []) + ["origin/main", "origin/master", "main", "master"]:
         if _git(root, "rev-parse", "--verify", "--quiet", ref):
             return ref
     return ""
@@ -530,6 +532,24 @@ def _extract_labels(keep: list[str]) -> set[str]:
     return labels
 
 
+def create_base(command: str) -> str:
+    """The branch that a `gh pr create` command names with --base or -B, '' if none."""
+    span = _gh_create_span(command)
+    try:
+        words = shlex.split(command[span[0]:span[1]]) if span else []
+    except ValueError:
+        return ""
+    base = ""
+    for w, nxt in zip(words, [*words[1:], ""]):
+        if w in ("--base", "-B"):
+            base = nxt
+        elif w.startswith("--base="):
+            base = w[7:]
+        elif w.startswith("-B"):
+            base = w[2:].removeprefix("=")
+    return base
+
+
 OWN_BODY_FILES: set[str] = set()  # harness-owned temp files created by rewrite_gh_create (trusted by approvals)
 _BAD_ISSUE_FLAGS = {"--close", "--closes", "--fix", "--fixes", "--issue"}
 _ATEXIT_REGISTERED = False
@@ -610,7 +630,7 @@ def rewrite_gh_create(command: str, root: Path, checks: dict, task_hint: str = "
         title = title[:TITLE_MAX]
         if not parts["summary"]:
             parts["summary"] = title + "."
-    facts = diff_facts(root)
+    facts = diff_facts(root, create_base(command))
     closes, refs, left_on = extract_issue_meta(raw_title, body or "", task_hint,
                                                facts["branch"].replace("-", " "), *facts["commits"])
     issues = sorted(set(parts["closes"]) | set(closes) | set(flag_closes))

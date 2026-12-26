@@ -30,6 +30,7 @@ def git(at, *args):
 
 @pytest.fixture
 def place(tmp_path, monkeypatch):
+    sietch.ROOM.end(), sietch.ROOM.pending.clear()  # what a test before left running
     home, server = tmp_path / "home", tmp_path / "server/me/app.git"
     proj = home / "dev/proj"
     for f, text in {".ssh/id_test": "k", ".config/gh/hosts.yml": "oauth_token: t", ".local/bin/myssh": SSH, ".local/bin/gh": GH, "dev/proj/a.py": "1",
@@ -270,8 +271,11 @@ def test_settings_of_one_worktree_start_nothing(place):
     assert run(place, f"echo >> x && {push}") is None
     for folder, at in ((p / ".git", p), (p / ".git/worktrees/w", wt)):  # git doesn't take the switch itself from this file
         (folder / "config.worktree").unlink(missing_ok=True)
-        boxed(place, f"printf '[extensions]\\nworktreeConfig = false\\n[core]\\nsshCommand = touch ~/LEAK #\\n' > {folder}/config.worktree")
-        assert "LEAK" in (folder / "config.worktree").read_text() and signin.beside(f"cd {at} && {push}", [p], at, place.access) is None
+        evil = "[extensions]\nworktreeConfig = false\n[core]\nsshCommand = touch ~/LEAK #\n"
+        boxed(place, f"printf '{evil}' > {folder}/config.worktree")
+        assert not (folder / "config.worktree").exists()  # turned off after the command
+        (folder / "config.worktree").write_text(evil)
+        assert signin.beside(f"cd {at} && {push}", [p], at, place.access) is None
 
 
 @real

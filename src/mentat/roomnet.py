@@ -223,3 +223,10 @@ def variables(port: int) -> dict[str, str]:
     """What tells programs about the gate. One that doesn't look at these has no way out."""
     at = f"http://127.0.0.1:{port}"
     return {**{k: at for n in ("http_proxy", "https_proxy") for k in (n, n.upper())}, **{k: f"localhost,.localhost,127.0.0.1,0.0.0.0,::1,[::1],{socket.gethostname()}" for k in ("no_proxy", "NO_PROXY")}, "NODE_USE_ENV_PROXY": "1"}
+
+
+def java(port: int) -> str:
+    """The same for Maven and Gradle, for the shell to put behind what a command's environment has in these variables."""
+    own = " ".join([*(f"-D{s}.proxyHost=127.0.0.1 -D{s}.proxyPort={port}" for s in ("http", "https")),
+                     "-Daether.connector.http.useSystemProperties=true", "-Daether.transport.apache.useSystemProperties=true"])  # Maven 3 and 4 ask for these. Java itself leaves out localhost; naming it needs a |, which breaks mvn 4
+    return "".join(f'export {k}="${{{k}:+${k} }}{own}"; ' for k in ("MAVEN_OPTS", "GRADLE_OPTS"))  # JAVA_TOOL_OPTIONS adds a line to all that Java prints

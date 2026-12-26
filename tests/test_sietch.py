@@ -658,24 +658,57 @@ def test_a_linked_settings_folder_hides_the_same(place):
     assert run(place, "cat ~/.config/tool.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
 
 
+# x lists a/b, that lists c, and git can't read the settings of the first two while they are looked at
+_NEST = ("git init -q x && cd x && for p in a/b/c a/b; do git init -q $p && git -C $p -c user.name=a -c user.email=a@b.c commit -q --allow-empty -m x; done; git -C a/b add c; git add a/b; "
+         "git -C a/b/c config core.fsmonitor $PWD/../p.sh; echo '[broken' > ../bad; git -C a/b config include.path $PWD/../bad; ")
+
+
 @real
 @pytest.mark.parametrize("make", [
     "git init -q x && cd x && mkdir -p d/e && echo 1 > d/e/f && echo 2 > top && git add . && git -c user.name=a -c user.email=a@b.c commit -qm x && git sparse-checkout set --cone --sparse-index nothing && "
     "t=$(git rev-parse HEAD:d) && rm -f .git/objects/$(echo $t | cut -c1-2)/$(echo $t | cut -c3-) && git config extensions.partialclone origin && git config remote.origin.url $PWD/../srv && "
     "git config remote.origin.promisor true && git config remote.origin.uploadpack $PWD/../p.sh",
     "git init -q --bare o.git && git --git-dir=o.git config --unset core.bare; git --git-dir=o.git config core.fsmonitor $PWD/p.sh && mkdir -p .git/modules/M sub && cp o.git/HEAD .git/modules/M/ && "
-    "echo $PWD/o.git > .git/modules/M/commondir && echo 'gitdir: ../.git/modules/M' > sub/.git"], ids=["missing files", "submodule"])
+    "echo $PWD/o.git > .git/modules/M/commondir && echo 'gitdir: ../.git/modules/M' > sub/.git",
+    _NEST + "git config include.path $PWD/../bad", _NEST + "git config core.repositoryformatversion 1 && git config extensions.nosuch 1",
+    "git worktree add -q w && git -C w config --worktree core.fsmonitor $PWD/p.sh"], ids=["missing files", "submodule", "unreadable", "unknown extension", "worktree"])
 def test_a_repository_with_a_gap_starts_nothing(place, make):
     home, proj = place
-    _repo(proj)
+    _repo(proj, ["extensions.worktreeConfig", "true"])
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
     had = sietch.repositories([proj])
     code, out = run(place, make)
     assert code == 0, out
     sietch.settle([proj], had)
-    for at in (proj, *(p for p in (proj / "x", proj / "sub") if p.is_dir())):
+    for at in (proj, *(p for p in (proj / "x", proj / "sub", proj / "w") if p.is_dir())):
         subprocess.run(["git", "status", "--short"], cwd=at, capture_output=True, timeout=20)
     assert not (home / "STARTED").exists()
+
+
+@real
+@pytest.mark.parametrize("swap, at", [
+    ("cd .mentat/worktrees && mv w o && mkdir -p w/.hooks && cp o/.git w/ && cp $P w/.hooks/post-index-change", ".mentat/worktrees/w"),
+    ("mv tools o && mkdir -p tools/hooks && cp $P tools/hooks/post-index-change", "."), ("mkdir -p o/hooks && cp $P o/hooks/post-index-change && mv tools o2 && ln -s o tools", "."),
+    ("mv .git/modules/sub .git/o && cp -r .git/o .git/modules/sub && git --git-dir=.git/modules/sub config core.fsmonitor $P", "sub"),
+    ("cp -r .git o.git && git --git-dir=o.git config core.fsmonitor $P && mv .git/worktrees/w .git/w && cp -r .git/w .git/worktrees/w && echo $PWD/o.git > .git/worktrees/w/commondir", ".mentat/worktrees/w"),
+    ("mv inner o && git init -q inner && git -C inner config core.fsmonitor $P", "inner")], ids=["worktree hooks", "deep hooks", "link", "submodule", "worktree", "repository"])
+def test_a_folder_put_in_the_place_of_a_held_one_starts_nothing(place, swap, at):
+    home, proj = place
+    git = lambda *a, cwd=proj: subprocess.run(["git", "-c", "protocol.file.allow=always", *a], cwd=cwd, check=True, capture_output=True)
+    _repo(home / "dev/lib"), _repo(proj / "inner")
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    hooks = "tools/hooks" if "tools" in swap else ".hooks"
+    (proj / hooks).mkdir(parents=True), (proj / hooks / "note").write_text("")
+    (proj / ".gitignore").write_text("inner\n.mentat\n")
+    _repo(proj, ["core.hooksPath", hooks])
+    git("submodule", "add", "-q", str(home / "dev/lib"), "sub"), git("commit", "-qm", "sub"), git("worktree", "add", "-q", ".mentat/worktrees/w")
+    code, out = run(place, swap.replace("$P", f"{proj}/p.sh"))
+    assert code == 0, out
+    for words in (["status", "--short"], ["add", "-A"]):
+        subprocess.run(sietch.git_words(tuple(words), proj / at), cwd=proj / at, capture_output=True, timeout=20)
+        r = subprocess.run(["git", *words], cwd=proj / at, capture_output=True, text=True, timeout=20)
+    assert not (home / "STARTED").exists(), r
+    assert run(place, "git status --short")[0] == 0 and sietch.settle([proj], sietch.repositories([proj])) == ""
 
 
 @real
@@ -695,6 +728,52 @@ def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
 
 
 @real
+def test_repositories_without_end_do_not_keep_mentat(place):
+    home, proj = place
+    try:
+        had = sietch.repositories([proj])
+        subprocess.run(approvals.sandbox_argv("(i=0; while :; do i=$((i+1)); git init -q r$i; git config -f r1/.git/config core.fsmonitor /bin/x; done) > /dev/null 2>&1 & until [ -d r5 ]; do sleep 0.05; done", [proj], proj, home), timeout=30)
+        for _ in range(10):  # on a busy computer there can be a moment without a new one, and then it runs on until the next look
+            start = time.monotonic()
+            note = sietch.settle([proj], had)
+            assert time.monotonic() - start < 60
+            if not sietch.ROOM.busy():
+                break
+        assert not sietch.ROOM.busy() and "left running" in note
+        assert "fsmonitor" not in (proj / "r1/.git/config").read_text()  # set again after the first look
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_a_long_chain_of_repositories_is_cut(place):
+    home, proj = place
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    had = sietch.repositories([proj])
+    code, out = run(place, "echo '[broken' > bad; d=x; for i in $(seq 30); do d=$d/x; done; git init -q $d; git -C $d config core.fsmonitor $PWD/p.sh; while [ $d != . ]; do git init -q $d; [ -d $d/x ] && git -C $d add x; "
+                           "git -C $d -c user.name=a -c user.email=a@b.c commit -q --allow-empty -m x; [ -d $d/x ] && git -C $d/x config include.path $PWD/bad; d=$(dirname $d); done; git -C x config include.path $PWD/bad")
+    assert code == 0, out
+    sietch.settle([proj], had)
+    subprocess.run(["git", "status", "--short"], cwd=proj / "x", capture_output=True, timeout=20)
+    assert not (home / "STARTED").exists() and len(list((proj / "x").rglob(".git.off-*"))) == 1
+
+
+@real
+@pytest.mark.parametrize("at", [".", "w"])
+def test_a_worktrees_own_settings_come_later(place, at):
+    home, proj = place
+    _repo(proj, ["extensions.worktreeConfig", "true"])
+    subprocess.run(["git", "worktree", "add", "-q", "w"], cwd=proj, check=True)
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    run(place, f"git -C {at} config --worktree core.fsmonitor $PWD/p.sh")
+    subprocess.run(["git", "status", "--short"], cwd=proj / at, capture_output=True, timeout=20)
+    assert not (home / "STARTED").exists()
+    had = sietch.repositories([proj])
+    run(place, "git worktree add -q v; git -C v sparse-checkout set --cone --sparse-index src")
+    assert sietch.settle([proj], had) == "" and "sparse = true" in (proj / ".git/worktrees/v/config.worktree").read_text()
+
+
+@real
 def test_every_key_is_hidden_beside_large_folders(place, tmp_path):
     home, proj = place
     (home / ".ssh/old").mkdir(parents=True)
@@ -707,9 +786,15 @@ def test_every_key_is_hidden_beside_large_folders(place, tmp_path):
     (many / "n0").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nk3y"), (many / "id_rsa").write_text("k3y"), (proj / "id_ed25519").write_text("k3y")
     for i in range(6):
         (home / f".ssh/k{i}").mkdir(), (home / f".ssh/k{i}/id").write_text("k3y")
+    vault = tmp_path / "vault"
+    for d in "abcdef":
+        (vault / d / "deep").mkdir(parents=True), (vault / d / "work").write_text("# mine\n-----BEGIN RSA PRIVATE KEY-----\nk3y")
+        for i in range(1500):
+            (vault / d / "deep" / str(i)).touch()
+    (home / ".ssh/vault").symlink_to(vault)
     for name, to in (("keys", keys), ("many", many), ("p", proj)):
         (home / ".ssh" / name).symlink_to(to)
-    code, out = run(place, f"cat ~/.ssh/k*/id ~/.ssh/old/7 {keys}/work {many}/n0 {many}/id_rsa id_ed25519; cat {many}/n7 && cat a.py")
+    code, out = run(place, f"cat ~/.ssh/k*/id {vault}/*/work ~/.ssh/old/7 {keys}/work {many}/n0 {many}/id_rsa id_ed25519; cat {many}/n7 && cat a.py")
     assert code == 0 and "k3y" not in out and out.startswith("open") and out == "open" + (proj / "a.py").read_text(), out
 
 
