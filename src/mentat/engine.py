@@ -38,10 +38,10 @@ def binary() -> str | None:
 
 
 def behind() -> bool:
-    """The server that would start is an older build of mentat's own. One the person named or has on PATH is theirs."""
+    """The server that would start is an older build of mentat's own. One the person named, started or has on PATH is theirs."""
     own, server = DIR / "llama.cpp", binary()
-    return bool(server and not os.environ.get("MENTAT_LLAMA_SERVER", "").strip()
-                and Path(server).is_relative_to(own) and not Path(server).is_relative_to(own / enginebuild.BUILD))
+    theirs = os.environ.get("MENTAT_LLAMA_SERVER", "").strip() or os.environ.get("MENTAT_LLAMACPP_API")
+    return bool(server and not theirs and Path(server).is_relative_to(own) and not Path(server).is_relative_to(own / enginebuild.BUILD))
 
 
 def install() -> str:

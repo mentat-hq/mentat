@@ -204,8 +204,8 @@ def cmd_engine(args) -> int:
 
 
 def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None) -> int:
-    """Install any missing default model, without asking. A local check comes first, so nothing touches the
-    network when every default is there. One install at a time across windows (lock, then check again)."""
+    """Install any missing default model and mentat's newer llama.cpp, without asking. A local check
+    comes first, so nothing touches the network when all is there. One install at a time across windows (lock, then check again)."""
     def say(obj: dict) -> None:
         if emit:
             emit(obj)
@@ -217,18 +217,19 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
     defaults = [x for x in in_use if x in mentat_defaults(m)]
     missing = _missing(defaults)
     ask = _missing([x for x in in_use if x not in defaults])  # not a default: never downloaded without a yes
-    say({"missing": missing, "ask": ask})
+    behind = [f"llama.cpp {enginebuild.BUILD}"] if engine.behind() else []
+    say({"missing": behind + missing, "ask": ask})
     if ask and not emit:
         for x in ask:
             warn(f"{x} is set in mentat's settings but isn't downloaded. It's not a default, so it won't download "
                  f"by itself: run `mentat use {x}` to download it.")
-    if not missing:
+    if not missing and not behind:
         if not emit and not ask:
             ok("default models are downloaded")
         return 0
     if check_only:
         if not emit:
-            print("missing: " + ", ".join(missing))
+            print("missing: " + ", ".join(behind + missing))
         return 0
     lock_path = Path.home() / ".cache" / "mentat" / "models.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -239,6 +240,12 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
         except ImportError:  # native Windows: the CLI runs in WSL there
             pass
         failed = []
+        if behind and engine.behind():
+            try:
+                ok(f"would install {behind[0]}" if r.dry_run else f"{engine.install()}. It's used from the engine's next start.")
+            except (OSError, RuntimeError, ValueError) as e:
+                warn(f"the newer llama.cpp couldn't be installed, so the older one stays: {e}")
+                failed.append("llama.cpp")
         todo = _missing(defaults)
         for i, x in enumerate(todo, 1):
             print(f"Default model {i} of {len(todo)}: {x}", flush=True)
@@ -423,6 +430,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
     except ValueError as e:
         bad(str(e))
         return 2
+    if not args.model and (args.tier == "auto" or args.from_windows) and m.os != "windows":
+        args.model = settings.load()["model"]  # an earlier pick stays: the chat runs it, not this computer's default
     if args.model:  # any Ollama model, keeping the tier's context size
         tier = Tier(tier.name, args.model, 0, 0, tier.context, "custom model")
     if m.os == "macos":
@@ -607,11 +616,6 @@ def _extension_behind() -> bool:
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
-    if engine.behind() and not offline.is_on() and os.environ.get("MENTAT_MODEL_ENSURE", "").lower() != "off":
-        try:
-            ok(f"{engine.install()}. It's used from the engine's next start.")
-        except (OSError, RuntimeError, ValueError) as e:
-            warn(f"the newer llama.cpp couldn't be installed, so the older one stays: {e}")
     if ensure_defaults(r) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
 

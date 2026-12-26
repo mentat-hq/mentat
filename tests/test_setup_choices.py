@@ -1,4 +1,5 @@
 """What the command line was told or found is kept: the model picked in setup, the pinned llama.cpp, --read-dir, --context."""
+import json
 import types
 
 import pytest
@@ -39,7 +40,8 @@ def test_the_model_picked_in_setup_is_the_one_in_use(pc, words, model):
 def test_setup_without_a_pick_saves_none_and_keeps_an_earlier_one(pc):
     assert setup() == 0 and settings.load()["model"] == ""
     settings.save({"model": "gemma4:12b"})
-    assert setup() == 0 and settings.load()["model"] == "gemma4:12b"
+    pc.got.clear()
+    assert setup() == 0 and settings.load()["model"] == "gemma4:12b" and pc.got == ["gemma4:12b"]
     assert setup("--tier", "small", "--dry-run") == 0 and settings.load()["model"] == "gemma4:12b"
 
 
@@ -63,7 +65,9 @@ def builds(monkeypatch, tmp_path):
     """mentat's engine folder with an older build in it. The pinned one comes with install()."""
     monkeypatch.setattr(engine, "DIR", tmp_path / "engine")
     monkeypatch.delenv("MENTAT_MODEL_ENSURE")
-    monkeypatch.setattr(cli, "ensure_defaults", lambda r: 0)
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "_missing", lambda models: [])
     monkeypatch.setattr(cli, "_sandbox", lambda r, asked: 0)
     monkeypatch.setattr(cli.ollama_removal, "offered", lambda: False)
 
@@ -77,12 +81,19 @@ def builds(monkeypatch, tmp_path):
     return types.SimpleNamespace(add=add, old=add("b1"))
 
 
-def test_an_update_brings_the_pinned_llama_cpp(builds, capsys):
+def test_an_update_brings_the_pinned_llama_cpp(builds, monkeypatch, capsys):
     assert engine.binary() == builds.old and engine.behind()
+    monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")  # the panel's Update: its reloaded window does this part
+    cli._models_after_update(Runner())
+    assert engine.binary() == builds.old
+    monkeypatch.delenv("MENTAT_MODEL_ENSURE")
+    capsys.readouterr()
+    assert cli.main(["models", "ensure", "--check", "--json"]) == 0 and engine.binary() == builds.old
+    assert json.loads(capsys.readouterr().out) == {"missing": [f"llama.cpp {PINNED}"], "ask": []}
     cli._models_after_update(Runner())
     assert PINNED in engine.binary() and not engine.behind() and PINNED in capsys.readouterr().out
-    cli._models_after_update(Runner())  # there already: nothing to do, nothing to say
-    assert capsys.readouterr().out == ""
+    assert cli.main(["models", "ensure", "--check", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["missing"] == []
 
 
 def test_without_internet_the_older_llama_cpp_stays(builds, monkeypatch, capsys):
@@ -100,6 +111,9 @@ def test_a_llama_server_of_the_persons_own_is_left_alone(builds, monkeypatch):
     monkeypatch.setenv("MENTAT_LLAMA_SERVER", builds.old)
     assert engine.binary() == builds.old and not engine.behind()
     monkeypatch.delenv("MENTAT_LLAMA_SERVER")
+    monkeypatch.setenv("MENTAT_LLAMACPP_API", "http://127.0.0.1:9")  # a server they started themselves
+    assert not engine.behind()
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
     monkeypatch.setattr(engine, "DIR", engine.DIR / "none")
     monkeypatch.setattr(engine.shutil, "which", lambda name: "/usr/bin/llama-server")
     assert engine.binary() == "/usr/bin/llama-server" and not engine.behind()
