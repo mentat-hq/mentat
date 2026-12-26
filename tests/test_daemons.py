@@ -199,6 +199,10 @@ def test_should_exit_for_update_only_when_completely_idle(tmp_path: Path, monkey
     assert daemons.should_exit_for_update(my_build, a, ui, orch) is False
 
     a, ui, orch = make_state()
+    ui.ssh_rules = [{"host": "loki", "kind": "prefix", "rule": "docker restart"}]
+    assert daemons.should_exit_for_update(my_build, a, ui, orch) is False
+
+    a, ui, orch = make_state()
     ui.edit_pending = True
     assert daemons.should_exit_for_update(my_build, a, ui, orch) is False
 
