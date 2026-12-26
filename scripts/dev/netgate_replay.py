@@ -181,6 +181,7 @@ def main() -> int:
         os.environ.pop(v, None), os.environ.pop(v.upper(), None)
     look = socket.getaddrinfo
     netgate.socket.getaddrinfo = lambda h, *a, **k: look("127.0.0.1" if h == "pkg.corp" else h, *a, **k)
+    (Path.home() / ".cache").mkdir(exist_ok=True)  # a new computer has none
     with tempfile.TemporaryDirectory(dir=Path.home() / ".cache") as d:
         site(Path(d) / "site")
         pem, key = Path(d) / "ca.pem", Path(d) / "key.pem"
