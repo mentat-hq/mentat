@@ -23,32 +23,32 @@ from . import links
 
 # The extension icon (media/icon.svg) drawn in quadrant blocks, 6 rows: its two hooks are two sandworms.
 SIGIL = (
-    "    ▄█   ",
-    "  ▄█▀█▄  ",
-    "▗█▀   ▀█▖",
-    "▝█▄   ▄█▘",
-    "  ▀█▄█▀  ",
-    "   █▀    ",
+    "   ▗▟▛▘ ",
+    " ▗▟▛▜▙▖ ",
+    "▟▛▘  ▝▜▙",
+    "▜▙▖  ▗▟▛",
+    " ▝▜▙▟▛▘ ",
+    " ▗▟▛▘   ",
 )
 # How far along its worm each cell sits (a = tail tip ... z = head), for the pulse that runs along them.
 ORDER = (
-    "    dc   ",
-    "  jhfwu  ",
-    "onl   trq",
-    "qrt   lno",
-    "  uwfhj  ",
-    "   cd    ",
+    "   fdca ",
+    " kjhxwu ",
+    "oml  tsq",
+    "qst  lmo",
+    " uwxhjk ",
+    " acdf   ",
 )
 # The worms crawling in from the tail tips until they close the diamond.
 GROW = (
-    ("     █   ", "         ", "         ", "         ", "         ", "   █     "),
-    ("    ▄█   ", "    ▀    ", "         ", "         ", "    ▄    ", "   █▀    "),
-    ("    ▄█   ", "   █▀    ", "         ", "         ", "    ▄█   ", "   █▀    "),
-    ("    ▄█   ", "  ▄█▀    ", "  ▀      ", "      ▄  ", "    ▄█▀  ", "   █▀    "),
-    ("    ▄█   ", "  ▄█▀    ", " █▀      ", "      ▄█ ", "    ▄█▀  ", "   █▀    "),
-    ("    ▄█   ", "  ▄█▀    ", "▗█▀    ▄▖", "▝▀    ▄█▘", "    ▄█▀  ", "   █▀    "),
-    ("    ▄█   ", "  ▄█▀    ", "▗█▀   ▀█▖", "▝█▄   ▄█▘", "    ▄█▀  ", "   █▀    "),
-    ("    ▄█   ", "  ▄█▀▄▄  ", "▗█▀   ▀█▖", "▝█▄   ▄█▘", "  ▀▀▄█▀  ", "   █▀    "),
+    ("    ▝▛▘ ", "        ", "        ", "        ", "        ", " ▗▟▖    "),
+    ("   ▗▟▛▘ ", "        ", "        ", "        ", "        ", " ▗▟▛▘   "),
+    ("   ▗▟▛▘ ", "  ▝▛    ", "        ", "        ", "    ▟▖  ", " ▗▟▛▘   "),
+    ("   ▗▟▛▘ ", " ▗▟▛    ", "  ▘     ", "     ▗  ", "    ▟▛▘ ", " ▗▟▛▘   "),
+    ("   ▗▟▛▘ ", " ▗▟▛    ", "▝▛▘     ", "     ▗▟▖", "    ▟▛▘ ", " ▗▟▛▘   "),
+    ("   ▗▟▛▘ ", " ▗▟▛    ", "▟▛▘   ▗▄", "▀▘   ▗▟▛", "    ▟▛▘ ", " ▗▟▛▘   "),
+    ("   ▗▟▛▘ ", " ▗▟▛    ", "▟▛▘  ▝▜▙", "▜▙▖  ▗▟▛", "    ▟▛▘ ", " ▗▟▛▘   "),
+    ("   ▗▟▛▘ ", " ▗▟▛▗▄▖ ", "▟▛▘  ▝▜▙", "▜▙▖  ▗▟▛", " ▝▀▘▟▛▘ ", " ▗▟▛▘   "),
     SIGIL,
 )
 # Amber at the top to spice at the bottom, one colour a row; and the pulse (head, trail).
@@ -57,6 +57,7 @@ ROWS_256 = (214, 214, 208, 208, 166, 166)
 PULSE_TRUE, PULSE_256 = ("255;228;92", "255;196;48"), (227, 220)
 SPICE, SAND, DIM = "38;5;166", "38;5;136", "2"
 FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+TAGLINE = "I compute. You command."   # the same line as on the panel's new chat (ui/src/panel/quotes.ts)
 HINT = "/help · Ctrl-C stops a run · /quit"
 
 
@@ -110,10 +111,17 @@ def sigil(rows=SIGIL, pulse: float | None = None, color: bool = True) -> list[st
     return out
 
 
+def _name(version: str, color: bool) -> str:
+    """The first row: the name, the version and mentat's line, which is left out where the window has no room for it."""
+    width = shutil.get_terminal_size((80, 24)).columns
+    line = f" · {TAGLINE}" if len(SIGIL[0]) + 2 + len(f"mentat {version} · {TAGLINE}") <= width else ""
+    return _c(SAND, "mentat", color) + " " + _c(DIM, version + line, color)
+
+
 def _lines(version: str, model: str, api: str, folder: Path, plan: bool, color: bool) -> list[str]:
     host = api.split("://", 1)[-1].rstrip("/")
     return [
-        _c(SAND, "mentat", color) + " " + _c(DIM, version, color),
+        _name(version, color),
         model,   # the mode is on the input box's status line
         f"{' + '.join(_short(d) for d in links.projects(folder))} · llama.cpp {host}",
         _c(DIM, HINT, color),
@@ -200,7 +208,7 @@ class Intro:
         if self.lines:
             text = list(self.lines)
         else:
-            text = [_c(SAND, "mentat", True) + " " + _c(DIM, self.version, True), "", "", ""]
+            text = [_name(self.version, True), "", "", ""]
         if not final and self.status:
             text[3] = _c(DIM, self.status + "...", True)
         # no cursor and no line wrap: a line too long for the window is clipped, so the art stays in one piece
