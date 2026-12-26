@@ -35,7 +35,7 @@ TIERS: dict[str, Tier] = {
         "12-15 GB GPUs. Quicker and weaker than the 16 GB model; reads screenshots.",
     ),
     "large": Tier(
-        # 14.6 GB at its peak on a 16 GB card with a desktop on it (odin, Dec 23), so 15.5: such a card reports 16.0.
+        # 14.6 GB at its peak on a 16 GB card with a desktop on it (measured Dec 23), so 15.5: such a card reports 16.0.
         "large", "qwen3.8:27b-q3", 14.1, 15.5, 32768,
         "16 GB+ GPUs. Strongest at code, slower to write; reads screenshots.",
     ),

@@ -8,7 +8,7 @@
 | cpu   | <6 GB    | qwen3.5:4b      | 16k     | short; Edit first; Auto warns it's slow |
 
 Models and contexts come from the table in models.py, which setup downloads from. All of them read pictures,
-because people paste screenshots. Measured on odin:
+because people paste screenshots. Measured:
 docs/self-hosting-benchmark.md "Hardware tiers".
 
 Overrides: MENTAT_HW=full|small|cpu forces a tier, MENTAT_VRAM_GB=N pretends the GPU has N GB (both are how

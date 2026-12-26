@@ -1,4 +1,4 @@
-"""llama.cpp's calls take turns with odin's other GPU jobs (docs/gpu-queue.md).
+"""llama.cpp's calls take turns with the computer's other GPU jobs (docs/gpu-queue.md).
 
 mentat takes the GPU lock itself for each call. Without it a chat and a benchmark would load two models into one GPU.
 Only where the lock file exists; elsewhere this does nothing.
