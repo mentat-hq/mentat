@@ -5,6 +5,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -15,9 +16,9 @@ import pytest
 if not sys.platform.startswith("linux"):
     pytest.skip("mentat's page runs on Linux and WSL", allow_module_level=True)
 
-from mentat import starter, web
+from mentat import cli, settings, starter, web
 
-REAL = {name: getattr(starter, name) for name in ("ask", "remove")}  # conftest.py keeps other tests off them
+REAL = {name: getattr(starter, name) for name in ("ask", "remove", "renew")}  # conftest.py keeps other tests off them
 SRC = Path(starter.__file__).resolve().parents[1]
 ADDRESS = "http://m1.localhost:6767/#the-code"
 LOG = f"""#!{sys.executable}
@@ -50,7 +51,7 @@ with open(sys.argv[0] + ".stdin", "a") as f: f.write(said)
 if "WScript" in sys.argv[-1]:
     v = json.loads(said)
     if v["do"] == "put": open(saved, "w").write(v["arguments"])
-    elif os.path.exists(saved): print(open(saved).read() if v["do"] == "show" else os.unlink(saved) or "removed")
+    elif os.path.exists(saved): print(os.unlink(saved) or "removed" if v["do"] == "remove" else "yes" if open(saved).read() == v["arguments"] else "")
 if "Get-NetTCPConnection" in sys.argv[-1]: print(os.environ.get("LISTENS", ""))
 """
 # In place of `python -P -m mentat web --serve`: a page that answers until it is stopped
@@ -63,7 +64,8 @@ open(sys.argv[0] + ".pid", "w").write(str(os.getpid()))
 if sys.argv[1:] != ["-P", "-m", "mentat", "web", "--serve"]: sys.exit(3)
 bell = web.Bell(Path.home() / ".local/share/mentat")
 if not bell.held: sys.exit(4)
-bell.answer(lambda: {ADDRESS!r} + "\\n/work")
+signal.signal(signal.SIGTERM, lambda *a: sys.exit())
+bell.answer(lambda folders: {ADDRESS!r} + "\\n" + (", ".join(folders) or "/work"))
 signal.pause()
 """
 
@@ -77,12 +79,13 @@ def pc(tmp_path, monkeypatch):
     mentat.touch()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", str(fakes))  # nothing of the real computer
-    for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "SUDO_USER", "WAYLAND_DISPLAY"):
+    for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "SUDO_USER", "WAYLAND_DISPLAY", "VIRTUAL_ENV"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu-24.04")
     monkeypatch.setattr(starter, "program", lambda: mentat)
     monkeypatch.setattr(starter, "BOOTED", tmp_path)
+    monkeypatch.setattr(starter, "LINGER", tmp_path / "linger")
     monkeypatch.setattr(starter, "detect_os", lambda: "linux")
     for name, real in REAL.items():
         monkeypatch.setattr(starter, name, real)
@@ -129,12 +132,19 @@ def test_an_entry_that_someone_else_made_stays(pc):
     assert starter.remove(False) == [] and "Name=mine" in file.read_text()
 
 
-def test_the_entry_is_valid_also_with_an_odd_path(pc):
-    entry = starter._entry(Path('/home/a b/100%/$x"y/mentat'))
-    assert r'Exec="/home/a b/100%%/\\$x\\"y/mentat" web --app' in entry.splitlines()
+def test_the_entry_is_valid_also_with_an_odd_path(pc, monkeypatch):
+    entry = starter._entry(Path("/home/a b/Müller (1)/mentat"))
+    assert 'Exec="/home/a b/Müller (1)/mentat" web --app' in entry.splitlines()
+    assert 'ExecStart="/home/a b/Müller (1)/mentat" web --serve' in starter._service(Path("/home/a b/Müller (1)/mentat"))
     if os.path.exists(check := "/usr/bin/desktop-file-validate"):
         (pc.home / "x.desktop").write_text(entry)
         assert subprocess.run([check, pc.home / "x.desktop"], capture_output=True, text=True, check=True).stdout == ""
+    for odd in "'\"\\$`%\n":  # they mean something else in one of the files
+        monkeypatch.setattr(starter, "program", lambda odd=odd: Path(f"/home/a{odd}b/mentat"))
+        assert "can't be in the path" in starter.install(False)[0] and "can't be in the path" in starter.install(True)[0]
+        with pytest.raises(ValueError, match="can't be in the path"):
+            starter.boot(True)
+    assert not (pc.home / ".config/systemd").exists()
 
 
 def test_nothing_is_made_for_root_by_sudo_or_without_the_command(pc, monkeypatch):
@@ -156,6 +166,7 @@ def test_the_windows_shortcut_is_made_shown_and_removed(pc, monkeypatch):
     made = (pc.bin / "powershell.exe.lnk").read_text()
     assert made.startswith('-d "Ubuntu-24.04" -u "') and made.endswith(f'-- bash -lc "exec {pc.mentat} web --app"')
     assert starter.remove(True) == ["mentat is out of the Windows Start menu"] and starter.remove(True) == []
+    assert all(json.loads(line)["distro"] == "Ubuntu-24.04" for line in (pc.bin / "powershell.exe.stdin").read_text().splitlines())
     monkeypatch.delenv("WSL_DISTRO_NAME")
     assert "No app entry" in starter.install(True)[0]
     assert '"' not in starter.SHORTCUT + starter.WINDOW + starter.LISTENS  # lost on the way to Windows
@@ -165,28 +176,58 @@ def test_the_windows_shortcut_is_made_shown_and_removed(pc, monkeypatch):
 
 def test_boot_makes_a_service_and_off_keeps_it_for_the_icon(pc, monkeypatch, capsys):
     monkeypatch.setenv("PATH", f"{pc.bin}:/home/x/.cache/uv/archive-v0/1/bin:/opt/node:{pc.bin}")
-    assert starter.boot() is False and starter.boot(False) is False and pc.log("systemctl") == [] and not starter.declined()
+    assert starter.boot() is False and not starter.declined() and pc.log("systemctl") == []
     assert starter.boot(True) is True is starter.boot()
     unit = (pc.home / ".config/systemd/user/mentat.service").read_text()
     assert f'ExecStart="{pc.mentat}" web --serve' in unit and f'Environment="PATH={pc.bin}:/opt/node"' in unit
     assert "Restart=on-failure" in unit and "StartLimitBurst=" in unit
     assert pc.log("systemctl") == [["--user", "daemon-reload"], ["--user", "enable", "mentat.service"]]
-    assert pc.log("loginctl")[0][:2] == ["--no-ask-password", "enable-linger"] and capsys.readouterr().out == ""
+    assert pc.log("loginctl")[0][:2] == ["--no-ask-password", "enable-linger"] and "before you log in" in capsys.readouterr().out
     assert not starter.declined() and starter.boot(False) is False is starter.boot() and starter.declined()
     assert pc.log("systemctl")[-1] == ["--user", "disable", "mentat.service"]  # what runs now goes on
     assert (pc.home / ".config/systemd/user/mentat.service").exists()
+    (pc.bin.parent / "linger").mkdir()
+    (pc.bin.parent / "linger" / starter._name()).touch()
     starter.boot(True)
-    assert starter.remove(False) == ["mentat no longer starts with the computer"] and not starter.boot()
+    assert len(pc.log("loginctl")) == 1 and capsys.readouterr().out == ""  # it is on already
+    assert starter.remove(False)[0] == "mentat no longer starts with the computer" and not starter.boot()
     assert not (pc.home / ".config/systemd/user/mentat.service").exists()
+
+
+def test_the_service_never_finds_a_program_in_a_project(pc, monkeypatch):
+    keep = [pc.home / ".nvm/versions/bin", pc.bin.parent / "opt/go/bin"]
+    drop = [pc.home / "code/x/node_modules/.bin", pc.bin.parent / "venv/bin", pc.bin.parent / "trusted/bin", pc.bin.parent / "link", pc.bin.parent / "100%"]
+    for git in (pc.home, pc.home / ".nvm", pc.home / "code/x"):
+        (git / ".git").mkdir(parents=True)
+    drop[2].mkdir(parents=True)
+    drop[3].symlink_to(drop[2])
+    monkeypatch.setenv("VIRTUAL_ENV", str(drop[1].parent))
+    monkeypatch.setattr(starter.tui, "trusted_folders", lambda: [str(pc.home), str(drop[2].parent)])
+    monkeypatch.setenv("PATH", os.pathsep.join(map(str, [pc.bin, ".", *drop, *keep])))
+    assert starter._path() == os.pathsep.join(map(str, [pc.bin, *keep]))
+    starter.boot(True)
+    monkeypatch.setenv("PATH", f"{pc.bin}:/another")  # an update, started from anywhere
+    starter.boot(True)
+    assert starter._path() == os.pathsep.join(map(str, [pc.bin, *keep]))
+
+
+def test_off_is_remembered_before_it_was_ever_on(pc):
+    assert starter.boot(False) is False and starter.declined() and pc.log("systemctl") == []
 
 
 def test_boot_says_why_it_cannot(pc, monkeypatch, capsys):
     pc.fake("loginctl", "#!/bin/sh\nexit 1\n")
     assert starter.boot(True) and "sudo loginctl enable-linger" in capsys.readouterr().out
+    (pc.bin / "systemctl.fail").touch()
+    with pytest.raises(ValueError, match="no bus"):
+        starter.boot(True)
+    assert starter.boot()  # it was on, and stays on
+    (pc.bin / "systemctl.fail").unlink()
     starter.boot(False)
     (pc.bin / "systemctl.fail").touch()
     with pytest.raises(ValueError, match="no bus"):
         starter.boot(True)
+    assert not starter.declined()  # the next setup or update tries again
     monkeypatch.setattr(starter, "BOOTED", pc.home / "none")
     with pytest.raises(ValueError, match="systemd"):
         starter.boot(True)
@@ -202,6 +243,7 @@ def test_start_waits_until_the_page_answers(pc, monkeypatch):
     monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
     assert starter.ask() is None and starter.running() is None
     assert starter.start() and starter.running() == 6767 and starter.ask() == f"{ADDRESS}\n/work"
+    assert starter.ask([Path("/a"), Path("/b")]) == f"{ADDRESS}\n/a, /b"
     pid = (pc.bin / "page.pid").read_text()
     assert starter.start() and (pc.bin / "page.pid").read_text() == pid  # the same one
     os.kill(int(pid), signal.SIGKILL)
@@ -217,6 +259,57 @@ def test_start_goes_through_the_service_when_there_is_one(pc, monkeypatch):
     page = f"\nif word == 'start':\n    if os.fork() == 0:\n        os.close(1), os.close(2)\n        os.execv({str(pc.bin / 'page')!r}, ['page', '-P', '-m', 'mentat', 'web', '--serve'])\n"
     pc.fake("systemctl", SYSTEMCTL + page)
     assert starter.start() and pc.log("systemctl")[-2:] == [["--user", "reset-failed", "mentat.service"], ["--user", "start", "mentat.service"]]
+
+
+def test_an_update_starts_an_idle_page_again_and_leaves_a_busy_one(pc, monkeypatch, capsys):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    starter.renew()  # none runs
+    assert starter.start() and capsys.readouterr().out == ""
+    page, ran = starter._page(), []
+    assert page == int((pc.bin / "page.pid").read_text())
+    monkeypatch.setattr(starter, "subprocess", SimpleNamespace(**{**vars(subprocess), "Popen": lambda cmd, **kw: ran.append(cmd)}))
+    monkeypatch.setattr(starter, "PATIENCE", 0)
+    monkeypatch.setattr(starter, "_agents", lambda pid: pid == page)
+    starter.renew()
+    assert ran == [] and "busy" in capsys.readouterr().out
+    monkeypatch.setattr(starter, "_agents", lambda pid: False)
+    starter.renew()  # not systemd's page: a program that outlives the update does it
+    assert f"_stop({page})" in ran[0][-1] and "starts again" in capsys.readouterr().out
+    pc.fake("systemctl", SYSTEMCTL + f"\nif word == 'show': print({page})\n")
+    starter.renew()
+    assert len(ran) == 1 and pc.log("systemctl")[-1] == ["--user", "--no-block", "try-restart", "mentat.service"]
+
+
+def test_a_page_with_an_agent_is_seen(pc):
+    assert not starter._agents(os.getpid())
+    with subprocess.Popen([sys.executable, "-c", "import signal; print(flush=True); signal.pause()", "--json"], stdout=subprocess.PIPE) as proc:
+        proc.stdout.readline()
+        assert starter._agents(os.getpid()) and not starter._agents(proc.pid)
+        proc.kill()
+
+
+def test_the_page_that_went_on_after_uninstall_is_stopped(pc, monkeypatch):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    starter.start()
+    page = starter._page()
+    threading.Thread(target=os.waitpid, args=(page, 0), daemon=True).start()  # the test is its parent
+    assert starter.remove(False) == ["mentat's page is stopped"] and starter._page() is None
+
+
+def test_the_icon_in_windows_stays_as_long_as_the_page(pc, monkeypatch):
+    monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", PAGE)))
+    starter.start()
+    page, waited = starter._page(), []
+
+    def ended(pid):
+        waited.append(pid)
+        starter.stay()  # a second click on the icon: one is enough, it returns
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    monkeypatch.setattr(starter, "_ended", ended)
+    monkeypatch.setattr(starter, "PATIENCE", 0.2)
+    starter.stay()
+    assert waited == [page]
 
 
 def test_start_gives_up_when_the_page_ends(pc, monkeypatch):
@@ -288,11 +381,29 @@ def test_a_taken_port_is_named_and_the_next_one_suggested(pc, monkeypatch):
         name = starter.who_has(taken, False)
         assert name and not name.startswith("python")  # this test's own program, such as pytest
         two.close()
-        assert starter.who_has(free, False) is None and starter.suggest((taken, free)) == free
-        assert starter.suggest((taken,)) not in (taken, 0)
+        monkeypatch.setattr(web, "PORTS", (taken, free))
+        assert starter.who_has(free, False) is None and starter.suggest() == free
+        monkeypatch.setattr(web, "PORTS", (taken, taken))
+        assert 7677 <= starter.suggest() < 32768
     with socket.socket() as held:  # kept, without a server on it
         held.bind(("127.0.0.1", 0))
         assert starter.who_has(held.getsockname()[1], False) == ""
+
+
+def test_with_both_ports_taken_setup_finds_one_and_the_page_uses_it(pc, monkeypatch, capsys):
+    monkeypatch.delenv("MENTAT_SETTINGS", raising=False)
+    with socket.create_server(("127.0.0.1", 0)) as one, socket.create_server(("127.0.0.1", 0)) as two:
+        monkeypatch.setattr(web, "PORTS", ports := (one.getsockname()[1], two.getsockname()[1]))
+        with pytest.raises(web.PortsTaken):
+            web.Door(lambda nonce, policy: "", {}, lambda m: None, ports=ports)
+        cli._page_port(False, ask=False)
+        port = settings.load()["webPort"]
+        assert f"uses port {ports[0]}" in capsys.readouterr().out and port not in (0, *ports)
+        door = web.Door(lambda nonce, policy: "", {}, lambda m: None, ports=(port, *ports))  # as webhost.run does
+        assert door.server_port == port
+        door.close()
+        cli._page_port(False, ask=False)
+        assert capsys.readouterr().out == "" and settings.load()["webPort"] == port
 
 
 def test_in_wsl_windows_is_asked_too(pc, monkeypatch):
