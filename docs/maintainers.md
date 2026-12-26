@@ -71,7 +71,7 @@ The code, the issues and the releases are on GitHub. Everything below is only on
 | VS Code's settings, and the names of your SSH hosts | `~/.config/Code/User/settings.json`, `~/.ssh/config` | the command below. It leaves out your SSH keys, and pinned or hidden starters |
 | Branches not on GitHub | your clone | `git log --branches --not --remotes=origin --simplify-by-decoration --format='%h %D'` lists them. Push them, or `git bundle create unpushed.bundle --branches --not --remotes=origin`. Merged branches can show up too |
 | Work not committed | every worktree | `git worktree list`, then `git status` in each, and `git stash list`. No command here copies these: commit them first |
-| Benchmark results | `~/.cache/mentat-bench` | `scripts/bench_backup.sh --to PLACE` once, then `--daily` ([how](self-hosting-benchmark.md)). Anything else under `~/.cache/mentat` is not copied: keep files you need somewhere else |
+| Benchmark results | `~/.cache/mentat-bench` | `scripts/bench_backup.sh --to PLACE` ([how](self-hosting-benchmark.md)). Results of rented GPUs are already in the bucket. Anything else under `~/.cache/mentat` is not copied: keep files you need somewhere else |
 | Claude Code's notes about the project | `~/.claude/projects` | copy the folder if you use it |
 
 ```bash
