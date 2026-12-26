@@ -506,7 +506,7 @@ def test_extension_allow_commands_list_and_migration():
       await provider._saveAllowList(["uv  run pytest", "", "make test", "make test"]);
       assert.deepStrictEqual(store.allowCommands, ["uv run pytest", "make test"]);
       const last = posted[posted.length - 1];
-      assert.deepStrictEqual(last, {{ type: "allow_list", items: ["uv run pytest", "make test"], pending: true }});
+      assert.deepStrictEqual(last, {{ type: "allow_list", items: ["uv run pytest", "make test"], pending: false }});
     }})().catch((e) => {{ console.error(e); process.exit(1); }});
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)

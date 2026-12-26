@@ -1,0 +1,30 @@
+{
+ "name": "shared-settings",
+ "about": "mentat's settings are one file for the terminal and VS Code. Turned on in Settings, editing without asking counts for the next message with no reload. Turned off with `mentat config` in a terminal, it shows in Settings and the next edit asks again.",
+ "engine": "real",
+ "userSettings": {"mentat.autoEdit": false},
+ "files": {"a.py": "x = 1\n"},
+ "model": {"model": "fake:1b", "turns": [{"when": "^first$", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.py", "old": "x = 1", "new": "x = 2"}}}]}, {"when": "^second$", "steps": [{"tool": {"name": "replace_in_file", "arguments": {"path": "a.py", "old": "x = 2", "new": "x = 3"}}}]}], "default": "OK."},
+ "steps": [
+  {"wait": "document.getElementById('modelBadge').textContent === 'fake:1b'", "timeout": 20000},
+  {"workbench": ".mentat-part .action-label.codicon-settings"},
+  {"frame": "settings", "timeout": 15000},
+  {"sleep": 300},
+  {"click": "#set-autoEdit [role=switch], #set-autoEdit input, #set-autoEdit button"},
+  {"sleep": 2500},
+  {"shot": "on"},
+  {"click": "#setBack"},
+  {"send": "first"},
+  {"wait": "!s.busy && s.messages.length >= 2", "timeout": 20000},
+  {"terminal": ["config", "autoEdit", "off"]},
+  {"sleep": 2500},
+  {"workbench": ".mentat-part .action-label.codicon-settings"},
+  {"frame": "settings", "timeout": 15000},
+  {"sleep": 300},
+  {"shot": "off"},
+  {"click": "#setBack"},
+  {"send": "second"},
+  {"clickCard": "Accept", "timeout": 20000},
+  {"wait": "!s.busy", "timeout": 20000}
+ ]
+}

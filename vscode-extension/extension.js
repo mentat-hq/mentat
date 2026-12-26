@@ -14,6 +14,7 @@ const engine = require("./engine");
 const files = require("./files");
 const folders = require("./folders");
 const { setting } = require("./own");
+const { Shared } = require("./shared");
 const { Follow } = require("./follow");
 const { Incoming } = require("./incoming");
 const { Tab } = require("./tab");
@@ -588,13 +589,8 @@ class MentatViewProvider {
   }
 
   _ensureProcess() {
-    if (this._proc && !this._proc.killed) return;
-    const cfg = vscode.workspace.getConfiguration("mentat");
+    if (this._waiting || (this._proc && !this._proc.killed)) return;
     const cmd = resolveMentatCommand(setting("command", "mentat"));
-    const model = (this._model || cfg.get("model", "") || "").trim();
-    const autoEdit = Boolean(setting("autoEdit", false));
-    const useOrchestrator = Boolean(cfg.get("orchestrator", true));
-    const extraAllow = parseAllowCommands(setting("allowCommands", []));
     this._restartPending = false;
     const root = this._workspaceRoot();
     if ((vscode.workspace.workspaceFolders || []).length > 1 && !folders.canLink() && !this._oneTold) {
@@ -602,22 +598,12 @@ class MentatViewProvider {
       vscode.window.showWarningMessage(`mentat works only in ${path.basename(root)}. Turn on Developer Mode in Windows, then it can work in all folders of this window.`);
     }
 
-    const args = ["--json", ...this._folders().flatMap((d) => ["--dir", d])];
-    if (model) args.push("--model", model);
-    if (autoEdit) args.push("--auto-edit");
-    if (useOrchestrator) args.push("--orchestrator");
-    if (!cfg.get("attribution", true)) args.push("--no-attribution");
-    if (!cfg.get("autoChecks", true)) args.push("--no-checks");
-    const otherAgents = setting("otherAgents", "reject");
-    if (["ask", "allow"].includes(otherAgents)) args.push("--other-agents", otherAgents);
-    if (useOrchestrator && cfg.get("workerWorktrees", true)) args.push("--worktrees");
+    const args = ["--json", "--saved", ...this._folders().flatMap((d) => ["--dir", d])];  // it reads your settings itself (shared.js)
+    if (this._model) args.push("--model", this._model);
     if (this._incognito) args.push("--incognito");
-    const keepDays = historyKeepDays(cfg.get("historyKeep", "forever"));
-    if (keepDays > 0) args.push("--history-days", String(keepDays));
-    if (extraAllow.length > 0) {
-      // Added to the defaults (--allow would replace them, and then git status, ls... all ask again)
-      args.push("--allow-add", extraAllow.join(","));
-    }
+    // The strict value counts from the moment you pick it here, before the file has it.
+    if (!setting("autoEdit", false)) args.push("--no-auto-edit");
+    if (setting("otherAgents", "reject") === "reject") args.push("--other-agents", "reject");
 
     const env = { ...process.env, MENTAT_EXT_VERSION: this._extVersion() };
     const localBinDir = path.join(os.homedir(), ".local", "bin");
@@ -714,7 +700,7 @@ class MentatViewProvider {
   }
 
   _send(obj) {
-    if (this._held) { this._held.push(obj); return; }
+    if (this._held || this._waiting) { (this._held || this._waiting).push(obj); return; }
     this._ensureProcess();
     if (this._proc && this._proc.stdin && !this._proc.killed) {
       this._proc.stdin.write(JSON.stringify(obj) + "\n");
@@ -890,6 +876,17 @@ class MentatViewProvider {
   _modelChanged() {
     this._model = "";
     this._restartIdle();
+  }
+
+  /** The first start ever waits until mentat has your settings; what was sent meanwhile goes after it. */
+  _wait(ready) {
+    this._waiting = [];
+    Promise.race([ready, new Promise((r) => setTimeout(r, 35000))]).then(() => {
+      const sent = this._waiting;
+      this._waiting = null;
+      this._ensureProcess();
+      if (this._held) this._held.unshift(...sent); else for (const m of sent) this._send(m);
+    });
   }
 
   _restartIdle() {
@@ -1572,14 +1569,11 @@ class MentatViewProvider {
   async _saveAllowList(list) {
     const items = parseAllowCommands(list);
     const cfg = vscode.workspace.getConfiguration("mentat");
-    const before = parseAllowCommands(setting("allowCommands", [])).join("\n");
     try {
       await cfg.update("allowCommands", items, vscode.ConfigurationTarget.Global);
     } catch (err) {
       vscode.window.showErrorMessage(`Could not save allowed commands: ${err.message}`);
     }
-    // The agent reads the list at startup, so restart it before the next message (never mid-turn).
-    if (items.join("\n") !== before) this._markRestart();
     this._postAllowList();
   }
 
@@ -1779,7 +1773,7 @@ async function runQuiet(command, ...args) {
   try { await vscode.commands.executeCommand(command, ...args); } catch {}
 }
 
-const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands", "otherAgents"];
+const AGENT_START_SETTINGS = ["model", "autoEdit", "autoChecks", "orchestrator", "workerWorktrees", "attribution", "otherAgents"];
 
 // Your own Auto presets, read by the terminal too (src/mentat/presets.py).
 const NO_FOLDER = path.join(os.homedir(), ".local", "share", "mentat", "no-folder");
@@ -1808,8 +1802,13 @@ function activate(context) {
   const viewProvider = new MentatViewProvider(context, diffProvider);
   const incoming = new Incoming();
   incoming.start();
+  const shared = new Shared(mentatCli, (keys) => {
+    // Settings mentat reads when it starts: it starts again before the next message (never mid-turn).
+    if (AGENT_START_SETTINGS.some((k) => keys.includes(k))) viewProvider._markRestart();
+    if (keys.includes("model")) viewProvider._modelChanged();
+  });
   context.subscriptions.push(
-    incoming,
+    incoming, shared,
     { dispose: () => viewProvider._stopProcess() },  // it no longer ends with its view
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
     vscode.window.registerWebviewViewProvider("mentat.chatView", viewProvider, {
@@ -1846,9 +1845,8 @@ function activate(context) {
     vscode.workspace.onDidChangeWorkspaceFolders(() => viewProvider._restartIdle()),   // mentat works in all of them
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("mentat")) viewProvider._settings.postState();
-      // Settings the agent reads at startup: restart it before the next message (never mid-turn).
-      if (AGENT_START_SETTINGS.some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
-      if (e.affectsConfiguration("mentat.model")) viewProvider._modelChanged();
+      if (e.affectsConfiguration("mentat")) shared.changed();
+      if (["command", ...AGENT_START_SETTINGS].some((k) => e.affectsConfiguration(`mentat.${k}`))) viewProvider._markRestart();
       if (e.affectsConfiguration("mentat.model")) ensureDefaultModels(viewProvider);
       if (e.affectsConfiguration("mentat.allowCommands")) viewProvider._postAllowList();
       if (e.affectsConfiguration("mentat.historyKeep")) viewProvider._historyKeepChanged();
@@ -1857,6 +1855,8 @@ function activate(context) {
       }
     })
   );
+  const known = Shared.known(), synced = shared.start();
+  if (!known) viewProvider._wait(synced);
   viewProvider.start();
   // F5 dev window: close the Welcome tab and open the mentat panel, so testing starts right away.
   if (devAgent()) {

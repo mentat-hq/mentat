@@ -44,7 +44,7 @@ def test_every_folder_goes_to_mentat_and_names_lead_both_ways(two, tmp_path: Pat
       const names = [etl + "/lib/b.py", front + "/new.js", ROOT + "/etl/run.py", "/elsewhere/x.py"].map((f) => provider._named(f));
       console.log(JSON.stringify({ args: spawned.slice(0, 6), seen, names }));""")
     etl, front = map(str, dirs)
-    assert out["args"][:5] == ["--json", "--dir", etl, "--dir", front]
+    assert out["args"][:6] == ["--json", "--saved", "--dir", etl, "--dir", front]
     assert out["seen"] == [front + "/src/main.js", etl + "/lib/b.py", etl + "/run.py"]
     assert out["names"] == ["etl/lib/b.py", "frontend/new.js", "etl/run.py", "/elsewhere/x.py"]
 
@@ -68,7 +68,7 @@ def test_one_folder_stays_as_it_was(two):
     out = node(dirs[:1], dirs[0], """
       console.log(JSON.stringify([spawned.slice(0, 4), provider._projects(), provider._named(ROOT + "/run.py"), provider._named(ROOT + "/link/new.js"), provider._named(ROOT)]));""")
     etl = str(dirs[0])
-    assert out == [["--json", "--dir", etl, "--orchestrator"], {}, "run.py", "link/new.js", etl]
+    assert out == [["--json", "--saved", "--dir", etl], {}, "run.py", "link/new.js", etl]
 
 
 def test_folders_reached_through_a_link_or_gone_or_inside_another(two, tmp_path: Path):
@@ -77,7 +77,7 @@ def test_folders_reached_through_a_link_or_gone_or_inside_another(two, tmp_path:
     opened = [tmp_path / "short", dirs[1], tmp_path / "deleted"]
     out = node(opened, links.folder(dirs), """
       console.log(JSON.stringify([spawned.slice(0, 6), provider._real(ROOT + "/etl/run.py"), provider._named(provider._folders()[0] + "/run.py"), provider._label(provider._folders()[0])]));""")
-    assert out == [["--json", "--dir", str(opened[0]), "--dir", str(opened[1]), "--orchestrator"], f"{opened[0]}/run.py", "etl/run.py", "etl"]
+    assert out == [["--json", "--saved", "--dir", str(opened[0]), "--dir", str(opened[1])], f"{opened[0]}/run.py", "etl/run.py", "etl"]
     out = node([dirs[0] / "lib", dirs[0]], links.folder([dirs[0] / "lib", dirs[0]]), """
       const [lib, etl] = JSON.parse(process.argv[2]);
       console.log(JSON.stringify([ROOT === etl, provider._named(lib + "/b.py"), provider._named(etl + "/run.py")]));""")
@@ -117,8 +117,8 @@ def test_without_a_folder_nothing_runs_and_the_home_folder_is_no_project(tmp_pat
       vscode.window.showInformationMessage = async (text, how, button) => { asked.push(how.modal, button); return button; };
       vscode.commands.executeCommand = async (name) => asked.push(name);
       provider._onWebviewMessage({ type: "task", text: "list my files" }); await new Promise((r) => setTimeout(r, 50));
-      console.log(JSON.stringify([spawned.slice(0, 3), sent, posted, asked]));""")
+      console.log(JSON.stringify([spawned.slice(0, 4), sent, posted, asked]));""")
     empty = tmp_path / ".local" / "share" / "mentat" / "no-folder"
-    assert out == [["--json", "--dir", str(empty)], [], [{"type": "cancelled", "text": ""}, {"type": "insert_input", "text": "list my files"}],
+    assert out == [["--json", "--saved", "--dir", str(empty)], [], [{"type": "cancelled", "text": ""}, {"type": "insert_input", "text": "list my files"}],
                    [True, "Open Folder", "vscode.openFolder"]]
     assert empty.is_dir()
