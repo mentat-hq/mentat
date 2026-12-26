@@ -29,7 +29,8 @@
 // zoom), {"measure": "#sel", "as": "name"} (bounding rects in window pixels, saved to report.json),
 // {"key": "Control+P"} (Ctrl with one letter or digit), {"insert": "text"} (typed where the keyboard is, also outside the panel),
 // {"mouse": "#sel"} (a real mouse click through VS Code, not element.click(); "times": 2 double-clicks, "to": "#b" drags there),
-// {"key": "Escape"}.
+// {"key": "Escape"}. Inputs to VS Code come at least 400 ms apart, as from a person (uicheck/pace.mjs); "pace": false on a
+// step or a recipe types as fast as it can.
 // Recipe "vscodeSettings": {...} adds VS Code settings to the workspace (mentat's go to the person's own: VS Code ignores a project's),
 // "userSettings" to the person's own, "projectSettings" to the workspace whatever they are; "files" and "model" work as in uicheck.
 // Recipe "behind" (with "git": true) lets the branch stand one commit behind origin/main: {"remote": {file: text}, "edited": {file: text}}.
@@ -48,6 +49,7 @@ import os from "node:os";
 import path from "node:path";
 import { engineEnv, homeEnv, writePrefill, REAL_MODEL } from "./uicheck/engine_env.mjs";
 import { mouseStep } from "./uicheck/mouse.mjs";
+import { pacer } from "./uicheck/pace.mjs";
 import net from "node:net";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -552,9 +554,11 @@ async function runOne(recipe, theme) {
     const state = (expr) => `(() => { const s = window.__mentat ? window.__mentat.state() : {}; return (${expr}); })()`;
     const waitFor = async (expr, ms) => { const t = Date.now() + ms; while (Date.now() < t) { try { if (await c.inPanel(state(expr))) return true; } catch {} await sleep(100); } return false; };
     const QS = "((x) => document.querySelector(x))";
+    const pace = pacer(recipe);
     for (const [i, step] of (recipe.steps || []).entries()) {
       const label = `step ${i + 1} ${JSON.stringify(step).slice(0, 80)}`;
       const ms = step.timeout || 15000;
+      await sleep(pace.wait(step));
       if ("send" in step) await c.inPanel(`window.__mentat.send(${JSON.stringify(step.send)})`);
       else if ("stop" in step) await c.inPanel("window.__mentat.stop()");
       else if ("release" in step) await fetch(`${sb.server}/release/${step.release}`, { method: "POST" });
@@ -673,6 +677,7 @@ async function runOne(recipe, theme) {
         if (!!hits.length !== want) failures.push(`${label}: ${want ? "in no file" : "found in " + hits.map((f) => path.relative(sb.ud, f)).join(", ")}`);
       }
       else skipped.push(label);
+      pace.done(step);
       for (const e of c.errors.splice(0)) failures.push(`${label}: ${e}`);
     }
     if (recipe.uiLimits !== false) for (const b of await c.inPanel(UI_LIMITS)) failures.push(`end: ${b}`);
