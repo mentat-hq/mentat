@@ -1,4 +1,5 @@
 """#429: a warm model call that goes silent with an idle GPU is aborted and asked once more, not waited on."""
+import io
 import threading
 import time
 
@@ -143,3 +144,36 @@ def test_orchestrator_asks_once_more(monkeypatch):
     monkeypatch.setattr(llm, "chat_streamed", fake)
     assert orchestrator._default_chat("m", [{"role": "user", "content": "hi"}], None)["message"]["content"] == "ok"
     assert len(calls) == 2
+
+
+def test_a_worker_still_reading_its_prompt_is_not_stuck(base, monkeypatch, tmp_path):
+    """On a CPU a long prompt takes over 3 minutes to read. The engine's reading progress keeps the conductor's
+    watchdog away; the panel's own ticks don't, or a hung engine would never count as stuck."""
+    seen = []
+
+    class Reading(_Fake):
+        def do_POST(self):  # noqa: N802
+            self.body()
+            self.start()
+            time.sleep(0.8)  # a tick or more, nothing from the engine
+            seen.append(ui.last_activity)
+            self.wfile.write(b'data: {"choices": [], "prompt_progress": {"total": 9, "processed": 4}}\n\n')
+            self.wfile.flush()
+            until = time.monotonic() + 5
+            while ui.last_activity == start and time.monotonic() < until:
+                time.sleep(0.02)
+            seen.append(ui.last_activity)
+            self.chunk({"message": {"content": "ok"}})
+            self.chunk({"done": True, "prompt_eval_count": 9, "eval_count": 1})
+
+    srv = fake_llama.serve(monkeypatch, Reading)
+    ui = agent.JsonUI(out=(shown := io.StringIO()))
+    a = agent.Agent(tmp_path, "m", ui, context=8192, auto_checks=False)
+    a.messages.append({"role": "user", "content": "hi"})
+    ui.last_activity = start = time.monotonic()
+    try:
+        assert a._chat_once()["content"] == "ok"
+    finally:
+        srv.shutdown()
+    assert '"phase": "reading"' in shown.getvalue()  # the panel's tick went out before
+    assert seen[0] == start < seen[1]
