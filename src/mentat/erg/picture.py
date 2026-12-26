@@ -18,10 +18,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import data, stats
+from . import columns, data, stats
 
 if TYPE_CHECKING:
     from .chart import Answer
+    from .columns import Column
 
 DOTS = 4000  # readings drawn at most, spread evenly over groups and times
 FAR = 40  # readings beyond the whiskers, per group
@@ -33,16 +34,20 @@ STRETCHES = {"a second": 1000, "5 seconds": 5000, "15 seconds": 15_000, "a minut
 HERE = Path(__file__).parent
 
 
-def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer) -> dict:
-    """The numbers of the chart, as ui/src/chart/chart.ts names them. `rows` gives x, y and g."""
+def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer, like: dict | None = None) -> dict:
+    """The numbers of the chart, as ui/src/chart/chart.ts names them. `rows` gives x, y, g and i. `like` is this chart without its filter:
+    order, colors, y axis and stretches of time stay as they are there, so that a filter moves nothing but the readings."""
     timed = bool(d.get("x")) and table.columns[d["x"]].kind == "time"
-    keep = f"CREATE TEMP TABLE r AS SELECT row_number() OVER () AS i, {'epoch_ms(x)' if timed else 'x'} AS x, y::DOUBLE AS y, g FROM {rows} WHERE y IS NOT NULL AND g <> '(empty)';"
+    keep = f"CREATE TEMP TABLE r AS SELECT i, {'epoch_ms(x)' if timed else 'x'} AS x, y::DOUBLE AS y, g FROM {rows} WHERE y IS NOT NULL AND g <> '(empty)';"
     near = "low = high OR x BETWEEN low - 20 * (high - low) AND high + 20 * (high - low)" if timed else "x IS NOT NULL"  # a date like 9999-12-31 must not squeeze the rest
     span = ask([keep, f"""SELECT {'min(x) FILTER (ok)::BIGINT a, max(x) FILTER (ok)::BIGINT b, ' if timed else ''}count(DISTINCT x) FILTER (ok) n, count(*) FILTER (ok) placed, count(*) readings, count(DISTINCT g) k
       FROM (SELECT x, g, ({near}) ok FROM r{', (SELECT quantile_cont(x, 0.25) low, quantile_cont(x, 0.75) high FROM r)' if timed else ''});"""])[-1][0]
     if not span["readings"]:
         return {}
     said, each = _stretch(span) if timed else ("", 0)
+    if like:
+        each = like["each"]
+        said = next((n for n, ms in STRETCHES.items() if ms == each), "about 20 years" if each else "")
     place = f"(floor((x - {4 * _DAY}) / {each})::BIGINT * {each} + {4 * _DAY + each // 2})" if each else "x"  # from a Monday on
     placed = "" if not d.get("x") else f" WHERE x BETWEEN {span['a']} AND {span['b']}" if timed and span["placed"] else " WHERE x IS NOT NULL"
     fences = """CREATE TEMP TABLE q AS SELECT {0} g, count(*) n, avg(y) mean, var_samp(y) v, quantile_cont(y, 0.25) a, median(y) mid, quantile_cont(y, 0.75) b FROM r GROUP BY ALL;
@@ -59,25 +64,30 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer)
         parts += ["DROP TABLE q; DROP TABLE w;", fences.format("x,", "x,"), "SELECT * FROM q JOIN w USING (x, g) ORDER BY x, g;"]
     got = ask(parts)
     groups, far, (ends,), trend, dots = got[:5]
+    if like:
+        names = [g["name"] for g in like["groups"]]
+    elif len(groups) > 4 and table.columns[d["group"]].use == "unordered":
+        names = [g["g"] for g in sorted(groups, key=lambda g: -g["mean"])]
+    else:
+        names = _order(table.columns[d["group"]], [g["g"] for g in groups])
+    groups.sort(key=lambda g: names.index(g["g"]))
     names = [g["g"] for g in groups]
-    if len(names) > 4:
-        groups.sort(key=lambda g: -g["mean"])
-        names = [g["g"] for g in groups]
+    tones = [g["tone"] for g in like["groups"] if g["name"] in names] if like else _tones(names, found.test, bool(d.get("x")))
     at = {g: i for i, g in enumerate(names)}
     room = (ends["high"] - ends["low"] or abs(ends["high"]) or 1) * 0.03
-    y = [ends["low"] - room, ends["high"] + room]
+    y = like["y"] if like else [ends["low"] - room, ends["high"] + room]
     test = found.test
     out = {
         "yName": d["y"], "groupName": d["group"], "y": y, "x": None, "each": each, "points": not d.get("x") or timed or bool(d.get("points")), "dots": [], "cells": [], "below": 0, "above": 0,
         "mean": sum(g["n"] * g["mean"] for g in groups) / span["readings"], "test": _test(found), "pairs": _pairs(test, at) if test else [],
         "groups": [{"name": g["g"], "n": g["n"], "mean": test.means.get(g["g"], g["mean"]) if test else g["mean"], **_range(test, g["g"]), "tone": tone, "box": [g["low"], g["a"], g["mid"], g["b"], g["high"]] if g["n"] >= BOX else None,
                     "out": max([f["out"] for f in far if f["g"] == g["g"]], default=0) if g["n"] >= BOX else 0, "far": [[f["y"], f["side"]] for f in far if f["g"] == g["g"]],
-                    "trend": [[t["p"], t["mean"], t["n"]] for t in trend if t["g"] == g["g"]] if timed else []} for g, tone in zip(groups, _tones(names, test, bool(d.get("x"))))]}
+                    "trend": [[t["p"], t["mean"], t["n"]] for t in trend if t["g"] == g["g"]] if timed else []} for g, tone in zip(groups, tones)]}
     out["title"], out["about"] = _words(d, found, span, said)
     out["below"], out["above"] = ask([keep, f"SELECT count(*) FILTER (y < {y[0]!r}) a, count(*) FILTER (y > {y[1]!r}) b FROM r;"])[-1][0].values() if y[0] > ends["least"] or y[1] < ends["most"] else (0, 0)
     if not d.get("x") or not span["placed"]:
         return out
-    places = sorted({t["p"] for t in trend})
+    places = sorted({t["p"] for t in trend}) if timed else _order(table.columns[d["x"]], [t["p"] for t in trend])
     if timed:
         slot = 0 if each or len(places) < 2 else statistics.median(b - a for a, b in itertools.pairwise(places))  # readings of one time stand side by side, group by group
         edge = slot * 0.6 or (span["b"] - span["a"]) * 0.015
@@ -93,6 +103,16 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer)
             beside = slot * (((at[r["g"]] + 0.5 + r["side"] * 0.7) / len(names) - 0.5) * 0.84)
             out["dots"] += [round((r["x"] if timed else number[r["x"]]) + beside, 3), r["y"], at[r["g"]]]
     return out
+
+
+def _order(about: Column, values: list) -> list:
+    """Low before high and Step 2 before Step 10. A filter that leaves two words of a known order doesn't change it."""
+    values = list(dict.fromkeys(values))
+    if about.kind == "number":
+        return sorted(values, key=float)
+    at = {re.sub(r"\s+", " ", v)[:60]: i for i, v in enumerate(about.values or [])}
+    rest = {v: i for i, v in enumerate(columns.in_order([str(v) for v in values])[0])}
+    return sorted(values, key=lambda v: (at.get(re.sub(r"\s+", " ", str(v))[:60], len(at)), rest[str(v)]))
 
 
 def _range(test: stats.Groups | None, g: str) -> dict:

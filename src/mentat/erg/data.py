@@ -21,6 +21,7 @@ from .columns import MANY, Column
 
 FORMAT = 5  # of the copy: a higher one makes all copies again
 KEEP = 30
+ROW = "mentat row"  # the column with a row's place in the file, for charts that draw some of the rows: the same ones under every filter
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
 READS = (".csv", ".tsv", ".txt", ".parquet")
@@ -77,7 +78,7 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
             raise duck.DataError(f"the copy of {path.name} couldn't be saved in {home}")
     os.utime(place)
     file = path if about["direct"] else place / "table.parquet"
-    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"]), [file], str(path), about["rows"],
+    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", file_row_number AS {duck.name(ROW)}"), [file], str(path), about["rows"],
                  {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], tall.Tall(**about["tall"]) if about["tall"] else None)
 
 
@@ -221,9 +222,9 @@ def _parquet(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
     return {"direct": True, **_about(f"read_parquet({duck.file(path)})", path, fixes, more, notes, ask)}
 
 
-def _fixed(source: str, fixes: dict[str, str]) -> str:
+def _fixed(source: str, fixes: dict[str, str], more: str = "") -> str:
     fixed = ", ".join(f"{sql} AS {duck.name(c)}" for c, sql in fixes.items())
-    return f"(SELECT * {f'REPLACE ({fixed}) ' if fixed else ''}FROM {source})"
+    return f"(SELECT * {f'REPLACE ({fixed}) ' if fixed else ''}{more} FROM {source})"
 
 
 def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], notes: list[str], ask: Callable) -> dict:

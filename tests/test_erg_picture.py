@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from mentat.erg import chart, picture
+from mentat.erg import chart, data, duck, picture
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 
@@ -156,3 +156,37 @@ def test_the_numbers_under_the_picture(show):
     assert a["mean"] == 3 and a["error"] == pytest.approx(0.70711, abs=1e-5) and a["reach"] == pytest.approx(1.96324, abs=1e-3)  # t for 4 degrees of freedom is 2.77645
     assert (c["error"], c["reach"]) == (None, None) and p["mean"] == pytest.approx(89 / 11) and p["groupName"] == "press"
     assert p["pairs"] == [[1, 0, 10, "< 0.001", True]] and dict(p["test"]["cells"]) == {"F": "100", "groups df": "1", "error df": "8", "explained": "93%", "p": "< 0.001"}
+
+
+def test_a_filter_moves_nothing_but_the_readings(tmp_path, duckdb):
+    f, r = tmp_path / "lots.csv", random.Random(3)
+    f.write_text("\n".join(["when,shift,press,hardness", *(f"{datetime(2026, 3, 2) + timedelta(minutes=9 * i):%Y-%m-%d %H:%M},{'AB'[i % 2]},P{i % 7},{r.gauss(50 + i % 7 % 3, 1 + i % 2):.4f}" for i in range(30_000))]) + "\n")
+    t = data.table(f, tmp_path / "home")
+
+    def draw(like=None, **d):
+        d = {"chart": "compare", "y": "hardness", "group": "press", "x": "when"} | d
+
+        def ask(sql):
+            return duck.query(sql, t.files)
+        return picture.compare(d, t, chart._rows(d, t), ask, chart._compare(d, t, ask), like)
+    every = draw()
+    late = draw(every, where=[["shift", "=", "B"]])
+    one = draw(every, where=[["press", "in", ["P5", "P1", "P2"]]])
+    for p in (late, one):
+        assert p["y"] == every["y"] and p["each"] == every["each"]
+        assert [(g["name"], g["tone"]) for g in p["groups"]] == [(g["name"], g["tone"]) for g in every["groups"] if g["name"] in {g["name"] for g in p["groups"]}]
+    # no reading that was drawn and stays goes away, and it keeps its height
+    names = [g["name"] for g in every["groups"]]
+    before = {y for y, g in zip(every["dots"][1::3], every["dots"][2::3]) if names[g] in ("P1", "P2", "P5")}
+    assert len(every["dots"]) == len(one["dots"]) == 3 * picture.DOTS and len(before - set(one["dots"][1::3])) < 5  # a few lie beside the scale
+    assert draw()["dots"] == every["dots"]
+
+
+def test_words_and_numbers_come_in_their_order(show):
+    r = random.Random(3)
+    sizes = ["XL", "S", "M", "L", "XXL"]
+    rows = ["press,step,hardness", *(f"{sizes[i % 5]},Step {[10, 2, 1][i % 3]},{r.gauss(50 - i % 5, 1):.3f}" for i in range(300))]
+    p = show(rows, x="step")
+    assert [g["name"] for g in p["groups"]] == ["S", "M", "L", "XL", "XXL"] and p["x"]["places"] == ["Step 1", "Step 2", "Step 10"]
+    assert [g["name"] for g in show(rows, where=[["press", "in", ["XL", "S"]]])["groups"]] == ["S", "XL"]
+    assert [g["name"] for g in show([f"{i % 12 + 1},{r.gauss(50 - i % 12, 1):.3f}" if i >= 0 else "press,hardness" for i in range(-1, 240)])["groups"]] == [str(i) for i in range(1, 13)]
