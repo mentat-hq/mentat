@@ -73,7 +73,7 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer,
     elif len(groups) > 4 and table.columns[d["group"]].use == "unordered":
         names = [g["g"] for g in sorted(groups, key=lambda g: -g["mean"])]
     else:
-        names = _order(table.columns[d["group"]], [g["g"] for g in groups])
+        names = order(table.columns[d["group"]], [g["g"] for g in groups])
     groups = [by.get(g) or {"g": g, "n": 0, "mean": None} for g in names]
     tones = [g["tone"] for g in like["groups"]] if like and d.get("x") and len(names) == len(like["groups"]) <= 4 else _tones(names, found.test, bool(d.get("x")))  # a color each, or for what the title names
     at = {g: i for i, g in enumerate(names)}
@@ -92,7 +92,7 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer,
     out["below"], out["above"] = ask([keep, f"SELECT count(*) FILTER (y < {y[0]!r}) a, count(*) FILTER (y > {y[1]!r}) b FROM r;"])[-1][0].values() if y[0] > ends["least"] or y[1] < ends["most"] else (0, 0)
     if not d.get("x") or not span["placed"]:
         return out
-    places = sorted({t["p"] for t in trend}) if timed else _order(table.columns[d["x"]], [t["p"] for t in trend])
+    places = sorted({t["p"] for t in trend}) if timed else order(table.columns[d["x"]], [t["p"] for t in trend])
     if old and not timed:
         places = old["places"] + [p for p in places if p not in old["places"]]
     if timed:
@@ -133,7 +133,7 @@ def marked(p: dict, timed: bool, rows: str, ask: Callable) -> dict:
     return {"n": [found.get(g, 0) for g in at], "points": points}
 
 
-def _order(about: Column, values: list) -> list:
+def order(about: Column, values: list) -> list:
     """Low before high and Step 2 before Step 10. A filter that leaves two words of a known order doesn't change it."""
     values = list(dict.fromkeys(values))
     if about.kind == "number":

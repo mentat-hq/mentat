@@ -208,7 +208,7 @@ def test_a_wide_parquet_file_of_whole_decimals_can_be_compared(tmp_path, duckdb)
     assert "c1" in chart.answer(f, {"chart": "compare", "y": "c1", "group": "tool"}, tmp_path / "home").head
 
 
-@pytest.mark.parametrize("words", ["very low,low,medium,high", "low,med,hi", "S,M,L,XL", "small,medium,large", "Mon,Tue,Wed,Thu,Fri", "January,February,March", "Q1,Q2,Q3,Q4", "Monday,Sat,Sun"])
+@pytest.mark.parametrize("words", ["very low,low,medium,high", "low,med,hi", "S,M,L,XL", "small,medium,large", "Mon,Tue,Wed,Thu,Fri", "January,February,March", "Q1,Q2,Q3,Q4", "Monday,Sat,Sun", "2XS,XS,S,M,L,XL,XXL,3XL,4XL,5XL", "Tues,Wed,Thurs", "Aug,Sept,Oct"])
 def test_words_with_a_known_order(words):
     want = words.split(",")
     assert columns.in_order(sorted(want)) == (want, True)

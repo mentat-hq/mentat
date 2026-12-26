@@ -124,6 +124,7 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
             found.said.insert(2, line)
             found.more.append(line)
         return found
+    asked, d = d.get("unit"), d | ({"unit": held.by} if held.by and d.get("x") and points.person(d["x"]) else {})
     parts, by = [f"CAST({duck.name(c)} AS VARCHAR)" for c in held.by], " and ".join(held.by)
     source = _rows(d, table, h=f"CASE WHEN {' OR '.join(f'{p} IS NULL' for p in parts)} THEN uuid()::VARCHAR ELSE [{', '.join(parts)}]::VARCHAR END") if parts else _rows(d, table)
     point = f"(SELECT g, h, avg(y)::DOUBLE y FROM {source} WHERE y IS NOT NULL GROUP BY 1, 2)" if parts else source
@@ -146,8 +147,8 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
         found.head = f"There is nothing to compare: {'only ' + rows[0]['g'] + ' is left' if len(rows) == 1 else 'fewer than two groups have two ' + ('points' if by else 'readings') + ' or more'}."
     else:
         test, how, found.same = _over(d, table, ask, source, bool(by), groups, found) if d.get("x") else (None, "", "")
-        if not test and d.get("x") and points.holds(d["x"]) and not d.get("unit"):  # every lot ran on one tool only
-            found = _compare({f: v for f, v in d.items() if f != "x"} | {"unit": d["x"]}, table, ask)
+        if not test and d.get("x") and points.holds(d["x"]) and not asked:  # every lot ran on one tool only
+            found = _compare({f: v for f, v in d.items() if f not in ("x", "unit")} | ({} if points.person(d["x"]) else {"unit": d["x"]}), table, ask)
             found.said.insert(1, line := f"No {d['x']} is shared by the groups, so they can't be compared within one.")
             found.more.append(line)
             return found
@@ -190,15 +191,18 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
       (SELECT count(*) n FROM {mine} GROUP BY {at} HAVING count(DISTINCT g) = {len(names)})""" for g, at in cut.items()))[0]}
     grain = next((g for g in cut if shared[g]["places"] > 1 and 2 * shared[g]["n"] >= every), None)
     if grain is None and len(names) > 2:  # a tool that ran one batch must not stop the others from being compared within theirs
-        lone = [one["g"] for one in ask(f"SELECT g FROM {mine} GROUP BY g HAVING count(DISTINCT x) = 1 ORDER BY g")[0]]
-        if lone and len(names) - len(lone) > 1:
+        for few in dict.fromkeys(tuple(r["g"] for r in rows if 4 * r["n"] <= max(4, *(r["n"] for r in rows))) for rows in ask([
+                f"SELECT g, count(DISTINCT {at}) n FROM {mine} GROUP BY g ORDER BY g;" for at in cut.values()])):
+            lone = list(few)
+            if not lone or len(names) - len(lone) < 2:
+                continue
             found.out = found.out + lone
             test, how, same = _over(d, table, ask, source, held, {g: v for g, v in groups.items() if g not in lone}, found)
             if test:
-                return test, f"{how} Only one value of {x}, so left out of the test: {call(d['group'], *lone[:10])}.", same
+                return test, f"{how} Too few {'times' if timed else 'values'} of {x}, so left out of the test: {call(d['group'], *lone[:10])}.", same
             found.out = found.out[:-len(lone)]
     if grain is None or shared[grain]["places"] * len(names) > CELLS:
-        most = max(shared.values(), key=lambda r: r["n"])
+        most = max((r for r in shared.values() if r["places"] > 1), key=lambda r: r["n"], default={"n": 0})
         some = f"Only {most['n']:,} of {every:,} readings have a value of {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
         return None, f"{some}, so all {'points' if held else 'readings'} were compared at once" + (": if all of them drift over time, part of a difference can come from that." if timed else "."), ""
     level = timed or points.level(x)  # days and lots have a level of their own; shifts come back and mean the same each time
@@ -373,6 +377,9 @@ def _bar(d: dict, table: data.Table, ask: Callable) -> Answer:
         raise duck.DataError(f"{d['x']} has too many different values to show each." + (' Add "per": hour, day, week or month.' if table.columns[d["x"]].kind == "time" else ' Take "scatter".'))
     if not rows:
         return Answer("No row is left to show.")
+    if table.columns[d["x"]].use == "ordered" and not along:
+        at = {v: i for i, v in enumerate(picture.order(table.columns[d["x"]], [r["x"] for r in rows]))}
+        rows.sort(key=lambda r: (at[r["x"]], r["g"]))
     what, split = "rows" if stat == "count" else f"{stat} of {d['y']}", bool(d.get("group"))
     for r in rows:
         r["x"] = r["x"].removesuffix(" 00:00:00")

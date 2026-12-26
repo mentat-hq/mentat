@@ -164,7 +164,8 @@ def _dialect(path: Path, ask: Callable) -> tuple[str, int]:
         apart, lines = _between(head), head.splitlines()
         how = f", delim={duck.text(apart)}" if apart else ""
         notes, sign = next((i for i, line in enumerate(lines) if not line.startswith(b"#")), 0), (apart or ",").encode()
-        if all(line.count(sign) == lines[notes].count(sign) for line in lines[:notes]):  # a column is called #
+        said = all(line.startswith(b"# ") for line in lines[:notes]) and (notes > 1 or not re.search(rb"(^|[,;|\t])[-+]?[\d.]", b"\n".join(lines[notes:notes + 1])))
+        if not said and all(line.count(sign) == lines[notes].count(sign) for line in lines[:notes]):  # a column is called #
             notes = 0
 
     def sniff(how):
@@ -190,7 +191,7 @@ def _between(head: bytes) -> str:
             continue
         at = counts.index(most)
         if lines[at].count(b",") <= most and not (at and lines[at].count(b",") and lines[at - 1].count(b",") == lines[at].count(b",")):
-            found.setdefault(at, sign.decode())
+            found[at, -most] = sign.decode()  # of two in the same line the one that gives more columns
     return found[min(found)] if found else ""
 
 

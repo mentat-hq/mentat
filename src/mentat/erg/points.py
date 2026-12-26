@@ -63,6 +63,8 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
     used = {d.get(f) for f in ("x", "y", "group")}
     most = readings / REPEATS if not d.get("where") else math.inf
     named = [c for c, about in columns.items() if c not in used and words(c) & HOLDERS and about.kind != "time" and about.different <= most * 1.1 and (about.kind != "number" or about.whole or holds(c))][:12]
+    if d.get("x") and person(d["x"]):
+        return Points(_ran(d["x"], d, columns, rows, ask))
     if not named or d.get("x") and holds(d["x"]):  # with x a lot, each lot is compared within itself
         return Points()
     tried = dict(zip(named, _nested([rows(_name(c)) for c in named], ask)))
@@ -97,11 +99,15 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
     if plain:
         every = outer or plain
         best = min(every, key=lambda c: tried[c]["k"])  # the coarsest covers the finer ones inside it
-        if tried[best]["many"] < 2 and (tried[best]["many"] or tried[best]["different"] < tried[best]["k"]) and (finer := [c for c in every if tried[c]["many"] > 1]):
-            # one operator ran all of tool A and half of B: operators leave nothing to compare, their lots do
-            found.first = f"{'Only one' if tried[best]['many'] else 'No'} {d['group']} had more than one {best}, so a difference can come from the {best} alone."
-            outer, plain = [c for c in outer if c in finer], finer
-            best = min(finer, key=lambda c: tried[c]["k"])
+        many, groups = tried[best]["many"], tried[best]["groups"]
+        if many < groups and (many or tried[best]["different"] < tried[best]["k"]) and (finer := [c for c in every if tried[c]["many"] > max(1, many)]):
+            if many < 2 or 3 * many <= 2 * groups:  # one operator ran all of tool A and half of B: operators leave little to compare, their lots do
+                found.first = f"{('No', 'Only one')[many] if many < 2 else 'Not every'} {d['group']} had more than one {best}, so a difference can come from the {best} alone."
+                outer, plain = [c for c in outer if c in finer], finer
+                best = min(finer, key=lambda c: tried[c]["k"])
+            else:
+                lot = min(finer, key=lambda c: tried[c]["k"])
+                found.said.append(f'"unit": "{lot}" also tests each {d["group"]} that had only one {best}, but a difference there can come from the {best} alone.')
         crossed = [c for c in outer if c != best and tried[best]["many"] and across([c], best)]
         crossed = [c for c in crossed if all(tried[o]["k"] >= tried[c]["k"] or across([c], o) for o in crossed)]  # lots inside a batch: the batch
         # An operator's mean over all lots would hide how much lots differ. So lots that ran on one tool only come first, then what explains more
@@ -114,9 +120,7 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
             if not d.get("x") and everywhere(best):
                 if not person(best):
                     return Points(within=best)
-                lots = [c for c in columns if c not in used and c != best and holds(c) and words(c) & OUTER and columns[c].kind != "time"]  # also those with one row each
-                ran = {c: t for c, t in zip(lots, _nested([rows(_name(c)) for c in lots], ask)) if t and t["different"] == t["k"] > tried[best]["k"] and not across([c], best)}
-                return Points(sorted(ran, key=lambda c: ran[c]["k"])[:1], within=best)  # the lots that each operator ran
+                return Points(_ran(best, d, columns, rows, ask), within=best)
         return found
     for c in sorted(tried, key=lambda c: -_share(tried[c])):
         t = tried[c]
@@ -124,6 +128,23 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
             found.said.append(f'Readings with the same {c} resemble each other: it explains {_share(t):.0%} of the spread inside a {d["group"]}, so p is smaller than it should be. "unit": "{c}" counts each {c} once.')
             break
     return found
+
+
+def _ran(who: str, d: dict, columns: dict[str, Column], rows: Callable[[str], str], ask: Callable) -> list[str]:
+    """What names the lots that each operator ran, also those with one row each. Nothing if several operators had a part in one lot."""
+    lots = [c for c in columns if c not in (d.get("x"), d["y"], d["group"], who) and holds(c) and words(c) & OUTER and columns[c].kind != "time"]
+    if not lots:
+        return []
+    own, *seen = _nested([rows(_name(who)), *(rows(source) for c in lots for source in (_name(c), f"[{_name(who)}, {_name(c)}]"))], ask)
+    found = {}
+    for c, alone, both in zip(lots, seen[::2], seen[1::2]):
+        if not own or not alone or both["k"] <= own["k"]:
+            continue
+        if alone["different"] == alone["k"] == both["k"]:
+            found[c] = (both["k"], [c])
+        elif columns[c].kind == "number" and columns[c].low == "1" and alone["k"] < both["k"]:  # lots 1 to 5 of every operator are other lots
+            found[c] = (both["k"], [who, c])
+    return min(found.values(), key=lambda f: f[0])[1] if found else []
 
 
 def _apart(c: str, t: dict, group: str) -> bool:

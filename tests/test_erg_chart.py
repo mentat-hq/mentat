@@ -343,6 +343,46 @@ def test_a_tool_with_one_operator_is_compared_by_its_lots_with_a_word_on_it(of):
     assert said.startswith("C runs 15 or more above") and "Only one tool had more than one operator, so a difference can come from the operator alone." in said
 
 
+def test_with_the_operator_as_x_the_lots_still_count_once(of):
+    for gap in (5, 0):
+        r, rows = random.Random(4), []
+        for t, o, k in ((t, o, k) for t in "AB" for o in ("Ann", "Bo") for k in range(5)):
+            level = r.gauss(20 + gap * (t == "B") + (o == "Bo"), 1.5)
+            rows += [(t, o, f"L{t}{o}{k}", k + 1, w, round(level + r.gauss(0, .5), 2)) for w in range(8)]
+        head = "tool,operator,lot,number,wafer,y"
+        said, plain = of(_made(head, rows), x="operator"), of(_made(head, rows))
+        assert said.test.df == plain.test.df == (1, 16) and said.test.p == pytest.approx(plain.test.p) and (said.test.p < 0.001) == (gap > 0)
+        assert "aren't the same at every operator" not in said.text() and "one mean per lot and tool" in said.text()
+        again = of(_made("tool,operator,lot,y", [(t, o, n, y) for t, o, _, n, _, y in rows]), x="operator")  # lots 1 to 5 of every operator
+        assert again.test.p == pytest.approx(said.test.p) and "one mean per operator, lot and tool" in again.text()
+
+
+def test_a_tool_that_only_one_operator_ran_is_compared_too(of):
+    def rows(tools):
+        r = random.Random(6)
+        return _made("tool,operator,lot,y", [(t, o, f"L{t}{k}", round(level + r.gauss(0, .3), 2)) for t in tools for k in range(6) for o in ["Cy" if t == "C" else ("Ann", "Bo")[k % 2]]
+                                             for level in [r.gauss(20 + 6 * (t == "C"), 1)] for _ in range(3)])
+    said = of(rows("ABC")).text()
+    assert said.startswith("C runs ") and "p < 0.001" in said.split("\n")[0] and "Not every tool had more than one operator, so a difference can come from the operator alone." in said
+    said = of(rows("ABCDE")).text()  # one in five: the operators count, and the way to the others is told
+    assert "(C left out" in said.split("\n")[0] and '"unit": "lot" also tests each tool that had only one operator' in said
+
+
+def test_a_tool_that_ran_on_one_day_does_not_stop_the_others(of):
+    r = random.Random(3)
+    rows = [(t, f"2026-03-{d:02} {h}", round(20 + 4 * d + 6 * (t == "C") + r.gauss(0, 1), 2)) for t in "ABC" for d in range(1, 11) for h in ("08:15", "14:15")]
+    said = of(_made("tool,at,y", rows + [("D", f"2026-03-01 {h}:20", 24 + h / 9) for h in (7, 9, 12, 16)]), x="at").text()
+    assert said.startswith("C runs ") and "Too few times of at, so left out of the test: D." in said and "within each of the" in said
+    said = of(_made("tool,at,y", [(t, f"2026-03-01 {7 + i}:{k + 1}0", i + k / 9 + (t == "B")) for k, t in enumerate("AB") for i in range(2)]), x="at", per="month").text()
+    assert "Only 4 of 4" not in said
+
+
+def test_bars_stand_in_the_order_of_their_words(of):
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    rows = _made("tool,weekday,y", [(t, day, 5 - i + k / 9) for t in "AB" for i, day in enumerate(days) for k in range(3)])
+    assert [r[0] for r in of(rows, chart="bar", x="weekday", group=None).table[1:]] == days
+
+
 def test_the_headline_names_what_was_left_out(of):
     rows = [(t, b, i, 50 + 10 * (t == "C") + b + i / 5) for t in "ABC" for b in range(6) for i in range(2)] + [("D", 1, i, 75 + i / 5) for i in range(5)]
     assert of(_made("tool,batch,n,y", rows), x="batch").head.startswith("C runs 10 or more above A and B in y within the same batch (D left out, p")
