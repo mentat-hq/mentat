@@ -59,9 +59,21 @@ class Calibration:
             return
         self._usual, dense = usual, sum(map(_dense, messages))
         self.dense = min(MAX_DENSE, more / dense) if dense else 0.0
-        if (left := more - self.dense * dense) > 1:  # dense in another way, base64 for one: every character counts for more
-            plain = _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
-            self.cpt = plain / (plain / self.cpt + left)
+        self._for_all(more - self.dense * dense, messages, tools)  # dense in another way, base64 for one
+
+    def _for_all(self, more: float, messages: list[dict], tools: list | None) -> None:
+        plain = _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
+        if more > 1 and plain:
+            self.cpt = plain / (plain / self.cpt + more)
+
+    def spread(self, messages: list[dict], tools: list | None) -> bool:
+        """Give the difference to every character instead: with digits in the task, too much of it falls on what must stay.
+        False if it is already so."""
+        if not self.dense:
+            return False
+        more, self.dense = self.dense * sum(map(_dense, messages)), 0.0
+        self._for_all(more, messages, tools)
+        return True
 
     def usual(self) -> float:
         """Back to the estimate from before a refused request."""
@@ -86,13 +98,20 @@ _DENSE = re.compile(r"[0-9]|[^\x00-\x7f]")
 MAX_DENSE = 3.0
 
 
+_UNSENT = ("images", "steer")  # a picture counts on its own; corrections.STEER is mentat's mark, not sent
+
+
+def _text(m: dict) -> str:
+    return json.dumps({k: v for k, v in m.items() if k not in _UNSENT}, ensure_ascii=False)
+
+
 def _dense(m: dict) -> int:
-    return len(_DENSE.findall(json.dumps({k: v for k, v in m.items() if k != "images"}, ensure_ascii=False)))
+    return len(_DENSE.findall(_text(m)))
 
 
 def message_chars(m: dict) -> int:
     """Its text and tool calls. A picture's base64 is no text: estimate() counts IMAGE_TOKENS for each one."""
-    return len(json.dumps({k: v for k, v in m.items() if k != "images"}, ensure_ascii=False))
+    return len(_text(m))
 
 
 def _last_user_idx(messages: list[dict]) -> int:
