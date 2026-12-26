@@ -31,6 +31,7 @@
   {"assert": "T(() => C('#pickImgBtn')).then((t) => t === \"[{\\\"type\\\":\\\"pick_image\\\"}]\")", "msg": "Attach image asks the host once", "allowShift": true},
   {"assert": "!document.getElementById('ctxMenu').classList.contains('open')", "msg": "Attach image closes the menu", "allowShift": true},
   {"assert": "T(() => C('#serverBtn')).then((t) => t === \"[]\")", "msg": "the model's name is only a label", "allowShift": true},
+  {"assert": "(async () => { const i = document.getElementById('input'), n = window.__sent.length, put = (v) => { i.value = v; i.dispatchEvent(new Event('input')); }; put('Half a thought'); await 0; const told = window.__sent.slice(n).map((m) => m.type + ':' + m.text).join(); put(''); return told === 'draft:Half a thought'; })()", "msg": "typed words reach the host at once, before any timer: mentat's tab can close right after", "allowShift": true},
   {"host": {"type": "open_allow"}, "allowShift": true},
   {"host": {"type": "allow_list", "items": ["make"], "pending": false}, "allowShift": true},
   {"wait": "document.querySelectorAll('#allowTags .al-tag').length === 1", "timeout": 8000, "allowShift": true},
