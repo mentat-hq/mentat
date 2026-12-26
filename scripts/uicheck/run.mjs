@@ -140,7 +140,7 @@ function profileBaseDir(chromePath) {
 // Every browser that was started and not closed yet, as { port, chromeProc, prof }.
 const openBrowsers = new Set();
 const hasExited = (p) => p.exitCode !== null || p.signalCode !== null || p.pid === undefined;
-// Asks the browser to close over its own debug port and kills it only if that fails: odin's Chromium is a snap, and
+// Asks the browser to close over its own debug port and kills it only if that fails: Chromium can be a snap, and
 // a kill from a Claude session was refused there, which left 18 browsers open (#797).
 async function closeBrowser(b) {
   const { port, chromeProc, prof } = b;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dev tool: fill the Type, Priority, Effort and Agent of GitHub issues with a local model, through mentat's engine.
 
-Not a mentat feature: it talks to GitHub (through the `gh` login on odin) and only to mentat's engine on 127.0.0.1
+Not a mentat feature: it talks to GitHub (through the `gh` login on this PC) and only to mentat's engine on 127.0.0.1
 (llama.cpp or Ollama, whichever `mentat engine` is set to).
   triage.py            triage open issues missing a field (never touches a field that is already set)
   triage.py --check    exit 0 if there is work (also records overrides), 1 if not; no model needed

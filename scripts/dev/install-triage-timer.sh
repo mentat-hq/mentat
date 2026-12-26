@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install (or --remove) the issue-triage systemd user timer on odin: every 30 minutes, no GPU unless there is work.
+# Install (or --remove) the issue-triage systemd user timer on this PC: every 30 minutes, no GPU unless there is work.
 # Reinstall after a rebuild: scripts/gpu-wait.sh --install && scripts/dev/install-triage-timer.sh
 set -e
 repo=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)

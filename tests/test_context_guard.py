@@ -86,7 +86,7 @@ def test_big_tool_outputs_never_push_the_task_out(tmp_path, fake):
 def test_estimate_too_low_is_refused_then_fixed_not_lost(tmp_path, fake):
     """Text that packs more tokens per character than the estimate: the server refuses, mentat counts
     more conservatively, shortens and asks again. Nothing is ever dropped silently."""
-    fake.ratio, fake.ctx = 1.9, 16384  # ratio measured on odin for number-dense text
+    fake.ratio, fake.ctx = 1.9, 16384  # ratio measured for number-dense text
     a = _agent(tmp_path, ctx=16384)
     _big_turn(a, n=4, size=8000)
     a.chat()
@@ -232,7 +232,7 @@ def test_orchestrator_chat_is_fitted_and_never_truncated(fake):
 
 
 def test_real_ollama_refusal_is_recognised():
-    """The exact error odin's Ollama 0.40.22 returned with "truncate": false (probe, Dec 18 2026)."""
+    """The exact error Ollama 0.40.22 returned with "truncate": false (probe, Dec 18 2026)."""
     err = '{"error":"request (87977 tokens) exceeds the available context size (32768 tokens), try increasing it"}'
     assert agent._context_exceeded(err)
     assert not agent._context_exceeded('{"error":"model not found"}')

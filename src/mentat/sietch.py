@@ -3,9 +3,9 @@
 A script, a test or an installed package gets the project, the system's programs, and the tools and settings in the home
 folder. It doesn't get the person's other folders, browsers, chats, other running programs, or Docker (the person, Dec 25
 2026). A folder the person opened to mentat is there, and one that the command names in its own words, which are checked
-before it runs. What git, gh, npm or a cloud tool signs in with is still there: hiding it by the command's name didn't hold.
-That includes the desktop's keyring when gh or git uses it, with everything in it that is unlocked. On WSL, Windows programs
-don't start in here (/run/WSL and /mnt/c are hidden), so neither does a Windows credential manager.
+before it runs. What git, gh and ssh sign in with is hidden too: a plain push or `gh` command runs beside the sandbox instead
+(signin.py). What npm or a cloud tool signs in with is still there. On WSL, Windows programs don't start in here (/run/WSL and
+/mnt/c are hidden), so neither does a Windows credential manager.
 """
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ import hashlib
 import json
 import os
 import re
-import select
 import shlex
 import shutil
 import stat
@@ -44,7 +43,9 @@ _OWN_TOOLS = ("bin", "gpu-run.sh", "gpu-wait.sh", "gpu_queue.py", "gpu.lock")
 _OWN_SHARED = ("prepush-*",)
 # Private folders' parts that a command may read: a local eval loads a model.
 _READABLE = (".local/share/mentat/models",)
-# What git, gh and ssh find a sign-in with.
+# What git, gh and ssh sign in with. The rest of these folders stays: a tool reads its settings there.
+_SIGNINS = (".config/gh/hosts.yml", ".git-credentials", ".config/git/credentials", ".netrc", ".cache/git/credential", ".git-credential-cache")
+_SSH_OPEN = re.compile(r"config|known_hosts.*|authorized_keys|.*\.(pub|conf|config)")
 SIGNIN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK",
                "VSCODE_GIT_IPC_HANDLE", "VSCODE_GIT_ASKPASS_NODE", "VSCODE_GIT_ASKPASS_MAIN", "VSCODE_GIT_ASKPASS_EXTRA_ARGS", "VSCODE_IPC_HOOK_CLI")
 # Variables that say where a tool or a certificate is. Any other one opens nothing: NOTES=~/Documents is no tool.
@@ -66,6 +67,7 @@ _RUN = ("/run/systemd/resolve", "/run/NetworkManager/resolv.conf", "/run/resolvc
 _TMP = Path("/tmp")
 _DATABASE = re.compile(r"\.s\.PGSQL\.\d+|mysql.*\.sock|mongodb-.*\.sock|redis.*\.sock")
 _GONE = re.compile(r"no such file|not found|does not exist|doesn't exist|cannot find|can't open|cannot open|ENOENT", re.I)
+_NO_SIGNIN = re.compile(r"gh auth login|GH_TOKEN|could not read (Username|Password)|Permission denied \([a-z,-]*publickey|terminal prompts disabled|Could not read from remote repository")
 _BIG = ("node_modules", ".git", ".venv", "venv", "__pycache__")
 
 
@@ -252,14 +254,33 @@ def masks_in(folder: Path, but: list[Path] = ()) -> list[str] | None:
     return None if found is None else [w for f in found for w in ("--ro-bind-try", empty, str(f))]
 
 
+def _signins(home: Path) -> list[Path]:
+    """The files and sockets that git, gh and ssh sign in with, where they really are."""
+    found, todo = [home / x for x in _SIGNINS], [home / ".ssh"]
+    while todo:
+        try:
+            entries = list(todo.pop().iterdir())
+        except OSError:
+            continue
+        todo += [p for p in entries if p.is_dir() and not p.is_symlink()]
+        found += [p for p in entries if not p.is_dir() and not _SSH_OPEN.fullmatch(p.name)]
+    try:
+        keys = re.findall(r"(?im)^\s*IdentityFile[\s=]+\"?([^\"\n%]+)", _small((home / ".ssh/config").resolve()))
+    except OSError:
+        keys = []
+    found += [home / k.strip().removeprefix("~/") for k in keys]
+    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), home / ".gnupg/S.gpg-agent.ssh"]
+    return [p for p in dict.fromkeys(p.resolve() for p in (*found, *sockets)) if _exists(p)]
+
+
 def _agent_sockets() -> list[str]:
-    """What git signs in and signs commits with."""
-    return [x for x in (os.environ.get("SSH_AUTH_SOCK", ""), os.environ.get("VSCODE_GIT_IPC_HANDLE", ""), f"/run/user/{os.getuid()}/gnupg") if x]
+    """What git signs commits with."""
+    return [f"/run/user/{os.getuid()}/gnupg"]
 
 
 def tmp_socket(p: Path) -> bool:
-    """Whether a command may reach this socket in /tmp: a local database's, or one that git needs."""
-    return str(p) in _agent_sockets() or bool(_DATABASE.fullmatch(p.name))
+    """Whether a command may reach this socket in /tmp: a local database's."""
+    return bool(_DATABASE.fullmatch(p.name))
 
 
 def _real_tmp(command: str) -> list[Path]:
@@ -307,8 +328,6 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     for p in [*map(Path, _RUN), *map(Path, _agent_sockets()), *dict.fromkeys(opened)]:
         if _exists(p) and os.access(p, os.R_OK):
             front += ["--ro-bind-try", str(p), str(p)]
-    if bus := KEYRING.enter(home, tmp):
-        front += ["--ro-bind-try", bus, f"/run/user/{os.getuid()}/bus"]
     back: list[str] = []
     whole = any(_in(home, z) for z in own)  # the person works in the home folder itself
     for x in _PRIVATE:
@@ -320,6 +339,10 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         twice = [p] if top.is_symlink() and p.resolve() == top.resolve() / rest else []
         for p in [*twice, p.resolve()]:
             back += _cover(x, p, home, tmp, own, list(map(Path, zones)))
+    shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
+    for p in _signins(home):
+        if any(_in(p, s) for s in (*shown, *own)):  # else it isn't there, and bwrap can't make a place for it
+            back += ["--tmpfs", str(p)] if p.is_dir() else ["--ro-bind", _empty(), str(p)]
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*masks, *back]
@@ -646,6 +669,9 @@ def note(out: str, home: Path | None = None) -> str:
     home = (home or Path.home()).resolve()
     if re.search(r"docker\.sock|docker daemon|Docker Desktop is", out):
         return "\nnote: scripts here can't reach Docker. Run the docker command by itself, so the person can allow it."
+    if _NO_SIGNIN.search(out):
+        return ("\nnote: scripts and chains here have no sign-in for git, gh or ssh. Run `git push origin HEAD`, `git fetch` or the `gh` command "
+                "by itself, not in a script or with other options. For another site the person can add it under Trusted sites.")
     if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
@@ -662,57 +688,6 @@ def note(out: str, home: Path | None = None) -> str:
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
                     " It is private." if _private(p, home) or _in(p, Path("/run")) else " Give the path in the command itself to use it.")
     return ""
-
-
-class _Keyring:
-    """A door to the desktop's keyring, for a gh or git that keeps its sign-in there. The session bus itself could start
-    any program outside the sandbox."""
-
-    def __init__(self) -> None:
-        self.lock, self.proc, self.path = threading.Lock(), None, ""
-
-    def enter(self, home: Path, tmp: str) -> str:
-        with self.lock:
-            if self.proc is not None and self.proc.poll() is None:
-                return self.path
-            exe, bus = shutil.which("xdg-dbus-proxy"), f"/run/user/{os.getuid()}/bus"
-            if not exe or not tmp or not os.path.exists(bus) or not self._used(home):
-                return ""
-            path = str(Path(tmp).parent / f"keyring-{os.getpid()}")
-            for old in Path(tmp).parent.glob("keyring-*"):  # a killed mentat couldn't clean up
-                if not os.path.exists(f"/proc/{old.name[8:]}"):
-                    old.unlink(missing_ok=True)
-            if len(path) > 100:  # a socket's path can't be longer
-                return ""
-            r, w = os.pipe()
-            try:
-                self.proc = subprocess.Popen([exe, f"--fd={w}", f"unix:path={bus}", path, "--filter", "--talk=org.freedesktop.secrets"],
-                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(w,))
-            except OSError:
-                os.close(r)
-                return ""
-            finally:
-                os.close(w)
-            self.path, self.fd = path, r  # it ends when nobody holds the other end
-            if not select.select([r], [], [], 3)[0]:
-                self.proc.kill()
-                return ""
-            os.read(r, 1)
-            atexit.register(lambda: Path(path).unlink(missing_ok=True))
-            return path
-
-    @staticmethod
-    def _used(home: Path) -> bool:
-        def text(x: str) -> str:
-            try:
-                return (home / x).read_text(errors="replace")
-            except OSError:
-                return ""
-        gh = text(".config/gh/hosts.yml")
-        return bool(gh) and "oauth_token" not in gh or bool(re.search("libsecret|secretservice", text(".gitconfig") + text(".config/git/config")))
-
-
-KEYRING = _Keyring()
 
 
 # The room's first program. Ignoring SIGCHLD clears away ended programs whose parent is gone; without it they stay
