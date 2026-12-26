@@ -224,6 +224,7 @@ def change(access, text: str, add: bool, project: bool = True, only: bool = Fals
         data = access._load()
         every = _by_project(data)
         lists = {True: _names(every[str(access.root)] if str(access.root) in every else own), False: _names(data.get("sites"))}
+        was = lists[True]
         there = not add and any(text in x for x in lists.values())
         site = text if there or add and text in own else check(text)  # one saved before can be no site by today's rules
         if add:
@@ -232,7 +233,8 @@ def change(access, text: str, add: bool, project: bool = True, only: bool = Fals
             raise ValueError("it isn't on the list")
         else:
             lists = {k: [x for x in v if x != site or only and k != project] for k, v in lists.items()}
-        every[str(access.root)] = lists[True]
+        if str(access.root) in every or lists[True] != was:  # else its remotes are still taken over when Hands-off starts
+            every[str(access.root)] = lists[True]
         access._save({**data, "sites": lists[False], "project_sites": every})
     if (site in trusted(access)) < add:
         raise ValueError("it couldn't be saved")
