@@ -161,6 +161,7 @@ class MentatViewProvider {
     this._chats = new Chats({ context, html: (webview) => this._chatsHtml(webview), onAct: (what, id) => this._chatsAct(what, id),
       onShown: (on) => this._post({ type: "chats_shown", on }) });
     context.subscriptions.push(this._follow, this._tab);
+    this._runs = false;
     this._view = null;
     this._proc = null;
     this._buf = "";
@@ -306,7 +307,20 @@ class MentatViewProvider {
     term.show();
   }
 
+  get _taskRunning() { return this._runs; }
+  set _taskRunning(on) {
+    if (on !== this._runs) runQuiet("setContext", "mentat.running", on);  // New Chat and New Ghost Chat are off meanwhile
+    this._runs = on;
+  }
+
+  /** Nothing leaves a chat while its worker runs. True: it runs, and the chat says so. */
+  _stays() {
+    if (this._taskRunning) this._post({ type: "note", id: "stays" + Date.now(), text: "A worker is running: stop it first." });
+    return this._taskRunning;
+  }
+
   newChat() {
+    if (this._stays()) return;
     this._send({ type: "clear" });
     this._post({ type: "cleared", fresh: true });
   }
@@ -339,6 +353,7 @@ class MentatViewProvider {
   }
 
   newGhostChat() {
+    if (this._stays()) return;
     this.setIncognito(true);
     this._post({ type: "cleared", fresh: true });
   }
@@ -664,7 +679,7 @@ class MentatViewProvider {
         type: "error", gone: true,
         text: `Could not start '${cmd}': ${err.message}. Run 'uv tool install --force git+https://github.com/mentat-hq/mentat' in WSL/Linux.`,
       });
-      if (this._proc === proc) this._proc = null;
+      if (this._proc === proc) { this._proc = null; this._taskRunning = false; }
     });
 
     proc.on("exit", (code, signal) => {
@@ -1199,7 +1214,7 @@ class MentatViewProvider {
       }
       const chosen = qp.selectedItems[0] || qp.activeItems[0];
       qp.hide();
-      if (chosen) { this._post({ type: "close_settings" }); this._send({ type: "load_session", id: chosen.id }); }
+      if (chosen && !this._stays()) { this._post({ type: "close_settings" }); this._send({ type: "load_session", id: chosen.id }); }
     });
     qp.onDidHide(() => qp.dispose());
     qp.show();
@@ -1277,7 +1292,7 @@ class MentatViewProvider {
       this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
       if (ev.adopted) return;  // the panel drew it when it was made
     }
-    if (ev.type === "cleared") this._workRoot = null;
+    if (ev.type === "cleared" && !ev.idle) this._workRoot = null;  // idle: the run goes on, only the page is drawn again
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
@@ -1314,7 +1329,7 @@ class MentatViewProvider {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
       if (clean) log.append(clean.endsWith("\n") ? clean : clean + "\n");
     }
-    if (ev.type === "cleared") this._follow.reset();
+    if (ev.type === "cleared" && !ev.idle) this._follow.reset();
     if (ev.type === "edit") {
       const { old, ...rest } = ev, mode = (this._modeMsg() || {}).mode;
       this._follow.edit(ev.file ? { ...ev, file: this._real(ev.file) } : ev, mode === "auto" || mode === "hands-off").catch(() => {});  // in Edit the approval card showed it first

@@ -15,6 +15,7 @@ from unittest import mock
 import pytest
 
 from mentat import agent, chatdates, cli, vscode
+from mentat.chatswitch import STAYS
 
 
 class FakeUI(agent.TerminalUI):
@@ -435,6 +436,17 @@ def test_extension_js_badge_behavior():
     provider._onAgentEvent({{ type: "ready", model: "m" }});
     provider._onWebviewMessage({{ type: "webview_ready" }});
     assert(sent.includes("attach"));
+    const keys = [], exec = vscode.commands.executeCommand;  // nothing leaves a chat while its worker runs
+    vscode.commands.executeCommand = async (c, k, v) => {{ if (k === "mentat.running") keys.push(v); }};
+    posted.length = sent.length = 0;
+    provider._taskRunning = true; provider._workRoot = "/work";
+    provider.newChat(); provider.newGhostChat();
+    provider._onAgentEvent({{ type: "cleared", idle: true }});  // drawn again, not over
+    assert.deepStrictEqual([sent, posted.map((m) => m.text || m.type), provider._workRoot], [[], [{STAYS!r}, {STAYS!r}, "cleared"], "/work"]);
+    provider._onAgentEvent({{ type: "done", text: "ok" }});
+    provider.newChat();
+    assert.deepStrictEqual([sent, keys], [["clear"], [true, false]]);
+    vscode.commands.executeCommand = exec;
     provider._send = send;
     provider._attachActiveContext(false);
     assert(posted[posted.length - 1].text.includes("In calc.py:"));
@@ -461,6 +473,12 @@ def test_extension_js_badge_behavior():
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
+
+
+def test_the_panel_says_the_agents_words_when_a_chat_must_stay():
+    root = Path(__file__).parent.parent
+    for f in ("vscode-extension/extension.js", "ui/src/panel/views/Composer.tsx"):
+        assert f'"{STAYS}"' in (root / f).read_text()
 
 
 def test_extension_allow_commands_list_and_migration():
