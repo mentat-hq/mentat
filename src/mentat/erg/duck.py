@@ -78,7 +78,7 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
         say(f"Getting DuckDB, once ({size / 1e6:.0f} MB)")
         home = program().parent.parent
         home.mkdir(parents=True, exist_ok=True)
-        with _scratch() as tmp:
+        with scratch() as tmp:
             new = Path(tmp, VERSION)
             new.mkdir()
             try:
@@ -95,9 +95,9 @@ def install(say: Callable[[str], None] = lambda text: None) -> None:
             new.rename(program().parent)
 
 
-def _scratch() -> tempfile.TemporaryDirectory:
-    """A folder that goes away afterwards. Those of a mentat that was killed go away now."""
-    home = program().parent.parent
+def scratch(home: Path | None = None) -> tempfile.TemporaryDirectory:
+    """A folder in `home` that goes away afterwards. Those of a mentat that was killed go away now."""
+    home = home or program().parent.parent
     for left in home.glob(".tmp-*-*"):
         try:
             os.kill(int(left.name.split("-")[1]), 0)
@@ -110,7 +110,7 @@ def _scratch() -> tempfile.TemporaryDirectory:
 
 def _env() -> dict[str, str]:
     """Nothing of the person's: no keys, and none of the variables that change how DuckDB answers."""
-    return {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "TZ") if k in os.environ}
+    return {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL") if k in os.environ} | {"TZ": "UTC"}  # never this computer's zone
 
 
 def _quoted(value: str, mark: str) -> str:
@@ -173,9 +173,10 @@ def _tables(out: str) -> list[list[dict]]:
     return found
 
 
-def query(sql: str, files: Iterable[Path] = (), *, write: Path | None = None, timeout: float = TIMEOUT,
+def query(sql: str | list[str], files: Iterable[Path] = (), *, write: Path | None = None, timeout: float = TIMEOUT,
           stopped: Callable[[], bool] = lambda: False, say: Callable[[str], None] = lambda text: None) -> list[list[dict]]:
     """Runs SQL that mentat wrote and returns the rows of each SELECT in it. It can read `files` and write `write`, nothing else.
+    SQL over LONGEST goes in as a list of parts, each of whole statements.
 
     Paths, names and values go in with file(), name() and text(). Sums of whole numbers and decimals come back as text: cast
     them to DOUBLE or BIGINT. Two columns of one name in a SELECT come back as one."""
@@ -185,17 +186,18 @@ def query(sql: str, files: Iterable[Path] = (), *, write: Path | None = None, ti
             raise DataError(f"{f.name} isn't there any more")
     install(say)
     try:
-        with _scratch() as tmp:
-            return _run(_settings([*files, *([write] if write else [])], tmp) + sql, Path(tmp), timeout, stopped)
+        with scratch() as tmp:
+            settings = _settings([*files, *([write] if write else [])], tmp)
+            return _run([settings, *([sql] if isinstance(sql, str) else sql)], Path(tmp), timeout, stopped)
     except (OSError, UnicodeError) as e:
         raise DataError(f"DuckDB couldn't start: {e}") from None
 
 
-def _run(sql: str, tmp: Path, timeout: float, stopped: Callable[[], bool]) -> list[list[dict]]:
-    if len(sql.encode()) > LONGEST:
+def _run(parts: list[str], tmp: Path, timeout: float, stopped: Callable[[], bool]) -> list[list[dict]]:
+    if max(len(p.encode()) for p in parts) > LONGEST:
         raise DataError("the question names too many columns at once")
-    # As one argument, never on stdin: there a line in a column's name could end the statement and run a command
-    command = [program(), "-no-init", "-no-agent", "-json", "-bail", "-c", sql]
+    # As arguments, never on stdin: there a line in a column's name could end the statement and run a command
+    command = [program(), "-no-init", "-no-agent", "-json", "-bail", *(a for p in parts for a in ("-c", p))]
     out, err, end = tmp / "out", tmp / "err", time.monotonic() + timeout
     with out.open("wb") as o, err.open("wb") as e:
         run = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=o, stderr=e, env=_env(), cwd=tmp, preexec_fn=_libc and _dies_with_mentat)
