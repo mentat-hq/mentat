@@ -374,7 +374,7 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
             except OSError:
                 pass
             for p in (hooks, *_settings_in(at, places), at / "config", at / "config.worktree",
-                      *(f for n in ("config.worktree", "commondir", "gitdir") for f in at.glob(f"worktrees/*/{n}"))):
+                      *(f for n in ("config.worktree", "commondir", "gitdir") for f in at.glob(f"worktrees/*/{n}") if _in(f.parent.resolve(), at.resolve()))):
                 if p.is_symlink():  # a link itself can't be held in place, only what it leads to in the project
                     p = p.resolve()
                     if not any(_in(p, z) for z in places):
@@ -459,10 +459,16 @@ _PLAIN = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupda
                     r"extensions\.(objectformat|refstorage|partialclone)|submodule\.(.*\.(url|active)|active)", re.I | re.S)
 
 
-def _keys(config: Path) -> list[str]:
+def _keys(config: Path, at: Path) -> list[str]:
     """The settings in this file that aren't plain."""
-    r = subprocess.run(["git", "config", "--no-includes", "-f", str(config), "--name-only", "-z", "--list"], capture_output=True, text=True, timeout=5)
-    return list(dict.fromkeys(k for k in r.stdout.split("\0") if k and not _PLAIN.fullmatch(k)))
+    def own_tree() -> bool:  # a submodule names its folder, and that one's .git names the submodule
+        try:
+            tree = (at / subprocess.run(["git", "config", "--no-includes", "-f", str(config), "core.worktree"], capture_output=True, text=True, timeout=20).stdout.strip()).resolve()
+            return (tree / (tree / ".git").read_text().partition("gitdir:")[2].strip()).resolve() == at.resolve()
+        except (OSError, RuntimeError, ValueError):
+            return False
+    r = subprocess.run(["git", "config", "--no-includes", "-f", str(config), "--name-only", "-z", "--list"], capture_output=True, text=True, timeout=20)
+    return list(dict.fromkeys(k for k in r.stdout.split("\0") if k and not _PLAIN.fullmatch(k) and not (k == "core.worktree" and own_tree())))
 
 
 def _plain(at: Path) -> list[str]:
@@ -479,10 +485,10 @@ def _plain(at: Path) -> list[str]:
         if os.path.lexists(p):
             _away(p)
             off.append("its settings")
-    for key in _keys(config) if config.is_file() else ():
+    for key in _keys(config, at) if config.is_file() else ():
         subprocess.run(["git", "config", "-f", str(config), "--unset-all", key], capture_output=True, timeout=5)
         off.append(key)
-    if config.is_file() and _keys(config):  # a lock file or a read-only folder kept them
+    if config.is_file() and _keys(config, at):  # a lock file or a read-only folder kept them
         _away(config)
         off.append("its settings")
     return off
@@ -534,7 +540,9 @@ def git_words(args: tuple, cwd: Path | str) -> list[str]:
 
 def _modules(folder: Path) -> list[Path]:
     """The git folders of submodules, whose names can have slashes."""
-    out = []
+    out: list[Path] = []
+    if folder.is_symlink():  # a command can point it at any folder
+        return out
     for at, dirs, files in os.walk(folder):
         if "HEAD" in files and "config" in files:
             out.append(Path(at))
@@ -587,6 +595,8 @@ def note(out: str, home: Path | None = None) -> str:
     if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
+    if re.search(r"/worktrees/[^\n]*(Device or resource busy|Read-only file system)", out):
+        return "\nnote: a git worktree can't be removed from here. Leave it, and tell the person that `git worktree remove` is left to do."
     for line in out.splitlines()[-200:]:
         for w in re.findall(r"/[^\s'\":,()\[\]]+", line) if _GONE.search(line) else ():
             p = Path(w)
