@@ -233,7 +233,7 @@ def change(access, text: str, add: bool, project: bool = True, only: bool = Fals
             raise ValueError("it isn't on the list")
         else:
             lists = {k: [x for x in v if x != site or only and k != project] for k, v in lists.items()}
-        if str(access.root) in every or lists[True] != was:  # else its remotes are still taken over when Hands-off starts
+        if str(access.root) in every or lists[True] != was or add and project:  # else its remotes are still taken over when Hands-off starts
             every[str(access.root)] = lists[True]
         access._save({**data, "sites": lists[False], "project_sites": every})
     if (site in trusted(access)) < add:

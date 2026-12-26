@@ -569,7 +569,13 @@ def repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
         marks |= {(g, f"git {_number(g)}"), *((t, f"tree {_number(t)}") for t in g.glob("worktrees/*") if t.is_dir() and not t.is_symlink())}
         for p in _settings_in(g, [*places, *_trees(g, zones)]):
             marks.add((p, f"settings {_number(p if p.is_dir() else p.parent)}"))
+        marks |= {(p, "there") for p in _more(g)}
     return found | marks
+
+
+def _more(git: Path) -> list[Path]:
+    """The files with a worktree's own settings, the main one's too. One that isn't there yet can't be held as it is."""
+    return [p for at in (git, *(t for t in git.glob("worktrees/*") if not t.is_symlink())) if os.path.lexists(p := at / "config.worktree")]
 
 
 def _number(folder: Path) -> int:
@@ -596,7 +602,16 @@ def _swapped(before: set, off: list[str]) -> list[Path]:
         elif not p.is_dir() or any(p.iterdir()):
             _away(p)
             off.append(f"{p.name}, which was replaced")
+    for g in [p for p, text in before if text and text.startswith("git ") and p not in out]:
+        off += [x for p in _more(g) if (p, "there") not in before for x in _own_settings(p)]
     return out
+
+
+def _own_settings(more: Path) -> list[str]:
+    if not more.is_symlink() and more.is_file() and more.stat().st_nlink == 1 and not _keys(more, more.parent):
+        return []
+    _away(more)
+    return ["a worktree's settings"]
 
 
 def _tree(at: Path) -> list[str]:
@@ -606,10 +621,7 @@ def _tree(at: Path) -> list[str]:
         _away(at / "commondir")
         (at / "commondir").write_text("../..\n")
         off.append("a worktree's way to other settings")
-    if os.path.lexists(more := at / "config.worktree") and (more.is_symlink() or more.stat().st_nlink > 1 or _keys(more, at)):
-        _away(more)
-        off.append("a worktree's settings")
-    return off
+    return off + (_own_settings(at / "config.worktree") if os.path.lexists(at / "config.worktree") else [])
 
 
 def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
@@ -634,7 +646,7 @@ def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
 
 
 # What a new repository's settings may say. Any other one can start a program, or read more settings.
-_PLAIN = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|sparsecheckout|sparsecheckoutcone)|"
+_PLAIN = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|sparsecheckout|sparsecheckoutcone)|index\.sparse|"
                     r"user\.(name|email)|remote\..*\.(url|fetch|promisor|partialclonefilter)|branch\..*\.(remote|merge|rebase)|lfs\.repositoryformatversion|"
                     r"extensions\.(objectformat|refstorage|partialclone)|submodule\.(.*\.(url|active)|active)", re.I | re.S)
 
@@ -683,10 +695,12 @@ def settle(zones: list[Path], before: set) -> str:
     an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
     key = tuple(map(str, zones))
     before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
+    room = ROOM.proc
     off = ROOM.found + _settle(zones, before)
     ROOM.found = []
-    ended = bool(off) and ROOM.left()
-    if ended:  # what still runs could set it again
+    ended = ROOM.proc is not room
+    if off and ROOM.left():
+        ended = True  # what still runs could set it again
         ROOM.end()
         off += _settle(zones, before)
     if ROOM.left():
@@ -706,10 +720,15 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     places = _places(zones)
     for g in (*(p / ".git" for p in places), *(g for p in places for g in git_folders(p, Path.home()))):
         off += [other] if _own_folder(g) else []
-    swapped, now, done = _swapped(before, off), _found(zones), set()
+    swapped, now, done, rounds, end = _swapped(before, off), _found(zones), set(), 0, time.monotonic() + 5
     while new := {*swapped, *(g for g, _ in now - before)} - done:
+        rounds += 1
+        if time.monotonic() > end and ROOM.left():  # a program that ran on may never stop making them
+            ROOM.end()
         for g in sorted(new):
             try:
+                if rounds > 10:  # each showed only when the one above it was dealt with: not by chance
+                    raise ValueError
                 if g.is_dir() and not g.is_symlink():
                     off += [other] if _own_folder(g) else []
                     off += [x for at in (g, *_submodules(g)) for x in _plain(at)]
