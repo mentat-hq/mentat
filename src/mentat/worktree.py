@@ -19,6 +19,7 @@ from . import links, newfolders, sietch
 
 DIR = ".mentat/worktrees"
 CHECKPOINT_PREFIX = "mentat checkpoint: "
+ADD_FAILED = "git worktree add failed"
 _EXCLUDE_LINE = "/.mentat/worktrees/"
 
 
@@ -91,7 +92,8 @@ def parts(wt: "Worktree | None", root: Path) -> list[tuple[str, Path, str]]:
 
 
 def made_for(wt: Worktree, branch: str) -> bool:
-    return branch == wt.branch if isinstance(wt, Worktree) else wt.made_for(branch)
+    """Does work on this branch go on here? A name that no branch has is no other place to go to."""
+    return branch == wt.branch or not _branch(wt.home, branch) if isinstance(wt, Worktree) else wt.made_for(branch)
 
 
 def drop_unused(wt: Worktree) -> None:
@@ -140,8 +142,9 @@ def _add(top: Path, path: Path, *how: str) -> tuple[int, str]:
         path.rmdir()
         return code, out
     # Names that git puts in quotes are left to the checkout: VS Code misses what happens in those.
-    names = git(path, "-c", "core.quotePath=true", "ls-tree", "-rd", "--name-only", "HEAD")[1].splitlines()
-    folders = [path / n for n in names if not n.startswith('"')]
+    # A submodule's folder is the checkout's too: it is empty, and git takes a missing one for a deleted submodule.
+    entries = [ln.partition("\t") for ln in git(path, "-c", "core.quotePath=true", "ls-tree", "-rd", "HEAD")[1].splitlines()]
+    folders = [path / name for kind, _, name in entries if " tree " in kind and not name.startswith('"')]
     try:
         newfolders.make(folders)
         code, out = git(path, "-c", "core.hooksPath=/dev/null", "checkout", "-q", "-f", timeout=120)
@@ -158,6 +161,15 @@ def _add(top: Path, path: Path, *how: str) -> tuple[int, str]:
     return 0, ""
 
 
+def _branch(top: Path, name: str) -> str:
+    """The full name of this branch: the local one, else origin's, else that of the only remote that has it."""
+    for ref in (f"refs/heads/{name}", f"refs/remotes/origin/{name}"):
+        if git(top, "rev-parse", "--verify", "--quiet", ref)[0] == 0:
+            return ref
+    found = git(top, "for-each-ref", "--format=%(refname)", f"refs/remotes/*/{name}")[1].split()
+    return found[0] if len(found) == 1 else ""
+
+
 def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree | None, str]:
     """A new worktree and branch for this task, starting from the checkout's HEAD plus its uncommitted changes to
     tracked files (untracked files stay behind). With `branch`, use that existing branch (or a detached worktree at
@@ -171,11 +183,10 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
     prefix = root.relative_to(top).as_posix() if root != top else ""
     target = (branch or "").strip().removeprefix("refs/heads/")
     if target:
-        code, tip = git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/{target}")
-        if code != 0 or not tip:
-            code, tip = git(top, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{target}")
-        if code != 0 or not tip:
+        ref = _branch(top, target)
+        if not ref:
             return None, f"branch '{target}' not found"
+        tip = git(top, "rev-parse", ref)[1]
         detached = target in _checked_out_branches(top)
         base_name = slug(hint or target)
         name, n = base_name, 2
@@ -183,9 +194,11 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
             name, n = f"{base_name}-{n}", n + 1
         path = top / DIR / name
         _exclude(top)
-        code, out = _add(top, path, *(["--detach"] if detached else []), str(path), target)
+        how = ["--detach", str(path), tip] if detached else [str(path), target] if ref.startswith("refs/heads/") else \
+            ["--track", "-b", target, str(path), ref]
+        code, out = _add(top, path, *how)
         if code != 0:
-            return None, f"git worktree add failed: {out[:200]}"
+            return None, f"{ADD_FAILED}: {out[:200]}"
         return Worktree(path=path.resolve(), branch=target, base=tip.strip(), home=top, prefix=prefix,
                         detached=detached), ""
     code, head = git(top, "rev-parse", "--verify", "--quiet", "HEAD")
@@ -203,7 +216,7 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
     _exclude(top)
     code, out = _add(top, path, "--no-track", "-b", f"mentat/{name}", str(path), head.strip())
     if code != 0:
-        return None, f"git worktree add failed: {out[:200]}"
+        return None, f"{ADD_FAILED}: {out[:200]}"
     wt = Worktree(path=path.resolve(), branch=f"mentat/{name}", base=head.strip(), home=top, prefix=prefix)
     if start != head.strip():
         # Bring the uncommitted changes along as the files' starting state (not committed: the first checkpoint
@@ -286,11 +299,25 @@ def _add_all(at: Path) -> None:
     git(at, "add", "-A")
 
 
+_UNFINISHED = {"rebase-merge": "rebase", "rebase-apply": "rebase", "MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick",
+               "REVERT_HEAD": "revert", "sequencer": "cherry-pick"}
+
+
+def unfinished(wt: Worktree) -> str:
+    """What git is in the middle of there ("merge", "rebase"), or "". A commit would end it with the conflict markers in."""
+    if not isinstance(wt, Worktree):
+        return next((what for t in wt.each().values() if (what := unfinished(t))), "")
+    at = git(wt.path, "rev-parse", *(a for name in _UNFINISHED for a in ("--git-path", name)))[1].splitlines()
+    what = next((w for w, p in zip(_UNFINISHED.values(), at) if (wt.path / p).exists()), "")
+    return what or ("merge" if git(wt.path, "ls-files", "-u")[1] else "")
+
+
 def checkpoint(wt: Worktree, label: str, trailer: str = "", back: str = "") -> dict | None:
-    """Commit everything changed in the worktree as one checkpoint. None when nothing changed (or it failed)."""
+    """Commit everything changed in the worktree as one checkpoint. None when nothing changed, it failed, or git is in
+    the middle of a merge or rebase."""
     if not isinstance(wt, Worktree):
         return wt.checkpoint(label, trailer)
-    if not dirty(wt):
+    if not dirty(wt) or unfinished(wt):
         return None
     _add_all(wt.path)
     label = " ".join(str(label or "step").split())[:100]
@@ -344,6 +371,8 @@ def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
     full = git(wt.path, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")[1] if sha else ""
     if full not in known:
         return False, "that checkpoint is not on this task's branch"
+    if what := unfinished(wt):
+        return False, IN_THE_MIDDLE.format(what=what)
     unsaved = dirty(wt)
     kept = checkpoint(wt, "unsaved changes before an undo")
     if unsaved and not kept:
@@ -358,6 +387,7 @@ def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
     return (cp is not None), (f"files are back to {label}{kept_as(kept)}" if cp else "restored, but the commit failed")
 
 
+IN_THE_MIDDLE = "nothing changed: a {what} is not finished there. Finish or abort it first"
 UNSAVED = "nothing changed: what is not committed yet could not be saved first"
 
 

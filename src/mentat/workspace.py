@@ -463,6 +463,7 @@ def nested_run_reason(command: str) -> str:
             "worker. Check the task file and its hidden test instead (bench/selfhost/tasks.py), and say in your "
             "report that the person should run the bench.")
 
+NOT_ON_TARGET = "error: NOT RUN:"  # the task's own branch can't be opened
 GHOST = "ghost chat"  # what git says instead of the request, which must not be saved
 
 
@@ -608,13 +609,16 @@ class Workspace:
     def ensure_worktrees(self, names: list[str]) -> tuple[bool, str]:
         """ensure_worktree for these projects of a folder of links: before the first edit in one, or a command that may write."""
         home = self.home or self.root
-        trees, moved, notes = self.worktree or worktrees.Trees.start(home, self.target_branch), [], ""
+        trees, moved, notes, refused = self.worktree or worktrees.Trees.start(home, self.target_branch), [], "", ""
         for name in names:
             if name in trees.trees or name in self.no_worktree:
                 continue
             ok, why = trees.ensure(name, GHOST if self.ghost else self.branch_hint or self.task_hint)
             if ok:
                 moved.append(name)
+                continue
+            if self.target_branch and why.startswith(worktree_mod.ADD_FAILED):
+                refused = self._not_on_target(why, f" of {name}")
                 continue
             self.no_worktree.add(name)
             trees.plain.append(name)
@@ -632,6 +636,8 @@ class Workspace:
             if callable(emit):
                 emit({"type": "worktree", **trees.to_dict(), "base": "start"})
             notes = "\nnote: " + notes
+        if refused:
+            return False, refused
         for name in names:
             if name in self.no_worktree:
                 ok, note = self.ensure_branch(self.root / name)
@@ -646,13 +652,25 @@ class Workspace:
         named = [n for n, real in every.items() if str(real) in command or re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-])", command)]
         return [n for n in named or every if n not in self.no_worktree and not (self.worktree and n in self.worktree.trees)]
 
+    def _not_on_target(self, why: str, of: str = "") -> str:
+        """The task is for a branch that can't be opened: nothing is changed on the one that happens to be checked out."""
+        self.ui.info(f"(no worktree for branch {self.target_branch}{of}: {why}; nothing was changed)")
+        return (f"{NOT_ON_TARGET} the task is for branch {self.target_branch}{of}, and mentat couldn't open it in a worktree "
+                f"({why}). Nothing was changed on another branch. Tell the person.")
+
     def ensure_worktree(self) -> tuple[bool, str]:
         """Before the first change: move the work into a new worktree. Not a git repo (or it can't be made):
-        fall back to editing here, with the main-branch guard. (ok, note for the model)."""
+        fall back to editing here, with the main-branch guard, but never when the task names a branch. (ok, note for
+        the model)."""
         if not self.use_worktree or self.worktree is not None:
             return True, ""
-        wt, why = worktree_mod.create(self.root, GHOST if self.ghost else self.branch_hint or self.task_hint,
-                                      branch=self.target_branch or None)
+        hint, missing = GHOST if self.ghost else self.branch_hint or self.task_hint, ""
+        wt, why = worktree_mod.create(self.root, hint, branch=self.target_branch or None)
+        if wt is None and self.target_branch and why.endswith("not found"):
+            missing = f"There is no {why.removesuffix(' not found')} here, so this is a new one. "
+            wt, why = worktree_mod.create(self.root, hint)
+        if wt is None and self.target_branch and why.startswith(worktree_mod.ADD_FAILED):
+            return False, self._not_on_target(why)
         if wt is None:
             self.use_worktree = False
             if why != "not a git repository":
@@ -667,7 +685,7 @@ class Workspace:
                     f"checkout). Commit here and push with `git push origin HEAD:{wt.branch}`; mentat commits "
                     "a checkpoint after each finished step.")
         else:
-            note = (f"Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
+            note = (f"{missing}Working in a separate git worktree, {wt.path}, on branch {wt.branch}, so the person's checkout "
                     "stays as it was. Paths relative to the project work the same; mentat commits a checkpoint after "
                     "each finished step.")
         self.ui.info("(" + note + ")")
@@ -681,7 +699,9 @@ class Workspace:
         if self.worktree is None:
             return None
         cp = worktree_mod.checkpoint(self.worktree, GHOST if self.ghost else label, self.attribution)
-        if cp is None and worktree_mod.dirty(self.worktree):
+        if cp is None and (what := worktree_mod.unfinished(self.worktree)):
+            self.ui.info(f"No undo point yet: a {what} is not finished. The next one comes after it.")
+        elif cp is None and worktree_mod.dirty(self.worktree):
             self.ui.info("mentat couldn't save an undo point for the last changes: git didn't take them.")
         if cp and callable(self.on_worktree) and isinstance(self.worktree, worktrees.Trees):
             self.on_worktree(self.worktree)   # the chat keeps its undo points
@@ -1268,6 +1288,8 @@ class Workspace:
             if self.use_worktree and (self.worktree is None or left) and not calc and not _auto_allowed(self.ui, command):
                 # a command may change files: move off the checkout first
                 _, worktree_note = self.ensure_worktrees(left) if left else self.ensure_worktree()
+                if worktree_note.startswith(NOT_ON_TARGET):
+                    return worktree_note
             command = self._in_worktree(command)
             command = ssh_batch_mode(command)
             uv_cmd = command if calc else uv_python(command, self.root)  # a calculation needs no packages
