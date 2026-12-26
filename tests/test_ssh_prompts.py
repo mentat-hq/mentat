@@ -22,7 +22,7 @@ SCAN = "10.0.0.5 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTests\n"
 def mgr(tmp_path):
     cfg = tmp_path / "ssh_config"
     cfg.write_text("Host box\n  HostName 10.0.0.5\n  User mentat\n")
-    return SSHManager(config_path=cfg, rules_path=tmp_path / "hosts.json", local_hosts={"odin"},
+    return SSHManager(config_path=cfg, rules_path=tmp_path / "hosts.json", local_hosts={"desk"},
                       control_dir=tmp_path / "sock", known_hosts_path=tmp_path / "known_hosts")
 
 
