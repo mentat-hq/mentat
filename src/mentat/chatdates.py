@@ -5,6 +5,8 @@ import os
 import time
 from pathlib import Path
 
+from . import chatrecord
+
 
 def last_active_ms(session_file: Path | None) -> int:
     """When the open chat last changed, now if it has no file."""
@@ -31,7 +33,8 @@ def keep(session_file: Path | None, ms: int) -> None:
 
 def current(agent) -> dict | None:
     """The open chat as a row for the list of chats, with its record, or None when it is empty or a ghost chat."""
-    users = [m["content"] for m in agent.messages[1:] if m.get("role") == "user" and m.get("content")]
-    if agent.incognito or not users:
+    record = agent.chat_record.view()
+    title = chatrecord.title(record, agent.messages[1:])
+    if agent.incognito or not title:
         return None
-    return {**agent.chat_record.view(), "ts": last_active_ms(agent.session_file) // 1000, "title": " ".join(str(users[0]).split())[:80] or "Untitled chat"}
+    return {**record, "ts": last_active_ms(agent.session_file) // 1000, "title": title}

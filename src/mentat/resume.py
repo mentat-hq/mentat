@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from . import chatdates, chatswitch, context, rewind
-from .chatrecord import _read
+from .chatrecord import _read, title
 
 
 def _when(ts: int) -> str:
@@ -26,12 +26,10 @@ class Chats:
         """The chat this folder was left in: it goes in the history only once another chat takes its place."""
         a = self.agent
         saved = None if a.chat_record.on_disk() else _read(a.session_file)
-        said = [m["content"] for m in saved if isinstance(m, dict) and m.get("role") == "user" and m.get("content")] \
-            if isinstance(saved, list) else []
-        if not said:
-            return None
         ms, record = chatdates.last_active_ms(a.session_file), _read(a.session_file.with_suffix(".chat.json"))
-        return {"id": str(record.get("id") if isinstance(record, dict) else ms), "ts": ms // 1000, "title": said[0]}
+        record = record if isinstance(record, dict) else {"id": ms}
+        name = title(record, saved if isinstance(saved, list) else [])
+        return {"id": str(record.get("id")), "ts": ms // 1000, "title": name} if name else None
 
     def rows(self) -> list[dict]:
         """Every chat that can be opened: the one the folder was left in, then newest first."""
