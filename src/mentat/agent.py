@@ -36,13 +36,13 @@ from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
-                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
+                     STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
 from . import rewind as rewind_mod
 from .projects import context as project_context
 from .repomap import repo_map  # noqa: F401 (re-exported)
 from . import trace as trace_mod, guards
-from . import access as access_mod, badcalls, ctxguard, daemons, edittx, llm, silence, ssh as ssh_mod
+from . import access as access_mod, badcalls, corrections, ctxguard, daemons, edittx, llm, silence, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -178,7 +178,6 @@ WORKER_ROLE = ("You are fedaykin, a worker. mentat, the conductor, started you f
                "mentat's brief with the person's request. Later messages say who wrote them: \"(From the person ...)\" "
                "is the person's own words and wins over the brief; \"(From mentat, your conductor ...)\" is mentat. "
                "Your final summary goes to mentat, which reports to the person.")
-STEER_FROM = {"person": "(From the person, typed while you work:) ", "conductor": "(From mentat, your conductor:) "}
 
 SYSTEM = """You are a coding agent working in the project folder {root}.
 Use the tools to look at the code, change it and run commands (tests, linters, builds).
@@ -1440,6 +1439,7 @@ class Agent:
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
+        self.ctx_cal.usual()
         for attempt in range(3):
             try:
                 return silence.once_more(self._chat_once, self._silent_note)
@@ -1452,12 +1452,9 @@ class Agent:
                 if attempt == 2:
                     raise ctxguard.ContextOverflow(str(e)) from None
                 # llama-server says how many tokens it was: "request (87977 tokens) exceeds the available context
-                # size". Calibrate on that exact count (measured on odin: number-dense text is ~1.9 chars/token).
+                # size". The next try goes by that exact count (measured on odin: number-dense text is ~1.9 chars/token).
                 m = re.search(r"\((\d+) tokens\)", str(e))
-                if m and getattr(self, "_sent_chars", 0):
-                    self.ctx_cal.observe(self._sent_chars, int(m.group(1)))
-                else:
-                    self.ctx_cal.cpt = max(ctxguard.MIN_CHARS_PER_TOKEN, self.ctx_cal.cpt * 0.8)
+                self.ctx_cal.refused(self.messages, self.tools(), int(m.group(1)) if m else 0)
                 self.ui.info("(the request was too long for the context window; shortening it and asking again)")
         raise AssertionError("unreachable")
 
@@ -1467,20 +1464,14 @@ class Agent:
         self.ui.info(f"({why}; asking again)")
 
     def fit_context(self, tools: list | None = None) -> None:
-        """The hard guard before every request (ctxguard): never let Ollama drop the system prompt or the task."""
-        task = self.messages[self._task_idx] if 0 < self._task_idx < len(self.messages) else None
-        done = ctxguard.fit(self.messages, self.context, tools, protect={self._task_idx} if task else set(),
-                            cal=self.ctx_cal)
-        if task is not None:  # old messages may have been removed: find the task again
-            self._task_idx = next(i for i, m in enumerate(self.messages) if m is task)
-        if done:
-            self.ui.info("(fitting the context window: " + ", ".join(done) + ")")
+        """The hard guard before every request: never let the engine drop the system prompt or the task."""
+        corrections.fit(self, tools)
 
     def _chat_once(self) -> dict:
         quiet = self.quiet
         tools = self.tools()
         self.fit_context(tools)
-        sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
+        sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
         extra_opts, extra_body = worker_extra(self.effort, self.think_off or self.push.active)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
@@ -1817,6 +1808,7 @@ class Agent:
             self.quiet = self.condensing = False
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
+        sent = [m for m in self.messages[self._task_idx + 1:] if m.get(corrections.STEER)]
         guards.condense(self, mid_run=task is not None)
         self.last_prompt_tokens = 0
         if task is not None:
@@ -1825,6 +1817,7 @@ class Agent:
             task.pop("mid", None)
             self.messages.append(task)
             self._task_idx = len(self.messages) - 1
+            corrections.after_summary(self, sent)
         elif summary:
             self.messages.append({"role": "user", "content": (
                 f"Summary of earlier work (may be stale — verify git/files for current state):\n{summary}"
@@ -1933,7 +1926,7 @@ class Agent:
             text = str(it.get("text") or "") or "Look at this image."
             if getattr(self, "role_note", ""):  # a worker: say who wrote it (the person, or mentat through steer_worker)
                 text = STEER_FROM.get(str(it.get("from") or "person"), STEER_FROM["person"]) + text
-            m: dict = {"role": "user", "content": text}
+            m: dict = {"role": "user", "content": text, corrections.STEER: True}
             if it.get("images"):
                 m["images"] = it["images"]
             self.messages.append(m)

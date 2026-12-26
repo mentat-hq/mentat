@@ -84,6 +84,11 @@ REPEAT_NOTE = ("Your last reply got stuck repeating the same text, so Ollama sto
                "Go on with your next tool call, and keep replies short.")
 
 
+STEER_FROM = {"person": "(From the person, typed while you work:) ", "conductor": "(From mentat, your conductor:) "}
+
+SENT_BEFORE = ("(Automatic note from mentat, not the person.) What stands between the task and this note was sent while you "
+               "worked. You have seen it before: don't answer it again, but keep to it. Continue the task with your next tool call.")
+
 STEER_CONTINUE = ("(Automatic note from mentat, not the person.) That answers the person's message; they have "
                   "seen it. The task is not finished: continue it now with your next tool call, and only stop "
                   "when the original request is done.")
