@@ -2,6 +2,7 @@
 //   src/panel/*.tsx       -> vscode-extension/media/views.js         (the chat)
 //   src/worker-page/*.tsx -> vscode-extension/media/worker/views.js  (a worker's own editor tab)
 //   src/chats/*.tsx       -> vscode-extension/media/chats/views.js   (mentat's section in the Explorer)
+//   src/app/*.tsx         -> src/mentat/page/app.js                  (mentat's own page: what VS Code gives the panel there)
 // Each file x.tsx there becomes window.mentatViews.x, so adding a view needs no list. Shared parts go in src/shared/.
 //   npm ci --ignore-scripts --prefix ui     once
 //   node ui/build.mjs                       after every change in ui/src
@@ -19,7 +20,8 @@ import { build } from "esbuild";
 
 const UI = path.dirname(fileURLToPath(import.meta.url));
 const EXT = path.join(UI, "..", "vscode-extension");
-const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), chats: path.join(EXT, "media", "chats", "views.js") };
+const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), chats: path.join(EXT, "media", "chats", "views.js"),
+  app: path.join(UI, "..", "src", "mentat", "page", "app.js") };
 const at = process.argv.indexOf("--dev"), dev = at > 0 ? process.argv[at + 1] : "", check = process.argv.includes("--check");
 
 const jsx = { name: "solid-tsx", setup(b) {
@@ -50,7 +52,7 @@ function escapes() {
 async function bundle(page) {
   const dir = path.join(UI, "src", page);
   const views = fs.readdirSync(dir).filter((f) => f.endsWith(".tsx")).sort().map((f) => f.slice(0, -4));
-  const contents = views.map((v) => `import * as ${v} from "./${v}";\n`).join("") + `window.mentatViews = { ${views.join(", ")} };\n`;
+  const contents = views.map((v) => `import * as ${v} from "./${v}";\n`).join("") + `window.${page === "app" ? "mentatApp" : "mentatViews"} = { ${views.join(", ")} };\n`;
   const r = await build({ stdin: { contents, resolveDir: dir, sourcefile: `${page}.js` }, absWorkingDir: UI, bundle: true, write: false,
     format: "iife", charset: "utf8", banner: { js: licence }, plugins: [jsx], conditions: dev ? ["development"] : [],
     define: { "process.env.NODE_ENV": dev ? '"development"' : '"production"' } });

@@ -25,7 +25,7 @@ from pathlib import Path
 from . import web
 
 HERE = Path(__file__).resolve().parent
-PAGE = HERE / "page"  # host.js and theme.css
+PAGE = HERE / "page"  # host.js, theme.css, and app.js with its styles (ui/src/app)
 PLAIN = {"clear", "compact", "stats", "list_sessions", "here", "retry", "hands_off_menu", "hosts", "undo", "rollback"}
 # A click on one of these gets a line in the chat. Others that aren't passed on are the panel's own news to VS Code.
 NOT_YET = {"open_file", "open_output", "open_worker", "show_diff", "pick_file", "pick_image", "attach_context",
@@ -336,10 +336,12 @@ SLOTS = {"paletteCssUri": "palette.css", "railCssUri": "rail.css", "cssUri": "pa
 
 def page_and_files() -> tuple[Callable[[str, str], str], dict[str, bytes]]:
     read = media()
-    files = {name: read(name) for name in SLOTS.values()} | {n: (PAGE / n).read_bytes() for n in ("host.js", "theme.css")}
+    files = {name: read(name) for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
+    styles = "".join(f'<link rel="stylesheet" href="/media/{n}">\n' for n in sorted(files) if n.endswith(".css") and n not in SLOTS.values() and n != "theme.css")
     html = read("panel.html").decode()
     html = html.replace("<head>", '<head>\n<title>mentat</title>\n<link rel="stylesheet" href="/media/theme.css">', 1)
-    html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + '\n<script nonce="{{nonce}}" src="/media/host.js"></script>', html, count=1)
+    html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
+    html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {"railCls": "rail-line", "first": "", **{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
 
     def page(nonce: str, policy: str) -> str:

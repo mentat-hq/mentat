@@ -53,6 +53,7 @@
 
   window.acquireVsCodeApi = () => ({
     postMessage(msg) {
+      if (window.mentatPage?.take(msg)) return;  // what VS Code itself did for the panel: menus, files, the chats' list (ui/src/app)
       const body = JSON.stringify(msg);
       if (new Blob([body]).size > MOST) {
         tell({ type: "error", text: "That message is too big. Attach fewer or smaller pictures." });
