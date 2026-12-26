@@ -1,0 +1,312 @@
+"""The page's door (src/mentat/web.py): who gets in and who gets a 403."""
+import http.client
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from mentat import web
+
+pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
+ROUTES = [("GET", "/"), ("GET", "/media/a.js"), ("GET", "/none"), ("POST", "/key"), ("POST", "/send"), ("POST", "/events")]
+
+
+def _has_six() -> bool:
+    try:
+        with socket.create_server(("::1", 0), family=socket.AF_INET6):
+            return True
+    except OSError:
+        return False
+
+
+HAS_SIX = _has_six()
+
+
+@pytest.fixture
+def door():
+    got = []
+    d = web.Door(lambda nonce, rules: f"<script nonce={nonce} src=/media/a.js></script>", {"a.js": b"1", "x.bin": b"2"}, got.append, ports=(0,))
+    d.got = got
+    yield d
+    if not d._closed:
+        d.close()
+
+
+def ask(door, method, path, body=None, host=None, **headers):
+    con = http.client.HTTPConnection("127.0.0.1", door.server_port, timeout=10)
+    con.putrequest(method, path, skip_host=True)
+    con.putheader("Host", host or door.name)
+    if body is not None:
+        body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        headers.setdefault("Content-Length", str(len(body)))
+    for name, value in headers.items():
+        con.putheader(name.replace("_", "-"), value)
+    con.endheaders(body)
+    return con.getresponse()
+
+
+def mine(door, key=None):
+    """The headers that the page itself sends."""
+    return {"Origin": f"http://{door.name}", "Sec_Fetch_Site": "same-origin", **({"X_Mentat_Key": key} if key else {})}
+
+
+def code_of(door):
+    return door.address().partition("#")[2]
+
+
+def enter(door):
+    r = ask(door, "POST", "/key", {"code": code_of(door)}, **mine(door))
+    assert r.status == 200
+    return json.loads(r.read())["key"]
+
+
+def until(ready):
+    end = time.monotonic() + 10
+    while not ready():
+        assert time.monotonic() < end, "waited 10 s"
+        time.sleep(0.01)
+
+
+def test_the_page_gets_in_sends_and_receives(door):
+    r = ask(door, "GET", "/", Sec_Fetch_Site="none")
+    page, rules = r.read().decode(), r.headers["Content-Security-Policy"]
+    nonce = page.split("nonce=")[1].split(" ")[0]
+    assert r.status == 200 and f"script-src 'nonce-{nonce}'" in rules and "frame-ancestors 'none'" in rules
+    assert "unsafe" not in rules.split("script-src")[1] and "connect-src 'self';" in rules
+    assert r.headers["Cache-Control"] == "no-store" and r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["Cross-Origin-Opener-Policy"] == r.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert nonce not in ask(door, "GET", "/").read().decode()
+    assert ask(door, "GET", "/media/a.js", Sec_Fetch_Site="same-origin").read() == b"1"
+    key = enter(door)
+    stream = ask(door, "POST", "/events", b"", **mine(door, key))
+    assert stream.status == 200 and stream.readline() == b"\n"
+    door.publish({"hello": "\u2713\n"})
+    assert json.loads(stream.readline()) == {"hello": "\u2713\n"}
+    assert ask(door, "POST", "/send", {"text": "hi"}, **mine(door, key)).status == 204
+    assert door.got == [{"text": "hi"}]
+
+
+@pytest.mark.parametrize("method,path", ROUTES)
+def test_other_websites_get_403_on_every_route_even_with_the_key(door, method, path):
+    key, home = enter(door), mine(door)["Origin"]
+    port = door.server_port
+    for bad in ({"host": f"evil.example:{port}"},  # its name points at 127.0.0.1
+                {"host": f"localhost:{port}"}, {"host": f"127.0.0.1:{port}"}, {"host": door.name.split(":")[0]},
+                {"Origin": "http://evil.example"}, {"Origin": "null"}, {"Origin": f"http://127.0.0.1:{port + 1}"},
+                {"Sec_Fetch_Site": "cross-site"}, {"Sec_Fetch_Site": "same-site"}):
+        r = ask(door, method, path, {"code": code_of(door)}, **{**mine(door, key), **bad})
+        assert (r.status, r.read()) == (403, b""), bad
+        assert not [h for h in r.headers if h.lower().startswith("access-control")]
+    if method == "POST":  # a browser always says where a POST comes from
+        assert ask(door, method, path, {"code": code_of(door)}, X_Mentat_Key=key).status == 403
+        assert ask(door, "OPTIONS", path, Origin=home).status == 403
+    assert door.got == []
+
+
+@pytest.mark.parametrize("path", ["/send", "/events", "/none", "/key"])
+def test_a_local_program_without_the_key_gets_403(door, path):
+    for key in (None, "", "x" * 43, "\xe9"):
+        assert ask(door, "POST", path, {"code": "guess"}, **mine(door, key)).status == 403
+    assert door.got == []
+
+
+def test_a_header_sent_twice_is_refused(door):
+    for hosts in ((door.name, "evil.example"), ("evil.example", door.name)):
+        con = http.client.HTTPConnection("127.0.0.1", door.server_port, timeout=10)
+        con.putrequest("GET", "/", skip_host=True)
+        for host in hosts:
+            con.putheader("Host", host)
+        con.endheaders()
+        assert con.getresponse().status == 403
+
+
+def test_a_request_without_headers_is_refused(door):
+    with socket.create_connection(("127.0.0.1", door.server_port), timeout=10) as s:
+        s.sendall(b"GET /\r\n")
+        s.shutdown(socket.SHUT_WR)
+        assert b"<script" not in s.makefile("rb").read()
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "HEAD", "TRACE", "FOO"])
+def test_other_methods_are_refused(door, method):
+    r = ask(door, method, "/<b>", **mine(door, enter(door)))
+    assert r.status == 403 and r.read() == b""
+
+
+def test_a_code_works_once_and_not_for_long(door, monkeypatch):
+    code = code_of(door)
+    assert ask(door, "POST", "/key", {"code": code}, **mine(door)).status == 200
+    assert ask(door, "POST", "/key", {"code": code}, **mine(door)).status == 403
+    for odd in ({"code": None}, {"code": ["x"]}, {}, [], b"{", b"[" * 1000):
+        assert ask(door, "POST", "/key", odd, **mine(door)).status == 403
+    late = code_of(door)
+    monkeypatch.setattr(web.time, "monotonic", lambda real=time.monotonic: real() + web.CODE_LIFE + 1)
+    assert door.redeem(late) is None
+
+
+def test_every_start_has_a_new_name_and_the_old_key_fails(door):
+    key, old = enter(door), door.name
+    door.close()
+    again = web.Door(door.page, {}, door.got.append, ports=(door.server_port,))  # the same port, at once
+    try:
+        assert again.server_port == door.server_port
+        assert ask(again, "GET", "/", host=old).status == 403
+        assert ask(again, "POST", "/send", {"text": "old"}, **mine(again, key)).status == 403
+        enter(again)
+        assert ask(again, "POST", "/send", {"text": "old"}, **mine(again, key)).status == 403
+    finally:
+        again.close()
+    assert door.got == []
+
+
+def test_the_next_tab_ends_the_key_of_the_one_before(door):
+    first, second = enter(door), enter(door)
+    assert ask(door, "POST", "/send", {}, **mine(door, first)).status == 403
+    assert ask(door, "POST", "/send", {}, **mine(door, second)).status == 204
+
+
+def test_a_key_ends_some_time_after_its_tab_closed_but_not_while_it_is_open(door, monkeypatch):
+    key = enter(door)
+    monkeypatch.setattr(web.time, "monotonic", lambda real=time.monotonic: real() + web.KEY_LIFE + 1)
+    door._tab = web.queue.Queue()
+    assert door.has_key(key)
+    door._tab, door._used = None, 0.0
+    assert not door.has_key(key)
+
+
+def test_a_port_that_another_program_has_is_left_alone(door):
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        spare = free.getsockname()[1]
+    other = web.Door(door.page, {}, print, ports=(door.server_port, spare))
+    try:
+        assert other.server_address[:2] == ("127.0.0.1", spare)
+        with pytest.raises(web.PortsTaken, match=str(spare)):
+            web.Door(door.page, {}, print, ports=(door.server_port, spare))
+    finally:
+        other.close()
+
+
+@pytest.mark.skipif(not HAS_SIX, reason="no IPv6 on this computer")
+def test_nobody_else_can_answer_on_the_same_port_over_ipv6(door):
+    for reuse in (0, 1):
+        with socket.socket(socket.AF_INET6) as s, pytest.raises(OSError):
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, reuse)
+            s.bind(("::1", door.server_port))
+    with socket.create_server(("::1", 0), family=socket.AF_INET6) as stranger, pytest.raises(web.PortsTaken):
+        web.Door(door.page, {}, print, ports=(stranger.getsockname()[1],))
+
+
+def test_slow_connections_cannot_keep_every_place(door, monkeypatch):
+    monkeypatch.setattr(web, "SLOW", 1)
+    slow = [socket.create_connection(("127.0.0.1", door.server_port)) for _ in range(web.MOST)]
+    until(lambda: door._places._value == 0)
+    with socket.create_connection(("127.0.0.1", door.server_port), timeout=10) as s:
+        assert s.recv(1) == b""  # full: closed at once
+    end = time.monotonic() + 10
+    while door._places._value < web.MOST:
+        assert time.monotonic() < end
+        for s in slow:
+            try:
+                s.sendall(b"G")
+            except OSError:
+                pass
+        time.sleep(0.1)
+    assert ask(door, "GET", "/").status == 200
+
+
+def test_nothing_gets_in_after_close(door):
+    key, code = enter(door), code_of(door)
+    door.close()
+    assert not door.has_key(key) and not door.has_key("") and door.redeem(code) is None
+    wrote = []
+    door.stream(wrote.append)
+    assert wrote == [b"\n"]
+
+
+def test_a_second_mentat_gets_an_address_from_the_first(door, tmp_path):
+    first, second = web.Bell(tmp_path), web.Bell(tmp_path)
+    assert first.held and not second.held and second.ask() is None
+    first.answer(door.address)
+    assert (tmp_path / "web.sock").stat().st_mode & 0o777 == 0o600
+    assert door.redeem(second.ask().partition("#")[2])
+    first.close()
+    second.close()
+    third = web.Bell(tmp_path)
+    assert third.held and third.ask() is None
+    third.close()
+
+
+def test_a_message_too_big_or_without_a_length_is_refused_unread(door):
+    key = enter(door)
+    for length in (str(web.MAX_BODY + 1), "-1", "\xb2"):
+        assert ask(door, "POST", "/send", b"", **mine(door, key), Content_Length=length).status == 403
+    assert ask(door, "POST", "/send", **mine(door, key)).status == 403
+
+
+def test_a_new_tab_ends_the_stream_of_the_old_one(door):
+    key = enter(door)
+    old = ask(door, "POST", "/events", b"", **mine(door, key))
+    old.readline()
+    new = ask(door, "POST", "/events", b"", **mine(door, key))
+    new.readline()
+    assert old.read() == b""
+    door.publish({"n": 1})
+    assert json.loads(new.readline()) == {"n": 1}
+
+
+def test_a_tab_that_stopped_reading_is_dropped(door, monkeypatch):
+    monkeypatch.setattr(web, "MAX_WAITING", 3)
+    go, wrote = threading.Event(), []
+    t = threading.Thread(target=door.stream, args=(lambda b: (wrote.append(b), go.wait(10)),))
+    t.start()
+    until(lambda: wrote)
+    for n in range(5):
+        door.publish({"n": n})
+    go.set()
+    t.join(10)
+    assert not t.is_alive() and door._tab is None
+
+
+def test_the_kernel_says_who_is_calling(tmp_path):
+    head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+    row = "   0: {} {} 01 00000000:00000000 00:00000000 00000000  {}        0 1 1 0000000000000000 20 4 30 10 -1\n"
+    peer, here = ("127.0.0.1", 0xABCD), ("127.0.0.1", 0x1F40)
+    assert web.owner(peer, here, tmp_path) is None
+    a, b = ("0100007F:ABCD", "0100007F:1F40") if sys.byteorder == "little" else ("7F000001:ABCD", "7F000001:1F40")
+    closed = row.replace("{} {} 01", "{} {} 08").format(a, b, 0)
+    (tmp_path / "tcp").write_text(head + closed)
+    assert web.owner(peer, here, tmp_path) is None
+    (tmp_path / "tcp").write_text(head + row.format(b, a, 7) + closed + row.format(a, b, 1001))
+    assert web.owner(peer, here, tmp_path) == 1001
+    six = "0000000000000000FFFF0000" if sys.byteorder == "little" else "00000000000000000000FFFF"
+    (tmp_path / "tcp").write_text(head)
+    (tmp_path / "tcp6").write_text(head + row.format(six + a, six + b, 1002))
+    assert web.owner(peer, here, tmp_path) == 1002
+
+
+def test_another_account_is_refused_with_the_key(door, monkeypatch):
+    key = enter(door)
+    me = os.getuid()
+    for uid, wsl, status in ((me, False, 204), (me + 1, False, 403), (0 if me else 5, False, 403), (None, False, 403),
+                             (me + 1, True, 403), (0, True, 204), (None, True, 204)):
+        monkeypatch.setattr(web, "owner", lambda *a, uid=uid: uid)
+        door.wsl = wsl
+        try:
+            got = ask(door, "POST", "/send", {}, **mine(door, key)).status
+        except OSError:
+            got = 403  # another account is cut off without reading what it sends
+        assert got == status, (uid, wsl)
+
+
+@pytest.mark.skipif(os.getuid() != 0, reason="only root can start a program as another account")
+def test_a_real_second_account_is_refused(door):
+    call = ("import http.client, sys; c = http.client.HTTPConnection('127.0.0.1', int(sys.argv[1]), timeout=10); "
+            "c.request('GET', '/', headers={'Host': sys.argv[2]}); print(c.getresponse().status)")
+    for uid, status in ((0, "200"), (65534, "403")):
+        out = subprocess.run([sys.executable, "-I", "-S", "-c", call, str(door.server_port), door.name], user=uid, cwd="/", env={}, capture_output=True, text=True, check=False)
+        assert out.stdout.strip() == status, out.stderr

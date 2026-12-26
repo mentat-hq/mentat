@@ -179,6 +179,7 @@ SMOKE = {
     "pr": None,  # asks GitHub; covered by test_prwatch.py
     "use": (["use", "fake:1b", "--dry-run"], "mentat would use fake:1b"),
     "config": (["config", "model"], "model: "),
+    "web": None,  # runs until Ctrl+C; covered by test_webhost.py and scripts/uicheck/page.mjs
     "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),
     "update": (["update", "--dry-run"], "uv tool install"),

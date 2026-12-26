@@ -1,0 +1,57 @@
+/* The colors and fonts that VS Code gave mentat's screens: its Dark Modern and Light Modern (scripts/uicheck/themes). */
+:root {
+  color-scheme: dark light;
+  --vscode-button-background: #297aa0;
+  --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #2b7da3;
+  --vscode-descriptionForeground: #8c8c8c;
+  --vscode-editor-background: #121314;
+  --vscode-editor-font-family: 'Droid Sans Mono', monospace;
+  --vscode-editor-font-size: 14px;
+  --vscode-editor-font-weight: normal;
+  --vscode-editorWidget-background: #202122;
+  --vscode-editorWidget-foreground: #bfbfbf;
+  --vscode-focusBorder: rgba(57, 148, 188, 0.7);
+  --vscode-font-family: system-ui, "Ubuntu", "Droid Sans", sans-serif;
+  --vscode-font-size: 13px;
+  --vscode-font-weight: normal;
+  --vscode-foreground: #bfbfbf;
+  --vscode-gitDecoration-addedResourceForeground: #73c991;
+  --vscode-gitDecoration-deletedResourceForeground: #f48771;
+  --vscode-input-background: #191a1b;
+  --vscode-input-foreground: #bfbfbf;
+  --vscode-inputValidation-errorBackground: #3a1d1d;
+  --vscode-inputValidation-errorBorder: #be1100;
+  --vscode-menu-background: #202122;
+  --vscode-panel-border: #2a2b2c;
+  --vscode-sideBar-background: #191a1b;
+  --vscode-textCodeBlock-background: #242526;
+  --vscode-textLink-foreground: #48a0c7;
+  --vscode-toolbar-hoverBackground: rgba(90, 93, 94, 0.31);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --vscode-button-background: #0069cc;
+    --vscode-button-hoverBackground: #0063c1;
+    --vscode-descriptionForeground: #606060;
+    --vscode-editor-background: #ffffff;
+    --vscode-editorWidget-background: #fafafd;
+    --vscode-editorWidget-foreground: #202020;
+    --vscode-focusBorder: #0069cc;
+    --vscode-foreground: #202020;
+    --vscode-gitDecoration-addedResourceForeground: #587c0c;
+    --vscode-gitDecoration-deletedResourceForeground: #ad0707;
+    --vscode-input-background: #ffffff;
+    --vscode-input-foreground: #202020;
+    --vscode-inputValidation-errorBackground: #fdeded;
+    --vscode-inputValidation-errorBorder: #ad0707;
+    --vscode-menu-background: #fafafd;
+    --vscode-panel-border: #f0f1f2;
+    --vscode-sideBar-background: #fafafd;
+    --vscode-textCodeBlock-background: #ececec;
+    --vscode-textLink-foreground: #0069cc;
+    --vscode-toolbar-hoverBackground: rgba(0, 0, 0, 0.12);
+  }
+}
+body { background: var(--vscode-sideBar-background); height: 100vh; margin: 0; }
+.page-over { padding: 24px; font: 13px/1.5 var(--vscode-font-family); color: var(--vscode-foreground); }

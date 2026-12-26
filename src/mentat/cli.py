@@ -742,6 +742,26 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0 if done else 1
 
 
+def cmd_web(args: argparse.Namespace) -> int:
+    from . import tui, webhost
+    if not sys.platform.startswith("linux"):
+        bad("mentat's page runs on Linux, and on Windows inside WSL")
+        return 1
+    folders = [Path(d).expanduser().resolve() for d in args.dir or ["."]]
+    if missing := next((d for d in folders if not d.is_dir()), None):
+        bad(f"not a folder: {missing}")
+        return 1
+
+    def trusted(folder: Path) -> bool:
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            return tui.trust_check(folder)
+        if folder != Path.home().resolve() and tui.is_trusted(folder):
+            return True
+        bad(f"mentat hasn't been told to trust {folder} yet. Run `mentat web` there in a terminal once.")
+        return False
+    return webhost.run(folders, detect_os() == "wsl", trusted, browser=not args.no_open)
+
+
 def cmd_agent(args: argparse.Namespace) -> int:
     settings.fill(args, settings.load() if args.saved or not args.json else None)
     if args.json and args.saved:  # the panel has a conductor and worktrees unless they are off
@@ -1147,6 +1167,11 @@ def build_parser() -> argparse.ArgumentParser:
     co.add_argument("words", nargs=argparse.REMAINDER, metavar="NAME [VALUE | --reset | --remove COMMAND]",
                     help="one setting, its new value (for allowCommands: one more command), or --reset for the default")
     co.set_defaults(func=cmd_config)
+
+    wb = sub.add_parser("web", help="the chat as a page in your browser, on this computer only")
+    wb.add_argument("--dir", action="append", metavar="FOLDER", help="the project (default: this folder)")
+    wb.add_argument("--no-open", action="store_true", help="only print the address")
+    wb.set_defaults(func=cmd_web)
 
     us = sub.add_parser("use", help="download a model if needed")
     us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
