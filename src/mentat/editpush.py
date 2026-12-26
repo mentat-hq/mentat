@@ -4,6 +4,7 @@ In 48 of 59 saved runs that hit the time limit, the worker had thought for over 
 against 9 of 60 runs that passed (Dec 25 2026). Characters and not minutes, so it means the same on any computer."""
 from __future__ import annotations
 
+from . import links
 from .plan import EDIT_TOOLS
 
 THOUGHT = 40_000  # characters of thinking, over all replies of one worker, without a saved edit
@@ -20,12 +21,19 @@ TAIL = 1500
 class EditPush:
     """One worker's count. Nothing happens unless it is on, and it pushes once."""
 
-    def __init__(self, on: bool, undo: list) -> None:
-        self.on, self.undo, self.saved = on, undo, len(undo)
+    def __init__(self, on: bool, ws=None) -> None:
+        self.on, self.ws, self.saved = on, ws, len(ws.undo) if ws else 0
         self.thought, self.tail, self.active, self.replies = 0, "", False, 0
 
     def think(self, text: str) -> None:
         self.thought, self.tail = self.thought + len(text), (self.tail + text)[-TAIL:]
+
+    def edited(self) -> bool:
+        """A file of the project was saved. A scratch file elsewhere is no first edit, and a task about a file outside waits out the push."""
+        if not (new := self.ws.undo[self.saved:]):
+            return False
+        roots = [r.resolve() for r in links.projects(self.ws.root)]   # the root moves to the worktree with the first edit
+        return any(p.resolve().is_relative_to(r) for p, _ in new for r in roots)
 
     def replied(self) -> None:
         """A whole reply came: one that failed or was asked again doesn't count."""
@@ -35,7 +43,7 @@ class EditPush:
         """Starts the push, or ends it at the first saved edit or after REPLIES replies."""
         if not self.on:
             return
-        edited = len(self.undo) > self.saved
+        edited = self.edited()
         if self.active and (edited or self.replies >= REPLIES):
             trip("edit_push_edited" if edited else "edit_push_ignored")
             ui.info("(the first edit is made; all tools are back)" if edited else "(still no edit; all tools are back)")
@@ -53,7 +61,7 @@ class EditPush:
 
     def answered(self, messages: list[dict], ui, trip) -> bool:
         """A pushed worker answered in text: its task may need commands and no edit, so that isn't the end of the run."""
-        if not self.active or len(self.undo) > self.saved:
+        if not self.active or self.edited():
             return False
         trip("edit_push_answered")
         ui.info("(no edit needed, it says; all tools are back)")

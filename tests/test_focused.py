@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, checks, focused, worktree
+from mentat import approvals, checks, facts, focused, worktree
 from test_checks import _agent, _edit
 
 MOD = "def add(a, b):\n    return a - b\n"
@@ -276,9 +276,10 @@ def test_a_test_that_fails_only_in_the_sandbox_is_not_the_changes_fault(tmp_path
     cmd = f"{sys.executable} -m pytest -q -x"
     out = checks.run(a.ws, "pytest", cmd)
     assert "can not write" in out and a.ws.check_zones == [tmp_path]
-    assert focused.Focused("t").gate(a, [("pytest", out)], lambda _: None) == []
-    a.ws.check_zones = None   # what it did before: compare outside
-    assert focused.Focused("t").gate(a, [("pytest", out)], lambda _: None) == [("pytest", out)]
+    trips = []
+    assert focused.Focused("t").gate(a, [("pytest", out)], trips.append) == [] and trips == ["pre_existing_skipped"]
+    a.ws.check_zones, trips[:] = None, []   # compared outside, as before #311, it isn't an old failure
+    assert focused.Focused("t").gate(a, [("pytest", out)], trips.append) == [] and trips == ["crowded_skipped"]
     # A blocked write asks, and the run outside the sandbox is the one that counts.
     (tmp_path / "tests" / "test_other.py").write_text(f"def test_old():\n    open({str(outside / 'x')!r}, 'w')\n")
     boxed[:] = [False, True]
@@ -382,3 +383,79 @@ def test_a_full_run_without_a_result_does_not_blame_the_old_failure(tmp_path, mo
     _repo(tmp_path)
     [(label, said)] = focused.Focused("t").gate(_agent(tmp_path), [("pytest", "FAILED tests/test_old.py::test_x - boom")], lambda _: None)
     assert "no clear result" in said and "FAILED" not in said and said.endswith("before your change: tests/test_old.py::test_x")
+
+
+LEAK = "import sys\n\n\ndef test_leaves_something():\n    sys.left_behind = True\n"
+CROWD = "import sys\n\n\ndef test_alone():\n    assert not hasattr(sys, 'left_behind')\n"
+
+
+def _crowd_repo(root: Path, files: dict[str, str], old: bool = False):
+    """A project with these test files committed, and an agent whose first reply fixes add()."""
+    _repo(root)
+    if not old:
+        (root / "tests/test_other.py").unlink()
+    for name, text in files.items():
+        (root / "tests" / name).write_text(text)
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", "tests"], cwd=root, check=True)
+    a = _agent(root)
+    replies = iter([_edit("mod.py", "return a - b", "return a + b")] + [{"role": "assistant", "content": "Fixed add."}] * 6)
+    a.chat = lambda: next(replies)
+    return a
+
+
+def _notes(a) -> list[str]:
+    return [str(m["content"]) for m in a.messages if m.get("role") == "user" and "ran the project's checks" in str(m["content"])]
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_a_test_that_fails_only_beside_others_is_not_sent_back(tmp_path, old):
+    a = _crowd_repo(tmp_path, {"test_p1.py": LEAK, "test_p2.py": CROWD}, old)
+    out = a.run("add() subtracts; make it add")
+    assert not _notes(a) and out.endswith("Fixed add.")
+    assert out.startswith("Note: 1 test(s) failed when the whole suite ran") and "tests/test_p2.py::test_alone" in out
+    assert ("test_other.py::test_old" in out) is old
+    detail = next(x["detail"] for x in reversed(a.actions) if x["what"] == "check: pytest")
+    assert detail.startswith("all but 1 failed in the full run")   # the report cuts it after 40 characters
+    got = facts.gather(tmp_path, a.actions, a.ws.undo, [])
+    assert facts.unbacked("All tests pass.", got) == "some tests failed in the full run (see Checks)"
+
+
+def test_a_far_test_the_change_breaks_is_sent_back_without_the_crowded_one(tmp_path):
+    far = "from mod import add\n\n\ndef test_far():\n    assert add(3, 3) == 0\n"
+    a = _crowd_repo(tmp_path, {"test_p1.py": LEAK, "test_p2.py": CROWD, "test_p3.py": far}, old=True)
+    a.run("add() subtracts; make it add")
+    note = _notes(a)[0]
+    assert "FAILED tests/test_p3.py::test_far" in note and "FAILED tests/test_p2.py" not in note
+    assert "passed when run again without the rest of the suite: tests/test_p2.py::test_alone" in note
+
+
+def test_what_the_changes_own_test_leaves_behind_is_sent_back(tmp_path):
+    a = _crowd_repo(tmp_path, {"test_a.py": CROWD})
+    mine = TEST_MOD + "\n\ndef test_new():\n    import sys\n    sys.left_behind = True\n"
+    done = {"role": "assistant", "content": "Fixed add."}
+    edits = [_edit("mod.py", "return a - b", "return a + b"),
+             _edit("tests/test_mod.py", TEST_MOD.strip(), mine.strip())]
+    replies = iter([*edits] + [done] * 6)
+    a.chat = lambda: next(replies)
+    (tmp_path / "tests/test_a.py").rename(tmp_path / "tests/test_z.py")   # after the change's own tests in the full run
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "moved"], cwd=tmp_path, check=True)
+    a.run("add() subtracts; make it add")
+    assert _notes(a) and "FAILED tests/test_z.py::test_alone" in _notes(a)[0]
+
+
+def test_a_second_run_without_a_result_blames_as_before(tmp_path, monkeypatch):
+    _repo(tmp_path)
+    monkeypatch.setattr(focused, "pytest", lambda *a, **k: focused.Run(ok=None))
+    monkeypatch.setattr(focused, "on_base", lambda *a: focused.Run(ok=True))
+    said = "FAILED tests/test_p2.py::test_alone - boom"
+    assert focused.Focused("t").gate(_agent(tmp_path), [("pytest", said)], lambda _: None) == [("pytest", said)]
+
+
+def test_a_far_test_that_breaks_while_it_cleans_up_is_sent_back(tmp_path):
+    far = ("import pytest\nfrom mod import add\n\n\n@pytest.fixture\ndef thing():\n    yield\n    assert add(3, 3) == 0\n\n\n"
+           "def test_far(thing):\n    pass\n")   # pytest names it as passed and as an error
+    a = _crowd_repo(tmp_path, {"test_p3.py": far})
+    a.run("add() subtracts; make it add")
+    assert "test_p3.py::test_far" in _notes(a)[0]
