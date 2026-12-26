@@ -32,6 +32,7 @@ def commit(repo, name):
     ("push", "start", "true"),  # the UI PR is not the last one in the push
     ("push", "ui", "false"),  # only the docs PR is new
     ("push", "gone", "true"),  # the old main can't be fetched: draw
+    ("pull_request", "agent", "true"),  # what the agent answers is in the pictures (issue 1280)
     ("pull_request", "start", "false"),  # HEAD^1 is the main this PR is merged into
 ])
 def test_ui_change_is_seen(tmp_path, event, before, want):
@@ -39,6 +40,8 @@ def test_ui_change_is_seen(tmp_path, event, before, want):
     shas = {"gone": "1" * 40, "start": commit(tmp_path, "a.txt")}
     shas["ui"] = commit(tmp_path, "vscode-extension/panel.js")
     commit(tmp_path, "docs/x.md")
+    if before == "agent":
+        shas["agent"] = commit(tmp_path, "src/mentat/facts.py")
     script = step().replace("${{ github.event_name }}", event).replace("${{ github.event.before }}", shas[before])
     script = re.sub(r"\$\{\{.*?\}\}", "", script)
     # As on CI: only the last two commits are there, so the main before the push has to be fetched.

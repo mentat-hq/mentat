@@ -2,7 +2,8 @@ name: real-vscode
 
 # The real VS Code check (scripts/vscode-real-check.mjs, docs/real-vscode-testing.md) on a GitHub runner:
 # real VS Code, headless, with the fake model (scripts/uicheck/fake_ollama.py). Required on main.
-# A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it.
+# A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it. All of src/mentat counts as UI: the
+# pictures show what the agent answers, and #1276 changed that unseen (issue 1280).
 # A UI run draws ALL recipes and scores ALL states, split across 12 parallel "draw i/12" jobs (each runs its
 # share of the recipes in real VS Code, dealt out by measured time, then draws those states' approved mockups). The job named "real-vscode" (the
 # required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
@@ -52,7 +53,7 @@ jobs:
         id: ui
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          regex='^(vscode-extension/|src/mentat/ext/|scripts/uicheck/|scripts/mockups/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)'
+          regex='^(vscode-extension/|src/mentat/|scripts/uicheck/|scripts/mockups/|scripts/vscode-real-check\.mjs|scripts/real-vscode-ci\.sh|\.github/workflows/real-vscode\.yml)'
           if [ "${{ github.event_name }}" = "merge_group" ]; then
             base_sha="${{ github.event.merge_group.base_sha }}"
             if [ -z "$base_sha" ]; then
