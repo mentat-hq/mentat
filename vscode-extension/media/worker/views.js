@@ -5224,6 +5224,10 @@
 
   // src/shared/dom.ts
   var lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function closest(e, sel) {
+    const x = e.target instanceof Element ? e.target.closest(sel) : null;
+    return x instanceof HTMLElement ? x : null;
+  }
 
   // src/shared/chat/turns.ts
   var FIRST_TURN = 3e3;
@@ -5243,6 +5247,29 @@
     const now = getComputedStyle(icon);
     icon.style.setProperty("--from-o", now.opacity);
     icon.style.setProperty("--from-t", now.transform);
+  }
+
+  // src/shared/textclick.ts
+  function textClick(e, post) {
+    const link2 = closest(e, ".file-link");
+    if (link2) {
+      e.preventDefault();
+      post({ type: "open_file", path: link2.dataset.path || "", line: Number(link2.dataset.line || 1) });
+      return;
+    }
+    const btn = closest(e, ".copy-btn");
+    if (!btn) return;
+    const code = decodeURIComponent(btn.dataset.code || "");
+    if (btn.matches(".run-code-btn")) {
+      if (code) post({ type: "run_in_terminal", command: code });
+      return;
+    }
+    navigator.clipboard?.writeText(code).then(() => {
+      btn.innerHTML = window.mentatMd.CHECK_SVG;
+      setTimeout(() => {
+        btn.innerHTML = window.mentatMd.COPY_SVG;
+      }, 1200);
+    });
   }
 
   // src/worker/model.ts
@@ -6002,6 +6029,7 @@
               }) : void 0;
             };
           })(), _el$19);
+          _el$19.addEventListener("click", (e) => textClick(e, (m) => opts.post?.(m)));
           ref(() => {
             return (el) => {
               logEl = el;

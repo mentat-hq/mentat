@@ -833,12 +833,13 @@ class MentatViewProvider {
     // A chat's changes are in its worktree, so that copy comes first (#801).
     const absPath = [this._workRoot, this._root()].filter(Boolean).map((r) => this._real(path.resolve(r, relPath))).find((p) => fs.existsSync(p));
     if (!absPath) return;
+    const uri = vscode.Uri.file(absPath);
     try {
-      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(absPath));
+      const doc = await vscode.workspace.openTextDocument(uri);
       const ln = Math.max(0, (Number(line) || 1) - 1);
       const pos = new vscode.Position(ln, 0);
       await vscode.window.showTextDocument(doc, { ...this._beside({ preview: true }), selection: new vscode.Range(pos, pos) });
-    } catch {}
+    } catch { runQuiet("vscode.open", uri, this._beside({ preview: true })); }  // no text, such as a picture: VS Code picks its viewer
   }
 
   async _pickImage() {
@@ -1697,7 +1698,7 @@ class MentatViewProvider {
       // Delivered to the running worker at its next step, like a steer message typed in the chat.
       this._send({ type: "steer", id: "w" + Date.now(), text: m.text.trim(), via: "worker" });
       this._post({ type: "worker_reply", job: m.job, text: m.text.trim() });
-    }
+    } else if (m.type === "open_file" || m.type === "run_in_terminal") this._onWebviewMessage(m);  // as in the chat
   }
 
   _relayWorker(msg) {

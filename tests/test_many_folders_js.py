@@ -122,3 +122,14 @@ def test_without_a_folder_nothing_runs_and_the_home_folder_is_no_project(tmp_pat
     assert out == [["--json", "--dir", str(empty)], [], [{"type": "cancelled", "text": ""}, {"type": "insert_input", "text": "list my files"}],
                    [True, "Open Folder", "vscode.openFolder"]]
     assert empty.is_dir()
+
+
+def test_a_file_that_is_no_text_opens_in_its_viewer(two):
+    dirs, root = two
+    (dirs[0] / "yield.png").write_bytes(b"\x89PNG\0")
+    out = node(dirs, root, """
+      const asked = []; vscode.workspace.openTextDocument = async () => { throw new Error("binary"); };
+      vscode.commands.executeCommand = async (name, uri, how) => asked.push([name, uri.fsPath, how.preview]);
+      await provider._openFile("etl/yield.png"); await provider._openFile("etl/gone.png");
+      console.log(JSON.stringify(asked));""")
+    assert out == [["vscode.open", str(dirs[0] / "yield.png"), True]]
