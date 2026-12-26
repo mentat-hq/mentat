@@ -282,7 +282,7 @@ class Bridge:
             self._to_agent({"type": "set_mode", "mode": "auto", "preset": self.auto_preset_id})
         elif kind in self.PASS:
             if kind == "task" and self.allow_pending:
-                self.restart()  # like extension.js: pick up new allowed commands between turns
+                self.restart()  # this stand-in has no settings file, where mentat reads allowed commands without a restart
             self._to_agent(msg)
 
     def _starters(self) -> list[dict]:
@@ -324,7 +324,7 @@ class Bridge:
                 tell({"type": "saved", "key": msg.get("key")})
 
     def _post_allow(self) -> None:
-        self.post(json.dumps({"type": "allow_list", "items": self.allow, "pending": self.allow_pending}))
+        self.post(json.dumps({"type": "allow_list", "items": self.allow, "pending": False}))
 
 
 def make_handler(bridge: Bridge):

@@ -293,10 +293,14 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
                 return True
     return False
 
+# mentat's saved settings hold for every later chat: only the person changes them (`mentat config NAME VALUE`).
+_OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+config(?:\s+>\s+\S+)*\s+[^\s;>]+(?:\s+>\s+\S+)*\s+[^\s;>]"), "changes mentat's own settings"),
+                 (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
+
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
 def push_overwrites(command: str, depth: int = 0) -> str:
-    """Why this push (or gh command) loses something on the remote, or "". Reads the words as the shell does, so quotes,
+    """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings, or "". Reads the words as the shell does, so quotes,
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
@@ -307,7 +311,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES) if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS) if rx.search(text)), ""):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")

@@ -65,7 +65,7 @@ def test_settings_page_shows_and_saves_what_counts():
 
 
 @needs_node
-def test_mentat_starts_with_your_values_only():
+def test_a_project_cannot_choose_how_mentat_starts():
     js = """
     const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => "" : k === "then" ? undefined : any), apply: () => any, construct: () => any });
     Object.setPrototypeOf(vscode.workspace, any); Object.setPrototypeOf(vscode, any);
@@ -79,12 +79,9 @@ def test_mentat_starts_with_your_values_only():
     console.log(JSON.stringify(started)); process.exit(0);
     """
     cmd, *args = _node(js, {"allowCommands": ["make test"]}, PROJECT)[0]
-    assert cmd != PROJECT["command"] and "--auto-edit" not in args
-    assert args[args.index("--allow-add") + 1] == "make test"
-    assert "--other-agents" not in args
-    ask = _node(js, {"otherAgents": "ask"}, PROJECT)[0]
-    assert ask[ask.index("--other-agents") + 1] == "ask"
-    assert "--no-checks" in args  # the project's value for the rest still counts
+    assert cmd != PROJECT["command"] and args[:3] == ["--json", "--saved", "--dir"] and args[4:] == ["--no-auto-edit", "--other-agents", "reject"]  # the rest mentat reads itself
+    props = json.loads((EXT / "package.json").read_text())["contributes"]["configuration"]["properties"]
+    assert {k for k, p in props.items() if p.get("scope") != "machine"} == {"mentat.command"}  # VS Code ignores a project's value for the rest
 
 
 def test_extension_reads_them_only_through_own_js():
@@ -94,3 +91,31 @@ def test_extension_reads_them_only_through_own_js():
         if "media" not in file.parts and file.name != "own.js":
             assert not re.search(rf"""\.get\(\s*(["'`](mentat\.)?({keys})["'`]|\w+\.key\b)""", file.read_text()), \
                 f"{file.name}: use setting() from own.js"
+
+
+@needs_node
+@pytest.mark.parametrize("fail", [False, True])
+def test_the_first_chat_waits_until_mentat_has_your_settings(tmp_path, monkeypatch, fail):
+    monkeypatch.delenv("MENTAT_SETTINGS")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    js = """
+    const any = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => "" : k === "then" ? undefined : any), apply: () => any, construct: () => any });
+    let provider, answer, changed; const started = [], sent = [], cp = require("child_process");
+    Object.setPrototypeOf(vscode.workspace, any); Object.setPrototypeOf(vscode, any);
+    vscode.workspace.workspaceFolders = [{ uri: { fsPath: process.cwd() } }]; vscode.workspace.onDidChangeConfiguration = (f) => { changed = f; return any; };
+    vscode.window = Object.setPrototypeOf({ registerWebviewViewProvider: (id, p) => { if (id === "mentat.chatView") provider = p; return any; }, tabGroups: Object.setPrototypeOf({ all: [] }, any) }, any);
+    vscode.commands = Object.setPrototypeOf({ executeCommand: async () => {} }, any);
+    cp.spawn = (cmd, args) => { started.push(args); return Object.setPrototypeOf({ killed: false, stdin: { write: (l) => sent.push(JSON.parse(l).type) } }, any); };
+    cp.execFile = (cmd, args, how, done) => { if (args.includes("take-over")) answer = done; return any; };
+    process.env.MENTAT_START = "side"; delete process.env.MENTAT_DEV_ROOT;
+    require(ext + "/extension.js").activate({ subscriptions: [], extensionUri: any, globalState: { get: (k, d) => d, update() {} }, workspaceState: { get: (k, d) => d, update() {} } });
+    const tick = () => new Promise((r) => setTimeout(r, 50));
+    (async () => {
+      await tick(); provider._ensureProcess(); provider._send({ type: "mode" }); provider._held = [{ type: "task" }]; const early = started.length;
+      user.autoEdit = true; FAIL ? answer(new Error("timeout"), "", "") : answer(null, JSON.stringify({ autoEdit: true }), ""); await tick();
+      const then = [started.length, provider._held.map((m) => m.type), started[0].includes("--no-auto-edit")];
+      changed({ affectsConfiguration: (k) => ["mentat", "mentat.autoEdit"].includes(k) });
+      console.log(JSON.stringify([early, then, provider._restartPending])); process.exit(0);
+    })();
+    """
+    assert _node(js.replace("FAIL", str(fail).lower()), {}, {}) == [0, [1, ["mode", "task"], False], True]

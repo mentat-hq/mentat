@@ -32,7 +32,7 @@
     {"click": "#allowAddBtn"},
     {"type": ["#allowInput", "make test"]},
     {"click": "#allowAddBtn"},
-    {"wait": "document.querySelectorAll('#allowTags .al-tag').length === 4 && /applies next turn/.test(document.getElementById('allowStatus').textContent) && !document.querySelector('#allowTags .flash')"},
+    {"wait": "document.querySelectorAll('#allowTags .al-tag').length === 4 && /^Saved/.test(document.getElementById('allowStatus').textContent) && !document.querySelector('#allowTags .flash')"},
     {"shot": "tags"},
     {"click": "#allowTags .al-tag:nth-child(3) button"},
     {"wait": "document.querySelectorAll('#allowTags .al-tag').length === 3 && !document.getElementById('allowTags').textContent.includes('npm run lint')"},
