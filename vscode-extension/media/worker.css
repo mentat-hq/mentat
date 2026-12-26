@@ -64,13 +64,8 @@
   .wk-live:not(:has(.on)) { display: none; }
   .wk-live .live-status { z-index: auto; height: 20px; padding: 0 2px; gap: 9px; background: none; font-size: 12px; }
   .wk-live .live-act { font-weight: 400; max-width: 70%; }
-  .wk-dots { display: inline-flex; gap: 3px; flex-shrink: 0; }
-  .wk-dots i { width: 3.5px; height: 3.5px; border-radius: 50%; background: var(--mode-soft); animation: wc-dot 1.2s ease-in-out infinite; }
-  .wk-dots i:nth-child(2) { animation-delay: 0.2s; }
-  .wk-dots i:nth-child(3) { animation-delay: 0.4s; }
   .wk.needs .wk-live .live-status { cursor: pointer; }
   .wk.needs .wk-live .live-act, .wk.needs .wk-live .live-quote { color: var(--mode-accent); opacity: 1; }
-  .wk.needs .wk-dots i { animation: none; opacity: 0.4; }
   .wk-end { height: 20px; line-height: 20px; padding: 0 2px; font-size: 12px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wk-end::before { content: "✓"; color: var(--mode-soft); font-weight: 700; margin-right: 6px; }
   .wk-end.stopped::before { content: "■"; color: var(--mode-soft); font-size: 9px; }

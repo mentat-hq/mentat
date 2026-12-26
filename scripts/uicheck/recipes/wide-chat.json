@@ -1,6 +1,6 @@
 {
   "name": "wide-chat",
-  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, puts the welcome line beside the logo, caps and groups user turns, and docks #turnRail 18px left of the reading column. Zero change below 640px.",
+  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, puts the welcome line beside the logo, caps and groups user turns, and docks #turnRail 20px left of the reading column. Zero change below 640px.",
   "sidebar": 800,
   "fixed": [
     "#composerCard"

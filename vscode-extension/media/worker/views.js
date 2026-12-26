@@ -5059,7 +5059,7 @@
       }
       rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
       const pad = parseFloat(getComputedStyle(log).paddingLeft) || 0;
-      rail.style.left = Math.round(lr.left + (lr.width >= 639 ? pad - 20 : 5)) + "px";
+      rail.style.left = Math.round(lr.left + Math.max(5, pad - 20)) + "px";
       const cls = document.body.classList, pitch = cls.contains("rail-dots") ? 10 : cls.contains("rail-stars") ? 12 : cls.contains("rail-resonance") ? 8 : 9;
       const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
       const per = Math.ceil(n / maxDots);
@@ -5219,6 +5219,29 @@
         pinned = null;
       }
     };
+  }
+
+  // src/shared/dom.ts
+  var lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // src/shared/chat/turns.ts
+  var FIRST_TURN = 3e3;
+  var STEP_TURN = 8e3;
+  var QUIET_TURN = 2e4;
+  var WORK_TURN = 1450;
+  function turnDue(t, act, start, free) {
+    const now = Date.now(), changed = act !== t.act;
+    t.act = act;
+    if (!free || document.hidden || lessMotion()) return false;
+    if (t.last ? now - t.last < (changed ? STEP_TURN : QUIET_TURN) : now - start < FIRST_TURN) return false;
+    t.last = now;
+    return true;
+  }
+  function playFrom(icon) {
+    if (!icon) return;
+    const now = getComputedStyle(icon);
+    icon.style.setProperty("--from-o", now.opacity);
+    icon.style.setProperty("--from-t", now.transform);
   }
 
   // src/worker/model.ts
@@ -5696,8 +5719,7 @@
   var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
   var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-title>`);
   var _tmpl$15 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
-  var _tmpl$16 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
-  var _tmpl$17 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
   var STEPS_SHOWN = 6;
   var TOUCH_MS = 4e3;
   var isOpen = (m) => !!m && (m.status === "working" || m.status === "needs");
@@ -5866,7 +5888,8 @@
         on: false,
         act: "Thinking",
         detail: void 0,
-        time: ""
+        time: "",
+        play: ""
       },
       loads: 0
     });
@@ -5996,8 +6019,8 @@
             get time() {
               return s.live.time;
             },
-            get icon() {
-              return _tmpl$16();
+            get play() {
+              return s.live.play;
             },
             get button() {
               return memo(() => {
@@ -6019,7 +6042,7 @@
               return !!s.empty;
             });
             return () => {
-              return _c$7() ? _tmpl$17() : void 0;
+              return _c$7() ? _tmpl$16() : void 0;
             };
           })(), _el$22);
           insert(_el$18, createComponent(Rail, { ref: (el) => {
@@ -6106,8 +6129,31 @@
       if (row && d.log.cur) row.time = since(d.log.cur.start);
     }
     const timer = setInterval(() => {
-      if (root.isConnected && root.offsetParent !== null) put2(tick);
+      if (root.isConnected && root.offsetParent !== null) {
+        put2(tick);
+        workTurn();
+      }
     }, 1e3);
+    const turns = {
+      last: 0,
+      act: ""
+    };
+    let playTimer = 0;
+    function play(next) {
+      clearTimeout(playTimer);
+      if (next) playFrom(root.querySelector(".wk-live .work-icon"));
+      put2((d) => {
+        d.live.play = next;
+      });
+    }
+    function workTurn() {
+      if (!opts.standalone) return;
+      const rest = !s.live.on || s.meta?.status === "needs", due = turnDue(turns, s.live.act, s.meta?.start || 0, !rest && !s.live.play);
+      if (rest && s.live.play) play("");
+      if (!due) return;
+      play("work");
+      playTimer = window.setTimeout(() => play(""), WORK_TURN);
+    }
     function setLive(d, line) {
       if (!line || !isOpen(d.meta)) {
         d.live.on = false;
@@ -6159,6 +6205,7 @@
           metaChanged(d);
         }
       });
+      workTurn();
       chat.scroll();
       chat.syncSoon();
     }
@@ -6193,6 +6240,7 @@
       // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
       // so the view shows what the model is doing between steps instead of sitting still. null hides it.
       live: (line) => put2((d) => setLive(d, line)),
+      play,
       sync: () => {
         flush();
         chat.sync();
@@ -6206,6 +6254,7 @@
       },
       stop: () => {
         clearInterval(timer);
+        clearTimeout(playTimer);
         dispose();
       }
     };
@@ -6243,12 +6292,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$18 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box = document.createElement("div"), shown = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$18();
+      var _el$ = _tmpl$17();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

@@ -5,8 +5,8 @@ import { createEffect, createMemo, createStore, flush, For, Match, Show, Switch 
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { LEFT } from "../shared/chat/icons";
-import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, Rail, Ring, scroller } from "../shared/chat";
-import type { ComposerHandle } from "../shared/chat";
+import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, playFrom, Rail, Ring, scroller, turnDue, WORK_TURN } from "../shared/chat";
+import type { ComposerHandle, Turns } from "../shared/chat";
 import { apply, curRow, emptyLog } from "./model";
 import type { WorkerEvent, WorkerJob, WorkerLog, WorkerMeta, WorkerStep } from "./model";
 import { Transcript } from "./Transcript";
@@ -32,6 +32,8 @@ export interface WorkerView {
   /** Is the person using this view right now? */
   reading(): boolean;
   live(line: { act: string; detail: string } | null): void;
+  /** What the live line's logo plays, told by the chat panel. An editor tab keeps its own time. */
+  play(next: string): void;
   sync(): void;
   focus(): void;
   readonly job: number;
@@ -43,7 +45,7 @@ interface Store {
   log: WorkerLog;
   /** Nothing has happened yet. */
   empty: boolean;
-  live: { on: boolean; act: string; detail: string | undefined; time: string };
+  live: { on: boolean; act: string; detail: string | undefined; time: string; play: string };
   /** How many jobs this view has shown: a new one starts its steps at the current one again. */
   loads: number;
 }
@@ -97,7 +99,7 @@ function Strip(p: { on: boolean; pct: number }): JSX.Element {
 
 /** Draws the view into root. load(job) shows a job, event(id, meta, ev) adds one live event. */
 export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): WorkerView {
-  const [s, set] = createStore<Store>({ meta: null, log: emptyLog(), empty: false, live: { on: false, act: "Thinking", detail: undefined, time: "" }, loads: 0 });
+  const [s, set] = createStore<Store>({ meta: null, log: emptyLog(), empty: false, live: { on: false, act: "Thinking", detail: undefined, time: "", play: "" }, loads: 0 });
   // Every change is drawn at once: the code after it reads and measures the page.
   function put(change: (d: Store) => void): void { set((d) => { change(d); }); flush(); }
   let logEl: HTMLElement | undefined, railEl: HTMLElement | undefined, composer: ComposerHandle | undefined;
@@ -126,7 +128,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
         <Show when={steps().length}><Steps steps={steps()} loads={s.loads} /></Show>
         <div class="wk-log" ref={(el) => { logEl = el; }}>
           {/* Last in the log whatever is added after it (order: 1) */}
-          <div class="wk-live"><Live on={s.live.on} act={s.live.act} detail={s.live.detail} time={s.live.time} icon={<span class="wk-dots"><i /><i /><i /></span>}
+          <div class="wk-live"><Live on={s.live.on} act={s.live.act} detail={s.live.detail} time={s.live.time} play={s.live.play}
             button={s.meta?.status === "needs" && !!opts.onNeeds} onClick={() => { if (s.meta?.status === "needs") opts.onNeeds?.(); }} /></div>
           <Transcript items={s.log.items} toggle={toggle} />
           <Show when={s.empty}><div class="wk-empty">The worker is starting...</div></Show>
@@ -171,7 +173,23 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     const row = curRow(d.log);
     if (row && d.log.cur) row.time = since(d.log.cur.start);
   }
-  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) put(tick); }, 1000);
+  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) { put(tick); workTurn(); } }, 1000);
+
+  const turns: Turns = { last: 0, act: "" };
+  let playTimer = 0;
+  function play(next: string): void {
+    clearTimeout(playTimer);
+    if (next) playFrom(root.querySelector<SVGElement>(".wk-live .work-icon"));
+    put((d) => { d.live.play = next; });
+  }
+  function workTurn(): void {
+    if (!opts.standalone) return;
+    const rest = !s.live.on || s.meta?.status === "needs", due = turnDue(turns, s.live.act, s.meta?.start || 0, !rest && !s.live.play);
+    if (rest && s.live.play) play("");
+    if (!due) return;
+    play("work");
+    playTimer = window.setTimeout(() => play(""), WORK_TURN);
+  }
 
   function setLive(d: Store, line: { act: string; detail: string } | null): void {
     if (!line || !isOpen(d.meta)) { d.live.on = false; return; }
@@ -211,6 +229,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
       if (ev) { d.empty = false; apply(d.log, ev, true, d.meta?.start); }
       if (meta) { d.meta = meta; metaChanged(d); }
     });
+    workTurn();
     chat.scroll();
     chat.syncSoon();
   }
@@ -229,7 +248,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
     // so the view shows what the model is doing between steps instead of sitting still. null hides it.
     live: (line) => put((d) => setLive(d, line)),
-    sync: () => { flush(); chat.sync(); }, focus: () => { flush(); input.focus(); },
+    play, sync: () => { flush(); chat.sync(); }, focus: () => { flush(); input.focus(); },
     get job() { return jobId; },
-    stop: () => { clearInterval(timer); dispose(); } };
+    stop: () => { clearInterval(timer); clearTimeout(playTimer); dispose(); } };
 }
