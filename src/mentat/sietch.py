@@ -24,6 +24,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
@@ -715,6 +716,8 @@ class _Room:
         self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
         self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
         self.found: list[str] = []  # turned off since, not said yet
+        self.net, self.closed = None, False  # roomnet.RoomNet, when the room has no network of its own; whether it ever had one
+        self.sites: dict[str, object] = {}  # project folder -> its trusted sites; what programs of one room reach is all of them
 
     def enter(self) -> list[str]:
         """The words before bwrap that put a command in the room. []: it can't be made here."""
@@ -722,25 +725,32 @@ class _Room:
             if self.failed:
                 return []
             if self.proc is None or self.proc.poll() is not None:
+                self.close()  # what is left of an ended one
                 try:
                     self._open()
                 except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                     self.close()
                     self.failed = True
                     return []
-            return [self.nsenter, "-t", str(self.pid), "-U", "-m", "-p", "--preserve-credentials", "--"]
+            if self.net:
+                try:
+                    self.net.sync()
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    pass  # a server of this computer may not answer yet
+            return [self.nsenter, "-t", str(self.pid), "-U", "-m", "-p", *(["-n"] if self.net else []), "--preserve-credentials", "--"]
 
     def _open(self) -> None:
         self.nsenter = shutil.which("nsenter") or ""
         if not self.nsenter:
             raise OSError("no nsenter")
         env = {k: v for k, v in os.environ.items() if k not in SIGNIN_VARS}
+        cut = switches.on("NETGATE")
         r, w = os.pipe()
         try:
             # When this mentat ends, nobody holds cat's input: it ends too and, as the room's first program, takes the rest along.
             # Not --die-with-parent: that means the thread.
             self.proc = subprocess.Popen(
-                [shutil.which("bwrap") or "bwrap", "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-user", "--unshare-pid",
+                [shutil.which("bwrap") or "bwrap", "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-user", "--unshare-pid", *(["--unshare-net"] if cut else []),
                  "--as-pid-1", "--info-fd", str(w), "--", sys.executable, "-ISc", _FIRST],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(w,), start_new_session=True,
                 env=env)
@@ -755,6 +765,9 @@ class _Room:
                                "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], env=env, capture_output=True, timeout=10)
         if test.returncode:
             raise OSError("bwrap doesn't run in it")
+        if cut:
+            from .roomnet import RoomNet
+            self.closed, self.net = True, RoomNet(["/usr/bin/env", *(w for v in SIGNIN_VARS for w in ("-u", v)), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: [s for f in list(self.sites.values()) for s in f()])
 
     def left(self) -> bool:
         """Whether a program that a command left behind still runs: the room's first program took it over."""
@@ -787,6 +800,9 @@ class _Room:
             self.close()
 
     def close(self) -> None:
+        if self.net:
+            self.net.close()
+            self.net = None
         if self.proc is not None:
             for f in (self.proc.stdin, self.proc.stdout):
                 if f:
