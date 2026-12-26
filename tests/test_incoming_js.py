@@ -76,7 +76,8 @@ def test_the_lines_a_note_and_the_icon_and_the_diff_against_the_common_commit():
     out = run(f'''repo.incoming = "{CHANGE}"; await started(); await commands["mentat.showIncoming"]("/w/a.py");
       return [rows("lines"), notes(), icon(), drawn.lines[0].hoverMessage.value, ran.at(-1)];''')
     assert out[:3] == [[[4, 5]], [[4, "changes on pull, hover"]], ["/w/a.py"]]
-    assert out[3] == "-line 4\n-line 5\n+new 4\n+new 5\n+new 6|[Open full diff](command:mentat.showIncoming?%5B%22%2Fw%2Fa.py%22%5D)"
+    assert out[3].startswith('<div><samp><span style="color:var(--vscode-editorGutter-deletedBackground);">&minus;</span> <span style="background-color:') and out[3].count("<div>") == 5
+    assert out[3].partition("\n\n")[2] == "[Open full diff](command:mentat.showIncoming?%5B%22%2Fw%2Fa.py%22%5D)"
     assert out[4] == ["vscode.diff", "base:/w/a.py", "u1:/w/a.py", "a.py (origin/main)", {"preview": True}]
 
 
@@ -113,3 +114,44 @@ def test_git_is_asked_once_while_it_works_and_gives_up_on_a_repository_it_cannot
       const i = new Incoming(); await i.start(); for (let n = 0; n < 5; n++) on.repo(); await settle(); on.tabs(); await settle(); const seen = [bases, repo.diffs, rows("lines").length];
       repo.base = undefined; repo.state.HEAD = {{ ...repo.state.HEAD, commit: "h2" }}; for (let n = 0; n < 9; n++) {{ on.repo(); await new Promise((ok) => setTimeout(ok, 5)); }} return [...seen, bases];''')
     assert out == [1, 2, 1, 4]
+
+
+def words(*text):
+    """The hover's rows of a change, with [changed words] marked, and how many lines it leaves out."""
+    code = "const got = require(process.argv[1]).rows(JSON.parse(process.argv[2])); console.log(JSON.stringify([got.rows.map((r) => r.sign + ' ' + r.parts.map(([t, c]) => (c ? `[${t}]` : t)).join('')), got.more]));"
+    done = subprocess.run(["node", "-e", code, str(INCOMING.with_name("worddiff.js")), json.dumps(text)], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize("text,want", [
+    (['-{"max": 3126}', '+{"max": 2923}'], ['- {"max": [3126]}', '+ {"max": [2923]}']),
+    (["-- **A:** WIP stays on branches (no drafts).", "+- **A:** WIP: branches, no drafts."],
+     ["- - **A:** WIP[ stays on] branches [(]no drafts[)].", "+ - **A:** WIP[:] branches[,] no drafts."]),
+    (["+    a", "+      b"], ["+ [a]", "+ [  b]"]),                                      # only new, without the shared indent
+    (["-gone"], ["- [gone]"]),
+    (["-The whole sentence.", "+Nothing stayed."], ["- [The whole sentence.]", "+ [Nothing stayed.]"]),
+    (["-one two", "-red blue", "+one three", "+all new here", "+red green"],
+     ["- one [two]", "+ one [three]", "+ [all new here]", "- red [blue]", "+ red [green]"]),  # each old line beside its new one
+])
+def test_only_the_changed_words_are_marked(text, want):
+    assert words(*text) == [want, 0]
+
+
+def test_a_change_at_the_end_of_a_long_line_is_shown_and_the_cut_is_marked():
+    (old, new), _ = words("-" + "word " * 300 + "old", "+" + "word " * 300 + "new")
+    assert old.startswith("- … word ") and old.endswith("word [old]") and new.endswith("word [new]") and len(old) < 40
+    (row,), _ = words("+" + "x" * 5000)
+    assert "…" in row and len(row) < 200
+    (row, _), _ = words(*(s + "".join(f"same{n} {s}{n} " for n in range(60)) for s in "-+"))
+    assert row.endswith("…") and len(row) < 900
+
+
+def test_many_lines_end_with_how_many_are_left_out():
+    got, more = words(*(f"+line {n}" for n in range(30)))
+    assert len(got) == 11 and more == 19
+
+
+def test_text_from_the_remote_is_never_read_as_html_or_a_link():
+    out = run(r"""const { html } = require(process.argv[1]); return html(["+<img src=x> [a](command:b) `c` &amp; \u00e9"]);""")
+    assert "<img" not in out and "](" not in out and "`" not in out and "&amp;" not in out and "&#60;img" in out
