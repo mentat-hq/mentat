@@ -21,7 +21,13 @@ def test_the_verdict():
     assert judge(rows(today=today, off="+++++++++-", addon="++++++++++")).startswith("keep off")  # the add-on needs 2 more
     assert judge(rows(today=today, off="fffff-ff--", addon=today)).startswith("keep off")  # 1 more, better in 7
     assert judge(rows(today=today, off="fffff-f---", addon=today)).startswith("delete both")  # better in 6 only
-    assert "ended after the easy tasks: off" in judge(rows(today=today, off="++--", addon=today))
+    assert "ended early: off" in judge(rows(today=today, off="++--", addon=today))
+    assert judge(rows(today=today, off=today, addon="---+++-+++")).startswith("delete both")  # 1 of 4 easy ones: out
+    assert judge(rows(today="+++++++---", off="+++++++---", addon="++++++--++")).startswith("keep addon")  # both bugs, no fewer
+    assert judge(rows(today=today, off="fffff-ff--", addon="++++++++++")).startswith("keep addon")  # 3 more than off
+    assert judge(rows(today=today, off=today, addon="+++")).startswith("incomplete, no result for addon pr326")
+    assert "ended early: addon" in judge(rows(today=today, off=today), missed=["addon"])
+    assert judge(rows(today="++++++++", off="ffffff++", addon="++++++++")).startswith("keep off")  # 6 of 8 pairs are 70%
 
 
 def test_a_card_runs_its_two_tasks_on_every_side_that_is_left():
