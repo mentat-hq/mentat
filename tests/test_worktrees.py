@@ -631,6 +631,7 @@ def test_submodules_stay_in_a_new_worktree(ws, repo, tmp_path_factory):
     _git(lib, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "lib")
     _git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(lib), "vendor/sub")
     _git(repo, "commit", "-qm", "with a submodule")
+    _git(repo, "config", "submodule.recurse", "true")
     ws.write_file("a.py", "x = 2\n")
     assert _git(ws.root, "status", "--porcelain") == "M a.py"
     assert ws.checkpoint("one")["files"] == ["a.py"]
@@ -712,4 +713,30 @@ def test_a_named_branch_that_does_not_exist_is_a_new_one(ws, repo):
     out = ws.write_file("a.py", "x = 2\n")
     assert "There is no branch 'nowhere' here" in out and ws.worktree.branch.startswith("mentat/")
     assert (repo / "a.py").read_text() == "x = 1\n"
-    assert worktree.made_for(ws.worktree, "nowhere") and not worktree.made_for(ws.worktree, "main")
+    _git(repo, "branch", "nowhere")   # pushed or fetched later: the chat's work is still here
+    again = worktree.adopt(ws.worktree.to_dict())
+    assert worktree.made_for(again, "nowhere") and not worktree.made_for(again, "main")
+    ws.asked = "push"
+    assert "HEAD:nowhere" not in ws.rules_for("Git\n1. x\n")
+
+
+def test_a_branch_of_several_remotes_without_origins_is_not_guessed(ws, two_remotes):
+    _git(two_remotes, "remote", "rename", "origin", "fork")
+    ws.target_branch = "fix"
+    assert "several remotes" in ws.write_file("a.py", "x = 2\n") and _git(two_remotes, "status", "--porcelain") == ""
+
+
+def test_a_named_branch_from_inside_another_chats_worktree(ws, repo):
+    _git(repo, "branch", "fix")
+    ws.write_file("a.py", "x = 2\n")
+    inner = agent.Workspace(ws.root, UI())
+    inner.use_worktree, inner.target_branch = True, "fix"
+    assert "NOT RUN" in inner.write_file("a.py", "x = 3\n")
+    inner.target_branch = ws.worktree.branch
+    assert "NOT RUN" not in inner.write_file("a.py", "x = 3\n")
+
+
+def test_a_worktree_that_is_gone_is_in_no_merge(ws, repo):
+    ws.write_file("a.py", "x = 2\n")
+    _git(repo, "worktree", "remove", "--force", str(ws.worktree.path))
+    assert worktree.unfinished(ws.worktree) == ""

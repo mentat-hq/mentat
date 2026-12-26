@@ -599,6 +599,8 @@ class Workspace:
         self.home = self.home or self.root
         self.worktree = wt
         self.root = wt.root
+        if getattr(wt, "asked", "") == self.target_branch:
+            self.target_branch = ""   # there is no such branch: what the worker pushes is the new one
         if isinstance(wt, worktrees.Trees):
             self.no_worktree |= set(wt.plain)
             if self.access is not None:
@@ -617,8 +619,8 @@ class Workspace:
             if ok:
                 moved.append(name)
                 continue
-            if self.target_branch and why.startswith(worktree_mod.ADD_FAILED):
-                refused = self._not_on_target(why, f" of {name}")
+            if no := self._not_on_target(why, name):
+                refused = no
                 continue
             self.no_worktree.add(name)
             trees.plain.append(name)
@@ -652,8 +654,13 @@ class Workspace:
         named = [n for n, real in every.items() if str(real) in command or re.search(rf"(?<![\w.-]){re.escape(n)}(?![\w-])", command)]
         return [n for n in named or every if n not in self.no_worktree and not (self.worktree and n in self.worktree.trees)]
 
-    def _not_on_target(self, why: str, of: str = "") -> str:
-        """The task is for a branch that can't be opened: nothing is changed on the one that happens to be checked out."""
+    def _not_on_target(self, why: str, project: str = "") -> str:
+        """The task is for a branch that can't be opened, and another one is checked out: nothing is changed on that one.
+        "" when the work may go on in the checkout."""
+        folder, of = self.root / project, f" of {project}" if project else ""
+        if self.target_branch in ("", "main", "master") or why == "not a git repository" \
+                or self._git("rev-parse", "--abbrev-ref", "HEAD", cwd=folder) == (0, self.target_branch):
+            return ""
         self.ui.info(f"(no worktree for branch {self.target_branch}{of}: {why}; nothing was changed)")
         return (f"{NOT_ON_TARGET} the task is for branch {self.target_branch}{of}, and mentat couldn't open it in a worktree "
                 f"({why}). Nothing was changed on another branch. Tell the person.")
@@ -667,10 +674,14 @@ class Workspace:
         hint, missing = GHOST if self.ghost else self.branch_hint or self.task_hint, ""
         wt, why = worktree_mod.create(self.root, hint, branch=self.target_branch or None)
         if wt is None and self.target_branch and why.endswith("not found"):
-            missing = f"There is no {why.removesuffix(' not found')} here, so this is a new one. "
+            missing = f"There is no {why.removesuffix(' not found')} here, so this is a new one: push it with `git push -u origin HEAD`. "
             wt, why = worktree_mod.create(self.root, hint)
-        if wt is None and self.target_branch and why.startswith(worktree_mod.ADD_FAILED):
-            return False, self._not_on_target(why)
+            if wt is not None:
+                wt.asked = self.target_branch
+            else:
+                self.target_branch = ""
+        if wt is None and (refused := self._not_on_target(why)):
+            return False, refused
         if wt is None:
             self.use_worktree = False
             if why != "not a git repository":

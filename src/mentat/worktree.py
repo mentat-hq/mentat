@@ -45,6 +45,7 @@ class Worktree:
     home: Path          # the person's checkout (its top folder)
     prefix: str = ""    # the project folder inside the repo, '' when the project is the repo's top folder
     detached: bool = False  # True when `branch` is checked out elsewhere; push with HEAD:<branch>
+    asked: str = ""         # the branch the task named, when there was none of that name and this is a new one
     checkpoints: list[dict] = field(default_factory=list)
 
     @property
@@ -57,6 +58,8 @@ class Worktree:
              "prefix": self.prefix}
         if self.detached:
             d["detached"] = True
+        if self.asked:
+            d["asked"] = self.asked
         return d
 
 
@@ -92,8 +95,8 @@ def parts(wt: "Worktree | None", root: Path) -> list[tuple[str, Path, str]]:
 
 
 def made_for(wt: Worktree, branch: str) -> bool:
-    """Does work on this branch go on here? A name that no branch has is no other place to go to."""
-    return branch == wt.branch or not _branch(wt.home, branch) if isinstance(wt, Worktree) else wt.made_for(branch)
+    """Does work on this branch, named by the person or the conductor, go on here?"""
+    return branch in (wt.branch, wt.asked) if isinstance(wt, Worktree) else wt.made_for(branch)
 
 
 def drop_unused(wt: Worktree) -> None:
@@ -147,7 +150,7 @@ def _add(top: Path, path: Path, *how: str) -> tuple[int, str]:
     folders = [path / name for kind, _, name in entries if " tree " in kind and not name.startswith('"')]
     try:
         newfolders.make(folders)
-        code, out = git(path, "-c", "core.hooksPath=/dev/null", "checkout", "-q", "-f", timeout=120)
+        code, out = git(path, "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "checkout", "-q", "-f", timeout=120)
     except OSError as e:
         code, out = 1, str(e)
     if code != 0:
@@ -161,13 +164,15 @@ def _add(top: Path, path: Path, *how: str) -> tuple[int, str]:
     return 0, ""
 
 
-def _branch(top: Path, name: str) -> str:
-    """The full name of this branch: the local one, else origin's, else that of the only remote that has it."""
+def _branch(top: Path, name: str) -> tuple[str, str]:
+    """(full name, "") of this branch: the local one, else origin's, else that of the only remote that has it. ("", why)."""
     for ref in (f"refs/heads/{name}", f"refs/remotes/origin/{name}"):
         if git(top, "rev-parse", "--verify", "--quiet", ref)[0] == 0:
-            return ref
+            return ref, ""
     found = git(top, "for-each-ref", "--format=%(refname)", f"refs/remotes/*/{name}")[1].split()
-    return found[0] if len(found) == 1 else ""
+    if len(found) > 1:
+        return "", f"branch '{name}' is on several remotes, none of them origin"
+    return (found[0], "") if found else ("", f"branch '{name}' not found")
 
 
 def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree | None, str]:
@@ -183,9 +188,9 @@ def create(root: Path, hint: str, branch: str | None = None) -> tuple[Worktree |
     prefix = root.relative_to(top).as_posix() if root != top else ""
     target = (branch or "").strip().removeprefix("refs/heads/")
     if target:
-        ref = _branch(top, target)
+        ref, why = _branch(top, target)
         if not ref:
-            return None, f"branch '{target}' not found"
+            return None, why
         tip = git(top, "rev-parse", ref)[1]
         detached = target in _checked_out_branches(top)
         base_name = slug(hint or target)
@@ -235,7 +240,7 @@ def adopt(info: dict) -> Worktree | None:
     try:
         wt = Worktree(path=Path(info["path"]), branch=str(info["branch"]), base=str(info["base"]),
                       home=Path(info["home"]), prefix=str(info.get("prefix") or ""),
-                      detached=bool(info.get("detached")))
+                      detached=bool(info.get("detached")), asked=str(info.get("asked") or ""))
     except (KeyError, TypeError):
         return None
     if not (wt.path / ".git").exists():
@@ -299,17 +304,20 @@ def _add_all(at: Path) -> None:
     git(at, "add", "-A")
 
 
-_UNFINISHED = {"rebase-merge": "rebase", "rebase-apply": "rebase", "MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick",
-               "REVERT_HEAD": "revert", "sequencer": "cherry-pick"}
+_UNFINISHED = {"rebase-merge": "rebase", "rebase-apply": "rebase or git am", "MERGE_HEAD": "merge", "CHERRY_PICK_HEAD": "cherry-pick",
+               "REVERT_HEAD": "revert", "sequencer": "cherry-pick", "BISECT_LOG": "bisect"}
 
 
 def unfinished(wt: Worktree) -> str:
     """What git is in the middle of there ("merge", "rebase"), or "". A commit would end it with the conflict markers in."""
     if not isinstance(wt, Worktree):
         return next((what for t in wt.each().values() if (what := unfinished(t))), "")
-    at = git(wt.path, "rev-parse", *(a for name in _UNFINISHED for a in ("--git-path", name)))[1].splitlines()
-    what = next((w for w, p in zip(_UNFINISHED.values(), at) if (wt.path / p).exists()), "")
-    return what or ("merge" if git(wt.path, "ls-files", "-u")[1] else "")
+    code, at = git(wt.path, "rev-parse", *(a for name in _UNFINISHED for a in ("--git-path", name)))
+    if code:
+        return ""   # the worktree is gone
+    what = next((w for w, p in zip(_UNFINISHED.values(), at.splitlines()) if (wt.path / p).exists()), "")
+    code, unmerged = git(wt.path, "ls-files", "-u")
+    return what or ("merge conflict" if not code and unmerged else "")
 
 
 def checkpoint(wt: Worktree, label: str, trailer: str = "", back: str = "") -> dict | None:
@@ -387,7 +395,7 @@ def restore(wt: Worktree, sha: str) -> tuple[bool, str]:
     return (cp is not None), (f"files are back to {label}{kept_as(kept)}" if cp else "restored, but the commit failed")
 
 
-IN_THE_MIDDLE = "nothing changed: a {what} is not finished there. Finish or abort it first"
+IN_THE_MIDDLE = "nothing changed: a {what} is not finished there. Finish or undo that first"
 UNSAVED = "nothing changed: what is not committed yet could not be saved first"
 
 
@@ -411,7 +419,7 @@ def unused(wt: Worktree) -> bool:
     """No checkpoints and no changes: the task never wrote anything, so the worktree can go."""
     if not isinstance(wt, Worktree):
         return wt.unused()
-    return not dirty(wt) and git(wt.path, "rev-parse", "HEAD")[1] == wt.base
+    return not dirty(wt) and git(wt.path, "rev-parse", "HEAD")[1] == wt.base and not unfinished(wt)
 
 
 def unpushed(wt: "Worktree") -> int:
