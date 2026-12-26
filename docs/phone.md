@@ -16,7 +16,7 @@ over Tailscale. Everything still runs on that machine; the phone is only a scree
 scripts/phone/setup.sh install
 ```
 
-It prints the phone address, for example `https://odin.tailXXXX.ts.net:8765/`. If Tailscale asks
+It prints the phone address, for example `https://your-pc.tailXXXX.ts.net:8765/`. If Tailscale asks
 for root, run the `sudo tailscale serve ...` line it prints once (or
 `sudo tailscale set --operator=$USER` once, then run the script again).
 

@@ -17,7 +17,7 @@ The person decided this on Dec 22 2026 and accepted it without a paired benchmar
 ## Slices (each its own PR, under 400 lines and 15 files)
 On Dec 23 the person decided to remove Ollama without a waiting period, so problems show up early. The order keeps every step usable:
 
-1. Chat, the server process, turns on the GPU, model list and unload (merged). GPU test on odin passed.
+1. Chat, the server process, turns on the GPU, model list and unload (merged). GPU test on a 16 GB card passed.
 2. **`mentat engine install` and `mentat engine get MODEL`:** the pinned build, and weights, vision file and drafter with checksums.
    Then the person's own mentat switches, and Ollama goes from their machine once pasted images work there.
 3. **Callers that skip `llm.py`:** `vision.py`, `sources._has_vision`, `gpuqueue`, model checks in `cli.py`.
