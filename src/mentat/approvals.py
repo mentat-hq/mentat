@@ -223,13 +223,14 @@ _PUSH_OVERWRITES = [
 # Deleting a repository, a release or a branch on GitHub asks in every mode too (the person, Dec 24 2026). Not
 # `gh pr merge --delete-branch`: that is the clean-up after a merge.
 _GH_GONE = r"/?repos/(?:[^/\s]+/[^/\s?]+|\$[^/\s]+)(?:/releases/\d+|/git/refs/heads/\S+)?/?(?=\s|$)"
+_GH_OPT = r"(?:\s+-[^\s;]+(?:\s+[^-\s;][^\s;]*)?)*\s+"  # options may stand before each word: gh -R me/x repo delete, gh pr -d 5 close
 _GITHUB_DELETES = [
-    (re.compile(r"\bgh\s+repo\s+delete(?=\s|$)"), "deletes a repository on GitHub"),
-    (re.compile(r"\bgh\s+release\s+delete(?=\s|$)"), "deletes a release on GitHub"),
-    (re.compile(r"\bgh\s+pr\s+close\b[^\n;]*\s(?:-\w*d\w*|--delete-branch)(?=\s|$)"), "deletes a branch on GitHub"),
-    (re.compile(rf"\bgh\s+api\b(?=[^\n;]*\s(?:-X|--method)[\s=]*DELETE\b)[^\n;]*\s(?:https:/{{2}}api\.github\.com)?{_GH_GONE}"
+    (re.compile(rf"\bgh{_GH_OPT}repo{_GH_OPT}delete(?=\s|$)"), "deletes a repository on GitHub"),
+    (re.compile(rf"\bgh{_GH_OPT}release{_GH_OPT}delete(?=\s|$)"), "deletes a release on GitHub"),
+    (re.compile(rf"\bgh(?=[^\n;]*\s(?:-\w*d\w*|--delete-branch(?:=[1tT]\w*)?)(?=\s|$)){_GH_OPT}pr{_GH_OPT}close(?=\s|$)"), "deletes a branch on GitHub"),
+    (re.compile(rf"\bgh(?=[^\n;]*\s(?:-X|--method)[\s=]*DELETE\b)(?=[^\n;]*\s(?:https:/{{2}}api\.github\.com)?{_GH_GONE}){_GH_OPT}api(?=\s|$)"
                 rf"|\bcurl\b(?=[^\n;]*\s(?:-\w*X|--request)[\s=]*DELETE\b)[^\n;]*\shttps:/{{2}}api\.github\.com{_GH_GONE}"
-                r"|\bgh\s+api\b[^\n;]*\bgraphql\b[^\n;]*delete(?:Ref|Repository)\b", re.I),
+                rf"|\bgh(?=[^\n;]*\bgraphql\b[^\n;]*delete(?:Ref|Repository)\b){_GH_OPT}api(?=\s|$)", re.I),
      "deletes a repository, release or branch on GitHub"),
 ]
 
@@ -567,7 +568,7 @@ _RUNS_ARGUMENTS = _BLIND - {"cd", "pushd", "popd", "source", "."} | {"find", "uv
 _ONLY_READS = _FILTERS - {"sort"} | {"ls", "stat", "file", "du", "echo", "diff"}
 _PLAIN_PROGRAMS = _ONLY_READS | {"sort", "sed", "git", "gh", "pytest", "rm", "cp", "mv", "make", "npm"}  # what follows is no command
 
-def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
+def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None) -> str:
     """Why this command needs a card in Hands-off, or "". Where the write sandbox works, a command that can't be read
     ($VARS, heredocs, node -e) runs in it: a write outside the folders is stopped there and asks, and so does a push that
     overwrites. What still asks first is what the sandbox can't hold."""
@@ -584,7 +585,12 @@ def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
     why = hands_off_why(ui, command)
     if not why or not sandbox_ready() or not _guard_ready():
         return why
-    for text, _ in each_command(command):
+    acc = getattr(ui, "access", None)
+    _here = _here or (acc.root if acc is not None else Path.cwd())
+    run_in = _folders_after_cd(ui, command, _here)
+    visited = list(dict.fromkeys([_here, *(d for ds in run_in.values() for d in ds)]))
+    heres, last = visited, ()
+    for text in dict.fromkeys(text for text, _ in each_command(command)):
         try:
             tokens = _tokenize(text)
         except ValueError:
@@ -602,22 +608,60 @@ def hands_off_asks(ui, command: str, _depth: int = 0) -> str:
             return "it copies to or from another machine"
         if prog in ("code", "code-insiders") and any("install-extension" in w for w in words):
             return "it installs or removes a VS Code extension"
-        if why := _reaches_private(ui, [w for w, op in tokens if not op], zones, prog in _ONLY_READS and not files):
+        every = [w for w, op in tokens if not op]
+        if (key := tuple(every)) in run_in:
+            heres, last = list(run_in[key]), key
+        elif key and last[-len(key):] != key:  # else the same command without the `if` or X=1 in front
+            heres, last = visited, ()
+        if why := _reaches_private(ui, every, zones, prog in _ONLY_READS and not files, heres):
             return why
         if _depth < 2 and (prog in _SHELL_PROGS or prog in ("eval", "trap")):  # bash -c 'docker ps'
-            if why := next((y for w in words[1:] if " " in w and (y := hands_off_asks(ui, w, _depth + 1))), ""):
+            if len(heres) > 20:
+                return "it changes folder too often to check"
+            inline = _inline_code(words)  # bash -c docker: one word is code too
+            if why := next((y for w in words[1:] if (inline or re.search(r"\s", w)) and not w.startswith("-")
+                            for here in heres if (y := hands_off_asks(ui, w, _depth + 1, here))), ""):
                 return why
     return ""
+
+def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, None]]:
+    """The words of each command and the folders it runs in, after `cd FOLDER` with a plain name. One in ( ) counts there."""
+    try:
+        tokens = _tokenize(stdin_code(command))
+    except ValueError:
+        return {}
+    out, outer, words, plain, start, redir = {}, [], [], [], here, False
+    for w, op in [*tokens, ("\n", True)]:
+        if not op:
+            words.append(w)
+            plain += [] if redir or w in _SHELL_KEYWORDS or re.match(r"-.", w) else [w]
+        elif ends := set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n"):
+            out.setdefault(tuple(words), {})[here] = None
+            if plain[:1] == ["cd"] and len(plain) == 2:
+                try:
+                    to = _fill_text(ui, plain[1])
+                    here = start if re.search(r"[$`*?\[]|^-", to) else (here / os.path.expanduser(to)).resolve()
+                except (OSError, RuntimeError, ValueError):  # links in a circle
+                    here = start
+            words, plain = [], []
+            for ch in w if ends & set("()") else "":
+                if ch == "(":
+                    outer.append(here)
+                elif ch == ")" and outer:
+                    here = outer.pop()
+        redir = op and bool(set(w) & set("<>"))
+    return out
 
 def free_read(ui, path: str, kind: str) -> bool:
     """Hands-off shows no card to read this: it is in the folders, or it is a plain file elsewhere and commands could
     read it too (they run in the write sandbox). Credentials always ask, and a .env outside the folders."""
     return kind != "credentials" and (in_hands_off(ui, path) or (
-        kind == "outside" and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
+        kind == "outside" and not access_mod.is_env_file(Path(path)) and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
 
-def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> str:
-    """Why these words of a command ask although it runs in the sandbox: they name credentials, or (unless it only `reads`)
-    a folder the sandbox leaves writable for npm, uv and pip, or one that holds such a folder, like `rm -rf ~`."""
+def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres: list[Path]) -> str:
+    """Why these words of a command ask although it runs in the sandbox: they name credentials, a .env outside the
+    folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder the sandbox leaves writable for
+    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`. A .env counts from `heres`, where the command runs."""
     acc = getattr(ui, "access", None)
     if acc is None:
         return ""
@@ -625,17 +669,31 @@ def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool) -> st
         return "it goes to your home folder"
     open_to_all = [(acc.home / c).resolve() for c in _HOME_CACHES]
     shell = bool(words) and Path(words[0]).name in (*_SHELL_PROGS, "eval", "trap")
+    inline = _inline_code(words)
+    prog = next((w for w in words if w not in _SHELL_KEYWORDS and not _ASSIGN.match(w)), "")
     for at, word in enumerate(words):  # the first one, the program itself, may live in ~/.cache
         word = _fill_text(ui, word)
-        code = any(c.isspace() for c in word) or words[0] in ("sed", "awk", "gawk", "mawk")
+        spaced = any(c.isspace() for c in word) or words[0] in ("sed", "awk", "gawk", "mawk")
+        code = inline or spaced
         if code and shell and _CD_HOME.search(word):
             return "it goes to your home folder"
-        pieces = re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code else [word]
-        for piece in dict.fromkeys(r for x in pieces for r in [x, *acc.path_readings(x)]):
+        whole = [] if spaced else [word, *acc.path_readings(word)]
+        pieces = re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code else []
+        for piece in dict.fromkeys([*whole, *(r for x in pieces for r in [x, *acc.path_readings(x)])]):
             bare = re.split(r"[*?\[]", piece, maxsplit=1)[0]
             if bare != piece:
                 bare = bare[:bare.rfind("/") + 1]  # ~/.c* may be ~/.cache
-            if not ("/" in bare or bare.startswith(("~", ".."))) or (code and not shell and not bare.strip("/~")):
+            for here in heres if prog not in ("ls", "test", "[", "[[", "stat", "echo") else ():
+                try:
+                    p = here / Path(bare).expanduser()
+                    if not access_mod.is_env_file(p) and not os.path.islink(p):  # it may be a link to one
+                        continue
+                    p = p.resolve()
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                if access_mod.is_env_file(p) and acc.where(p) != "project" and not in_hands_off(ui, p, zones):
+                    return f"{piece} may hold secrets"
+            if not ("/" in bare or bare.startswith(("~", ".."))) or (code and not shell and not bare.strip("/~") and piece not in whole):
                 continue  # a lone / or ~ in code is an operator
             try:
                 p = (acc.root / Path(bare).expanduser()).resolve()
@@ -1193,7 +1251,10 @@ def _names_other_folder(acc, part: str) -> bool:
     """Names an existing path outside the project, like a folder the person allowed: this sandbox can't see it."""
     for w in re.findall(r"[^\s'\"(),=]+", part):
         if w.startswith(("/", "~", "..")) and w.strip("/") and w != "/dev/null":
-            p = (acc.root / Path(w).expanduser()).resolve()
+            try:
+                p = (acc.root / Path(w).expanduser()).resolve()
+            except (OSError, RuntimeError, ValueError):  # links in a circle
+                return True
             if p.exists() and not any(p.is_relative_to(f) for f in (acc.root, *acc.folders)):
                 return True
     return False
@@ -1260,19 +1321,107 @@ _BEFORE_COMMAND = re.compile(r"""(?:[A-Za-z_]\w*\+?=(?:'[^']*'|"(?:\\.|[^"\\])*"
                              r"""|if|then|elif|else|do|while|until|!|\{|command|exec|nohup|time(?:\s+-p)?"""
                              r"""|nice(?:\s+-n\s*\S+)?|env(?:\s+-u\s+\S+|\s+-\S+)*"""
                              r"""|timeout(?:\s+-[ks]\s*\S+|\s+-\S+)*\s+\S+)(?:\s+|$)""")
-# The text of a heredoc is input, not commands; its first line stays.
+# The text of a heredoc is input, not commands; its first line stays. For other modules: checks here use stdin_code.
 _HEREDOC = re.compile(r"((?<!<)<<-?(?!<)[ \t]*(['\"]?)(\w+)(?!\w)\2[^\n]*\n).*?(?:^[ \t]*\3[ \t]*$|\Z)", re.S | re.M)
 
+# What decides where a heredoc starts: an escape, quotes, a bracket, ${...}, a comment, <<<, <<TAG and a new line.
+_STEP = re.compile(r"""\\.|"|\$?\(|\)|<<<|<<(?P<dash>-?)[ \t]*(?P<tag>'[^'\n]+'|"[^"\n]+"|\\?[\w.+-]+)(?=[\s;&|()<>]|$)|\n"""
+                   r"""|\$'(?:[^'\\]|\\.)*'|'[^']*'|\$\{[^{}\n]*\}|(?:(?<=[\s;&|()<>])|\A)\#[^\n]*""", re.S)
+
+def _heredocs(command: str) -> tuple[str, list[tuple[str, bool]]]:
+    """The command with a mark (NUL n NUL) where each heredoc starts and one (NUL n. NUL) where its text stood, unless that is
+    inside "...", and the texts, each with whether its $(...) run (a tag without quotes). When it can't be told where one ends, its text stays in the command."""
+    out, texts, waiting, opened, at, done = [], [], [], [], 0, 0  # opened: each " and where each ( is
+    while m := _STEP.search(command, at):
+        what, at = m[0], m.end()
+        if opened[-1:] == ['"'] and what[0] != "\\" and what not in ('"', "$("):
+            at = m.start() + 1  # only text here
+        elif what == '"':
+            opened = opened[:-1] if opened[-1:] == ['"'] else [*opened, '"']
+        elif what in ("(", "$("):
+            opened.append(at)
+        elif what == ")":
+            opened = opened[:-1]
+        elif m["tag"] and not any('"' not in (a, b) and b == a + 1 for a, b in zip(opened, opened[1:])):  # not 1 << 2
+            tag = re.escape(m["tag"].strip("'\"\\"))
+            out.append(f"{command[done:m.start()]} \0{len(texts) + len(waiting)}\0 ")
+            waiting.append((re.compile(rf"^{chr(9) + '*' if m['dash'] else ''}{tag}$", re.M), m["tag"][0] not in "'\"\\"))
+            done = at
+        elif what == "\n":
+            while waiting and (end := waiting[0][0].search(command, at)):
+                out += [command[done:at], "" if '"' in opened else f"\0{len(texts)}.\0\n"]
+                texts.append((command[at:end.start()], waiting.pop(0)[1]))
+                done, at = end.end(), end.end() + 1
+            if waiting:  # no end: the rest is read as commands, so no later text gets a mark of its own
+                break
+    return "".join(out) + command[done:], texts
+
+def _runs_stdin(words: list[str]) -> str:
+    """The shell ("bash") or other interpreter in a command that takes its code from stdin or from a heredoc, or ""."""
+    if not words or Path(words[0]).name in _PLAIN_PROGRAMS | _ELSEWHERE:
+        return ""
+    for i, w in enumerate(words):
+        prog, args = Path(w).name or w, words[i + 1:]
+        if prog == "eval":
+            return "bash"
+        if prog in ("source", ".") or _is_inline(prog):
+            script, value = "", False
+            for a in args:
+                if a == "-":  # stdin, and the rest are its arguments
+                    break
+                if not value and (a == "-m" or not a.startswith(("-", "+"))):
+                    script = a
+                    break
+                value = not value and _takes_inline_value(prog, a)
+            if script and not (_code_flag_follows(prog, args) or "\0" in script
+                               or re.fullmatch(r"/dev/(?:stdin|fd/0)|/proc/self/fd/0", script)):
+                return ""
+            return prog if _is_inline(prog) and prog not in _SHELL_PROGS else "bash"
+    return ""
+
+def stdin_code(command: str, _depth: int = 0) -> str:
+    """The command without the texts of its heredocs. A text that a shell or another interpreter takes as its code is added
+    as `bash -c TEXT`, so that it is checked like any command, and so are `bash <<< TEXT` and `echo TEXT | bash`. The
+    rest (a file, a commit message) is only data."""
+    if "<<" not in command and "|" not in command:
+        return command
+    whole, texts = _heredocs(command)
+    rest = re.sub(r"\0\d+\.\0\n", "", whole)
+    parts, given = [], []  # given: (a text, the part it stands in, the parts that may take it besides those a pipe feeds)
+    for text, fed in _commands(rest):
+        try:
+            tokens = _tokenize(text)
+        except ValueError:
+            tokens = [(w, False) for w in text.split()]
+        words, at = [w for i, (w, op) in enumerate(tokens) if not op and not (i and set(tokens[i - 1][0]) & set("<>") and tokens[i - 1][1])], len(parts)
+        parts.append((fed, _runs_stdin(words), text))
+        given += [(w, at, [text]) for (o, op), (w, _) in zip(tokens, tokens[1:]) if op and "<<<" in o]
+        given += [(" ".join(words[1:]), at, [])] if words[:1] in (["echo"], ["printf"]) else []
+    for mark, body in ((f"\0{n}\0", body) for n, (body, _) in enumerate(texts)):
+        own = [text for *_, text in parts if mark in text]
+        if "<(" in rest or any(re.match(r"\0|\}|(?:done|fi|esac)\b", x) or _ASSIGN.match(x) for x in own):  # (bash) <<EOF, X=$(cat <<EOF
+            own = [text for *_, text in parts]
+        given.append((body, next((i for i, (*_, text) in enumerate(parts) if mark in text), 0), own))
+    code = [(n, f"{prog} -c {shlex.quote(chr(10) + body)}\n") for n, (body, at, own) in enumerate(given, len(texts) - len(given))
+            for prog in sorted({prog for i, (fed, prog, text) in enumerate(parts) if prog and (text in own or (fed and i > at))})]
+    code += [(n, (stdin_code(f'echo "{x}"', _depth + 1) if _depth < 20 else x) + "\n") for n, (body, runs) in enumerate(texts) if runs for x, _ in _commands(body, data=True)]
+    for n, more in dict.fromkeys(code):  # where the text stood, so that a `cd` before it counts
+        slot = f"\0{n}.\0\n"
+        whole = whole.replace(slot, more + slot) if slot in whole else f"{whole}\n{more}"
+    return re.sub(r"\0\d+\0", '<<""', re.sub(r"\0\d+\.\0\n", "", whole))
+
 def each_command(command: str) -> list[tuple[str, bool]]:
+    """Every place in the text where a command starts (see _commands), with the code that an interpreter gets on stdin."""
+    return _commands(stdin_code(command))
+
+def _commands(command: str, data: bool = False) -> list[tuple[str, bool]]:
     """Every place in the text where a command starts, and whether a pipe feeds it: chains, pipes, new lines,
     (...), $(...), `...`, and what follows words like `time`. Unlike split_chain it never gives up. Only for
-    asking or refusing more: it is not an exact shell parser."""
-    if "\n" in command:
-        command = _HEREDOC.sub(r"\1", command)
+    asking or refusing more: it is not an exact shell parser. For `data` (a heredoc's text) only its $(...) and `...`."""
     out: list[tuple[str, bool]] = []
     cur: list[str] = []
     stack: list[tuple] = []  # for each open ( $( or `: which, where, and the text and state to go back to
-    in_sq = in_dq = piped = False
+    in_sq, in_dq, piped = False, data, False
     i, n = 0, len(command)
     while i < n:
         ch, two = command[i], command[i:i + 2]
@@ -1300,7 +1449,7 @@ def each_command(command: str) -> list[tuple[str, bool]]:
             i += len(two) if two == "$(" else 1
             continue
         elif ch == '"':
-            in_dq = not in_dq
+            in_dq = not in_dq or (data and not stack)
         elif in_dq:
             pass
         elif ch == "'":
@@ -1320,6 +1469,8 @@ def each_command(command: str) -> list[tuple[str, bool]]:
             continue
         cur.append(ch)
         i += 1
+    if data:
+        return [(x, False) for x in cur if len(x) > 1 and x[0] in "$`"]
     out.append(("".join(cur), piped))
     for start, _, before, _, was_piped in stack:  # never closed
         if start != "(":

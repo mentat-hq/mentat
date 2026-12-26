@@ -30,6 +30,9 @@ Settings, all optional: `MENTAT_PHONE_LOGIN` (who may come in, default your own 
 `MENTAT_PHONE_HTTPS_PORT` (8765), `MENTAT_PHONE_LOCAL_PORT` (8766), `MENTAT_PHONE_FOLDER` (this
 repo), `MENTAT_PHONE_MEMORY` (3G).
 
+New machine? The page has nothing to copy: run the setup there again. The rest of a lost machine is in
+[If this machine is lost](maintainers.md#if-this-machine-is-lost).
+
 ## How it is kept private
 
 ```

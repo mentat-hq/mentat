@@ -52,14 +52,31 @@ function modelLoading(on: boolean, ready: boolean): void {
     playTimer = window.setTimeout(() => setPlay(lessMotion() ? "still" : "code"), LOAD_SHOWN);
   } else if (ready && (play === "code" || play === "still")) {
     setPlay(play === "code" ? "turn" : "fade");
+    lastTurn = Date.now();
     playTimer = window.setTimeout(() => setPlay(""), READY);
   } else setPlay("");
+}
+
+// While mentat works, the logo now and then trims to </> and turns back: on a new phase or tool, or after a long quiet
+// stretch. One short play each time: an endless one would keep the page drawing, rests included, beside the model.
+const FIRST_TURN = 3000, STEP_TURN = 8000, QUIET_TURN = 20000, WORK_TURN = 1450;  // ms; WORK_TURN: the play (1.4 s) has ended
+let lastTurn = 0, lastAct = "";
+function workTurn(act: string, rest: boolean): void {
+  const now = Date.now(), changed = act !== lastAct;
+  lastAct = act;
+  if (rest) { if (play === "work") setPlay(""); return; }
+  if (play || document.hidden || lessMotion()) return;
+  if (lastTurn ? now - lastTurn < (changed ? STEP_TURN : QUIET_TURN) : now - v.runStart < FIRST_TURN) return;
+  lastTurn = now;
+  setPlay("work");
+  playTimer = window.setTimeout(() => setPlay(""), WORK_TURN);
 }
 
 /** A run starts: the line begins with a quote. */
 export function startLive(): void {
   v.runStart = v.lastEventAt = Date.now();
   lastProgress = null; lastProgressAt = 0;
+  lastTurn = 0; lastAct = "";
   v.curPhase = ""; v.toolCmd = "";
   put((x) => { x.curAction = "Thinking"; x.live = { action: "Thinking", label: pickQuote(), detail: false, time: "", needs: false, play }; });
 }
@@ -118,6 +135,7 @@ export function renderLive(): void {
   }
   const stale = s.stopping ? "" : staleNote();
   if (stale) say([detail ? label : "", stale].filter(Boolean).join(" · "));
+  workTurn(action, needs || s.stopping || v.curPhase === "loading");  // first: ending a turn clears the timer they share
   // "reading" after "loading" is a new request, not a model that is ready.
   modelLoading(v.curPhase === "loading" && !needs && !s.stopping, v.curPhase !== "reading" && !needs && !s.stopping);
   const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1000)));

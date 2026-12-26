@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-from .approvals import _HEREDOC, _fill_text
+from .approvals import _fill_text, stdin_code
 from .other_agents import started
 
 _LOCAL = re.compile(r"localhost\.?|.+\.localhost|127(\.\d+){3}|::1|0\.0\.0\.0", re.I)
@@ -35,7 +35,7 @@ def sends_to(ui, command: str) -> str:
     """The other computer that this command sends data to, or ""."""
     # Each $(...) is looked at by itself. In the command around it one word stands for it, so that
     # `V=$(curl -s URL | cut -d x)` isn't a curl with cut's words.
-    text, found = re.sub(r"\$\(\([^()]*\)\)", "1", _HEREDOC.sub(r"\1", command)), []
+    text, found = re.sub(r"\$\(\([^()]*\)\)", "1", stdin_code(command)), []
 
     def inner(m: re.Match) -> str:
         found.append(m[1] or m[2] or "")
@@ -103,7 +103,8 @@ def _options(words, takes, long, sends, short_sends="", short_elsewhere="", else
             name, eq, value = w.partition("=")
             if name.startswith(tuple(elsewhere)) and elsewhere:
                 other += "K" if name.startswith("--conf") else "x"
-                i += name != "--next"
+                # --proxy=x and --proxy-insecure take no next word
+                i += not eq and name != "--next" and i < len(words) and not words[i].startswith("-")
             elif name.startswith(sends):
                 body, i = True, i + (not eq)
             elif name in long and not eq:

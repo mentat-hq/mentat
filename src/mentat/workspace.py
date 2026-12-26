@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from .agent import TerminalUI
 from . import ssh as ssh_mod
 from .cmdrules import GIT
-from .approvals import (ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, read_guard_log, runs_unasked,
-                        sandbox_argv, scratch_for, scratch_note, scratch_path)
+from .approvals import (ReadOnly, _auto_allowed, approved_argv, each_command, guard_log, in_hands_off, read_guard_log,
+                        runs_unasked, sandbox_argv, scratch_for, scratch_note, scratch_path)
 
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
@@ -831,11 +831,14 @@ class Workspace:
             if glob:
                 cmd[1:1] = ["-g", glob]
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
+            out = "".join(ln for ln in out.splitlines(True) if start.is_file() or not self._env_elsewhere(ln.split(":", 1)[0]))
             return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
         rx, hits = re.compile(pattern), []
         glob_match = _compile_glob(glob) if glob else None
         files = [start] if start.is_file() else self.walk(start)
         for f in files:
+            if f != start and self._env_elsewhere(f):
+                continue
             if glob_match is not None:
                 rel_root = self.rel(f).replace(os.sep, "/")
                 if start.is_dir():
@@ -856,6 +859,10 @@ class Workspace:
             if len(hits) >= 200:
                 break
         return "\n".join(hits) or "(no matches)"
+
+    def _env_elsewhere(self, f: str | Path) -> bool:
+        """A .env outside the project: searching its folder doesn't show it, only naming the file, which asks."""
+        return access_mod.is_env_file(Path(f)) and self.access.where(Path(f).resolve()) != "project" and not in_hands_off(self.ui, f)
 
     def _syntax_note(self, p: Path, content: str) -> str:
         """Instant stdlib syntax check after edits so local models fix typos immediately."""
@@ -1272,6 +1279,8 @@ class Workspace:
                             env[k] = v
                 for k, dirs in self.check_env.items():
                     env[k] = os.pathsep.join(x for x in (dirs, env.get(k)) if x)
+                if self.access:
+                    self.access.saw_envs(command)
                 zones = None if _ask else getattr(self.ui, "sandbox", None)
                 scratch = scratch_for(self.ui, command)
                 argv = sandbox_argv(command, zones, self.root, scratch=scratch) if zones else None

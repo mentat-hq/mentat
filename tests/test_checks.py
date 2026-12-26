@@ -427,7 +427,7 @@ def test_the_venv_goes_in_front_of_the_projects_own_direnv_path(tmp_path: Path):
     _venv(tmp_path)
     (tmp_path / ".venv" / "bin" / "python3").write_text('#!/bin/sh\necho "PATH=$PATH KEEP=$KEEP"\n')
     a = _agent(tmp_path)
-    a.ws.access = SimpleNamespace(mask=lambda s: s, direnv_env=lambda: {"PATH": "/nix/tools:/usr/bin:/bin", "KEEP": "1"})
+    a.ws.access = SimpleNamespace(mask=lambda s: s, saw_envs=lambda c: None, direnv_env=lambda: {"PATH": "/nix/tools:/usr/bin:/bin", "KEEP": "1"})
     out = checks.run(a.ws, "pytest", "python3 -m pytest -q -x")
     assert f"PATH={tmp_path}/.venv/bin:/nix/tools:/usr/bin:/bin KEEP=1" in out
 

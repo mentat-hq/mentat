@@ -298,6 +298,18 @@
   @keyframes live-breathe { 50% { opacity: 0.5; } }
   @keyframes live-turn { from { opacity: var(--from-o); transform: none; } 30% { opacity: 1; transform: none; } to { opacity: 1; transform: scale(1.06); } }
   @keyframes live-hold { from, to { opacity: 1; transform: none; } }
+  /* A turn while mentat works (LiveLine.tsx workTurn): </>, a short hold, a half turn back. It lasts one pulse, which goes on
+     underneath, so the end meets it where the start left it. Keep the pulse as in .work-icon.active, or it restarts. */
+  .work-icon[data-play="work"] { animation: mentat-pulse 1.4s ease-in-out infinite, work-lift 1.4s; }
+  .work-icon[data-play="work"] .lg-turn { animation: work-turn 1.4s; }
+  .work-icon[data-play="work"] .lg-a { animation: work-a 1.4s; }
+  .work-icon[data-play="work"] .lg-b { animation: work-b 1.4s; }
+  .work-icon[data-play="work"] .lg-slash { animation: work-slash 1.4s; }
+  @keyframes work-lift { from, to { opacity: var(--from-o); transform: var(--from-t); } 18%, 82% { opacity: 1; transform: none; } }
+  @keyframes work-turn { 0%, 50% { transform: rotate(-180deg); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { transform: none; } }
+  @keyframes work-a { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 18%, 50% { stroke-dasharray: 0 7.4 14 40; transform: translate(-2.1px, -2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes work-b { 0% { stroke-dasharray: 0 0 24 40; transform: none; } 18%, 50% { stroke-dasharray: 0 7.4 14 40; transform: translate(2.1px, 2.1px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); } to { stroke-dasharray: 0 0 24 40; transform: none; } }
+  @keyframes work-slash { 0%, 5% { opacity: 0; stroke-dasharray: 0 0.5 0 2; } 6% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 18%, 50% { opacity: 1; stroke-dasharray: 0 0 1 2; } 64% { opacity: 1; stroke-dasharray: 0 0.5 0 2; } 65%, to { opacity: 0; stroke-dasharray: 0 0.5 0 2; } }
   details.work {
     font-size: 11.5px; color: var(--vscode-descriptionForeground); margin-bottom: 6px;
   }
