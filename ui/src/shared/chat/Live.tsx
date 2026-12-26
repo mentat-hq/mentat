@@ -11,7 +11,7 @@ export interface LiveProps {
   detail?: string | undefined;
   quote?: string | undefined;
   time: string;
-  /** What the sigil plays: "code" or "still" while a model loads, "turn" or "fade" once it is ready (panel.css). */
+  /** What the sigil plays: "code" or "still" while a model loads, "turn" or "fade" once it is ready, "work" now and then during a run (panel.css). */
   play?: string;
   /** Drawn instead of mentat's sigil. */
   icon?: JSX.Element;
