@@ -116,7 +116,7 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 **Doesn't yet**
 - Limit the network. A command that runs can reach any site, and programs on this computer that listen on a port.
 - Hide what npm or a cloud tool signs in with.
-- Work on every Linux computer. Where the system doesn't let `bwrap` start, such as Ubuntu 24.04 outside WSL, or where the package isn't installed, there is no box, so mentat checks a command's text and asks more often. `mentat sietch` says whether it is on, and `mentat sietch on` installs the package.
+- Work on every Linux computer. Ubuntu 24.04 outside WSL blocks `bwrap`: setup asks before it adds Ubuntu's own rule that allows it. Where another system doesn't let it start, or where the package isn't installed, there is no box, so mentat checks a command's text and asks more often. `mentat sietch` says whether it is on, and `mentat sietch on` installs the package.
 
 It is a safety net, not a guarantee. For data that must never leave, use a computer without internet.
 

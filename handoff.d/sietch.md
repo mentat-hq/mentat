@@ -11,7 +11,7 @@ wired in `approvals.sandbox_argv`. Tests: `tests/test_sietch.py`.
   settings that start programs in a repository that the command made. What a project
   points at outside itself is looked up once and kept in `~/.local/share/mentat/sietch/`.
 - **Setup:** `boxsetup.py` installs bubblewrap in `mentat setup`, `mentat update` and `mentat sietch on`. Where AppArmor
-  blocks it (Ubuntu 24.04 outside WSL), mentat only says so: loading Ubuntu's profile needs the person's yes and a check with Flatpak.
+  blocks it (Ubuntu 24.04 outside WSL), setup and `mentat sietch on` ask, yes by default (the person, Dec 26 2026), and load only Ubuntu's profile for `bwrap`.
 - **Next:** a log of what was blocked, without the text; a
   `mentat doctor` check that tries the sandbox; cut the network except trusted sites; check searches and posts for private
   numbers.
