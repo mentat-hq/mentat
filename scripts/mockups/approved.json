@@ -7,20 +7,30 @@
       "date": "2026-12-25",
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
     },
-    "editor-tab-worker/beside": {
-      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+    "editor-tab-diff/beside": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
-      "note": "The worker's side has the chat's line, input row, margins and background"
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "editor-tab-diff/new-file": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "editor-tab-worker/beside": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "editor-tab-worker/finished": {
-      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
-      "note": "The worker's side has the chat's line, input row, margins and background"
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "editor-tab-worker/reply": {
-      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
-      "note": "The worker's side has the chat's line, input row, margins and background"
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "pick-quote/code": {
       "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
@@ -83,44 +93,54 @@
       "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
     },
     "step-line/done": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "step-line/looking": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "step-line/own-step": {
-      "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
-      "date": "2026-12-25",
-      "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "wide-chat/conversation-wide": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "worker-chat/worker-live": {
       "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
       "date": "2026-12-26",
       "note": "The worker's side has the chat's line, input row, margins and background"
     },
-    "worker-thread/details": {
-      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+    "worker-terminal/tail": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
-      "note": "The worker's side has the chat's line, input row, margins and background"
+      "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "worker-thread/details": {
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "date": "2026-12-26",
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "worker-thread/finished": {
-      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
-      "note": "The worker's side has the chat's line, input row, margins and background"
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "worker-thread/needs": {
-      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
-      "note": "The worker's side has the chat's line, input row, margins and background"
+      "note": "Worker's side like the chat's, and even space left and right"
     },
     "worker-thread/running": {
-      "sha": "98b7c4b72987acb9f9bb830e5a3f48fdfc3292a3",
+      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
-      "note": "The worker's side has the chat's line, input row, margins and background"
+      "note": "Worker's side like the chat's, and even space left and right"
     }
   }
 }
