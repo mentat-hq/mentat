@@ -649,6 +649,9 @@ class MentatViewProvider {
       : cp.spawn(cmd, args, { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] });
     this._proc = proc;
     this._agentUp = false;  // "ready" came: it can answer an "attach"
+    // It starts in its default mode: this window's goes first, ahead of the message it was started for. quiet: no second Hands-off chat line.
+    const mode = this._modeMsg();
+    if (mode) proc.stdin.write(JSON.stringify({ ...mode, quiet: true }) + "\n");
 
     proc.stdout.on("data", (chunk) => {
       this._buf += chunk.toString("utf8");
@@ -1271,12 +1274,8 @@ class MentatViewProvider {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
       this._settings.setAgentVersion(ev.version);
-      // A new agent starts in its default mode: give it this window's mode. quiet: no second Hands-off chat line.
       const mm = this._modeMsg();
-      if (mm) {
-        this._send({ ...mm, quiet: true });
-        ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
-      }
+      if (mm) ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
       // The window's folders changed: what is on screen is the chat of the old ones.
       if (this._lastReady && this._lastReady.root !== ev.root) this._onAgentEvent({ type: "cleared" });
       this._lastReady = ev;
@@ -1794,7 +1793,7 @@ async function runQuiet(command, ...args) {
   try { await vscode.commands.executeCommand(command, ...args); } catch {}
 }
 
-const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands", "otherAgents"];
+const AGENT_START_SETTINGS = ["command", "model", "autoEdit", "autoChecks", "orchestrator", "attribution", "allowCommands", "otherAgents", "workerWorktrees"];
 
 // Your own Auto presets, read by the terminal too (src/mentat/presets.py).
 const NO_FOLDER = path.join(os.homedir(), ".local", "share", "mentat", "no-folder");

@@ -4370,6 +4370,8 @@
     lastEventAt: Date.now(),
     runStart: 0,
     workStart: 0,
+    runAsk: 0,
+    // the message (an item) that began the run, 0 while nothing runs
     curPhase: "",
     toolName: "",
     toolCmd: "",
@@ -14535,7 +14537,7 @@
     resetLoading();
     if (on2) startLive();
     else {
-      v.runStart = 0;
+      v.runStart = v.runAsk = 0;
       finishWork();
     }
     put2((x) => {
@@ -15522,6 +15524,7 @@
   function addUserMsg(text2, images = [], mid = "", at2 = 0) {
     clearWelcome();
     const id = add(userItem(text2, images, mid, at2));
+    if (!s.busy) v.runAsk = id;
     scroll();
     chat.sync();
     return id;
@@ -15605,7 +15608,7 @@
     chat.release();
   }
   var norm = (x) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);
-  function renderHistory(messages) {
+  function renderHistory(messages, sent2 = []) {
     clearWelcome();
     forgetPrompts();
     const log2 = [], homes = /* @__PURE__ */ new Map();
@@ -15643,7 +15646,8 @@
     }
     homeJobs(ask);
     const estimate = Math.round(messages.reduce((n, m2) => n + String(m2.content || "").length, 0) / 4);
-    setLog(log2);
+    for (const i of sent2) if (is(i, "user")) remember(i.text);
+    setLog([...log2, ...sent2]);
     chat.release();
     put2((x) => {
       x.ctxEstimate = estimate;
@@ -16212,6 +16216,8 @@
     });
   }
   function onRestored(ev) {
+    const at2 = !ev.run && s.busy ? s.log.findIndex((i) => i.id === v.runAsk) : -1, sent2 = at2 < 0 ? [] : s.log.slice(at2);
+    if (at2 > 0 && s.log.slice(0, at2).some((i) => i.k === "user")) return;
     if (ev.run?.length) {
       dropRuns();
       clearLog();
@@ -16219,7 +16225,7 @@
     if (ev.run?.length || ev.messages?.length) dropFirst();
     if (ev.messages?.length) {
       setReplyQuote("");
-      renderHistory(ev.messages);
+      renderHistory(ev.messages, sent2);
     }
     setPastJobs(ev.chat);
     const off = ev.now ? Date.now() - ev.now : 0;
