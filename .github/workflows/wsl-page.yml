@@ -18,12 +18,14 @@ permissions:
 
 jobs:
   edge:
-    runs-on: windows-2025  # windows-2022 has no WSL 2
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        network: [nat, mirrored]
+        include:
+          - { os: windows-2025, network: nat }
+          - { os: windows-11-arm, network: mirrored }
     steps:
       - uses: actions/checkout@v6
         with:
@@ -45,5 +47,5 @@ jobs:
         shell: powershell
         run: |
           $env:WSL_UTF8 = "1"
-          ./scripts/wsl_page_check.ps1
+          ./scripts/wsl_page_check.ps1 -network ${{ matrix.network }}
           exit $LASTEXITCODE

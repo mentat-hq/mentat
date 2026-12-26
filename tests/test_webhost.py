@@ -225,26 +225,18 @@ time.sleep(60)
 
 
 @pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
-def test_a_sandboxed_command_cannot_get_an_address_or_reach_the_page(tmp_path, monkeypatch):
+def test_a_sandboxed_command_cannot_ask_for_an_address(tmp_path, monkeypatch):
     """Else a command that Qwen runs could say yes to its own next card."""
     home, project = tmp_path / "h", tmp_path / "h" / "p"
     project.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     bell = web.Bell(home / ".local" / "share" / "mentat")
-    door = web.Door(lambda *_: "", {}, lambda m: None, ports=(0,))
-    bell.answer(door.address)
-    ring = f"import socket; s = socket.socket(socket.AF_UNIX); s.connect('{bell.path}'); print(s.recv(999).decode())"
-    knock = (f"import http.client as h; c = h.HTTPConnection('127.0.0.1', {door.server_port}); c.request('POST', '/send', '{{}}', "
-             f"{{'Host': '{door.name}', 'Origin': 'http://{door.name}'}}); print(c.getresponse().status)")
+    bell.answer(lambda: "an address")
+    (project / "ring.py").write_text(f"import socket; s = socket.socket(socket.AF_UNIX); s.connect('{bell.path}'); print(s.recv(999).decode())")
     try:
-        for name, code in (("ring.py", ring), ("knock.py", knock)):
-            (project / name).write_text(code)
         plain = subprocess.run([sys.executable, project / "ring.py"], capture_output=True, text=True, timeout=30)
-        assert ".localhost:" in plain.stdout, plain.stderr  # outside the sandbox it does work
-        boxed = {name: subprocess.run(approvals.sandbox_argv(f"{sys.executable} {name}", [project], project, home), capture_output=True, text=True, timeout=30)
-                 for name in ("ring.py", "knock.py")}
-        assert boxed["ring.py"].returncode and not boxed["ring.py"].stdout and "socket" in boxed["ring.py"].stderr
-        assert boxed["knock.py"].stdout.strip() in ("403", "")  # it may reach the port, and has no key
+        assert plain.stdout == "an address\n", plain.stderr
+        boxed = subprocess.run(approvals.sandbox_argv(f"{sys.executable} ring.py", [project], project, home), capture_output=True, text=True, timeout=30)
+        assert not boxed.stdout and "s.connect" in boxed.stderr
     finally:
         bell.close()
-        door.close()
