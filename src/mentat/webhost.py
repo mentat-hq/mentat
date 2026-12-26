@@ -8,6 +8,7 @@ Hands-off takes the folders the page names, as in the panel. Allowed commands an
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -52,6 +53,7 @@ class Host:
         self.preset, self.draft = "default", ""
         self.queue: dict = {"items": [], "paused": False}
         self._stop: threading.Timer | None = None
+        self.ghost = False  # a chat that saves nothing stays one when its agent starts again
 
     # ---------- the agent ----------
 
@@ -61,7 +63,7 @@ class Host:
                 return
             env = dict(os.environ)
             env["PATH"] = os.pathsep.join([str(Path.home() / ".local" / "bin"), env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])
-            self.proc = proc = subprocess.Popen(self.command, cwd=self.folders[0], env=env, text=True, encoding="utf-8", errors="replace",
+            self.proc = proc = subprocess.Popen([*self.command, *(["--incognito"] if self.ghost else [])], cwd=self.folders[0], env=env, text=True, encoding="utf-8", errors="replace",
                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self._out = out = queue.SimpleQueue()
             threading.Thread(target=self._write, args=(proc, out), daemon=True).start()
@@ -178,11 +180,13 @@ class Host:
                                                                          {"preset": self.preset} if event["mode"] == "auto" else {})}
             if self.ready:
                 self.ready = {**self.ready, "mode": event["mode"], "plan": bool(event.get("plan"))}
-        elif kind == "incognito" and self.ready:
-            self.ready = {**self.ready, "incognito": bool(event.get("on"))}
+        elif kind == "incognito":
+            self.ghost = bool(event.get("on"))
+            if self.ready:
+                self.ready = {**self.ready, "incognito": self.ghost}
         elif kind == "worktree" and event.get("adopted"):
             event = {"type": "worktree", "base": event.get("base")}
-        elif kind == "restored" and event.get("run"):
+        elif kind == "restored" and "run" in event:  # an empty one too: messages can wait without a run
             event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
         elif kind == "edit":
             event = {k: v for k, v in event.items() if k != "old"}
@@ -352,16 +356,19 @@ def page_and_files() -> tuple[Callable[[str, str], str], dict[str, bytes]]:
 
 def open_browser(address: str, wsl: bool) -> bool:
     """In Windows' own browser from WSL. False when there is nothing to open it with."""
-    if wsl:
-        cmd, cwd = ["powershell.exe", "-NoProfile", "-Command", f"Start-Process '{address}'"], "/mnt/c"
+    if wsl:  # the address goes in by the back door: every account can read a command line
+        cmd, cwd = ["powershell.exe", "-NoProfile", "-Command", "Start-Process ([Console]::In.ReadLine())"], "/mnt/c"
     elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
-        cmd, cwd = ["xdg-open", address], "/"
+        cmd, cwd = ["xdg-open", address], "/"  # the door refuses other accounts here, whatever they know
     else:
         return False
     if not shutil.which(cmd[0]):
         return False
-    subprocess.Popen(cmd, cwd=cwd if os.path.isdir(cwd) else "/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    proc = subprocess.Popen(cmd, cwd=cwd if os.path.isdir(cwd) else "/", stdin=subprocess.PIPE if wsl else subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True, text=True)
+    if proc.stdin:
+        with contextlib.suppress(OSError), proc.stdin:
+            proc.stdin.write(address + "\n")
     return True
 
 
