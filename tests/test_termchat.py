@@ -334,6 +334,42 @@ def test_a_password_gets_the_row_once_the_message_has_left_it(talk, keys, sent):
     assert "hunter" not in str(list(talk.box.session.history.get_strings()))
 
 
+@pytest.mark.parametrize("keys, sent", [("\r", ["status"]), ("\x15", []), ("\x7f" * 6, [])])
+@pytest.mark.parametrize("card, answer, reply", [
+    (("ask", {"question": "Which database?"}), "postgres\r", {"text": "postgres"}),
+    (("approve_command", COMMAND), "\x1b[C\x1b[C\r", {"approved": True})])
+def test_any_question_gets_the_row_once_the_message_has_left_it(talk, monkeypatch, keys, sent, card, answer, reply):
+    monkeypatch.setattr(termchat, "QUIET_S", 60)        # not by waiting
+    talk.inp.send_text("go\r")
+    talk.shows("┃ go")
+    talk.inp.send_text("status")
+    talk.shows("┃ status")
+    talk.event(card[0], id=1, **card[1])
+    talk.shows("mentat has a question")
+    assert not talk.chat.asking
+    talk.inp.send_text(keys + answer)       # in one go: the next key is the answer's first
+    talk.until(lambda: replies(talk))
+    assert replies(talk) == [{"id": 1, **reply}]
+    assert [m["text"] for m in talk.got if m["type"] in ("task", "steer")] == ["go", *sent]
+
+
+def test_a_row_emptied_without_a_key_goes_to_the_question_at_once(talk, monkeypatch):
+    """Ctrl-V and Enter: the message is sent once the clipboard was read."""
+    read = threading.Event()
+    monkeypatch.setattr(pictures, "from_clipboard", lambda: (None, "") if read.wait(10) else None)
+    monkeypatch.setattr(pictures, "clipboard_text", lambda: "status")
+    talk.inp.send_text("go\r")
+    talk.shows("┃ go")
+    talk.inp.send_text("my \x16\r")
+    talk.shows("┃ my")
+    talk.event("ask", id=1, question="Which database?")
+    talk.shows("mentat has a question")
+    read.set()
+    talk.until(lambda: talk.got[-1].get("text") == "my status")
+    talk.until(lambda: talk.chat.asking)        # so the row says so before the next message is typed
+    talk.shows("enter answers")
+
+
 def test_a_search_of_old_messages_gives_way_to_a_question(talk, asked):
     talk.inp.send_text("\x12")
     talk.shows("search")
