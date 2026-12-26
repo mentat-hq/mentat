@@ -15111,8 +15111,8 @@
     } else if (ev.type === "run_start") {
       if (ev.model) j.model = ev.model;
     } else if (ev.type === "worktree") {
-      j.branch = ev.branch || "";
-      j.base = ev.base || "";
+      if (ev.branch) j.branch = ev.branch;
+      j.base ||= ev.base || "";
     } else if (ev.type === "checkpoint") {
       j.cps.push({ sha: ev.sha || "", label: ev.label || "", n: Number(ev.n) || j.cps.length + 1 });
       if (ev.branch) j.branch = ev.branch;
@@ -16376,7 +16376,7 @@
         const id = s.curJob || v.cpJob;
         if (id) {
           jobEvent(id, ev);
-          v.cpJob = id;
+          if (ev.type === "checkpoint" || ev.branch) v.cpJob = id;
         }
         break;
       }

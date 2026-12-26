@@ -327,7 +327,7 @@ class MentatViewProvider {
   }
 
   undoLast() {
-    this._send({ type: "undo" });
+    this._takeBack({ type: "undo" });
   }
 
   serverMenu() {
@@ -732,6 +732,11 @@ class MentatViewProvider {
     });
   }
 
+  /* An undo sees what you typed only once it is saved. Not during a run: a save could go under an edit whose card waits. */
+  _takeBack(obj) {
+    if (this._taskRunning) this._send(obj); else this._sendSaved(obj);
+  }
+
   _send(obj) {
     if (this._held) { this._held.push(obj); return; }
     this._ensureProcess();
@@ -1036,7 +1041,7 @@ class MentatViewProvider {
     } else if (pick.action === "init") {
       this._post({ type: "run_init" });
     } else if (pick.action === "rollback") {
-      this._send({ type: "rollback" });
+      this._takeBack({ type: "rollback" });
     } else if (pick.action === "stats") {
       this._send({ type: "stats" });
     } else if (pick.action === "worker_log") {
@@ -1294,7 +1299,7 @@ class MentatViewProvider {
     }
     if (ev.type === "worktree") {
       this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
-      if (ev.adopted) return;  // the panel drew it when it was made
+      if (ev.adopted) ev = { type: ev.type, base: ev.base };  // the panel drew it when it was made: only this worker's start is new
     }
     if (ev.type === "cleared" && !ev.idle) this._workRoot = null;  // idle: the run goes on, only the page is drawn again
     if (ev.type === "incognito") {
@@ -1498,19 +1503,19 @@ class MentatViewProvider {
       this._send(m);
     } else if (msg.type === "host_stop" && /^[0-9a-z]{6,16}$/.test(String(msg.id || ""))) {
       this._send({ type: "host_stop", id: String(msg.id) });
-    } else if (msg.type === "undo") {
-      this._send({ type: "undo" });
+    } else if (msg.type === "undo" || msg.type === "rollback") {
+      this._takeBack({ type: msg.type });
     } else if (msg.type === "edit_message" && String(msg.text || "").trim()) {
       // Edit a sent message: the agent stops the work, rewinds the chat and the files, then the panel resends.
       const m = { type: "edit_message", text: String(msg.text), code: ["ask", "rollback", "keep"].includes(msg.code) ? msg.code : "ask" };
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) m.mid = msg.mid;
       if (Number.isInteger(msg.index) && msg.index >= 0) m.index = msg.index;
-      this._send(m);
-    } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {
-      this._send({ type: "restore_checkpoint", sha: String(msg.sha) });
+      this._takeBack(m);
+    } else if (msg.type === "restore_checkpoint" && /^([0-9a-f]{7,64}|start)$/.test(String(msg.sha || ""))) {
+      this._takeBack({ type: "restore_checkpoint", sha: String(msg.sha) });
     } else if (msg.type === "update") {
       this._runUpdate();
-    } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats" || msg.type === "list_sessions") {
+    } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "stats" || msg.type === "list_sessions") {
       this._send({ type: msg.type });
     } else if (msg.type === "load_session" && msg.id) {
       this._send({ type: "load_session", id: String(msg.id) });

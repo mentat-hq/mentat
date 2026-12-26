@@ -1,4 +1,5 @@
-"""A file's own line endings. Edits see text whose lines end in \\n; the disk keeps what each line of the file had."""
+"""A file's own line endings and encoding. Edits see text whose lines end in \\n; the disk keeps what each line of the file
+had, its encoding and its byte order mark."""
 
 from __future__ import annotations
 
@@ -6,15 +7,46 @@ import re
 from pathlib import Path
 
 
-def read(p: Path) -> str:
-    """The text with its line endings as they are on disk."""
-    with p.open(newline="") as f:
-        return f.read()
+UTF8 = (b"", "utf-8")   # (byte order mark, codec)
+_MARKS = ((b"\xff\xfe\0\0", "utf-32-le"), (b"\0\0\xfe\xff", "utf-32-be"), (b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
 
 
-def write(p: Path, text: str) -> None:
-    with p.open("w", newline="") as f:
-        f.write(text)
+def decode(data: bytes) -> tuple[str, tuple[bytes, str]]:
+    """The text with its line endings as they are, and how encode() makes the same bytes of it again."""
+    mark, codec = next((m for m in _MARKS if data.startswith(m[0])), UTF8)
+    # Windows-1252 is Latin-1 with curly quotes and the euro sign. A zero byte means a picture or a program.
+    for name in (codec,) if mark or b"\0" in data else (codec, "cp1252", "latin-1"):
+        try:
+            return data[len(mark):].decode(name), (mark, name)
+        except UnicodeDecodeError:
+            pass
+        if name == "utf-8":
+            guess = data.decode(errors="replace")
+            if sum(c > "\x7f" for c in guess) > 2 * guess.count("\ufffd"):
+                raise ValueError("this is a UTF-8 file with broken bytes in it, so it can't be edited")
+    raise ValueError("this is not a text file, so it can't be edited")
+
+
+def encode(text: str, form: tuple[bytes, str]) -> bytes:
+    """Raises a ValueError that names what the file's encoding can't hold."""
+    mark, codec = form
+    try:
+        return mark + (text.removeprefix("\ufeff") if mark else text).encode(codec)
+    except UnicodeEncodeError as e:
+        raise ValueError(f"the file is saved as {codec}, which has no {text[e.start]!r} (line {text.count(chr(10), 0, e.start) + 1})") from None
+
+
+def text(p: Path) -> str:
+    """The file as an edit sees it."""
+    return plain(decode(p.read_bytes())[0])
+
+
+def shown(p: Path) -> str:
+    """The same to read: a file that can't be edited shows what it has."""
+    try:
+        return text(p)
+    except ValueError:
+        return p.read_text("utf-8", errors="replace")
 
 
 def plain(text: str) -> str:

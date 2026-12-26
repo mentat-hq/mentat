@@ -115,3 +115,80 @@ def test_only_the_changed_lines_can_get_another_ending():
         new = lineends.plain(top) + "".join(f"new {k}\n" for k in range(rnd.randint(0, 3))) + lineends.plain(tail)
         got = lineends.keep(raw, new)
         assert lineends.plain(got) == new and got.startswith(top) and got.endswith(tail)
+
+
+FORMS = {   # how a file is saved -> its bytes for this text
+    "cp1252": lambda t: t.encode("cp1252"), "utf-8 with a mark": lambda t: t.encode("utf-8-sig"),
+    "utf-32": lambda t: b"\xff\xfe\0\0" + t.encode("utf-32-le"), "utf-16": lambda t: b"\xff\xfe" + t.encode("utf-16-le"), "utf-16 big": lambda t: b"\xfe\xff" + t.encode("utf-16-be"),
+}
+TEXT = "name = 'café – 5 €'\r\ny = 5\r\n"
+
+
+@pytest.mark.parametrize("form", FORMS)
+@pytest.mark.parametrize("call, want", [
+    (("replace_in_file", "café", "thé"), TEXT.replace("café", "thé")),
+    (("replace_lines", 1, 1, "name = 'café – 5 €'", "name = 'é'"), "name = 'é'\r\ny = 5\r\n"),
+    (("append_file", "z = 'ü'\n"), TEXT + "z = 'ü'\r\n"),
+    (("write_file", "z = 'ü'\n"), "z = 'ü'\r\n"),
+])
+def test_every_edit_tool_keeps_the_encoding_and_undo_is_exact(tmp_path: Path, form, call, want):
+    f, saved = tmp_path / "a.txt", FORMS[form]
+    f.write_bytes(saved(TEXT))
+    ws = _ws(tmp_path)
+    assert ws.read_file("a.txt").splitlines()[0] == "    1 name = 'café – 5 €'"
+    assert getattr(ws, call[0])("a.txt", *call[1:]).startswith("updated")
+    assert f.read_bytes() == saved(want)
+    ws.undo_last()
+    assert f.read_bytes() == saved(TEXT)
+
+
+@pytest.mark.parametrize("call", [("replace_in_file", "y = 5", "y = '日'"), ("replace_lines", 2, 2, "y = 5", "y = '日'"),
+                                  ("append_file", "\n日\n"), ("write_file", "a\n日\n")])
+def test_text_the_encoding_cannot_hold_writes_nothing(tmp_path: Path, call, monkeypatch):
+    f, was = tmp_path / "a.txt", FORMS["cp1252"](TEXT)
+    f.write_bytes(was)
+    ws = _ws(tmp_path)
+    monkeypatch.setattr(ws.ui, "approve_edit", lambda *a, **k: pytest.fail("asked for an edit that can't be made"))
+    said = getattr(ws, call[0])("a.txt", *call[1:])
+    assert "nothing written" in said and "cp1252, which has no '日' (line " in said
+    assert f.read_bytes() == was and not ws.undo
+
+
+def test_a_utf8_file_with_a_broken_byte_reads_as_utf8_and_is_not_edited(tmp_path: Path):
+    f, was = tmp_path / "a.txt", "Résumé ✓\nlast = 1\n".encode() + b"\xe9\n"
+    f.write_bytes(was)
+    a = agent.Agent(tmp_path, "m", ui=_UI())
+    assert "1 Résumé ✓" in a.ws.read_file("a.txt")
+    assert "broken bytes" in a.call("replace_in_file", {"path": "a.txt", "old": "last = 1", "new": "last = 'é'"}) and f.read_bytes() == was
+
+
+def test_a_file_that_is_no_text_is_still_not_edited(tmp_path: Path):
+    f, was = tmp_path / "a.png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
+    f.write_bytes(was)
+    a = agent.Agent(tmp_path, "m", ui=_UI())
+    assert "not a text file" in a.call("append_file", {"path": "a.png", "content": "x"}) and f.read_bytes() == was
+    assert "PNG" in a.ws.read_file("a.png")
+
+
+def test_an_edit_that_breaks_a_json_file_with_a_mark_is_put_back(tmp_path: Path):
+    f, was = tmp_path / "a.json", FORMS["utf-8 with a mark"]('{"a": 1}\n')
+    f.write_bytes(was)
+    assert _ws(tmp_path).replace_in_file("a.json", "1", "[").startswith("REVERTED")
+    assert f.read_bytes() == was
+
+
+def test_search_and_git_diffs_take_a_file_that_is_not_utf8(tmp_path: Path):
+    from mentat import churn, prtext
+
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, capture_output=True)
+    git("init", "-q")
+    f = tmp_path / "a.txt"
+    f.write_bytes(FORMS["cp1252"](TEXT))
+    git("add", ".")
+    git("commit", "-qm", "x")
+    ws = _ws(tmp_path)
+    ws.ui.allow = ["cat"]
+    ws.replace_in_file("a.txt", "café", "thé")
+    assert "name = 'th" in ws.search("name") and "y = 5" in ws.run_command("cat a.txt")
+    assert not churn.whitespace_only_diff(tmp_path) and "+name" in prtext._git(tmp_path, "diff")
