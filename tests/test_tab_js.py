@@ -244,6 +244,11 @@ def test_the_chats_page_is_told_to_take_the_keyboard():
     assert out == [["keyboard"], 3]  # built, loaded, and asked for again: VS Code alone may stop at the frame around the page
 
 
+def test_a_page_that_is_up_late_leaves_the_find_box_the_keyboard():
+    out = run("""await tab.open(); const p = made[0], shown = p.shown; p.say({ type: "webview_ready" }); return [p.shown === shown, p.sent.at(-1)];""")
+    assert out == [True, {"type": "keyboard", "late": True}]  # reveal() would pull the keyboard out of VS Code's find box
+
+
 def test_the_chat_says_when_it_goes_behind_another_tab():
     out = run("""await tab.open(); made[0].visible = false; made[0].look(); made[0].visible = true; made[0].look(); return looks;""")
     assert out == [False, True]

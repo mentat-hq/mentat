@@ -14385,7 +14385,11 @@
   }
   var askChats = () => post({ type: "list_sessions" });
   var free = () => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
-  function takeKeyboard() {
+  var had = document.hasFocus();
+  var finding = false;
+  function takeKeyboard(late = false) {
+    if (late && (had || document.hasFocus())) return;
+    finding = false;
     window.focus();
     if (free()) input.focus();
   }
@@ -14433,14 +14437,29 @@
     show3.dataset.tip = "Show chats (" + (/Mac/.test(navigator.platform) ? "⌃⌘B" : "Alt+B") + ")";
     show3.onclick = () => post({ type: "show_chats" });
     for (const on2 of [true, false]) window.addEventListener(on2 ? "focus" : "blur", () => post({ type: "panel_focus", on: on2 }));
+    window.addEventListener("focus", () => {
+      had = true;
+    });
     if (document.hasFocus()) post({ type: "panel_focus", on: true });
     if (inTab) {
       let clicked = 0;
       window.addEventListener("pointerdown", () => {
         clicked = Date.now();
+        finding = false;
       }, true);
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") finding = true;
+        else if (e.key === "Escape") finding = false;
+      }, true);
+      window.addEventListener("keydown", (e) => {
+        const text2 = e.key.length === 1 && (!(e.ctrlKey || e.metaKey || e.altKey) || e.getModifierState("AltGraph"));
+        const paste = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v";
+        if (!finding || e.defaultPrevented || !(text2 || paste) || document.activeElement !== document.body || settingsOpen()) return;
+        finding = false;
+        input.focus();
+      });
       const take = () => setTimeout(() => {
-        if (document.hasFocus() && free() && Date.now() - clicked > 200) input.focus();
+        if (document.hasFocus() && !finding && free() && Date.now() - clicked > 200) input.focus();
       }, 60);
       window.addEventListener("focus", take);
       take();
@@ -15876,7 +15895,7 @@
         document.body.classList.toggle("swapped", ev.swapped);
         return;
       case "keyboard":
-        takeKeyboard();
+        takeKeyboard(ev.late);
         return;
       case "chats_shown":
         document.body.classList.toggle("chats-away", !ev.on);
