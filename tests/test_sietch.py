@@ -415,6 +415,32 @@ def test_a_file_that_moves_git_elsewhere_goes_and_writes_nowhere(place):
 
 
 @real
+def test_the_clean_up_stays_in_the_project(place):
+    home, proj = place
+    other = home / "dev/other"
+    _repo(other, ["core.pager", "less"]), (other / ".git/hooks/pre-commit").write_text("x")
+    run(place, "mkdir n && cd n && git init -q && ln -s ~/dev .git/modules")
+    run(place, "mkdir m && cd m && git init -q && rm -rf .git/hooks && ln -s ~/dev/other/.git/hooks .git/hooks && ln -sf ~/dev/other/.git/config .git/config")
+    run(place, "mkdir k && cd k && echo 'gitdir: ../../other/.git' > .git")
+    assert (other / ".git/hooks/pre-commit").read_text() == "x" and "less" in (other / ".git/config").read_text()
+
+
+@real
+def test_a_new_submodule_is_nothing_to_report(place):
+    home, proj = place
+    _repo(proj)
+    had = sietch.repositories([proj])
+    argv = lambda c: approvals.sandbox_argv(c, [proj], proj, home)
+    add = "git init -q lib && git -C lib -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m x && git -c protocol.file.allow=always submodule add -q ./lib/.git sub"
+    r = subprocess.run(argv(add), capture_output=True, text=True, timeout=30)
+    assert (proj / "sub/.git").is_file(), r.stderr
+    assert sietch.settle([proj], had) == "" and "worktree" in (proj / ".git/modules/sub/config").read_text()
+    subprocess.run(["git", "config", "-f", proj / ".git/modules/sub/config", "core.worktree", "/"], check=True)
+    (proj / "sub/.git").write_text((proj / "sub/.git").read_text() + "\n")  # seen as changed
+    assert "core.worktree" in sietch.settle([proj], had)
+
+
+@real
 def test_a_new_repository_above_keeps_the_others_safe(place):
     home, _ = place
     ws = home / "dev/ws"
@@ -502,6 +528,10 @@ def test_a_link_in_the_project_names_nothing_outside(place):
     (home / "Documents/my plan.csv").write_text("1")
     assert names("cat '../../Documents/my plan.csv'") == [home / "Documents/my plan.csv"]
     assert names('cat "$HOME"/Documents/yield.csv') == [home / "Documents/yield.csv"] == names("cat ${HOME}/Documents/yield.csv")
+
+
+def test_a_worktree_that_stays_gets_a_hint(tmp_path):
+    assert "worktree remove" in sietch.note("error: failed to delete '/x/.git/worktrees/wt': Device or resource busy", tmp_path)
 
 
 def test_docker_from_a_script_gets_a_hint(tmp_path):
