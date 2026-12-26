@@ -256,6 +256,7 @@
     color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; font-size: 11.5px;
   }
   .file-link:hover { text-decoration: underline; }
+  code .file-link { font-size: inherit; }
   .msg.assistant code {
     font-family: var(--vscode-editor-font-family); font-size: 0.9em;
     background: var(--vscode-textCodeBlock-background, rgba(127,127,127,0.18));

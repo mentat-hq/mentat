@@ -48,7 +48,7 @@
    keeps its width, new files open on the code's side, and the side stays. With files stacked in rows it isn't offered.
 
 ## Tests that decide slice 4
-- Passed on Dec 24 2026, VS Code 1.151.1, clean profile and the person's own on odin: the message box moved in 0 frames while
+- Passed on Dec 24 2026, VS Code 1.151.1, clean profile and the person's own on their PC: the message box moved in 0 frames while
   a file, a diff and an editor terminal opened, over 20 last-file closes and on Close All. The bottom panel takes height
   while it is open, and Explorer takes width; VS Code offers no way around that.
 - Passed on Dec 24 2026 in the cloud (clean profile): the start with nothing open, with VS Code's Welcome page, one file,

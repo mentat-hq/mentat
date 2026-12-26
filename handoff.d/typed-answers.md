@@ -6,6 +6,6 @@
 - The panel sends `re` when a card is open: its id only if it is the only one, the typing began at least a second after it
   came, and nothing in the box was put there (recalled, restored, a starter, undo); else null. A new worker (`run_start`)
   drops the cards before it. Card ids start at 1 again after a restart: with a leftover card two are open, so none is named.
-- Check on odin with `--my-profile`: `scripts/uicheck/recipes/typed-answer.json`. typed-answer-limits is headless only: it
+- Check on the maintainer's PC with `--my-profile`: `scripts/uicheck/recipes/typed-answer.json`. typed-answer-limits is headless only: it
   reads the messages the test page records.
 - The full-size terminal chat keeps its question row. The plain fallback takes the same words.

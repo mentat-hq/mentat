@@ -330,6 +330,18 @@ Not switches: they move checks out of the model into the harness, which is what 
   it is a package module, and its nearest test file (`tests/test_<stem>.py`) runs before and after. An edit that
   breaks something that worked is undone and the model gets `REVERTED: ...` with the error. A new failing test in a
   test file is allowed (red step). About 3 s per edit of `agent.py`. A/B: `run.py --edit-check off`.
+- **Push to a first edit** (`src/mentat/editpush.py`, Dec 26): after 40,000 characters of thinking without an edit, a worker thinks no
+  further and gets only the reading, planning and editing tools, until its first edit, an answer in text or 5 replies. Not over SSH and
+  not in plan mode; a message from the person ends it. 16 runs with qwen3.8:27b-q3 on 4060 Ti cards, 30 minutes each, rule written
+  first (`bench/ladder/edit-push.py` in commit 597f4108; evals runs 51862937467, 51866331577, 51898183924, 51898212316; $0.89):
+  10 were pushed, 9 of them edited within 5 minutes and 2 ended with the right fix; the rule asked for two thirds and for 1. The
+  other 8 ran out of time. What that leaves open:
+  - It cures the missing first edit; it isn't shown to raise the score. Both right fixes were pr107, one after 1,785 s, and pr107 also
+    passed once without a push. The figure to compare with, 14 of 48 edited within 5 minutes, comes from timed-out runs only.
+  - Only bug fixes were tested. The ways out for SSH, tasks without an edit and messages from the person came after the test.
+  - Harm to a task that passes after long thought wasn't tested: none of the 4 runs of pr201 was pushed (all passed).
+  - The tool list changes twice, so the prompt is read again twice; what that costs without a graphics card is unmeasured. A model
+    that sends no separate thinking (gemma4:12b) is never pushed.
 - **Factual reports** (`src/mentat/facts.py`): the worker report the person reads lists files changed (+/- on
   disk), edits undone, checks and their real results, commits and push state from git, the PR link from `gh`'s
   output. The model's text stands above them, tables and code included. Only a sentence claiming a push, commit,
