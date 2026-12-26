@@ -21,7 +21,7 @@ def forget(agent, orchestrator=None) -> None:
     """Drop what the chat being left allowed and, with a conductor, what it remembers."""
     if hasattr(agent.ui, "chat_rules"):
         agent.ui.chat_rules.clear()
-    agent.ssh.clear_session()
+    agent.ssh.clear_session()   # the list is ui.ssh_rules, which its workers share
     agent.access.session_ok.clear()
     agent.ws.forget_edits()     # /undo in the next chat must not take back this one's
     agent.checkpoints = []
