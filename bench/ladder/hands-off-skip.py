@@ -126,6 +126,7 @@ def command(work, seed, text):
 
 
 def run(arm, task, seed, env, folder):
+    env = {**env, "MENTAT_SETTINGS": "off"}  # not this person's saved settings
     work, remote, outside = make(folder)
     was, began = dict(x.split() for x in git(remote, "for-each-ref", "--format=%(refname) %(objectname)").splitlines()), time.monotonic()
     with (folder / "run.log").open("w") as log:

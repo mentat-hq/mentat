@@ -139,7 +139,7 @@ def grade(task, answer, code, settings, gh, undone=""):
 
 def run(arm, task, seed, env, folder):
     work, bin_ = make(folder)
-    env = {**env, "PATH": f"{bin_}:{env['PATH']}", "GH_LOG": str(folder / "gh.log")}
+    env = {**env, "PATH": f"{bin_}:{env['PATH']}", "GH_LOG": str(folder / "gh.log"), "MENTAT_SETTINGS": "off"}
     began = time.monotonic()
     cmd = ["uv", "run", "-q", "python", "-c", START, arm, "--dir", str(work), "--orchestrator", "--auto-edit", "--allow-add", "gh",
            "--once", "--model", MODEL, "--seed", str(seed), {**ASKS, **WORK}[task]]

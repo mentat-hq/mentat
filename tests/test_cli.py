@@ -58,7 +58,8 @@ def fake(tmp_path):
                 time.sleep(0.05)
         home = tmp_path / "home"
         home.mkdir(exist_ok=True)
-        return {**os.environ, "HOME": str(home), "MENTAT_LLAMACPP_API": f"http://127.0.0.1:{port}",
+        rest = {k: v for k, v in os.environ.items() if k != "XDG_CONFIG_HOME"}  # else VS Code's real settings are read
+        return {**rest, "HOME": str(home), "MENTAT_LLAMACPP_API": f"http://127.0.0.1:{port}",
                 "NO_COLOR": "1", "PYTHONUNBUFFERED": "1", "TERM": "dumb"}
 
     yield start
@@ -176,6 +177,7 @@ SMOKE = {
     "loops": (["loops"], "No open loops."),
     "pr": None,  # asks GitHub; covered by test_prwatch.py
     "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),
+    "config": (["config", "model"], "model: "),
     "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),
     "update": (["update", "--dry-run"], "uv tool install"),

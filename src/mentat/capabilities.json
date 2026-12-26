@@ -43,6 +43,7 @@
    "cli": [
     "chat --plan",
     "chat --auto-edit",
+    "chat --no-auto-edit",
     "/mode"
    ],
    "ui": [
@@ -183,6 +184,7 @@
   {
    "id": "attribution",
    "cli": [
+    "chat --attribution",
     "chat --no-attribution"
    ],
    "ui": [
@@ -192,6 +194,7 @@
   {
    "id": "auto-checks",
    "cli": [
+    "chat --checks",
     "chat --no-checks"
    ],
    "ui": [
@@ -201,6 +204,7 @@
   {
    "id": "notify",
    "cli": [
+    "chat --notify",
     "chat --no-notify"
    ],
    "ui": [
@@ -593,13 +597,13 @@
   },
   {
    "id": "settings-page",
-   "cli": [],
+   "cli": [
+    "config"
+   ],
    "ui": [
     "command:mentat.openSettings",
     "command:mentat.serverMenu"
-   ],
-   "exempt": "ui-only",
-   "reason": "the Settings page and menu are the UI's own front door"
+   ]
   },
   {
    "id": "show-diff",

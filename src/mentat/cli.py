@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -680,7 +680,14 @@ def cmd_try(args: argparse.Namespace) -> int:
 
 # ---------- agent ----------
 
+def cmd_config(args: argparse.Namespace) -> int:
+    done, said = settings.command(args.words)
+    print(said) if done else bad(said)
+    return 0 if done else 1
+
+
 def cmd_agent(args: argparse.Namespace) -> int:
+    settings.fill(args, None if args.json else settings.load())  # the panel gives its own with each start
     if getattr(args, "temperature", None) is not None:  # env, so workers get it too
         os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
     if getattr(args, "seed", None) is not None:
@@ -741,6 +748,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if extra not in allow:
             allow.append(extra)
     sfile = agent.session_path(root)
+    history_days = max(0, int(args.history_days or 0))
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
         ui.other_agents = getattr(args, "other_agents", None)
@@ -749,8 +757,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True))
         a.hardware = {**hw.to_dict(), "model": model}
-        ui.saved_allow = args.allow is None
-        a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
+        ui.saved_allow, a.history_days = args.allow is None, history_days
         a.prune_history()
         _start_mode(a, args)
         return agent.json_repl(a, orchestrator=_conductor(args, root, model, ui, plan, profile, sfile) if args.orchestrator else None)
@@ -759,7 +766,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
-    ui.other_agents, ui.saved_allow = getattr(args, "other_agents", None), args.allow is None
+    ui.other_agents, ui.saved_allow = args.other_agents, args.allow is None
     if args.orchestrator and not boxed:
         intro.done()
         orch = _conductor(args, root, model, ui, plan, profile, sfile)
@@ -785,6 +792,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True))
+        a.history_days = history_days
+        a.prune_history()
     finally:
         intro.done()
     said: list[str] = []    # the box clears the screen first
@@ -1069,6 +1078,11 @@ def build_parser() -> argparse.ArgumentParser:
     pw.add_argument("number", help="the pull request's number, in this folder's GitHub project")
     pw.set_defaults(func=cmd_pr)
 
+    co = sub.add_parser("config", help="show or save your settings, for the terminal and VS Code")
+    co.add_argument("words", nargs=argparse.REMAINDER, metavar="NAME [VALUE | --reset | --remove COMMAND]",
+                    help="one setting, its new value (for allowCommands: one more command), or --reset for the default")
+    co.set_defaults(func=cmd_config)
+
     us = sub.add_parser("use", help="download a model if needed")
     us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
     us.add_argument("--dry-run", action="store_true")
@@ -1118,28 +1132,28 @@ def build_parser() -> argparse.ArgumentParser:
                     help="specialist profile: coder, sysops, ux, stats (default: coder)")
     ag.add_argument("--sysops", action="store_true", help="shorthand for --profile sysops (PLAN mode + read-only Linux allowlist)")
     ag.add_argument("--incognito", action="store_true", help="do not save session or history")
-    ag.add_argument("--history-days", type=int, default=0, metavar="N",
+    ag.add_argument("--history-days", type=int, metavar="N",
                     help="auto-delete past chats older than N days (0 keeps them)")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--allow-add", metavar="PREFIXES",
                     help="comma-separated command prefixes added to the default allowlist (the panel's mentat.allowCommands)")
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
-    ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
+    ag.add_argument("--auto-edit", action=argparse.BooleanOptionalAction, help="apply file edits without asking")
     ag.add_argument("--hands-off", action="append", default=[], metavar="PATH",
                     help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
-    ag.add_argument("--other-agents", choices=other_agents.CHOICES, default=other_agents.CHOICES[0],
+    ag.add_argument("--other-agents", choices=other_agents.CHOICES,
                     help="what Hands-off does when mentat wants to start claude, codex or another AI agent (default: reject)")
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
-    ag.add_argument("--no-attribution", dest="attribution", action="store_false",
-                    help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
+    ag.add_argument("--attribution", action=argparse.BooleanOptionalAction,
+                    help="add the mentat Co-Authored-By trailer to commits and the PR footer (on unless saved otherwise)")
     ag.add_argument("--worktrees", action=argparse.BooleanOptionalAction, default=None,
                     help="workers change files in their own git worktree and branch, with a checkpoint per step (on in the terminal chat)")
-    ag.add_argument("--no-checks", dest="checks", action="store_false",
-                    help="don't run the project's checks (tests, syntax) after edits or repair failures")
-    ag.add_argument("--no-notify", dest="notify", action="store_false",
-                    help="no desktop notification when mentat needs you, or ends a run of 30 seconds or more, while you're in another app")
+    ag.add_argument("--checks", action=argparse.BooleanOptionalAction,
+                    help="run the project's checks (tests, syntax) after edits and repair failures (on unless saved otherwise)")
+    ag.add_argument("--notify", action=argparse.BooleanOptionalAction,
+                    help="a desktop notification when mentat needs you, or ends a run of 30 seconds or more, while you're in another app (on unless saved otherwise)")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
     ag.add_argument("--temperature", type=_sampling(float), metavar="T",
                     help="sampling temperature for every model call, e.g. 0 for repeatable scripted runs "
