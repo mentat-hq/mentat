@@ -20,7 +20,7 @@ def named(root, ctx, files):
       const vscode = {{ DiagnosticSeverity: {{ Error: 0, Warning: 1 }}, window: {{ activeTextEditor: {{ document: {{ uri: uris[0] }} }} }},
         languages: {{ getDiagnostics: () => uris.map((u) => [u, [problem]]) }} }};
       const folders = {{ open: () => [{json.dumps(root)}], linked: () => ({{}}) }};
-      class P {{ {method} }} P.prototype._root = () => {json.dumps(root)}; P.prototype._projects = () => ({{}}); const p = new P();
+      class P {{ {method} }} P.prototype._root = () => {json.dumps(root)}; P.prototype._worksIn = folders.open; P.prototype._projects = () => ({{}}); const p = new P();
       {starter} process.stdout.write(starterContext({json.dumps(ctx)}, "Go.", (uri) => p._named(uri.fsPath)));"""
     return subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30, check=True).stdout
 
