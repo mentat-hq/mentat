@@ -950,7 +950,7 @@ class Orchestrator:
             text = str(m["content"]).strip()
             limit = chars * 3 if "Where it stopped" in text else chars  # the resume facts must survive the trim
             if len(text) > limit:
-                text = text[:limit] + " ..."
+                text = f"{text[:limit - 250]} ... {text[-250:]}"  # a report ends with what changed
             if m["role"] == "assistant" and text.removeprefix("fedaykin's report: ").startswith("(Stopped by"):
                 text = "STOPPED before finishing; the person moved on. " + text
             lines.append(f"{'Person' if m['role'] == 'user' else 'mentat'}: {text}")
@@ -1578,8 +1578,8 @@ class Orchestrator:
                 f"{what}. Don't repeat the step that got it stuck.")
 
     def _factual(self, summary: str) -> str:
-        """The worker report from facts (files changed, checks, git, undone edits); the model's text only gives the
-        short why, minus claims nothing backs (review item 3). A stopped run keeps its text."""
+        """The worker report from facts (files changed, checks, git, undone edits); the model's text stays,
+        minus claims nothing backs (review item 3). A stopped run keeps its text."""
         if self.was_cancelled or str(summary).startswith("error:"):
             return summary
         try:

@@ -332,8 +332,8 @@ Not switches: they move checks out of the model into the harness, which is what 
   test file is allowed (red step). About 3 s per edit of `agent.py`. A/B: `run.py --edit-check off`.
 - **Factual reports** (`src/mentat/facts.py`): the worker report the person reads lists files changed (+/- on
   disk), edits undone, checks and their real results, commits and push state from git, the PR link from `gh`'s
-  output. The model's text is cut to a short why, and a sentence claiming a push, commit, PR, merge or passing
-  tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
+  output. The model's text stands above them, tables and code included. Only a sentence claiming a push, commit,
+  PR, merge or passing tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
   bullets as notes under them.
 
 ### Fail-fast ladder: how an idea earns "on" (Dec 23)
