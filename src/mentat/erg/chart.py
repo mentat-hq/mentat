@@ -108,7 +108,7 @@ def _rows(d: dict, table: data.Table, x: str = "{x}", y: str = "{y}", h: str = "
     """The rows to look at under names of our own, x, y, g, what holds readings together, h, and the row in the file, i: a file's own column called x or n must not get in the way."""
     of = {f: duck.name(d[f]) if d.get(f) else "NULL" for f in ("x", "y")}
     g = f"left(regexp_replace(coalesce(CAST({duck.name(d['group'])} AS VARCHAR), '(empty)'), '\\s+', ' ', 'g'), 60)" if d.get("group") else "''"
-    return f"(SELECT {x.format(**of)} AS x, {y.format(**of)} AS y, {g} AS g, {h} AS h, {duck.name(data.ROW)} AS i FROM (SELECT * FROM {table.rows_sql} WHERE {spec.rows(d.get('where'), table.columns)}))"
+    return f"(SELECT {x.format(**of)} AS x, {y.format(**of)} AS y, {g} AS g, {h} AS h, {duck.name(table.row)} AS i FROM (SELECT * FROM {table.rows_sql} WHERE {spec.rows(d.get('where'), table.columns)}))"
 
 
 # ---- groups ----

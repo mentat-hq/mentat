@@ -222,7 +222,7 @@ def bosch(folder: Path) -> bool:
         for _ in range(10):
             copy.unlink(missing_ok=True)
             by = r.randrange(t.rows // 20, t.rows - t.rows // 20)
-            duck.query(f"""COPY (SELECT a.* EXCLUDE (num, fail, {duck.name(data.ROW)}), b.fail FROM (SELECT *, row_number() OVER () - 1 num FROM {t.rows_sql}) a
+            duck.query(f"""COPY (SELECT a.* EXCLUDE (num, fail, {duck.name(t.row)}), b.fail FROM (SELECT *, row_number() OVER () - 1 num FROM {t.rows_sql}) a
               JOIN (SELECT fail, (row_number() OVER () - 1 + {by}) % {t.rows} num FROM {t.rows_sql}) b USING (num) ORDER BY num) TO {duck.text(copy)} (FORMAT parquet)""", t.files, write=copy, timeout=600)
             moved = search.search(f"read_parquet({duck.file(copy)})", lay, "fail", lambda sql: duck.query(sql, [copy], timeout=600))
             false += bool(moved.clear())

@@ -158,28 +158,49 @@ def test_the_numbers_under_the_picture(show):
     assert p["pairs"] == [[1, 0, 10, "< 0.001", True]] and dict(p["test"]["cells"]) == {"F": "100", "groups df": "1", "error df": "8", "explained": "93%", "p": "< 0.001"}
 
 
-def test_a_filter_moves_nothing_but_the_readings(tmp_path, duckdb):
-    f, r = tmp_path / "lots.csv", random.Random(3)
-    f.write_text("\n".join(["when,shift,press,hardness", *(f"{datetime(2026, 3, 2) + timedelta(minutes=9 * i):%Y-%m-%d %H:%M},{'AB'[i % 2]},P{i % 7},{r.gauss(50 + i % 7 % 3, 1 + i % 2):.4f}" for i in range(30_000))]) + "\n")
-    t = data.table(f, tmp_path / "home")
+def _drawing(file, home):
+    t = data.table(file, home)
+
+    def ask(sql):
+        return duck.query(sql, t.files)
 
     def draw(like=None, **d):
-        d = {"chart": "compare", "y": "hardness", "group": "press", "x": "when"} | d
-
-        def ask(sql):
-            return duck.query(sql, t.files)
+        d = {"chart": "compare", "y": "hardness", "group": "press"} | d
         return picture.compare(d, t, chart._rows(d, t), ask, chart._compare(d, t, ask), like)
-    every = draw()
-    late = draw(every, where=[["shift", "=", "B"]])
-    one = draw(every, where=[["press", "in", ["P5", "P1", "P2"]]])
-    for p in (late, one):
-        assert p["y"] == every["y"] and p["each"] == every["each"]
-        assert [(g["name"], g["tone"]) for g in p["groups"]] == [(g["name"], g["tone"]) for g in every["groups"] if g["name"] in {g["name"] for g in p["groups"]}]
-    # no reading that was drawn and stays goes away, and it keeps its height
-    names = [g["name"] for g in every["groups"]]
-    before = {y for y, g in zip(every["dots"][1::3], every["dots"][2::3]) if names[g] in ("P1", "P2", "P5")}
-    assert len(every["dots"]) == len(one["dots"]) == 3 * picture.DOTS and len(before - set(one["dots"][1::3])) < 5  # a few lie beside the scale
-    assert draw()["dots"] == every["dots"]
+    return draw, lambda p, timed, **d: picture.marked(p, timed, chart._rows({"y": "hardness", "group": "press"} | d, t), ask)
+
+
+def _dots(p):
+    return set(zip(*[iter(p["dots"])] * 3))
+
+
+def test_a_filter_moves_nothing(tmp_path, duckdb):
+    f, r = tmp_path / "lots.csv", random.Random(3)
+    f.write_text("\n".join(["when,shift,step,press,hardness", *(f"{datetime(2026, 3, 2) + timedelta(minutes=9 * i):%Y-%m-%d %H:%M},{'AB'[i % 2]},Step {i // 7 % 12},P{i % 7},{r.gauss(50 + i % 7 % 3, 1 + i % 2):.4f}" for i in range(30_000))]) + "\n")
+    draw, marked = _drawing(f, tmp_path / "home")
+    for x in ("when", "step"):
+        every = draw(x=x)
+        assert len(every["dots"]) == 3 * picture.DOTS and draw(x=x)["dots"] == every["dots"]
+        for where in (["shift", "=", "B"], ["press", "in", ["P5", "P1", "P2"]], ["when", ">=", "2026-04-20"], ["step", "in", ["Step 3", "Step 10"]]):
+            p = draw(every, x=x, where=[where])
+            assert (p["y"], p["x"], p["each"], [g["name"] for g in p["groups"]]) == (every["y"], every["x"], every["each"], [g["name"] for g in every["groups"]])
+            stay = marked(every, x == "when", x=x, where=[where])
+            assert sum(stay["n"]) == sum(g["n"] for g in p["groups"]) and len(stay["points"]) == picture.LIT
+            assert {tuple(q[:3]) for q in stay["points"]} & _dots(every) <= _dots(p) and len(_dots(p) & _dots(every)) > 500  # what was drawn and stays is drawn, where it was
+    some = draw(draw(x="when"), x="when", where=[["press", "in", ["P5", "P1", "P2"]]])
+    warm = [g["name"] for g in some["groups"] if g["tone"]]
+    assert warm and all(g in some["title"] for g in warm)
+    assert [g["n"] > 0 for g in some["groups"]].count(True) == 3 and [g["mean"] is None for g in some["groups"]].count(True) == 4
+
+
+def test_a_filter_that_leaves_only_far_readings_shows_them(tmp_path, duckdb):
+    f, r = tmp_path / "lots.csv", random.Random(3)
+    f.write_text("\n".join(["sensor,press,hardness", *(f"{'bad' if i % 33 == 0 else 'good'},P{i % 4},{r.gauss(500 if i % 33 == 0 else 90, 1):.3f}" for i in range(2000))]) + "\n")
+    draw, _ = _drawing(f, tmp_path / "home")
+    p = draw(every := draw(), where=[["sensor", "=", "bad"]])
+    assert every["y"][1] < 100 and p["y"][0] == every["y"][0] and p["y"][1] > 500 and (p["below"], p["above"]) == (0, 0)
+    one = draw(draw(where=[["press", "in", ["P1", "P3"]]]))  # a picture from before the file had more groups
+    assert [g["name"] for g in one["groups"]] == ["P1", "P3", "P0", "P2"] and all(g["n"] for g in one["groups"])
 
 
 def test_words_and_numbers_come_in_their_order(show):
@@ -195,15 +216,22 @@ def test_words_and_numbers_come_in_their_order(show):
 def test_marked_readings_stand_where_the_picture_has_them(tmp_path, duckdb):
     f = tmp_path / "lots.csv"
     f.write_text("\n".join([*_lots(), "L900,P9,,B1,88"]) + "\n")
-    t = data.table(f, tmp_path / "home")
-
-    def ask(sql):
-        return duck.query(sql, t.files)
-    for x, timed in (("when", True), ("batch", False), (None, False)):
-        d = {"chart": "compare", "y": "hardness", "group": "press"} | ({"x": x} if x else {})
-        p = picture.compare(d, t, chart._rows(d, t), ask, chart._compare(d, t, ask))
-        got = picture.marked(p, timed, chart._rows(d | {"where": [["press", "in", ["P2", "P9"]]]}, t), ask)
+    draw, marked = _drawing(f, tmp_path / "home")
+    for x in ("when", "batch", None):
+        d = {"x": x} if x else {}
+        p = draw(**d)
+        got = marked(p, x == "when", **d, where=[["press", "in", ["P2", "P9"]]])
         assert {g["name"]: n for g, n in zip(p["groups"], got["n"])} == {"P1": 0, "P2": 100, "P3": 0, "P4": 0, "P9": 1}
         assert len(got["points"]) == 101
         there = [tuple(q[:3]) for q in got["points"] if q[0] is not None]
-        assert len(there) == (0 if not x else 100 if timed else 101) and set(there) <= set(zip(*[iter(p["dots"])] * 3))
+        assert len(there) == {"when": 100, "batch": 101, None: 0}[x] and set(there) <= _dots(p)
+
+
+def test_odd_columns_of_a_parquet_file(tmp_path, duckdb):
+    f = tmp_path / "odd.parquet"
+    duck.query(f"""COPY (SELECT i % 2 = 0 AS yes, (i % 5 / 10)::FLOAT AS dose, 'P' || (i % 3) press, 90 + hash(i) % 100 / 50 AS hardness, 1 AS file_row_number, 'x' AS "mentat row" FROM range(600) t(i)) TO {duck.text(f)} (FORMAT parquet)""", write=f)
+    draw, marked = _drawing(f, tmp_path / "home")
+    for x, places in (("yes", ["false", "true"]), ("dose", ["0.0", "0.1", "0.2", "0.3", "0.4"])):
+        p = draw(x=x)
+        assert p["x"]["places"] == places and len(p["dots"]) == 3 * 600
+        assert {tuple(q[:3]) for q in marked(p, False, x=x)["points"]} == _dots(p)

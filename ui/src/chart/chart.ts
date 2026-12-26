@@ -4,7 +4,7 @@ import { axis, said, when } from "./axis";
 /** Lowest and highest reading within 1.5 box heights, and the quartiles between them. */
 export type Box = [low: number, q1: number, median: number, q3: number, high: number];
 export type Group = {
-  name: string; n: number; mean: number;
+  name: string; n: number; mean: number | null;  // none without readings, as under a filter
   box: Box | null;  // null under 5 readings: they are all in `far`
   out: number;  // readings beyond the whiskers, of which `far` holds some: value, sideways place from -0.5 to 0.5
   far: [number, number][];
@@ -121,7 +121,7 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
       }
       for (const [x, y, g, side] of layer?.points ?? []) {
         if (x !== null) dot(X(x), Y(y), 2.6, g, 0.95);
-        dot(X0 + (g + 0.5) * slot + side * w * 1.4, Y(y), 2.2, g, 0.95);
+        dot(X0 + (g + 0.5) * slot + side * w * 0.6, Y(y), 2, g, 0.6);  // as far to the side as the readings outside a box
       }
       pen.globalAlpha = 1;
     };
@@ -149,8 +149,8 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
       if (g.box) box(right, x, w, g.box, i);
       for (const [v, side] of g.far) if (v >= p.y[0] && v <= p.y[1])
         own(i, add(right, "circle", { cx: x + side * w * 0.6, cy: Y(v), r: g.box ? 1.6 : 2.2, style: `fill:var(${color[i]})` }), 0.8);
-      if (g.box && g.reach !== null) own(i, add(right, "path", { d: `M${c} ${Y(g.mean - g.reach)}V${Y(g.mean + g.reach)}`, class: "range" }));
-      if (g.box) own(i, add(right, "circle", { cx: c, cy: Y(g.mean), r: Math.min(3, w / 4), class: "mean" }));
+      if (g.box && g.mean !== null && g.reach !== null) own(i, add(right, "path", { d: `M${c} ${Y(g.mean - g.reach)}V${Y(g.mean + g.reach)}`, class: "range" }));
+      if (g.box && g.mean !== null) own(i, add(right, "circle", { cx: c, cy: Y(g.mean), r: Math.min(3, w / 4), class: "mean" }));
     });
     const words = add(svg, "g", {});
     const names = () => {
@@ -237,7 +237,7 @@ export function trendBox(host: HTMLElement, p: Picture, chose: (group: number) =
         said = [places[place] ?? "", ...p.cells.filter((c) => c[0] === place).sort((a, b) => Number(named.includes(b[1])) - Number(named.includes(a[1]))).slice(0, 12).map((c) => `${p.groups[c[1]]?.name}: median ${value(c[2][2])} (${count(c[3])})`)];
       } else if (mx >= X0) {
         const g = p.groups[over], differ = different[over]?.size ?? 0;
-        if (!g) return;
+        if (!g || g.mean === null) return;
         at = X0 + (over + 0.5) * slot;
         aside = 0;
         said = [`${p.groupName} ${g.name}`, `mean ${value(g.mean)}${g.reach === null ? "" : ` (95% range ${value(g.mean - g.reach)} to ${value(g.mean + g.reach)})`}`,

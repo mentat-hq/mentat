@@ -37,10 +37,11 @@ HERE = Path(__file__).parent
 
 def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer, like: dict | None = None) -> dict:
     """The numbers of the chart, as ui/src/chart/chart.ts names them. `rows` gives x, y, g and i. `like` is this chart without its filter:
-    order, colors, y axis and stretches of time stay as they are there, so that a filter moves nothing but the readings."""
+    its groups, places, axes and stretches of time stay, so that a filter moves nothing. Only a y axis that would hide the boxes that are left gets longer."""
     timed = bool(d.get("x")) and table.columns[d["x"]].kind == "time"
-    keep = f"CREATE TEMP TABLE r AS SELECT i, {'epoch_ms(x)' if timed else 'x'} AS x, y::DOUBLE AS y, g FROM {rows} WHERE y IS NOT NULL AND g <> '(empty)';"
-    near = "low = high OR x BETWEEN low - 20 * (high - low) AND high + 20 * (high - low)" if timed else "x IS NOT NULL"  # a date like 9999-12-31 must not squeeze the rest
+    old = like and like["x"]
+    keep = f"CREATE TEMP TABLE r AS SELECT i, {'epoch_ms(x)' if timed else 'x::VARCHAR'} AS x, y::DOUBLE AS y, g FROM {rows} WHERE y IS NOT NULL AND g <> '(empty)';"
+    near = f"x BETWEEN {old['range'][0]} AND {old['range'][1]}" if timed and old else "low = high OR x BETWEEN low - 20 * (high - low) AND high + 20 * (high - low)" if timed else "x IS NOT NULL"  # a date like 9999-12-31 must not squeeze the rest
     span = ask([keep, f"""SELECT {'min(x) FILTER (ok)::BIGINT a, max(x) FILTER (ok)::BIGINT b, ' if timed else ''}count(DISTINCT x) FILTER (ok) n, count(*) FILTER (ok) placed, count(*) readings, count(DISTINCT g) k
       FROM (SELECT x, g, ({near}) ok FROM r{', (SELECT quantile_cont(x, 0.25) low, quantile_cont(x, 0.75) high FROM r)' if timed else ''});"""])[-1][0]
     if not span["readings"]:
@@ -58,29 +59,32 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer,
     ends = f"(SELECT min(low) low, max(high) high, (max(high) - min(low)) / 4 room FROM (SELECT low, high FROM w UNION ALL SELECT a, b FROM c WHERE n >= {BOX}))"
     parts = [keep, fences.format("", ""), cells, "SELECT * FROM q JOIN w USING (g) ORDER BY g;",
              f"SELECT g, y, (hash(i) % 1000) / 1000 - 0.5 side, count(*) OVER (PARTITION BY g) out FROM r JOIN q USING (g) JOIN w USING (g) WHERE y < low OR y > high OR n < {BOX} QUALIFY row_number() OVER (PARTITION BY g ORDER BY hash(i)) <= {FAR};",
-             f"SELECT min(y) least, max(y) most, min(y) FILTER (y >= low - room) low, max(y) FILTER (y <= high + room) high FROM r, {ends};",
+             f"SELECT min(low) inner_low, max(high) inner_high, min(y) least, max(y) most, min(y) FILTER (y >= low - room) low, max(y) FILTER (y <= high + room) high FROM r, {ends};",
              "SELECT p, g, mean, n FROM c ORDER BY p, g;",
              f"SELECT x, {place if d.get('x') else 0} p, y, g, (hash(i) % 1000) / 1000 - 0.5 side FROM r{placed} ORDER BY row_number() OVER (PARTITION BY p, g ORDER BY hash(i)), hash(i) LIMIT {DOTS};" if d.get("x") else "SELECT 0 WHERE false;"]
     if d.get("x") and not timed:
         parts += ["DROP TABLE q; DROP TABLE w;", fences.format("x,", "x,"), "SELECT * FROM q JOIN w USING (x, g) ORDER BY x, g;"]
     got = ask(parts)
     groups, far, (ends,), trend, dots = got[:5]
+    by = {g["g"]: g for g in groups}
     if like:
         names = [g["name"] for g in like["groups"]]
+        names += [g for g in by if g not in names]
     elif len(groups) > 4 and table.columns[d["group"]].use == "unordered":
         names = [g["g"] for g in sorted(groups, key=lambda g: -g["mean"])]
     else:
         names = _order(table.columns[d["group"]], [g["g"] for g in groups])
-    groups.sort(key=lambda g: names.index(g["g"]))
-    names = [g["g"] for g in groups]
-    tones = [g["tone"] for g in like["groups"] if g["name"] in names] if like else _tones(names, found.test, bool(d.get("x")))
+    groups = [by.get(g) or {"g": g, "n": 0, "mean": None} for g in names]
+    tones = [g["tone"] for g in like["groups"]] if like and d.get("x") and len(names) == len(like["groups"]) <= 4 else _tones(names, found.test, bool(d.get("x")))  # a color each, or for what the title names
     at = {g: i for i, g in enumerate(names)}
     room = (ends["high"] - ends["low"] or abs(ends["high"]) or 1) * 0.03
-    y = like["y"] if like else [ends["low"] - room, ends["high"] + room]
+    y = [ends["low"] - room, ends["high"] + room]
+    if like:
+        y = like["y"] if like["y"][0] <= ends["inner_low"] and ends["inner_high"] <= like["y"][1] else [min(y[0], like["y"][0]), max(y[1], like["y"][1])]
     test = found.test
     out = {
         "yName": d["y"], "groupName": d["group"], "y": y, "x": None, "each": each, "points": not d.get("x") or timed or bool(d.get("points")), "dots": [], "cells": [], "below": 0, "above": 0,
-        "mean": sum(g["n"] * g["mean"] for g in groups) / span["readings"], "test": _test(found), "pairs": _pairs(test, at) if test else [],
+        "mean": sum(g["n"] * g["mean"] for g in by.values()) / span["readings"], "test": _test(found), "pairs": _pairs(test, at) if test else [],
         "groups": [{"name": g["g"], "n": g["n"], "mean": test.means.get(g["g"], g["mean"]) if test else g["mean"], **_range(test, g["g"]), "tone": tone, "box": [g["low"], g["a"], g["mid"], g["b"], g["high"]] if g["n"] >= BOX else None,
                     "out": max([f["out"] for f in far if f["g"] == g["g"]], default=0) if g["n"] >= BOX else 0, "far": [[f["y"], f["side"]] for f in far if f["g"] == g["g"]],
                     "trend": [[t["p"], t["mean"], t["n"]] for t in trend if t["g"] == g["g"]] if timed else []} for g, tone in zip(groups, tones)]}
@@ -89,15 +93,19 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer,
     if not d.get("x") or not span["placed"]:
         return out
     places = sorted({t["p"] for t in trend}) if timed else _order(table.columns[d["x"]], [t["p"] for t in trend])
+    if old and not timed:
+        places = old["places"] + [p for p in places if p not in old["places"]]
     if timed:
         slot = 0 if each or len(places) < 2 else statistics.median(b - a for a, b in itertools.pairwise(places))  # readings of one time stand side by side, group by group
         edge = slot * 0.6 or (span["b"] - span["a"]) * 0.015
         out["x"] = {"name": d["x"], "range": [span["a"] - edge, span["b"] + edge], "places": None, "slot": slot}
+        if old:
+            slot, out["x"] = old["slot"], old
         for g in out["groups"] if each else []:  # the first and last stretch are cut off where the data ends
             g["trend"] = [[(max(p - each / 2, span["a"]) + min(p + each / 2, span["b"])) / 2, *more] for p, *more in g["trend"]]
     else:
         slot, number = 1, {p: i for i, p in enumerate(places)}
-        out["x"] = {"name": d["x"], "range": [-0.5, len(places) - 0.5], "places": [str(p) for p in places], "slot": slot}
+        out["x"] = {"name": d["x"], "range": [-0.5, len(places) - 0.5], "places": places, "slot": slot}
         out["cells"] = [[number[c["x"]], at[c["g"]], [c["low"], c["a"], c["mid"], c["b"], c["high"]] if c["n"] >= BOX else [c["mid"]] * 5, c["n"]] for c in got[5]]
     for r in dots:
         if y[0] <= r["y"] <= y[1]:

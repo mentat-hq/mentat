@@ -21,7 +21,6 @@ from .columns import MANY, Column
 
 FORMAT = 5  # of the copy: a higher one makes all copies again
 KEEP = 30
-ROW = "mentat row"  # the column with a row's place in the file, for charts that draw some of the rows: the same ones under every filter
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
 READS = (".csv", ".tsv", ".txt", ".parquet")
@@ -38,6 +37,7 @@ class Table:
     rows: int
     columns: dict[str, Column]
     notes: list[str]  # how it was read, for the answer
+    row: str  # the column of rows_sql with a row's place in the file: charts that draw some of the rows draw the same ones under every filter
     tall: tall.Tall | None = None  # one column says what was measured in each row
 
 
@@ -78,8 +78,13 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
             raise duck.DataError(f"the copy of {path.name} couldn't be saved in {home}")
     os.utime(place)
     file = path if about["direct"] else place / "table.parquet"
-    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", file_row_number AS {duck.name(ROW)}"), [file], str(path), about["rows"],
-                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], tall.Tall(**about["tall"]) if about["tall"] else None)
+    row, number = "mentat row", "file_row_number"
+    while row in about["columns"]:
+        row += " "
+    if number in {c.lower() for c in about["columns"]}:  # DuckDB would take the file's own column of that name
+        number = "row_number() OVER ()"
+    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"], f", {number} AS {duck.name(row)}"), [file], str(path), about["rows"],
+                 {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], row, tall.Tall(**about["tall"]) if about["tall"] else None)
 
 
 def _saved(place: Path) -> dict | None:

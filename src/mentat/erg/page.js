@@ -172,7 +172,7 @@
         }
         for (const [x2, y, g, side] of layer?.points ?? []) {
           if (x2 !== null) dot(X(x2), Y(y), 2.6, g, 0.95);
-          dot(X0 + (g + 0.5) * slot + side * w * 1.4, Y(y), 2.2, g, 0.95);
+          dot(X0 + (g + 0.5) * slot + side * w * 0.6, Y(y), 2, g, 0.6);
         }
         pen.globalAlpha = 1;
       };
@@ -200,8 +200,8 @@
         if (g.box) box(right, x2, w, g.box, i);
         for (const [v, side] of g.far) if (v >= p2.y[0] && v <= p2.y[1])
           own(i, add(right, "circle", { cx: x2 + side * w * 0.6, cy: Y(v), r: g.box ? 1.6 : 2.2, style: `fill:var(${color[i]})` }), 0.8);
-        if (g.box && g.reach !== null) own(i, add(right, "path", { d: `M${c} ${Y(g.mean - g.reach)}V${Y(g.mean + g.reach)}`, class: "range" }));
-        if (g.box) own(i, add(right, "circle", { cx: c, cy: Y(g.mean), r: Math.min(3, w / 4), class: "mean" }));
+        if (g.box && g.mean !== null && g.reach !== null) own(i, add(right, "path", { d: `M${c} ${Y(g.mean - g.reach)}V${Y(g.mean + g.reach)}`, class: "range" }));
+        if (g.box && g.mean !== null) own(i, add(right, "circle", { cx: c, cy: Y(g.mean), r: Math.min(3, w / 4), class: "mean" }));
       });
       const words = add(svg, "g", {});
       const names = () => {
@@ -288,7 +288,7 @@
           said2 = [places[place] ?? "", ...p2.cells.filter((c) => c[0] === place).sort((a, b) => Number(named.includes(b[1])) - Number(named.includes(a[1]))).slice(0, 12).map((c) => `${p2.groups[c[1]]?.name}: median ${value(c[2][2])} (${count(c[3])})`)];
         } else if (mx >= X0) {
           const g2 = p2.groups[over], differ = different[over]?.size ?? 0;
-          if (!g2) return;
+          if (!g2 || g2.mean === null) return;
           at = X0 + (over + 0.5) * slot;
           aside = 0;
           said2 = [
@@ -370,7 +370,7 @@
       make("h2", "", "Means"),
       table([
         [p2.groupName, "Readings", "Mean", "Std error", "Lower 95%", "Upper 95%"],
-        ...p2.groups.map((g, i) => [names[i] ?? "", g.n.toLocaleString("en"), value(g.mean), g.error ? said(g.error, exact) : fine(g.error), fine(g.reach === null ? null : g.mean - g.reach), fine(g.reach === null ? null : g.mean + g.reach)])
+        ...p2.groups.flatMap((g, i) => g.mean === null ? [] : [[names[i] ?? "", g.n.toLocaleString("en"), value(g.mean), g.error ? said(g.error, exact) : fine(g.error), fine(g.reach === null ? null : g.mean - g.reach), fine(g.reach === null ? null : g.mean + g.reach)]])
       ]),
       make("p", "note", "The 95% range comes from each group's own spread, with 5 readings or more.")
     );
