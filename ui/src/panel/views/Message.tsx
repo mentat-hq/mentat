@@ -1,5 +1,6 @@
 import { createMemo, For, Show } from "solid-js";
 import { nodes } from "../../shared/dom";
+import { Markdown } from "../../shared/Markdown";
 import { ownText, plain } from "../chat";
 import type { Job, ReplyItem, UserItem } from "../store";
 import { itemEl, s } from "../store";
@@ -75,7 +76,7 @@ export const Reply = (p: { item: ReplyItem }) => (
     </Show>
     <Show when={(p.item.chips || !!p.item.ack) && p.item.fresh}>{(f) => <NewLine is={f()} />}</Show>
     {nodes(p.item.html)}
-    <Show when={p.item.body !== null}><div innerHTML={p.item.body ?? ""} /></Show>
+    <Show when={p.item.body !== null}><Markdown html={p.item.body ?? ""} /></Show>
     <Show when={p.item.settled && ownText(p.item)}>{(text) => <MessageBar id={p.item.id} text={text()} sent={false} />}</Show>
     <PickQuote id={p.item.id} />
   </div>
