@@ -59,6 +59,7 @@
       {
         "command": "mentat.newChat",
         "title": "New Chat",
+        "enablement": "!mentat.running",
         "category": "mentat",
         "icon": "$(add)"
       },
@@ -71,6 +72,7 @@
       {
         "command": "mentat.incognito",
         "title": "New Ghost Chat",
+        "enablement": "!mentat.running",
         "category": "mentat",
         "icon": {
           "light": "media/ghost-light.svg",

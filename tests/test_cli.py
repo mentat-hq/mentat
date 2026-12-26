@@ -175,6 +175,7 @@ SMOKE = {
     "engine": (["engine", "status"], "engine: "),
     "gpu": (["gpu", "--json"], '"engine"'),
     "loops": (["loops"], "No open loops."),
+    "sietch": (["sietch"], "Trusted sites"),
     "pr": None,  # asks GitHub; covered by test_prwatch.py
     "use": (["use", "fake:1b", "--dry-run"], "mentat would use fake:1b"),
     "config": (["config", "model"], "model: "),
@@ -278,7 +279,7 @@ def test_banner_in_a_terminal_has_the_sigil_in_colour(fake, proj, term):
     t = term(AGENT, env, proj)
     t.wait("shift+tab to cycle")
     assert "Accessing workspace" not in t.text
-    assert "▀" in t.text and "\033[38;5;166m" in t.text and __version__ in t.text
+    assert "▟" in t.text and "\033[38;5;166m" in t.text and __version__ in t.text
     t.type("/quit")
     assert t.close() == 0
 
@@ -303,7 +304,7 @@ def test_banner_does_not_animate_on_a_narrow_terminal(fake, proj, term):
     _trust(env, proj)
     t = term(AGENT, env, proj)
     t.wait("edit mode")
-    assert "\033[6A" not in t.text and "▀" in t.text
+    assert "\033[6A" not in t.text and "▟" in t.text
     t.type("/quit")
     assert t.close() == 0
 
@@ -313,7 +314,7 @@ def test_no_color_terminal_has_no_colour(fake, proj, term):
     _trust(env, proj)
     t = term(AGENT, env, proj)
     t.wait("shift+tab to cycle")
-    assert "\033[38;5" not in t.text and "▀" in t.text
+    assert "\033[38;5" not in t.text and "▟" in t.text
     t.type("/quit")
     assert t.close() == 0
 

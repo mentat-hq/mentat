@@ -4,7 +4,9 @@ from __future__ import annotations
 import ast
 import atexit
 import copy
+import fnmatch
 import glob
+import itertools
 import os
 import re
 import shlex
@@ -450,6 +452,9 @@ def remember_options(ui, command: str) -> dict:
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     if _uploads(ui, cmd):
+        from . import sites
+        if site := sites.on_card(ui, cmd):
+            return {"why": "Sends data to a site you haven't trusted:", "site": site}
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     prefix = command_prefix(cmd)
     if prefix and _auto_allowed(ui, cmd, [prefix]):
@@ -586,19 +591,15 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
         return f"it starts another AI agent, {name}"
     if to := _uploads(ui, command):
         return f"it sends data to {to}"
+    acc = getattr(ui, "access", None)
+    _here = _here or (acc.root if acc is not None else Path.cwd())
+    parts = _parts_and_folders(ui, command, _here)
+    if why := _opens_key(ui, parts):
+        return why
     why = hands_off_why(ui, command)
     if not why or not sandbox_ready() or not _guard_ready():
         return why
-    acc = getattr(ui, "access", None)
-    _here = _here or (acc.root if acc is not None else Path.cwd())
-    run_in = _folders_after_cd(ui, command, _here)
-    visited = list(dict.fromkeys([_here, *(d for ds in run_in.values() for d in ds)]))
-    heres, last = visited, ()
-    for text in dict.fromkeys(text for text, _ in each_command(command)):
-        try:
-            tokens = _tokenize(text)
-        except ValueError:
-            tokens = [(w, False) for w in text.split()]
+    for text, tokens, every, heres in parts:
         files = [i for i in range(1, len(tokens)) if tokens[i - 1][1] and set(tokens[i - 1][0]) & set("<>")]
         words = [w for i, (w, op) in enumerate(tokens) if not op and i not in files]
         prog = Path(words[0]).name if words else ""
@@ -612,11 +613,6 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
             return "it copies to or from another machine"
         if prog in ("code", "code-insiders") and any("install-extension" in w for w in words):
             return "it installs or removes a VS Code extension"
-        every = [w for w, op in tokens if not op]
-        if (key := tuple(every)) in run_in:
-            heres, last = list(run_in[key]), key
-        elif key and last[-len(key):] != key:  # else the same command without the `if` or X=1 in front
-            heres, last = visited, ()
         if why := _reaches_private(ui, every, zones, prog in _ONLY_READS and not files, heres):
             return why
         if _depth < 2 and (prog in _SHELL_PROGS or prog in ("eval", "trap")):  # bash -c 'docker ps'
@@ -627,6 +623,107 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
                             for here in heres if (y := hands_off_asks(ui, w, _depth + 1, here))), ""):
                 return why
     return ""
+
+def _parts_and_folders(ui, command: str, here: Path) -> list[tuple[str, list[tuple[str, bool]], list[str], list[Path]]]:
+    """Each command in the text: the text, its tokens, its words, and the folders it may run in."""
+    run_in = _folders_after_cd(ui, command, here)
+    visited = list(dict.fromkeys([here, *(d for ds in run_in.values() for d in ds)]))
+    out, heres, last = [], visited, ()
+    for text in dict.fromkeys(text for text, _ in each_command(command)):
+        try:
+            tokens = _tokenize(text)
+        except ValueError:
+            tokens = [(w, False) for w in text.split()]
+        every = [w for w, op in tokens if not op]
+        if (key := tuple(every)) in run_in:
+            heres, last = list(run_in[key]), key
+        elif key and last[-len(key):] != key:  # else the same command without the `if` or X=1 in front
+            heres, last = visited, ()
+        out.append((text, tokens, every, heres))
+    return out
+
+def _shows_names_only(acc, words: list[str], heres: list[Path]) -> bool:
+    """ls, rm, echo, test, find, `git add`: they never print what is in the files they name."""
+    if words[:2] == ["git", "mv"]:  # under a name that isn't a key's, the next command could print it
+        to = next((os.path.expanduser(w) for w in reversed(words[2:]) if not w.startswith("-")), "")
+        return all(acc.is_secret(here / to) or os.path.isdir(here / to) for here in heres)
+    if words[:1] == ["git"]:
+        return (words[1:2] in (["add"], ["status"], ["rm"], ["check-ignore"], ["reset"], ["ls-files"])
+                or words[1:3] in (["restore", "--staged"], ["restore", "-S"])) and not any(  # -p, -e, -i, -v, --stdin show text
+            re.match(r"-\w*[peiv]|--(?:pa|e|inter|v|st(?!a)|s$)", w) for w in words[2:])
+    if words[:1] == ["find"]:
+        return not any(w.startswith(("-exec", "-ok", "-files")) for w in words)
+    return words[:1] in ([x] for x in ("ls", "rm", "chmod", "chown", "touch", "test", "[", "[[", "stat", "echo", "printf"))
+
+# Options of grep, rg, ag, ack and git grep that name no file, and those followed by a number.
+_SEARCH_OPTION = re.compile(r"-[rRniIlLwvEFGPHhoqscaxzUuSNbZ0]*(?:[ABCm]?\d+)?|--(?:(?:include|exclude|exclude-dir|glob|type|colou?r|context|max-count)=.*|"
+                            r"line-number|ignore-case|files-with-matches|word-regexp|fixed-strings|count|hidden|no-heading|colou?r|cached|untracked)")
+_SEARCH_NUMBER = re.compile(r"-[rRniIlLwvEFGPHhoqscaxzUuSNbZ0]*[ABCm]")
+
+def _without_search_text(words: list[str]) -> list[str]:
+    """The words of a grep without the text it looks for, which may be a key's name. All of them when an option isn't known."""
+    prog = Path(words[0]).name if words else ""
+    first = 2 if words[:2] == ["git", "grep"] else 1
+    if first == 1 and prog not in ("grep", "egrep", "fgrep", "rg", "ag", "ack"):
+        return words
+    text, given, i = None, set(), first
+    while i < len(words):
+        w, after = words[i], words[i + 1:i + 2]
+        if w == "--":
+            text = i + 1 if text is None else text
+            break
+        if w == "-e":
+            given.add(i + 1)
+        if w == "-e" or (_SEARCH_NUMBER.fullmatch(w) and after and after[0].isdigit()) or (prog == "rg" and w in ("-t", "-T", "-g")):
+            i += 1
+        elif w.startswith("-") and (w == "-" or not _SEARCH_OPTION.fullmatch(w)):
+            return words
+        elif not w.startswith("-") and text is None:
+            text = i
+        i += 1
+    given = given or {text}
+    return [w for i, w in enumerate(words) if i not in given or re.search(r"[*?\[]", w)]  # the shell may fill in a wildcard
+
+def _opens_key(ui, parts: list, depth: int = 0) -> str:
+    """Why these commands ask in any folder: a word leads to a key file (or other credentials) that is there."""
+    acc = getattr(ui, "access", None)
+    for _, tokens, words, heres in parts if acc is not None else ():
+        run = words[next((i for i, w in enumerate(words) if w not in _SHELL_KEYWORDS and not _ASSIGN.match(w)), 0):]
+        to_file = [i for i in range(1, len(tokens)) if tokens[i - 1][1] and set(tokens[i - 1][0]) & set("<>")]
+        plain = [w for i, (w, op) in enumerate(tokens) if not op and i not in to_file]
+        at = len(words) - len(run)
+        if _shows_names_only(acc, plain[at:], heres):
+            continue
+        words = [*(tokens[i][0] for i in to_file), *plain[:at], *_without_search_text(plain[at:])]
+        names = [Path(w).name for w in run]
+        shell = names[:1] in (["eval"], ["trap"], ["watch"]) or any(n in _SHELL_PROGS for n in names)
+        code = _inline_code(run) or names[:1] in (["eval"], ["trap"], ["watch"], ["sed"], ["awk"], ["gawk"], ["mawk"])
+        for word in (_fill_text(ui, w) for w in words):
+            pieces = re.findall(r"[^\s'\"(){}\[\];|&<>,=`]+", word) if code and not shell else []
+            for here in heres:
+                if key := next((x for x in dict.fromkeys([word, *pieces, *acc.path_readings(word)])
+                                if _is_key(acc, here, x, x == word or x in pieces)), ""):
+                    return f"{key} holds credentials"
+                if code and shell and depth < 3 and re.search(r"\s", word) and (
+                        why := _opens_key(ui, _parts_and_folders(ui, word, here), depth + 1)):
+                    return why
+    return ""
+
+def _is_key(acc, here: Path, name: str, fill: bool) -> bool:
+    """The name leads to credentials that are there. `fill`: also try a wildcard in its last part."""
+    try:
+        p = here / os.path.expanduser(name)
+        found = [p] if name and os.path.lexists(p) else []
+        if fill and not found and re.search(r"[*?\[]", p.name) and not name.startswith("-") and p.parent.is_dir():
+            folder = p.parent.resolve()
+            every = acc.is_secret(folder)
+            with os.scandir(folder) as names:  # only a link or a key's name needs a closer look: there may be thousands
+                found = [folder / e.name for e in itertools.islice(names, 20000)
+                         if fnmatch.fnmatchcase(e.name, p.name) and (e.name[0] != "." or p.name[0] == ".") and (
+                             every or e.is_symlink() or access_mod._SECRET_NAMES.match(e.name) or e.name in access_mod._SECRET_FILES)]
+        return any(x.exists() and acc.is_secret(x.resolve()) for x in found)
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, None]]:
     """The words of each command and the folders it runs in, after `cd FOLDER` with a plain name. One in ( ) counts there."""
@@ -1066,37 +1163,37 @@ def read_guard_log(path: str) -> str:
     except OSError:
         return ""
 
-def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False) -> list[str] | None:
+def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
+                 keep: list[Path] = ()) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
-    script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
+    script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
+    folders in `keep`. None when bwrap isn't installed or can't make namespaces here."""
     if isinstance(zones, ReadOnly):
         return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
         return None
     exe = shutil.which("bwrap") or "bwrap"
-    home = (home or Path.home())
-    argv = [exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    home = (home or Path.home()).resolve()
+    tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
+    from . import sietch
+    front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
+    room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
+    argv = [*room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
-    tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
     if tmp:
-        argv += _scratch_binds() if scratch else []
+        argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
     extra = [home / c for c in _HOME_CACHES]
-    for z in zones:  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
-        dotgit = Path(z) / ".git"
-        if dotgit.is_file():
-            m = re.match(r"gitdir:\s*(.+)", dotgit.read_text(errors="replace").strip())
-            if m:
-                gd = (Path(z) / m.group(1)).resolve()
-                extra.append(gd.parent.parent if gd.parent.name == "worktrees" else gd)
+    repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
+    extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
 
 # A private /dev hides the graphics card, which training and model scripts need.
@@ -1184,11 +1281,16 @@ def scratch_note(ui, command: str) -> str:
     return (f"\nnote: /tmp was the computer's own here. Files you made in /tmp are in {_sandbox_tmp()}." if not scratch_for(ui, command)
             else f"\nnote: /tmp was your scratch folder {_sandbox_tmp()} here. For a file in the computer's own /tmp, give its full path.")
 
-def _scratch_binds() -> list[str]:
+def _scratch_binds(boxed: bool = False) -> list[str]:
     """The scratch folder as /tmp, with what commands need from the real one: services' sockets (the display's, a
-    database's) and what the environment names there (an ssh agent's)."""
+    database's) and what the environment names there (an ssh agent's). In the sandbox (`boxed`) not the display's or an editor's."""
     named = sorted({v for k, v in os.environ.items() if v.startswith("/tmp/") and k != "TMPDIR" and os.path.exists(v)}
                    | {str(f) for f in _TMP.glob("*") if f.is_socket()})
+    if boxed:
+        from . import sietch
+        named = [v for v in named if not Path(v).is_socket() or sietch.tmp_socket(Path(v))]
+        hide = {v: sietch.masks_in(Path(v)) if os.path.isdir(v) else [] for v in named}
+        return ["--bind", _sandbox_tmp(), "/tmp", *(x for v, h in hide.items() if h is not None for x in ("--ro-bind-try", v, v, *h))]
     return ["--bind", _sandbox_tmp(), "/tmp", *(x for v in [*named, "/tmp/.X11-unix"] for x in ("--ro-bind-try", v, v))]
 
 def approved_argv(command: str, cwd: Path) -> list[str] | None:
@@ -1547,6 +1649,9 @@ def runs_unasked(ui, command: str) -> str:
     if not preset_asks(ui, command):
         if _remembered_exact(ui, command):
             return "list"  # the person approved this very text, also when it writes outside
+        acc = getattr(ui, "access", None)
+        if getattr(ui, "hands_off", None) and acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
+            return ""
         if not _uploads(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
             progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
@@ -1588,8 +1693,14 @@ def remembered(ui, command: str) -> bool:
         return all(_auto_allowed(ui, p) or _auto_allowed(ui, p, [x for x in prefixes if covers(x, p)]) for p in parts)
     return False
 
-def remember(ui, choice: str, rule: dict | None) -> str:
+def remember(ui, choice: str, rule: dict | None, site: str = "") -> str:
     """Store an approval the person chose on the card; returns a short confirmation."""
+    if choice == "site" and site and getattr(ui, "access", None) is not None:
+        from . import sites
+        try:
+            return f"Trusted in this project: {sites.change(ui.access, site, True)}"
+        except ValueError as e:
+            return f"{site} isn't trusted: {e}. The command runs this once."
     if not rule or choice not in ("chat", "project"):
         return ""
     parts = rule.get("parts") if rule["kind"] == "prefix" else None

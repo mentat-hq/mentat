@@ -26,7 +26,7 @@ write a new recipe; `host` steps can put the panel in any state the extension ca
 real VS Code by `vscode-real-check.mjs` instead, one window at VS Code's default sidebar width; its `{"frame": "settings"}`
 shots score the Settings page.
 
-The welcome quote is random, so both runners call `window.__mentat.pin()` after the panel loads (first quote
+The live line's quote is random, so both runners call `window.__mentat.pin()` after the panel loads (first quote
 every time). Anything else random or time-based in a state (a clock, an animation frame) can move or recolour a region a little.
 
 ## The one place for pictures

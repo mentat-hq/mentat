@@ -19,6 +19,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from . import sietch
 from .approvals import _HEREDOC, each_command
 
 # Rule names as in gitleaks, so one name means the same in scripts/secret-scan.sh and in .gitleaks.toml.
@@ -142,7 +143,7 @@ def scan_diff(diff: Iterable[str], root: Path) -> list[Finding]:
 def _git(cwd: Path, *args: str, env: dict | None = None) -> Iterator[str]:
     """git's output, line by line. Raises OSError when git fails or takes too long."""
     with tempfile.TemporaryFile() as err, subprocess.Popen(
-            ["git", "-c", "core.quotePath=false", "-c", "core.fsmonitor=false", *args], cwd=cwd, stdout=subprocess.PIPE,
+            sietch.git_words(("-c", "core.quotePath=false", "-c", "core.fsmonitor=false", *args), cwd, Path(env["GIT_INDEX_FILE"]).parent if env else None), cwd=cwd, stdout=subprocess.PIPE,
             stderr=err, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})}) as p:
         late = threading.Event()
         timer = threading.Timer(SECONDS, lambda: (late.set(), p.kill()))

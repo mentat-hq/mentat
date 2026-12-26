@@ -9,7 +9,7 @@
   {"when": "^third$", "steps": [{"say": "Third done."}]}
  ]},
  "steps": [
-  {"js": "window.C = (q) => { const e = typeof q === 'string' ? document.querySelector(q) : q; e.click(); }; window.K = (q, key) => document.querySelector(q).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); window.T = async (f) => { const n = window.__sent.length; f(); await new Promise((r) => setTimeout(r, 50)); return JSON.stringify(window.__sent.slice(n).filter((m) => m.type !== 'draft')); }; window.One = async (f, w) => { const t = JSON.parse(await T(f)); return t.length === 1 && Object.keys(w).every((k) => t[0][k] === w[k]); }; 1", "allowShift": true},
+  {"js": "window.C = (q) => { const e = typeof q === 'string' ? document.querySelector(q) : q; e.click(); }; window.K = (q, key) => document.querySelector(q).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); window.T = async (f) => { const n = window.__sent.length; f(); await new Promise((r) => setTimeout(r, 50)); return JSON.stringify(window.__sent.slice(n).filter((m) => m.type !== 'draft' && m.type !== 'queue')); }; window.One = async (f, w) => { const t = JSON.parse(await T(f)); return t.length === 1 && Object.keys(w).every((k) => t[0][k] === w[k]); }; 1", "allowShift": true},
   {"click": "#addCtxBtn", "allowShift": true},
   {"assert": "document.getElementById('ctxMenu').classList.contains('open')", "msg": "the + menu opens", "allowShift": true},
   {"assert": "T(() => C('#addFileBtn')).then((t) => t === \"[{\\\"type\\\":\\\"attach_context\\\",\\\"selectionOnly\\\":false}]\")", "msg": "Active file asks the host once", "allowShift": true},

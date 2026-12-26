@@ -53,7 +53,7 @@ class Harness:
         ui = UI(inp=self.inp, out=self.out, auto_edit=True)
         self.main = agent.Agent(repo, "m", ui)
         self.main.session_file = tmp_path / "s.json"
-        self.briefs = []
+        self.briefs, self.release = [], threading.Event()
         h = self
 
         class W:
@@ -68,11 +68,11 @@ class Harness:
                 h.briefs.append(brief)
                 name = brief.split("write ")[-1].split()[0].strip(".")
                 self.ws.write_file(name, "x\n")
-                if block:
-                    while not self.cancel.is_set():
-                        time.sleep(0.02)
-                    self.was_cancelled = True
-                    return "(stopped)"
+                while block and not h.release.is_set():
+                    if self.cancel.is_set():
+                        self.was_cancelled = True
+                        return "(stopped)"
+                    time.sleep(0.02)
                 return f"Done: wrote {name}"
 
         self.orch = Orchestrator(repo, "m", ui=ui, worker_factory=W, chat_fn=_dispatch,
@@ -224,3 +224,55 @@ def test_message_without_code_state_offers_keep_only(repo, tmp_path):
     card = h.wait("edit_confirm")[0]
     h.close()
     assert card["keep_only"] is True
+
+
+def _asked_during_the_run(h):
+    """A request whose worker has written f1.txt, and a question sent before it ended."""
+    h.send({"type": "task", "text": "please write f1.txt", "mid": "m1"})
+    h.wait("edit")
+    dispatch, h.orch._chat_fn = h.orch._chat_fn, lambda *a, **k: {"message": {"role": "assistant", "content": "It writes f1.txt."}}
+    h.send({"type": "task", "text": "what are you doing?", "mid": "q"})
+    h.wait("orch_reply")
+    h.orch._chat_fn = dispatch
+
+
+def test_editing_a_message_sent_during_a_run_keeps_that_runs_work(repo, tmp_path):
+    h = Harness(repo, tmp_path, block=True)
+    _asked_during_the_run(h)
+    h.release.set()
+    h.wait("done", 1)
+    h.send({"type": "task", "text": "please write f2.txt", "mid": "m2"})
+    h.wait("done", 2)
+    h.send({"type": "edit_message", "mid": "q", "text": "please write g.txt"})
+    ev = h.wait("rewound")[0]
+    h.close()
+    assert [m["content"] for m in ev["messages"] if m["role"] == "user"] == ["please write f1.txt"]
+    assert ev["messages"][-1]["content"].startswith("Done: wrote f1.txt") and "wrote f1.txt" in str(h.orch.messages)   # or it is done again
+    files = h.orch.worktree.path
+    assert (files / "f1.txt").exists() and not (files / "f2.txt").exists()
+
+
+def test_editing_a_message_while_the_run_it_came_in_goes_on_keeps_what_is_written(repo, tmp_path):
+    h = Harness(repo, tmp_path, block=True)
+    _asked_during_the_run(h)
+    h.send({"type": "edit_message", "mid": "q", "text": "please write g.txt"})
+    h.wait("rewound")
+    h.close()
+    assert h.events("cancelled") and (h.orch.worktree.path / "f1.txt").exists()
+
+
+def test_a_message_of_a_run_that_never_ended_asks_first(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    _two_turns(h)
+    next(m for m in h.main.messages if m.get("mid") == "m2")["mid_run"] = True   # mentat was killed during it
+    h.send({"type": "edit_message", "mid": "m2", "text": "please write g.txt"})
+    card = h.wait("edit_confirm")[0]
+    h.close()
+    assert card["risks"] == ["It was sent while mentat worked, so what that run changed after it goes too."]
+
+
+def test_a_later_worker_says_where_it_started(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    h.close()
+    assert [e["base"] for e in h.events("worktree")] == [wt.base, worktree.list_checkpoints(wt)[0]["sha"]]

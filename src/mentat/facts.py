@@ -2,7 +2,7 @@
 
 gemma's reports said "pushed" with the commit still local, "tests pass" when none ran, and "started a worker"
 when none did. A note after the claim (`(mentat check: ...)`, #136) still left the false sentence first. So the
-harness now writes what happened from its own records, and the model's text only gives the short why:
+harness now writes what happened from its own records, below the model's text:
 
 - what changed: the files this task edited, with +/- lines measured on disk against their state before the task,
 - edits mentat undid because they broke something (edittx),
@@ -11,7 +11,8 @@ harness now writes what happened from its own records, and the model's text only
 - removed claims: a sentence claiming a push, commit, PR, merge or passing tests that no record backs is dropped
   and named, so the person sees it was taken out.
 
-A run that changed nothing and ran no git (a question, a look-around) keeps its answer, minus unbacked claims.
+The rest of the model's text stays whole, tables and code too. Cutting it to three sentences after an edit lost
+right answers (Dec 26: "which tool is worst? save the script" came back without the tool).
 """
 
 from __future__ import annotations
@@ -21,12 +22,10 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import links, prtext
+from . import links, prtext, sietch
 from .cmdrules import GIT
-from .replytext import sentences
+from .replytext import sentences, split_keep
 
-WHY_SENTENCES = 3       # sentences of the model's text kept when the run did work
-WHY_CHARS = 400
 FILES_SHOWN = 8
 
 _GIT_CLAIMS = [
@@ -35,19 +34,25 @@ _GIT_CLAIMS = [
     (re.compile(r"\bcommitted\b|\bmade (?:a )?commits?\b", re.I), "committed", "no `git commit` succeeded"),
     (re.compile(r"\b(?:created|opened|raised)\b[^.\n]{0,40}\b(?:pull request|PR)\b|\bPR\b[^.\n]{0,20}\b(?:created|opened)\b",
                 re.I), "pr", "no `gh pr create` succeeded"),
-    (re.compile(r"\bmerged\b", re.I), "merged", "nothing was merged in this task"),
+    (re.compile(r"\bmerged\b(?![^.\n]{0,40}\b(?:tables?|columns?|rows?|data\w*|sheets?|csvs?)\b)", re.I), "merged", "nothing was merged in this task"),
 ]
-_TEST_CLAIM = re.compile(r"\b(?:all\s+)?(?:the\s+)?(?:tests?|checks?|test suite|pytest|build)\b[^.\n]{0,40}"
-                         r"\b(?:pass(?:es|ed)?|green|succeed(?:s|ed)?|work(?:s|ed)?)\b|\bverified\b|\bconfirmed\b",
+_TEST_CLAIM = re.compile(r"\b(?:all\s+)?(?:the\s+)?(?:tests?|checks?|test suite|pytest|build)\b(?:[^.\n]|\.(?=\w)){0,60}"
+                         r"\b(?:pass(?:es|ed)?(?![ -]rate|/)|green|succeed(?:s|ed)?|work(?:s|ed)?)\b|\bverified\b|\bconfirmed\b",
                          re.I)
 # A sentence is a claim only when it reports this task's own work as done: first person ("I pushed"), a bare
 # report ("Pushed the branch", "All tests pass") or the work as subject ("The changes have been pushed"). Advice,
 # plans, questions and negations ("You can push it", "I haven't pushed", "Should I merge?") are not claims.
-_CLAIMANT = re.compile(r"\b(?:I|I've|I'd|we|we've)\b|^\W*(?:(?:all|the|fixed and)\s+)?(?:pushed|shipped|committed|merged|created|opened|"
+_CLAIMANT = re.compile(r"\b(?:I|I've|I'd|we|we've)\b|(?:^|:\s)\W*(?:(?:all|the|both|every|each|full|whole|entire|existing|new|ran|fixed and|\d+)\s+){0,4}"
+                       r"(?:pushed|shipped|committed|merged|created|opened|"
                        r"tests?|checks?|test suite|pytest|build|verified|confirmed)\b|\b(?:changes?|branch|commits?|fix|"
                        r"work|PR|pull request|code|tests?|checks?)\s+(?:has|have|was|were|is|are|all)\b", re.I)
 _HEDGE = re.compile(r"\b(?:not|never|no|if|once|should|will|would|could|can|may|might|need|needs|please|"
                     r"let me know|earlier|previously)\b|n't\b|\bby\s+(?!the\b|mentat\b|me\b)\w+|\?\s*$", re.I)
+_CONDITION = re.compile(r"\b(?:if|once|unless)\b|\?\s*$", re.I)   # makes the whole sentence no claim
+_AHEAD = re.compile(r"\b(?:should|will|would|can|may|might|need|needs|please)\b", re.I)   # reaches into the clauses after it
+_CLAUSE = re.compile(r"(,?\s+(?:and|but|so)\s+|;\s+|\s+[—–]\s+)")
+# "The test passed for 412 lots" is an answer about the person's data, not a claim about this run.
+_DATA = re.compile(r"\d\s*%|\d\s+(?:lots?|wafers?|dies?|rows?|units?|parts?|samples?|batch(?:es)?|records?)\b|\bcolumns?\b", re.I)
 # What the person orders mentat to do with git: "fix it, then open a PR". Strict on purpose: a miss only means no extra
 # line in the report, a false hit reports a finished job as unfinished and tells a worker to push (#1007).
 _SOFT = (r"(?:and|then|please|also|now|ok|okay|just|finally|let's|lets|(?:can|could|would|will) you|"
@@ -73,21 +78,21 @@ _DENIED = {"pr": re.compile(_DENY + r"(?:pull request|PR)\b", re.I),
 # "I will push it myself", "before you push it", "did you push?": these name the act and don't order it.
 _NOT_ME = re.compile(r"\b(?:I|we)(?:'ll|'d| will| shall| can| am going to)\b|"
                      r"\b(?:did|didn't|before|until|unless|whether|why|how|if|user|tries)\b", re.I)
-# "I did not open the PR": what the worker left undone, never cut from the report (#1008).
-_ADMITS = re.compile(r"\bI\s+(?:did\s+not|didn't|have\s+not|haven't|could\s+not|couldn't|cannot|can't|was\s+not\s+able|wasn't\s+able)\b", re.I)
-ADMITS_KEPT = 3
-_UNDONE = re.compile(r"\b(?:commit|push|PR|pull request|run)\b", re.I)
 _DONE_LEAD = re.compile(r"^(?:(?:all )?done|finished|completed)[.!](?:\s+|$)", re.I)
 _HARNESS_LEAD = re.compile(r"^(?:NOT finished:[^\n]*?\)\.\s*|Plan check:[^\n]*?\.\s+|\(Stopped[^\n]*?\)\s*)")
 _STEPS_LEAD = re.compile(r"^(?:Finished all \d+ plan steps\.|\*\*Not finished:\*\*)")
 _URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 _ALL_TESTS = re.compile(r"\b(?:all|full|whole|entire|every|suite)\b", re.I)
-_BULLET = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+")
+_REAL_TESTS = re.compile(r"test|build|prepush|uicheck|real-check|\bmake check", re.I)   # a check that can back "tests pass"
+_LOOKING = re.compile(r"\s*(?:cd|ls|pwd|git|mkdir|cp|mv|rm|chmod|touch|which|echo|cat|head|tail)\b|\s*$")   # shows that nothing was tried
+_SAW = re.compile(r"\b(?:verified|confirmed)\b", re.I)
+_NAMES_TESTS = re.compile(r"\b(?:tests?|pytest|build)\b", re.I)
+_MARKER = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+|>\s*)*")   # what stands before a line's first sentence
 
 
 def _git(root: Path, *args: str) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(sietch.git_words(args, root), cwd=root, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return 1, ""
     return r.returncode, r.stdout.strip()
@@ -178,7 +183,9 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         code, n = _git(root, "rev-list", "--count", "@{u}..HEAD")
         git["upstream"] = code == 0
         git["unpushed"] = int(n) if code == 0 and n.isdigit() else 0
-    return {"asked": asked, "files": files, "reverted": reverted, "checks": checks, "git": git,
+    ran = sum(1 for a in _ok(actions, r"\S") if not a["what"].startswith("check: ")
+              and not all(_LOOKING.match(p) for p in re.split(r"&&|\|\|?|;", a["what"])))
+    return {"asked": asked, "ran": ran, "files": files, "reverted": reverted, "checks": checks, "git": git,
             "not_run": {k: v for k, v in not_run.items() if k not in checks}}
 
 
@@ -204,27 +211,47 @@ def unbacked(sentence: str, facts: dict) -> str:
             if kind == "merged" and git["auto_merge"]:
                 return "auto-merge was only armed: GitHub merges after CI passes"
             return why
-    if _TEST_CLAIM.search(sentence):
+    if _TEST_CLAIM.search(sentence) and not _DATA.search(sentence):
         checks = facts["checks"]
+        named = _NAMES_TESTS.search(sentence)
         if facts.get("not_run") and not any(ok and "test" in label for label, (ok, _) in checks.items()):
             return "the tests did not run (see Checks)"
         if _ALL_TESTS.search(sentence) and any(d.startswith("NOT FINISHED") for d in facts.get("not_run", {}).values()):
             return "the run of all tests did not finish (see Checks)"
-        if not checks:
-            return "no test or check ran in this task"
         if not all(ok for ok, _ in checks.values()):
             return "a check failed (see Checks)"
+        if facts.get("ran") and _SAW.search(sentence) and not named:
+            return ""  # "verified by running the script": a command did run
+        if not checks:
+            return "no test or check ran in this task"
+        if named and not any(_REAL_TESTS.search(label) for label in checks):
+            return "only syntax or style checks ran (see Checks)"
     return ""
 
 
-def _sentences(text: str) -> list[str]:
-    out = []
-    for line in str(text or "").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        out.extend(s.strip() for s in sentences(_BULLET.sub("", line)) if s.strip())
-    return out
+def _backed_part(sentence: str, facts: dict) -> tuple[str, list[tuple[str, str]]]:
+    """(the sentence without the clauses that nothing backs, [(removed clause, reason)]), so that "CMP04 is worst, and all
+    tests pass" keeps its answer."""
+    bits = split_keep(_CLAUSE, sentence)   # clause, joint, clause, ...
+    if _CONDITION.search(sentence):
+        return sentence, []
+    kept, removed = [], []
+    for i in range(0, len(bits), 2):
+        before = "".join(bits[:i])
+        reason = unbacked(bits[i], facts)
+        if reason and (_AHEAD.search(before) or _HEDGE.search(before) and not _TEST_CLAIM.search(bits[i])):
+            reason = ""   # "you can commit and push it", "I haven't committed it and pushed it"
+        if reason:
+            removed.append((bits[i].strip(), reason))
+        else:
+            kept += [bits[i - 1] if i and kept else "", bits[i]]
+    if not removed:
+        return sentence, []
+    said = "".join(kept).strip()
+    if len(said.split()) < 3 and not re.search(r"\d", said):   # "Result" says nothing alone, "ETCH02" may be the answer
+        return "", [(sentence.strip(), removed[0][1])]
+    said = said[0].upper() + said[1:]
+    return said if said[-1] in ".!?:" else said + ".", removed
 
 
 def did_work(facts: dict) -> bool:
@@ -232,43 +259,32 @@ def did_work(facts: dict) -> bool:
     return bool(facts["files"] or facts["reverted"] or g["commits"] or g["pushes"] or g["prs"] or g["auto_merge"])
 
 
-def why(prose: str, facts: dict, whole: bool | None = None) -> tuple[str, list[tuple[str, str]]]:
-    """(the model's short why, [(removed sentence, reason)]). With work done: its first sentences only, since the
-    facts say what changed. Without: the whole answer (paragraphs and bullets kept), minus unbacked claims."""
+def why(prose: str, facts: dict) -> tuple[str, list[tuple[str, str]]]:
+    """(the model's text without claims that no record backs, [(removed sentence, reason)]). Tables and code stay as they are."""
     removed: list[tuple[str, str]] = []
-    if whole if whole is not None else not did_work(facts):
-        kept_lines = []
-        for line in str(prose or "").splitlines():
-            parts = sentences(line) if line.strip() else [line]
-            keep = []
-            for s in parts:
-                r = unbacked(s, facts) if s.strip() else ""
-                if r:
-                    removed.append((s.strip(), r))
-                else:
-                    keep.append(s)
-            if keep or not line.strip():
-                kept_lines.append(" ".join(keep))
-        return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip(), removed
-    kept: list[str] = []
-    room = [WHY_SENTENCES, WHY_CHARS]
-    admits = 0
-    for s in _sentences(prose):
-        r = unbacked(s, facts)
-        if r:
-            removed.append((s, r))
+    kept_lines = []
+    fence = ""
+    for line in str(prose or "").splitlines():
+        mark = re.match(r"\s*(```+|~~~+)", line)
+        if fence or mark or line.lstrip().startswith("|"):
+            if mark and not fence:
+                fence = mark.group(1)
+            elif mark and mark.group(1).startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+            kept_lines.append(line)
             continue
-        admitted = _ADMITS.search(s)
-        if _TEST_CLAIM.search(s) and not (admitted and _UNDONE.search(s)) or re.match(r"(?:Files?|Changes?|Tests?|Checks?)\b[^:]{0,20}:", s):
-            continue  # the facts below say which checks ran and what changed
-        if admitted and admits < ADMITS_KEPT:
-            admits += 1
-        elif room[0] and len(s) <= room[1]:
-            room = [room[0] - 1, room[1] - len(s) - 1]
-        else:
-            continue
-        kept.append(s)
-    return " ".join(s if s[-1] in ".!?:" or s is kept[-1] else s + "." for s in kept), removed
+        marker = _MARKER.match(line).group(0)
+        said = [_backed_part(p, facts) for p in sentences(line[len(marker):])]
+        if claims := [c for _, cs in said for c in cs]:
+            removed += claims
+            line = " ".join(p for p, _ in said if p)
+            if not line:
+                continue
+            line = marker + line
+        kept_lines.append(line)
+    if fence:
+        kept_lines.append(fence)  # or the facts below would stand inside the code
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip(), removed
 
 
 def _short(text: str, n: int = 90) -> str:
@@ -324,17 +340,19 @@ def bullets(facts: dict, removed: list[tuple[str, str]] | None = None) -> list[s
         out.append(left)
     for s, r in (removed or [])[:3]:
         out.append(f"Removed claim \"{_short(s, 60)}\": {r}")
+    if len(removed or []) > 3:
+        out.append(f"Removed claims: {len(removed) - 3} more like these")
     return out
 
 
 def report(prose: str, facts: dict) -> str:
-    """The worker report the person reads: harness lead lines kept, then the short why, then fact bullets."""
+    """The worker report the person reads: harness lead lines kept, then the model's text, then fact bullets."""
     text = str(prose or "").strip()
     if _STEPS_LEAD.match(text):
         # A step-by-step run: the harness wrote the head and the step notes are each worker's own report. Facts go
         # right under the head; the notes stay (they say what each step did), minus claims nothing backs.
         head, _, rest = text.partition("\n\n")
-        notes, removed = why(rest, facts, whole=True)
+        notes, removed = why(rest, facts)
         fb = bullets(facts, removed)
         return "\n\n".join(x for x in (head.strip(), "\n".join(f"- {b}" for b in fb), notes) if x)
     m = _HARNESS_LEAD.match(text)
@@ -346,11 +364,11 @@ def report(prose: str, facts: dict) -> str:
     fb = bullets(facts, removed)
     if not fb and not removed:
         return str(prose or "").strip()
-    head = " ".join(x for x in (lead, w) if x).strip()
-    if not head:
-        head = "Done." if did_work(facts) and not missing(facts) else ""
-    body = "\n".join(f"- {b}" for b in fb)
-    return f"{head}\n\n{body}".strip() if head else body
+    done = "Done." if did_work(facts) and not missing(facts) else ""
+    # The panel shows only the start of a long text: what went wrong stands above it, the rest of the facts below.
+    first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED", b)]
+    top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
+    return "\n\n".join(x for x in (lead, top, w or ("" if lead else done), body) if x)
 
 
 def pr_url(result: str) -> str:

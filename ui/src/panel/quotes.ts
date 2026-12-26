@@ -1,6 +1,9 @@
 import { v } from "./store";
 
-// The line under the wordmark, and the live line while there is no detail to show.
+/** mentat's line, beside the wordmark on every new chat. The terminal shows the same one (src/mentat/banner.py). */
+export const TAGLINE = "I compute. You command.";
+
+// The live line while there is no detail to show.
 export const MENTAT_QUOTES = [
   "It is by will alone I set my mind in motion.",
   "Walk without rhythm.",

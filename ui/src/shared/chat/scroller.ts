@@ -56,13 +56,9 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
     // Fit the rail (dots + the jump-to-latest arrow slot) inside the visible chat, not the whole window: centred
     // on the window, a long chat ran under the composer and the arrow covered the last dot.
     rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
-    if (log.id === "log" && window.innerWidth >= 640 && lr.width >= 640) {
-      const padLeft = parseFloat(getComputedStyle(log).paddingLeft) || 0;
-      const colLeft = lr.left + padLeft;
-      rail.style.left = Math.max(6, Math.round(colLeft - 18)) + "px";
-    } else {
-      rail.style.left = Math.round(lr.left + 5) + "px";
-    }
+    // In the strip left of the text. The CSS says how wide that is, so no breakpoint is repeated here.
+    const pad = parseFloat(getComputedStyle(log).paddingLeft) || 0;
+    rail.style.left = Math.round(lr.left + Math.max(5, pad - 20)) + "px";
     const cls = document.body.classList, pitch = cls.contains("rail-dots") ? 10 : cls.contains("rail-stars") ? 12 : cls.contains("rail-resonance") ? 8 : 9;  // dot + gap per style
     const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
     const per = Math.ceil(n / maxDots);

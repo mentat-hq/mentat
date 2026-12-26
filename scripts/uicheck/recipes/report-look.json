@@ -80,7 +80,7 @@
       "sleep": 500
     },
     {
-      "assert": "/^Done \u00b7 \\d+s$/.test(document.querySelector('.wk-end').textContent)",
+      "assert": "/^Done \u00b7 \\d+s \u00b7 \\d+:\\d+ [AP]M$/.test(document.querySelector('.wk-end').textContent)",
       "msg": "the worker's end line reads like the chat's Done footer"
     },
     {

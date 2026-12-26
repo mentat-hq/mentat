@@ -65,9 +65,18 @@ export function turnChats(on: boolean): void {
 const askChats = (): void => post({ type: "list_sessions" });
 
 const free = (): boolean => document.activeElement === document.body && !settingsOpen() && (getSelection()?.isCollapsed ?? true);
-/** VS Code can stop at the frame around this page, which then never hears that it has the keyboard. */
-export function takeKeyboard(): void { window.focus(); if (free()) input.focus(); }
-const newChat = (): void => { closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
+let had = document.hasFocus();  // has this page had the keyboard since it loaded?
+let finding = false;  // Ctrl+F: VS Code's find box hands the keyboard to the page for a moment at each match, and sometimes leaves it here
+/** VS Code can stop at the frame around this page, which then never hears that it has the keyboard.
+ *  late: sent once the page is up. By then the person can be in VS Code's find box, which keeps the keyboard. */
+export function takeKeyboard(late = false): void {
+  if (late && (had || document.hasFocus())) return;
+  finding = false;
+  window.focus();
+  if (free()) input.focus();
+}
+// Nothing leaves the chat while its worker runs: the list says so on hover (chats/main.tsx), and the agent refuses too.
+const newChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
 const findChat = (): void => post({ type: "show_history" });
 const ghostChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "set_incognito", on: true }); input.focus(); };
 function overview(): void {
@@ -93,11 +102,25 @@ export function mountSide(): void {
   show.onclick = () => post({ type: "show_chats" });
   // For the shortcuts' "when" in package.json: VS Code's own focusedView stays empty while a webview has the keyboard.
   for (const on of [true, false]) window.addEventListener(on ? "focus" : "blur", () => post({ type: "panel_focus", on }));
+  window.addEventListener("focus", () => { had = true; });
   if (document.hasFocus()) post({ type: "panel_focus", on: true });
   if (inTab) {  // a tab that gets the keyboard hands it to the message box, unless a click brought it
     let clicked = 0;
-    window.addEventListener("pointerdown", () => { clicked = Date.now(); }, true);
-    const take = () => setTimeout(() => { if (document.hasFocus() && free() && Date.now() - clicked > 200) input.focus(); }, 60);
+    window.addEventListener("pointerdown", () => { clicked = Date.now(); finding = false; }, true);
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") finding = true;
+      else if (e.key === "Escape") finding = false;
+    }, true);
+    // The page isn't told when the find box closes, so while finding is set typing brings the message box back. Enter doesn't:
+    // it can be meant for the next match, and would send.
+    window.addEventListener("keydown", (e) => {
+      const text = e.key.length === 1 && (!(e.ctrlKey || e.metaKey || e.altKey) || e.getModifierState("AltGraph"));
+      const paste = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v";
+      if (!finding || e.defaultPrevented || !(text || paste) || document.activeElement !== document.body || settingsOpen()) return;
+      finding = false;
+      input.focus();
+    });
+    const take = () => setTimeout(() => { if (document.hasFocus() && !finding && free() && Date.now() - clicked > 200) input.focus(); }, 60);
     window.addEventListener("focus", take);
     take();
   }

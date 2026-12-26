@@ -1,0 +1,36 @@
+{
+ "name": "checkpoints-later",
+ "about": "A later request works on in the chat's worktree: its list of checkpoints starts where its own worker did, and goes back there.",
+ "orchestrator": true,
+ "worktrees": true,
+ "git": true,
+ "fixed": ["#composerCard"],
+ "files": {"app.py": "x = 1\n"},
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {"when": "^set x$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "x-notes", "title": "Set x"}}}]},
+   {"when": "x-notes", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "app.py", "content": "x = 2\n"}}}]},
+   {"when": "x-notes", "steps": [{"say": "Done: x is 2."}]},
+   {"when": "^set y$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "y-notes", "title": "Set y"}}}]},
+   {"when": "y-notes", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "app.py", "content": "x = 2\ny = 1\n"}}}]},
+   {"when": "y-notes", "steps": [{"say": "Done: y is 1."}]}
+  ],
+  "default": "OK."
+ },
+ "steps": [
+  {"click": "#autoModeBtn"},
+  {"wait": "s.mode === 'auto'", "timeout": 5000},
+  {"send": "set x"},
+  {"wait": "!s.busy && s.jobs.length === 1 && s.jobs[0].cps.length === 1", "timeout": 20000},
+  {"send": "set y"},
+  {"wait": "!s.busy && s.jobs.length === 2 && s.jobs[1].cps.length === 1", "timeout": 20000},
+  {"sleep": 800, "why": "scrolling closes the popover, so the chat comes to rest first"},
+  {"js": "window.__mentat.hoverJob(1)"},
+  {"sleep": 200},
+  {"assert": "s.pop.includes('Before the worker started') && !s.pop.includes('set x')", "msg": "the list starts where this worker did"},
+  {"js": "window.__mentat.undoTo('Before the worker started')"},
+  {"wait": "s.jobs[1].cps.length === 2", "timeout": 10000},
+  {"assert": "s.jobs[1].cps[1] === 'back to new: set x'", "msg": "the first request's work stays"}
+ ]
+}

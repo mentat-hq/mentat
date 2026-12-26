@@ -597,6 +597,17 @@
    "reason": "marks in VS Code's editor: a terminal has none, and git diff HEAD...@{u} shows the same"
   },
   {
+   "id": "sietch",
+   "cli": [
+    "sietch",
+    "sietch --every"
+   ],
+   "ui": [
+    "settings:sandbox",
+    "settings:sites"
+   ]
+  },
+  {
    "id": "settings-page",
    "cli": [
     "config",

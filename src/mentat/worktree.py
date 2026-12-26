@@ -8,13 +8,14 @@ a new commit, so the undo itself can be undone too. Nothing here pushes or touch
 """
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import links, newfolders
+from . import links, newfolders, sietch
 
 DIR = ".mentat/worktrees"
 CHECKPOINT_PREFIX = "mentat checkpoint: "
@@ -23,7 +24,7 @@ _EXCLUDE_LINE = "/.mentat/worktrees/"
 
 def git(cwd: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(sietch.git_words(args, cwd), cwd=cwd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
     return r.returncode, (r.stdout if r.returncode == 0 else (r.stderr or r.stdout)).strip()
@@ -268,8 +269,21 @@ def step_back(steps: list[tuple[str, str]], files) -> str | None:
 def dirty(wt: Worktree) -> bool:
     if not isinstance(wt, Worktree):
         return wt.dirty()
-    code, out = git(wt.path, "status", "--porcelain")
+    code, out = git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty")
     return code == 0 and bool(out.strip())
+
+
+def _add_all(at: Path) -> None:
+    """`git add -A`, in the sandbox where there is one: it runs git in every repository inside, which a command can have made."""
+    from . import approvals
+    try:
+        if argv := approvals.sandbox_argv("git add -A", [at.resolve()], at.resolve()):
+            r = subprocess.run(argv, cwd=at, capture_output=True, timeout=60)
+            if not r.returncode or any(".git" in dirs + files and Path(top) != at for top, dirs, files in os.walk(at)):
+                return
+    except (OSError, subprocess.SubprocessError):
+        pass
+    git(at, "add", "-A")
 
 
 def checkpoint(wt: Worktree, label: str, trailer: str = "", back: str = "") -> dict | None:
@@ -278,7 +292,7 @@ def checkpoint(wt: Worktree, label: str, trailer: str = "", back: str = "") -> d
         return wt.checkpoint(label, trailer)
     if not dirty(wt):
         return None
-    git(wt.path, "add", "-A")
+    _add_all(wt.path)
     label = " ".join(str(label or "step").split())[:100]
     msg = CHECKPOINT_PREFIX + label + (f"\n\nCo-Authored-By: {trailer}" if trailer else f"\n\n{UNDO}: {back}" if back else "")
     # --no-verify: a checkpoint is a snapshot for undo, not a commit the person reviews; hooks run on the real one.

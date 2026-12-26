@@ -162,16 +162,18 @@ class MentatViewProvider {
     this._chats = new Chats({ context, html: (webview) => this._chatsHtml(webview), onAct: (what, id) => this._chatsAct(what, id),
       onShown: (on) => this._post({ type: "chats_shown", on }) });
     context.subscriptions.push(this._follow, this._tab);
+    this._runs = false;
     this._view = null;
     this._proc = null;
     this._buf = "";
     this._pendingDiffs = new Map();
     if (vscode.window.tabGroups) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => this._diffShown()));
     if (vscode.window.onDidChangeWindowState) context.subscriptions.push(vscode.window.onDidChangeWindowState(() => this._tellLooking()));
-    this._settings = new Settings((msg) => this._post({ type: "settings", msg }));
+    this._settings = new Settings((msg) => this._post({ type: "settings", msg }), (msg) => this._send(msg));
     // The mode picked in this window, Hands-off's folders included. An agent restart (settings picked up before a
     // send, a crash) puts it back; only a window reload falls back to the saved, safe mode (#299).
     this._liveMode = null;
+    this._queue = { items: [], paused: false };  // the messages that wait for a run to end, as the panel last showed them
     this._outChannel = vscode.window.createOutputChannel ? vscode.window.createOutputChannel("mentat") : null;
   }
 
@@ -307,13 +309,26 @@ class MentatViewProvider {
     term.show();
   }
 
+  get _taskRunning() { return this._runs; }
+  set _taskRunning(on) {
+    if (on !== this._runs) runQuiet("setContext", "mentat.running", on);  // New Chat and New Ghost Chat are off meanwhile
+    this._runs = on;
+  }
+
+  /** Nothing leaves a chat while its worker runs. True: it runs, and the chat says so. */
+  _stays() {
+    if (this._taskRunning) this._post({ type: "note", id: "stays" + Date.now(), text: "A worker is running: stop it first." });
+    return this._taskRunning;
+  }
+
   newChat() {
+    if (this._stays()) return;
     this._send({ type: "clear" });
     this._post({ type: "cleared", fresh: true });
   }
 
   undoLast() {
-    this._send({ type: "undo" });
+    this._takeBack({ type: "undo" });
   }
 
   serverMenu() {
@@ -340,6 +355,7 @@ class MentatViewProvider {
   }
 
   newGhostChat() {
+    if (this._stays()) return;
     this.setIncognito(true);
     this._post({ type: "cleared", fresh: true });
   }
@@ -620,6 +636,9 @@ class MentatViewProvider {
       : cp.spawn(cmd, args, { cwd: root, env, stdio: ["pipe", "pipe", "pipe"] });
     this._proc = proc;
     this._agentUp = false;  // "ready" came: it can answer an "attach"
+    // It starts in its default mode: this window's goes first, ahead of the message it was started for. quiet: no second Hands-off chat line.
+    const mode = this._modeMsg();
+    if (mode) proc.stdin.write(JSON.stringify({ ...mode, quiet: true }) + "\n");
 
     proc.stdout.on("data", (chunk) => {
       this._buf += chunk.toString("utf8");
@@ -650,7 +669,7 @@ class MentatViewProvider {
         type: "error", gone: true,
         text: `Could not start '${cmd}': ${err.message}. Run 'uv tool install --force git+https://github.com/mentat-hq/mentat' in WSL/Linux.`,
       });
-      if (this._proc === proc) this._proc = null;
+      if (this._proc === proc) { this._proc = null; this._taskRunning = false; }
     });
 
     proc.on("exit", (code, signal) => {
@@ -697,6 +716,11 @@ class MentatViewProvider {
       this._held = null;
       held.forEach((m) => this._send(m));
     });
+  }
+
+  /* An undo sees what you typed only once it is saved. Not during a run: a save could go under an edit whose card waits. */
+  _takeBack(obj) {
+    if (this._taskRunning) this._send(obj); else this._sendSaved(obj);
   }
 
   _send(obj) {
@@ -1014,7 +1038,7 @@ class MentatViewProvider {
     } else if (pick.action === "init") {
       this._post({ type: "run_init" });
     } else if (pick.action === "rollback") {
-      this._send({ type: "rollback" });
+      this._takeBack({ type: "rollback" });
     } else if (pick.action === "stats") {
       this._send({ type: "stats" });
     } else if (pick.action === "worker_log") {
@@ -1196,7 +1220,7 @@ class MentatViewProvider {
       }
       const chosen = qp.selectedItems[0] || qp.activeItems[0];
       qp.hide();
-      if (chosen) { this._post({ type: "close_settings" }); this._send({ type: "load_session", id: chosen.id }); }
+      if (chosen && !this._stays()) { this._post({ type: "close_settings" }); this._send({ type: "load_session", id: chosen.id }); }
     });
     qp.onDidHide(() => qp.dispose());
     qp.show();
@@ -1212,7 +1236,11 @@ class MentatViewProvider {
     }
     const broke = this._taskRunning && { error: "mentat stopped with an error.", cancelled: "mentat stopped." }[ev.type];
     if (ev.type === "done" || ev.type === "cancelled" || ev.type === "error") this._taskRunning = false;
-    if (ev.type === "steered") this._taskRunning = true;  // sent at the very end of a run, it began the next one
+    if (ev.type === "steered") {
+      this._taskRunning = true;  // sent at the very end of a run, it began the next one
+      this._queue = { ...this._queue, items: this._queue.items.filter((t) => !(ev.ids || []).includes(t.id)) };
+    }
+    if (ev.type === "restored" && ev.run) ev = { ...ev, queue: this._queue.items, paused: this._queue.paused };  // for a panel that just opened
     if (ev.type === "cancelled" || ev.type === "skipped" || ev.type === "card_answered" || ev.type === "run_start" || ev.type === "ready") {
       for (const [id, d] of this._pendingDiffs) {
         if (ev.id !== undefined && id !== ev.id) continue;
@@ -1226,6 +1254,7 @@ class MentatViewProvider {
       clearTimeout(this._stopTimer);
       this._stopTimer = null;
     }
+    if (ev.type === "sites") { this._settings.setSites(ev); return; }
     if (ev.type === "open_path" && ev.path) {
       vscode.workspace.openTextDocument(ev.path).then((doc) => vscode.window.showTextDocument(doc, this._beside({ preview: true })), () => {});
       return;
@@ -1253,12 +1282,8 @@ class MentatViewProvider {
     if (ev.type === "ready" && ev.model) {
       this._model = ev.model;
       this._settings.setAgentVersion(ev.version);
-      // A new agent starts in its default mode: give it this window's mode. quiet: no second Hands-off chat line.
       const mm = this._modeMsg();
-      if (mm) {
-        this._send({ ...mm, quiet: true });
-        ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
-      }
+      if (mm) ev = { ...ev, mode: mm.mode, plan: mm.mode === "ask" };
       // The window's folders changed: what is on screen is the chat of the old ones.
       if (this._lastReady && this._lastReady.root !== ev.root) this._onAgentEvent({ type: "cleared" });
       this._lastReady = ev;
@@ -1271,9 +1296,9 @@ class MentatViewProvider {
     }
     if (ev.type === "worktree") {
       this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
-      if (ev.adopted) return;  // the panel drew it when it was made
+      if (ev.adopted) ev = { type: ev.type, base: ev.base };  // the panel drew it when it was made: only this worker's start is new
     }
-    if (ev.type === "cleared") this._workRoot = null;
+    if (ev.type === "cleared" && !ev.idle) this._workRoot = null;  // idle: the run goes on, only the page is drawn again
     if (ev.type === "incognito") {
       this._incognito = Boolean(ev.on);
       if (this._lastReady) this._lastReady = { ...this._lastReady, incognito: this._incognito };
@@ -1310,7 +1335,7 @@ class MentatViewProvider {
       const clean = String(ev.text || "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
       if (clean) log.append(clean.endsWith("\n") ? clean : clean + "\n");
     }
-    if (ev.type === "cleared") this._follow.reset();
+    if (ev.type === "cleared" && !ev.idle) this._follow.reset();
     if (ev.type === "edit") {
       const { old, ...rest } = ev, mode = (this._modeMsg() || {}).mode;
       this._follow.edit(ev.file ? { ...ev, file: this._real(ev.file) } : ev, mode === "auto" || mode === "hands-off").catch(() => {});  // in Edit the approval card showed it first
@@ -1366,6 +1391,10 @@ class MentatViewProvider {
       this._post({ type: "worker_reply", job: msg.job, text });
       return;
     }
+    if (msg.type === "queue") {
+      this._queue = { items: msg.items || [], paused: Boolean(msg.paused) };
+      return;
+    }
     if (msg.type === "worker_event") {
       this._relayWorker(msg);
       return;
@@ -1409,7 +1438,7 @@ class MentatViewProvider {
       const reply = { type: "approval", id: msg.id, approved: Boolean(msg.approved) };
       if (typeof msg.choice === "string") reply.choice = msg.choice;
       if (typeof msg.secret === "string" && msg.secret.length <= 1024) reply.secret = msg.secret;  // ssh/sudo password card: straight to the agent, never logged
-      if (msg.remember === "chat" || msg.remember === "project") reply.remember = msg.remember;
+      if (["chat", "project", "site"].includes(msg.remember)) reply.remember = msg.remember;
       this._send(reply);
     } else if (msg.type === "attach_context") {
       this._attachActiveContext(Boolean(msg.selectionOnly));
@@ -1471,19 +1500,19 @@ class MentatViewProvider {
       this._send(m);
     } else if (msg.type === "host_stop" && /^[0-9a-z]{6,16}$/.test(String(msg.id || ""))) {
       this._send({ type: "host_stop", id: String(msg.id) });
-    } else if (msg.type === "undo") {
-      this._send({ type: "undo" });
+    } else if (msg.type === "undo" || msg.type === "rollback") {
+      this._takeBack({ type: msg.type });
     } else if (msg.type === "edit_message" && String(msg.text || "").trim()) {
       // Edit a sent message: the agent stops the work, rewinds the chat and the files, then the panel resends.
       const m = { type: "edit_message", text: String(msg.text), code: ["ask", "rollback", "keep"].includes(msg.code) ? msg.code : "ask" };
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) m.mid = msg.mid;
       if (Number.isInteger(msg.index) && msg.index >= 0) m.index = msg.index;
-      this._send(m);
-    } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {
-      this._send({ type: "restore_checkpoint", sha: String(msg.sha) });
+      this._takeBack(m);
+    } else if (msg.type === "restore_checkpoint" && /^([0-9a-f]{7,64}|start)$/.test(String(msg.sha || ""))) {
+      this._takeBack({ type: "restore_checkpoint", sha: String(msg.sha) });
     } else if (msg.type === "update") {
       this._runUpdate();
-    } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "rollback" || msg.type === "stats" || msg.type === "list_sessions") {
+    } else if (msg.type === "clear" || msg.type === "compact" || msg.type === "stats" || msg.type === "list_sessions") {
       this._send({ type: msg.type });
     } else if (msg.type === "load_session" && msg.id) {
       this._send({ type: "load_session", id: String(msg.id) });

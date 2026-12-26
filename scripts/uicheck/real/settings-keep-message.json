@@ -1,0 +1,32 @@
+{
+ "name": "settings-keep-message",
+ "about": "Real VS Code: after a setting that mentat reads at its start changes, it starts again with the next message. The message, its answer and the chat before it stay (issue 1246). Worker worktrees does that too (issue 1249).",
+ "engine": "real",
+ "orchestrator": true,
+ "model": {"model": "fake:1b", "turns": [], "default": "Here it is."},
+ "steps": [
+  {"js": "window.texts = () => document.getElementById('log').textContent; window.answers = () => texts().split('Here it is.').length - 1; 1"},
+  {"send": "First question"},
+  {"wait": "!s.busy && answers() === 1", "timeout": 30000},
+  {"workbench": ".mentat-part .action-label.codicon-settings"},
+  {"frame": "settings", "timeout": 15000},
+  {"sleep": 300},
+  {"js": "(() => { const b = document.querySelector('#set-autoChecks [role=switch], #set-autoChecks button, #set-autoChecks input'); b.click(); return b.outerHTML; })()"},
+  {"sleep": 500},
+  {"click": "#setBack"},
+  {"sleep": 300},
+  {"send": "Second question"},
+  {"wait": "!s.busy && answers() === 2", "timeout": 30000},
+  {"assert": "texts().split('First question').length === 2 && texts().split('Second question').length === 2", "msg": "every message stands there once"},
+  {"workbench": ".mentat-part .action-label.codicon-settings"},
+  {"frame": "settings", "timeout": 15000},
+  {"sleep": 300},
+  {"js": "(() => { const b = document.querySelector('#set-workerWorktrees [role=switch], #set-workerWorktrees button, #set-workerWorktrees input'); b.click(); return b.outerHTML; })()"},
+  {"sleep": 500},
+  {"click": "#setBack"},
+  {"sleep": 300},
+  {"send": "Third question"},
+  {"wait": "!s.busy && answers() === 3", "timeout": 30000},
+  {"assert": "texts().split('First question').length === 2 && texts().split('Second question').length === 2 && texts().split('Third question').length === 2", "msg": "every message stands there once"}
+ ]
+}

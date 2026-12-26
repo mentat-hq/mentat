@@ -36,6 +36,17 @@ def _stop_real_writes(event: str, args: tuple) -> None:
 sys.addaudithook(_stop_real_writes)
 
 
+def pytest_configure(config):
+    """The sandbox keeps a list per project, already while the tests are collected. For a made-up home it stays there."""
+    import tempfile
+
+    from mentat import sietch
+
+    real, store, own = Path.home().resolve(), sietch._store, Path(tempfile.mkdtemp(prefix="mentat-tests-"))
+    config.add_cleanup(lambda: shutil.rmtree(own, ignore_errors=True))
+    sietch._store = lambda home: own if home == real else store(home)
+
+
 @pytest.fixture(autouse=True)
 def _no_real_engine(monkeypatch, tmp_path_factory):
     """Tests must never reach, start or download into this machine's own engine."""

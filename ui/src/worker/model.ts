@@ -1,6 +1,6 @@
 // What a worker's transcript shows, worked out from its events. No page here: apply() changes a plain WorkerLog, so it
 // also runs in node (tests) and on a store's draft.
-import { fmtDur, fmtElapsed } from "../shared/format";
+import { clock, fmtDur, fmtElapsed } from "../shared/format";
 
 /** An event of a worker's run as the agent sends it. Fields are checked where they are read. */
 export interface WorkerEvent { type: string; at?: unknown; kind?: unknown; title?: unknown; text?: unknown; name?: unknown; detail?: unknown; status?: unknown; how?: unknown }
@@ -196,10 +196,10 @@ export function apply(log: WorkerLog, ev: WorkerEvent, live: boolean, start?: nu
         if (draft && said && sameAnswer(said, text)) log.items.splice(log.items.findIndex((x) => x.id === draft.id), 1);
         log.items.push({ kind: "say", id: ++log.seq, raw: text, streaming: false });
       }
-      // Same footer as a finished run in the chat: mark, word, how long it took (issue 306).
+      // Same footer as a finished run in the chat: mark, word, how long it took (issue 306), time of day.
       const how = String(ev.how || "Done");
       const took = at && start ? fmtElapsed(Math.max(1, Math.round((at - start) / 1000))) : "";
-      log.items.push({ kind: "end", id: ++log.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
+      log.items.push({ kind: "end", id: ++log.seq, text: [how, took, at && clock(at)].filter(Boolean).join(" · "), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
       log.last = 0;
     }
   }

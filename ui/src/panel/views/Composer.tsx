@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { byId, watch } from "../../shared/dom";
 import type { Mode } from "../events";
 import { post, save, saved } from "../host";
+import { addNote } from "../chat";
 import { isFirst } from "../first";
 import { closeSplit } from "../jobs";
 import { emptyChat, submitTask } from "../run";
@@ -188,6 +189,7 @@ function slashCommand(text: string): boolean {
   switch (cmd) {
     case "/undo": case "/rollback": case "/clear": case "/stats": case "/update":
       setInput("");
+      if (cmd === "/clear" && s.busy) { addNote("stays" + Date.now(), "A worker is running: stop it first."); return true; }  // as the agent says it
       // First the message: the new screen's list must hold the chat being left.
       post({ type: cmd === "/undo" ? "undo" : cmd === "/rollback" ? "rollback" : cmd === "/clear" ? "clear" : cmd === "/stats" ? "stats" : "update" });
       if (cmd === "/clear") emptyChat(true);
@@ -206,7 +208,7 @@ function typedFor(plain: boolean): CardFor {
   return plain && open.length === 1 && began > card.waits.shown + READ_MS ? card.ev.id : null;
 }
 
-let queueIds = 0;
+let queueIds = Date.now();  // a panel that opens later goes on with this one's queue
 /** ctx: context the host adds ("file", "problems"). expanded: the text stands for a slash command already remembered. */
 export function sendTask(ctx = "", expanded = false): void {
   const text = input.value.trim(), imgs = [...s.pendingImages];

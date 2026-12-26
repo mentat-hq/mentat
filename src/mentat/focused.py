@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import edittx, projects, stopping, worktree
+from . import edittx, projects, sietch, stopping, worktree
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
@@ -70,9 +70,9 @@ def test_files(root: Path, changed: list[str]) -> list[str]:
 def diff_files(root: Path, base: str = "") -> list[str]:
     """Files that differ from HEAD (tracked and untracked) or were committed since base, from git, not the action log."""
     try:
-        r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=root,
+        r = subprocess.run(sietch.git_words(("status", "--porcelain", "--untracked-files=all"), root), cwd=root,
                            capture_output=True, text=True, timeout=30)
-        since = subprocess.run(["git", "diff", "--name-only", base, "HEAD"], cwd=root, capture_output=True, text=True,
+        since = subprocess.run(sietch.git_words(("diff", "--name-only", base, "HEAD"), root), cwd=root, capture_output=True, text=True,
                                timeout=30).stdout.splitlines() if base else []
     except (OSError, subprocess.SubprocessError):
         return []
@@ -133,11 +133,12 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
                 extra_args += ["--deselect", node]
     cmd = [*py, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *extra_args, *args]
     if zones:
-        from . import approvals
+        from . import approvals, sietch
         own = [code_root, code_root.parent] if code_root is not None else []
         # edittx's cache folder is in /tmp, read-only in there: 11 of mentat's own tests failed on that alone (#311).
         line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
-        cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root) or cmd
+        cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root,
+                                     keep=[Path(root), *sietch.named(line, Path(root), Path.home().resolve())]) or cmd
     try:
         r = stopping.run(cmd, cwd=code_root or root, timeout=TIMEOUT, cancel=cancel, env=env)
     except (OSError, subprocess.SubprocessError):
@@ -160,7 +161,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
     tmp = Path(tempfile.mkdtemp(prefix="mentat-430-base-"))
     wt = tmp / "base"
     try:
-        r = subprocess.run(["git", "worktree", "add", "-q", "--detach", str(wt), base or "HEAD"], cwd=root,
+        r = subprocess.run(sietch.git_words(("-c", "core.hooksPath=/dev/null", "worktree", "add", "-q", "--detach", str(wt), base or "HEAD"), root), cwd=root,
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             return Run(ok=None)
@@ -172,7 +173,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
     finally:
         for c in (["worktree", "remove", "--force", str(wt)], ["worktree", "prune"]):
             try:
-                subprocess.run(["git", *c], cwd=root, capture_output=True, timeout=60)
+                subprocess.run(sietch.git_words(tuple(c), root), cwd=root, capture_output=True, timeout=60)
             except (OSError, subprocess.SubprocessError):
                 pass
         shutil.rmtree(tmp, ignore_errors=True)
@@ -180,7 +181,7 @@ def on_base(root: Path, args: list[str], base: str = "", zones: list | None = No
 
 def _head(root: Path) -> str:
     try:
-        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(sietch.git_words(("rev-parse", "HEAD"), root), cwd=root, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.strip() if r.returncode == 0 else ""
