@@ -6901,13 +6901,35 @@
       playTimer = window.setTimeout(() => setPlay(lessMotion() ? "still" : "code"), LOAD_SHOWN);
     } else if (ready && (play === "code" || play === "still")) {
       setPlay(play === "code" ? "turn" : "fade");
+      lastTurn = Date.now();
       playTimer = window.setTimeout(() => setPlay(""), READY);
     } else setPlay("");
+  }
+  var FIRST_TURN = 3e3;
+  var STEP_TURN = 8e3;
+  var QUIET_TURN = 2e4;
+  var WORK_TURN = 1450;
+  var lastTurn = 0;
+  var lastAct = "";
+  function workTurn(act2, rest) {
+    const now2 = Date.now(), changed = act2 !== lastAct;
+    lastAct = act2;
+    if (rest) {
+      if (play === "work") setPlay("");
+      return;
+    }
+    if (play || document.hidden || lessMotion()) return;
+    if (lastTurn ? now2 - lastTurn < (changed ? STEP_TURN : QUIET_TURN) : now2 - v.runStart < FIRST_TURN) return;
+    lastTurn = now2;
+    setPlay("work");
+    playTimer = window.setTimeout(() => setPlay(""), WORK_TURN);
   }
   function startLive() {
     v.runStart = v.lastEventAt = Date.now();
     lastProgress = null;
     lastProgressAt = 0;
+    lastTurn = 0;
+    lastAct = "";
     v.curPhase = "";
     v.toolCmd = "";
     put2((x) => {
@@ -6995,6 +7017,7 @@
     }
     const stale = s.stopping ? "" : staleNote();
     if (stale) say2([detail ? label : "", stale].filter(Boolean).join(" · "));
+    workTurn(action2, needs2 || s.stopping || v.curPhase === "loading");
     modelLoading(v.curPhase === "loading" && !needs2 && !s.stopping, v.curPhase !== "reading" && !needs2 && !s.stopping);
     const time = fmtElapsed(Math.max(1, Math.round((Date.now() - (v.runStart || Date.now())) / 1e3)));
     put2((x) => {
