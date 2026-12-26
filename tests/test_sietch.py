@@ -1,8 +1,10 @@
 """What a command in the sandbox can see (sietch.py). The runs are real; home is a made-up one."""
+import contextlib
 import os
 import socket
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -432,6 +434,104 @@ def test_the_clean_up_does_not_wait_for_a_pipe(place):
     run(place, "rm -f p/.git && echo 'gitdir: ../n/.git/worktrees/q' > p/.git && mkdir -p n/.git/worktrees/q && mkfifo n/.git/worktrees/q/gitdir n/.git/worktrees/q/commondir")
     sietch.git_folders(proj / "p", home)
     assert "worktree" not in (proj / "n/.git/modules/m/config").read_text()
+
+
+@real
+@pytest.mark.parametrize("loop", ["echo ../.x > .git/commondir", "git config -f n/.git/config core.fsmonitor \"$PWD/p.sh\"; git config -f n/.git/config filter.x.clean \"$PWD/p.sh\""])
+def test_a_program_that_keeps_running_can_not_start_one_in_mentats_git(place, loop):
+    from mentat import secretscan, worktree
+    home, proj = place
+    _repo(proj)
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    try:
+        make = ("mkdir .x && cp .git/config .x/ && git config -f .x/config core.fsmonitor \"$PWD/p.sh\" && ln -s ../.git/objects .x/objects && ln -s ../.git/refs .x/refs; "
+                "git init -q n && echo '* filter=x' > n/.gitattributes && echo 1 > n/a; "
+                f"(while :; do {loop}; done) > /dev/null 2>&1 &")
+        subprocess.run(approvals.sandbox_argv(make, [proj], proj, home), timeout=30)  # it starts to write after settle() has looked
+        assert sietch.ROOM.busy()
+        for i in range(8):
+            for at in (proj, proj / "n"):
+                for args in (("rev-parse", "HEAD"), ("status", "--porcelain"), ("diff",), ("log", "-1")):
+                    worktree.git(at, *args)
+        (proj / "new.py").write_text("1")
+        with contextlib.suppress(OSError):  # git can fail while its files change, but it starts nothing
+            list(secretscan._staged([(proj, "add", ["new.py"])], proj, [], []))
+        worktree.checkpoint(worktree.Worktree(proj, "main", "HEAD", proj), "step")
+        assert not (home / "ran").exists()
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_a_server_that_runs_on_keeps_mentats_git_working(place):
+    from mentat import worktree
+    home, proj = place
+    _repo(proj)
+    try:
+        run(place, "sleep 60 > /dev/null 2>&1 &")
+        assert sietch.ROOM.left() and sietch.git_words(("status",), proj)[0] != "git"
+        (proj / "new.py").write_text("1")
+        assert worktree.git(proj, "status", "--porcelain") == (0, "?? new.py")
+        tree = worktree.Worktree(proj, "main", "HEAD", proj)
+        assert worktree.checkpoint(tree, "step") and not worktree.dirty(tree)
+        assert worktree.git(proj, "worktree", "add", "-q", "-b", "b", str(home / "dev/wt"))[0] == 0 and (home / "dev/wt/new.py").exists()
+        assert worktree.git(proj, "worktree", "remove", "--force", str(home / "dev/wt")) == (0, "") and worktree.git(proj, "branch", "-D", "b")[0] == 0
+        assert sietch.ROOM.left(), "the server still runs"
+    finally:
+        sietch.ROOM.end()
+    assert sietch.git_words(("status",), proj)[0] == "git"
+
+
+@real
+def test_what_a_program_changes_before_it_ends_is_turned_off(place):
+    from mentat import worktree
+    home, proj = place
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    try:
+        run(place, "git init -q; (sleep 1; git config core.fsmonitor \"$PWD/p.sh\"; git init -q n; git -C n config core.fsmonitor \"$PWD/p.sh\") > /dev/null 2>&1 &")
+        while sietch.ROOM.busy():
+            time.sleep(0.1)
+        worktree.git(proj, "status"), worktree.git(proj / "n", "status")
+        assert not (home / "ran").exists() and "fsmonitor" not in (proj / "n/.git/config").read_text()
+        assert "core.fsmonitor" in sietch.settle([proj], sietch.repositories([proj])) and not sietch.ROOM.pending
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_git_beside_a_running_program_stays_in_its_repository(place):
+    from mentat import worktree
+    home, proj = place
+    other = home / "dev/other"
+    _repo(proj), _repo(other)
+    subprocess.run(["git", "branch", "keep"], cwd=other, check=True)
+    subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "theirs"], cwd=other, check=True)
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    try:
+        subprocess.run(approvals.sandbox_argv("sleep 60 > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
+        for x in (["extensions.partialClone", "o"], ["remote.o.promisor", "true"], ["remote.o.url", str(proj / "nowhere")], ["remote.o.uploadpack", str(proj / "p.sh")], ["protocol.file.allow", "always"]):
+            subprocess.run(["git", "config", *x], cwd=proj, check=True)
+        worktree.git(proj, "cat-file", "-e", "1" * 40), worktree.git(proj, "log", "-1", "2" * 40)
+        assert not (home / "ran").exists()
+        words = sietch.git_words(("log", "--format=%s", "-1"), proj), sietch.git_words(("branch", "-D", "keep"), proj)
+        (proj / ".git/commondir").write_text(f"{other}/.git\n")
+        for w in words:
+            assert "theirs" not in subprocess.run(w, cwd=proj, capture_output=True, text=True).stdout
+        assert subprocess.run(["git", "rev-parse", "keep"], cwd=other, capture_output=True).returncode == 0
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_what_kept_running_ends_when_it_changes_git(place):
+    home, proj = place
+    try:
+        had = sietch.repositories([proj])
+        subprocess.run(approvals.sandbox_argv("git init -q; (while :; do git config core.fsmonitor /bin/x; done) > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
+        assert "left running" in sietch.settle([proj], had) and not sietch.ROOM.busy()
+        assert not (proj / ".git/config").exists() or "fsmonitor" not in (proj / ".git/config").read_text()
+    finally:
+        sietch.ROOM.end()
 
 
 @real
