@@ -161,8 +161,10 @@ const ChipBox = (p: { items: Chip[]; what: string; label: string; placeholder?: 
     if (fresh.length && items().length > have.length) turnTo(items().length - 1);
   };
   const remove = (at: number) => {
-    p.remove(at);
-    (box.querySelectorAll<HTMLElement>(".chip:not(.away) button")[Math.max(0, at - pages().indexOf(page()) - 1)] || input).focus();
+    const gone = box.children[at];
+    p.remove(at);  // the commands lose it at once, the sites when the agent has answered
+    const left = [...box.querySelectorAll<HTMLElement>(".chip:not(.away) button")].filter((b) => b.parentElement !== gone);
+    (left[Math.max(0, at - pages().indexOf(page()) - 1)] || input).focus();
   };
   return <div>
     <Show when={last() > 0}><span class="chips-turn"><Arrow by={-1} label={p.what + " before"} /><span>{range()}</span><Arrow by={1} label={"More " + p.what.toLowerCase()} /></span></Show>

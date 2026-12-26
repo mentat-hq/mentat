@@ -104,7 +104,7 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 - A force push, and deleting a repository, release or branch on GitHub, ask every time in every mode that runs commands, where mentat can see them in the command. "Always allow" doesn't skip them.
 - Values from your project's `.env` files are masked in what the model reads. mentat asks before it opens a credentials file itself, such as an SSH key.
 - A git commit or push holding what looks like an API key, a private key or a long random password is stopped. mentat names the file and line, never the value.
-- In Hands-off, `curl`, `wget` and similar tools ask before they send data to another computer. A plain `curl` to a site you trust doesn't ask: your project's git remotes from the start, and those you add on the card, in Settings or with `mentat sietch sites add harbor.corp:8443`. It can send your project's files, but `.env` and key files still ask.
+- In Hands-off, `curl`, `wget` and similar tools ask before they send data to another computer. A plain `curl` to a site you trust doesn't ask: your project's own repositories, taken from its git remotes the first time, and those you add on the card, in Settings or with `mentat sietch sites add harbor.corp:8443`. It can send your project's files, but `.env` and key files still ask.
 
 **Doesn't yet**
 - Limit the network. A command that runs can reach any site.

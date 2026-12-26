@@ -1257,6 +1257,8 @@ class Workspace:
             if self.attribution:
                 command = add_commit_trailer(command, self.attribution)
             self.ui.force_card = _ask
+            if self.access:
+                self.access.runs_in = self.root
             try:
                 approved = self.ui.approve_command(command)
             finally:

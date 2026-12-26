@@ -13532,8 +13532,10 @@
       if (fresh3.length && items2().length > have.length) turnTo(items2().length - 1);
     };
     const remove = (at2) => {
+      const gone = box2.children[at2];
       p.remove(at2);
-      (box2.querySelectorAll(".chip:not(.away) button")[Math.max(0, at2 - pages().indexOf(page2()) - 1)] || input2).focus();
+      const left3 = [...box2.querySelectorAll(".chip:not(.away) button")].filter((b) => b.parentElement !== gone);
+      (left3[Math.max(0, at2 - pages().indexOf(page2()) - 1)] || input2).focus();
     };
     var _el$24 = _tmpl$156();
     var _el$25 = _el$24.firstChild;

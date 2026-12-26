@@ -6,8 +6,10 @@ command, so that nothing before it can change its folder, its settings or its pr
 """
 from __future__ import annotations
 
+import os
 import re
 import threading
+from pathlib import Path
 
 from . import sites
 from .sietch import secret_name
@@ -24,6 +26,8 @@ _TEXT = {"user", "output", "write-out", "max-time", "connect-timeout", "retry", 
 _CHECKED = {"data-raw", "form-string", "data", "data-ascii", "data-binary", "data-urlencode", "json", "form", "upload-file", "header", "request", "cookie"}
 _SIGNS_IN = re.compile(r"(?:authorization|[\w-]*(?:token|key|auth)):", re.I)
 _FORM_FILE = re.compile(r"[\w.-]+=[@<]([\w ./-]+)(?:;(?:type=[\w/.+-]+|filename=[\w.-]+))*")
+_SECRET = re.compile(r"\.?kubeconfig.*|.+\.(tfstate|tfvars|jks|ovpn)(\..+)?|.*(service[-_]?account|client[-_]?secret|credentials?|secrets?)\b.*", re.I)
+_MOVES = ("CURL_HOME", "HOME", "XDG_CONFIG_HOME", "LD_PRELOAD", "PATH", "SSLKEYLOGFILE")  # and *_proxy: where curl gets its settings
 _FORM_TEXT = re.compile(r"[\w.-]+=(?![@<(\"])[^;]*")
 
 trying = threading.local()  # .site: count this one as trusted too. .seen: the sites that weren't (sites.on_card)
@@ -31,18 +35,26 @@ trying = threading.local()  # .site: count this one as trusted too. .seen: the s
 
 def rest(access, command: str) -> str:
     """The command without the plain curls at its start that only send to trusted sites. Those need no card."""
+    start = command
     while (first := _words(command)) and _fine(access, first[0]):
         command = command[first[1]:]
-    return command
+    return start if command != start and _moved(access) else command
+
+
+def _moved(access) -> bool:
+    """The project's direnv settings, which a file the model can write may change, would send curl somewhere else."""
+    env = access.direnv_env() or {}
+    return any(env[k] != os.environ.get(k) for k in env if k in _MOVES or k.lower().endswith("_proxy"))
 
 
 def _words(command: str) -> tuple[list[tuple[str, bool]], int] | None:
     """The first program's words as the shell gives them, each with whether a variable is in it, and where the next one starts.
     None when it has something that isn't read here."""
-    words, word, var, i, n, skip = [], None, False, 0, len(command), False
+    words, word, var, i, n, skip, bad = [], None, False, 0, len(command), False, False
 
     def end():
-        nonlocal word, var, skip
+        nonlocal word, var, skip, bad
+        bad |= skip and re.match("/dev/(tcp|udp)/", word or "") is not None  # to bash that is another computer
         if word is not None and not skip:
             words.append((word, var))
         skip = skip and word is None
@@ -57,7 +69,7 @@ def _words(command: str) -> tuple[list[tuple[str, bool]], int] | None:
             if skip and word is None or command.startswith("&>", i):
                 return None
             end()
-            return words, re.compile(r"[;|&\n]*").match(command, i).end()
+            return None if bad else (words, re.compile(r"[;|&\n]*").match(command, i).end())
         elif c == ">":  # its output goes to a file. The write is the sandbox's to judge
             m = re.compile(r">>?(?:&[12](?=[\s;|&]|$))?").match(command, i)
             if word in ("1", "2") and command[i - 2:i - 1].isspace():
@@ -92,7 +104,7 @@ def _words(command: str) -> tuple[list[tuple[str, bool]], int] | None:
     if skip and word is None:
         return None
     end()
-    return words, n
+    return None if bad else (words, n)
 
 
 def _fine(access, words: list[tuple[str, bool]]) -> bool:
@@ -145,7 +157,7 @@ def _value(access, opt: str, value: str) -> bool:
     if opt == "request":
         return value.upper() in ("GET", "HEAD", "POST", "PUT", "PATCH")
     if opt == "header":
-        return re.match(r"[\w-]+:", value) is not None
+        return re.match(r"(?!host:)[\w-]+:[^\r\n]*\Z", value, re.I) is not None  # Host names another site on the same computer
     if opt == "cookie":
         return "=" in value
     if opt in ("data-raw", "form-string"):
@@ -154,7 +166,7 @@ def _value(access, opt: str, value: str) -> bool:
         return _own_file(access, value)
     if opt == "form":
         if m := _FORM_FILE.fullmatch(value):
-            return _own_file(access, m[1])
+            return m[1] == m[1].strip() and _own_file(access, m[1])  # curl leaves out the blanks around a name
         return _FORM_TEXT.fullmatch(value) is not None and _no_secret(access, value)
     at = re.match(r"[^=@]*@(.*)", value, re.S) if opt == "data-urlencode" else re.match(r"@(.*)", value, re.S)
     return _own_file(access, at[1]) if at else _no_secret(access, value)
@@ -165,20 +177,17 @@ def _no_secret(access, text: str) -> bool:
 
 
 def _own_file(access, name: str) -> bool:
-    """A file of the project without passwords, also when mentat works in a copy of the project."""
+    """A file of the project without passwords, in the folder where the command will run."""
     if not re.fullmatch(r"[\w ./-]+", name) or name == "-":
         return False
-    found = False
-    for root in dict.fromkeys([access.root, *access.folders]):
-        try:
-            if not (root / name).exists() and not (root / name).is_symlink():
-                continue
-            p = (root / name).resolve()
-            if not p.is_file() or access.where(p) != "project" or access.is_secret(p) or secret_name(p.name):
-                return False
-            if p.stat().st_size > 5_000_000 or not _no_secret(access, p.read_text(errors="replace")):
-                return False
-        except (OSError, RuntimeError, ValueError):
+    root = access.runs_in or access.root
+    try:
+        p = (root / name).resolve()
+        home = root.resolve() if p.is_relative_to(root.resolve()) else access.root
+        if not p.is_file() or access.where(p) != "project" or access.is_secret(p) or secret_name(p.name) or _SECRET.fullmatch(p.name):
             return False
-        found = True
-    return found
+        if any(x.startswith(".") and x not in (".", "..") for x in (*p.relative_to(home).parts, *Path(name).parts)):
+            return False  # .git/config, .aws/credentials: a tool's own folder
+        return p.stat().st_size <= 5_000_000 and _no_secret(access, p.read_text(errors="replace"))
+    except (OSError, RuntimeError, ValueError):
+        return False

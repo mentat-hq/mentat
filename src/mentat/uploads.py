@@ -117,8 +117,10 @@ def _options(words, takes, long, sends, short_sends="", short_elsewhere="", else
                 places.append(value)
         elif w.startswith("-") and len(w) > 1 and w != "--":
             for at, letter in enumerate(w[1:], 2):
-                body |= letter in short_sends
+                body |= letter in short_sends or letter == "$"  # $X can hold any option
                 other += letter if letter in short_elsewhere else ""
+                if letter == "$":
+                    break
                 if letter in takes:
                     i += at == len(w)  # its value is the next word
                     break

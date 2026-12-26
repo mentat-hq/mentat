@@ -144,6 +144,7 @@ class Access:
         self.extra_read = [Path(x).expanduser().resolve() for x in (extra_read or []) if x]
         self.session_ok: set[Path] = set()
         self.trees: list[Path] = []   # in a folder of links: the chat's own one, and its worktrees
+        self.runs_in: Path | None = None  # the folder of the command being judged: a worktree's files can differ from root's
         self._secrets: list[str] | None = None
         self.env_seen: set[Path] = set()  # .env files elsewhere that the person let mentat read: masked too
         self._direnv: dict[str, str] | None = None

@@ -1201,7 +1201,7 @@ def cmd_sietch(args) -> int:
     if not args.part:
         why = sietch.missing()
         (warn if why else ok)(f"Sandbox off. {why}" if why else "commands run in a closed box")
-    mine = acc._load().get("sites") or []
+    mine = sites._names(acc._load().get("sites"))
     print("Trusted sites, where a command may send without asking:")
     for site in sites.trusted(acc):
         print(f"  {site}" + ("" if site in mine else "  (this project)"))

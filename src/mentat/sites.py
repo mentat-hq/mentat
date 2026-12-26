@@ -1,7 +1,8 @@
 """The trusted sites: where a command may send without asking. Saved in access.json, under `sites` for every project and
 under `project_sites` for one. Only the person adds one, and the project's own git remotes are taken over once.
 
-A site is `host`, `host:port`, or on a host that many share `host/owner/repo`. This computer is always fine, so it is no site.
+A site is `host`, `host:port`, or one repository, `host/owner/repo`: on a host that many share, and for each remote that was
+taken over, because anyone may have a place on that host too. This computer is always fine, so it is no site.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ _OPEN = re.compile(r"(api|gist|uploads|raw)\.github\.com|gist\.githubusercontent
                    r"s3([.-][\w-]+)*\.amazonaws\.com|storage\.googleapis\.com|(www|docs|drive|script)\.google(apis)?\.com")
 # First names there that are no owner: a part of the site that takes data for everyone.
 _NO_OWNER = {"api", "login", "logout", "site", "sites", "orgs", "users", "groups", "explore", "settings", "account", "oauth", "apps", "search", "dashboard",
-             "marketplace", "topics", "-", "datasets", "spaces", "models", "papers", "docs", "join", "new", "graphql", "v1", "v2", "snippets", "gists", "uploads"}
+             "marketplace", "topics", "sessions", "user", "projects", "-", "datasets", "spaces", "models", "papers", "docs", "join", "new", "graphql", "v1", "v2", "snippets", "gists", "uploads"}
 _HOST = re.compile(r"(?=.{1,253}$)(?!-)[a-z0-9_-]{1,63}(\.(?!-)[a-z0-9_-]{1,63})*")
 _NAME = re.compile(r"[\w.+ -]+")
 _USUAL = {"http": 80, "https": 443, "ssh": 22, "git": 9418}
@@ -32,12 +33,14 @@ def read(text: str) -> tuple[str, int | None, list[str]]:
     text = text.strip()
     if any(ord(c) < 33 and c != " " for c in text) or "\\" in text:
         raise ValueError("it has characters that no address has")
-    if m := re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):(?!//)(?!\d+(?:/|$))(.+)", text):
+    if m := re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):(?!//)(?!-?\d+(?:/|$))(.+)", text):
         host, port, path = m[1], 22, m[2]
     else:
         try:
             url = urlsplit(text if "://" in text else "//" + text)
-            host, port, path = url.hostname or "", url.port or _USUAL.get(url.scheme), url.path
+            host, port, path = url.hostname or "", _USUAL.get(url.scheme) if url.port is None else url.port, url.path
+            if port == 0:
+                raise ValueError
         except ValueError:
             raise ValueError("it isn't a site's name") from None
     host = host.lower().rstrip(".")
@@ -62,7 +65,7 @@ def check(text: str) -> str:
     ip = _ip(host)
     if host == "localhost" or host.endswith(".localhost") or ip and (ip.is_loopback or ip.is_unspecified):
         raise ValueError("this computer needs no trust")
-    if ip and ip.is_link_local or host == "metadata.google.internal":
+    if ip and ip.is_link_local or host in ("metadata.google.internal", "100.100.100.200"):
         raise ValueError("a cloud computer gives out its keys there")
     if not ip and re.fullmatch(r"[\d.]+|0x[\da-f.x]+", host):
         raise ValueError("it isn't a site's name")
@@ -75,7 +78,7 @@ def check(text: str) -> str:
             raise ValueError(f"{host}/{names[0]}/{names[1]} is no repository")
         return "/".join([host, *(x.lower() for x in _repo(names[:n]))])
     shown = f"[{host}]" if ip and ip.version == 6 else host
-    return shown if port in (None, 80, 443) else f"{shown}:{port}"
+    return shown if port in (None, 443) else f"{shown}:{port}"
 
 
 def _repo(names: list[str]) -> list[str]:
@@ -83,24 +86,37 @@ def _repo(names: list[str]) -> list[str]:
 
 
 def covers(site: str, address: str) -> bool:
-    """Whether this address is on the site. A site without a port covers the web's and ssh's usual ones."""
+    """Whether this address is on the site. A site without a port covers https and ssh, not http, which anyone on the way can read."""
     try:
-        want, want_port, _ = read(site)
+        want, want_port, within = read(site)
         host, port, names = read(address if "://" in address else "https://" + address)
     except ValueError:
         return False
-    if host != want:
+    if host != want or not (port == want_port or want_port is None and port in (None, 22, 443)):
         return False
     if host in SHARED:
         try:
             return check(address) == site
         except ValueError:
             return False
-    return port == want_port or want_port is None and port in (None, 22, 80, 443)
+    names = _repo([x.lower() for x in names[:len(within)]]) if within else []
+    return names == [x.lower() for x in within]
+
+
+def _remote(address: str) -> str:
+    """Only this repository. With ssh the web's port isn't known: the usual one."""
+    host, port, names = read(address)
+    ssh = address.startswith(("ssh:", "git+ssh:")) or "://" not in address
+    site = check((f"[{host}]" if ":" in host else host) if ssh and host not in SHARED else address)
+    if host in SHARED:
+        return site
+    if len(names) < 2 or not all(map(_NAME.fullmatch, names)):
+        raise ValueError("it names no repository")
+    return "/".join([site, *(x.lower() for x in _repo(names))])
 
 
 def remotes(root: Path) -> list[str]:
-    """The sites of the project's git remotes."""
+    """The repositories of the project's git remotes, as sites."""
     try:
         r = subprocess.run(["git", "-C", str(root), "config", "--local", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True,
                            text=True, errors="replace", timeout=10)
@@ -111,7 +127,7 @@ def remotes(root: Path) -> list[str]:
         address = line.partition(" ")[2]
         try:
             if "::" not in address and ("://" in address or ":" in address) and not address.startswith("file:"):
-                out.append(check(address))
+                out.append(_remote(address))
         except ValueError:
             pass
     return list(dict.fromkeys(out))
@@ -155,10 +171,10 @@ def on_card(ui, command: str) -> str:
         trying.seen, trying.site = None, ""
 
 
-def status(access) -> dict:
+def status(access, own: list[str]) -> dict:
     """What Settings shows: both lists, and whether there is a sandbox."""
     from . import sietch
-    data, own = access._load(), remotes(access.root)
+    data = access._load()
     mine = _by_project(data).get(str(access.root), own)
     return {"type": "sites", "project": [{"site": x, "remote": x in own} for x in _names(mine)],
             "every": [{"site": x, "remote": False} for x in _names(data.get("sites"))], "sandbox": sietch.missing()}
@@ -167,17 +183,17 @@ def status(access) -> dict:
 def message(ui, access, msg: dict) -> None:
     """The panel asks for the lists, or the person changed one there: `names` to add or remove, and `id` to know the answer by.
     Never raises: this runs where the agent reads every message of the panel."""
-    refused = []
+    refused, own = [], remotes(access.root)
     names = msg.get("names") if msg.get("act") in ("add", "remove") and isinstance(msg.get("names"), list) else []
     for name in names[:200]:
         try:
             if not isinstance(name, str) or len(name) > 300:
                 raise ValueError("it is too long")
-            change(access, name, msg["act"] == "add", not msg.get("every"), only=True)
+            change(access, name, msg["act"] == "add", not msg.get("every"), only=True, own=own)
         except Exception as e:
             refused.append({"site": str(name)[:60], "why": str(e) if isinstance(e, ValueError) else "it couldn't be saved"})
     try:
-        ui.emit({**status(access), "refused": refused, "id": msg.get("id")})
+        ui.emit({**status(access, own), "refused": refused, "id": msg.get("id")})
     except Exception:
         ui.emit({"type": "sites", "project": [], "every": [], "sandbox": "mentat can't tell", "refused": refused, "id": msg.get("id")})
 
@@ -198,15 +214,15 @@ def record(access) -> list[str]:
     return found
 
 
-def change(access, text: str, add: bool, project: bool = True, only: bool = False) -> str:
+def change(access, text: str, add: bool, project: bool = True, only: bool = False, own: list[str] | None = None) -> str:
     """Add a site or take it away (`only`: from that list, not from both). Returns it as saved. ValueError says why not."""
-    own = remotes(access.root)
+    own = remotes(access.root) if own is None else own
     with CHANGING:
         data = access._load()
         every = _by_project(data)
         lists = {True: _names(every[str(access.root)] if str(access.root) in every else own), False: _names(data.get("sites"))}
         there = not add and any(text in x for x in lists.values())
-        site = text if there else check(text)  # one saved before can be no site by today's rules
+        site = text if there or add and text in own else check(text)  # one saved before can be no site by today's rules
         if add:
             lists[project] = list(dict.fromkeys([*lists[project], site]))
         elif not any(site in x for x in lists.values()):

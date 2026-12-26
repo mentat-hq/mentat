@@ -1596,7 +1596,10 @@ def remember(ui, choice: str, rule: dict | None, site: str = "") -> str:
     """Store an approval the person chose on the card; returns a short confirmation."""
     if choice == "site" and site and getattr(ui, "access", None) is not None:
         from . import sites
-        return f"Trusted in this project: {sites.change(ui.access, site, True)}"
+        try:
+            return f"Trusted in this project: {sites.change(ui.access, site, True)}"
+        except ValueError as e:
+            return f"{site} isn't trusted: {e}. The command runs this once."
     if not rule or choice not in ("chat", "project"):
         return ""
     parts = rule.get("parts") if rule["kind"] == "prefix" else None
