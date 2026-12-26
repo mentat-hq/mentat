@@ -81,6 +81,7 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
   const slots = () => Math.min(room(), 10);
   const rows = useRows(() => at().names.map((n) => ({ value: n, label: n, icon: "project" })), slots);
   const parts = createMemo(() => crumbs(at().path, (inside() - 56) / 8));
+  const yes = () => (p.o.yes.includes(" ") ? p.o.yes : `${p.o.yes} ${at().path.split(/[\\/]/).pop() ?? ""}`.trim());  // "Open shop": which folder it is
   let box: HTMLElement | undefined, asked = 0;
   const open = async (path?: string) => {
     const mine = ++asked, got = await ask<Partial<Folder>>({ type: "folders", ...(path ? { path } : {}) });
@@ -105,11 +106,10 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
   void open(p.o.from);
   return <div class="dl-box dl-pick" role="dialog" aria-modal="true" aria-label={p.o.title} ref={(el) => { box = el; }} onKeyDown={key}>
     <div class="dl-head"><span class="dl-title">{p.o.title}</span></div>
-    <div class="dl-path"><button class="dl-ib" data-tip="Go up" aria-label="Go up" disabled={!at().up} onClick={up}><Icon name="up" /></button>
-      <For each={parts()} keyed={false}>{(c, i) => <><Show when={i > 1 || i === 1 && parts()[0]?.name !== "/"}><span class="dl-by" aria-hidden="true">/</span></Show>
+    <div class="dl-path"><For each={parts()} keyed={false}>{(c, i) => <><Show when={i > 1 || i === 1 && parts()[0]?.name !== "/"}><span class="dl-by" aria-hidden="true">/</span></Show>
         <button class="dl-crumb" aria-label={c().path} onClick={() => { void open(c().path); }}>{c().name}</button></>}</For></div>
     <Filter rows={rows} name="Find a folder" hint="Type to find a folder" />
     <List rows={rows} slots={slots()} name="Folders" none={!at().path ? "" : at().names.length ? "Nothing found" : "No folders in here"} take={into} />
-    <div class="dl-foot"><More rows={rows} why={why()} /><button class="dl-btn" onClick={() => p.done(null)}>Cancel</button><button class="dl-btn main" disabled={!at().path} onClick={() => p.done(at().path)}>{p.o.yes}</button></div>
+    <div class="dl-foot"><More rows={rows} why={why()} /><button class="dl-btn" onClick={() => p.done(null)}>Cancel</button><button class="dl-btn main" disabled={!at().path} onClick={() => p.done(at().path)}>{yes()}</button></div>
   </div>;
 }

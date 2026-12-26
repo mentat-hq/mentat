@@ -3469,7 +3469,6 @@
     file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
     terminal: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.8 6.2 6.6 8 4.8 9.8M8.2 10h3"/>',
     starts: '<path d="M2.5 5h11M2.5 8h6M2.5 11h.01M5 11h.01M7.5 11h.01"/>',
-    up: '<path d="M8 13V3.4M4.7 6.8C6.4 6.1 7.5 5 8 3.4c.5 1.6 1.6 2.7 3.3 3.4"/>',
     back: '<path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/>',
     ticks: '<path d="M2.4 4.6 3.5 5.7 5.6 3.1M2.4 11 3.5 12.1 5.6 9.5M8.2 4.7h5.4M8.2 11.1h5.4"/>',
     tick: '<path d="M4.4 8.3 6.9 10.8 11.6 5.4"/>',
@@ -3778,7 +3777,7 @@
   var _tmpl$52 = /* @__PURE__ */ template(`<button class="dl-btn main"><span class=dl-n>`);
   var _tmpl$62 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=alertdialog aria-modal=true aria-describedby=dlText><p id=dlText></p><div class=dl-foot><span class=dl-more></span><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
   var _tmpl$72 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-find><input type=text aria-describedby=dlWhy spellcheck=false autocomplete=off></div><div class=dl-foot><span class="dl-more why"id=dlWhy role=status></span><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
-  var _tmpl$82 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-path><button class=dl-ib data-tip="Go up"aria-label="Go up"></button></div><!><div class=dl-foot><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
+  var _tmpl$82 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-path></div><!><div class=dl-foot><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
   var _tmpl$92 = /* @__PURE__ */ template(`<button class=dl-crumb>`);
   var _tmpl$102 = /* @__PURE__ */ template(`<span class=dl-by aria-hidden=true>/`);
   var inButton = (e) => e.target instanceof HTMLButtonElement;
@@ -4053,6 +4052,7 @@
       icon: "project"
     })), slots);
     const parts = createMemo2(() => crumbs(at2().path, (inside() - 56) / 8));
+    const yes = () => p.o.yes.includes(" ") ? p.o.yes : `${p.o.yes} ${at2().path.split(/[\\/]/).pop() ?? ""}`.trim();
     let box3, asked2 = 0;
     const open2 = async (path) => {
       const mine = ++asked2, got2 = await ask({
@@ -4099,11 +4099,10 @@
     var _el$30 = _el$29.firstChild;
     var _el$31 = _el$30.firstChild;
     var _el$32 = _el$30.nextSibling;
-    var _el$33 = _el$32.firstChild;
-    var _el$34 = _el$32.nextSibling;
-    var _el$35 = _el$34.nextSibling;
-    var _el$36 = _el$35.firstChild;
-    var _el$37 = _el$36.nextSibling;
+    var _el$33 = _el$32.nextSibling;
+    var _el$34 = _el$33.nextSibling;
+    var _el$35 = _el$34.firstChild;
+    var _el$36 = _el$35.nextSibling;
     _el$29.addEventListener("keydown", key3);
     ref(() => {
       return (el) => {
@@ -4113,8 +4112,6 @@
     insert(_el$31, () => {
       return p.o.title;
     });
-    _el$33.addEventListener("click", up);
-    insert(_el$33, createComponent(Icon2, { name: "up" }));
     insert(_el$32, createComponent(For, {
       get each() {
         return parts();
@@ -4125,24 +4122,24 @@
           return !!(i > 1 || i === 1 && parts()[0]?.name !== "/");
         })() ? _tmpl$102() : void 0;
       }), (() => {
-        var _el$38 = _tmpl$92();
-        _el$38.addEventListener("click", () => {
+        var _el$37 = _tmpl$92();
+        _el$37.addEventListener("click", () => {
           void open2(c().path);
         });
-        insert(_el$38, () => {
+        insert(_el$37, () => {
           return c().name;
         });
         effect2(() => c().path, (_v$, _$p) => {
-          _v$ !== _$p && setAttribute(_el$38, "aria-label", _v$);
+          _v$ !== _$p && setAttribute(_el$37, "aria-label", _v$);
         });
-        return _el$38;
+        return _el$37;
       })()]
-    }), null);
+    }));
     insert(_el$29, createComponent(Filter, {
       rows,
       name: "Find a folder",
       hint: "Type to find a folder"
-    }), _el$34);
+    }), _el$33);
     insert(_el$29, createComponent(List, {
       rows,
       get slots() {
@@ -4155,28 +4152,24 @@
         })() ? "" : at2().names.length ? "Nothing found" : "No folders in here";
       },
       take: into
-    }), _el$35);
-    insert(_el$35, createComponent(More, {
+    }), _el$34);
+    insert(_el$34, createComponent(More, {
       rows,
       get why() {
         return why();
       }
-    }), _el$36);
-    _el$36.addEventListener("click", () => p.done(null));
-    _el$37.addEventListener("click", () => p.done(at2().path));
-    insert(_el$37, () => {
-      return p.o.yes;
-    });
+    }), _el$35);
+    _el$35.addEventListener("click", () => p.done(null));
+    _el$36.addEventListener("click", () => p.done(at2().path));
+    insert(_el$36, yes);
     effect2(() => {
       return {
         e: p.o.title,
-        t: !at2().up,
-        a: !at2().path
+        t: !at2().path
       };
-    }, ({ e, t, a }, _p$) => {
+    }, ({ e, t }, _p$) => {
       e !== _p$?.e && setAttribute(_el$29, "aria-label", e);
-      t !== _p$?.t && setAttribute(_el$33, "disabled", t);
-      a !== _p$?.a && setAttribute(_el$37, "disabled", a);
+      t !== _p$?.t && setAttribute(_el$36, "disabled", t);
     });
     return _el$29;
   }
@@ -4377,8 +4370,8 @@
   var [now, setNow] = createSignal2(null);
   var from2 = null;
   function behind() {
-    const settings2 = document.body.classList.contains("set-open");
-    for (const el of document.body.children) if (el instanceof HTMLElement && el !== root2 && el.id !== "mTip") el.inert = now() !== null || settings2 && el.id !== "settingsPage" && el !== news;
+    const settings = document.body.classList.contains("set-open");
+    for (const el of document.body.children) if (el instanceof HTMLElement && el !== root2 && el.id !== "mTip") el.inert = now() !== null || settings && el.id !== "settingsPage" && el !== news;
     root2.inert = false;
   }
   function back() {
@@ -6963,7 +6956,6 @@
   var [rules, setRules] = createSignal2([]);
   var [pinned, setPinned] = createSignal2([]);
   var [hidden, setHidden] = createSignal2([]);
-  var context2 = {};
   var editing = false;
   var n = (count2, what) => `${count2} ${what}${count2 === 1 ? "" : "s"}`;
   var one = async (o) => (await pick(o))?.[0] ?? "";
@@ -6985,31 +6977,20 @@
     if (on) tell({ type: "note", id: "stays" + Date.now(), text: "A worker is running: stop it first." });
     return on;
   }
-  var settings = (key3 = "") => tell({ type: "open_settings", key: key3 });
   async function mainMenu() {
-    const what = await one({ title: "mentat", hint: version ? `mentat v${version} · local` : "Type to find", items: [
-      { value: "history", icon: "history", label: "History", about: "past chats" },
-      { value: "ghost", icon: "ghost", label: "New ghost chat", about: "nothing saved" },
+    const what = await one({ title: "mentat", hint: "Type to find", items: [
       { value: "starters", icon: "starts", label: "Starters…", about: "add, pin, hide" },
       { value: "rollback", icon: "reset", label: "Rollback", about: "last turn" },
       { value: "undo", icon: "undo", label: "Undo last edit", about: "files as before" },
       // a button on VS Code's title row
-      { value: "stats", icon: "stats", label: "Stats for Nerds", about: "speed, VRAM" },
+      { value: "stats", icon: "stats", label: "Stats for nerds", about: "speed, VRAM" },
       { value: "log", icon: "log", label: "Worker log", about: "last run" },
-      { value: "engine", icon: "engine", label: ENGINE + "…", about: "GPU, models" },
-      { value: "settings", icon: "settings", label: "Settings…", about: "rules, permissions" },
-      { value: "try_pr", icon: "flask", label: "Try PR", about: "dev profile" },
-      { value: "update", icon: "download", label: "Update mentat", about: version ? "v" + version : "" }
+      { value: "engine", icon: "engine", label: ENGINE + "…", about: "GPU, models" }
     ] });
-    if (what === "history") void history();
-    else if (what === "ghost") {
-      if (!stays()) tell({ type: "chats_act", act: "ghost", id: "" });
-    } else if (what === "starters") tell({ type: "starters_menu_request" });
-    else if (what === "rollback" || what === "undo" || what === "stats" || what === "update") post({ type: what });
+    if (what === "starters") tell({ type: "starters_menu_request" });
+    else if (what === "rollback" || what === "undo" || what === "stats") post({ type: what });
     else if (what === "log") post({ type: "open_worker_log" });
     else if (what === "engine") void engineMenu();
-    else if (what === "settings") settings();
-    else if (what === "try_pr") settings("action:try_pr");
   }
   async function engineMenu() {
     const act2 = await one({ title: ENGINE, items: [
@@ -7050,7 +7031,7 @@
     const tools = ticking ? [{ icon: "back", tip: "Back to the list", press: () => history() }] : [{ icon: "ticks", tip: "Select chats", press: () => {
       if (past().length) void history(true);
     } }, { icon: "trash", tip: "Delete all chats", danger: true, press: clearHistory }];
-    const got2 = await pick({ title: "Chat history", hint: ticking ? "Tick the chats to delete" : "Find a chat to go on with", items: items2, tools, empty: "No past chats in this project yet.", ...ticking ? { many: "Delete", danger: true } : {} });
+    const got2 = await pick({ title: "Search chats", hint: ticking ? "Tick the chats to delete" : "Find a chat to go on with", items: items2, tools, empty: "No past chats in this project yet.", ...ticking ? { many: "Delete", danger: true } : {} });
     if (!got2) return;
     if (ticking) drop2(got2);
     else if (!stays()) {
@@ -7153,7 +7134,9 @@
   async function viewFile() {
     const got2 = await files();
     if (!got2) return;
-    const path = await one({ title: "Open a file", hint: "Find a file" + first(got2.more), items: got2.items, empty: "No files in this project yet." });
+    const changed3 = new Set(recs((await ask({ type: "changes" })).files).map((c) => str2(c.path)));
+    const items2 = [...got2.items.filter((i) => changed3.has(i.value)), ...got2.items.filter((i) => !changed3.has(i.value))];
+    const path = await one({ title: "Open a file", hint: "Find a file" + first(got2.more), items: items2, empty: "No files in this project yet." });
     if (path) post({ type: "open_file", path });
   }
   var input2 = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: PICTURES });
@@ -7273,9 +7256,6 @@
     hear("starters", (m) => {
       setPinned(strs(m.pinned));
       setHidden(strs(m.hidden));
-    });
-    hear("context", (m) => {
-      if (isRec(m.context)) context2 = m.context;
     });
     hear("rules_file", (m) => {
       openFile(str2(m.path));

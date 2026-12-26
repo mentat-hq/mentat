@@ -5,7 +5,6 @@ import { askText, confirm, notice, pick, pickFolder } from "./Dialogs";
 import type { Button, Item } from "./Dialogs";
 import { openFile } from "./Files";
 import { ask, hear, local, post, tell } from "./host";
-import type { Msg } from "./host";
 import { base, isRec, recs, str, strs } from "./menuData";
 import type { Rec } from "./menuData";
 import { mountNotify, notifySetting } from "./menuNotify";
@@ -15,7 +14,6 @@ const PICTURES = "image/png,image/jpeg,image/webp,image/gif", MOST = 24 * 1024 *
 let version = "", root = "";
 const [past, setPast] = createSignal<Rec[]>([]), [rules, setRules] = createSignal<Rec[]>([]);
 const [pinned, setPinned] = createSignal<string[]>([]), [hidden, setHidden] = createSignal<string[]>([]);
-let context: Rec = {};       // the Context page's last data: where its rows' files are
 let editing = false;         // a starter's file is open in the person's editor: read the starters again when they are back
 const n = (count: number, what: string): string => `${count} ${what}${count === 1 ? "" : "s"}`;
 const one = async (o: Parameters<typeof pick>[0]): Promise<string> => (await pick(o))?.[0] ?? "";
@@ -33,31 +31,21 @@ function stays(): boolean {
   if (on) tell({ type: "note", id: "stays" + Date.now(), text: "A worker is running: stop it first." });
   return on;
 }
-const settings = (key = ""): void => tell({ type: "open_settings", key });
 
-// ---- the main menu ----
+// ---- the menu behind the model's name: this run and its engine. The rest is on the left and in Settings ----
 async function mainMenu(): Promise<void> {
-  const what = await one({ title: "mentat", hint: version ? `mentat v${version} · local` : "Type to find", items: [
-    { value: "history", icon: "history", label: "History", about: "past chats" },
-    { value: "ghost", icon: "ghost", label: "New ghost chat", about: "nothing saved" },
+  const what = await one({ title: "mentat", hint: "Type to find", items: [
     { value: "starters", icon: "starts", label: "Starters…", about: "add, pin, hide" },
     { value: "rollback", icon: "reset", label: "Rollback", about: "last turn" },
     { value: "undo", icon: "undo", label: "Undo last edit", about: "files as before" },  // a button on VS Code's title row
-    { value: "stats", icon: "stats", label: "Stats for Nerds", about: "speed, VRAM" },
+    { value: "stats", icon: "stats", label: "Stats for nerds", about: "speed, VRAM" },
     { value: "log", icon: "log", label: "Worker log", about: "last run" },
     { value: "engine", icon: "engine", label: ENGINE + "…", about: "GPU, models" },
-    { value: "settings", icon: "settings", label: "Settings…", about: "rules, permissions" },
-    { value: "try_pr", icon: "flask", label: "Try PR", about: "dev profile" },
-    { value: "update", icon: "download", label: "Update mentat", about: version ? "v" + version : "" },
   ] });
-  if (what === "history") void history();
-  else if (what === "ghost") { if (!stays()) tell({ type: "chats_act", act: "ghost", id: "" }); }
-  else if (what === "starters") tell({ type: "starters_menu_request" });  // the panel answers with its full list, "starters_menu"
-  else if (what === "rollback" || what === "undo" || what === "stats" || what === "update") post({ type: what });
+  if (what === "starters") tell({ type: "starters_menu_request" });  // the panel answers with its full list, "starters_menu"
+  else if (what === "rollback" || what === "undo" || what === "stats") post({ type: what });
   else if (what === "log") post({ type: "open_worker_log" });
   else if (what === "engine") void engineMenu();
-  else if (what === "settings") settings();
-  else if (what === "try_pr") settings("action:try_pr");
 }
 async function engineMenu(): Promise<void> {
   const act = await one({ title: ENGINE, items: [
@@ -91,7 +79,7 @@ async function history(ticking = false): Promise<void> {
   });
   const tools: Button[] = ticking ? [{ icon: "back", tip: "Back to the list", press: () => history() }]
     : [{ icon: "ticks", tip: "Select chats", press: () => { if (past().length) void history(true); } }, { icon: "trash", tip: "Delete all chats", danger: true, press: clearHistory }];
-  const got = await pick({ title: "Chat history", hint: ticking ? "Tick the chats to delete" : "Find a chat to go on with", items, tools, empty: "No past chats in this project yet.", ...(ticking ? { many: "Delete", danger: true } : {}) });
+  const got = await pick({ title: "Search chats", hint: ticking ? "Tick the chats to delete" : "Find a chat to go on with", items, tools, empty: "No past chats in this project yet.", ...(ticking ? { many: "Delete", danger: true } : {}) });
   if (!got) return;
   if (ticking) drop(got);
   else if (!stays()) { tell({ type: "close_settings" }); post({ type: "load_session", id: got[0] }); }
@@ -178,7 +166,9 @@ async function pickFile(): Promise<void> {
 async function viewFile(): Promise<void> {
   const got = await files();
   if (!got) return;
-  const path = await one({ title: "Open a file", hint: "Find a file" + first(got.more), items: got.items, empty: "No files in this project yet." });
+  const changed = new Set(recs((await ask<{ files?: unknown }>({ type: "changes" })).files).map((c) => str(c.path)));
+  const items = [...got.items.filter((i) => changed.has(i.value)), ...got.items.filter((i) => !changed.has(i.value))];  // what mentat touched is on top
+  const path = await one({ title: "Open a file", hint: "Find a file" + first(got.more), items, empty: "No files in this project yet." });
   if (path) post({ type: "open_file", path });
 }
 const input = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: PICTURES });
@@ -257,7 +247,6 @@ export function mountMenus(): void {
   hear("sessions", (m) => { setPast(recs(m.sessions)); });
   hear("rules", (m) => { setRules(recs(m.rules)); });
   hear("starters", (m) => { setPinned(strs(m.pinned)); setHidden(strs(m.hidden)); });
-  hear("context", (m) => { if (isRec(m.context)) context = m.context; });
   hear("rules_file", (m) => { openFile(str(m.path)); if (m.reset) notice({ text: "mentat rules reset to the built-in list." }); });
   for (const type of ["presets_file", "open_path"]) hear(type, (m) => openFile(str(m.path)));
   hear("host_terminal", (m) => { const argv = strs(m.argv); if (argv[0] === "ssh" && argv.at(-1) === m.alias && HOST.test(str(m.alias))) void copy(argv.map(quoted).join(" ")); });

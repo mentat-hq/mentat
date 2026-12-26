@@ -3,12 +3,11 @@
 body.fv-open #fileView { display: flex; z-index: 46; }
 #fileView {
   --back: var(--vscode-sideBar-background); --line: color-mix(in srgb, var(--mode-soft) 18%, var(--vscode-panel-border));
-  --word: var(--vscode-textLink-foreground); --dim: color-mix(in srgb, var(--vscode-descriptionForeground) 72%, var(--vscode-foreground));  /* 4.5:1 on a coloured line too */
+  --dim: color-mix(in srgb, var(--vscode-descriptionForeground) 72%, var(--vscode-foreground));  /* 4.5:1 on a coloured line too */
   font-size: 13px;
   & button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
   & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 }
-body.vscode-light #fileView { --word: color-mix(in srgb, var(--vscode-textLink-foreground) 82%, var(--m-ink)); }
 
 /* The head: what is open, and what can be done with it. */
 .fv-head { container-type: inline-size; display: flex; align-items: center; gap: 8px; height: 36px; flex: none; padding: 0 8px; border-bottom: 1px solid var(--line); }
@@ -61,8 +60,8 @@ body.vscode-light #fileView { --word: color-mix(in srgb, var(--vscode-textLink-f
 #fileView button.fv-m:hover::before { box-shadow: 0 0 0 1px var(--vscode-foreground); }
 .fv-text:not(.diff) .fv-s { width: 16px; }
 .fv-t .c { color: var(--dim); }
-.fv-t .s { color: color-mix(in srgb, var(--m-teal) 78%, var(--vscode-foreground)); }
-.fv-t .k { color: var(--word); }
+.fv-t .s { color: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
+.fv-t .k { font-weight: 600; }
 .fv-t .w { background: color-mix(in srgb, var(--sign) 24%, transparent); border-radius: 2px; color: var(--vscode-foreground); }
 .fv-t .f { background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: 2px; }
 .fv-t .f-now { outline: 1px solid var(--mode-accent); }

@@ -18,7 +18,6 @@ const P: Record<string, string> = {
   file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
   terminal: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.8 6.2 6.6 8 4.8 9.8M8.2 10h3"/>',
   starts: '<path d="M2.5 5h11M2.5 8h6M2.5 11h.01M5 11h.01M7.5 11h.01"/>',
-  up: '<path d="M8 13V3.4M4.7 6.8C6.4 6.1 7.5 5 8 3.4c.5 1.6 1.6 2.7 3.3 3.4"/>',
   back: '<path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/>',
   ticks: '<path d="M2.4 4.6 3.5 5.7 5.6 3.1M2.4 11 3.5 12.1 5.6 9.5M8.2 4.7h5.4M8.2 11.1h5.4"/>',
   tick: '<path d="M4.4 8.3 6.9 10.8 11.6 5.4"/>',

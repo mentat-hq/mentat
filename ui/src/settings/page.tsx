@@ -39,7 +39,7 @@ function Row(p: { spec: Spec }) {
     <div class={["row", { wide: wide() }]} id={"set-" + p.spec.key}>
       <div>
         <div class="label"><span data-tip={live() ? undefined : p.spec.description || undefined}>{p.spec.label}</span><Meta spec={p.spec} /></div>
-        <Show when={live()}><p class="desc" data-tip={status(p.spec) || undefined}>{status(p.spec)}</p></Show>
+        <Show when={is("service") || live() && status(p.spec)}><p class="desc" data-tip={status(p.spec) || undefined}>{status(p.spec)}</p></Show>
         <Show when={wide()}><Control /></Show>
       </div>
       <Show when={!wide()}><Control /></Show>
