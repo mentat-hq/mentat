@@ -1235,7 +1235,7 @@ def test_postmortem_harness_checks(tmp_path):
     assert agent._is_whitespace_only_diff(tmp_path) is False
     (tmp_path / "cfg.yml").write_text("session:\n    domain: loki.lab\n")
     assert agent._is_whitespace_only_diff(tmp_path) is True
-    (tmp_path / "cfg.yml").write_text("session:\n  domain: odin.local\n")
+    (tmp_path / "cfg.yml").write_text("session:\n  domain: other.local\n")
     assert agent._is_whitespace_only_diff(tmp_path) is False
 
 
