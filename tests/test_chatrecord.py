@@ -1,6 +1,7 @@
 """One record per chat: its id, worktree, jobs, pull request, saved items and pictures stay with it."""
 import base64
 import json
+import os
 
 import pytest
 
@@ -176,6 +177,16 @@ def test_opening_a_chat_that_another_window_goes_on_with(tmp_path):
     _chat(b, "more in b")
     a.load_history_session(b.chat_record.data["id"])
     assert _kept(tmp_path) == [("shared", ""), ("shared more in b", "")]
+
+
+def test_a_touched_file_is_no_other_version(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "one")
+    os.utime(a.session_file, (1, 1))
+    _chat(a, "two")
+    os.utime(a.session_file, (1, 1))
+    a.reset()
+    assert _kept(tmp_path) == [("one two", "")]
 
 
 def test_only_opening_a_chat_in_a_second_window_does_not_split_it(tmp_path):

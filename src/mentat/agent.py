@@ -1062,9 +1062,10 @@ class Agent:
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.checkpoints = []
         self.chat_record.take(data.get("chat"), session_id, raw_msgs)
-        self.save_session()
-        chatdates.keep(self.session_file, int(data.get("ms") or session_id))
-        self.chat_record.seen()
+        with self.save_lock, self.chat_record.lock:
+            self.save_session()
+            chatdates.keep(self.session_file, int(data.get("ms") or session_id))
+            self.chat_record.seen()
         if self.chat_record.data["id"] == session_id:  # else another window has it open, and its version is filed there now
             path.unlink(missing_ok=True)
         return self._visible_messages()

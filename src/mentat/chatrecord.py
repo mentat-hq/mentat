@@ -56,7 +56,7 @@ def _gathered(record) -> dict:
 
 
 def _holds(record: dict, messages: list[dict], old) -> bool:
-    """This chat has everything that the filed one has, so it can take its place."""
+    """This chat has everything that the other version has, so it can take its place."""
     if not isinstance(old, dict) or not isinstance(old.get("messages"), list):
         return True  # not a chat
     then, said = ([(m.get("role"), m.get("content")) for m in ms if isinstance(m, dict)] for ms in (old["messages"], messages))
@@ -154,8 +154,12 @@ class ChatRecord:
         return isinstance(got, dict) and got.get("id") == self.data["id"]
 
     def _moved(self) -> bool:
-        """Another window went on with the saved chat since this one last read or wrote it."""
-        return self._stamp() != self.stamp or _gathered(_read(self._file())) != self.known
+        """Another window went on with the saved chat: it changed since this one last read or wrote it, and has something
+        that this one doesn't. A file that was only touched, by a backup for one, is no other version."""
+        there = _read(self._file())
+        if self._stamp() == self.stamp and _gathered(there) == self.known:
+            return False
+        return not _holds(self.data, self.agent.messages[1:], {"messages": _read(self.agent.session_file), "chat": there})
 
     def leave(self) -> None:
         """Called before the open chat is filed. If another window went on with it, the saved chat is that window's: it
