@@ -2202,7 +2202,7 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if focus is not None and focus.skipped:   # #430: name the tests the done-gate left alone
+                if focus is not None:   # #430: name the tests the done-gate left alone
                     reply["content"] = focus.disclosure() + str(reply.get("content") or "")
                 self.save_session()
                 return reply["content"]
