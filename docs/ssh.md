@@ -14,7 +14,9 @@ mentat works on other machines through the hosts in `~/.ssh/config`. It never ad
 | `remote_job_status(host, job, lines)` | running / done + exit code / gone, and the last output lines |
 
 A plain `ssh <configured host> <command>` through `run_command` is sent back to `remote_exec`, so the
-host's rules can't be skipped.
+host's rules can't be skipped. The host counts by its alias, else by its HostName. If several aliases share a
+HostName, those with the port in the command count, and of these the one with the strictest rules (read-only, then
+ask, then normal).
 
 ## Rules
 
@@ -30,7 +32,8 @@ Each host has a rule, set in the Hosts view (server icon beside the usage ring) 
 On every host, whatever the rule or saved approvals, these always get a card and are never remembered:
 credentials (`~/.ssh`, keys, `/etc/shadow`, `.env`, `authorized_keys`...), sudo, deleting files, reboot
 and power off, stopping or restarting services and containers, killing processes, firewall, disks and
-pools, accounts, and package removal. Remote writes always ask. A host can add its own always-ask
+pools, accounts, and package removal. Remote writes always ask. For a shell, an interpreter or a wrapper
+(`bash deploy.sh`, `python3 x.py`), Always remembers the exact command only. A host can add its own always-ask
 commands in `hosts.json`:
 
 ```json

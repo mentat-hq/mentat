@@ -17,15 +17,17 @@ GIT = rf"\bgit(?:\s+-(?:{_TAKES_VALUE}\s+{_VALUE}|(?!{_TAKES_VALUE}\s)[\w-]+(?:=
 
 # The first word says it all: what follows are files, names and options.
 _PLAIN = frozenset("""
-ps ssh scp sftp rsync ping curl wget cat ls head tail wc grep egrep fgrep rg find tree file stat which diff cmp jq yq sed awk
+ps scp sftp rsync ping curl wget cat ls head tail wc grep egrep fgrep rg find tree file stat which diff cmp jq yq sed
 sort uniq cut tr tee echo printf date sleep test true false cd pwd cp mv ln mkdir rmdir rm touch chmod chown kill pkill
 pgrep killall tar zip unzip gzip gunzip xz df du free uptime uname whoami id hostname lsof ss netstat dig host nslookup
 lsblk top htop journalctl man open xdg-open code vim nano less more sha256sum md5sum base64 xxd od seq basename dirname
-realpath readlink pytest py.test python python2 python3 node deno ruby perl php java javac gcc g++ clang cc rustc tsc
-eslint prettier black isort flake8 mypy pyright pylint vitest jest mocha tox nox bash sh zsh dash fish
+realpath readlink pytest py.test javac gcc g++ clang cc rustc tsc
+eslint prettier black isort flake8 mypy pyright pylint vitest jest mocha tox nox
 """.split())
 
 _SHELLS = frozenset("bash sh zsh dash fish".split())
+# Their first word is the rule too, but what they do is up to the script or command they are given.
+_INTERPRETERS = _SHELLS | frozenset("python python2 python3 node deno ruby perl php java awk ssh".split())
 
 # What they run is another command, or a query: remembering their name would allow anything.
 _OPAQUE = frozenset("""
@@ -107,7 +109,7 @@ def _size(w: list[str], runners: int = 3) -> int:
     for i, x in enumerate(w):   # bash -c '...', also inside docker exec
         if x.rsplit("/", 1)[-1] in _SHELLS and any(re.fullmatch(r"-\w*c", y) for y in w[i + 1:]):
             return 0
-    if prog in _PLAIN or len(w) == 1:
+    if prog in _PLAIN or prog in _INTERPRETERS or len(w) == 1:
         return 1
     if prog in _ACTION and words[:2] not in _DEEP and words not in _DEEP:
         size = 2 if w[1] not in _GROUPS.get(prog, "").split() else 3
@@ -128,6 +130,14 @@ def covers(rule: str, command: str) -> bool:
     own rule would: `gh pr`, `az` and `make`, saved before the rules were this narrow, allow no `gh pr merge`."""
     own = command_prefix(command).split()
     return bool(own) and len(rule.split()) >= len(own)
+
+
+def names_no_action(rule: str) -> bool:
+    """Is the rule only an interpreter, a shell or a wrapper (`bash`, `python3 -m`, `timeout 60 sh`)? It doesn't say what runs."""
+    w = rule.split()
+    while w and w[-1].startswith("-"):
+        w.pop()
+    return not w or w[-1].rsplit("/", 1)[-1] in _INTERPRETERS | _OPAQUE
 
 
 def stays_with_more_words(command: str) -> bool:
