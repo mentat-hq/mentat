@@ -117,6 +117,11 @@
       "date": "2026-12-26",
       "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
+    "new-line/wrote-again": {
+      "sha": "9cce4134b759c6acddbe0e8d38a409a0f38aff4d",
+      "date": "2026-12-26",
+      "note": "Whole answers after an edit, and a note for a tests claim nothing backs (#1276), approved by the person"
+    },
     "overview-empty/beside-new-chat": {
       "sha": "33add69c6abe66fd58fc7a97f1dd4fc80646da46",
       "date": "2026-12-26",
@@ -287,20 +292,30 @@
       "date": "2026-12-26",
       "note": "Worker's side like the chat's, and even space left and right"
     },
+    "worker-thread/after": {
+      "sha": "9cce4134b759c6acddbe0e8d38a409a0f38aff4d",
+      "date": "2026-12-26",
+      "note": "Whole answers after an edit, and a note for a tests claim nothing backs (#1276), approved by the person"
+    },
     "worker-thread/details": {
       "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
       "note": "Worker's side like the chat's, and even space left and right"
     },
     "worker-thread/finished": {
-      "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
+      "sha": "9cce4134b759c6acddbe0e8d38a409a0f38aff4d",
       "date": "2026-12-26",
-      "note": "Worker's side like the chat's, and even space left and right"
+      "note": "Whole answers after an edit, and a note for a tests claim nothing backs (#1276), approved by the person"
     },
     "worker-thread/needs": {
       "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
       "date": "2026-12-26",
       "note": "Worker's side like the chat's, and even space left and right"
+    },
+    "worker-thread/overview": {
+      "sha": "9cce4134b759c6acddbe0e8d38a409a0f38aff4d",
+      "date": "2026-12-26",
+      "note": "Whole answers after an edit, and a note for a tests claim nothing backs (#1276), approved by the person"
     },
     "worker-thread/running": {
       "sha": "d890af6c07ef6e2996aef55e42bd7b8224a4bf80",
