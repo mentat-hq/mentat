@@ -171,7 +171,8 @@ def retry_empty(reply: dict, capped: bool, done_reason: str) -> bool:
 
 def worker_extra(effort: str = "", think_off: bool = False) -> tuple[dict, dict]:
     """(Ollama options, request fields) the bench sets for the worker: MENTAT_WORKER_OPTIONS is a JSON object
-    of options (e.g. temperature, top_p, num_predict), MENTAT_WORKER_THINK=false|true sets `think`.
+    of options (e.g. temperature, top_p, num_predict), MENTAT_WORKER_THINK=false|true sets `think`,
+    MENTAT_WORKER_ADAPTER=1 turns on the add-on in the model's folder (llamacpp.ADAPTER).
     effort: the model's thinking level for a worker (sources.worker_effort). Empty: nothing is sent.
     think_off: this one reply comes without a thought."""
     opts: dict = {}
@@ -184,8 +185,10 @@ def worker_extra(effort: str = "", think_off: bool = False) -> tuple[dict, dict]
             pass
     think = os.environ.get("MENTAT_WORKER_THINK", "").lower()
     extra: dict = {"think": think == "true"} if think in ("true", "false") else {}
+    if os.environ.get("MENTAT_WORKER_ADAPTER") == "1":
+        extra["adapter"] = True
     if think_off:
-        return opts, {"think": False}
-    if effort:
+        return opts, {**extra, "think": False}
+    if effort and extra.get("think") is not False:  # a level means nothing without thinking
         extra["effort"] = effort
     return opts, extra

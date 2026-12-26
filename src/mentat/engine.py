@@ -90,6 +90,8 @@ def preset(names: list[str], tier: hardware.HwTier) -> str:
         elif entry.get("drafter_built_in"):
             # 6 wrote 17-18% faster than 3 on a 16 GB card; 8 was no faster than 6 (Dec 24 2026).
             out += ["spec-type = ngram-mod,draft-mtp", "spec-draft-n-max = 6"]
+        if (adapter := _folder(name) / llamacpp.ADAPTER).exists():
+            out.append(f"lora-scaled = {adapter}:0")  # loaded but off: a request turns it on for itself (llamacpp.request)
     return "\n".join(out) + "\n"
 
 

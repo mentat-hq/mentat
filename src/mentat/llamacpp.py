@@ -22,6 +22,7 @@ from . import hardware
 
 CONFIG = Path.home() / ".config" / "mentat" / "engine"
 API = "http://127.0.0.1:11435"
+ADAPTER = "adapter.lora"  # a finished add-on in the model's folder, not named .gguf: engine.files would take it for the weights
 KEY_FILE = Path.home() / ".local" / "share" / "mentat" / "engine" / "key"  # readable by this user only
 
 # Ollama's defaults, sent in full: llama.cpp's own differ (min_p 0.05), and a GGUF can carry others.
@@ -161,6 +162,8 @@ def request(payload: dict) -> dict:
         out["response_format"] = {"type": "json_object"}
     if payload.get("think") is not None:
         out["chat_template_kwargs"] = {"enable_thinking": bool(payload["think"])}
+    if payload.get("adapter"):
+        out["lora"] = [{"id": 0, "scale": 1.0}]  # without this field the preset's 0 holds
     if payload.get("effort"):
         out["chat_template_kwargs"] = {**out.get("chat_template_kwargs", {}), "reasoning_effort": payload["effort"]}
     return out
