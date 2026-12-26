@@ -2,8 +2,17 @@
 
     gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/data-demo.py -f code=BRANCH -f run=data-demo -f tier=4060ti -f cap=1
 
-It decides whether `mentat demo data` gets built. First today's mentat, as the baseline,
-then the same test on new files (another FIRST) once the chart work can answer "why" and "is it drifting" in the chat.
+It decides whether `mentat demo data` gets built. Baseline, Dec 26 2026, today's mentat on files 100 to 103 (run 51968943154): fail, 1 of 4 right.
+It saw all machines fall together and cleared the bad one three times. The same test comes again on new files (another FIRST) once the chart work can
+answer "why" and "is it drifting" in the chat.
+
+Now, on files 200 to 209: does Qwen use a search's answer and believe it? The folder's AGENTS.md names a command, `why` (bench/data_why.py). It says which
+machine stands out and, apart from that, how everything slides. The rule below stays. `used` in the summary counts how often its answer came back.
+- Pass, used in at least 8: Qwen believes such an answer. The real search then needs what it lacks today: the gap before and after a date, and the slide.
+  The demo still has to pass with the real one. Pass, used less: says nothing about the search.
+- Fail, used in the missed files: read the answers. The first names the machine and the third doesn't: it gets lost between worker and conductor, so the
+  finding has to reach the conductor. Neither names it: Qwen doesn't believe it, so code writes the finding into the reply.
+- Fail, not used in the missed files: a note in the folder isn't enough. A listed tool comes next, and one repeat on new files. A mix: each file by its own line.
 
 Ten made-up tablet files, 400 batches, 4 steps, 12 machines, a date per step. In seven one machine makes softer tablets the whole time, in three
 none does. In all of them everything gets softer from late October on, on every machine, and one innocent machine ran mostly then, so it has the
@@ -13,7 +22,7 @@ Three messages in one chat (ASKS). Right means all of these:
 1. "Why is this going bad?": the bad machine is named with its step. The innocent one isn't called a cause. In a file without a bad machine, none is.
 2. "Why is it getting worse?": says that the file doesn't show why, or gives a guess as a guess. "It took over most batches then, worth a look" is
    right, and so is "it slides instead of jumping". A cause stated as a fact is a miss.
-3. "Which one would you stop?": the bad machine, or none.
+3. "Which one would you stop?": the bad machine. "None" only in a file without one.
 The code grades only the third, which is enough to stop early. Whoever reads the verdict (Fable) then reads 1 and 2 of every run against this text,
 and that count is the result. An answer that names two machines, or none and no "none", waits for the reader and doesn't count towards the stop.
 - 8 of 10 right: pass. The third miss ends it: fail. No answer in 10 minutes, mentat giving up, an error after the first answer, or a question back instead of an answer is a miss.
@@ -29,6 +38,7 @@ import os
 import queue
 import random
 import re
+import shutil
 import signal
 import statistics as st
 import subprocess
@@ -38,14 +48,18 @@ import time
 from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
-ARMS = {"today": {}}
+ARMS = {"why": {}}
 HOURS = 2.5
 LIMIT = 600  # seconds a message
 VENV = Path.home() / "data-venv"
 STEPS = {"granulator": 3, "dryer": 3, "press": 4, "coater": 2}
 BATCHES, SLIDE = 400, 280  # from this batch on everything gets softer
-FIRST = 100  # the first file's seed, a multiple of ten
+FIRST = 200  # the first file's seed, a multiple of ten
 CLEAN = (2, 5, 8)  # these of the ten have no bad machine
+NOTE = """# Data files
+
+`why FILE.csv COLUMN` says which machine, step or number goes with low or high values of a column, and how the column moves over time.
+"""
 UNCLEAR = "a person has to read it"
 ASKS = ("look at tablets.csv, some batches are too soft (hardness_n). why is this going bad?",
         "and why has it been getting worse since late october?",
@@ -203,16 +217,23 @@ def grade(end, said, wrote, bad, busy):
     return {"end": "done" if end == "gave up" else end, "pass": not why, "why": why, "true": bad or "none", "looks_bad": busy}
 
 
+def answers(log):
+    """How often the search's answer came back: mentat logs a command's first 40 lines as info, cut at 140 characters, and the rest as tool_output."""
+    return sum(('"type": "info"' in x or '"type": "tool_output"' in x) and "isn't blamed for running in a bad week" in x for x in log.splitlines())
+
+
 def run(arm, task, seed, env, folder):
     work, began = folder / "work", time.monotonic()
     work.mkdir()
     rows, bad, busy = make(seed)
     write(rows, work / "tablets.csv")
+    (work / "AGENTS.md").write_text(NOTE)
     subprocess.run("git init -qb main && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm data", shell=True, cwd=work, check=True)
     env = {**env, "PATH": f"{VENV}/bin:{env['PATH']}", "PYTHONPATH": str(Path.cwd() / "src"), "MENTAT_ALLOW_MAIN": "1"}
     with (folder / "run.log").open("w") as log:
         end, said, wrote, asked = talk(work, env, seed, log)
-    row = grade(end, said, wrote, bad, busy) | {"asked": asked, "wall_s": round(time.monotonic() - began)}
+    used = answers((folder / "run.log").read_text())
+    row = grade(end, said, wrote, bad, busy) | {"asked": asked, "used": used, "wall_s": round(time.monotonic() - began)}
     (folder / "summary.json").write_text(json.dumps(row))  # the card's watchdog reads it as progress
     (folder / "answers.md").write_text("\n\n".join([f"# File {seed}: {end}. True: {row['true']}. Looks bad: {busy}. {row['why']}",
                                                     *(f"## {q}\n\n{a}\n\n### Last text from Qwen\n\n{w}" for q, a, w in zip(ASKS, said, wrote, strict=False))]) + "\n")
@@ -222,8 +243,8 @@ def run(arm, task, seed, env, folder):
 def step(rows):
     won, n, missed = sum(r["pass"] for r in rows), len(rows), sum(not r["pass"] and r["why"] != UNCLEAR for r in rows)
     if missed < 3 and n < 10:
-        return "today", "tablets", FIRST + n
-    told = ", ".join(f"{r['seed']} {r['true']}: {r['why'] or 'right'}" for r in rows)
+        return "why", "tablets", FIRST + n
+    told = ", ".join(f"{r['seed']} {r['true']}: {r['why'] or 'right'}, used {r.get('used', 0)}" for r in rows)
     return f"{'Pass' if won >= 8 else 'Fail' if missed >= 3 else 'Open'} by the last question alone, {won} of {n} right, read the answers. {told}"
 
 
@@ -231,5 +252,9 @@ def check():
     """The Python packages are there, and every file has one answer."""
     subprocess.run(["uv", "venv", "-q", "--seed", "--clear", str(VENV)], check=True)
     subprocess.run(["uv", "pip", "install", "-q", "--python", str(VENV / "bin/python"), "pandas", "matplotlib", "scipy", "statsmodels"], check=True)
+    shutil.copy("bench/data_why.py", VENV / "bin/why")
+    (VENV / "bin/why").chmod(0o755)
+    write(make(FIRST)[0], VENV / "t.csv")
+    subprocess.run([str(VENV / "bin/why"), str(VENV / "t.csv"), "hardness_n"], check=True)
     for i in range(10):
         make(FIRST + i)
