@@ -150,8 +150,7 @@ def test_a_driver_with_words_of_the_measurement_stays_a_find(find, y, driver):
 
 def test_a_rack_with_the_quieter_calendar_does_not_hide_the_coater(find):
     """The rack goes by its own date and hardness drifts along it, so the rack looks sharper than the coater that is the cause."""
-    for seed in range(6):
-        w = random.Random(seed)
+    def behind(w):
         drift, x = [], 0.0
         for _ in range(500):
             drift.append(x := x + w.gauss(0, 0.5))
@@ -160,24 +159,24 @@ def test_a_rack_with_the_quieter_calendar_does_not_hide_the_coater(find):
             coater = w.choice(["C1", "C2"])
             rack, at = coater.replace("C", "R") if w.random() < 0.9 else w.choice(["R1", "R2"]), i + w.randrange(80)
             return {"coater": coater, "coater date": day(i), "rack": rack, "rack date": day(at), "mixer": w.choice(["M1", "M2"]), "hardness": 100 - 1.5 * (coater == "C2") + drift[at]}
-        assert next(f for f in find(row, n=300).finds if f.column == "coater").behind == ""
+        return next(f for f in find(row, n=300).finds if f.column == "coater").behind
+    assert [behind(random.Random(seed)) for seed in range(6)] == [""] * 6
 
 
 def test_a_coater_that_ran_only_in_a_wild_stretch_is_not_blamed(find):
-    blamed = 0
-    for seed in range(16):
-        w = random.Random(seed)
-        blamed += bool(find(lambda i, r: {"coater": w.choice(["C2", "C3"]) if 200 <= i < 260 else w.choice(["C1", "C2"]), "press": w.choice(["P1", "P2"]),
-                                          "hardness": 100 + 40 * (200 <= i < 260 and w.random() < 0.3)}, n=400).clear())
-    assert blamed <= 3  # without the rate around them it is 6 or more
+    def blamed(w):
+        return bool(find(lambda i, r: {"coater": w.choice(["C2", "C3"]) if 200 <= i < 260 else w.choice(["C1", "C2"]), "press": w.choice(["P1", "P2"]),
+                                       "hardness": 100 + 40 * (200 <= i < 260 and w.random() < 0.3)}, n=400).clear())
+    assert sum(blamed(random.Random(seed)) for seed in range(16)) <= 3  # without the rate around them it is 6 or more
 
 
 def test_two_searches_share_the_five_percent(find):
-    def row(i, r, wild):
-        press = r.choice(["P1", "P2"])
-        return {"press": press, "hardness": 100 - 5 * (press == "P2") + 90 * (wild and i % 30 == 7)}
-    one, two = (find(lambda i, r: row(i, r, wild)).finds[0].p for wild in (False, True))
-    assert two == pytest.approx(2 * one)
+    def least(wild):
+        def row(i, r):
+            press = r.choice(["P1", "P2"])
+            return {"press": press, "hardness": 100 - 5 * (press == "P2") + 90 * (wild and i % 30 == 7)}
+        return find(row).finds[0].p
+    assert least(True) == pytest.approx(2 * least(False))
 
 
 def test_twins_do_not_shield_what_only_follows_them(find):
