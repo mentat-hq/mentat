@@ -721,6 +721,7 @@ class _Room:
         self.nsenter = shutil.which("nsenter") or ""
         if not self.nsenter:
             raise OSError("no nsenter")
+        env = {k: v for k, v in os.environ.items() if k not in SIGNIN_VARS}
         r, w = os.pipe()
         try:
             # When this mentat ends, nobody holds cat's input: it ends too and, as the room's first program, takes the rest along.
@@ -728,7 +729,8 @@ class _Room:
             self.proc = subprocess.Popen(
                 [shutil.which("bwrap") or "bwrap", "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-user", "--unshare-pid",
                  "--as-pid-1", "--info-fd", str(w), "--", sys.executable, "-ISc", _FIRST],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(w,), start_new_session=True)
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(w,), start_new_session=True,
+                env=env)
         finally:
             os.close(w)
         with os.fdopen(r) as info:
@@ -737,7 +739,7 @@ class _Room:
         if ready.strip() != b"ready":
             raise OSError("the sandbox didn't start")
         test = subprocess.run([self.nsenter, "-t", str(self.pid), "-U", "-m", "-p", "--preserve-credentials", "--", shutil.which("bwrap") or "bwrap",
-                               "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], capture_output=True, timeout=10)
+                               "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], env=env, capture_output=True, timeout=10)
         if test.returncode:
             raise OSError("bwrap doesn't run in it")
 
