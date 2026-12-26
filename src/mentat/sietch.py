@@ -701,8 +701,9 @@ def settle(zones: list[Path], before: set) -> str:
     ROOM.found = []
     ended = ROOM.proc is not room
     if off and ROOM.left():
-        ended = True  # what still runs could set it again
+        ended = True
         ROOM.end()
+    if ended:  # what ran until now could have set it again
         off += _settle(zones, before)
     if ROOM.left():
         ROOM.pending[key] = before

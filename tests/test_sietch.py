@@ -732,7 +732,7 @@ def test_repositories_without_end_do_not_keep_mentat(place):
     home, proj = place
     try:
         had = sietch.repositories([proj])
-        subprocess.run(approvals.sandbox_argv("(i=0; while :; do i=$((i+1)); git init -q r$i; done) > /dev/null 2>&1 & until [ -d r5 ]; do sleep 0.05; done", [proj], proj, home), timeout=30)
+        subprocess.run(approvals.sandbox_argv("(i=0; while :; do i=$((i+1)); git init -q r$i; git config -f r1/.git/config core.fsmonitor /bin/x; done) > /dev/null 2>&1 & until [ -d r5 ]; do sleep 0.05; done", [proj], proj, home), timeout=30)
         for _ in range(10):  # on a busy computer there can be a moment without a new one, and then it runs on until the next look
             start = time.monotonic()
             note = sietch.settle([proj], had)
@@ -740,6 +740,7 @@ def test_repositories_without_end_do_not_keep_mentat(place):
             if not sietch.ROOM.busy():
                 break
         assert not sietch.ROOM.busy() and "left running" in note
+        assert "fsmonitor" not in (proj / "r1/.git/config").read_text()  # set again after the first look
     finally:
         sietch.ROOM.end()
 
