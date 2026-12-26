@@ -25,6 +25,7 @@ def place(tmp_path, monkeypatch):
         (home / f).write_text(text)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
+    monkeypatch.delenv("MENTAT_MODELS_DIR", raising=False)  # in /tmp, so all of pytest's folders would be looked through
     return home, home / "dev/proj"
 
 
