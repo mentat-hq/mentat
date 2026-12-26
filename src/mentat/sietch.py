@@ -506,7 +506,7 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list
     files with more settings."""
     try:
         local = "".join(_small(f) for f in (git / "config", git / "config.worktree") if os.path.lexists(f)).lower()
-        if "hookspath" not in local and "include" not in local and (named := _everywhere(int(time.monotonic()))) is not None:
+        if len(local) < 100_000 and "hookspath" not in local and "include" not in local and (named := _everywhere(int(time.monotonic()))) is not None:
             if not any(_in(p, z) for p in named for z in places):
                 return []  # the usual case, without a program for each repository
     except (OSError, subprocess.SubprocessError):
