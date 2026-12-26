@@ -57,10 +57,10 @@ SECTIONS = (
         {"card": "llama.cpp", "action": "unload", "label": "Free the GPU", "control": "unload", "description": "Reloads with your next message", "button": "Free", "icon": "eject"},
         {"card": "llama.cpp", "action": "remove_model", "label": "Remove model", "description": "Delete a model to free disk", "button": "Remove", "icon": "trash", "danger": True},
     )),
-    ("build", "Build", (
-        {"card": "This page", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
-        {"card": "This page", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "Counts from mentat's next start"},
-        {"card": "This page", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
+    ("build", "App", (
+        {"card": "mentat", "key": "editor", "label": "My editor", "control": "segmented", "description": "Opens your files"},
+        {"card": "mentat", "key": "boot", "label": "Start with the computer", "control": "toggle", "description": "Loads no model until you write"},
+        {"card": "mentat", "key": "webPort", "label": "Port", "control": "text", "placeholder": "6767", "description": "From the next start"},
         {"card": "mentat", "info": "version", "label": "Version"},
     )),
 )
