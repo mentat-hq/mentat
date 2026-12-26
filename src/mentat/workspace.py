@@ -1427,6 +1427,8 @@ class Workspace:
                 rc = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 rc = -9
+            if boxed and not isinstance(zones, ReadOnly):
+                sietch.kept_from(self.ui, bool(why) or rc != 0)
             if had is not None and (turned_off := sietch.settle(zones, had)):
                 self.ui.info(turned_off)
                 chunks.append(f"\n{turned_off}\n")

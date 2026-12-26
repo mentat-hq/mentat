@@ -61,3 +61,21 @@ def test_times(seen, monkeypatch):
 @pytest.mark.parametrize("name, low, high, what", [("week", "1", "53", "week"), ("Month", "1", "12", "month"), ("year", "2020", "2027", "year"), ("bin", "1", "12", ""), ("power_kw", "5", "50", ""), ("KW", "5", "50", "week"), ("month", "1", "40", ""), ("weeks_open", "1", "40", "")])
 def test_a_week_month_or_year_alone(name, low, high, what):
     assert columns.period(name, columns.Column("number", True, 9, 0, low, high, None)) == what
+
+
+
+@pytest.mark.parametrize("words", ["very low,low,medium,high", "low,med,hi", "S,M,L,XL", "small,medium,large", "Mon,Tue,Wed,Thu,Fri", "January,February,March", "Q1,Q2,Q3,Q4", "Monday,Sat,Sun", "2XS,XS,S,M,L,XL,XXL,3XL,4XL,5XL", "Tues,Wed,Thurs", "Aug,Sept,Oct"])
+def test_words_with_a_known_order(words):
+    want = words.split(",")
+    assert columns.in_order(sorted(want)) == (want, True)
+
+
+@pytest.mark.parametrize("words", ["ETCH01,ETCH02,ETCH10", "Step 1,Step 2,Step 10", "M,N,S", "M,S", "high,low", "April,June,May,Rosa", "high,low,medium,unknown", "fail,pass", "02134,L,M,XL", "1st,2nd,3rd", "A,a,b"])
+def test_other_words_have_none_but_numbers_in_them_count(words):
+    want = words.split(",")
+    assert columns.in_order(sorted(want)) == (want, False)
+
+
+@pytest.mark.parametrize("kind, whole, different, ranked, use", [("number", True, 12, False, "ordered"), ("number", True, 13, False, "measured"), ("number", False, 3, False, "measured"), ("time", False, 3, False, "date"), ("category", False, 3, True, "ordered"), ("category", False, 3, False, "unordered")])
+def test_what_a_column_is_used_for(kind, whole, different, ranked, use):
+    assert columns.Column(kind, whole, different, 0, "", "", None, ranked=ranked).use == use
