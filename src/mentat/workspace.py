@@ -1450,6 +1450,7 @@ class Workspace:
             out += worktree_note + uv_note
             if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it
                 out += sietch.note(out)
+            net_note = sietch.network(self.ui, out, rc != 0) if boxed and not isinstance(zones, ReadOnly) else ""
             if rc != 0:
                 if boxed and isinstance(zones, ReadOnly):
                     out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "
@@ -1460,7 +1461,7 @@ class Workspace:
                           or (self.worktree.branch if self.worktree is not None else "") or "<branch>")
                     out += (f"\nnote: branch {br} is checked out in another worktree; don't retry checkout/switch. "
                             f"Commit here and push with `git push origin HEAD:{br}`.")
-                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}{sietch.note(out) if boxed else ''}"
+                return f"FAILED (exit code {rc})\n{out}{scratch_note(self.ui, command)}{(net_note or sietch.note(out)) if boxed else ''}"
             if is_create:
                 br_code, br = self._git("rev-parse", "--abbrev-ref", "HEAD")
                 if br_code == 0 and br.startswith("mentat/"):

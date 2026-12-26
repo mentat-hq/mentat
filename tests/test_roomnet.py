@@ -130,7 +130,53 @@ def test_a_server_here_on_the_newer_address_only(room):
         assert room(f"import socket; print(socket.create_connection(('::1', {port}), 5).recv(9))") == "b'yes'"
 
 
+@pytest.fixture
+def chat(room, tmp_path):
+    from mentat import access, agent
+    (tmp_path / "p").mkdir()
+    ui, said, asked = agent.TerminalUI(allow=[], color=False), [], []
+    a = agent.Agent(tmp_path / "p", "m", ui)
+    a.ws.access = ui.access = access.Access(tmp_path / "p", home=tmp_path / "home")
+    a.ws.use_worktree, ui.hands_off = False, [(tmp_path / "p").resolve()]
+    ui.info, ui._yes = said.append, lambda q: asked.append(q) or False
+    return a.ws.run_command, said, asked
+
+
+def test_a_blocked_site_is_named_once(chat):
+    run, said, asked = chat
+    out = run("curl -sf http://grafana.corp:3999/")
+    assert "can't reach grafana.corp:3999: it is not a trusted site" in out and "mentat sietch sites add grafana.corp:3999" in out, out
+    run("curl -sf http://grafana.corp:3999/")
+    assert "anyone can receive data at" in run("curl -sf http://webhook.site:81/x")
+    run("for i in 1 2 3 4 5; do curl -s http://h$i.corp:81/; done")
+    assert [x for x in said if "Blocked" in x] == ["Blocked: grafana.corp:3999", "Blocked: webhook.site:81", "Blocked: h1.corp:81, h2.corp:81, h3.corp:81 and 2 more"] and not asked
+    assert "This one may not look at that variable" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
+    assert "note:" not in run("curl -s http://other.corp/ > /dev/null")
+
+
 def test_only_a_proxy_on_this_computer_hides_its_port(monkeypatch):
     from mentat import roomnet
     monkeypatch.setattr(roomnet, "getproxies", lambda: {"https": "http://proxy.corp:8080", "http": "localhost:3999", "all": "socks5://[::1]:3998"})
     assert roomnet._own_proxies() == {3999, 3998}
+
+
+def test_once_closed_the_network_does_not_open_by_itself(chat, monkeypatch):
+    run, said, asked = chat
+    assert "exit code 0" in run("true") and not asked
+    sietch.ROOM.end()
+    monkeypatch.setattr(sietch.ROOM, "_open", lambda: (_ for _ in ()).throw(OSError("gone")))
+    try:
+        assert "declined" in run("true") and asked and sietch.missing() == "It stopped: commands ask first"
+    finally:
+        sietch.ROOM.failed = sietch.ROOM.closed = False
+
+
+def test_a_computer_where_it_never_works_says_so(chat, monkeypatch):
+    run, said, asked = chat
+    sietch.ROOM.end()
+    monkeypatch.setattr(sietch.ROOM, "closed", False), monkeypatch.setattr(sietch.ROOM, "_open", lambda: (_ for _ in ()).throw(OSError("no")))
+    try:
+        assert "exit code 0" in run("true") and "exit code 0" in run("true") and not asked
+        assert [x for x in said if "can reach any site" in x] == ["Sietch can't limit the network here, so commands can reach any site."]
+    finally:
+        sietch.ROOM.failed = False
