@@ -55,7 +55,7 @@ def test_commands_record_their_remote_pid_so_stop_can_end_them(mgr):
     with patch("mentat.ssh.subprocess.run", return_value=fake_ok) as run:
         mgr.remote_exec("box", "sleep 100")
         sent = run.call_args_list[-1].args[0][-1]
-    assert sent.startswith("mkdir -p ~/.cache/mentat-jobs && echo $$ > ~/.cache/mentat-jobs/run-")
+    assert sent.startswith("mkdir -p ~/.cache/mentat-jobs && chmod 700 ~/.cache/mentat-jobs && echo $$ > ~/.cache/mentat-jobs/run-")
     assert sent.endswith("sleep 100")
 
 

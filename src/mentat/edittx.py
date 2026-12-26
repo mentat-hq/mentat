@@ -18,6 +18,8 @@ smaller, correct edit. MENTAT_EDIT_CHECK=0 turns it off (bench A/B).
 from __future__ import annotations
 
 import ast
+import atexit
+import functools
 import json
 import os
 import shutil
@@ -467,6 +469,14 @@ def module_name(root: Path, path: Path) -> tuple[str, Path] | None:
     return ".".join(parts), d
 
 
+@functools.cache
+def _no_pyc() -> str:
+    """An empty folder of this run's own, instead of a name in /tmp that another user could make first."""
+    folder = tempfile.mkdtemp(prefix="mentat-tx-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return folder
+
+
 def _env(extra_path: Path | None = None) -> dict[str, str]:
     from .agent import command_env  # late: agent imports this module
     env = command_env()
@@ -476,7 +486,7 @@ def _env(extra_path: Path | None = None) -> dict[str, str]:
     # Never trust a cached .pyc: an edit made within the same second that keeps the file's size (`a + b` ->
     # `a - b`) looks unchanged to Python's mtime+size check, so the old code would be tested.
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["PYTHONPYCACHEPREFIX"] = os.path.join(tempfile.gettempdir(), "mentat-tx-nocache")
+    env["PYTHONPYCACHEPREFIX"] = _no_pyc()
     return env
 
 
