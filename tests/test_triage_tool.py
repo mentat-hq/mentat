@@ -9,6 +9,11 @@ triage = importlib.util.module_from_spec(spec); spec.loader.exec_module(triage)
 ISSUE = {"number": 1, "title": "t", "body": "b"}
 
 
+@pytest.fixture(autouse=True)
+def own_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(triage, "DIR", str(tmp_path / "triage"))  # not the person's real one
+
+
 def fake_run(out, rc=0):
     def run(cmd, **kw):
         assert cmd[:2] == ["mentat", "--json"] and "--plan" in cmd
