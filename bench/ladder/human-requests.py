@@ -23,7 +23,10 @@ MODEL = "qwen3.8:27b-q3"
 ARMS = {"precise": {}, "own": {}}
 HOURS = 3.75
 CASES = ["hq-70c88c", "hq-726de6", "hq-cd4662", "hq-33e050", "hq-b3d2dd"]  # a case that human-proof.py could not grade is taken out
-BEFORE = []  # rows of an earlier card: {"arm": ..., "task": ..., "seed": ..., "pass": ...}
+BEFORE = [  # rows of an earlier card: evals run 51845895930, whose card went offline after two runs
+    {"arm": "precise", "task": "hq-70c88c", "seed": 42, "pass": True},
+    {"arm": "own", "task": "hq-70c88c", "seed": 42, "pass": True},
+]
 sys.path.insert(0, str(Path.cwd() / "bench/selfhost"))
 
 

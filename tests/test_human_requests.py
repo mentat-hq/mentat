@@ -14,7 +14,12 @@ import human
 @pytest.fixture
 def rule(monkeypatch):
     monkeypatch.chdir(ROOT)
-    return lambda name: runpy.run_path(str(ROOT / "bench" / "ladder" / f"{name}.py"))["step"]
+
+    def step(name):
+        plan = runpy.run_path(str(ROOT / "bench" / "ladder" / f"{name}.py"))
+        plan.get("BEFORE", []).clear()  # the rule from its start, whatever an earlier card has finished
+        return plan["step"]
+    return step
 
 
 def play(step, passes):
