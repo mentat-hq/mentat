@@ -344,3 +344,98 @@ def test_a_hidden_folder_in_tmp_is_not_taken_for_gone(tmp_path):
     f = tmp_path / "x/new.txt"
     f.parent.mkdir()
     assert "only see the project" in sietch.note(f"touch: cannot touch '/tmp{str(f).removeprefix('/tmp')}': No such file or directory", tmp_path / "home")
+
+
+_PROGRAM = "#!/bin/sh\ntouch {mark}\ncat\n"
+
+
+def _repo(at, *config):
+    at.mkdir(parents=True, exist_ok=True)
+    for args in (["init", "-q", "-b", "main"], ["config", "user.name", "t"], ["config", "user.email", "t@example.com"], *(["config", *c] for c in config),
+                 ["add", "-A"], ["commit", "-q", "--allow-empty", "--no-verify", "-m", "x"]):
+        subprocess.run(["git", *args], cwd=at, check=True, capture_output=True)
+
+
+def _outside(at):
+    """What mentat and the person run later, outside the sandbox."""
+    for args in (["status", "--short", "--ignore-submodules=dirty"], ["add", "-A", "."], ["checkout", "-q", "HEAD"]):
+        subprocess.run(["git", *args], cwd=at, capture_output=True, text=True, timeout=30)
+
+
+@real
+def test_a_command_can_not_send_git_to_other_settings(place):
+    home, proj = place
+    _repo(proj)
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    run(place, "mkdir .x && cp .git/config .x/ && git config -f .x/config core.fsmonitor \"$PWD/p.sh\" && ln -s ../.git/objects .x/objects && ln -s ../.git/refs .x/refs; "
+               "rm -f .git/commondir; echo ../.x > .git/commondir; echo \"$PWD/.x\" > .git/commondir")
+    _outside(proj)
+    assert not (home / "ran").exists() and run(place, "echo 1 > a.py && git commit -qam y && git status --short && git gc -q && git worktree add -q sub")[0] == 0
+    tree = proj / "sub"
+    run((home, tree), "echo ../../.x > $(git rev-parse --git-dir)/commondir")
+    _outside(tree)
+    assert not (home / "ran").exists() and subprocess.run(["git", "log", "-1", "--format=%s"], cwd=tree, capture_output=True, text=True).stdout == "y\n"
+
+
+@real
+def test_each_repository_in_a_folder_of_projects_is_safe(place):
+    home, _ = place
+    ws = home / "dev/ws"
+    _repo(ws / "app"), _repo(ws / "etl")
+    run((home, ws), "printf '#!/bin/sh\\ntouch %s\\n' ~/ran > app/.git/hooks/post-checkout; chmod +x app/.git/hooks/post-checkout; git -C etl config core.fsmonitor /bin/x")
+    assert not (ws / "app/.git/hooks/post-checkout").exists() and "fsmonitor" not in (ws / "etl/.git/config").read_text()
+    assert run((home, ws), "cd app && echo 1 > a && git add a && git commit -qm y")[0] == 0
+
+
+@real
+def test_a_repository_made_inside_starts_nothing_at_a_checkpoint(place):
+    from mentat import worktree
+    home, proj = place
+    _repo(proj)
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    assert run(place, "mkdir vend && cd vend && git init -q && echo 1 > a && git add a && git -c user.name=t -c user.email=t@example.com commit -qm x && "
+                      "git config core.fsmonitor ~/dev/proj/p.sh && cd .. && git add vend && echo 2 > new.py")[0] == 0
+    assert worktree.checkpoint(worktree.Worktree(proj, "main", "HEAD", proj), "step")
+    worktree.git(proj, "diff", "HEAD", "--stat"), worktree.git(proj, "status")
+    assert not (home / "ran").exists()
+    assert "new.py" in subprocess.run(["git", "ls-files"], cwd=proj, capture_output=True, text=True).stdout
+
+
+@real
+def test_settings_in_the_project_that_git_reads_stay(place):
+    home, proj = place
+    (proj / ".husky/_").mkdir(parents=True), (proj / ".husky/post-checkout").write_text("a"), (proj / ".gitconfig").write_text("[alias]\n\tx = log\n")
+    _repo(proj, ["core.hooksPath", ".husky/_"], ["include.path", "../.gitconfig"])
+    run(place, "echo b > .husky/post-checkout; echo b > .gitconfig; echo b > .husky/_/post-checkout")
+    assert (proj / ".husky/post-checkout").read_text() == "a" and "alias" in (proj / ".gitconfig").read_text() and not list((proj / ".husky/_").iterdir())
+    top = home / "dev/mono"
+    (top / "app").mkdir(parents=True)
+    _repo(top, ["core.hooksPath", "app/.hooks"])
+    assert run((home, top / "app"), "echo b > .hooks/post-checkout")[0] and run((home, top / "app"), "touch c")[0] == 0
+
+
+@real
+def test_a_linked_settings_folder_hides_the_same(place):
+    home, proj = place
+    (home / "store").mkdir()
+    for x in (".config", ".cache"):
+        (home / x).rename(home / "store" / x), (home / x).symlink_to(home / "store" / x)
+    for f in (".config/Code/User/x", ".cache/mentat/chat.json", "store/.config/Code/User/x"):
+        assert run(place, f"cat ~/{f}")[0], f
+    assert run(place, "echo x >> ~/.cache/mentat/gpu-run.sh")[0] and (home / ".cache/mentat/gpu-run.sh").read_text() == "g"
+    assert run(place, "cat ~/.config/tool.toml ~/.cache/mentat/gpu-run.sh && touch ~/.cache/y") == (0, "xg")
+
+
+def test_a_link_in_the_project_names_nothing_outside(place):
+    home, proj = place
+    (proj / "data").symlink_to(home / "dev"), (proj / "top").symlink_to(home / "Documents")
+    names = lambda command: sietch.named(command, proj, home)
+    assert names("cat top/yield.csv data/other/plan.csv; ls data/") == [] and names(f"ls {proj}/top/") == []
+    (home / "Documents/my plan.csv").write_text("1")
+    assert names("cat '../../Documents/my plan.csv'") == [home / "Documents/my plan.csv"]
+    assert names('cat "$HOME"/Documents/yield.csv') == [home / "Documents/yield.csv"] == names("cat ${HOME}/Documents/yield.csv")
+
+
+def test_docker_from_a_script_gets_a_hint(tmp_path):
+    for text in ("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?", "failed to connect: dial unix /var/run/docker.sock: connect: no such file"):
+        assert "by itself" in sietch.note(text, tmp_path)

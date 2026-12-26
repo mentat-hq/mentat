@@ -1,13 +1,13 @@
 """Can mentat finish work on a server without a graphics card? (rule by Fable, Dec 25 2026, before any run)
 
-    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/cpu-tasks.py -f run=cpu-tasks -f tier=3090 -f model=qwen3.5:4b -f cap=1
+    gh workflow run evals.yml ... -f what=decision-test -f plan=bench/ladder/cpu-tasks.py -f run=cpu-tasks -f tier=cores -f model=qwen3.5:4b -f cap=0.29
 
 The model of mentat's CPU tier, on the rented machine's processors only: its card is hidden from the engine. Same six small tasks as on
 Dec 18 2026, when none ended before a time limit (docs/self-hosting-benchmark.md, "Hardware tiers"). On a small card the model passed 3 of them.
 A task gets 30 minutes and fails after 15 silent ones. An error or a hang is a fail here, since slowness is what is tested.
 - Two passes: "Works".
 - Two of the first three out of time, an hour of tasks without two passes, or two passes out of reach: "Doesn't work".
-- Not with fewer than 8 real cores free for us: the machine is given back. A failure on time with fewer than 16 decides nothing.
+- Not with fewer than 12 real cores free for us: the machine is given back. A failure on time with fewer than 16 decides nothing.
 Before that, a fresh prompt of about 7,500 tokens (a worker's first one) and a reply of 300 are timed three ways: "today" with llama.cpp's own
 thread count, "cores" with one thread per real core we may use, "split" reading with those and writing with at most 10 on one socket. A
 container's CPU limit makes the first two differ. New flags are worth building if they save 15% of the time. The tasks run with "cores",
@@ -24,9 +24,9 @@ from types import SimpleNamespace
 
 MODEL = "qwen3.5:4b"
 ARMS = {"cpu": {}}
-HOURS = 1.8  # an hour of tasks, one more that began just before, and the checks
+HOURS = 1.5  # no task starts later: an hour of tasks, and the checks before them
 TASKS = ["dots-amber", "env-local", "retry-tooltip", "reviewer-star-bullets", "test-env-file", "plan-checkbox"]
-LIMIT, HANG, TOTAL, NEED, LEAST, ENOUGH = 1800, 900, 3600, 2, 8, 16
+LIMIT, HANG, TOTAL, NEED, LEAST, ENOUGH = 1800, 900, 3600, 2, 12, 16
 SAID = Path(sys.argv[sys.argv.index("--out") + 1]) / "machine.json" if "--out" in sys.argv else Path("machine.json")
 START = """
 import sys

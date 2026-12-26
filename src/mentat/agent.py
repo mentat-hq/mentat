@@ -1343,6 +1343,7 @@ class Agent:
         """remote_read / remote_write / remote_exec through the host's rules (Hosts view) and the person's cards:
         credentials and dangerous commands ask every time, read-only hosts refuse writes."""
         host = str(args.get("host") or "").strip()
+        host = h.alias if (h := self.ssh.host(host)) else host  # as ~/.ssh/config spells it: ssh minds the case
         self.ssh.prompt, self.ssh.cancel = self.ui.ssh_prompt, self.cancel  # host-key, password and sudo prompts become cards
         if name == "remote_job_status":
             if self.ssh.host(host) is None:
