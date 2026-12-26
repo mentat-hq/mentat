@@ -71,23 +71,38 @@ def _normal(x: float) -> float:
     return 0.5 * math.erfc(-x / math.sqrt(2))
 
 
+def _apart(w: float, k: int) -> float:
+    """range_tail() with the spread known: over the place of the lowest mean. Summed as the small part, so that tiny chances stay right."""
+    total = 0.0
+    for x, g in _nodes(48):
+        z = 6 * x + 2
+        above, beyond = _normal(z), _normal(z - w)
+        if beyond > 0:
+            miss = -math.expm1((k - 1) * math.log1p(-beyond / above)) if beyond < above else 1.0
+            total += 6 * g * math.exp(-z * z / 2) * above ** (k - 1) * miss
+    return min(1.0, k * total / math.sqrt(2 * math.pi))
+
+
+@lru_cache(4096)
+def _log_apart(i: int, k: int) -> float:
+    return math.log(_apart(i / 20, k))
+
+
+def _between(w: float, k: int) -> float:
+    """_apart() for w up to about 16, a cubic through the four nearest steps of 1/20. With 25 groups there are 300 pairs, and each asks 32 times."""
+    i = max(0, int(w * 20) - 1)
+    t = w * 20 - i
+    a, b, c, e = (_log_apart(i + n, k) for n in range(4))
+    return math.exp(-a * (t - 1) * (t - 2) * (t - 3) / 6 + b * t * (t - 2) * (t - 3) / 2 - c * t * (t - 1) * (t - 3) / 2 + e * t * (t - 1) * (t - 2) / 6)
+
+
 @lru_cache(4096)
 def range_tail(q: float, k: int, df: float) -> float:
     """The chance that the farthest two of k means lie q or more standard errors apart (the studentized range)."""
     if q <= 0:
         return 1.0
-
-    def known(w):  # the same with the spread known: over the place of the lowest mean. Summed as the small part, so that tiny chances stay right
-        total = 0.0
-        for x, g in _nodes(48):
-            z = 6 * x + 2
-            above, beyond = _normal(z), _normal(z - w)
-            if beyond > 0:
-                miss = -math.expm1((k - 1) * math.log1p(-beyond / above)) if beyond < above else 1.0
-                total += 6 * g * math.exp(-z * z / 2) * above ** (k - 1) * miss
-        return min(1.0, k * total / math.sqrt(2 * math.pi))
     if df > 20_000:
-        return known(q)
+        return _apart(q, k)
     wide = 7 / math.sqrt(2 * df)
     low, high = math.sqrt(max(0.0, 1 - wide)), math.sqrt(min(1 + max(wide, 7 / df), 16 / q))  # from 16 on nothing is left
     if high <= low:
@@ -97,7 +112,7 @@ def range_tail(q: float, k: int, df: float) -> float:
     for x, g in _nodes(32):
         v = (high - low) / 2 * x + (high + low) / 2
         s = v * v
-        total += (high - low) * g * v * math.exp(front + (df - 1) * math.log(s) - df * s * s / 2) * known(q * s)
+        total += (high - low) * g * v * math.exp(front + (df - 1) * math.log(s) - df * s * s / 2) * _between(q * s, k)
     return min(1.0, total)
 
 

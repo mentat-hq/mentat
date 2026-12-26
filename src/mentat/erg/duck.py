@@ -202,15 +202,12 @@ def _run(parts: list[str], tmp: Path, timeout: float, stopped: Callable[[], bool
     with out.open("wb") as o, err.open("wb") as e:
         run = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=o, stderr=e, env=_env(), cwd=tmp, preexec_fn=_libc and _dies_with_mentat)
         try:
-            while True:
-                try:
-                    run.wait(0.1)
-                    break
-                except subprocess.TimeoutExpired:
-                    if stopped():
-                        raise DataError("stopped") from None
-                    if time.monotonic() > end:
-                        raise DataError(f"reading the data took over {timeout / 60:.0f} minutes and was stopped") from None
+            while run.poll() is None:
+                if stopped():
+                    raise DataError("stopped")
+                if (now := time.monotonic()) > end:
+                    raise DataError(f"reading the data took over {timeout / 60:.0f} minutes and was stopped")
+                time.sleep(min(0.1, 0.001 + (now - end + timeout) / 20))  # Popen.wait() looks only every 50 ms, longer than most questions take
         finally:
             if run.poll() is None:
                 run.kill()

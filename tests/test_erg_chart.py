@@ -239,7 +239,7 @@ def test_a_wafer_measured_at_center_and_edge_is_one_point(of):
 def test_lots_as_x_that_ran_on_one_tool_each(of):
     rows = _lots()
     found = of(rows, x="lot")
-    assert found.test.p == of(rows).test.p and "No lot is shared by the groups" in found.text() and found.count == "144 readings, 12 points"
+    assert found.test.p == pytest.approx(of(rows).test.p) and "No lot is shared by the groups" in found.text() and found.count == "144 readings, 12 points"
 
 
 def test_columns_that_say_no_more_than_the_group(of):
