@@ -81,27 +81,6 @@ The model engine and a model are not in this bundle. Copy both from a computer w
   the folders engine and models in ~/.local/share/mentat (inside WSL on Windows)
 """
 
-THIRD_PARTY = """The wheels beside this file are other people's work, unchanged. Each one holds its own license.
-
-python-tds is under the MIT license, except its file pytds/lcid.py, which comes from LibForensics
-(Copyright 2010 Michael Murr) under the GNU Lesser General Public License, version 3 or later.
-Its text is in LGPL-3.txt, and GPL-3.txt belongs to it. The source is readable in the wheel.
-"""
-# The texts as Debian and Ubuntu bring them, so also the computer that builds the release
-LICENSES = Path("/usr/share/common-licenses")
-LICENSE_SHA256 = {"LGPL-3": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118", "GPL-3": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"}
-
-
-def third_party(folder: Path) -> list[str]:
-    """Writes the notice and the license texts that have to go with the wheels, and says their names."""
-    (folder / "THIRD-PARTY.txt").write_text(THIRD_PARTY, encoding="utf-8")
-    for name, sha in LICENSE_SHA256.items():
-        text = (LICENSES / name).read_bytes() if (LICENSES / name).is_file() else b""
-        if hashlib.sha256(text).hexdigest() != sha:
-            raise ValueError(f"{LICENSES / name} isn't the license text that python-tds needs, so build the bundle on Ubuntu or Debian")
-        (folder / f"{name}.txt").write_bytes(text)
-    return ["THIRD-PARTY.txt", *(f"{name}.txt" for name in LICENSE_SHA256)]
-
 
 def pinned_installer(whl: Path, script: str = "install.ps1") -> str:
     """install.ps1 or install.sh with this wheel's release URL and SHA256 filled in: it installs this release and no other."""
@@ -172,7 +151,7 @@ def build_bundle() -> Path:
     with tarfile.open(out, "w:gz") as tf:
         tf.add(whl, arcname=f"mentat-offline/{whl.name}")
         tf.add(VSIX, arcname="mentat-offline/mentat-agent.vsix")
-        for name in ("install.sh", "install.ps1", "README-OFFLINE.txt", *(p.name for p in needed), *third_party(stage)):
+        for name in ("install.sh", "install.ps1", "README-OFFLINE.txt", *(p.name for p in needed)):
             tf.add(stage / name, arcname=f"mentat-offline/{name}")
     return out
 

@@ -9,6 +9,8 @@ import ssl
 
 from .readonly import ReadError
 
+_PRELOGIN = 18  # the kind of packet that carries the handshake
+
 
 class Unknown(ReadError):
     """A certificate that nobody vouches for. With its fingerprint the person can accept it for this server."""
@@ -43,7 +45,6 @@ class Trust:
 
 def encrypt(session) -> None:
     """The handshake, which SQL Server wants wrapped in its own packets, and then the socket behind it."""
-    from pytds.tds_base import PacketType
     trust, writer, reader = session.conn._login.tls_ctx, session._writer, session._reader
     got, out = ssl.MemoryBIO(), ssl.MemoryBIO()
     tls = trust.context.wrap_bio(got, out, server_hostname=session.conn._login.server_name)
@@ -52,7 +53,7 @@ def encrypt(session) -> None:
             tls.do_handshake()
             break
         except ssl.SSLWantReadError:
-            writer.begin_packet(PacketType.PRELOGIN)
+            writer.begin_packet(_PRELOGIN)
             writer.write(out.read())
             writer.flush()
             reader.begin_response()

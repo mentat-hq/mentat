@@ -155,20 +155,11 @@ def test_setup_can_ask_questions_when_piped(box):
     assert b"answer=typed" in out
 
 
-@pytest.mark.skipif(not Path("/usr/share/common-licenses/LGPL-3").exists(), reason="Debian and Ubuntu bring the texts")
-def test_the_offline_bundle_carries_the_license_texts(tmp_path):
-    bundle = runpy.run_path(str(ROOT / "scripts" / "build_offline_bundle.py"))
-    assert sorted(bundle["third_party"](tmp_path)) == sorted(p.name for p in tmp_path.iterdir()) == ["GPL-3.txt", "LGPL-3.txt", "THIRD-PARTY.txt"]
-    bundle["third_party"].__globals__["LICENSES"] = tmp_path
-    with pytest.raises(ValueError, match="Ubuntu or Debian"):
-        bundle["third_party"](tmp_path)
-
-
 def test_the_offline_bundle_carries_every_wheel_mentat_needs():
     """Issue 950: the wheel's own needs were missing, so a clean computer without internet could not install it."""
     bundle = runpy.run_path(str(ROOT / "scripts" / "build_offline_bundle.py"))
     wheels = bundle["needed_wheels"](tomllib.loads((ROOT / "uv.lock").read_text()))
-    assert {w["url"].rsplit("/", 1)[1].split("-")[0] for w in wheels} == {"prompt_toolkit", "wcwidth", "python_tds"}
+    assert {w["url"].rsplit("/", 1)[1].split("-")[0] for w in wheels} == {"prompt_toolkit", "wcwidth"}
     assert all(w["url"].endswith("-none-any.whl") and w["hash"].startswith("sha256:") for w in wheels)
     with pytest.raises(ValueError, match="no wheel that fits every computer"):
         bundle["needed_wheels"]({"package": [{"name": "mentat", "dependencies": [{"name": "a"}]}, {"name": "a", "wheels": []}]})
