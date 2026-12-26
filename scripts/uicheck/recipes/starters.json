@@ -1,4 +1,5 @@
 {
+  "pageSkip": "mentat web doesn't read the project's starters yet",
   "name": "starters",
   "about": "The new chat screen (nothing under the box but the model) and the starters in the + menu: defaults plus a pinned repo starter from .mentat/starters, at most 8, right-click hides, /id runs it, what was typed goes along; the ghost switch locks after the first message.",
   "files": {

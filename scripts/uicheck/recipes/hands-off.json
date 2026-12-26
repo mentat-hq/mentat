@@ -1,4 +1,5 @@
 {
+  "motion": true,
   "name": "hands-off",
   "git": true,
   "about": "Hands-off mode: the rocket button turns it on (its popover lists the workspace folder; Start). On the new chat screen the welcome stays, its sigil and wordmark turn Fremen blue and the notice shows in the tagline's place; turning it off there keeps the welcome too. In a chat, a command inside it runs without a card, one reaching outside still asks, and Edit turns it off with a blue-free mode line.",

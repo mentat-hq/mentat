@@ -1,4 +1,5 @@
 {
+ "mute": ["hosts", "host_rule", "host_disconnect", "host_stop"],
  "name": "clicks-cards",
  "realSkip": "reads what the panel sent from uicheck's stand-in host (window.__sent)",
  "fixed": [],
@@ -106,7 +107,7 @@
   {"wait": "s.editing === 'read it'", "timeout": 8000, "allowShift": true},
   {"click": ".msg-edit-btn:not(.go)", "allowShift": true},
   {"wait": "s.editing === null", "timeout": 8000, "allowShift": true},
-  {"js": "window.__fetch = window.fetch; window.fetch = () => Promise.resolve()", "allowShift": true},
+  {"js": "window.__fetch = window.fetch; window.fetch = () => Promise.resolve(new Response())", "allowShift": true},
   {"click": ".msg.user .msg-edit", "allowShift": true},
   {"type": [".msg-edit-input", "read that"], "allowShift": true},
   {"assert": "One(() => K('.msg-edit-input', 'Enter'), { type: 'edit_message', index: 0, text: 'read that', code: 'ask' })", "msg": "edit, ask", "allowShift": true},

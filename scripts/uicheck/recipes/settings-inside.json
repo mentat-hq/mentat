@@ -1,4 +1,5 @@
 {
+ "pageSkip": "mentat web has no Settings page yet",
  "name": "settings-inside",
  "about": "Settings is a box over the faded panel: sections on the left, one plain list on the right, one size for all. Nothing scrolls, and nothing moves over sections, changes, Saved, an approval, 40 commands or a failed list. X, Esc, Needs you and a click beside the box return to the same chat, with the typed text and the run as they were.",
  "width": 1500,

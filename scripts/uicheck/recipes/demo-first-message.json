@@ -1,4 +1,5 @@
 {
+  "pageSkip": "mentat web doesn't type in the demo's first message yet",
   "name": "demo-first-message",
   "widths": [300, 420, 640],
   "about": "In the folder `mentat demo` made, the first message is already typed in a new chat (issue 741). It is there from the first picture, nothing moves, it is never sent by itself and never replaces what the person typed. The first message sent uses it up.",
