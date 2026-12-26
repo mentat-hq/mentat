@@ -1,24 +1,26 @@
 # Data analysis and charts (Erg, `mentat chart`)
 
-Plan, order and rules: https://claude.ai/artifact/7w7u8bAepNAC2qdi1zbkQ3. Branch `claude/project-thread-3zjebl`, no pull request yet:
-they are opened one commit at a time when the coordinator calls.
+Plan, order and rules: https://claude.ai/artifact/7w7u8bAepNAC2qdi1zbkQ3. All work stands on the branch `claude/project-thread-9bo7vl`,
+tests green. Paused on Dec 26 2026, since the move to the web app goes first.
 
-**On the branch, each reviewed by Fable, whole test suite green:** DuckDB (two commits), columns and time zones, the Parquet copy,
-the chart description, statistics, `mentat chart FILE '{...}'`.
+**Merged:** DuckDB (1337, 1345), statistics (1347), what a column holds (1351), what counts as one point (1354), tall tables (1362).
+1364 (reading files) merges by itself. Nothing calls these yet.
 
-**Built, not committed, waits for a Fable review** (its limit resets Dec 30, 03:00 UTC): `layout.py` (which date belongs to which
-step, what one unit is) and `search.py` (which step, tool or number is behind it), with tests and `bench/erg/search_check.py`.
-Patch: `/mnt/project-files/factory-scripts/erg-build/waiting-for-review/`. Two commits: layout, then search with its bench.
-Code alone: 50 of 1,000 empty files blamed a step (bar 70), 96 of 100 planted causes found (bar 85).
+**On the branch, reviewed by Fable:** `mentat chart FILE '{...}'` with its charts and page, which step, tool or number is behind it
+("why"), and that as a tool Qwen can call (`CHART_TOOL`, off, ends 2027-01-09).
+- Search, made-up files (before the clean-up of its sentences): 36 of 1,000 innocent files blamed, 92 of 100 causes found, 0 wrong.
+- Search, real sensor data (364ac4ae): 193 of 196 planted causes found, 0 wrong, under 5% of clean files blamed. All four checks pass.
+  Bosch stands exactly at its bar (2 of 10 moved copies), so the search stays as it is.
+- "It falls over time, on all tools" (`slide.py`): 33 of 1,000 false, 97 of 100 found. Fable's one review is applied, no second look yet.
+  Weak where the measurement wanders as well: 44 of 100.
 
-**Open in the search:**
-- Tools used in strict turn (1, 2, 3, 1, 2, 3) are never found, 0 of 10: a shifted calendar looks the same. With slips or a varying
-  start it is 10 of 10.
-- 5,000 units by 1,000 steps was never timed.
-- "Bad since a date": Fable's test found 89% of late faults where the whole period finds 41% (2,000 lots, 30 steps, 1.5 sigma).
-  Sums over the last 5, 10, 20 and 40% beside `sums`, own cut-off, then one change point for the date. About 130 lines.
-  At 300 lots, or for spells of 5 to 10% of the time, nothing reached 80%.
-- Fourier transforms are out (the person, Dec 26). Simulations: `/mnt/project-files/factory-scripts/simulations/`.
+**Next, once there is room again:**
+1. Pull requests one after the other, each cut from merged main with `git checkout claude/project-thread-9bo7vl -- FILES`, at most 400 lines:
+   spec.py with the tests of data and columns that are left; chart.py in parts with test_erg_tall.py; layout, search, slide, why and benches;
+   picture and page; the tool last (agent core).
+2. Qwen's first test, `bench/ladder/data-why.py`, through evals.yml (what=decision-test, tier 4060ti, cap 1, code = the branch). Two tries on
+   Dec 26 rented nothing: a short commit id, then the day's $10 was used up. Fable reads every reply against the rule in the file.
+3. Dashboard screens in ui/src, for the web page only, once its picture check exists.
 
-**Next:** review, then the chart kind "why" with its sentences (5c), number lines pass unchanged through `facts.py` (5d), drift (5e),
-the first Qwen run on the branch. Then the second mockup: a vague question, tablets, red and asterisk with the reason on hover.
+**Open in the search:** inf or NaN in a number column of a Parquet file gives a clear find that isn't one (p = 0.011). Tools used in strict turn are never found.
+"Bad since a date" and drift: `/mnt/project-files/factory-scripts/fable-ideas-dec26.md`. Fourier transforms are out.

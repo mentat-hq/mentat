@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from . import chart, data, duck, layout, search, spec, stats
+from . import chart, data, duck, layout, search, slide, spec, stats
 
 ROWS = 12  # of the table
 NAMED = 6  # columns in one sentence
@@ -34,7 +34,7 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
             said.table.append([f.column, "", f"{f.units:,}", "", f"r = {f.line.r:+.2f}", stars(f.p)])
     said.table = said.table[:ROWS + 1]
     kept = "This looked only at the rows with " + " and ".join(f"{c} {op} {v if op != 'in' else ' or '.join(map(str, v))}" for c, op, v in d["where"]) + "." if d.get("where") else ""
-    said.more = [line for line in (kept, *(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), *_doubts(y, clear, found, one), _means(clear, found, one), *_left_out([s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one)) if line]
+    said.more = [line for line in (kept, *(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), _slides(y, slide.find(rows, about, y, ask, leave=fixed, known=clear), clear, "tools and settings" if about.coded else "tools"), *_doubts(y, clear, found, one), _means(clear, found, one), *_left_out([s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one)) if line]
     return said
 
 
@@ -88,6 +88,19 @@ def _also(y: str, f: search.Find, told: set[str], stars: Callable) -> str:
 
 def _together(f: search.Find) -> str:
     return f" {_list([f.column, *dict.fromkeys(f.same)])} go together almost everywhere, so nobody can tell from this file which of them it is." if f.same else ""
+
+
+def _slides(y: str, found: slide.Slide | None, clear: list[search.Find], tools: str) -> str:
+    """What the search leaves out on purpose: everything gets lower together."""
+    if not found:
+        return ""
+    since = "from the start" if not found.start else f"from around {found.start}" if found.dated else f"from around place {found.start}"
+    said = f"{'Apart from that, ' if clear else ''}{y} {'falls' if found.size < 0 else 'rises'} {'over time' if found.dated else 'along the file'}: by about {chart.short(found.size)} {since} to the end"
+    if (many := found.clear + len(found.unsure)) > 1 and found.clear > len(found.unsure):
+        said += f", on all {many} {tools} that ran before and after" if not found.unsure else f", clearly on {found.clear} of the {many} {tools} that ran before and after, not clearly on {_list(found.unsure, 3)}"
+        said += "" if found.changed else ", so no single tool explains it"
+    said += f". {_list(found.changed, 3)} changed over the same time, so this file can't tell whether that is the reason." if found.changed else ". This file doesn't show why."
+    return said + (f" {_list(found.along, 3)} moved over the same time, which is worth a look but proves nothing." if found.along else "")
 
 
 def _doubts(y: str, clear: list[search.Find], found: search.Result, one: str) -> list[str]:
