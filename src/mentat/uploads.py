@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
+from . import plaincurl
 from .approvals import _fill_text, stdin_code
 from .other_agents import started
 
@@ -22,8 +23,9 @@ _CURL_LONG = {"--" + x for x in (
     "url output request header user user-agent referer cookie max-time connect-timeout retry retry-delay retry-max-time write-out "
     "cacert capath cert cert-type key key-type pass range limit-rate max-redirs dump-header output-dir proto proto-default proto-redir tls-max tls13-ciphers aws-sigv4 request-target local-port dns-servers keepalive-time cookie-jar interface oauth2-bearer "
     "unix-socket max-filesize speed-limit speed-time ciphers trace trace-ascii stderr noproxy").split()}
-_CURL_SENDS = ("--dat", "--form", "--json", "--uplo", "--url-q")  # curl also takes the start of a long option
+_CURL_SENDS = ("--variable", "--expand", "--dat", "--form", "--json", "--up", "--url-q")  # curl also takes the start of a long option
 _CURL_ELSEWHERE = ("--proxy", "--preproxy", "--socks", "--resolve", "--connect-to", "--conf", "--next")
+_WGET_ELSEWHERE = ("--input", "--exec", "--conf")
 _WGET_TAKES = "OoaPUetTwQDARIXliB"
 _WGET_LONG = {"--" + x for x in "header user password user-agent output-document output-file directory-prefix timeout tries method referer".split()}
 _WGET_SENDS = ("--post-data", "--post-file", "--body-data", "--body-file")
@@ -32,7 +34,9 @@ _HTTPIE_ITEM = re.compile(r"[^=:@/]*(?::=|=@|=(?!=)|@)")
 
 
 def sends_to(ui, command: str) -> str:
-    """The other computer that this command sends data to, or ""."""
+    """The other computer that this command sends data to, or "". A trusted site doesn't count (plaincurl.py)."""
+    if getattr(ui, "access", None) is not None:
+        command = plaincurl.rest(ui.access, command)
     # Each $(...) is looked at by itself. In the command around it one word stands for it, so that
     # `V=$(curl -s URL | cut -d x)` isn't a curl with cut's words.
     text, found = re.sub(r"\$\(\([^()]*\)\)", "1", stdin_code(command)), []
@@ -72,8 +76,8 @@ def _read(prog: str, words: list[str]) -> tuple[bool, str]:
     if prog == "curl":
         return _curl(words)
     if prog == "wget":
-        body, _, places = _options(words, _WGET_TAKES, _WGET_LONG, _WGET_SENDS)
-        return body, _other(places)
+        body, elsewhere, places = _options(words, _WGET_TAKES, _WGET_LONG, _WGET_SENDS, "", "ie", _WGET_ELSEWHERE)
+        return body, "another computer" if elsewhere else _other(places)
     if prog in ("http", "https", "xh", "xhs"):
         places, skip = [], False
         for w in words:
@@ -91,7 +95,7 @@ def _read(prog: str, words: list[str]) -> tuple[bool, str]:
 
 def _curl(words: list[str]) -> tuple[bool, str]:
     body, elsewhere, places = _options(words, _CURL_TAKES, _CURL_LONG, _CURL_SENDS, "dFT", "xK", _CURL_ELSEWHERE)
-    return body or "K" in elsewhere, "another computer" if elsewhere else _other(places)
+    return body or "K" in elsewhere or any(re.fullmatch(r"@.+|(-\w*H|--header=)@.*", w, re.S) for w in words), "another computer" if elsewhere else _other(places)
 
 
 def _options(words, takes, long, sends, short_sends="", short_elsewhere="", elsewhere=()) -> tuple[bool, str, list[str]]:

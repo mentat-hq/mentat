@@ -1,0 +1,220 @@
+"""The trusted sites: where a command may send without asking. Saved in access.json, under `sites` for every project and
+under `project_sites` for one. Only the person adds one, and the project's own git remotes are taken over once.
+
+A site is `host`, `host:port`, or on a host that many share `host/owner/repo`. This computer is always fine, so it is no site.
+"""
+from __future__ import annotations
+
+import ipaddress
+import re
+import subprocess
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from .access import CHANGING
+
+# Anyone can have a repository there, so the host alone says nothing. The number of names that make one place.
+SHARED = {"github.com": 2, "gitlab.com": 2, "bitbucket.org": 2, "codeberg.org": 2, "dev.azure.com": 2, "huggingface.co": 2}
+# One address there takes data for anyone: a repository's issues, a chat, a paste. No part of its name says whose it is.
+_OPEN = re.compile(r"(api|gist|uploads|raw)\.github\.com|gist\.githubusercontent\.com|api\.bitbucket\.org|(hooks\.)?slack\.com|(\w+\.)?discord(app)?\.com|"
+                   r"api\.telegram\.org|webhook\.site|pastebin\.com|paste\.rs|transfer\.sh|0x0\.st|file\.io|requestbin\.com|httpbin\.org|"
+                   r"s3([.-][\w-]+)*\.amazonaws\.com|storage\.googleapis\.com|(www|docs|drive|script)\.google(apis)?\.com")
+# First names there that are no owner: a part of the site that takes data for everyone.
+_NO_OWNER = {"api", "login", "logout", "site", "sites", "orgs", "users", "groups", "explore", "settings", "account", "oauth", "apps", "search", "dashboard",
+             "marketplace", "topics", "-", "datasets", "spaces", "models", "papers", "docs", "join", "new", "graphql", "v1", "v2", "snippets", "gists", "uploads"}
+_HOST = re.compile(r"(?=.{1,253}$)(?!-)[a-z0-9_-]{1,63}(\.(?!-)[a-z0-9_-]{1,63})*")
+_NAME = re.compile(r"[\w.+ -]+")
+_USUAL = {"http": 80, "https": 443, "ssh": 22, "git": 9418}
+
+
+def read(text: str) -> tuple[str, int | None, list[str]]:
+    """(host, port, the names after it) of a site or an address, also git's `git@host:owner/repo`. ValueError when it is none."""
+    text = text.strip()
+    if any(ord(c) < 33 and c != " " for c in text) or "\\" in text:
+        raise ValueError("it has characters that no address has")
+    if m := re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):(?!//)(?!\d+(?:/|$))(.+)", text):
+        host, port, path = m[1], 22, m[2]
+    else:
+        try:
+            url = urlsplit(text if "://" in text else "//" + text)
+            host, port, path = url.hostname or "", url.port or _USUAL.get(url.scheme), url.path
+        except ValueError:
+            raise ValueError("it isn't a site's name") from None
+    host = host.lower().rstrip(".")
+    names = [unquote(x) for x in path.split("/") if x]
+    if host == "ssh.dev.azure.com" and names[:1] == ["v3"]:
+        host, names = "dev.azure.com", names[1:]
+    if ".." in names or "." in names or not (_HOST.fullmatch(host) or _ip(host)):
+        raise ValueError("it isn't a site's name")
+    return host, port, names
+
+
+def _ip(host: str):
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        return None
+
+
+def check(text: str) -> str:
+    """The site as it is saved. ValueError with the reason when it can't be one."""
+    host, port, names = read(text)
+    ip = _ip(host)
+    if host == "localhost" or host.endswith(".localhost") or ip and (ip.is_loopback or ip.is_unspecified):
+        raise ValueError("this computer needs no trust")
+    if ip and ip.is_link_local or host == "metadata.google.internal":
+        raise ValueError("a cloud computer gives out its keys there")
+    if not ip and re.fullmatch(r"[\d.]+|0x[\da-f.x]+", host):
+        raise ValueError("it isn't a site's name")
+    if _OPEN.fullmatch(host):
+        raise ValueError(f"anyone can receive data at {host}, so it asks each time")
+    if n := SHARED.get(host):
+        if len(names) < n or not all(map(_NAME.fullmatch, names[:n])):
+            raise ValueError(f"many people use {host}: name the repository, such as {host}/owner/repo")
+        if names[0].lower() in _NO_OWNER or names[1].startswith("_"):
+            raise ValueError(f"{host}/{names[0]}/{names[1]} is no repository")
+        return "/".join([host, *(x.lower() for x in _repo(names[:n]))])
+    shown = f"[{host}]" if ip and ip.version == 6 else host
+    return shown if port in (None, 80, 443) else f"{shown}:{port}"
+
+
+def _repo(names: list[str]) -> list[str]:
+    return [*names[:-1], names[-1].removesuffix(".git")]
+
+
+def covers(site: str, address: str) -> bool:
+    """Whether this address is on the site. A site without a port covers the web's and ssh's usual ones."""
+    try:
+        want, want_port, _ = read(site)
+        host, port, names = read(address if "://" in address else "https://" + address)
+    except ValueError:
+        return False
+    if host != want:
+        return False
+    if host in SHARED:
+        try:
+            return check(address) == site
+        except ValueError:
+            return False
+    return port == want_port or want_port is None and port in (None, 22, 80, 443)
+
+
+def remotes(root: Path) -> list[str]:
+    """The sites of the project's git remotes."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), "config", "--local", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True,
+                           text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out = []
+    for line in r.stdout.splitlines():
+        address = line.partition(" ")[2]
+        try:
+            if "::" not in address and ("://" in address or ":" in address) and not address.startswith("file:"):
+                out.append(check(address))
+        except ValueError:
+            pass
+    return list(dict.fromkeys(out))
+
+
+def trusted(access) -> list[str]:
+    """The sites for this project: everyone's and its own."""
+    data = access._load()
+    mine = _by_project(data).get(str(access.root))
+    return list(dict.fromkeys([*_names(data.get("sites")), *_names(mine)]))
+
+
+def _by_project(data: dict) -> dict:
+    return data["project_sites"] if isinstance(data.get("project_sites"), dict) else {}
+
+
+def _names(x) -> list[str]:
+    return [y for y in x if isinstance(y, str)] if isinstance(x, list) else []
+
+
+def trusts(access, address: str) -> bool:
+    return any(covers(s, address) for s in trusted(access))
+
+
+def on_card(ui, command: str) -> str:
+    """The site that an approval card can offer to trust: only when that alone lets this very command run. The answer comes
+    from the command, never from the panel."""
+    from . import approvals, plaincurl
+    trying, seen = plaincurl.trying, []
+    trying.seen = seen
+    try:
+        plaincurl.rest(ui.access, command)
+        found = {check(x) for x in seen}
+        if len(found) != 1:
+            return ""
+        trying.site = found.pop()
+        return "" if approvals.hands_off_asks(ui, command) else trying.site
+    except (AttributeError, ValueError):
+        return ""
+    finally:
+        trying.seen, trying.site = None, ""
+
+
+def status(access) -> dict:
+    """What Settings shows: both lists, and whether there is a sandbox."""
+    from . import sietch
+    data, own = access._load(), remotes(access.root)
+    mine = _by_project(data).get(str(access.root), own)
+    return {"type": "sites", "project": [{"site": x, "remote": x in own} for x in _names(mine)],
+            "every": [{"site": x, "remote": False} for x in _names(data.get("sites"))], "sandbox": sietch.missing()}
+
+
+def message(ui, access, msg: dict) -> None:
+    """The panel asks for the lists, or the person changed one there: `names` to add or remove, and `id` to know the answer by.
+    Never raises: this runs where the agent reads every message of the panel."""
+    refused = []
+    names = msg.get("names") if msg.get("act") in ("add", "remove") and isinstance(msg.get("names"), list) else []
+    for name in names[:200]:
+        try:
+            if not isinstance(name, str) or len(name) > 300:
+                raise ValueError("it is too long")
+            change(access, name, msg["act"] == "add", not msg.get("every"), only=True)
+        except Exception as e:
+            refused.append({"site": str(name)[:60], "why": str(e) if isinstance(e, ValueError) else "it couldn't be saved"})
+    try:
+        ui.emit({**status(access), "refused": refused, "id": msg.get("id")})
+    except Exception:
+        ui.emit({"type": "sites", "project": [], "every": [], "sandbox": "mentat can't tell", "refused": refused, "id": msg.get("id")})
+
+
+def record(access) -> list[str]:
+    """Take over the git remotes, the first time Hands-off starts in this project. Never again after that: a command can
+    write a remote. Returns the new ones."""
+    if str(access.root) in _by_project(access._load()):
+        return []
+    found = remotes(access.root)
+    with CHANGING:
+        data = access._load()
+        every = _by_project(data)
+        if str(access.root) in every:
+            return []
+        every[str(access.root)] = found
+        access._save({**data, "project_sites": every})
+    return found
+
+
+def change(access, text: str, add: bool, project: bool = True, only: bool = False) -> str:
+    """Add a site or take it away (`only`: from that list, not from both). Returns it as saved. ValueError says why not."""
+    own = remotes(access.root)
+    with CHANGING:
+        data = access._load()
+        every = _by_project(data)
+        lists = {True: _names(every[str(access.root)] if str(access.root) in every else own), False: _names(data.get("sites"))}
+        there = not add and any(text in x for x in lists.values())
+        site = text if there else check(text)  # one saved before can be no site by today's rules
+        if add:
+            lists[project] = list(dict.fromkeys([*lists[project], site]))
+        elif not any(site in x for x in lists.values()):
+            raise ValueError("it isn't on the list")
+        else:
+            lists = {k: [x for x in v if x != site or only and k != project] for k, v in lists.items()}
+        every[str(access.root)] = lists[True]
+        access._save({**data, "sites": lists[False], "project_sites": every})
+    if (site in trusted(access)) < add:
+        raise ValueError("it couldn't be saved")
+    return site

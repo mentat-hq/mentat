@@ -3,7 +3,7 @@ import shlex
 from pathlib import Path
 
 from . import access as access_mod
-from . import presets
+from . import presets, sites
 from .approvals import auto_preset
 
 
@@ -27,6 +27,8 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
         m, refused = "edit", [f"no Auto preset named {preset}"]
     agent.ws.ui.auto_edit = m in ("auto", "hands-off")
     agent.ws.ui.hands_off = zones
+    if zones and getattr(agent, "access", None) is not None:
+        sites.record(agent.access)
     if was != (m == "ask", zones):  # else a run under way would read its whole chat again for nothing
         agent.set_plan(m == "ask")  # rebuilds the system prompt, which now names the unlocked folders
     agent.ws.ui.auto_preset = p

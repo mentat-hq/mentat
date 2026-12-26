@@ -15,12 +15,14 @@ Rules (agreed with the person, Dec 2026):
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
 import shlex
 import shutil
 import subprocess
+import threading
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from urllib.parse import unquote
@@ -72,11 +74,22 @@ def file_args(word: str, at: bool = True) -> list[str]:
     return [x for x in dict.fromkeys(out) if x and not re.match(r"~\d*(?:$|[.^~:])", x)]  # git's @~1
 
 
+CHANGING = threading.RLock()  # around reading, changing and saving access.json: the panel can change it while a command runs
+
+
+def _alone(f):
+    @functools.wraps(f)
+    def g(*args, **kwargs):
+        with CHANGING:
+            return f(*args, **kwargs)
+    return g
+
+
 def write_json(path: Path, data: dict) -> None:
     """In one step: a menu or a second mentat reading now must not see half a file and take it for empty."""
     path.parent.mkdir(parents=True, exist_ok=True)
     real = path.resolve()
-    new = real.with_name(f"{real.name}.{os.getpid()}.new")
+    new = real.with_name(f"{real.name}.{os.getpid()}.{threading.get_ident()}.new")
     new.write_text(json.dumps(data, indent=2))
     os.replace(new, real)
 
@@ -156,6 +169,7 @@ class Access:
         except OSError:
             pass
 
+    @_alone
     def _add(self, key: str, value: str) -> None:
         data = self._load()
         items = [x for x in data.get(key, []) if isinstance(x, str)]
@@ -164,11 +178,13 @@ class Access:
         data[key] = items
         self._save(data)
 
+    @_alone
     def _remove(self, key: str, value: str) -> None:
         data = self._load()
         data[key] = [x for x in data.get(key, []) if x != value]
         self._save(data)
 
+    @_alone
     def hands_off_picked(self, folders: list[str] | None = None) -> list[str]:
         """The Hands-off folders picked last time in this project; `folders` saves a new pick."""
         data = self._load()
@@ -189,6 +205,7 @@ class Access:
                 and isinstance(r.get("rule"), str) and r["rule"]
                 and not r["rule"].startswith("mcp:")]  # a yes to an MCP tool, from when mentat had them, is no command
 
+    @_alone
     def add_command_rule(self, kind: str, rule: str) -> None:
         data = self._load()
         allp = data.get("command_rules") if isinstance(data.get("command_rules"), dict) else {}
@@ -207,6 +224,7 @@ class Access:
         data["command_rules"] = allp
         self._save(data)
 
+    @_alone
     def remove_command_rule(self, kind: str, rule: str) -> bool:
         data = self._load()
         allp = data.get("command_rules") if isinstance(data.get("command_rules"), dict) else {}
@@ -217,6 +235,7 @@ class Access:
         self._save(data)
         return len(new) < len(cur)
 
+    @_alone
     def remove_global_command(self, rule: str) -> bool:
         had = rule in self.allowed_commands
         self._remove("allowed_commands", rule)
