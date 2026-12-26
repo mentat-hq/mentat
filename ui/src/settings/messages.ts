@@ -3,10 +3,10 @@ export interface Option { value: string; about?: string }
 export interface Engine { known?: boolean; running?: boolean; loaded?: string[] }
 
 export interface Site { site: string; remote: boolean }
-/** The agent's answer (sites.py). `sandbox`: why there is none, or "". `refused` and `id` are of the change it answers. */
-export interface Sites { project: Site[]; every: Site[]; sandbox: string; refused: { site: string; why: string }[]; id: string | null }
+/** The agent's answer (sites.py). `sandbox`: why there is none, or "". `open`: for how many more seconds a site can be added. `refused` and `id` are of the change it answers. */
+export interface Sites { project: Site[]; every: Site[]; sandbox: string; open: number; refused: { site: string; why: string }[]; id: string | null }
 const isSites = (v: unknown): v is Sites => typeof v === "object" && v !== null && "sandbox" in v;
-/** Of its two rows. Undefined until the agent has answered. */
+/** Of its three rows. Undefined until the agent has answered. */
 export const sitesOf = (spec?: Spec): Sites | undefined => (isSites(spec?.value) ? spec.value : undefined);
 
 /** One row, as settings/panel.js state() sends it. */
@@ -55,6 +55,7 @@ export type PageMsg =
   | { type: "reset"; key: string; scope: "user" | "workspace" }
   | { type: "action"; action: string }
   | { type: "sites"; act: "add" | "remove"; names: string[]; every: boolean; id: string }
+  | { type: "sites"; act: "allow"; on: boolean; id: string }
   | { type: "pr_list" }
   | { type: "pr_try"; ref: string }
   | { type: "reload_window" }

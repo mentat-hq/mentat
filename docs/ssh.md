@@ -41,6 +41,9 @@ commands in `hosts.json`:
            "web1": {"mode": "normal", "allow": ["docker restart"], "ask": ["systemctl reload"]}}}
 ```
 
+If that file is damaged, or has a mode or key that mentat doesn't know, mentat asks before every read, write and command
+on every host, and the card names the file. Looking after a job that mentat started asks nothing.
+
 ## Prompts
 
 ssh's own questions become cards in the panel instead of failures:

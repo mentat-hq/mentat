@@ -295,6 +295,7 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
 
 # mentat's saved settings hold for every later chat: only the person changes them (`mentat config NAME VALUE`).
 _OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+config(?:\s+>\s+\S+)*\s+[^\s;>]+(?:\s+>\s+\S+)*\s+[^\s;>]"), "changes mentat's own settings"),
+                 (re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+sietch(?:\s+(?:>\s+\S+|-\S*))*\s+(?:trust|sites)(?:\s+>\s+\S+)*\s+(?!list\b|off\b)[^\s;>]"), "changes the sites you trust"),
                  (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
 
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
@@ -453,9 +454,12 @@ def remember_options(ui, command: str) -> dict:
         return {"why": hands_off_card_why(ui, cmd)}
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
-    if _uploads(ui, cmd):
+    if to := _uploads(ui, cmd):
         from . import sites
-        if site := sites.on_card(ui, cmd):
+        site = sites.on_card(ui, cmd)
+        if not sites.allowed(ui.access):  # nor an "Always" for this text: that would be trust by another name
+            return {"why": f"Sends data to {site or to}. Trusting new sites is off."}
+        if site:
             return {"why": "Sends data to a site you haven't trusted:", "site": site}
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     prefix = command_prefix(cmd)

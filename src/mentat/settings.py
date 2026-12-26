@@ -6,7 +6,6 @@ Code has; after that this file is what counts. Not here: mentat.command, which V
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import re
@@ -90,19 +89,8 @@ def load() -> dict:
     return {k: data[k] if k in data and _valid(s, data[k]) else s.default for k, s in TABLE.items()}
 
 
-@contextlib.contextmanager
 def _lock():
-    """One writer at a time: reading, changing and writing back must not lose what a second window saves."""
-    folder().mkdir(parents=True, exist_ok=True)
-    with open(folder() / "settings.lock", "a") as f:
-        try:
-            import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX)
-        except ImportError:  # native Windows; closing the file lets go
-            import msvcrt
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
-        yield
+    return access.one_writer(folder() / "settings.lock")
 
 
 def may_change() -> None:

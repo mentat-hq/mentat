@@ -21,7 +21,7 @@ def mgr(tmp_path):
     cfg = tmp_path / "ssh_config"
     cfg.write_text("Host box\n  HostName 10.0.0.5\n")
     ssh.ACTIVITY.clear()
-    yield SSHManager(config_path=cfg, rules_path=tmp_path / "hosts.json", local_hosts={"odin"},
+    yield SSHManager(config_path=cfg, rules_path=tmp_path / "hosts.json", local_hosts={"desk"},
                      control_dir=tmp_path / "sock", known_hosts_path=tmp_path / "kh")
     ssh.ACTIVITY.clear()
 
@@ -65,7 +65,7 @@ def test_stop_kills_a_running_command_on_its_host(mgr):
     with patch("mentat.ssh.subprocess.run", return_value=fake_ok) as run:
         assert ssh.ACTIVITY.stop("abcd1234")
         sent = run.call_args_list[-1].args[0][-1]
-    assert "run-abcd1234.pid" in sent and "kill -TERM -- -" in sent
+    assert "run-abcd1234.pid" in sent and "kill -s TERM -- -" in sent
     assert not ssh.ACTIVITY.stop("nope0000")
 
 
