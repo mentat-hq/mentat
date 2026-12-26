@@ -4,6 +4,7 @@ import subprocess
 import io
 import os
 import re
+import shutil
 import sys
 import time
 
@@ -905,7 +906,10 @@ def test_long_text_and_a_circular_link_are_checked_quickly(tmp_path: Path, monke
     assert ui.access.mask("12:" + " " * 20000, Path(".env")) and time.monotonic() - start < 8
 
 
-def test_a_env_outside_the_folders_asks_every_time(tmp_path: Path, monkeypatch):
+@pytest.mark.parametrize("rg", [True, False])
+def test_a_env_outside_the_folders_asks_every_time(tmp_path: Path, monkeypatch, rg):
+    which = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda cmd, *a, **k: None if cmd == "rg" and not rg else which(cmd, *a, **k))
     a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, [], yes=True)
     (home / "app").mkdir()
     (home / "app/.env").write_text("S=private-value\nDSN=redis://:private-value@cache:6379 db=0\n")
@@ -916,7 +920,7 @@ def test_a_env_outside_the_folders_asks_every_time(tmp_path: Path, monkeypatch):
     f = str(home / "app/.env")
     assert "private-value" not in a.call("search", {"pattern": "S", "path": str(home), "glob": ".env"}) and not asked
     for n in (1, 2):
-        out = a.access.mask(a.call("search", {"pattern": "S", "path": f}), Path(f))
+        out = a.access.mask(a.call("search", {"pattern": "S", "path": f}), Path(f)).replace(": ", ":")
         assert "1:S=••••" in out and "2:DSN=••••" in out and "private-value" not in out and len(asked) == n
     assert a.access.mask("DSN=redis://:s3cret@cache:6379 db=0", Path(f)) == "DSN=••••"
 
