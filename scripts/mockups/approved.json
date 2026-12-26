@@ -78,9 +78,14 @@
       "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
     "hands-off-trust-site/card": {
-      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "sha": "f38b51721cc64cda2165397af6615ea079ae86f1",
       "date": "2026-12-26",
-      "note": "Trust site button on the Hands-off card. The person approved its picture on Dec 25 2026."
+      "note": "While the switch is off the card has only Once and Decline, as the approved picture of Dec 26 2026 says. The button Trust site was approved on Dec 25 2026."
+    },
+    "hands-off-trust-site/trust-off": {
+      "sha": "f38b51721cc64cda2165397af6615ea079ae86f1",
+      "date": "2026-12-26",
+      "note": "While the switch is off the card has only Once and Decline, as the approved picture of Dec 26 2026 says. The button Trust site was approved on Dec 25 2026."
     },
     "hands-off/popover": {
       "sha": "8d167391e93d09f8facd02e33274e561068235fc",
@@ -253,14 +258,24 @@
       "note": "One Security entry replaces Access, with a switch Access | Sietch. The person approved the picture of it on Dec 25 2026."
     },
     "settings-security/many": {
-      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "sha": "f38b51721cc64cda2165397af6615ea079ae86f1",
       "date": "2026-12-26",
-      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
+      "note": "The switch Allow trusting new sites. The person approved its picture on Dec 26 2026; it showed neither 40 sites nor a refused one."
     },
     "settings-security/refused": {
-      "sha": "42bfb434c45660dd61a7cbd891561f97e9bcffdd",
+      "sha": "f38b51721cc64cda2165397af6615ea079ae86f1",
       "date": "2026-12-26",
-      "note": "The Sietch part of the Security page that the person approved on Dec 25 2026, with 40 sites and with a refused site. Their picture showed neither."
+      "note": "The switch Allow trusting new sites. The person approved its picture on Dec 26 2026; it showed neither 40 sites nor a refused one."
+    },
+    "settings-security/trust-off": {
+      "sha": "f38b51721cc64cda2165397af6615ea079ae86f1",
+      "date": "2026-12-26",
+      "note": "The switch Allow trusting new sites. The person approved its picture on Dec 26 2026; it showed neither 40 sites nor a refused one."
+    },
+    "settings-security/trust-on": {
+      "sha": "f38b51721cc64cda2165397af6615ea079ae86f1",
+      "date": "2026-12-26",
+      "note": "The switch Allow trusting new sites. The person approved its picture on Dec 26 2026; it showed neither 40 sites nor a refused one."
     },
     "starters/hidden-one": {
       "sha": "8d167391e93d09f8facd02e33274e561068235fc",
