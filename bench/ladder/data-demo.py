@@ -39,7 +39,7 @@ from pathlib import Path
 
 MODEL = "qwen3.8:27b-q3"
 ARMS = {"today": {}}
-HOURS = 3.5
+HOURS = 2.5
 LIMIT = 600  # seconds a message
 VENV = Path.home() / "data-venv"
 STEPS = {"granulator": 3, "dryer": 3, "press": 4, "coater": 2}
