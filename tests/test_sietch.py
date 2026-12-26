@@ -664,7 +664,7 @@ def test_a_linked_settings_folder_hides_the_same(place):
     "git config remote.origin.promisor true && git config remote.origin.uploadpack $PWD/../p.sh",
     "git init -q --bare o.git && git --git-dir=o.git config --unset core.bare; git --git-dir=o.git config core.fsmonitor $PWD/p.sh && mkdir -p .git/modules/M sub && cp o.git/HEAD .git/modules/M/ && "
     "echo $PWD/o.git > .git/modules/M/commondir && echo 'gitdir: ../.git/modules/M' > sub/.git"], ids=["missing files", "submodule"])
-def test_a_repository_that_a_command_makes_starts_nothing(place, make):
+def test_a_repository_with_a_gap_starts_nothing(place, make):
     home, proj = place
     _repo(proj)
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
