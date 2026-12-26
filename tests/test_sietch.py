@@ -107,10 +107,11 @@ def test_docker_and_other_programs_are_out_of_reach(place):
 def test_a_server_from_one_command_is_there_for_the_next(place):
     if not sietch.ROOM.enter():
         pytest.skip("no shared room here")
-    assert run(place, "(sleep 45 >/dev/null 2>&1 &)")[0] == 0
-    assert run(place, "ps ax | grep '[s]leep 45'")[0] == 0
+    server = f"sleep 45.{os.getpid()}"  # its own: another test run on this machine has one too
+    assert run(place, f"({server} >/dev/null 2>&1 &)")[0] == 0
+    assert run(place, f"ps ax | grep '[s]{server[1:]}'")[0] == 0
     sietch.ROOM.close()
-    assert subprocess.run(["pgrep", "-fx", "sleep 45"], capture_output=True).returncode == 1
+    assert subprocess.run(["pgrep", "-fx", server], capture_output=True).returncode == 1
 
 
 @real
