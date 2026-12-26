@@ -243,9 +243,9 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
 
 # ---------- setup ----------
 
-def _sandbox(r: Runner, asked: bool = True) -> int:
+def _sandbox(r: Runner, asked: bool = True, question: bool = True) -> int:
     from . import boxsetup
-    if why := boxsetup.install(r, asked):
+    if why := boxsetup.install(r, asked, question):
         warn(f"Sandbox off. {why}")
     elif not r.dry_run:
         ok(boxsetup.ON)
@@ -255,7 +255,7 @@ def _sandbox(r: Runner, asked: bool = True) -> int:
 def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> int:
     steps = 4 if args.skip_vscode else 5
     print(f"\n[1/{steps}] llama.cpp")
-    _sandbox(r)  # first, so that one password does for both
+    _sandbox(r, question=not getattr(args, "yes", False))  # first, so that one password does for both
     enginebuild.system_libraries(r)
     ok("would install it" if r.dry_run else engine.install())
     print(f"\n[2/{steps}] Settings: {hardware.detect().context // 1024}k context, this computer only")
@@ -534,6 +534,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     from . import boxsetup, sietch
     why = sietch.missing()
     (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
+    if Path(new := f"{sietch.PROFILE}.dpkg-dist").exists():  # after an upgrade to a release that has its own
+        warn(f"Ubuntu has a newer rule for the sandbox. To take it: sudo mv {new} {sietch.PROFILE} && sudo apparmor_parser -r {sietch.PROFILE}")
 
     code = vscode.find_code(m.os)
     if code:

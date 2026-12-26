@@ -633,6 +633,9 @@ def stopped_working() -> bool:
     return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready()
 
 
+PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"  # as Ubuntu names it
+
+
 def missing() -> str:
     """Why commands run without the sandbox, in a few words. "": they run in it."""
     from . import approvals
@@ -644,12 +647,15 @@ def missing() -> str:
         return "It stopped: commands ask first"
     if not shutil.which("bwrap"):
         return "To turn it on, run: mentat sietch on"
+    return "Ubuntu blocks bubblewrap here. To allow it, run: mentat sietch on" if blocked() else "This system doesn't let bubblewrap start"
+
+
+def blocked() -> bool:
+    """Ubuntu lets only programs with an AppArmor profile make a sandbox, and 24.04 has none for bubblewrap. 26.04 has it."""
     try:
-        limit = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1" and Path("/etc/apparmor.d").is_dir()
-        limit = limit and not Path("/etc/apparmor.d/bwrap-userns-restrict").exists()  # with that profile it may start
+        return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1" and Path("/etc/apparmor.d").is_dir() and not Path(PROFILE).exists()
     except OSError:
-        limit = False
-    return "Ubuntu's AppArmor blocks bubblewrap here" if limit else "This system doesn't let bubblewrap start"
+        return False
 
 
 def _empty() -> str:

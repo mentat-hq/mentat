@@ -1,0 +1,24 @@
+name: Sandbox setup
+
+# `mentat sietch on` on a real Ubuntu 24.04, whose AppArmor blocks bubblewrap: before, with the question answered, and undone.
+# Only when that code changes. Not a required check: it needs Ubuntu's and Flathub's servers.
+on:
+  pull_request:
+    paths: ["src/mentat/boxsetup.py", ".github/workflows/sietch-setup.yml", "scripts/dev/sietch_setup_check.sh"]
+  workflow_dispatch:
+
+concurrency:
+  group: sietch-setup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu-24:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+      - run: scripts/dev/sietch_setup_check.sh

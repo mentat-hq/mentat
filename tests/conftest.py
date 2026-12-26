@@ -64,7 +64,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         presets,
         settings,
     )
-    monkeypatch.setattr(boxsetup, "install", lambda r, asked=True: "")
+    monkeypatch.setattr(boxsetup, "install", lambda r, asked=True, question=True: "")
 
     def no_download(repo):
         raise OSError(f"a test tried to download {repo}")
