@@ -1,0 +1,22 @@
+# setup-uv looks up uv's version list on every run, and one busy answer (503) there threw pull requests out of the merge
+# queue. So it gets a second try.
+name: uv
+description: Set up uv with its cache, in two tries
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v7
+      id: first
+      continue-on-error: true
+      with:
+        enable-cache: true
+    - name: Wait before the second try
+      if: steps.first.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::uv could not be set up, trying once more"
+        sleep 20
+    - uses: astral-sh/setup-uv@v7
+      if: steps.first.outcome == 'failure'
+      with:
+        enable-cache: true
