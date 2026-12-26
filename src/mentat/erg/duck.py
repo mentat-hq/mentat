@@ -6,17 +6,22 @@ To move to a newer one: change VERSION and BUILDS (pypi.org/project/duckdb-cli h
 """
 from __future__ import annotations
 
+import contextlib
+import ctypes
+import json
 import os
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from .. import engine, enginebuild, offline
+from .. import engine, enginebuild, offline, system
 
 VERSION = "2.0.1"
 URL = "https://files.pythonhosted.org/packages/"
@@ -27,6 +32,9 @@ BUILDS = {
     "linux-aarch64": ("33/f1/88537dac2de8dcf1560eeeaa2da05576abf8c54c6ec8d5f2190a5d6a05ce/duckdb_cli-2.0.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
                       "0086b3175b3bb7867fcc26558729c1764b61eb86f968fb14a7a4eac66105e028", 22620255),
 }
+TIMEOUT = 600
+LONGEST = 128 * 1024 - 1  # bytes in one argument, as Linux allows
+_libc = ctypes.CDLL(None) if sys.platform == "linux" else None
 
 
 class DataError(RuntimeError):
@@ -103,6 +111,112 @@ def _scratch() -> tempfile.TemporaryDirectory:
 def _env() -> dict[str, str]:
     """Nothing of the person's: no keys, and none of the variables that change how DuckDB answers."""
     return {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "TZ") if k in os.environ}
+
+
+def _quoted(value: str, mark: str) -> str:
+    if "\0" in value:
+        raise DataError("a name or value in the data holds a NUL character")
+    return mark + value.replace(mark, mark * 2) + mark
+
+
+def text(value: str | Path) -> str:
+    """A value as SQL text."""
+    return _quoted(str(value), "'")
+
+
+def _pattern(path: str | Path) -> str:
+    """The path of one file for DuckDB, which would take [ * ? in it as a pattern for several files."""
+    return "".join(f"[{c}]" if c in "[*?" else c for c in str(Path(path).absolute()))
+
+
+def file(path: str | Path) -> str:
+    """A file to read, as SQL text."""
+    return text(_pattern(path))
+
+
+def name(column: str) -> str:
+    """A column as SQL."""
+    return _quoted(column, '"')
+
+
+def limits() -> tuple[int, int]:
+    """Threads and memory in MB: half of the threads, and at most a quarter of the memory or half of what is free. The model
+    and the editor keep theirs."""
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 2
+    free = 0.0
+    with contextlib.suppress(OSError, StopIteration, ValueError):
+        free = next(int(line.split()[1]) / 1024 for line in Path("/proc/meminfo").read_text().splitlines() if line.startswith("MemAvailable"))
+    total = (system.detect_ram() or 4) * 1024
+    return max(1, cores // 2), int(max(512, min(8192, total / 4, (free or total) / 2)))
+
+
+def _settings(files: Iterable[Path], tmp: str) -> str:
+    """It may touch the named files and its own scratch folder, nothing else, and the query can't change that."""
+    threads, memory = limits()
+    allowed = ",".join(f"{file(f)},{text(Path(f).absolute())}" for f in files)  # it looks for both
+    return (f"SET autoinstall_known_extensions=false;SET autoload_known_extensions=false;SET threads={threads};SET memory_limit='{memory}MB';"
+            f"SET temp_directory={text(tmp)};SET max_temp_directory_size='{shutil.disk_usage(tmp).free // 2_000_000}MB';"
+            f"SET allowed_paths=[{allowed}];SET allowed_directories=[{text(tmp)}];SET enable_external_access=false;SET lock_configuration=true;\n")
+
+
+def _dies_with_mentat() -> None:
+    _libc.prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
+
+
+def _tables(out: str) -> list[list[dict]]:
+    """One table per statement that answers with rows, as DuckDB prints them: JSON lists, one after another."""
+    read, found, out = json.JSONDecoder(parse_constant=lambda _: None).raw_decode, [], out.strip()  # NaN and infinity: no value
+    while out:
+        table, end = read(out)
+        found.append(table)
+        out = out[end:].lstrip()
+    return found
+
+
+def query(sql: str, files: Iterable[Path] = (), *, write: Path | None = None, timeout: float = TIMEOUT,
+          stopped: Callable[[], bool] = lambda: False, say: Callable[[str], None] = lambda text: None) -> list[list[dict]]:
+    """Runs SQL that mentat wrote and returns the rows of each SELECT in it. It can read `files` and write `write`, nothing else.
+
+    Paths, names and values go in with file(), name() and text(). Sums of whole numbers and decimals come back as text: cast
+    them to DOUBLE or BIGINT. Two columns of one name in a SELECT come back as one."""
+    files = [Path(f) for f in files]
+    for f in files:
+        if not f.is_file():
+            raise DataError(f"{f.name} isn't there any more")
+    install(say)
+    try:
+        with _scratch() as tmp:
+            return _run(_settings([*files, *([write] if write else [])], tmp) + sql, Path(tmp), timeout, stopped)
+    except (OSError, UnicodeError) as e:
+        raise DataError(f"DuckDB couldn't start: {e}") from None
+
+
+def _run(sql: str, tmp: Path, timeout: float, stopped: Callable[[], bool]) -> list[list[dict]]:
+    if len(sql.encode()) > LONGEST:
+        raise DataError("the question names too many columns at once")
+    # As one argument, never on stdin: there a line in a column's name could end the statement and run a command
+    command = [program(), "-no-init", "-no-agent", "-json", "-bail", "-c", sql]
+    out, err, end = tmp / "out", tmp / "err", time.monotonic() + timeout
+    with out.open("wb") as o, err.open("wb") as e:
+        run = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=o, stderr=e, env=_env(), cwd=tmp, preexec_fn=_libc and _dies_with_mentat)
+        try:
+            while True:
+                try:
+                    run.wait(0.1)
+                    break
+                except subprocess.TimeoutExpired:
+                    if stopped():
+                        raise DataError("stopped") from None
+                    if time.monotonic() > end:
+                        raise DataError(f"reading the data took over {timeout / 60:.0f} minutes and was stopped") from None
+        finally:
+            if run.poll() is None:
+                run.kill()
+                run.wait()
+    if run.returncode:
+        first = err.read_text(encoding="utf-8", errors="replace").strip().split("\n\n")[0]  # after it comes the SQL, which is ours
+        raise DataError(" ".join(first.split())[:400] or f"DuckDB ended with code {run.returncode}")
+    return _tables(out.read_text(encoding="utf-8"))
 
 
 def state() -> str:
