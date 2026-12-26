@@ -1,0 +1,180 @@
+"""Rows from a SQL Server into a file, by one SELECT. mentat asks itself, beside the sandbox (sietch.py): no script sees the sign-in, and the
+password is never in a command, a variable or an error.
+
+Three things keep it to reading: the query has to be one SELECT, everything is rolled back, and `Table.writes` says when the sign-in itself could
+change a table, so that the person can use one that can't. The connection is always encrypted, and the certificate has to be one that this computer
+trusts or that the person accepted for this server by its fingerprint."""
+from __future__ import annotations
+
+import contextlib
+import datetime
+import errno
+import logging
+import os
+import re
+import ssl
+import struct
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+
+from .address import SQLSERVER, Address
+from .readonly import ReadError, one
+from .sqltls import Trust, encrypt
+
+TIMEOUT, ANSWERS = 600, 15  # seconds for all the rows, and for the sign-in
+_CUT = {"image", "geometry", "geography", "hierarchyid", "sql_variant", "xml"}
+_WHO = "SELECT DB_NAME(), CASE WHEN " + " OR ".join(
+    f"HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', '{p}') = 1 OR EXISTS (SELECT 1 FROM sys.tables WHERE HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(schema_id)) + '.' + QUOTENAME(name), 'OBJECT', '{p}') = 1)"
+    for p in ("DELETE", "INSERT", "UPDATE", "ALTER")) + " THEN 1 ELSE 0 END"
+
+
+@dataclass(frozen=True)
+class Table:
+    file: Path
+    columns: dict[str, str]  # name and SQL Server's type
+    rows: int
+    database: str  # as the server spells it
+    writes: bool  # this sign-in could also change a table
+
+
+def read(address: Address, user: str, password: str, sql: str, to: Path, *, certificate: str = "", timeout: float = TIMEOUT,
+         stopped: Callable[[], bool] = lambda: False, say: Callable[[int], None] = lambda rows: None) -> Table:
+    """Writes the rows to `to` as CSV and says what they are. `to` is there only if all of them came."""
+    import pytds
+    sql = one(sql)
+    if address.kind != SQLSERVER:
+        raise ReadError(f"{address.name} is no SQL Server.")
+    if max(len(user), len(password)) > 128:
+        raise ReadError("SQL Server takes no user name or password over 128 characters.")
+    if "\\" in user:
+        raise ReadError("Company accounts (DOMAIN\\name) don't work here yet. Use a SQL Server user name.")
+    done, why, conn, failed = threading.Event(), [], None, None
+    part = to.with_name(f".{to.name}.part")
+    try:
+        part.unlink(missing_ok=True)
+        f = open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8", newline="")  # noqa: SIM115 - closed below, never through a link that lies there
+    except OSError as e:
+        raise ReadError(f"The rows can't be kept in {to.parent}: {e.strerror}.") from None
+    try:
+        with f:
+            conn = _connect(address, user, password, certificate)
+            ends = time.monotonic() + timeout
+
+            def watch() -> None:  # a query that only counts sends nothing for minutes, so the connection is cut from beside it
+                while not done.wait(0.2):
+                    if (now := stopped()) or time.monotonic() > ends:
+                        why.append("stopped" if now else f"The query took over {f'{timeout / 60:.0f} minutes' if timeout >= 120 else f'{timeout:.0f} seconds'} and was stopped.")
+                        with contextlib.suppress(OSError, AttributeError):  # it may just have ended by itself
+                            conn._tds_socket.sock.shutdown(2)
+                        return
+            threading.Thread(target=watch, daemon=True).start()
+            with conn.cursor() as ask:
+                ask.execute(_WHO)
+                database, writes = ask.fetchone()
+                columns = _columns(ask, sql)
+                ask.execute(sql)
+                rows, real = 0, [kind == "real" for kind in columns.values()]
+                f.write(",".join(map(_cell, columns)) + "\n")
+                while some := ask.fetchmany(5000):
+                    f.writelines((",".join(map(_cell, row, real)) or '""') + "\n" for row in some)  # an empty line would be no row
+                    rows += len(some)
+                    say(rows)
+                if ask.nextset():
+                    raise ReadError("That is more than one query. Take one at a time.")
+        if not why:
+            os.replace(part, to)
+            return Table(to, columns, rows, database, bool(writes))
+    except (pytds.Error, OSError, struct.error, UnicodeError) as e:
+        failed = why[0] if why else _plain(e, address, user, conn is not None)
+    finally:
+        done.set()
+        if conn:
+            conn.close()  # nothing was committed, so the server rolls back
+        part.unlink(missing_ok=True)
+    raise ReadError(failed or why[0])  # out here, so that the other error, which can hold the query or the password, doesn't hang on it
+
+
+def _columns(ask, sql: str) -> dict[str, str]:
+    """What the query would give, before it runs."""
+    ask.execute("SELECT name, system_type_name, error_number, error_message FROM sys.dm_exec_describe_first_result_set(%s, NULL, 0) ORDER BY column_ordinal", (sql,))
+    found, seen = ask.fetchall(), set()
+    if bad := next((r for r in found if r[2]), None):
+        import pytds
+        error = pytds.ProgrammingError(bad[3])
+        error.number = bad[2]
+        raise error
+    if not found:
+        raise ReadError("The query gives no table.")
+    for i, (name, kind, *_) in enumerate(found, 1):
+        if not name:
+            raise ReadError(f"Column {i} of the query has no name. Give it one with AS.")
+        if name.lower() in seen:
+            raise ReadError(f"Two columns of the query are called {name}. Give one another name with AS.")
+        if kind in _CUT or kind is None:
+            raise ReadError(f"{name} is no number, text or date ({kind or 'a type of its own'}). Leave it out.")
+        seen.add(name.lower())
+    return {name: kind for name, kind, *_ in found}
+
+
+def _cell(value, real: bool = False) -> str:
+    """A value in the CSV. Texts always have quotes, so that an empty one isn't taken for a missing value."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return '"' + value.replace('"', '""') + '"'
+    if isinstance(value, bool):
+        return str(int(value))
+    if isinstance(value, float):  # a real is stored with 7 digits, and 0.1 would come out as 0.10000000149011612
+        return next(s for p in (6, 7, 8, 9) if struct.pack("f", float(s := f"{value:.{p}g}")) == struct.pack("f", value)) if real else repr(value)
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, (bytes, bytearray)):
+        return "0x" + value.hex()
+    return value.isoformat(" ") if isinstance(value, datetime.datetime) else str(value)
+
+
+def _plain(e: Exception, address: Address, user: str, connected: bool = True) -> str:
+    """An error of the server or the network in words for the person."""
+    number, said, server = getattr(e, "number", 0), str(e.args[0] if e.args else e), address.server
+    name = (re.findall(r"'([^']*)'", said) or [""])[0]
+    if number == 18456 and said != getattr(e, "text", said):  # a second message stands before it: the database, not the sign-in
+        number = 4060
+    if isinstance(e, UnicodeError):
+        return "The user name or password holds a character that SQL Server can't take."
+    if isinstance(e, ssl.SSLError):
+        return f"{server} and this computer can't agree on an encrypted connection ({e.reason or 'no reason given'})."
+    if isinstance(e, OSError):
+        if e.errno in (errno.ENOSPC, errno.EDQUOT):
+            return "There is no space left on this computer for the rows."
+        return f"The connection to {server} broke off." if connected else (f"{server} doesn't answer. Check the VPN or the address"
+                                                                                   + (", or give the port instead of the instance." if address.instance and not address.port else "."))
+    return {18456: f"{server} refuses this user name or password.",
+            18452: f"{server} refuses this user name or password.",
+            18486: f"{user} is locked on {server}. Ask its owner.",
+            18487: f"The password of {user} has expired. Set a new one first.",
+            18488: f"{user} has to set a new password first.",
+            4060: f"{user} can't open {address.database} on {server}: it doesn't exist, or {user} may not use it.",
+            207: f"There is no column {name}.",
+            208: f"There is no table {name} in {address.database}.",
+            229: f"{user} may not read {name}. Ask its owner, or sign in as someone else.",
+            }.get(number if name or number > 300 else 0) or f"{server} says: {' '.join(said.split())[:300]}"
+
+
+def _connect(address: Address, user: str, password: str, certificate: str):
+    """A signed-in connection. The password goes out only after the certificate was checked."""
+    import pytds
+    from pytds import tls
+    logging.getLogger("pytds").setLevel(logging.CRITICAL)  # it logs what it sends
+    tls.OPENSSL_AVAILABLE, tls.create_context, tls.establish_channel = True, Trust, encrypt  # Python's own TLS, so pyOpenSSL isn't needed
+
+    def go(trust: str):
+        return pytds.connect(address.host if address.port else address.server, address.database, user, password, port=address.port or (None if address.instance else 1433),
+                             cafile=trust, login_timeout=ANSWERS, timeout=None, appname="mentat", autocommit=False)
+    try:
+        return go(f"{address.server} {certificate}" if certificate else "known")
+    except ssl.SSLCertVerificationError:
+        return go(f"{address.server} ")  # ends in Unknown, with the fingerprint, before anything is sent
