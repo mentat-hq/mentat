@@ -36,6 +36,14 @@ jobs:
           $out
           if ($code -ne 1 -or $out -notmatch 'WSL distro \S+: missing' -or $out -notmatch '-- ~/\.local/bin/mentat doctor') { exit 1 }
           exit 0
+      - name: The same two on the code before the fix (temporary, removed before the merge)
+        shell: pwsh
+        run: |
+          git worktree add ../old 9c4cdaf3
+          uv run --project ../old mentat setup --dry-run --yes --tier medium
+          uv run --project ../old mentat doctor
+          echo "OLD DOCTOR EXIT CODE: $LASTEXITCODE"
+          exit 0
       - name: Distro choice never waits when nobody can answer
         shell: pwsh
         run: |
