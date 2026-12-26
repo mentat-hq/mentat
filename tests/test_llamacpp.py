@@ -243,7 +243,6 @@ def test_a_call_stopped_while_it_waits_never_reaches_the_server(engine, lock):
 
 def test_ctrl_c_ends_the_call_that_waits(monkeypatch, tmp_path):
     a = agent.Agent.__new__(agent.Agent)
-    a.ctx_cal = agent.ctxguard.Calibration()
     conn, _ = llm.open_stream(5)
 
     def once():

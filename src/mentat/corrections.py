@@ -39,7 +39,7 @@ def keep(agent, tools: list | None = None) -> list[dict]:
         if over > 0:
             m["content"] = ctxguard.shorten(text, max(400, len(text) - cal.cut_chars(text, over) - 100))
         if m[STEER] is True:
-            agent.ui.info(f"(this message \"{_title(m)}\" is too long to keep whole while mentat works, so its middle or its picture is left out)")
+            agent.ui.info(f"(your message \"{_title(m)}\" is too long to keep whole while mentat works, so its middle or its picture is left out)")
         m[STEER] = "cut"
         kept = [m]
     for m in sent[:len(sent) - len(kept)]:
@@ -66,21 +66,13 @@ def fit(agent, tools: list | None = None) -> None:
     ctxguard.strip_dead_thinking(messages)
     full = ctxguard.estimate(messages, tools, agent.ctx_cal) > ctxguard.budget(agent.context)
     kept = keep(agent, tools) if task is not None and full else []
-    before, done = list(messages), []
-    try:
-        while True:
-            try:
-                done += ctxguard.fit(messages, agent.context, tools, cal=agent.ctx_cal,
-                                     protect={i for i, m in enumerate(messages) if m is task or any(m is k for k in kept)})
-                break
-            except ctxguard.ContextOverflow:
-                if not agent.ctx_cal.spread(messages, tools):
-                    raise
-    finally:
+    before = list(messages)
+    done = ctxguard.fit(messages, agent.context, tools, cal=agent.ctx_cal,
+                        protect={i for i, m in enumerate(messages) if m is task or any(m is k for k in kept)})
+    if len(messages) != len(before) or any(a is not b for a, b in zip(messages, before)):
         now = {id(m): i for i, m in enumerate(messages)}
-        if len(messages) != len(before) or any(a is not b for a, b in zip(messages, before)):
-            agent.checkpoints = [(now.get(id(before[at]), 0) if at < len(before) else len(messages), undo) for at, undo in agent.checkpoints]
-            if task is not None:
-                agent._task_idx = now[id(task)]
+        agent.checkpoints = [(now.get(id(before[at]), 0) if at < len(before) else len(messages), undo) for at, undo in agent.checkpoints]
+        if task is not None:
+            agent._task_idx = now[id(task)]
     if done:
         agent.ui.info("(fitting the context window: " + ", ".join(done) + ")")

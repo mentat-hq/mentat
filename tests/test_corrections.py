@@ -120,16 +120,6 @@ def test_rollback_after_messages_were_removed(tmp_path):
     assert not any("make 2" in str(m["content"]) for m in a.messages)
 
 
-def test_turns_keep_their_place_when_the_rest_does_not_fit_either(tmp_path):
-    a = _turns(tmp_path)
-    a.messages.append({"role": "assistant", "content": "word " * 9000})
-    with pytest.raises(ctxguard.ContextOverflow):
-        a.fit_context(None)
-    a.messages[-1]["content"] = "ok"
-    at = rewind.find(a.messages, "m2", None)
-    assert a.checkpoints == [(0, 0), (at, 1)] and a._task_idx == at
-
-
 # ---------- #1263: the server's own count
 @pytest.mark.parametrize("table, per_char", [("12.5,803,77.1,4\n" * 500, 0.62), ("工具坏了请看这里\n" * 700, 1.3)])
 def test_a_refused_request_is_fitted_by_the_servers_count(tmp_path, monkeypatch, table, per_char):
@@ -157,13 +147,3 @@ def test_a_refused_request_is_fitted_by_the_servers_count(tmp_path, monkeypatch,
     assert a.chat()["content"] == "ok"
     assert len(tries) == 2 and tries[1] > 6000   # the second try fits, and wasn't emptied
     assert a.ctx_cal.dense == 0 and a.ctx_cal.cpt > before * 0.7
-
-
-def test_a_table_in_the_task_does_not_make_it_too_long(tmp_path):
-    a = agent.Agent(tmp_path, "m", _UI(), context=16384)
-    a.messages = [{"role": "system", "content": "s" * 6000}, {"role": "user", "content": "12.5,803,77.1\n" * 300}]
-    a.messages += [{"role": "tool", "content": "{}[];:=>" * 1000} for _ in range(5)] + [{"role": "assistant", "content": "ok"}]
-    a._task_idx = 1
-    a.ctx_cal.refused(a.messages, None, 30000)
-    a.fit_context(None)
-    assert a.messages[1]["content"].startswith("12.5,803")
