@@ -19,8 +19,9 @@ from pathlib import Path
 from . import columns, duck, tall
 from .columns import MANY, Column
 
-FORMAT = 2  # of the copy: a higher one makes all copies again
+FORMAT = 3  # of the copy: a higher one makes all copies again
 KEEP = 30
+ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
 READS = (".csv", ".tsv", ".txt", ".parquet")
 _UNEVEN = "its rows don't all have the same number of cells"
@@ -76,8 +77,7 @@ def table(path: str | Path, home: Path | None = None, stopped: Callable[[], bool
             raise duck.DataError(f"the copy of {path.name} couldn't be saved in {home}")
     os.utime(place)
     file = path if about["direct"] else place / "table.parquet"
-    fixed = ", ".join(f"{sql} AS {duck.name(c)}" for c, sql in about["fixes"].items())
-    return Table(f"(SELECT * {f'REPLACE ({fixed}) ' if fixed else ''}FROM read_parquet({duck.file(file)}))", [file], str(path), about["rows"],
+    return Table(_fixed(f"read_parquet({duck.file(file)})", about["fixes"]), [file], str(path), about["rows"],
                  {k: Column(**c) for k, c in about["columns"].items()}, about["notes"], tall.Tall(**about["tall"]) if about["tall"] else None)
 
 
@@ -133,7 +133,7 @@ def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
         line = re.search(r"Line: (\d+).*Expected Number of Columns: (\d+) Found: (\d+)", str(e))
         why = f"line {line[1]} has {line[3]} cells, not {line[2]}" if line else _UNEVEN if "sniffing" in str(e) else e
         raise duck.DataError(f"{path.name} can't be read as a table: {why}") from None
-    fixes, zones, notes = columns.read(names, duck.file(raw), ";" in how, lambda sql: ask(sql, [raw]))
+    fixes, more, notes = columns.read(names, duck.file(raw), ";" in how, lambda sql: ask(sql, [raw]))
     views = [f"CREATE TEMP VIEW v{i} AS SELECT {part} FROM {duck.file(raw)};"
              for i, part in enumerate(columns.parts(f"{fixes.get(c, duck.name(c))} AS {duck.name(c)}" for c in names))]
     every = " POSITIONAL JOIN ".join(f"v{i}" for i in range(len(views)))  # side by side: one statement can't name thousands of columns
@@ -144,7 +144,7 @@ def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
         notes.insert(0, "its first line holds no names, so the columns are called column0, column1 and so on")
     if above:
         notes.insert(0, f"the first {f'{above} lines aren' if above > 1 else 'line isn'}'t part of the table and {'were' if above > 1 else 'was'} left out")
-    return {"direct": False, "fixes": {}, "notes": notes, **_about(duck.file(to), to, zones, ask)}
+    return {"direct": False, **_about(duck.file(to), to, {}, more, notes, ask)}
 
 
 def _dialect(path: Path, ask: Callable) -> tuple[str, int]:
@@ -193,41 +193,90 @@ def _utf8(path: Path, to: Path, letters: str) -> Path:
 
 def _parquet(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
     """Read where it lies. Moments with a zone become UTC times, which no setting of this computer changes, and infinity is no value."""
-    fixes, zones, floats = {}, {}, []
+    fixes, more, floats, texts = {}, {}, [], []
     for r in ask(f"DESCRIBE SELECT * FROM read_parquet({duck.file(path)})", [path])[0]:
         c, kind = duck.name(r["column_name"]), r["column_type"]
         if kind == "TIMESTAMP WITH TIME ZONE":
-            fixes[r["column_name"]], zones[r["column_name"]] = f"make_timestamp(epoch_us({c}))", "UTC"
+            fixes[r["column_name"]], more[r["column_name"]] = f"make_timestamp(epoch_us({c}))", {"zone": "UTC"}
         elif kind in ("FLOAT", "DOUBLE"):
             floats.append(r["column_name"])
+        elif kind == "VARCHAR":
+            texts.append(r["column_name"])
     for part in columns.parts(f"count(*) FILTER (NOT isfinite({c})) AS {c}" for c in map(duck.name, floats)):
         fixes |= {k: f"CASE WHEN isfinite({duck.name(k)}) THEN {duck.name(k)} END" for k, n in ask(f"SELECT {part} FROM read_parquet({duck.file(path)})", [path])[0][0].items() if n}
-    source = f"(SELECT * {f'REPLACE ({fixed}) ' if (fixed := ', '.join(f'{sql} AS {duck.name(c)}' for c, sql in fixes.items())) else ''}FROM read_parquet({duck.file(path)}))"
-    return {"direct": True, "fixes": fixes, "notes": [], **_about(source, path, zones, ask)}
+    like = columns.read(texts, f"(SELECT * FROM read_parquet({duck.file(path)}) LIMIT 10000)", False, lambda sql: ask(sql, [path]))[0] if texts else {}
+    notes = [f"{c}: the file holds it as text, though it looks like {'dates' if re.search('DATE|wall|utc|strptime|of_', sql.replace(duck.name(c), '')) else 'numbers'}, so it stays text" for c, sql in like.items()]
+    return {"direct": True, **_about(f"read_parquet({duck.file(path)})", path, fixes, more, notes, ask)}
 
 
-def _about(source: str, file: Path, zones: dict[str, str], ask: Callable) -> dict:
-    """How many rows, and what is in each column."""
+def _fixed(source: str, fixes: dict[str, str]) -> str:
+    fixed = ", ".join(f"{sql} AS {duck.name(c)}" for c, sql in fixes.items())
+    return f"(SELECT * {f'REPLACE ({fixed}) ' if fixed else ''}FROM {source})"
+
+
+def _about(raw: str, file: Path, fixes: dict[str, str], more: dict[str, dict], notes: list[str], ask: Callable) -> dict:
+    """How many rows, and what is in each column. Decimals that are all whole become whole numbers, and 20261102 a date."""
+    source = _fixed(raw, fixes)
     rows = ask(f"SELECT count(*) n FROM {source}", [file])[0][0]["n"]
     if not rows:
         raise duck.DataError(f"{file.name} has no rows")
     kinds = {r["column_name"]: r["column_type"] for r in ask(f"DESCRIBE SELECT * FROM {source}", [file])[0]}
-    seen = {}
-    for part in columns.parts(f"[{', '.join(f'({w})::VARCHAR' for w in (f'min({c})', f'max({c})', f'count({c})', f'approx_count_distinct({c})'))}] AS {c}" for c in map(duck.name, kinds)):
+    seen, whole = {}, {c for c, kind in kinds.items() if _WHOLE.match(kind)}
+    size = sum(len(sql) + len(c) for c, sql in fixes.items())
+    odd = {c: f"count(*) FILTER (abs({duck.name(c)}) >= 9e15 OR {duck.name(c)} != trunc({duck.name(c)}))" for c, kind in kinds.items() if kind.startswith(("DOUBLE", "FLOAT", "DECIMAL"))}
+    for part in columns.parts(f"[{', '.join(f'({w})::VARCHAR' for w in (f'min({c})', f'max({c})', f'count({c})', f'approx_count_distinct({c})', odd.get(k, 1)))}] AS {c}" for k, c in zip(kinds, map(duck.name, kinds))):
         seen |= ask(f"SELECT {part} FROM {source}", [file])[0][0]
+    for c in [c for c in odd if seen[c][4] == "0" and seen[c][2] != "0"]:
+        if size < ROOM and int(seen[c][3]) <= MANY * 1.2:  # it may be a group, which is then called 7 and not 7.0
+            fixes[c] = f"CAST({fixes.get(c, duck.name(c))} AS BIGINT)"
+            size += len(fixes[c]) + len(c)
+        whole.add(c)
+        seen[c][:2] = (str(int(float(x))) for x in seen[c][:2])
+    dates = _dates({c: seen[c] for c in kinds if c in whole and seen[c][2] != "0"}, source, fixes, more, notes, lambda sql: ask(sql, [file]))
+    source = _fixed(raw, fixes)
     few = [c for c, s in seen.items() if int(s[3]) <= MANY * 1.2]
     listed = {c: v for c, (v,) in columns.each(few, source, lambda sql: ask(sql, [file]), "list(DISTINCT v ORDER BY v)").items()}
     found = {}
     for c, kind in kinds.items():
-        low, high, full, different = seen[c]
+        low, high, full, different, _ = seen[c]
         values = listed.get(c, []) if c in few else None
         values = values if values is not None and len(values) <= MANY else None
-        whole = bool(_WHOLE.match(kind))
-        what = ("number" if whole or kind.startswith(("DOUBLE", "FLOAT", "DECIMAL")) else "time" if kind.startswith(("DATE", "TIMESTAMP"))
+        whole_one = c in whole and c not in dates
+        what = ("time" if c in dates else "number" if c in whole or kind.startswith(("DOUBLE", "FLOAT", "DECIMAL")) else "time" if kind.startswith(("DATE", "TIMESTAMP"))
                 else "category" if values is not None else "text")
         if values and what == "number":
             values.sort(key=float)
-        found[c] = asdict(Column(what, whole, len(values) if values is not None else min(rows, int(different)), rows - int(full),
-                                 *(columns.short(x, what, whole) for x in (low, high)), values, zones.get(c, "")))
+            values = [str(int(float(v))) for v in values] if whole_one else values
+        found[c] = asdict(Column(what, whole_one, len(values) if values is not None else min(rows, int(different)), rows - int(full),
+                                 *(columns.short(x, what, whole_one) for x in (low, high)), values, **more.get(c, {})))
+        if what == "category" and values and (alike := _alike(values)):
+            notes.append(f"{c}: {' and '.join(alike)} differ only in capital letters and count as different groups")
     one = tall.find(source, {c: Column(**about) for c, about in found.items()}, rows, lambda sql: ask(sql, [file]))
-    return {"rows": rows, "columns": found, "tall": asdict(one) if one else None}
+    return {"rows": rows, "fixes": fixes, "notes": notes, "columns": found, "tall": asdict(one) if one else None}
+
+
+def _dates(able: dict[str, list], source: str, fixes: dict[str, str], more: dict[str, dict], notes: list[str], ask: Callable) -> set[str]:
+    """Whole numbers that are dates, such as 20261102, get their fix and their ends as dates."""
+    ways = {c: ways for c, (low, high, *_) in able.items() if (ways := columns.as_dates(c, low, high))}
+    parts = columns.parts(f"[{', '.join(f'(count(*) FILTER ({good}))::VARCHAR, min(CASE WHEN {good} THEN {sql} END)::VARCHAR, max(CASE WHEN {good} THEN {sql} END)::VARCHAR' for _, good, sql in w)}] AS {duck.name(c)}" for c, w in ways.items())
+    found = set()
+    for c, got in (item for part in parts for item in ask(f"SELECT {part} FROM {source}")[0][0].items()):
+        low, _, full, *_ = able[c]
+        for i, (unit, _, sql) in enumerate(ways[c]):
+            n, first, last = got[3 * i:3 * i + 3]
+            if n == full:
+                fixes[c] = sql.replace(duck.name(c), fixes[c]) if c in fixes else sql
+                more[c] = {"per": unit}
+                notes.append(f"{c}: {columns.first_day(unit, low, first)}")
+                able[c][:2] = first, last
+                found.add(c)
+                break
+    return found
+
+
+def _alike(values: list[str]) -> list[str]:
+    """The first few groups of names that differ only in their capitals."""
+    same: dict[str, list[str]] = {}
+    for v in values:
+        same.setdefault(v.casefold(), []).append(v)
+    return next((some for some in same.values() if len(some) > 1), [])

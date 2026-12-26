@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import duck
-from .columns import Column
+from .columns import UNIT, Column
 from .points import words
 
 MOST = 100_000  # parameters
@@ -26,8 +26,6 @@ _LABEL = {"name", "id", "no", "nr", "num", "number", "code", "type", "key", "lab
 _JOINED = re.compile(rf"(parameter|param|test|meas|measurement|kpi|metric)({'|'.join(_LABEL)})", re.IGNORECASE)  # TESTNAME
 _VERDICT = {"pass", "passed", "fail", "failed", "ok", "nok", "good", "bad", "yes", "no", "true", "false", "y", "n", "p", "f"}
 _IS_UNIT = re.compile(r"(value|val|result|test|meas|measurement|param|parameter)?(units?|uoms?|unitsofmeasure(ment)?|unitofmeasure(ment)?)")
-_ONE = r"(da|[fpnuµμmcdkMGT])?(V|A|W|Ω|[Oo]hms?|F|H|s|m|g|Pa|Hz|N|J|[lL]|K|S|T|eV|mol|bar|C)|[Vv]olts?|[Aa]mps?|°?[CF]|deg ?[CFK]?|%|percent|pct|ppm|ppb|psi|PSI|MPA|in|inch|mil|Å|[aA]ng(strom)?|min|h|hr|rpm|RPM|dB|dBm|IU|counts?|v|a|nM|sec"
-_UNIT = re.compile(rf"({_ONE})([/*·.^ -]?({_ONE}|sq|\d|²|³))*")
 
 
 @dataclass
@@ -50,7 +48,7 @@ def _said(name: str) -> set[str]:
 def _unit(name: str, about: Column) -> bool:
     """A column of units. Retail and Online are business units, so the values have to look like some."""
     values = about.values or []
-    return about.kind == "category" and len(values) > 1 and bool(_IS_UNIT.fullmatch(re.sub(r"[\W_]", "", name).lower())) and 2 * sum(bool(_UNIT.fullmatch(v)) for v in values) >= len(values)
+    return about.kind == "category" and len(values) > 1 and bool(_IS_UNIT.fullmatch(re.sub(r"[\W_]", "", name).lower())) and 2 * sum(bool(UNIT.fullmatch(v)) for v in values) >= len(values)
 
 
 def find(source: str, columns: dict[str, Column], rows: int, ask: Callable) -> Tall | None:

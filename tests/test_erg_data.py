@@ -30,8 +30,8 @@ def test_what_is_in_each_column(read):
 
 
 def test_a_word_far_down_and_old_letters(read):
-    t = read("k,v\n" + "a,1\n" * 30000 + "b,x\n")
-    assert t.rows == 30001 and values(t, "v")[-1] == "x" and "stays text" in t.notes[0]
+    t = read("k,v\n" + "a,1\n" * 30000 + "b,x1\n")
+    assert t.rows == 30001 and values(t, "v")[-1] == "x1" and "stays text" in t.notes[0]
     late = read("k,v\n" + "a,\n" * 25000 + "b,1.5\n", "late.csv")
     assert late.columns["v"].says() == "number, 1.5 to 1.5, 25,000 empty"
     for letters in ("cp1252", "utf-16", "utf-8-sig"):
