@@ -142,7 +142,7 @@ def printed(seen: Seen, command: str, text: str) -> None:
 
 
 def _given(command: str) -> list[str]:
-    """What the command puts in its variables or prints: Q=...; curl "https://...?q=$Q"."""
+    """What the command puts in its variables or prints: Q=...; curl "$SITE?q=$Q"."""
     found = re.findall(r"(?:^|[\s;&|(])[A-Za-z_]\w*=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)|\bfor\s+\w+\s+in\s+([^;\n]+)|\b(?:echo|printf)\s+([^;&|\n]+)", command)
     return [x.strip("'\"") for g in found for x in g if x]
 
