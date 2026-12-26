@@ -11,13 +11,18 @@ import hashlib
 import html
 import itertools
 import json
+import math
 import re
 import statistics
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import data, stats
+
+if TYPE_CHECKING:
+    from .chart import Answer
 
 DOTS = 4000  # readings drawn at most, spread evenly over groups and times
 FAR = 40  # readings beyond the whiskers, per group
@@ -29,7 +34,7 @@ STRETCHES = {"a second": 1000, "5 seconds": 5000, "15 seconds": 15_000, "a minut
 HERE = Path(__file__).parent
 
 
-def compare(d: dict, table: data.Table, rows: str, ask: Callable, test: stats.Groups | None) -> dict:
+def compare(d: dict, table: data.Table, rows: str, ask: Callable, found: Answer) -> dict:
     """The numbers of the chart, as ui/src/chart/chart.ts names them. `rows` gives x, y and g."""
     timed = bool(d.get("x")) and table.columns[d["x"]].kind == "time"
     keep = f"CREATE TEMP TABLE r AS SELECT row_number() OVER () AS i, {'epoch_ms(x)' if timed else 'x'} AS x, y::DOUBLE AS y, g FROM {rows} WHERE y IS NOT NULL AND g <> '(empty)';"
@@ -41,7 +46,7 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, test: stats.Gr
     said, each = _stretch(span) if timed else ("", 0)
     place = f"(floor((x - {4 * _DAY}) / {each})::BIGINT * {each} + {4 * _DAY + each // 2})" if each else "x"  # from a Monday on
     placed = "" if not d.get("x") else f" WHERE x BETWEEN {span['a']} AND {span['b']}" if timed and span["placed"] else " WHERE x IS NOT NULL"
-    fences = """CREATE TEMP TABLE q AS SELECT {0} g, count(*) n, avg(y) mean, quantile_cont(y, 0.25) a, median(y) mid, quantile_cont(y, 0.75) b FROM r GROUP BY ALL;
+    fences = """CREATE TEMP TABLE q AS SELECT {0} g, count(*) n, avg(y) mean, var_samp(y) v, quantile_cont(y, 0.25) a, median(y) mid, quantile_cont(y, 0.75) b FROM r GROUP BY ALL;
       CREATE TEMP TABLE w AS SELECT {1} g, min(y) FILTER (y >= a - 1.5 * (b - a)) low, max(y) FILTER (y <= b + 1.5 * (b - a)) high FROM r JOIN q USING ({1} g) GROUP BY ALL;"""
     cells = f"CREATE TEMP TABLE c AS SELECT {place if d.get('x') else 0} p, g, avg(y) mean, count(*) n, quantile_cont(y, 0.25) a, quantile_cont(y, 0.75) b FROM r{placed} GROUP BY ALL;"
     # the scale: all whiskers and every shifted batch or day, and as far beyond as readings go, up to a quarter. One wild reading must not flatten the chart
@@ -62,14 +67,14 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, test: stats.Gr
     at = {g: i for i, g in enumerate(names)}
     room = (ends["high"] - ends["low"] or abs(ends["high"]) or 1) * 0.03
     y = [ends["low"] - room, ends["high"] + room]
-    letters, gaps = (test.letters() or {}, test.gaps()) if test and test.p < stats.LIMIT else ({}, {})
-    apart = test.apart() if test else None
+    test = found.test
     out = {
-        "yName": d["y"], "y": y, "x": None, "each": each, "stands": at[apart[0]] if apart else -1, "colored": _colored(names, letters, gaps, test, apart), "points": not d.get("x") or timed or bool(d.get("points")), "dots": [], "cells": [], "below": 0, "above": 0,
-        "groups": [{"name": g["g"], "n": g["n"], "mean": g["mean"], "box": [g["low"], g["a"], g["mid"], g["b"], g["high"]] if g["n"] >= BOX else None,
+        "yName": d["y"], "groupName": d["group"], "y": y, "x": None, "each": each, "points": not d.get("x") or timed or bool(d.get("points")), "dots": [], "cells": [], "below": 0, "above": 0,
+        "mean": sum(g["n"] * g["mean"] for g in groups) / span["readings"], "test": _test(found), "pairs": _pairs(test, at) if test else [],
+        "groups": [{"name": g["g"], "n": g["n"], "mean": g["mean"], **_range(g["n"], g["v"]), "tone": tone, "box": [g["low"], g["a"], g["mid"], g["b"], g["high"]] if g["n"] >= BOX else None,
                     "out": max([f["out"] for f in far if f["g"] == g["g"]], default=0) if g["n"] >= BOX else 0, "far": [[f["y"], f["side"]] for f in far if f["g"] == g["g"]],
-                    "letter": letters.get(g["g"], ""), "gap": gaps.get(g["g"]), "trend": [[t["p"], t["mean"], t["n"]] for t in trend if t["g"] == g["g"]] if timed else []} for g in groups]}
-    out["title"], out["about"] = _words(d, test, apart, span, said)
+                    "trend": [[t["p"], t["mean"], t["n"]] for t in trend if t["g"] == g["g"]] if timed else []} for g, tone in zip(groups, _tones(names, test, bool(d.get("x"))))]}
+    out["title"], out["about"] = _words(d, found, span, said)
     out["below"], out["above"] = ask([keep, f"SELECT count(*) FILTER (y < {y[0]!r}) a, count(*) FILTER (y > {y[1]!r}) b FROM r;"])[-1][0].values() if y[0] > ends["least"] or y[1] < ends["most"] else (0, 0)
     if not d.get("x") or not span["placed"]:
         return out
@@ -91,17 +96,38 @@ def compare(d: dict, table: data.Table, rows: str, ask: Callable, test: stats.Gr
     return out
 
 
-def _colored(names: list[str], letters: dict, gaps: dict, test: stats.Groups | None, apart: tuple[str, str] | None) -> list[int]:
-    """Up to four groups have a color each. With more, those the title names come first, then those that share no letter with the most, the furthest first."""
-    if len(names) <= 4:
-        return list(range(len(names)))
-    if not letters:
-        return []
-    order = sorted(test.means, key=test.means.get)
-    said = apart[:1] if apart else (order[-1], order[0])
-    common = statistics.mode("".join(letters.values()))
-    rest = sorted((g for g in letters if g not in said and common not in letters[g]), key=lambda g: -abs(gaps[g]))
-    return sorted(names.index(g) for g in [*said, *rest][:4])
+def _range(n: int, variance: float | None) -> dict:
+    """The mean's standard error, and how far its 95% range goes to each side, by the group's own spread."""
+    return {"error": math.sqrt(variance / n), "reach": stats.reach(n, variance)} if n > 1 else {"error": None, "reach": None}
+
+
+def _test(found: Answer) -> dict | None:
+    """The table under the picture, as it is written."""
+    from .chart import chance, num
+    if not (test := found.test):
+        return None
+    return {"name": test.test, "clear": test.p < stats.LIMIT, "said": found.said, "pairs": f"{'Games-Howell' if test.share is not None else 'Tukey'}: each p already allows for all {len(test.pairs):,} pairs." if len(test.pairs) > 1 else "",
+            "cells": [["F", num(test.f)], ["groups df", num(test.df[0])], ["error df", num(test.df[1])], *([["explained", f"{test.share:.0%}"]] if test.share is not None else []), ["p", chance(test.p)[2:].lstrip("= ")]]}
+
+
+def _pairs(test: stats.Groups, at: dict[str, int]) -> list:
+    """Every two groups, the largest difference first: the higher one, the lower one, the difference, p as written, and whether it is clear."""
+    from .chart import chance
+    clear = set(test.clear())
+    every = [(a, b) if one.gap >= 0 else (b, a) for (a, b), one in test.pairs.items()]
+    return [[at[a], at[b], test.pair(a, b).gap, chance(test.pair(a, b).p)[2:].lstrip("= "), (a, b) in clear] for a, b in sorted(every, key=lambda pair: -test.pair(*pair).gap)]
+
+
+def _tones(names: list[str], test: stats.Groups | None, lines: bool) -> list[int]:
+    """1 is the warm color, for what stands apart, 0 grey. Up to four groups with lines have a color each, else only those that the title names."""
+    split, clear = (test.split(), test.clear()) if test else (None, [])
+    apart = split.groups if split else []
+    if lines and len(names) <= 4:
+        first = sorted(names, key=lambda g: g not in apart)
+        tones = dict(zip(first, [1, 2, 3, 4] if apart else [2, 3, 4, 1]))
+        return [tones[g] for g in names]
+    ends = next((pair for pair in clear if set(pair) <= set(test.solid())), ()) if test and not apart else ()
+    return [1 if g in apart or g in ends[:1] else 2 if g in ends[1:] else 0 for g in names]
 
 
 def _stretch(span: dict) -> tuple[str, int]:
@@ -112,34 +138,11 @@ def _stretch(span: dict) -> tuple[str, int]:
     return next(((n, ms) for n, ms in STRETCHES.items() if (span["b"] - span["a"]) / ms <= points), ("about 20 years", 7280 * _DAY))
 
 
-def _short(x: float) -> str:
-    from .chart import num
-    return num(float(f"{abs(x):.3g}"))
-
-
-def _words(d: dict, test: stats.Groups | None, apart: tuple[str, str] | None, span: dict, stretch: str) -> tuple[str, str]:
-    from .chart import chance
-    order = sorted(test.means, key=test.means.get) if test else []
-
-    def call(g):
-        return g if re.search(r"[^\W\d_]", g) else f"{d['group']} {g}"  # "25 runs above 1" needs to say 25 of what
-    clear = bool(test) and test.p < stats.LIMIT
-    if not test:
-        title = f"{d['y']} by {d['group']}"
-    elif not clear:
-        title = f"No {d['group']} stands out"
-    elif apart:
-        gap = test.gaps()[apart[0]]
-        title = f"{call(apart[0])} runs {_short(gap)} {'above' if gap > 0 else 'below'} the middle of the others"
-    elif test.pair(order[0], order[-1]).p < stats.LIMIT:
-        title = f"{call(order[-1])} runs {_short(test.pair(order[-1], order[0]).gap)} above {call(order[0])}"
-    else:
-        title = f"{d['y']} differs by {d['group']}"
+def _words(d: dict, found: Answer, span: dict, stretch: str) -> tuple[str, str]:
+    from .chart import news
+    title = news(d, found.test, f" within the same {d['x']}" if found.test.test.startswith("ANOVA within") else "") if found.test else f"{d['y']} by {d['group']}"
     kept = "".join(f"{c} {op} {', '.join(map(str, v)) if isinstance(v, list) else v}, " for c, op, v in d.get("where") or [])
     about = f"{kept}{span['readings']:,} reading{'s' * (span['readings'] > 1)}" + (f" ({DOTS:,} drawn)" if d.get("x") and span["placed"] > DOTS else "") + (f", a line's point is the mean of {stretch}." if stretch else ".")
-    if test:
-        within = f" within the same {d['x']}" if test.test.startswith("ANOVA within") else ""
-        about += f" {'Groups differ' if clear else 'No clear difference'}{within}, {chance(test.p)}." + (" Same letter: no clear difference." if clear and len(order) > 2 and test.letters() else "")
     if d.get("x") and (lost := span["readings"] - span["placed"]):
         about += f" {lost:,} without {d['x']}, or with one far off, {'are' if lost > 1 else 'is'} only in the boxes on the right." if span["placed"] else f" No reading has a value of {d['x']}."
     return title, about

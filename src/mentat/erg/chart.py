@@ -60,7 +60,7 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
         found.more.append("Only compare has a picture so far, this one is text.")
     elif draw:
         try:
-            drawn = picture.compare(d, table, _rows(d, table), ask, found.test)
+            drawn = picture.compare(d, table, _rows(d, table), ask, found)
             found.page = picture.save(drawn, f"{table.source}\n{json.dumps(d, sort_keys=True)}", home) if drawn else None
         except (duck.DataError, OSError, ValueError, ArithmeticError, LookupError) as e:  # the numbers above hold all the same
             found.more.append(f"The picture couldn't be drawn: {e}")

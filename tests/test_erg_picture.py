@@ -36,11 +36,11 @@ def _lots(n=400, low="P2", gap=3.0, minutes=300):
 
 def test_trend_and_boxes(show):
     p = show(_lots(), x="when")
-    assert p["title"] == "P2 runs 2.99 below the middle of the others" and p["stands"] == 1
-    assert "400 readings, a line's point is the mean of a week. Groups differ, p < 0.001." in p["about"]
-    assert [(g["name"], g["n"], g["letter"]) for g in p["groups"]] == [("P1", 100, "A"), ("P2", 100, "B"), ("P3", 100, "A"), ("P4", 100, "A")]
+    assert p["title"] == "P2 runs 2.95 or more below every other press in hardness" and [g["tone"] for g in p["groups"]] == [2, 1, 3, 4]
+    assert "400 readings, a line's point is the mean of a week." in p["about"]
+    assert [(g["name"], g["n"]) for g in p["groups"]] == [("P1", 100), ("P2", 100), ("P3", 100), ("P4", 100)]
     p2 = p["groups"][1]
-    assert sum(t[2] for t in p2["trend"]) == 100 and len(p2["trend"]) == 12 and p2["gap"] == pytest.approx(-2.99, abs=0.01)
+    assert sum(t[2] for t in p2["trend"]) == 100 and len(p2["trend"]) == 12
     assert p2["box"] == sorted(p2["box"]) and p2["out"] == len(p2["far"])
     assert len(p["dots"]) == 3 * 400
     lo, hi = p["x"]["range"]
@@ -68,8 +68,8 @@ def test_boxes_per_batch(show):
 
 def test_without_x_and_with_a_filter(show):
     p = show(_lots(gap=0), where=[["batch", "=", "B1"]])
-    assert p["x"] is None and p["dots"] == [] and p["title"] == "No press stands out" and p["about"].startswith("batch = B1, 100 readings.")
-    assert all(g["letter"] == "" and g["gap"] is None for g in p["groups"])
+    assert p["x"] is None and p["dots"] == [] and p["title"] == "The groups of press can't be told apart in hardness" and p["about"].startswith("batch = B1, 100 readings.")
+    assert not p["test"]["clear"] and not any(pair[4] for pair in p["pairs"])
 
 
 def test_few_readings_are_no_box_and_rows_without_a_time_are_told(show):
@@ -80,7 +80,7 @@ def test_few_readings_are_no_box_and_rows_without_a_time_are_told(show):
 
 
 def test_groups_that_are_numbers_are_named(show):
-    assert show([r.replace(",P", ",") for r in _lots()])["title"] == "press 2 runs 2.99 below the middle of the others"
+    assert show([r.replace(",P", ",") for r in _lots()])["title"] == "press 2 runs 2.95 or more below every other press in hardness"
 
 
 def test_the_page_runs_only_its_own_code(show):
@@ -120,7 +120,7 @@ def test_groups_the_title_names_have_a_color(show):
     r = random.Random(2)
     p = show(["press,hardness", *(f"T{i % 6},{i % 6 * 2 + r.gauss(0, 1):.2f}" for i in range(300))])
     names = [g["name"] for g in p["groups"]]
-    assert p["title"].startswith("T5 runs ") and p["title"].endswith("above T0") and {"T5", "T0"} <= {names[i] for i in p["colored"]} and len(p["colored"]) == 4
+    assert p["title"].startswith("T5 runs ") and "above T0 in" in p["title"] and [names[i] for i, g in enumerate(p["groups"]) if g["tone"]] == ["T5", "T0"]
 
 
 def test_the_numbers_stay_when_the_picture_fails(show, tmp_path, monkeypatch):
@@ -128,3 +128,31 @@ def test_the_numbers_stay_when_the_picture_fails(show, tmp_path, monkeypatch):
     monkeypatch.setattr(picture, "compare", lambda *a: 1 / 0)
     found = chart.answer(tmp_path / "lots.csv", {"chart": "compare", "y": "hardness", "group": "press"}, tmp_path / "home", draw=True)
     assert found.page is None and found.text().startswith("P2 runs 2.95 or more below") and "The picture couldn't be drawn" in found.text()
+
+
+def _many(few):
+    """Three products far above the others that overlap in a chain, and one with `few` readings among the high ones."""
+    r = random.Random(4)
+    of = {f"{i}": 50 + 2 * i for i in range(1, 8)} | {"21": 90, "22": 91, "23": 92}
+    return ["press,hardness", *(f"{g},{m + r.gauss(0, 4):.2f}" for g, m in of.items() for _ in range(40)), *(f"9,{v}" for v in few)]
+
+
+def test_what_stands_apart_from_many_groups(show, tmp_path):
+    p = show(_many([]))
+    assert re.fullmatch(r"press 21, 22 and 23 run 2\d(\.\d+)? or more above every other press in hardness", p["title"])
+    assert {g["name"] for g in p["groups"] if g["tone"] == 1} == {"21", "22", "23"} and {g["tone"] for g in p["groups"]} == {0, 1}
+    p = show(_many([85, 97]))  # two readings: nobody can say where it belongs, and no headline or listed pair rests on it
+    assert p["title"].startswith("press 21, 22 and 23 run ") and p["title"].endswith(" the rest in hardness (groups with under 5 readings left out)")
+    assert "Under 5 readings, so the headline doesn't rest on them: press 9." in p["test"]["said"]
+    said = chart.answer(tmp_path / "lots.csv", {"chart": "compare", "y": "hardness", "group": "press"}, tmp_path / "home").text()
+    assert "between groups with 5 readings or more" in said and not re.search(r"^- 9 is|above 9 \(", said, re.MULTILINE)
+    gaps = [float(g) for g in re.findall(r"^- \d+ is ([\d.]+) above", said, re.MULTILINE)]
+    assert len(gaps) == 6 and gaps == sorted(gaps, reverse=True)
+
+
+def test_the_numbers_under_the_picture(show):
+    p = show(["press,hardness", "A,1", "A,2", "A,3", "A,4", "A,5", "B,11", "B,12", "B,13", "B,14", "B,15", "C,9"])
+    a, _, c = p["groups"]
+    assert a["mean"] == 3 and a["error"] == pytest.approx(0.70711, abs=1e-5) and a["reach"] == pytest.approx(1.96324, abs=1e-3)  # t for 4 degrees of freedom is 2.77645
+    assert (c["error"], c["reach"]) == (None, None) and p["mean"] == pytest.approx(89 / 11) and p["groupName"] == "press"
+    assert p["pairs"] == [[1, 0, 10, "< 0.001", True]] and dict(p["test"]["cells"]) == {"F": "100", "groups df": "1", "error df": "8", "explained": "93%", "p": "< 0.001"}

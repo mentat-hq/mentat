@@ -80,8 +80,9 @@
   // src/chart/chart.ts
   var NS = "http://www.w3.org/2000/svg";
   var GREY = "--quiet";
-  var TOP = 62;
-  var FOOT = 46;
+  var TONES = [GREY, "--g1", "--g2", "--g3", "--g4"];
+  var TOP = 34;
+  var FOOT = 50;
   function add(to, tag, attributes, text = "") {
     const e = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, String(v));
@@ -89,28 +90,34 @@
     to.append(e);
     return e;
   }
-  function colors(p2) {
-    const rest = p2.stands < 0 ? ["--g2", "--g1", "--g3", "--g4"] : ["--g2", "--g3", "--g4"];
-    const calm = p2.colored.filter((i) => i !== p2.stands);
-    return p2.groups.map((_, i) => !p2.colored.includes(i) ? GREY : i === p2.stands ? "--g1" : rest[calm.indexOf(i)] ?? GREY);
+  function writer(p2) {
+    const step = 10 ** Math.floor(Math.log10((p2.y[1] - p2.y[0]) / 200));
+    return (v) => said(v, step);
   }
-  function trendBox(host, p2) {
+  function trendBox(host, p2, chose) {
     const canvas = document.createElement("canvas"), svg = document.createElementNS(NS, "svg"), pen = canvas.getContext("2d");
     if (!pen) throw new Error("no canvas");
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", `${p2.title}. ${p2.about}`);
     host.replaceChildren(canvas, svg);
-    const color = colors(p2), k = p2.groups.length, named = p2.colored, few = named.length === k;
-    const step = (p2.y[1] - p2.y[0]) / 200, value = (v) => said(v, 10 ** Math.floor(Math.log10(step))), count = (n) => n.toLocaleString("en");
-    const signed = (v) => !/[1-9]/.test(value(v)) ? "0" : (v > 0 ? "+" : "") + value(v);
-    let points = p2.points, only = -1, hover = () => {
+    const color = p2.groups.map((g) => TONES[g.tone] ?? GREY), k = p2.groups.length, few = k <= 4;
+    const named = p2.groups.map((_, i) => i).filter((i) => color[i] !== GREY), value = writer(p2), count = (n) => n.toLocaleString("en");
+    const different = p2.groups.map(() => /* @__PURE__ */ new Set());
+    for (const [a, b, , , clear] of p2.pairs) if (clear) {
+      different[a]?.add(b);
+      different[b]?.add(a);
+    }
+    const tested = p2.groups.filter((g) => g.reach !== null).length;
+    let points2 = p2.points, only = -1, over = -1, hover = () => {
     };
     const style = (name) => getComputedStyle(host).getPropertyValue(name).trim();
     const wide = (text) => pen.measureText(text).width;
     const short = (text, room) => {
-      let n = text.length;
-      while (n > 1 && wide(text.slice(0, n)) > room) n--;
-      return n < text.length ? `${text.slice(0, n - 1)}…` : text;
+      if (wide(text) <= room) return text;
+      let n = text.length - 1;
+      const cut = () => `${text.slice(0, Math.ceil(n / 2))}…${text.slice(text.length - Math.floor(n / 2))}`;
+      while (n > 2 && wide(cut()) > room) n--;
+      return cut();
     };
     function draw() {
       if (!pen) return;
@@ -127,7 +134,8 @@
       const ax = p2.x && axis(places ? "number" : "time", p2.x.range[0], p2.x.range[1], R - LEFT, (t) => wide(t) + 14), X = (v) => LEFT + (ax ? ax.at(v) : 0);
       const sharp = (v) => (Math.round(v * D) + 0.5) / D;
       const text = (x2, y, words, more = {}) => add(svg, "text", { x: x2, y, class: "quiet", ...more }, words);
-      const faded = (g) => only >= 0 && only !== g ? 0.2 : 1;
+      const about = over >= 0 ? over : only;
+      const faded = (g) => about >= 0 && different[about]?.has(g) ? 0.18 : 1;
       const inside = (id, from, to) => {
         add(add(svg, "clipPath", { id }), "rect", { x: from, y: TOP - 2, width: Math.max(0, to - from), height: Math.max(0, B - TOP + 4) });
         return add(svg, "g", { "clip-path": `url(#${id})` });
@@ -140,7 +148,7 @@
         pen.lineTo(to ?? 0, sharp(Y(t.v)));
       }
       pen.stroke();
-      if (points) for (let i = 0; i < p2.dots.length; i += 3) {
+      if (points2) for (let i = 0; i < p2.dots.length; i += 3) {
         const g = p2.dots[i + 2] ?? 0;
         pen.globalAlpha = (color[g] === GREY ? 0.35 : 0.6) * faded(g);
         pen.fillStyle = style(color[g] ?? GREY);
@@ -153,7 +161,7 @@
         add(to, "path", {
           d: `M${l} ${q1}H${r}V${q3}H${l}ZM${l} ${mid}H${r}M${c} ${q1}V${low}M${c} ${q3}V${high}M${a} ${low}H${b}M${a} ${high}H${b}`,
           style: `fill:var(${color[g]});stroke:var(${color[g]})`,
-          class: "box",
+          class: g === about ? "box chosen" : "box",
           opacity: faded(g)
         });
       };
@@ -166,37 +174,46 @@
         if (color[g] !== GREY) add(left, "path", { d, class: "halo", opacity: faded(g) });
         add(left, "path", { d, class: "trend", style: `stroke:var(${color[g]});stroke-width:${color[g] === GREY ? 1.25 : 2.25}`, opacity: faded(g) });
       }
-      const slot = boxes / k, w = Math.min(26, slot * 0.62), widest = Math.max(...p2.groups.map((g) => wide(g.name))) + 6, rows = widest <= slot ? 1 : 2, lettered = p2.groups.every((g) => wide(g.letter) + 4 < slot);
+      const slot = boxes / k, w = Math.min(26, slot * 0.62), widest = Math.max(...p2.groups.map((g) => wide(g.name))) + 6, rows = widest <= slot ? 1 : 2, all = widest <= slot * 2 || few;
+      add(right, "path", { d: `M${X0} ${sharp(Y(p2.mean))}H${X0 + boxes}`, class: "all" });
+      const taken = [0, 0];
       p2.groups.forEach((g, i) => {
-        const x2 = X0 + (i + 0.5) * slot, important = color[i] !== GREY;
+        const x2 = X0 + (i + 0.5) * slot, c = sharp(x2), opacity = faded(i);
         if (g.box) box(right, x2, w, g.box, i);
         for (const [v, side] of g.far) if (v >= p2.y[0] && v <= p2.y[1])
-          add(right, "circle", { cx: x2 + side * w * 0.6, cy: Y(v), r: g.box ? 1.6 : 2.2, style: `fill:var(${color[i]})`, opacity: faded(i) * 0.8 });
-        if (lettered) text(x2, TOP - 28, g.letter, { class: "ink bold", "text-anchor": "middle" });
-        if (g.gap !== null && important && wide(signed(g.gap)) < slot + 4) text(x2, TOP - 15, signed(g.gap), { "text-anchor": "middle" });
-        if (g.box && g.n < 10) text(x2, Y(g.box[4]) - 5, `n=${g.n}`, { "text-anchor": "middle" });
-        if (widest <= slot * 2 || few || important) {
-          const all = widest <= slot * 2 || few, name = short(g.name, all ? slot * (rows > 1 ? 1.5 : 1) - 6 : Math.max(48, boxes / 2 - 6)), half = wide(name) / 2;
-          text(Math.max(X0 + half, Math.min(x2, W - half - 2)), B + 17 + (all ? i : named.indexOf(i)) % rows * 13, name, { "text-anchor": "middle" });
-        }
+          add(right, "circle", { cx: x2 + side * w * 0.6, cy: Y(v), r: g.box ? 1.6 : 2.2, style: `fill:var(${color[i]})`, opacity: opacity * 0.8 });
+        if (g.box && g.reach !== null) add(right, "path", { d: `M${c} ${Y(g.mean - g.reach)}V${Y(g.mean + g.reach)}`, class: "range", opacity });
+        if (g.box) add(right, "circle", { cx: c, cy: Y(g.mean), r: Math.min(3, w / 4), class: "mean", opacity });
+        if (!all && i !== about && (about >= 0 || color[i] === GREY)) return;
+        const name = short(g.name, all ? slot * (rows > 1 ? 1.5 : 1) - 6 : Math.max(48, boxes / 2 - 6)), half = wide(name) / 2, row = (all ? i : named.indexOf(i)) % rows, at = Math.max(X0 + half, Math.min(x2, W - half - 2));
+        if (at - half < (taken[row] ?? 0)) return;
+        taken[row] = at + half + 4;
+        text(at, B + 17 + row * 13, name, { "text-anchor": "middle", opacity, ...i === about ? { class: "ink bold" } : {} });
       });
+      text(X0 + boxes / 2, H - 4, p2.groupName, { "text-anchor": "middle" });
       let x = LEFT;
-      for (const i of named) {
-        const name = short(p2.groups[i]?.name ?? "", 160), end = x + 15 + wide(name);
-        if (end > W) break;
-        const e = add(svg, "g", { class: "key", opacity: only >= 0 && only !== i ? 0.4 : 1 });
-        add(e, "rect", { x: x - 4, y: 0, width: end - x + 8, height: 22, fill: "transparent" });
-        add(e, "rect", { x, y: 6, width: 10, height: 10, rx: 2, style: `fill:var(${color[i]})` });
+      const swatch = (name, tone, i = -1) => {
+        const e = add(svg, "g", i < 0 ? {} : { class: "key", opacity: faded(i) });
+        add(e, "rect", { x: x - 4, y: 0, width: wide(name) + 23, height: 22, fill: "transparent" });
+        add(e, "rect", { x, y: 6, width: 10, height: 10, rx: 2, style: `fill:var(${tone})` });
         add(e, "text", { x: x + 15, y: 15, class: "ink" }, name);
-        e.addEventListener("click", () => {
-          only = only === i ? -1 : i;
-          draw();
-        });
-        x = end + 18;
+        if (i >= 0) e.addEventListener("click", () => choose(i === only ? -1 : i));
+        x += wide(name) + 33;
+      };
+      const marks = "mean, with its 95% range", mean = "mean of all readings", end = W - wide(marks) - wide(mean) - 70;
+      if (p2.x) for (const i of named) {
+        const name = short(p2.groups[i]?.name ?? "", 160);
+        if (x + wide(name) + 15 > W) break;
+        swatch(name, color[i] ?? GREY, i);
       }
-      if (named.length < k && x + 90 < W) {
-        add(svg, "rect", { x, y: 6, width: 10, height: 10, rx: 2, style: `fill:var(${GREY})` });
-        text(x + 15, 15, named.length ? `${k - named.length} others` : `${k} groups`);
+      if (p2.x && named.length < k && x + 90 < W) swatch(named.length ? `${k - named.length} others` : `${k} groups`, GREY);
+      if (x < end + 1) {
+        const at = Math.max(x, end);
+        add(svg, "path", { d: `M${at + 4} 4V18`, class: "range" });
+        add(svg, "circle", { cx: at + 4, cy: 11, r: 3, class: "mean" });
+        text(at + 14, 15, marks);
+        add(svg, "path", { d: `M${at + wide(marks) + 32} 11h18`, class: "all" });
+        text(at + wide(marks) + 56, 15, mean);
       }
       for (const t of ay.ticks) text(LEFT - 8, Y(t.v) + 4, t.label, { "text-anchor": "end" });
       if (places) places.forEach((name, i) => {
@@ -204,20 +221,26 @@
         if (i % every === 0) text(X(i), B + 17, short(name, 90), { "text-anchor": "middle" });
       });
       else for (const t of ax?.ticks ?? []) if (X(t.v) + wide(t.label) / 2 < R) text(X(t.v), B + 17, t.label, { "text-anchor": "middle" });
-      if (p2.x) text((LEFT + R) / 2, H - 6, p2.x.name, { "text-anchor": "middle" });
+      if (p2.x) text((LEFT + R) / 2, H - 4, p2.x.name, { "text-anchor": "middle" });
       text(12, (TOP + B) / 2, p2.yName, { "text-anchor": "middle", transform: `rotate(-90 12 ${(TOP + B) / 2})` });
       for (const [n, y] of [[p2.above, TOP - 3], [p2.below, B - 5]]) if (n) text(LEFT + 4, y ?? 0, `${count(n)} reading${n > 1 ? "s" : ""} off scale`);
       const tip = add(svg, "g", {});
       hover = (mx, my) => {
+        const g = mx >= X0 && mx < X0 + boxes && my > TOP && my < B + 32 ? Math.min(k - 1, Math.floor((mx - X0) / slot)) : -1;
+        if (g !== over) {
+          over = g;
+          draw();
+          return hover(mx, my);
+        }
         tip.replaceChildren();
         if (my < TOP || my > B || mx < LEFT || mx > W) return;
-        let said2 = [], at = mx;
+        let said2 = [], at = mx, aside = 12;
         if (p2.x && mx <= R && !places) {
-          const all = [...new Set(p2.groups.flatMap((g) => g.trend.map((q) => q[0])))], near = all.reduce((a, b) => Math.abs(X(b) - mx) < Math.abs(X(a) - mx) ? b : a, all[0] ?? 0);
+          const all2 = [...new Set(p2.groups.flatMap((g2) => g2.trend.map((q) => q[0])))], near = all2.reduce((a, b) => Math.abs(X(b) - mx) < Math.abs(X(a) - mx) ? b : a, all2[0] ?? 0);
           at = X(near);
-          const day = 864e5, monday = 4 * day, from = p2.each && Math.floor((near - monday) / p2.each) * p2.each + monday, dated = (t, last) => when(t, p2.each >= day || !p2.each && all.every((q) => q % day === 0) ? day : p2.each % 6e4 || all.some((q) => q % 6e4) ? 1e3 : 6e4, last);
+          const day = 864e5, monday = 4 * day, from = p2.each && Math.floor((near - monday) / p2.each) * p2.each + monday, dated = (t, last) => when(t, p2.each >= day || !p2.each && all2.every((q) => q % day === 0) ? day : p2.each % 6e4 || all2.some((q) => q % 6e4) ? 1e3 : 6e4, last);
           said2 = [
-            (p2.each ? `${dated(from)} to ${dated(from + p2.each - (p2.each >= day ? day : 0), from)}` : dated(near)) + ", mean",
+            (p2.each && p2.each !== day ? `${dated(from)} to ${dated(from + p2.each - (p2.each >= day ? day : 0), from)}` : dated(p2.each ? from : near)) + ", mean",
             ...(named.length ? named : p2.groups.map((_, i) => i).slice(0, 8)).flatMap((i) => {
               const q = p2.groups[i]?.trend.find((c) => c[0] === near);
               return q ? [`${p2.groups[i]?.name}: ${value(q[1])} (${count(q[2])})`] : [];
@@ -228,17 +251,19 @@
           const place = Math.round(ax?.from(mx - LEFT) ?? 0);
           said2 = [places[place] ?? "", ...p2.cells.filter((c) => c[0] === place).sort((a, b) => Number(named.includes(b[1])) - Number(named.includes(a[1]))).slice(0, 12).map((c) => `${p2.groups[c[1]]?.name}: median ${value(c[2][2])} (${count(c[3])})`)];
         } else if (mx >= X0) {
-          const g = p2.groups[Math.min(k - 1, Math.floor((mx - X0) / slot))];
-          if (!g) return;
+          const g2 = p2.groups[over], differ = different[over]?.size ?? 0;
+          if (!g2) return;
+          [at, aside] = [X0 + (over + 0.5) * slot, w / 2 + 10];
           said2 = [
-            g.name,
-            ...g.box ? [`median ${value(g.box[2])}, mean ${value(g.mean)}`, `middle half ${value(g.box[1])} to ${value(g.box[3])}`] : [`mean ${value(g.mean)}`],
-            `${count(g.n)} readings${g.out ? `, ${count(g.out)} outside` : ""}`,
-            ...g.gap === null ? [] : [`${signed(g.gap)} against the middle of the others`]
+            `${p2.groupName} ${g2.name}`,
+            `mean ${value(g2.mean)}${g2.reach === null ? "" : ` (95% range ${value(g2.mean - g2.reach)} to ${value(g2.mean + g2.reach)})`}`,
+            ...g2.box ? [`median ${value(g2.box[2])}, middle half ${value(g2.box[1])} to ${value(g2.box[3])}`] : [],
+            `${count(g2.n)} reading${g2.n > 1 ? "s" : ""}${g2.out ? `, ${count(g2.out)} outside` : ""}`,
+            ...p2.test ? [g2.reach === null ? "too few to test" : differ ? tested < 3 ? "clearly different from the other" : `clearly different from ${differ} of the ${tested - 1} others` : "not clearly different from any other"] : []
           ];
         }
         if (!said2.length) return;
-        const width = Math.max(...said2.map(wide)) + 18, left2 = Math.max(2, Math.min(W - width - 4, at > W / 2 ? at - width - 12 : at + 12)), top = Math.max(0, Math.min(my - 10, H - said2.length * 16 - 12));
+        const width = Math.max(...said2.map(wide)) + 18, left2 = Math.max(2, Math.min(W - width - 4, at > W / 2 ? at - width - aside : at + aside)), top = Math.max(0, Math.min(my - 10, H - said2.length * 16 - 12));
         add(tip, "rect", { x: left2, y: top, width, height: said2.length * 16 + 10, rx: 5, class: "tip" });
         said2.forEach((line, i) => add(tip, "text", { x: left2 + 9, y: top + 17 + i * 16, class: i ? "ink" : "quiet" }, line));
       };
@@ -248,32 +273,111 @@
       hover(e.clientX - r.left, e.clientY - r.top);
     });
     host.addEventListener("pointerleave", () => hover(-1, -1));
+    host.addEventListener("click", () => {
+      if (over >= 0) choose(over === only ? -1 : over);
+    });
+    function choose(group) {
+      only = group;
+      draw();
+      chose(group);
+    }
     new ResizeObserver(draw).observe(host);
     return { draw, points: (on2) => {
-      points = on2;
+      points2 = on2;
       draw();
-    } };
+    }, choose };
   }
 
   // src/chart/host.ts
   var picture = (json) => JSON.parse(json);
+
+  // src/chart/numbers.ts
+  var MOST = 8;
+  function make(tag, name = "", text = "", ...inside) {
+    const e = document.createElement(tag);
+    if (name) e.className = name;
+    if (text) e.textContent = text;
+    e.append(...inside);
+    return e;
+  }
+  function table(rows) {
+    const lines = rows.map((row, i) => make("tr", "", "", ...row.map((cell) => {
+      const e = make(i ? "td" : "th", "", typeof cell === "string" ? cell : "");
+      if (typeof cell !== "string") e.append(cell);
+      return e;
+    })));
+    return make("table", "", "", make("thead", "", "", ...lines.slice(0, 1)), make("tbody", "", "", ...lines.slice(1)));
+  }
+  var chance = (p2, clear) => make("span", clear ? "clear" : "", clear ? `${p2}*` : p2);
+  function numbers2(host, p2, choose) {
+    const value = writer(p2), fine = (v) => v === null ? "" : value(v), name = (i) => p2.groups[i]?.name ?? "";
+    const few = p2.groups.filter((g) => g.box).length < 2;
+    const exact = 10 ** (Math.floor(Math.log10(Math.min(...p2.groups.flatMap((g) => g.error || [])))) - 1);
+    let chosen = -1;
+    const names = p2.groups.map((g, i) => {
+      const e = make("button", "name", g.name);
+      e.addEventListener("click", () => choose(i === chosen ? -1 : i));
+      return e;
+    });
+    const means = make(
+      "section",
+      "",
+      "",
+      make("h2", "", "Means"),
+      table([
+        [p2.groupName, "Readings", "Mean", "Std error", "Lower 95%", "Upper 95%"],
+        ...p2.groups.map((g, i) => [names[i] ?? "", g.n.toLocaleString("en"), value(g.mean), g.error ? said(g.error, exact) : fine(g.error), fine(g.reach === null ? null : g.mean - g.reach), fine(g.reach === null ? null : g.mean + g.reach)])
+      ]),
+      make("p", "note", "The 95% range comes from each group's own spread.")
+    );
+    const test = p2.test, pairs = make("section", "pairs");
+    if (test) host.replaceChildren(
+      make(
+        "section",
+        "",
+        "",
+        make("h2", "", test.name),
+        table([test.cells.map(([label]) => label), test.cells.map(([label, said2]) => label === "p" ? chance(said2, test.clear) : said2)]),
+        ...test.said.map((line) => make("p", "", line))
+      ),
+      pairs,
+      means
+    );
+    else host.replaceChildren(means);
+    const show2 = (group) => {
+      chosen = group;
+      names.forEach((e, i) => e.setAttribute("aria-pressed", String(i === group)));
+      if (!test || !p2.pairs.length) return;
+      const sure = (i) => p2.groups[i]?.box, clear = p2.pairs.filter((q) => q[4] && (few || sure(q[0]) && sure(q[1]))), mine = group < 0 ? clear.slice(0, MOST) : p2.pairs.filter((q) => q[0] === group || q[1] === group);
+      const title = group >= 0 ? `${p2.groupName} ${name(group)} against the others` : clear.length > MOST ? `The ${MOST} largest of ${clear.length.toLocaleString("en")} clear differences` : "Clear differences";
+      const rows = group < 0 ? mine.map((q) => [`${name(q[0])} above ${name(q[1])}`, value(q[2]), chance(q[3], q[4])]) : mine.map((q) => [q[0] === group ? q[1] : q[0], q[0] === group ? q[2] : -q[2], q[3], q[4]]).sort((a, b) => a[1] - b[1]).map(([other, gap, chances, sure2]) => [name(other), `${gap > 0 ? "+" : ""}${value(gap)}`, chance(chances, sure2)]);
+      pairs.replaceChildren(
+        make("h2", "", title),
+        ...rows.length ? [table([[p2.groupName, "Difference", "p"], ...rows])] : [make("p", "", "No two groups are clearly different.")],
+        make("p", "note", `${test.pairs}${test.pairs && " "}* below 0.05. ${group < 0 ? "Click a group to see it against all others." : ""}`)
+      );
+    };
+    show2(-1);
+    return show2;
+  }
 
   // src/chart/page.ts
   var p = picture(byId("picture").textContent ?? "");
   var button = byId("points");
   byId("title").textContent = p.title;
   byId("about").textContent = p.about;
-  var chart = trendBox(byId("chart"), p);
+  var show = numbers2(byId("numbers"), p, (group) => chart.choose(group));
+  var chart = trendBox(byId("chart"), p, show);
   var on = p.points;
-  var show = () => {
+  var points = () => {
     button.setAttribute("aria-pressed", String(on));
     chart.points(on);
   };
   button.hidden = !p.dots.length;
   button.addEventListener("click", () => {
     on = !on;
-    show();
+    points();
   });
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => chart.draw());
-  show();
+  points();
 })();
