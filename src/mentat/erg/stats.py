@@ -1,0 +1,268 @@
+"""The statistics behind a chart: which groups differ, by how much, and what moves with what. Plain Python on small tables that DuckDB has counted.
+
+- blocks():  groups measured at the same times or batches. ANOVA with the time as block, then Tukey.
+- welch():   groups without shared times. Welch's ANOVA, which needs no equal spread, then Games-Howell.
+- changes(): does the difference between groups depend on the batch?
+- line():    does one number move with another?
+tests/test_erg_stats.py checks each against results from R, SciPy and statsmodels.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+LIMIT = 0.05  # below it a result counts as significant
+
+
+# ---- how likely by chance ----
+
+def _ibeta(a: float, b: float, x: float) -> float:
+    """The regularized incomplete beta function, by its continued fraction."""
+    if x <= 0 or x >= 1:
+        return min(1.0, max(0.0, float(x)))
+    if x > (a + 1) / (a + b + 2):
+        return 1 - _ibeta(b, a, 1 - x)
+    tiny = 1e-300
+    c, d = 1.0, 1 / (1 - (a + b) * x / (a + 1) or tiny)
+    h = d
+    for m in range(1, 10_000):
+        for n in (m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)), -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))):
+            d = 1 / (1 + n * d or tiny)
+            c = 1 + n / c or tiny
+            h *= d * c
+        if abs(d * c - 1) < 1e-14:
+            break
+    return h * math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)) / a
+
+
+def f_tail(f: float, a: float, b: float) -> float:
+    """The chance of an F of this size or more."""
+    return 1.0 if f <= 0 else _ibeta(b / 2, a / 2, b / (b + a * f))
+
+
+def t_tail(t: float, df: float) -> float:
+    """The chance of a t this far from 0, on either side."""
+    return f_tail(t * t, 1, df)
+
+
+@lru_cache(8)
+def _nodes(n: int) -> list[tuple[float, float]]:
+    """Points and weights of Gauss-Legendre on -1 to 1."""
+    found = []
+    for i in range(n):
+        x = math.cos(math.pi * (i + 0.75) / (n + 0.5))
+        for _ in range(100):
+            p, before = 1.0, 0.0
+            for k in range(1, n + 1):
+                p, before = ((2 * k - 1) * x * p - (k - 1) * before) / k, p
+            slope = n * (x * p - before) / (x * x - 1)
+            x, step = x - p / slope, p / slope
+            if abs(step) < 1e-15:
+                break
+        found.append((x, 2 / ((1 - x * x) * slope * slope)))
+    return found
+
+
+def _normal(x: float) -> float:
+    return 0.5 * math.erfc(-x / math.sqrt(2))
+
+
+@lru_cache(4096)
+def range_tail(q: float, k: int, df: float) -> float:
+    """The chance that the farthest two of k means lie q or more standard errors apart (the studentized range)."""
+    if q <= 0:
+        return 1.0
+
+    def known(w):  # the same with the spread known: over the place of the lowest mean. Summed as the small part, so that tiny chances stay right
+        total = 0.0
+        for x, g in _nodes(48):
+            z = 6 * x + 2
+            above, beyond = _normal(z), _normal(z - w)
+            if beyond > 0:
+                miss = -math.expm1((k - 1) * math.log1p(-beyond / above)) if beyond < above else 1.0
+                total += 6 * g * math.exp(-z * z / 2) * above ** (k - 1) * miss
+        return min(1.0, k * total / math.sqrt(2 * math.pi))
+    if df > 20_000:
+        return known(q)
+    wide = 7 / math.sqrt(2 * df)
+    low, high = math.sqrt(max(0.0, 1 - wide)), math.sqrt(min(1 + max(wide, 7 / df), 16 / q))  # from 16 on nothing is left
+    if high <= low:
+        return 0.0
+    front = df / 2 * math.log(df) - math.lgamma(df / 2) - (df / 2 - 1) * math.log(2)
+    total = 0.0
+    for x, g in _nodes(32):
+        v = (high - low) / 2 * x + (high + low) / 2
+        s = v * v
+        total += (high - low) * g * v * math.exp(front + (df - 1) * math.log(s) - df * s * s / 2) * known(q * s)
+    return min(1.0, total)
+
+
+@lru_cache(512)
+def _reach(k: int, df: float) -> float:
+    return _solve(lambda q: range_tail(q, k, df), LIMIT) / math.sqrt(2)
+
+
+def _solve(tail, chance: float) -> float:
+    """Where a falling tail reaches this chance."""
+    low, high = 0.0, 4.0
+    while tail(high) > chance:
+        low, high = high, high * 2
+    for _ in range(40):
+        mid = (low + high) / 2
+        low, high = (mid, high) if tail(mid) > chance else (low, mid)
+        if high - low < 1e-4 * high:
+            break
+    return (low + high) / 2
+
+
+# ---- groups ----
+
+@dataclass
+class Pair:
+    gap: float  # first minus second
+    error: float
+    df: float
+    p: float
+
+
+@dataclass
+class Groups:
+    test: str  # its name for the answer
+    f: float
+    df: tuple[float, float]
+    p: float
+    share: float | None  # of the variation between readings that the groups explain, 0 to 1. None where only means per block are known
+    means: dict[str, float]
+    pairs: dict[tuple[str, str], Pair] = field(default_factory=dict)
+
+    def pair(self, a: str, b: str) -> Pair:
+        if (a, b) in self.pairs:
+            return self.pairs[a, b]
+        other = self.pairs[b, a]
+        return Pair(-other.gap, other.error, other.df, other.p)
+
+    def span(self, a: str, b: str) -> tuple[float, float]:
+        """The 95% range of the gap between two groups, allowing for all pairs like their p does."""
+        one = self.pair(a, b)
+        reach = _reach(len(self.means), one.df) * one.error
+        return one.gap - reach, one.gap + reach
+
+    def letters(self) -> dict[str, str] | None:
+        """Groups that share a letter can't be told apart, A for the highest. {} if the overall test isn't clear, None if 26 letters aren't enough."""
+        order = sorted(self.means, key=self.means.get, reverse=True)
+        if self.p >= LIMIT:
+            return {}
+        sets = [set(order)]
+        for (a, b), one in self.pairs.items():
+            if one.p < LIMIT:
+                split = [s - {x} for s in sets if a in s and b in s for x in (a, b)]
+                kept = [s for s in sets if not (a in s and b in s)]
+                for s in sorted(split, key=len, reverse=True):
+                    if not any(s <= other for other in kept):
+                        kept.append(s)
+                sets = kept
+        if len(sets) > 26:
+            return None
+        sets.sort(key=lambda s: [g not in s for g in order])
+        return {g: "".join(chr(65 + i) for i, s in enumerate(sets) if g in s) for g in order}
+
+
+def blocks(cells: dict[str, list[float]]) -> Groups:
+    """Each group's mean at each of the same times or batches, in the same order."""
+    names, k, b = list(cells), len(cells), len(next(iter(cells.values()), ()))
+    if k < 2 or b < 2 or any(len(v) != b for v in cells.values()):
+        raise ValueError("needs two groups or more, each at the same two times or more")
+    means = {g: math.fsum(v) / b for g, v in cells.items()}
+    at = [math.fsum(cells[g][j] for g in names) / k for j in range(b)]
+    every = math.fsum(at) / b
+    left = math.fsum((cells[g][j] - means[g] - at[j] + every) ** 2 for g in names for j in range(b))
+    between = b * math.fsum((m - every) ** 2 for m in means.values())
+    df = (k - 1) * (b - 1)
+    f = between / (k - 1) / (left / df) if left else math.inf if between else 0.0
+    error = math.sqrt(2 * left / df / b)
+    found = Groups("ANOVA with time as block", f, (k - 1, df), f_tail(f, k - 1, df), None, means)
+    return _pairs(found, lambda a, c: (error, df))
+
+
+def _rounding(n: int, mean: float) -> float:
+    """The least variance a group can have: its mean, added up from n values, is only this exact."""
+    return max(n ** 3 * (2.3e-16 * mean) ** 2, 1e-100)
+
+
+def welch(groups: dict[str, tuple[int, float, float]]) -> Groups:
+    """Each group's count, mean and variance."""
+    if len(groups) < 2 or any(n < 2 for n, _, _ in groups.values()):
+        raise ValueError("needs two groups or more, each with two values or more")
+    k, means = len(groups), {g: m for g, (_, m, _) in groups.items()}
+    count = sum(n for n, _, _ in groups.values())
+    every = math.fsum(n * m for n, m, _ in groups.values()) / count
+    between, inside = math.fsum(n * (m - every) ** 2 for n, m, _ in groups.values()), math.fsum((n - 1) * v for n, _, v in groups.values())
+    share = between / (between + inside) if between else 0.0
+    groups = {g: (n, m, max(v, _rounding(n, m))) for g, (n, m, v) in groups.items()}
+    w = {g: n / v for g, (n, _, v) in groups.items()}
+    total = math.fsum(w.values())
+    middle = math.fsum(w[g] * means[g] for g in groups) / total
+    spare = math.fsum((1 - w[g] / total) ** 2 / (n - 1) for g, (n, _, _) in groups.items())
+    f = math.fsum(w[g] * (means[g] - middle) ** 2 for g in groups) / (k - 1) / (1 + 2 * (k - 2) / (k * k - 1) * spare)
+    df = (k * k - 1) / (3 * spare)
+
+    def error(a, c):
+        (n, _, v), (m, _, u) = groups[a], groups[c]
+        x, y = v / n, u / m
+        return math.sqrt(x + y), (x + y) ** 2 / (x * x / (n - 1) + y * y / (m - 1))
+    return _pairs(Groups("Welch's ANOVA", f, (k - 1, df), f_tail(f, k - 1, df), share, means), error)
+
+
+def _pairs(found: Groups, error) -> Groups:
+    """Every two groups, with a p that allows for looking at all of them."""
+    names = list(found.means)
+    for i, a in enumerate(names):
+        for c in names[i + 1:]:
+            gap, (e, df) = found.means[a] - found.means[c], error(a, c)
+            q = abs(gap) / e * math.sqrt(2) if e else math.inf if gap else 0.0
+            found.pairs[a, c] = Pair(gap, e, df, 0.0 if math.isinf(q) else range_tail(q, len(names), df))
+    return found
+
+
+def changes(cells: dict[tuple[str, str], tuple[int, float, float]]) -> tuple[float, tuple[float, float], float] | None:
+    """Each group's count, mean and variance in each batch: F, its degrees of freedom and p for gaps that differ by batch. None if a cell is missing."""
+    groups, places = list(dict.fromkeys(g for g, _ in cells)), list(dict.fromkeys(p for _, p in cells))
+    k, b = len(groups), len(places)
+    dfe = sum(n for n, _, _ in cells.values()) - k * b
+    if k < 2 or b < 2 or len(cells) != k * b or dfe < 1:
+        return None
+    row, col = dict.fromkeys(groups, 0.0), dict.fromkeys(places, 0.0)
+    for _ in range(10_000):  # each group's and each batch's own share, weighted by the counts, which may be very unequal
+        new = {g: math.fsum(cells[g, p][0] * (cells[g, p][1] - col[p]) for p in places) / sum(cells[g, p][0] for p in places) for g in groups}
+        col = {p: math.fsum(cells[g, p][0] * (cells[g, p][1] - new[g]) for g in groups) / sum(cells[g, p][0] for g in groups) for p in places}
+        moved, row = max(abs(new[g] - row[g]) for g in groups), new
+        if moved <= 1e-13 * max(map(abs, row.values())):
+            break
+    left = math.fsum(n * (m - row[g] - col[p]) ** 2 for (g, p), (n, m, _) in cells.items())
+    noise = math.fsum((n - 1) * max(v, _rounding(n, m)) for n, m, v in cells.values()) / dfe
+    df = (k - 1) * (b - 1)
+    f = left / df / noise
+    return f, (df, dfe), f_tail(f, df, dfe)
+
+
+@dataclass
+class Line:
+    r: float
+    p: float
+    slope: float
+    low: float  # 95% range of the slope
+    high: float
+
+
+def line(n: int, sx: float, sy: float, r: float) -> Line:
+    """From the count, both standard deviations and the correlation."""
+    if n < 3 or not sx or not sy or math.isnan(r):
+        raise ValueError("needs three values or more that aren't all the same")
+    r, slope = max(-1.0, min(1.0, r)), r * sy / sx
+    rest = 1 - r * r
+    if rest <= 1e-15:
+        return Line(r, 0.0, slope, slope, slope)
+    error = abs(sy / sx) * math.sqrt(rest / (n - 2))
+    reach = _solve(lambda t: t_tail(t, n - 2), LIMIT) * error
+    return Line(r, t_tail(slope / error, n - 2), slope, slope - reach, slope + reach)
