@@ -192,7 +192,8 @@ def test_sandbox_lets_a_worktree_commit(tmp_path: Path):
                                             check=True, capture_output=True)
     g("init", "-q"), g("commit", "-q", "--allow-empty", "-m", "base"), g("worktree", "add", "-q", str(tmp_path / "wt"))
     wt = tmp_path / "wt"
-    argv = agent.sandbox_argv("git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x", [wt], wt)
+    # gpgsign off: this machine's own signing program may lie where the sandbox doesn't show it
+    argv = agent.sandbox_argv("git -c commit.gpgsign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m x", [wt], wt)
     assert subprocess.run(argv, cwd=wt, capture_output=True).returncode == 0
 
 
