@@ -1,6 +1,7 @@
 """One record per chat: its id, worktree, jobs, pull request, saved items and pictures stay with it."""
 import base64
 import json
+import os
 
 import pytest
 
@@ -108,6 +109,109 @@ def test_one_chat_open_in_two_windows_becomes_two(tmp_path):
     said = [json.loads(f.read_text())["messages"] for f in (tmp_path / "s.history").glob("*.json")]
     texts = sorted(" ".join(m["content"] for m in ms if m["role"] == "user") for ms in said)
     assert texts == ["shared more in a again a", "shared more in b again b"]
+
+
+def _kept(tmp_path):
+    """What the person said in every chat that is left in a file, with its pull request."""
+    files = [json.loads(f.read_text()) for f in (tmp_path / "s.history").glob("*.json")]
+    if (tmp_path / "s.json").is_file():
+        files.append({"messages": json.loads((tmp_path / "s.json").read_text()),
+                      "chat": json.loads((tmp_path / "s.chat.json").read_text())})
+    return sorted((" ".join(m["content"] for m in f["messages"] if m["role"] == "user"), f["chat"]["pr"]) for f in files)
+
+
+@pytest.mark.parametrize("leave", ["new chat", "old chat"])
+def test_leaving_a_chat_keeps_what_another_window_added(tmp_path, leave):
+    a = _agent(tmp_path)
+    _chat(a, "old")
+    a.reset()
+    old = a.list_sessions()[0]["id"]
+    _chat(a, "shared")
+    b = _agent(tmp_path)
+    b.load_session()
+    _chat(b, "more in b")
+    b.chat_record.pr(PR)
+    a.reset() if leave == "new chat" else a.load_history_session(old)
+    assert _kept(tmp_path) == [("old", ""), ("shared", ""), ("shared more in b", PR)]
+    _chat(a, "next")
+    assert sorted(s["title"] for s in a.list_sessions()) == ["old", "shared", "shared"][leave == "old chat":]
+    b.reset()
+    texts = [t for t, _ in _kept(tmp_path)]
+    assert ("shared more in b", PR) in _kept(tmp_path) and len(texts) == 4 - (leave == "old chat")
+
+
+def test_leaving_a_chat_keeps_a_pull_request_another_window_opened(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "shared")
+    b = _agent(tmp_path)
+    b.load_session()
+    b.chat_record.pr(PR)  # in the middle of a run: no message yet
+    a.chat_record.worktree(None)  # New chat notes the worktree before it files the chat
+    a.reset()
+    assert ("shared", PR) in _kept(tmp_path)
+
+
+def test_an_older_copy_never_replaces_a_newer_one_in_the_history(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "shared")
+    b = _agent(tmp_path)
+    b.load_session()
+    a.reset()
+    b.reset()
+    assert _kept(tmp_path) == [("shared", "")]  # the same chat, once
+    sid = a.list_sessions()[0]["id"]
+    a.load_history_session(sid)
+    b.load_session()
+    _chat(a, "more in a")
+    a.reset()
+    b.reset()
+    assert _kept(tmp_path) == [("shared", ""), ("shared more in a", "")]
+
+
+def test_opening_a_chat_that_another_window_goes_on_with(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "shared")
+    b = _agent(tmp_path)
+    b.load_session()
+    a.reset()
+    _chat(b, "more in b")
+    a.load_history_session(b.chat_record.data["id"])
+    assert _kept(tmp_path) == [("shared", ""), ("shared more in b", "")]
+
+
+def test_a_touched_file_is_no_other_version(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "one")
+    os.utime(a.session_file, (1, 1))
+    _chat(a, "two")
+    os.utime(a.session_file, (1, 1))
+    a.reset()
+    assert _kept(tmp_path) == [("one two", "")]
+
+
+def test_a_half_written_file_is_not_deleted(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "shared")
+    b = _agent(tmp_path)
+    b.load_session()
+    _chat(b, "more in b")
+    b.chat_record.pr(PR)
+    half = b.session_file.read_text()[:-20]
+    b.session_file.write_text(half)
+    a.chat_record.saved("note")
+    a.reset()
+    assert b.session_file.read_text() == half
+    assert json.loads(b.session_file.with_suffix(".chat.json").read_text())["pr"] == PR
+
+
+def test_only_opening_a_chat_in_a_second_window_does_not_split_it(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "shared")
+    b = _agent(tmp_path)
+    b.load_session()
+    b.chat_record.worktree(None)
+    _chat(a, "more")
+    assert a.list_sessions() == [] and _kept(tmp_path) == [("shared more", "")]
 
 
 def test_condensing_keeps_the_chat_and_files_a_copy(tmp_path, monkeypatch):
