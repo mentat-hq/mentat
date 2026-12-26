@@ -13,8 +13,9 @@ let ids = 0;
 window.mentatPage = { take(m) {
   return (locals.get((m as Msg).type) ?? []).some((on) => on(m as Msg) !== false);
 } };
-/** Takes over a message that the panel meant for VS Code. false from on: not this one, it goes to the next taker or to mentat. */
-export function local(type: string, on: Take): void { locals.set(type, [...(locals.get(type) ?? []), on]); }
+/** Takes over a message that the panel meant for VS Code. false from on: not this one, it goes to
+ *  the taker before it, then to mentat: the last to ask comes first. */
+export function local(type: string, on: Take): void { locals.set(type, [on, ...(locals.get(type) ?? [])]); }
 
 /** To mentat (webhost.py), as the panel's own messages go. */
 export function post(m: Msg): void { api.postMessage(m); }

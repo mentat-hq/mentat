@@ -38,36 +38,6 @@
     pick: () => pick,
     pickFolder: () => pickFolder
   });
-  async function pick(_o) {
-    return null;
-  }
-  async function confirm(_text, _yes, _danger = false) {
-    return false;
-  }
-  async function askText(_o) {
-    return null;
-  }
-  async function pickFolder(_o) {
-    return null;
-  }
-  function notice(_n) {
-  }
-  function mountDialogs() {
-  }
-
-  // src/app/FileList.tsx
-  var FileList_exports = {};
-  __export(FileList_exports, {
-    FileFind: () => FileFind,
-    FileList: () => FileList,
-    Stats: () => Stats,
-    clearList: () => clearList,
-    focusList: () => focusList,
-    folderOf: () => folderOf,
-    keepPick: () => keepPick,
-    nameOf: () => nameOf,
-    startList: () => startList
-  });
 
   // node_modules/@solidjs/signals/dist/prod/core/error.js
   var NotReadyError = class extends Error {
@@ -168,11 +138,11 @@
 
   // node_modules/@solidjs/signals/dist/prod/core/owner.js
   function markDisposal(e) {
-    let n = e.pe;
-    while (n) {
-      n.R |= REACTIVE_ZOMBIE;
-      markDisposal(n);
-      n = n.Ge;
+    let n2 = e.pe;
+    while (n2) {
+      n2.R |= REACTIVE_ZOMBIE;
+      markDisposal(n2);
+      n2 = n2.Ge;
     }
   }
   var cleanupError;
@@ -185,22 +155,22 @@
     }
   }
   function rethrowCleanupError(e) {
-    const n = cleanupError;
+    const n2 = cleanupError;
     cleanupError = void 0;
-    if (n && !e) throw n[0];
+    if (n2 && !e) throw n2[0];
   }
   function unlink(e) {
-    const n = e.Me;
+    const n2 = e.Me;
     const r = e.Ge;
-    if (n !== null) n.Ge = r;
+    if (n2 !== null) n2.Ge = r;
     else e._parent.pe = r;
-    if (r !== null) r.Me = n;
+    if (r !== null) r.Me = n2;
     e.Me = null;
   }
-  function disposeChildren(e, n = false, r) {
+  function disposeChildren(e, n2 = false, r) {
     const t = e.R;
     if (t & REACTIVE_DISPOSED) return;
-    if (n) {
+    if (n2) {
       if (!r && e.T !== null && (e.T.me !== null || e.T.Le !== null)) disposeChildren(e, false, true);
       e.R = t | REACTIVE_DISPOSED;
       if (e.X) {
@@ -220,27 +190,27 @@
       l = l.Ge;
     }
     if (!r) e.be = 0;
-    if (n && !r && !(t & REACTIVE_ZOMBIE) && e._parent !== null && !(e._parent.R & REACTIVE_DISPOSED)) {
+    if (n2 && !r && !(t & REACTIVE_ZOMBIE) && e._parent !== null && !(e._parent.R & REACTIVE_DISPOSED)) {
       unlink(e);
     }
     runDisposal(e, r);
-    if (n && e.ze) {
-      const n2 = e.ze;
+    if (n2 && e.ze) {
+      const n3 = e.ze;
       e.ze = void 0;
-      runCleanup(n2);
+      runCleanup(n3);
     }
   }
-  function linkChild(e, n) {
+  function linkChild(e, n2) {
     const r = e.pe;
-    n.Me = null;
-    n.Ge = r;
-    if (r !== null) r.Me = n;
-    e.pe = n;
+    n2.Me = null;
+    n2.Ge = r;
+    if (r !== null) r.Me = n2;
+    e.pe = n2;
   }
-  function runDisposal(e, n) {
-    const r = n ? e.T.Le : e.ke;
+  function runDisposal(e, n2) {
+    const r = n2 ? e.T.Le : e.ke;
     if (!r) return;
-    if (n) e.T.Le = null;
+    if (n2) e.T.Le = null;
     else e.ke = null;
     if (Array.isArray(r)) {
       for (let e2 = r.length - 1; e2 >= 0; e2--) {
@@ -250,37 +220,37 @@
       runCleanup(r);
     }
   }
-  function childId(e, n) {
+  function childId(e, n2) {
     while (e.l & CONFIG_TRANSPARENT && e._parent) e = e._parent;
-    if (e.id != null) return formatId(e.id, n ? e.be++ : e.be);
+    if (e.id != null) return formatId(e.id, n2 ? e.be++ : e.be);
     throw new Error();
   }
   function getNextChildId(e) {
     return childId(e, true);
   }
-  function inheritId(e, n, r) {
-    return e?.id ?? (n ? r?.id : r?.id != null ? getNextChildId(r) : void 0);
+  function inheritId(e, n2, r) {
+    return e?.id ?? (n2 ? r?.id : r?.id != null ? getNextChildId(r) : void 0);
   }
-  function formatId(e, n) {
-    const r = n.toString(36), t = r.length - 1;
+  function formatId(e, n2) {
+    const r = n2.toString(36), t = r.length - 1;
     return e + (t ? String.fromCharCode(64 + t) : "") + r;
   }
   function getOwner() {
     return context;
   }
-  function cleanup(e, n = context) {
-    if (!n) return e;
-    if (!n.ke) n.ke = e;
-    else if (Array.isArray(n.ke)) n.ke.push(e);
-    else n.ke = [n.ke, e];
+  function cleanup(e, n2 = context) {
+    if (!n2) return e;
+    if (!n2.ke) n2.ke = e;
+    else if (Array.isArray(n2.ke)) n2.ke.push(e);
+    else n2.ke = [n2.ke, e];
     return e;
   }
   function park(e) {
-    const n = e.Ke, r = n?.R & REACTIVE_RECOMPUTING_DEPS && !(e.R & REACTIVE_DISPOSED) && ext(n);
+    const n2 = e.Ke, r = n2?.R & REACTIVE_RECOMPUTING_DEPS && !(e.R & REACTIVE_DISPOSED) && ext(n2);
     if (r) {
       unlink(e);
       e.R |= REACTIVE_ZOMBIE;
-      e._parent = n;
+      e._parent = n2;
       markDisposal(e);
       e.Ge = r.me;
       return r.me = e;
@@ -292,10 +262,10 @@
     if (cleanupError && !globalQueue.Y) rethrowCleanupError();
   }
   function createOwner(e) {
-    const n = context;
+    const n2 = context;
     const r = e?.transparent ?? false;
     const t = {
-      id: inheritId(e, r, n),
+      id: inheritId(e, r, n2),
       l: r ? CONFIG_TRANSPARENT : 0,
       // Present from birth: disposeChildren marks death here on roots too, and
       // a first store of a missing property is a shape transition plus a
@@ -303,22 +273,22 @@
       // was 12 KB and most of disposal's time.
       R: REACTIVE_NONE,
       Qe: true,
-      Ke: creatorPass(n),
+      Ke: creatorPass(n2),
       pe: null,
       Ge: null,
       Me: null,
       ke: null,
-      A: n?.A || defaultContext,
+      A: n2?.A || defaultContext,
       be: 0,
       T: null,
-      _parent: n,
+      _parent: n2,
       dispose: disposeRootSelf
     };
-    if (n) linkChild(n, t);
+    if (n2) linkChild(n2, t);
     return t;
   }
-  function createRoot(e, n) {
-    const r = createOwner(n);
+  function createRoot(e, n2) {
+    const r = createOwner(n2);
     return runWithOwner(r, e, disposeRootSelf.bind(r, true));
   }
 
@@ -356,7 +326,7 @@
   var externalUntrackHook = void 0;
   var transactions = [];
   function newTransaction(e, o = null) {
-    const n = {
+    const n2 = {
       ln: [],
       rn: [[], []],
       fn: [],
@@ -371,8 +341,8 @@
       un: false,
       I: null
     };
-    if (!e) transactions.push(n);
-    return n;
+    if (!e) transactions.push(n2);
+    return n2;
   }
   var passLane = null;
   function setPassLane(e) {
@@ -404,10 +374,10 @@
   }
   function joinFuture(e) {
     if (laneStageHook && e?.P) return;
-    const o = e && liveTx(e), n = flushTransaction;
-    if (n === null) {
+    const o = e && liveTx(e), n2 = flushTransaction;
+    if (n2 === null) {
       if (e === null || o) flushTransaction = o || newTransaction(false);
-    } else if (o) merge(o, n);
+    } else if (o) merge(o, n2);
     if (!globalQueue.Y) schedule();
   }
   var adopted = [];
@@ -431,10 +401,10 @@
     return e.tt !== 0 || blockedBy(e.ln, e) || !!lanesBlockedHook?.(e);
   }
   var judge = null;
-  function blockedBy(e, o, n) {
+  function blockedBy(e, o, n2) {
     for (let t = 0; t < e.length; t++) {
       const l = e[t];
-      if (!(l.m & STATUS_PENDING) || l.R & REACTIVE_DISPOSED || l.l & CONFIG_GUESS || l.T.Re !== null && txOf(l) !== o || n && !n(l, o) || // A guess lane's member waiting on re-asks only (`reasks`) keeps what
+      if (!(l.m & STATUS_PENDING) || l.R & REACTIVE_DISPOSED || l.l & CONFIG_GUESS || l.T.Re !== null && txOf(l) !== o || n2 && !n2(l, o) || // A guess lane's member waiting on re-asks only (`reasks`) keeps what
       // it shows, and a `refresh()` holds nothing new (D-34 ¶3): it does not
       // keep the lane's other work off the screen (#4834: a memo over the
       // shown guess and a fresh answer stayed on its stale committed value).
@@ -444,8 +414,8 @@
         continue;
       }
       for (let e2 = l.o; e2 !== null; e2 = e2.t) {
-        const n2 = e2.u;
-        if ((n2.i === EFFECT_RENDER && n2.m & STATUS_PENDING && !(observeFlightHook && n2.l & CONFIG_AHEAD && !o.P) || n2.R & REACTIVE_FRAME_READ || n2.l & CONFIG_REDERIVE && n2.m === STATUS_PENDING) && (e2.Ne === n2.de || n2.T?.U != null) && !(n2.R & REACTIVE_DISPOSED) && onScreen(n2, judge ?? o)) return true;
+        const n3 = e2.u;
+        if ((n3.i === EFFECT_RENDER && n3.m & STATUS_PENDING && !(observeFlightHook && n3.l & CONFIG_AHEAD && !o.P) || n3.R & REACTIVE_FRAME_READ || n3.l & CONFIG_REDERIVE && n3.m === STATUS_PENDING) && (e2.Ne === n3.de || n3.T?.U != null) && !(n3.R & REACTIVE_DISPOSED) && onScreen(n3, judge ?? o)) return true;
       }
     }
     return false;
@@ -472,19 +442,19 @@
     list(e, o);
   }
   function list(e, o) {
-    const n = ext(e);
-    if (n.Re === o) return;
-    n.Re = o;
+    const n2 = ext(e);
+    if (n2.Re === o) return;
+    n2.Re = o;
     o.ln.push(e);
   }
   function holdFrame(e, o) {
-    for (let n = e.pe; n !== null; n = n.Ge) {
-      if (n.T?.Re?.P) continue;
-      if (n.X !== void 0) {
-        if (!(n.l & CONFIG_HELD)) holdNode(n, o);
-        n.l |= CONFIG_HELD_FRAME;
+    for (let n2 = e.pe; n2 !== null; n2 = n2.Ge) {
+      if (n2.T?.Re?.P) continue;
+      if (n2.X !== void 0) {
+        if (!(n2.l & CONFIG_HELD)) holdNode(n2, o);
+        n2.l |= CONFIG_HELD_FRAME;
       }
-      holdFrame(n, o);
+      holdFrame(n2, o);
     }
   }
   function unhold(e) {
@@ -523,9 +493,9 @@
     halted = true;
     rethrowCleanupError(true);
     let o = HALTED;
-    const n = e !== void 0 && globalThis.reportError;
-    n || e === void 0 ? console.error(o) : console.error(o, e);
-    n && n(e);
+    const n2 = e !== void 0 && globalThis.reportError;
+    n2 || e === void 0 ? console.error(o) : console.error(o, e);
+    n2 && n2(e);
   }
   function notifyHalted() {
     if (haltNotified) return;
@@ -573,8 +543,8 @@
       const o = e !== null && !e.P ? resolveTx(e) : null;
       if (o !== null) {
         const e2 = pendingNodes.length;
-        for (let n3 = 0; n3 < e2; n3++) {
-          const e3 = pendingNodes[n3];
+        for (let n4 = 0; n4 < e2; n4++) {
+          const e3 = pendingNodes[n4];
           if (!(e3.l & (CONFIG_HELD | CONFIG_OVERRIDE)) && (e3.T === null || e3.T.Re === null || !e3.T.Re.P)) {
             if (e3.ue === NOT_PENDING && e3.m & STATUS_UNINITIALIZED && e3.i !== EFFECT_RENDER) continue;
             if (e3.ue !== NOT_PENDING && !(e3.m & (STATUS_PENDING | STATUS_UNINITIALIZED)) && e3.T?.me == null && e3.T?.Le == null && // A recovery to the last good value is a change of answer
@@ -596,10 +566,10 @@
         }
         pendingNodes.length = 0;
         storeParkHook?.(o);
-        const n2 = deferredZombies.splice(0);
+        const n3 = deferredZombies.splice(0);
         if (observeFlightHook) {
-          n2.sort((e3, o2) => e3.he - o2.he);
-          for (const e3 of n2) {
+          n3.sort((e3, o2) => e3.he - o2.he);
+          for (const e3 of n3) {
             const o2 = e3.o;
             if ((e3.R & (REACTIVE_DISPOSED | REACTIVE_ZOMBIE)) === REACTIVE_ZOMBIE && e3.l & CONFIG_VERDICT && !(o2 && o2.u === e3._parent && !o2.t) && !(laneStageHook && zombieState(e3) === 1)) recompute(e3);
           }
@@ -612,7 +582,7 @@
         }
       }
       if (heldTrims.length) heldTrims.length = 0;
-      const n = this.rn;
+      const n2 = this.rn;
       let t = null;
       if (laneSeamsHook) {
         this.rn = t = [[], []];
@@ -634,8 +604,8 @@
       releaseAmbientMarksHook?.(l);
       const s = l !== null;
       for (let e2 = 0; e2 < 2; e2++) {
-        if (s) append(l.rn[e2], n[e2]);
-        this.rn[e2] = s || t?.[e2].length || this.rn[e2].length ? (t ? t[e2] : []).concat(s ? [] : n[e2], this.rn[e2]) : n[e2];
+        if (s) append(l.rn[e2], n2[e2]);
+        this.rn[e2] = s || t?.[e2].length || this.rn[e2].length ? (t ? t[e2] : []).concat(s ? [] : n2[e2], this.rn[e2]) : n2[e2];
       }
       if (deferredZombies.length !== 0) {
         const e2 = deferredZombies.splice(0).sort((e3, o2) => e3.he - o2.he);
@@ -652,8 +622,8 @@
         runQueue(o, e);
       }
     }
-    enqueue(e, o, n = passLane) {
-      if (e) (n?.P ? n : this).rn[e - 1].push(o);
+    enqueue(e, o, n2 = passLane) {
+      if (e) (n2?.P ? n2 : this).rn[e - 1].push(o);
       schedule();
     }
     /** Status reaching the root: pending is absorbed (the root mount defers —
@@ -670,10 +640,10 @@
      * A boundary between the observer and the root (boundaries.ts) is asked
      * first: a fallback catches what is not ready under it, and the root
      * never hears of it. */
-    notify(e, o, n, t) {
-      if (catchHook?.(e, n & o, t)) return true;
+    notify(e, o, n2, t) {
+      if (catchHook?.(e, n2 & o, t)) return true;
       if (o & STATUS_PENDING) {
-        if (n & STATUS_PENDING) {
+        if (n2 & STATUS_PENDING) {
           if (passLane === null) joinFuture(null);
         }
         return true;
@@ -683,8 +653,8 @@
   };
   function reruns(e) {
     let o;
-    for (let n = 0; n < e.fn.length; n++) {
-      const t = e.fn[n];
+    for (let n2 = 0; n2 < e.fn.length; n2++) {
+      const t = e.fn[n2];
       const l = t.T?.U?.source;
       if (t.R & REACTIVE_DISPOSED || t.m & STATUS_ERROR && (t.i || !(t.l & CONFIG_FRAME)) && l !== t && (l?.m ?? STATUS_ERROR) & STATUS_ERROR) continue;
       if (t.R & REACTIVE_FRAME_READ || observeFlightHook && t.l & CONFIG_VERDICT) {
@@ -703,10 +673,10 @@
     const o = reruns(e);
     if (releaseMarksHook && e.I !== null) releaseMarksHook(e.I);
     for (let o2 = 0; o2 < e.ln.length; o2++) {
-      const n = e.ln[o2];
-      if (n.T.Re === null || txOf(n) !== e) continue;
-      n.T.Re = null;
-      commitPendingNode(n);
+      const n2 = e.ln[o2];
+      if (n2.T.Re === null || txOf(n2) !== e) continue;
+      n2.T.Re = null;
+      commitPendingNode(n2);
     }
     if (o) globalQueue.rn[1].push(() => releaseQueues(e));
     else releaseQueues(e);
@@ -718,7 +688,7 @@
     }
   }
   function append(e, o) {
-    for (let n = 0; n < o.length; n++) e.push(o[n]);
+    for (let n2 = 0; n2 < o.length; n2++) e.push(o[n2]);
   }
   var pendingNodes = [];
   var heldRewrites = [];
@@ -738,11 +708,11 @@
   function insertSubs(e) {
     e.we = notifyEpoch;
     const o = e.l;
-    const n = (o & CONFIG_HAS_SNAPSHOT) !== 0 && e.T?.De !== void 0;
+    const n2 = (o & CONFIG_HAS_SNAPSHOT) !== 0 && e.T?.De !== void 0;
     for (let o2 = e.o; o2 !== null; o2 = o2.t) {
       const t = o2.u;
       if (t.R & REACTIVE_RECOMPUTING_DEPS && o2.Ne === t.de && (o2 !== t._ || !e.X)) t.R |= REACTIVE_MISSED_WAKE;
-      if (n && t.l & CONFIG_IN_SNAPSHOT_SCOPE) {
+      if (n2 && t.l & CONFIG_IN_SNAPSHOT_SCOPE) {
         t.R |= REACTIVE_SNAPSHOT_STALE;
         continue;
       }
@@ -751,12 +721,12 @@
     }
   }
   function reasks(e, o = new NewSet()) {
-    return [...e.T.se ?? [e]].every((n) => n === e ? n.T.Ve : o.has(n) || (o.add(n), reasks(n, o)));
+    return [...e.T.se ?? [e]].every((n2) => n2 === e ? n2.T.Ve : o.has(n2) || (o.add(n2), reasks(n2, o)));
   }
   function laneDirty(e, o) {
     insertSubs(e);
-    for (let n = e.o; n !== null; n = n.t) {
-      const t = n.u;
+    for (let n2 = e.o; n2 !== null; n2 = n2.t) {
+      const t = n2.u;
       let l = t.T?.Re, s = t.i === EFFECT_RENDER;
       if ((t.m & (STATUS_PENDING | STATUS_UNINITIALIZED)) === STATUS_PENDING && !(t.l & CONFIG_OVERRIDE) && (reasks(t) || !t.i && l && !l.P && resolveTx(l) === resolveTx(o._parent))) list(t, l = o);
       if (s && e.l & CONFIG_VERDICT) t.l |= CONFIG_VERDICT, t.R &= ~REACTIVE_LANE_DIRTY;
@@ -783,10 +753,10 @@
       return;
     }
     const o = (e.m & STATUS_PENDING) !== 0 && (e.ue === NOT_PENDING || superseded(e));
-    const n = e.l & CONFIG_STAGED_ERROR;
+    const n2 = e.l & CONFIG_STAGED_ERROR;
     if (!o && e.T) e.T.Te = null;
     e.l = o ? e.l & -1048833 | CONFIG_INPUTS_PUBLISHED : e.l & -3147137;
-    if (n) {
+    if (n2) {
       const o2 = e.ue;
       e.ue = NOT_PENDING;
       e.ie = clock + 1;
@@ -838,7 +808,7 @@
     rethrowCleanupError();
   }
   function runQueue(e, o) {
-    for (const n of e) runItem(n, o);
+    for (const n2 of e) runItem(n2, o);
   }
   function runItem(e, o) {
     typeof e === "function" ? e(o) : GlobalQueue.q(e, o);
@@ -852,16 +822,16 @@
   function actualInsertIntoHeap(e, t) {
     const E = creatorPass(e._parent)?.he ?? -1;
     if (E >= e.he) e.he = E + 1;
-    const n = e.he;
-    const I = t.et[n];
-    if (I === void 0) t.et[n] = e;
+    const n2 = e.he;
+    const I = t.et[n2];
+    if (I === void 0) t.et[n2] = e;
     else {
       const t2 = I.We;
       t2.ve = e;
       e.We = t2;
       I.We = e;
     }
-    if (n > t.Et) t.Et = n;
+    if (n2 > t.Et) t.Et = n2;
   }
   function insertIntoHeap(e, t) {
     let E = e.R;
@@ -884,13 +854,13 @@
     const E = e.R;
     if (!(E & (REACTIVE_IN_HEAP | REACTIVE_IN_HEAP_HEIGHT))) return;
     e.R = E & -25;
-    const n = e.he;
-    if (e.We === e) t.et[n] = void 0;
+    const n2 = e.he;
+    if (e.We === e) t.et[n2] = void 0;
     else {
       const E2 = e.ve;
-      const I = t.et[n];
+      const I = t.et[n2];
       const i = E2 ?? I;
-      if (e === I) t.et[n] = E2;
+      if (e === I) t.et[n2] = E2;
       else e.We.ve = E2;
       i.We = e.We;
     }
@@ -930,8 +900,8 @@
     deleteFromHeap(e, t);
     let E = e.he;
     for (let t2 = e.C; t2; t2 = t2.G) {
-      const n = t2.S;
-      if (n.X && t2.Ne === e.de && n.he >= E) E = n.he + 1;
+      const n2 = t2.S;
+      if (n2.X && t2.Ne === e.de && n2.he >= E) E = n2.he + 1;
     }
     if (e.he !== E) {
       e.he = E;
@@ -953,31 +923,31 @@
   // node_modules/@solidjs/signals/dist/prod/core/graph.js
   var slotUnobservedHook;
   function unlinkSubs(e) {
-    const n = e.S;
+    const n2 = e.S;
     const l = e.G;
     const o = e.t;
     const s = e.en;
     if (o !== null) o.en = s;
-    else n.Ze = s;
+    else n2.Ze = s;
     if (s !== null) s.t = o;
     else {
-      n.o = o;
+      n2.o = o;
       if (o === null) {
-        if (n.l & CONFIG_SLOT_NODE) slotUnobservedHook(n);
-        else if (n.T?.Ye) runCleanup(n.T.Ye);
-        n.X && n.l & CONFIG_AUTO_DISPOSE && !(n.R & REACTIVE_ZOMBIE) && !(n.m & STATUS_PENDING) && (deferredReleases ? deferredReleases.push(n) : unobserved(n));
+        if (n2.l & CONFIG_SLOT_NODE) slotUnobservedHook(n2);
+        else if (n2.T?.Ye) runCleanup(n2.T.Ye);
+        n2.X && n2.l & CONFIG_AUTO_DISPOSE && !(n2.R & REACTIVE_ZOMBIE) && !(n2.m & STATUS_PENDING) && (deferredReleases ? deferredReleases.push(n2) : unobserved(n2));
       }
     }
     return l;
   }
   function trimStaleDeps(e) {
-    const n = e._;
-    let l = n !== null ? n.G : e.C;
+    const n2 = e._;
+    let l = n2 !== null ? n2.G : e.C;
     if (l !== null) {
       do {
         l = unlinkSubs(l);
       } while (l !== null);
-      if (n !== null) n.G = null;
+      if (n2 !== null) n2.G = null;
       else e.C = null;
     }
   }
@@ -1004,44 +974,44 @@
     }
     dormantNodes.clear();
   }
-  function link(e, n) {
-    const l = n._;
+  function link(e, n2) {
+    const l = n2._;
     if (l !== null && l.S === e) return;
     let o = null;
-    const s = n.R & REACTIVE_RECOMPUTING_DEPS;
+    const s = n2.R & REACTIVE_RECOMPUTING_DEPS;
     if (s) {
-      o = l !== null ? l.G : n.C;
+      o = l !== null ? l.G : n2.C;
       if (o !== null && o.S === e) {
-        o.Ne = n.de;
-        return n._ = o;
+        o.Ne = n2.de;
+        return n2._ = o;
       }
     }
     const r = e.Ze;
-    if (r !== null && r.u === n && (!s || r.Ne === n.de)) return;
-    const t = n._ = e.Ze = {
+    if (r !== null && r.u === n2 && (!s || r.Ne === n2.de)) return;
+    const t = n2._ = e.Ze = {
       S: e,
-      u: n,
+      u: n2,
       G: o,
       en: r,
       t: null,
-      Ne: n.de
+      Ne: n2.de
     };
     if (l !== null) l.G = t;
-    else n.C = t;
+    else n2.C = t;
     if (r !== null) r.t = t;
     else e.o = t;
     bumpNotifyEpoch();
   }
 
   // node_modules/@solidjs/signals/dist/prod/core/async.js
-  function addPendingSource(e, n) {
-    if (e.T?.se?.has(n)) return false;
-    (ext(e).se ??= new NewSet()).add(n);
+  function addPendingSource(e, n2) {
+    if (e.T?.se?.has(n2)) return false;
+    (ext(e).se ??= new NewSet()).add(n2);
     return true;
   }
-  function removePendingSource(e, n) {
+  function removePendingSource(e, n2) {
     const t = e.T?.se;
-    if (!t?.delete(n)) return false;
+    if (!t?.delete(n2)) return false;
     if (!t.size) e.T.se = void 0;
     return true;
   }
@@ -1051,34 +1021,34 @@
   function clearPendingSources(e) {
     if (e.T !== null) e.T.se = void 0;
   }
-  function retryReaches(e, n) {
+  function retryReaches(e, n2) {
     for (let t = e.C; t; t = t.G) {
       const e2 = t.S;
-      if (!(e2.R & REACTIVE_DISPOSED) && (e2 === n ? e2.m & STATUS_PENDING : e2.T?.se?.has(n))) return true;
+      if (!(e2.R & REACTIVE_DISPOSED) && (e2 === n2 ? e2.m & STATUS_PENDING : e2.T?.se?.has(n2))) return true;
     }
     return false;
   }
-  function parkLoadingWindow(e, n) {
+  function parkLoadingWindow(e, n2) {
     ext(e).fe = true;
-    if (n.source) addPendingSource(e, n.source);
-    if (!(e.m & STATUS_ERROR)) setPendingError(e, n.source, n);
+    if (n2.source) addPendingSource(e, n2.source);
+    if (!(e.m & STATUS_ERROR)) setPendingError(e, n2.source, n2);
   }
-  function setPendingError(e, n, t) {
-    if (!n) {
+  function setPendingError(e, n2, t) {
+    if (!n2) {
       if (e.T !== null) e.T.U = null;
       return;
     }
-    const r = t instanceof NotReadyError && t.source === n ? t : e.T?.U;
-    ext(e).U = r instanceof NotReadyError && r.source === n ? r : new NotReadyError(n);
+    const r = t instanceof NotReadyError && t.source === n2 ? t : e.T?.U;
+    ext(e).U = r instanceof NotReadyError && r.source === n2 ? r : new NotReadyError(n2);
   }
-  function forEachDependent(e, n) {
-    for (let t = e.o; t !== null; t = t.t) n(t.u, t);
+  function forEachDependent(e, n2) {
+    for (let t = e.o; t !== null; t = t.t) n2(t.u, t);
   }
-  function walkDependents(e, n) {
+  function walkDependents(e, n2) {
     const t = new NewSet();
     const visit = (e2) => {
       const r = t.has(e2);
-      if (n(e2, r) !== false && !r) {
+      if (n2(e2, r) !== false && !r) {
         t.add(e2);
         forEachDependent(e2, visit);
       }
@@ -1089,41 +1059,41 @@
     if (e.X && e.l & CONFIG_AUTO_DISPOSE && !e.o && !(e.R & REACTIVE_ZOMBIE) && !(e.m & STATUS_PENDING)) e.R & REACTIVE_IN_HEAP ? e.R |= REACTIVE_RELEASE_AFTER : unobserved(e);
   }
   function releaseSettledDependents(e) {
-    let n;
+    let n2;
     walkDependents(e, (e2, t) => {
-      if (!t && !e2.o && e2.l & CONFIG_AUTO_DISPOSE) (n ??= []).push(e2);
+      if (!t && !e2.o && e2.l & CONFIG_AUTO_DISPOSE) (n2 ??= []).push(e2);
     });
-    if (n) for (const e2 of n) releaseIfSettledUnobserved(e2);
+    if (n2) for (const e2 of n2) releaseIfSettledUnobserved(e2);
   }
-  function stageError(e, n, t) {
+  function stageError(e, n2, t) {
     if (!(e.l & CONFIG_HELD || t && e.R & REACTIVE_STAGED_READ && globalQueue.Y && !e.rr) || passLane) return false;
     clearPendingSources(e);
     if (e.T) e.T.fe = false;
     if (!((e.m &= STATUS_ERROR | STATUS_UNINITIALIZED) & STATUS_ERROR)) setPendingError(e);
-    e.ue = n instanceof StatusError ? n : new StatusError(e, n);
+    e.ue = n2 instanceof StatusError ? n2 : new StatusError(e, n2);
     e.l |= CONFIG_STAGED | CONFIG_STAGED_ERROR;
     settlePendingSource(e);
     schedule();
     return true;
   }
-  function settleErroredDependents(e, n) {
+  function settleErroredDependents(e, n2) {
     let t = false;
     walkDependents(e, (e2, r) => {
-      if (!r && e2.T?.U === n) {
+      if (!r && e2.T?.U === n2) {
         enqueueSub(e2);
         t = true;
       }
     });
     if (t) schedule();
   }
-  function settlePendingSource(e, n = e) {
-    removePendingSource(e, n);
+  function settlePendingSource(e, n2 = e) {
+    removePendingSource(e, n2);
     let t = false;
     let r;
     walkDependents(e, (o, s) => {
       if (s || // Another dependency may still carry the source. Not marked visited: that
       // dependency may be a later branch of this walk.
-      n !== e && retryReaches(o, n) || !removePendingSource(o, n))
+      n2 !== e && retryReaches(o, n2) || !removePendingSource(o, n2))
         return holdWorkHook && (o.l & CONFIG_VERDICT ? enqueueSub(o) : stageMarkHook(o, e)), false;
       o.ie = clock;
       const i = o.T?.se?.values().next().value;
@@ -1133,7 +1103,7 @@
       } else {
         o.m &= ~STATUS_PENDING;
         if (!u) setPendingError(o);
-        if (o.l & CONFIG_HELD && !(n.m & STATUS_PENDING)) joinFuture(txOf(o));
+        if (o.l & CONFIG_HELD && !(n2.m & STATUS_PENDING)) joinFuture(txOf(o));
         if (o.T?.fe) {
           enqueueSub(o);
           t = true;
@@ -1150,19 +1120,19 @@
     return e != null && typeof e === "object" && typeof e.then === "function";
   }
   function releaseFlightTeardown(e) {
-    const n = e.T?.Se;
-    if (n != null) {
+    const n2 = e.T?.Se;
+    if (n2 != null) {
       e.T.Se = null;
-      n();
+      n2();
     }
   }
-  function handleAsync(e, n, t, r) {
+  function handleAsync(e, n2, t, r) {
     let o = false;
     let s = false;
-    if (typeof n === "object" && n !== null) {
+    if (typeof n2 === "object" && n2 !== null) {
       untrack(() => {
-        o = n[Symbol.asyncIterator];
-        s = !o && isThenable(n);
+        o = n2[Symbol.asyncIterator];
+        s = !o && isThenable(n2);
       });
     }
     if (!s && !o) {
@@ -1171,15 +1141,15 @@
         if (holdWorkHook) e.l &= ~CONFIG_ASYNC;
       }
       e.Ie = false;
-      return n;
+      return n2;
     }
-    ext(e).Ee = n;
+    ext(e).Ee = n2;
     if (holdWorkHook) e.l |= CONFIG_ASYNC;
     e.T.ce = question || MAINLINE_QUESTION;
     e.T.se = void 0;
     let i;
     const handleError = (t2) => {
-      if (e.T?.Ee !== n) return;
+      if (e.T?.Ee !== n2) return;
       let o2 = t2 instanceof NotReadyError;
       if (o2 && e.Ie) {
         clearInFlight(e);
@@ -1197,7 +1167,7 @@
       r?.(t2, o2);
     };
     const asyncWrite = (r2, o2) => {
-      if (e.T?.Ee !== n) return;
+      if (e.T?.Ee !== n2) return;
       if (e.R & REACTIVE_DIRTY && !(holdWorkHook && e.m & STATUS_UNINITIALIZED)) return;
       const s2 = holdWorkHook && pendingNodes.some((e2) => e2.ue !== NOT_PENDING);
       const i2 = e.m & STATUS_UNINITIALIZED;
@@ -1258,7 +1228,7 @@
             t3 = r4;
             l2 = true;
             if (r4.done) u2 = true;
-          } else if (e.T?.Ee !== n) {
+          } else if (e.T?.Ee !== n2) {
             return;
           } else if (!r4.done) {
             s2 = true;
@@ -1277,7 +1247,7 @@
           if (S && f) {
             r3 = t4;
             a = true;
-          } else if (e.T?.Ee === n) {
+          } else if (e.T?.Ee === n2) {
             u2 = true;
             handleError(t4);
             settleAutodispose();
@@ -1302,7 +1272,7 @@
       return s2 || l;
     };
     let u = null;
-    const flattenIfIterable = (e2, n2) => {
+    const flattenIfIterable = (e2, n3) => {
       let t2 = false;
       if (typeof e2 === "object" && e2 !== null) {
         untrack(() => {
@@ -1311,19 +1281,19 @@
       }
       if (!t2) return false;
       i = void 0;
-      const r2 = consumeIterator(e2, n2);
-      if (!n2) u = r2;
+      const r2 = consumeIterator(e2, n3);
+      if (!n3) u = r2;
       return true;
     };
     if (s) {
       let t2 = false, r2 = false, o2, s2 = true;
-      n.then((r3) => {
+      n2.then((r3) => {
         if (s2) {
           i = r3;
           t2 = true;
         } else {
           try {
-            if (e.T?.Ee === n && !(e.R & REACTIVE_DISPOSED) && flattenIfIterable(r3, e)) return;
+            if (e.T?.Ee === n2 && !(e.R & REACTIVE_DISPOSED) && flattenIfIterable(r3, e)) return;
             asyncWrite(r3);
           } catch (e2) {
             handleError(e2);
@@ -1349,7 +1319,7 @@
         e.Ie = false;
       }
     }
-    if (o) flattenIfIterable(n);
+    if (o) flattenIfIterable(n2);
     if (u !== null) {
       if (!u) {
         if (e.Ie) return e.le;
@@ -1359,37 +1329,37 @@
     }
     return i;
   }
-  function clearStatus(e, n = false) {
+  function clearStatus(e, n2 = false) {
     if (e.T?.se) clearPendingSources(e);
     if (e.T?.fe) e.T.fe = false;
-    e.m = n ? 0 : e.m & STATUS_UNINITIALIZED;
+    e.m = n2 ? 0 : e.m & STATUS_UNINITIALIZED;
     if (e.T?.U) setPendingError(e);
     const t = statusNotifierOf(e);
     if (t) t.call(e);
   }
-  function landStatus(e, n = false) {
+  function landStatus(e, n2 = false) {
     const t = e.T?.se;
     if (t && (t.delete(e), t.size)) {
       e.T.fe = false;
-      if (n) e.m = STATUS_PENDING;
+      if (n2) e.m = STATUS_PENDING;
       setPendingError(e, t.values().next().value);
-    } else clearStatus(e, n);
+    } else clearStatus(e, n2);
   }
-  function notifyStatus(e, n, t) {
-    if (n === STATUS_ERROR && !(t instanceof StatusError) && !(t instanceof NotReadyError)) t = new StatusError(e, t);
-    const r = n === STATUS_PENDING && t instanceof NotReadyError && t.source;
+  function notifyStatus(e, n2, t) {
+    if (n2 === STATUS_ERROR && !(t instanceof StatusError) && !(t instanceof NotReadyError)) t = new StatusError(e, t);
+    const r = n2 === STATUS_PENDING && t instanceof NotReadyError && t.source;
     if (r) {
       if (e.m & STATUS_ERROR) e.T.Te = e.T.U;
       addPendingSource(e, r);
     } else clearPendingSources(e);
-    e.m = n | (n === STATUS_ERROR ? e.m & (STATUS_UNINITIALIZED | STATUS_NO_VALUE) ? STATUS_NO_VALUE : 0 : n === STATUS_PENDING && e.m & STATUS_NO_VALUE ? STATUS_UNINITIALIZED : e.m & STATUS_UNINITIALIZED);
+    e.m = n2 | (n2 === STATUS_ERROR ? e.m & (STATUS_UNINITIALIZED | STATUS_NO_VALUE) ? STATUS_NO_VALUE : 0 : n2 === STATUS_PENDING && e.m & STATUS_NO_VALUE ? STATUS_UNINITIALIZED : e.m & STATUS_UNINITIALIZED);
     if (r) setPendingError(e, r, t);
     else ext(e).U = t;
-    if (guessing && n === STATUS_PENDING && e.l & CONFIG_GUESS) {
+    if (guessing && n2 === STATUS_PENDING && e.l & CONFIG_GUESS) {
       if (passLane === null && !(e.R & REACTIVE_REASK)) {
         joinFuture(txOf(e)._parent);
-        forEachDependent(e, (e2, n2) => {
-          if (n2.Ce === e2.de) enqueueSub(e2), schedule();
+        forEachDependent(e, (e2, n3) => {
+          if (n3.Ce === e2.de) enqueueSub(e2), schedule();
         });
       }
       return;
@@ -1399,14 +1369,14 @@
       o.call(e);
       return;
     }
-    propagateStatus(e, n, t);
+    propagateStatus(e, n2, t);
   }
-  function propagateStatus(e, n, t) {
-    const r = n === STATUS_PENDING && t instanceof NotReadyError && t.source;
+  function propagateStatus(e, n2, t) {
+    const r = n2 === STATUS_PENDING && t instanceof NotReadyError && t.source;
     forEachDependent(e, (o, s) => {
       o.ie = clock;
-      if (o.l & CONFIG_REDERIVE || holdWorkHook && (o.l & CONFIG_VERDICT || r && o.l & CONFIG_STAGED_ERROR) && !(r && holdWorkHook(o, e)) || n === STATUS_PENDING && s.Ne !== o.de) {
-        if (n !== STATUS_PENDING && removePendingSource(o, e)) settlePendingSource(o, e);
+      if (o.l & CONFIG_REDERIVE || holdWorkHook && (o.l & CONFIG_VERDICT || r && o.l & CONFIG_STAGED_ERROR) && !(r && holdWorkHook(o, e)) || n2 === STATUS_PENDING && s.Ne !== o.de) {
+        if (n2 !== STATUS_PENDING && removePendingSource(o, e)) settlePendingSource(o, e);
         enqueueSub(o);
         schedule();
         return;
@@ -1415,16 +1385,16 @@
         if (passLane === null && (o.l & (CONFIG_HELD | CONFIG_OVERRIDE)) === CONFIG_HELD && globalQueue.Y && !freshHook?.(o, r.ie === clock)) joinFuture(txOf(o));
         return;
       }
-      if (r || n !== STATUS_PENDING && (o.T?.U !== t || o.T?.se)) {
+      if (r || n2 !== STATUS_PENDING && (o.T?.U !== t || o.T?.se)) {
         if (laneStageHook && passLane !== null) laneStageHook(o, passLane, true, e);
         else {
           queuePendingNode(o);
-          if (n === STATUS_PENDING && (o.l & (CONFIG_HELD | CONFIG_OVERRIDE)) === CONFIG_HELD && !o.i) if (guessing && o.m & STATUS_PENDING && reasks(o))
+          if (n2 === STATUS_PENDING && (o.l & (CONFIG_HELD | CONFIG_OVERRIDE)) === CONFIG_HELD && !o.i) if (guessing && o.m & STATUS_PENDING && reasks(o))
             unhold(o);
           else joinFuture(txOf(o));
         }
-        notifyStatus(o, n, t);
-        o.rr?.st(n, t);
+        notifyStatus(o, n2, t);
+        o.rr?.st(n2, t);
       }
     });
   }
@@ -1459,7 +1429,7 @@
   }
   function recompute(e, t = false) {
     bumpNotifyEpoch();
-    const n = e.i;
+    const n2 = e.i;
     let o;
     let E = NOT_PENDING;
     const s = passLane;
@@ -1470,9 +1440,9 @@
       if (t2 ? t2 !== e.T.Ee && (e.T.He = void 0, 1) : e.l & CONFIG_OVERRIDE && !(e.R & REACTIVE_LANE_DIRTY)) laneAdoptHook(e, 2);
     }
     if (laneStageHook) {
-      const n2 = t ? creatorPass(context) : null;
-      const o2 = n2?.R | 0;
-      if (o2 & REACTIVE_PROBED || n2 && (n2.l & CONFIG_MOUNT_AHEAD && n2.m & STATUS_UNINITIALIZED || n2.i === EFFECT_RENDER && n2._ && hasDep(n2, (e2) => e2.l & CONFIG_VERDICT, n2._))) e.l |= CONFIG_MOUNT_AHEAD;
+      const n3 = t ? creatorPass(context) : null;
+      const o2 = n3?.R | 0;
+      if (o2 & REACTIVE_PROBED || n3 && (n3.l & CONFIG_MOUNT_AHEAD && n3.m & STATUS_UNINITIALIZED || n3.i === EFFECT_RENDER && n3._ && hasDep(n3, (e2) => e2.l & CONFIG_VERDICT, n3._))) e.l |= CONFIG_MOUNT_AHEAD;
       setPassLane((e.R & REACTIVE_LANE_DIRTY || (e.l & (CONFIG_OVERRIDE | CONFIG_GUESS)) === CONFIG_OVERRIDE) && e.T?.Re?.P ? e.T.Re : (
         // Loose `!=`: false with no creator lane (undefined == null).
         s?._parent.Pe != s && o2 & REACTIVE_RECOMPUTING_DEPS ? s : null
@@ -1482,7 +1452,7 @@
     let a;
     if (!t) {
       deleteFromHeap(e, dirtyQueue);
-      if (laneStageHook && !n && (e.m & STATUS_PENDING || (e.l & (CONFIG_ASYNC | CONFIG_OWN_PROBE | CONFIG_HELD)) === (CONFIG_ASYNC | CONFIG_HELD))) e.l &= ~CONFIG_VERDICT;
+      if (laneStageHook && !n2 && (e.m & STATUS_PENDING || (e.l & (CONFIG_ASYNC | CONFIG_OWN_PROBE | CONFIG_HELD)) === (CONFIG_ASYNC | CONFIG_HELD))) e.l &= ~CONFIG_VERDICT;
       if (e.T !== null) {
         e.T.Ee = null;
         releaseFlightTeardown(e);
@@ -1497,7 +1467,7 @@
           e.l &= ~CONFIG_HELD;
         }
       }
-      if (n === EFFECT_TRACKED || e.l & CONFIG_STAGED) {
+      if (n2 === EFFECT_TRACKED || e.l & CONFIG_STAGED) {
         const t2 = deferredReleases;
         deferReleases(o = []);
         disposeChildren(e);
@@ -1540,11 +1510,11 @@
         e.Ie = false;
       } else {
         const t2 = e.T?.Ee;
-        const n2 = e.X(C2);
-        const o2 = typeof n2 === "object" && n2 !== null;
+        const n3 = e.X(C2);
+        const o2 = typeof n3 === "object" && n3 !== null;
         const E2 = e.T?.Ee !== t2;
         if (false) ;
-        C2 = E2 || !o2 ? n2 : handleAsync(e, n2);
+        C2 = E2 || !o2 ? n3 : handleAsync(e, n3);
         if (!E2 && !o2) {
           if (e.T !== null) {
             e.T.Ee = null;
@@ -1555,17 +1525,17 @@
       }
       if ((e.m !== 0 || e.T !== null) && !(laneServedHook && e.m & STATUS_PENDING && laneServedHook(e, null, true))) clearStatus(e, t);
     } catch (t2) {
-      const n2 = t2 instanceof NotReadyError;
-      if (holdWorkHook && (!n2 || e.Ie)) e.l &= ~CONFIG_ASYNC;
-      if (n2 && e.Ie) {
+      const n3 = t2 instanceof NotReadyError;
+      if (holdWorkHook && (!n3 || e.Ie)) e.l &= ~CONFIG_ASYNC;
+      if (n3 && e.Ie) {
         parkLoadingWindow(e, t2);
       } else {
-        if (n2 || !(T = stageError(e, t2, true))) {
-          if (n2) ext(e).fe = true;
-          notifyStatus(e, n2 ? STATUS_PENDING : STATUS_ERROR, t2);
-          if (n2 && f && !e.T?.Ee) settlePendingSource(e);
+        if (n3 || !(T = stageError(e, t2, true))) {
+          if (n3) ext(e).fe = true;
+          notifyStatus(e, n3 ? STATUS_PENDING : STATUS_ERROR, t2);
+          if (n3 && f && !e.T?.Ee) settlePendingSource(e);
         }
-        if ((n2 || T) && u) {
+        if ((n3 || T) && u) {
           for (const t3 of u) if (t3 !== e && (t3.R & REACTIVE_DISPOSED || !(e.T?.se?.has(t3) && (t3.m & STATUS_PENDING || retryReaches(e, t3))))) settlePendingSource(e, t3);
         }
       }
@@ -1573,7 +1543,7 @@
       tracking = p;
       if (laneStageHook) laneRoot = r;
       d = (e.R & REACTIVE_MISSED_WAKE) !== 0;
-      D = !!(e.R & (l ? s || n || !(e.m & STATUS_PENDING) ? REACTIVE_JOINED | REACTIVE_STAGED_READ : 0 : REACTIVE_JOINED));
+      D = !!(e.R & (l ? s || n2 || !(e.m & STATUS_PENDING) ? REACTIVE_JOINED | REACTIVE_STAGED_READ : 0 : REACTIVE_JOINED));
       if (observeFlightHook) e.l = e.l & 1073709055 | e.R & REACTIVE_PROBED | (e.R & REACTIVE_WINDOW) << 9 | (e.R & REACTIVE_AHEAD) << 11;
       e.R = e.R & (REACTIVE_ZOMBIE | REACTIVE_DISPOSED | REACTIVE_FRAME_READ | REACTIVE_STAGED_READ | REACTIVE_LANE_READ | REACTIVE_SCREEN_READ | REACTIVE_PROBE_UNANSWERED) | (t ? e.R & REACTIVE_SNAPSHOT_STALE : 0);
       context = A;
@@ -1597,25 +1567,25 @@
       const o2 = e.ue === NOT_PENDING;
       const E2 = !o2 ? e.ue : e.le;
       const s2 = flushTransaction ?? passTx;
-      const r2 = o2 && _ && !n || !!e.T?.Te || // In a flush that joined a hold, a recovery to the last good value is a
+      const r2 = o2 && _ && !n2 || !!e.T?.Te || // In a flush that joined a hold, a recovery to the last good value is a
       // change of answer (D-41, S-53).
       !!(I && s2) || !!i || // Lane work on a node a held pass created has no screen: its value is a
       // change (F-11, #3835).
       G !== null && e._parent?.l & CONFIG_HELD || !isSame(e, E2, C2);
-      if (n && r2 && // A stale lane reader that computed what it last applied owes no run.
+      if (n2 && r2 && // A stale lane reader that computed what it last applied owes no run.
       !(e.R & REACTIVE_SCREEN_READ && !e.Ae && Object.is(e.ge, C2)) && // A re-staging pass owes no run: the commit replays the effect (#3802).
       o2) {
         e.Ae = !e.T?.U;
-        if (!t) globalQueue.enqueue(n, e, G);
+        if (!t) globalQueue.enqueue(n2, e, G);
       }
       if (laneOutcomeHook && !t && G === null && e.l & CONFIG_GUESS && laneOutcomeHook(e, C2, F, R)) ;
       else if (F) ;
       else if (r2) {
         if (G !== null) {
-          if (n && e.ue === NOT_PENDING) e.le = C2;
+          if (n2 && e.ue === NOT_PENDING) e.le = C2;
           else e.ue = C2;
-          if (t && !n) e.m |= STATUS_UNINITIALIZED;
-        } else if (t ? !(s2 !== null && (D || creatorPass(A)?.R & REACTIVE_JOINED)) : n && e.ue === NOT_PENDING) {
+          if (t && !n2) e.m |= STATUS_UNINITIALIZED;
+        } else if (t ? !(s2 !== null && (D || creatorPass(A)?.R & REACTIVE_JOINED)) : n2 && e.ue === NOT_PENDING) {
           e.le = C2;
         } else {
           e.ue = C2;
@@ -1641,10 +1611,10 @@
     }
     if (t && G === null && D && e.m & STATUS_PENDING) {
       const t2 = flushTransaction ?? passTx;
-      t2 && !t2.P && (n && freshHook?.(e) === CAUGHT_REARMED || holdNode(e, t2));
+      t2 && !t2.P && (n2 && freshHook?.(e) === CAUGHT_REARMED || holdNode(e, t2));
     }
-    if (!e.T?.U && (G !== null || e.ue === NOT_PENDING) && !(n && e.Ae)) {
-      if (t || n === EFFECT_TRACKED) trimStaleDeps(e);
+    if (!e.T?.U && (G !== null || e.ue === NOT_PENDING) && !(n2 && e.Ae)) {
+      if (t || n2 === EFFECT_TRACKED) trimStaleDeps(e);
       else heldTrim(e);
     }
     if (e.ue !== NOT_PENDING || e.T !== null && (e.T.me !== null || e.T.Le !== null) || (e.m & (STATUS_PENDING | STATUS_UNINITIALIZED)) !== 0 && (!t || (e.m & STATUS_PENDING) !== 0)) {
@@ -1663,9 +1633,9 @@
     if (e.R & (REACTIVE_RECOMPUTING_DEPS | REACTIVE_DISPOSED)) return;
     if (e.R & REACTIVE_CHECK) {
       for (let t = e.C; t; t = t.G) {
-        const n = t.S;
-        if (n.X) {
-          updateIfNecessary(n);
+        const n2 = t.S;
+        if (n2.X) {
+          updateIfNecessary(n2);
         }
         if (e.R & REACTIVE_DIRTY) {
           break;
@@ -1678,11 +1648,11 @@
     e.R = e.R & (REACTIVE_SNAPSHOT_STALE | REACTIVE_IN_HEAP | REACTIVE_IN_HEAP_HEIGHT | REACTIVE_ZOMBIE | REACTIVE_DISPOSED | REACTIVE_MANUAL_WRITE | REACTIVE_FRAME_READ | REACTIVE_STAGED_READ | REACTIVE_LANE_READ | REACTIVE_SCREEN_READ | REACTIVE_PROBE_UNANSWERED);
   }
   function computed(e, t) {
-    const n = t?.transparent ?? false;
+    const n2 = t?.transparent ?? false;
     const o = t !== null && typeof t === "object" && "loadingValue" in t;
     const E = {
-      id: inheritId(t, n, context),
-      l: (n ? CONFIG_TRANSPARENT : 0) | (t?.ownedWrite ? CONFIG_OWNED_WRITE : 0) | (!context || t?.lazy ? CONFIG_AUTO_DISPOSE : 0) | (t?.sync ? CONFIG_SYNC : 0) | (t?.ae ? CONFIG_NO_SNAPSHOT : 0) | (t?.xe ?? 0) | (snapshotCaptureActive && ownerInSnapshotScope(context) ? CONFIG_IN_SNAPSHOT_SCOPE : 0),
+      id: inheritId(t, n2, context),
+      l: (n2 ? CONFIG_TRANSPARENT : 0) | (t?.ownedWrite ? CONFIG_OWNED_WRITE : 0) | (!context || t?.lazy ? CONFIG_AUTO_DISPOSE : 0) | (t?.sync ? CONFIG_SYNC : 0) | (t?.ae ? CONFIG_NO_SNAPSHOT : 0) | (t?.xe ?? 0) | (snapshotCaptureActive && ownerInSnapshotScope(context) ? CONFIG_IN_SNAPSHOT_SCOPE : 0),
       ye: t?.equals ?? isEqual,
       ke: null,
       A: context?.A ?? defaultContext,
@@ -1742,18 +1712,18 @@
     if (t.m & STATUS_UNINITIALIZED || e.i !== EFFECT_RENDER) joinPassTx(txOf(t), !e.i && e.m & STATUS_UNINITIALIZED || freshHook?.(e));
   }
   function frameRead(e, t) {
-    const n = observeFlightHook && e.l & CONFIG_VERDICT;
+    const n2 = observeFlightHook && e.l & CONFIG_VERDICT;
     const o = laneStageHook && passLane !== null;
     if (laneStageHook && e.l & CONFIG_MOUNT_AHEAD && e.m & STATUS_UNINITIALIZED && (!o || t.m & STATUS_PENDING)) {
       joinPass(e, t);
       return false;
     }
-    if (!(n && holdStagingHook(e, t)) && !((!o || e.m & STATUS_UNINITIALIZED && t.m & STATUS_PENDING) && !n && (!(e.l & EFFECT_RENDER << 23) || t.l & CONFIG_INPUTS_PUBLISHED))) {
+    if (!(n2 && holdStagingHook(e, t)) && !((!o || e.m & STATUS_UNINITIALIZED && t.m & STATUS_PENDING) && !n2 && (!(e.l & EFFECT_RENDER << 23) || t.l & CONFIG_INPUTS_PUBLISHED))) {
       const E = txOf(t);
-      if (o && passLane.over && resolveTx(passLane.over) === E && !n) return false;
-      if (!(!o && E === flushTransaction && !n || bornInto(e, E))) {
+      if (o && passLane.over && resolveTx(passLane.over) === E && !n2) return false;
+      if (!(!o && E === flushTransaction && !n2 || bornInto(e, E))) {
         staleReader(e, E);
-        if (o || n) laneServedHook(e, t);
+        if (o || n2) laneServedHook(e, t);
         return true;
       }
     }
@@ -1763,8 +1733,8 @@
   function bornInto(e, t) {
     return (e.m & STATUS_UNINITIALIZED || e.l & CONFIG_HELD_FRAME) && e.l & CONFIG_HELD && txOf(e) === t;
   }
-  function hasDep(e, t, n) {
-    for (let o = e.C; o !== null; o = o === n ? null : o.G) if (t(o.S)) return 1;
+  function hasDep(e, t, n2) {
+    for (let o = e.C; o !== null; o = o === n2 ? null : o.G) if (t(o.S)) return 1;
   }
   var fresh;
   function readsFresh(e, t) {
@@ -1782,7 +1752,7 @@
     e.pe = null;
     e.be = 0;
   }
-  function createEffectNode(e, t, n, o, E) {
+  function createEffectNode(e, t, n2, o, E) {
     const s = E?.transparent ?? false;
     const r = {
       id: inheritId(E, s, context),
@@ -1817,7 +1787,7 @@
       Ae: false,
       ge: void 0,
       qe: t,
-      Je: n,
+      Je: n2,
       ze: void 0,
       i: o,
       T: null
@@ -1838,9 +1808,9 @@
   };
   function setupComputedNode(e, t) {
     e.We = e;
-    const n = creatorPass(context);
+    const n2 = creatorPass(context);
     if (context) linkChild(context, e);
-    if (n) e.he = n.he + 1;
+    if (n2) e.he = n2.he + 1;
     wireExternalSourceHook?.(e);
     !t?.lazy && recompute(e, true);
     if (snapshotCaptureActive && !t?.lazy) {
@@ -1848,7 +1818,7 @@
     }
   }
   function signal(e, t) {
-    const n = {
+    const n2 = {
       ye: t?.equals ?? isEqual,
       l: (t?.ownedWrite ? CONFIG_OWNED_WRITE : 0) | (t?.ae ? CONFIG_NO_SNAPSHOT : 0),
       le: e,
@@ -1861,22 +1831,22 @@
       we: -1,
       T: null
     };
-    if (t?.unobserved) ext(n).Ye = t.unobserved;
-    if (snapshotCaptureActive && !(n.l & CONFIG_NO_SNAPSHOT)) takeSnapshot(n, e);
-    return n;
+    if (t?.unobserved) ext(n2).Ye = t.unobserved;
+    if (snapshotCaptureActive && !(n2.l & CONFIG_NO_SNAPSHOT)) takeSnapshot(n2, e);
+    return n2;
   }
   function isEqual(e, t) {
     return e === t;
   }
   var verdict = null;
   function untrack(e, t) {
-    const n = tracking;
+    const n2 = tracking;
     tracking = false;
     try {
       if (externalUntrackHook) return externalUntrackHook(e);
       return e();
     } finally {
-      tracking = n;
+      tracking = n2;
     }
   }
   var refOwner = 0;
@@ -1948,12 +1918,12 @@
       markHeap(dirtyQueue);
       updateIfNecessary(e);
     } else if (t.l & CONFIG_FRESH_READ) updateIfNecessary(e);
-    const n = e.he;
+    const n2 = e.he;
     if (e._parent === t) e.R |= REACTIVE_OWNER_READS;
-    else if (n >= t.he) liftOwned(t, t.he = n + 1);
+    else if (n2 >= t.he) liftOwned(t, t.he = n2 + 1);
   }
-  function servesStaged(e, t, n) {
-    return passLane === null && e.m & n.m & STATUS_UNINITIALIZED && t.ue !== NOT_PENDING && !(t.l & (CONFIG_HELD | CONFIG_STAGED_ERROR)) && !e.i && (e.R & REACTIVE_MISSED_WAKE || e.ue === NOT_PENDING && e.T?.$e !== clock && (!(e.m & STATUS_PENDING) || e.T?.se?.delete(n.T.U.source)) && (ext(e).$e = clock, e.R |= REACTIVE_MISSED_WAKE));
+  function servesStaged(e, t, n2) {
+    return passLane === null && e.m & n2.m & STATUS_UNINITIALIZED && t.ue !== NOT_PENDING && !(t.l & (CONFIG_HELD | CONFIG_STAGED_ERROR)) && !e.i && (e.R & REACTIVE_MISSED_WAKE || e.ue === NOT_PENDING && e.T?.$e !== clock && (!(e.m & STATUS_PENDING) || e.T?.se?.delete(n2.T.U.source)) && (ext(e).$e = clock, e.R |= REACTIVE_MISSED_WAKE));
   }
   function heldRead() {
     return context.R & REACTIVE_FRAME_READ;
@@ -1981,14 +1951,14 @@
       if (!t || e.ue === NOT_PENDING || t.l & CONFIG_CHILDREN_FORBIDDEN) {
         return e.le;
       }
-      const n2 = e.ue === e.le && Object.is(e.ue, e.le);
-      if (n2 || (observeFlightHook && t.l & CONFIG_VERDICT || laneStageHook && passLane?.folded) && stagedScreen(t, e)) {
+      const n3 = e.ue === e.le && Object.is(e.ue, e.le);
+      if (n3 || (observeFlightHook && t.l & CONFIG_VERDICT || laneStageHook && passLane?.folded) && stagedScreen(t, e)) {
         return e.le;
       }
       stagedRead(t);
       return e.ue;
     }
-    let n = false;
+    let n2 = false;
     let o;
     if (t) {
       if (laneStageHook) fresh = tracking && readsFresh(t, e);
@@ -1999,9 +1969,9 @@
           if (observeFlightHook && (t.m & STATUS_UNINITIALIZED ? t.l & CONFIG_HELD || flushTransaction : t.l & CONFIG_HELD_FRAME)) {
             if (t.i === EFFECT_RENDER && e.l & CONFIG_VERDICT && !(e.m & (STATUS_PENDING | STATUS_UNINITIALIZED))) t.R |= REACTIVE_AHEAD;
             if ((e.l & (CONFIG_VERDICT | CONFIG_FRAME | CONFIG_ASYNC | CONFIG_OWN_PROBE)) === CONFIG_VERDICT && !(t.l & CONFIG_ASYNC)) {
-              const n2 = resolveTx(t.l & CONFIG_HELD ? txOf(t) : flushTransaction), o2 = ext(e);
-              if (o2.Dt !== n2) {
-                o2.Dt = n2;
+              const n3 = resolveTx(t.l & CONFIG_HELD ? txOf(t) : flushTransaction), o2 = ext(e);
+              if (o2.Dt !== n3) {
+                o2.Dt = n3;
                 recompute(e);
               }
             }
@@ -2011,28 +1981,28 @@
       }
       if (e.l & CONFIG_HELD && !(e.l & CONFIG_OVERRIDE) && !(t.l & CONFIG_CHILDREN_FORBIDDEN)) {
         if (e.m & STATUS_UNINITIALIZED) joinPass(t, e);
-        else n = frameRead(t, e);
+        else n2 = frameRead(t, e);
       }
     }
     if (laneReadHook && e.l & CONFIG_OVERRIDE) {
-      const n2 = laneReadHook(t, e);
-      if (n2 !== NOT_PENDING) return n2;
+      const n3 = laneReadHook(t, e);
+      if (n3 !== NOT_PENDING) return n3;
     }
     if (snapshotCaptureActive && t && t.l & CONFIG_IN_SNAPSHOT_SCOPE) {
-      const n2 = e.T?.De;
-      if (n2 !== void 0 && !(e.m & STATUS_ERROR)) {
-        const o2 = n2 === NO_SNAPSHOT ? void 0 : n2;
+      const n3 = e.T?.De;
+      if (n3 !== void 0 && !(e.m & STATUS_ERROR)) {
+        const o2 = n3 === NO_SNAPSHOT ? void 0 : n3;
         const E2 = e.ue !== NOT_PENDING ? e.ue : e.le;
         if (E2 !== o2 && (context !== refOwner || tracking)) t.R |= REACTIVE_SNAPSHOT_STALE;
         return o2;
       }
     }
-    if (laneStageHook && e.m & STATUS_PENDING && !n && !(e.l & CONFIG_OVERRIDE) && !(e.m & STATUS_UNINITIALIZED)) {
-      if (t !== null && t.l & CONFIG_VERDICT && !(t.l & CONFIG_MOUNT_AHEAD && t.m & STATUS_UNINITIALIZED)) n = observeFlightHook(t, e);
+    if (laneStageHook && e.m & STATUS_PENDING && !n2 && !(e.l & CONFIG_OVERRIDE) && !(e.m & STATUS_UNINITIALIZED)) {
+      if (t !== null && t.l & CONFIG_VERDICT && !(t.l & CONFIG_MOUNT_AHEAD && t.m & STATUS_UNINITIALIZED)) n2 = observeFlightHook(t, e);
       else if (passLane !== null && (!(t?.m & STATUS_UNINITIALIZED) || bornOfLaneRerun(t)))
-        n = laneServedHook(t, e, true);
+        n2 = laneServedHook(t, e, true);
     }
-    if (e.m & STATUS_PENDING && !n) {
+    if (e.m & STATUS_PENDING && !n2) {
       if (t) {
         if (!(t.l & CONFIG_CHILDREN_FORBIDDEN || refOwner !== 0 && !tracking) || e.m & STATUS_UNINITIALIZED) {
           if (observeFlightHook && servesStaged(t, e, e)) {
@@ -2050,11 +2020,11 @@
         recompute(e);
         return read(e);
       }
-      if (!n && e.l & CONFIG_STAGED_ERROR) serve(e, t);
+      if (!n2 && e.l & CONFIG_STAGED_ERROR) serve(e, t);
       throw e.T?.U;
     }
-    if (n || !t) throwShown(e);
-    const E = serve(e, n ? null : t);
+    if (n2 || !t) throwShown(e);
+    const E = serve(e, n2 ? null : t);
     if (!t && typeof e.X === "function" && e.l & CONFIG_AUTO_DISPOSE && !(e.m & STATUS_PENDING) && !e.o) {
       dormantNodes.add(e);
       schedule();
@@ -2080,10 +2050,10 @@
       }
       throw new NotReadyError(null);
     }
-    const n = t && unflushedStaged ? unflushedValue(e) : NOT_PENDING;
-    if (n !== NOT_PENDING) {
+    const n2 = t && unflushedStaged ? unflushedValue(e) : NOT_PENDING;
+    if (n2 !== NOT_PENDING) {
       markLateLinker(t);
-      return n;
+      return n2;
     }
     if (readerSeesCommitted(e, t) || observeFlightHook && t.l & CONFIG_VERDICT && !(e.m & STATUS_UNINITIALIZED) && stagedScreen(t, e) && !throwShown(e)) {
       return e.le;
@@ -2124,24 +2094,24 @@
     snapshotSources.add(e);
   }
   var writeHook = null;
-  function isSame(e, t, n) {
-    if (e.ye === isEqual) return t === n;
+  function isSame(e, t, n2) {
+    if (e.ye === isEqual) return t === n2;
     try {
-      return e.ye && e.ye(t, n);
+      return e.ye && e.ye(t, n2);
     } catch (t2) {
       if (!(t2 instanceof NotReadyError)) return notifyStatus(e, STATUS_ERROR, t2), true;
     }
   }
   function setSignal(e, t) {
     if (writeHook !== null) writeHook(e);
-    const n = e.ue === NOT_PENDING ? e.le : e.ue;
-    if (typeof t === "function") t = t(n);
+    const n2 = e.ue === NOT_PENDING ? e.le : e.ue;
+    if (typeof t === "function") t = t(n2);
     if (laneWriteHook && e.l & CONFIG_OVERRIDE) return laneWriteHook(e, t);
     if (e.l & CONFIG_HELD) joinFuture(txOf(e));
     const o = observeFlightHook ? e.ye !== isEqual : null;
-    const E = !!(e.m & STATUS_UNINITIALIZED) || !!e.T?.Te || (o === false ? n !== t : !isSame(e, n, t));
+    const E = !!(e.m & STATUS_UNINITIALIZED) || !!e.T?.Te || (o === false ? n2 !== t : !isSame(e, n2, t));
     if (!E) return t;
-    if (snapshotCaptureActive) captureWriteSnapshot(e, n);
+    if (snapshotCaptureActive) captureWriteSnapshot(e, n2);
     const s = e.ue !== NOT_PENDING;
     if (!s) queuePendingNode(e);
     else if (e.l & CONFIG_HELD && !globalQueue.Y) stashFlushed(e);
@@ -2154,10 +2124,10 @@
     return t;
   }
   function setMemo(e, t) {
-    const n = e.l & CONFIG_HELD && !(e.R & REACTIVE_MANUAL_WRITE) && txOf(e) !== flushTransaction;
-    if (n && typeof t === "function") {
-      const n2 = t(e.le);
-      t = () => n2;
+    const n2 = e.l & CONFIG_HELD && !(e.R & REACTIVE_MANUAL_WRITE) && txOf(e) !== flushTransaction;
+    if (n2 && typeof t === "function") {
+      const n3 = t(e.le);
+      t = () => n3;
     }
     if (e.m & STATUS_ERROR) {
       e.T.Te = e.T.U;
@@ -2165,20 +2135,20 @@
     }
     t = setSignal(e, t);
     e.l &= ~CONFIG_STAGED_ERROR;
-    if (n) {
+    if (n2) {
       e.R = e.R & ~REACTIVE_CHECK | REACTIVE_DIRTY;
       insertIntoHeap(e, dirtyQueue);
       schedule();
     } else if (e.ue !== NOT_PENDING) e.R |= REACTIVE_MANUAL_WRITE;
     return t;
   }
-  function runWithOwner(e, t, n) {
+  function runWithOwner(e, t, n2) {
     const o = context;
     const E = tracking;
     context = e;
     tracking = false;
     try {
-      return n === void 0 ? t() : t(n);
+      return n2 === void 0 ? t() : t(n2);
     } finally {
       context = o;
       tracking = E;
@@ -2350,6 +2320,12 @@
   function createMemo(e, t) {
     return accessor(computed(e, t));
   }
+  function createEffect(e, t, r) {
+    effect(e, t.effect || t, t.error, {
+      user: true,
+      ...r
+    });
+  }
   function createRenderEffect(e, t, r) {
     effect(e, t, void 0, r);
   }
@@ -2364,7 +2340,7 @@
   // node_modules/@solidjs/signals/dist/prod/map.js
   function mapArray(t, e, i) {
     const s = typeof i?.keyed === "function" ? i.keyed : void 0;
-    const n = e.length > 1;
+    const n2 = e.length > 1;
     const r = e;
     const o = {
       H: createOwner(),
@@ -2376,7 +2352,7 @@
       ln: [],
       Xe: s,
       ct: s || i?.keyed === false ? [] : void 0,
-      lt: n && i?.keyed !== false ? [] : void 0,
+      lt: n2 && i?.keyed !== false ? [] : void 0,
       ut: i?.keyed === false,
       L: i?.fallback
     };
@@ -2388,7 +2364,7 @@
     ownedWrite: true
   };
   function trySmallMove(t, e, i, s) {
-    const n = t.ot;
+    const n2 = t.ot;
     const r = t.it - 1;
     const o = [];
     const f = [];
@@ -2397,20 +2373,20 @@
     let a = s;
     let l = s;
     while (a <= r && l <= i - 1) {
-      const t2 = n[a];
+      const t2 = n2[a];
       const s2 = e[l];
       if (t2 === s2) {
         const t3 = a;
         do {
           l++;
-        } while (++a <= r && l < i && n[a] === e[l]);
+        } while (++a <= r && l < i && n2[a] === e[l]);
         h.push(t3, l - a + t3, a - t3);
         continue;
       }
       let u = -1;
       let d = Math.min(32 - o.length, r - a, c);
       for (let t3 = 1; t3 <= d; t3++) {
-        if (n[a + t3] === s2) {
+        if (n2[a + t3] === s2) {
           u = t3;
           break;
         }
@@ -2447,17 +2423,17 @@
     }
     return commitSmallMove(t, e, i, s, o, f, h);
   }
-  function commitSmallMove(t, e, i, s, n, r, o) {
+  function commitSmallMove(t, e, i, s, n2, r, o) {
     const f = t.ot;
     let h;
     let c;
     let a;
     if (r.length !== 0) {
-      a = new Array(n.length);
+      a = new Array(n2.length);
       for (c = 0; c < r.length; c++) {
         let t2 = -1;
-        for (h = 0; h < n.length; h++) {
-          if (!a[h] && f[n[h]] === e[r[c]]) {
+        for (h = 0; h < n2.length; h++) {
+          if (!a[h] && f[n2[h]] === e[r[c]]) {
             t2 = h;
             break;
           }
@@ -2467,10 +2443,10 @@
         r[c] = r[c] << 6 | t2;
       }
     }
-    for (h = 0; h < n.length; h++) {
-      const t2 = f[n[h]];
+    for (h = 0; h < n2.length; h++) {
+      const t2 = f[n2[h]];
       if (t2 === void 0) return false;
-      for (c = s - 1; (c = f.indexOf(t2, c + 1)) !== -1; ) if (!n.includes(c)) return false;
+      for (c = s - 1; (c = f.indexOf(t2, c + 1)) !== -1; ) if (!n2.includes(c)) return false;
     }
     const l = t.ht;
     const u = t.ln;
@@ -2488,7 +2464,7 @@
     }
     for (c = 0; c < r.length; c++) {
       const t2 = r[c] >> 6;
-      const e2 = n[r[c] & 63];
+      const e2 = n2[r[c] & 63];
       d[t2] = l[e2];
       w[t2] = u[e2];
     }
@@ -2496,20 +2472,20 @@
     t.ln = w;
     t.it = i;
     t.ot = e;
-    for (h = 0; h < n.length; h++) {
-      if (a === void 0 || !a[h]) u[n[h]].dispose();
+    for (h = 0; h < n2.length; h++) {
+      if (a === void 0 || !a[h]) u[n2[h]].dispose();
     }
     return true;
   }
-  function stageRemoval(t, e, i, s, n, r, o, f, h) {
+  function stageRemoval(t, e, i, s, n2, r, o, f, h) {
     const c = t.Xe;
     const a = t.ot;
     const l = t.ln;
     const u = [];
     let d = i;
-    for (let w = i; w <= n; d++, w++) {
-      const n2 = c ? c(e[w]) : e[w];
-      while (d <= s && (c ? c(a[d]) : a[d]) !== n2) u.push(l[d++]);
+    for (let w = i; w <= n2; d++, w++) {
+      const n3 = c ? c(e[w]) : e[w];
+      while (d <= s && (c ? c(a[d]) : a[d]) !== n3) u.push(l[d++]);
       if (d > s) {
         o.fill(void 0);
         return null;
@@ -2522,7 +2498,7 @@
     for (; d <= s; d++) u.push(l[d]);
     return u;
   }
-  function commitWindow(t, e, i, s, n, r, o, f, h) {
+  function commitWindow(t, e, i, s, n2, r, o, f, h) {
     const c = t.ln;
     const a = t.ct;
     const l = t.lt;
@@ -2533,13 +2509,13 @@
       c.length = i;
       if (a) a.length = i;
       if (l) l.length = i;
-      for (w = u - 1, p = i - 1; w > n; w--, p--) {
+      for (w = u - 1, p = i - 1; w > n2; w--, p--) {
         c[p] = c[w];
         if (a) a[p] = a[w];
         if (l) l[p] = l[w];
       }
     } else if (d < 0) {
-      for (w = n + 1, p = r + 1; w < u; w++, p++) {
+      for (w = n2 + 1, p = r + 1; w < u; w++, p++) {
         c[p] = c[w];
         if (a) a[p] = a[w];
         if (l) l[p] = l[w];
@@ -2592,19 +2568,19 @@
   }
   function updateKeyedRows(t, e) {
     const i = t.slice(0);
-    let s, n, r, o, f, h = this.ct ? this.ut ? () => {
-      o[r] = signal(i[n], pureOptions);
-      return this.ft(accessor(o[r]), n);
+    let s, n2, r, o, f, h = this.ct ? this.ut ? () => {
+      o[r] = signal(i[n2], pureOptions);
+      return this.ft(accessor(o[r]), n2);
     } : () => {
-      o[r] = signal(i[n], pureOptions);
-      f && (f[r] = signal(n, pureOptions));
+      o[r] = signal(i[n2], pureOptions);
+      f && (f[r] = signal(n2, pureOptions));
       return this.ft(accessor(o[r]), f ? accessor(f[r]) : void 0);
     } : this.lt ? () => {
-      const t2 = i[n];
-      f[r] = signal(n, pureOptions);
+      const t2 = i[n2];
+      f[r] = signal(n2, pureOptions);
       return this.ft(t2, accessor(f[r]));
     } : () => {
-      const t2 = i[n];
+      const t2 = i[n2];
       return this.ft(t2);
     };
     if (e === 0) {
@@ -2627,12 +2603,12 @@
       o = this.ct && new Array(e);
       f = this.lt && new Array(e);
       try {
-        for (n = 0; n < e; n++) {
-          r = n;
-          t2[n] = runWithOwner(c[n] = createOwner(), h);
+        for (n2 = 0; n2 < e; n2++) {
+          r = n2;
+          t2[n2] = runWithOwner(c[n2] = createOwner(), h);
         }
       } catch (t3) {
-        for (s = 0; s <= n; s++) c[s] && disposeChildren(c[s], true);
+        for (s = 0; s <= n2; s++) c[s] && disposeChildren(c[s], true);
         throw t3;
       }
       if (this.ln[0]) this.ln[0].dispose();
@@ -2654,10 +2630,10 @@
       }
       if (e <= this.it && c - t2 > 64 && this.ct === void 0 && this.lt === void 0) {
         const s2 = t2 + (a - t2 >> 1);
-        const n2 = i[s2];
+        const n3 = i[s2];
         const r2 = Math.min(c, s2 + 32);
         let o2 = Math.max(t2, s2 - 32);
-        while (o2 <= r2 && this.ot[o2] !== n2) o2++;
+        while (o2 <= r2 && this.ot[o2] !== n3) o2++;
         if (o2 <= r2 && trySmallMove(this, i, e, t2)) return;
       }
       const _ = e - this.it;
@@ -2672,35 +2648,35 @@
       } else {
         d = /* @__PURE__ */ new Map();
         w = new Array(y);
-        for (n = a; n >= t2; n--) {
-          l = i[n];
+        for (n2 = a; n2 >= t2; n2--) {
+          l = i[n2];
           u = this.Xe ? this.Xe(l) : l;
           s = d.get(u);
-          w[n - t2] = s === void 0 ? -1 : s;
-          d.set(u, n);
+          w[n2 - t2] = s === void 0 ? -1 : s;
+          d.set(u, n2);
         }
         for (s = t2; s <= c; s++) {
           l = this.ot[s];
           u = this.Xe ? this.Xe(l) : l;
-          n = d.get(u);
-          if (n !== void 0 && n !== -1) {
-            A[n] = this.ht[s];
-            R[n - t2] = this.ln[s];
-            o && (o[n - t2] = this.ct[s]);
-            f && (f[n - t2] = this.lt[s]);
-            n = w[n - t2];
-            d.set(u, n);
+          n2 = d.get(u);
+          if (n2 !== void 0 && n2 !== -1) {
+            A[n2] = this.ht[s];
+            R[n2 - t2] = this.ln[s];
+            o && (o[n2 - t2] = this.ct[s]);
+            f && (f[n2 - t2] = this.lt[s]);
+            n2 = w[n2 - t2];
+            d.set(u, n2);
           } else {
             (p ??= []).push(this.ln[s]);
           }
         }
         try {
-          for (n = t2; n <= a; n++) {
-            if (R[n - t2] !== void 0) continue;
-            (m ??= []).push(R[n - t2] = createOwner());
+          for (n2 = t2; n2 <= a; n2++) {
+            if (R[n2 - t2] !== void 0) continue;
+            (m ??= []).push(R[n2 - t2] = createOwner());
             if (false) ;
-            r = n - t2;
-            A[n] = runWithOwner(R[n - t2], h);
+            r = n2 - t2;
+            A[n2] = runWithOwner(R[n2 - t2], h);
           }
         } catch (t3) {
           if (m) for (s = 0; s < m.length; s++) disposeChildren(m[s], true);
@@ -2708,7 +2684,7 @@
         }
       }
       for (s = 0; s < t2; s++) A[s] = this.ht[s];
-      for (n = a + 1; n < e; n++) A[n] = this.ht[n - _];
+      for (n2 = a + 1; n2 < e; n2++) A[n2] = this.ht[n2 - _];
       commitWindow(this, i, e, t2, c, a, R, o, f);
       this.ht = A;
       this.it = e;
@@ -2748,9 +2724,9 @@
   function flattenArray(r, t = [], e) {
     let o = null;
     let f = false;
-    for (let n = 0; n < r.length; n++) {
+    for (let n2 = 0; n2 < r.length; n2++) {
       try {
-        let o2 = r[n];
+        let o2 = r[n2];
         if (typeof o2 === "function" && !o2.length) {
           if (e?.doNotUnwrap) {
             t.push(o2);
@@ -2782,12 +2758,14 @@
     done: false
   };
   var _createMemo;
+  var _createEffect;
   var createMemo2 = (...args) => {
     return (_createMemo || createMemo)(...args);
   };
   var createSignal2 = createSignal;
   var createRoot2 = createRoot;
   var createRenderEffect2 = createRenderEffect;
+  var createEffect2 = (...args) => (_createEffect || createEffect)(...args);
   function createComponent(Comp, props, name, loc) {
     return untrack(() => Comp(props || {}));
   }
@@ -2810,14 +2788,14 @@
       equals: (a, b) => !a === !b,
       sync: true
     });
-    let shown2;
+    let shown3;
     return createMemo(() => {
-      const c = condition(), run = shown2 = {};
+      const c = condition(), run = shown3 = {};
       if (c) {
         const child = props.children;
         const fn = typeof child === "function" && child.length > 0;
         return fn ? keyed ? untrack(() => child(c), IS_DEV) : untrack(() => child(() => {
-          verdict && shown2 === run || condition() || narrowedError("Show");
+          verdict && shown3 === run || condition() || narrowedError("Show");
           return conditionValue();
         }), IS_DEV) : child;
       }
@@ -2861,15 +2839,15 @@
     if (aStart === aEnd && bStart === bEnd) return;
     const mv = parentNode.moveBefore && parentNode.isConnected;
     const slot = marker || parentNode;
-    const insert2 = (n, ref3) => {
-      mv && n.isConnected ? parentNode.moveBefore(n, ref3) : parentNode.insertBefore(n, ref3);
-      if (marker || n[$$SLOT]) n[$$SLOT] = slot;
+    const insert2 = (n2, ref3) => {
+      mv && n2.isConnected ? parentNode.moveBefore(n2, ref3) : parentNode.insertBefore(n2, ref3);
+      if (marker || n2[$$SLOT]) n2[$$SLOT] = slot;
     };
     if (!aEnd) {
-      for (const n of b) insert2(n, marker);
+      for (const n2 of b) insert2(n2, marker);
       return;
     }
-    const isLive = (n) => n && n.parentNode === parentNode && (!(n = n[$$SLOT]) || n === slot);
+    const isLive = (n2) => n2 && n2.parentNode === parentNode && (!(n2 = n2[$$SLOT]) || n2 === slot);
     const ref2 = (k) => {
       while (k < bLength && !isLive(b[k])) k++;
       return b[k] || (after && after.parentNode !== parentNode ? marker || null : after);
@@ -2971,11 +2949,11 @@
     const fn = (bypassGuard) => (node || (node = create(html, bypassGuard, flag)), flag === 1 ? document.importNode(node, true) : node.cloneNode(true));
     return fn;
   }
-  function registerDelegatedRoot(root2) {
-    registerDelegatedContainer(root2, root2);
+  function registerDelegatedRoot(root5) {
+    registerDelegatedContainer(root5, root5);
   }
-  function unregisterDelegatedRoot(root2) {
-    unregisterDelegatedContainer(root2, root2);
+  function unregisterDelegatedRoot(root5) {
+    unregisterDelegatedContainer(root5, root5);
   }
   function registerDelegatedContainer(container, owner = container) {
     if (!container || !owner) return;
@@ -2990,8 +2968,8 @@
   function unregisterDelegatedContainer(container, owner = container) {
     const state = delegatedContainers.get(container);
     if (!state) return;
-    const count = state.owners.get(owner);
-    if (count > 1) state.owners.set(owner, count - 1);
+    const count2 = state.owners.get(owner);
+    if (count2 > 1) state.owners.set(owner, count2 - 1);
     else state.owners.delete(owner);
     if (state.owners.size) return;
     state.handlers.forEach((handler, name) => {
@@ -3076,14 +3054,14 @@
     const prevKeys = Object.keys(applied);
     let i, len;
     for (i = 0, len = prevKeys.length; i < len; i++) {
-      const key2 = prevKeys[i];
-      if (!key2 || key2 === "undefined" || hasOwn.call(value, key2)) continue;
-      node.classList.remove(key2);
+      const key3 = prevKeys[i];
+      if (!key3 || key3 === "undefined" || hasOwn.call(value, key3)) continue;
+      node.classList.remove(key3);
     }
     for (i = 0, len = classKeys.length; i < len; i++) {
-      const key2 = classKeys[i], classValue = !!value[key2];
-      if (!key2 || key2 === "undefined" || applied[key2] === classValue || !classValue) continue;
-      node.classList.add(key2);
+      const key3 = classKeys[i], classValue = !!value[key3];
+      if (!key3 || key3 === "undefined" || applied[key3] === classValue || !classValue) continue;
+      node.classList.add(key3);
     }
     node._$classes = value;
   }
@@ -3117,27 +3095,27 @@
   var hydrationRt = null;
   var selectInsert = null;
   var hostRt = null;
-  function insert(parent, accessor2, marker, current, options) {
+  function insert(parent2, accessor2, marker, current, options) {
     const multi = marker !== void 0;
     if (multi && !current) current = [];
-    if (hydrationRt !== null) current = hydrationRt.claimInitial(parent, multi, current);
+    if (hydrationRt !== null) current = hydrationRt.claimInitial(parent2, multi, current);
     if (typeof accessor2 !== "function") {
       accessor2 = normalize(accessor2, current, multi, true);
       if (typeof accessor2 !== "function") {
-        insertExpression(parent, accessor2, current, marker);
+        insertExpression(parent2, accessor2, current, marker);
         hostRt !== null && options && options.host && hostRt(accessor2, options.host);
         return;
       }
     }
     if (multi && current.length === 0) {
       const placeholder = document.createTextNode("");
-      parent.insertBefore(placeholder, marker);
+      parent2.insertBefore(placeholder, marker);
       current = [placeholder];
     }
     let ran = false;
     effect2(
       () => {
-        if (hydrationRt !== null) current = hydrationRt.reclaimRegion(current, parent, marker);
+        if (hydrationRt !== null) current = hydrationRt.reclaimRegion(current, parent2, marker);
         const value = normalize(accessor2(), current, multi, true);
         const again2 = ran;
         ran = true;
@@ -3146,15 +3124,15 @@
           ...options,
           schedule: true
         } : options;
-        effect2(() => (hydrationRt !== null && (current = hydrationRt.reclaimRegion(current, parent, marker)), normalize(value, current, multi)), (inner) => {
-          current = insertExpression(parent, inner, current, marker);
+        effect2(() => (hydrationRt !== null && (current = hydrationRt.reclaimRegion(current, parent2, marker)), normalize(value, current, multi)), (inner) => {
+          current = insertExpression(parent2, inner, current, marker);
           hostRt !== null && options && options.host && hostRt(current, options.host);
         }, innerOptions);
         return INNER_OWNED;
       },
       (value) => {
         if (value === INNER_OWNED) return;
-        current = insertExpression(parent, value, current, marker);
+        current = insertExpression(parent2, value, current, marker);
         hostRt !== null && options && options.host && hostRt(current, options.host);
       },
       accessor2.$s ? options ? {
@@ -3179,18 +3157,18 @@
     if (classList && typeof classList === "object") {
       const result = {}, keys = Object.keys(classList);
       for (let i = 0, len = keys.length; i < len; i++) {
-        const key2 = keys[i];
-        if (!classList[key2]) continue;
-        const classNames = key2.trim().split(/\s+/);
+        const key3 = keys[i];
+        if (!classList[key3]) continue;
+        const classNames = key3.trim().split(/\s+/);
         for (let j = 0, nameLen = classNames.length; j < nameLen; j++) classNames[j] && (result[classNames[j]] = true);
       }
       return result;
     }
     return classList;
   }
-  function flattenClassList(list2, result) {
-    for (let i = 0, len = list2.length; i < len; i++) {
-      const item = list2[i];
+  function flattenClassList(list3, result) {
+    for (let i = 0, len = list3.length; i < len; i++) {
+      const item = list3[i];
       if (Array.isArray(item)) flattenClassList(item, result);
       else if (typeof item === "object" && item != null) Object.assign(result, item);
       else if (typeof item !== "boolean" && (item || item === 0)) result[item] = true;
@@ -3209,16 +3187,16 @@
     if (owner === resumeNode) return;
     e[$$EVENT_OWNER] = owner;
     let node = resumeNode || e.target;
-    const key2 = EVENT_KEY + e.type;
+    const key3 = EVENT_KEY + e.type;
     const define = (name, value) => Object.defineProperty(e, name, {
       configurable: true,
       value
     });
     const handleNode = () => {
-      const handler = node[key2];
+      const handler = node[key3];
       if (handler && !node.disabled) {
         define("currentTarget", node);
-        const data = node[`${key2}Data`];
+        const data = node[`${key3}Data`];
         data !== void 0 ? handler.call(node, data, e) : typeof handler === "function" ? handler.call(node, e) : handler.handleEvent(e);
         if (e.cancelBubble) return;
       }
@@ -3254,31 +3232,31 @@
   }
   function keepPending(value, current) {
     if (!sharedConfig2.boundaryScopes?.size || !current?.forEach) return value;
-    const items = [].concat(value ?? []);
+    const items2 = [].concat(value ?? []);
     let kept;
-    current.forEach((n, k) => {
-      const at2 = items.indexOf(current[k - 1]) + 1;
-      if (items.includes(n)) n._$u = 0;
-      else if (n._$u && n.data != "" + items[at2]) {
-        items.splice(at2, 0, n);
-        kept = items;
+    current.forEach((n2, k) => {
+      const at2 = items2.indexOf(current[k - 1]) + 1;
+      if (items2.includes(n2)) n2._$u = 0;
+      else if (n2._$u && n2.data != "" + items2[at2]) {
+        items2.splice(at2, 0, n2);
+        kept = items2;
       }
     });
     return kept || value;
   }
-  function insertExpression(parent, value, current, marker) {
-    if (hydrationRt !== null && isHydrating(parent)) {
+  function insertExpression(parent2, value, current, marker) {
+    if (hydrationRt !== null && isHydrating(parent2)) {
       if (value && value !== current) {
         const arr = Array.isArray(value);
-        for (const n of arr ? value : [value]) {
-          if (n && n.nodeType) {
-            if (!isHydrating(n)) return current;
-          } else if (arr && (typeof n === "string" || typeof n === "number")) {
+        for (const n2 of arr ? value : [value]) {
+          if (n2 && n2.nodeType) {
+            if (!isHydrating(n2)) return current;
+          } else if (arr && (typeof n2 === "string" || typeof n2 === "number")) {
             return current;
           }
         }
-        if (arr && Array.isArray(current) && value.every((n) => current.includes(n))) {
-          current.forEach((n) => value.includes(n) || (n._$u = 1));
+        if (arr && Array.isArray(current) && value.every((n2) => current.includes(n2))) {
+          current.forEach((n2) => value.includes(n2) || (n2._$u = 1));
           return current;
         }
       }
@@ -3287,34 +3265,34 @@
     if (value === current) return value;
     if (hydrationRt !== null && sharedConfig2.hydrating && value && value.length !== 0) {
       const tracked = [].concat(current ?? []);
-      const items = [].concat(value);
-      if (items.every((n) => (n === tracked[0] && tracked.shift(), n?.parentNode === parent)) && !tracked.length) return value;
+      const items2 = [].concat(value);
+      if (items2.every((n2) => (n2 === tracked[0] && tracked.shift(), n2?.parentNode === parent2)) && !tracked.length) return value;
     }
     const t = typeof value;
     if (t === "string" || t === "number") {
       const tc = typeof current;
       if (tc === "string" || tc === "number") {
-        parent.firstChild.data = value;
+        parent2.firstChild.data = value;
       } else {
-        if (ownsAllChildren(parent, current)) parent.textContent = value;
+        if (ownsAllChildren(parent2, current)) parent2.textContent = value;
         else {
-          removeOwnedChildren(parent, current);
-          parent.insertBefore(document.createTextNode(value), parent.firstChild);
+          removeOwnedChildren(parent2, current);
+          parent2.insertBefore(document.createTextNode(value), parent2.firstChild);
         }
       }
     } else if (value === void 0) {
-      cleanChildren(parent, current, marker);
+      cleanChildren(parent2, current, marker);
     } else if (value.nodeType) {
       if (Array.isArray(current)) {
-        cleanChildren(parent, current, marker ?? null, value);
+        cleanChildren(parent2, current, marker ?? null, value);
       } else if (current != null && current.nodeType) {
-        current.parentNode === parent ? parent.replaceChild(value, current) : parent.appendChild(value);
-      } else if (current != null && parent.firstChild) {
-        parent.replaceChild(value, parent.firstChild);
+        current.parentNode === parent2 ? parent2.replaceChild(value, current) : parent2.appendChild(value);
+      } else if (current != null && parent2.firstChild) {
+        parent2.replaceChild(value, parent2.firstChild);
       } else {
-        parent.appendChild(value);
+        parent2.appendChild(value);
       }
-      if (marker || value[$$SLOT]) value[$$SLOT] = marker || parent;
+      if (marker || value[$$SLOT]) value[$$SLOT] = marker || parent2;
     } else if (Array.isArray(value)) {
       const currentArray = Array.isArray(current);
       for (let i = 0, len = value.length; i < len; i++) {
@@ -3322,22 +3300,22 @@
         if (t2 === "string" || t2 === "number") {
           const prev = currentArray ? current[i] : void 0;
           if (prev && prev.nodeType === 3) {
-            const last = prev._$d;
-            if (last !== item && (last !== void 0 || prev.data !== "" + item)) prev.data = prev._$d = item;
+            const last2 = prev._$d;
+            if (last2 !== item && (last2 !== void 0 || prev.data !== "" + item)) prev.data = prev._$d = item;
             value[i] = prev;
           } else value[i] = document.createTextNode(item);
         }
       }
       if (value.length === 0) {
-        cleanChildren(parent, current, marker);
+        cleanChildren(parent2, current, marker);
       } else if (currentArray) {
-        reconcileArrays(parent, current, value, marker);
+        reconcileArrays(parent2, current, value, marker);
       } else {
-        if (current != null) cleanChildren(parent, current);
-        reconcileArrays(parent, [], value);
+        if (current != null) cleanChildren(parent2, current);
+        reconcileArrays(parent2, [], value);
       }
     } else ;
-    selectInsert && selectInsert(parent);
+    selectInsert && selectInsert(parent2);
     return value;
   }
   function normalize(value, current, multi, doNotUnwrap) {
@@ -3356,33 +3334,33 @@
     }
     return value;
   }
-  function ownsAllChildren(parent, current) {
+  function ownsAllChildren(parent2, current) {
     if (current == null) return true;
     if (Array.isArray(current)) {
-      return current.length ? parent.firstChild === current[0] && parent.lastChild === current[current.length - 1] : parent.firstChild === null;
+      return current.length ? parent2.firstChild === current[0] && parent2.lastChild === current[current.length - 1] : parent2.firstChild === null;
     }
-    if (current === "") return parent.firstChild === null;
-    if (current.nodeType) return parent.firstChild === current && parent.lastChild === current;
-    const first = parent.firstChild;
-    return first !== null && first.nodeType === 3 && parent.lastChild === first;
+    if (current === "") return parent2.firstChild === null;
+    if (current.nodeType) return parent2.firstChild === current && parent2.lastChild === current;
+    const first2 = parent2.firstChild;
+    return first2 !== null && first2.nodeType === 3 && parent2.lastChild === first2;
   }
-  function removeOwnedChildren(parent, current) {
+  function removeOwnedChildren(parent2, current) {
     if (Array.isArray(current)) {
       for (let i = 0; i < current.length; i++) {
         const el = current[i];
-        if (el.parentNode === parent) el.remove();
+        if (el.parentNode === parent2) el.remove();
       }
     } else if (current.nodeType) {
-      if (current.parentNode === parent) current.remove();
+      if (current.parentNode === parent2) current.remove();
     } else {
-      const first = parent.firstChild;
-      if (first && first.nodeType === 3) first.remove();
+      const first2 = parent2.firstChild;
+      if (first2 && first2.nodeType === 3) first2.remove();
     }
   }
-  function cleanChildren(parent, current, marker, replacement) {
+  function cleanChildren(parent2, current, marker, replacement) {
     if (marker === void 0) {
-      if (ownsAllChildren(parent, current)) return parent.textContent = "";
-      return removeOwnedChildren(parent, current);
+      if (ownsAllChildren(parent2, current)) return parent2.textContent = "";
+      return removeOwnedChildren(parent2, current);
     }
     if (current.length) {
       let inserted = false;
@@ -3390,21 +3368,1160 @@
         const el = current[i];
         if (replacement !== el) {
           const tag = el[$$SLOT];
-          const owns = el.parentNode === parent && (!tag || tag === (marker || parent));
-          if (replacement && !inserted && !i) owns ? parent.replaceChild(replacement, el) : parent.insertBefore(replacement, marker);
+          const owns = el.parentNode === parent2 && (!tag || tag === (marker || parent2));
+          if (replacement && !inserted && !i) owns ? parent2.replaceChild(replacement, el) : parent2.insertBefore(replacement, marker);
           else if (owns) el.remove();
         } else inserted = true;
       }
-    } else if (replacement) parent.insertBefore(replacement, marker);
-    if (replacement && (marker || replacement[$$SLOT])) replacement[$$SLOT] = marker || parent;
+    } else if (replacement) parent2.insertBefore(replacement, marker);
+    if (replacement && (marker || replacement[$$SLOT])) replacement[$$SLOT] = marker || parent2;
   }
+
+  // src/app/dialogBoxes.tsx
+  var dialogBoxes_exports = {};
+  __export(dialogBoxes_exports, {
+    AskBox: () => AskBox,
+    ConfirmBox: () => ConfirmBox,
+    FolderBox: () => FolderBox,
+    PickBox: () => PickBox
+  });
+
+  // src/app/dialogIcons.tsx
+  var dialogIcons_exports = {};
+  __export(dialogIcons_exports, {
+    Icon: () => Icon2
+  });
+
+  // src/shared/chat/icons.tsx
+  var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path>`);
+  var LineIcon = (p) => (() => {
+    var _el$ = _tmpl$();
+    var _el$2 = _el$.firstChild;
+    effect2(() => {
+      return {
+        e: p.w,
+        t: p.d
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$, "stroke-width", e);
+      t !== _p$?.t && setAttribute(_el$2, "d", t);
+    });
+    return _el$;
+  })();
+  var RING_LEN = 2 * Math.PI * 5.2;
+
+  // src/settings/icons.tsx
+  var _tmpl$2 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
+  var FOLDER = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
+  var BRANCH = '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5 3.8"/>';
+  var P = {
+    agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
+    project: FOLDER,
+    security: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
+    models: '<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
+    build: BRANCH,
+    json: '<path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.5c0 1-.5 1.5-1.5 2 1 .5 1.5 1 1.5 2v1.5c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.5c0 1 .5 1.5 1.5 2-1 .5-1.5 1-1.5 2v1.5c0 1.3-.5 2-2 2"/>',
+    list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
+    folder: FOLDER + '<path d="M8 7.5v4M6 9.5h4"/>',
+    key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
+    edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
+    out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
+    away: '<path d="M5 11l6-6M6 5h5v5"/>',
+    person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
+    spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
+    eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
+    trash: '<path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9"/>',
+    download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
+    home: '<path d="M2.5 7.5 8 2.5l5.5 5"/><path d="M4 6.5v7h8v-7"/>',
+    play: '<path d="M5 3.2v9.6L12.5 8z"/>',
+    stop: '<rect x="4" y="4" width="8" height="8" rx="1"/>',
+    reset: '<path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5V5h2.5"/>',
+    workspace: FOLDER,
+    // the positions of a sliding switch
+    reject: '<circle cx="8" cy="8" r="5.6"/><path d="M4.2 11.8 11.8 4.2"/>',
+    ask: '<path d="M5.3 6a2.75 2.75 0 1 1 4.3 2.25c-1 .7-1.6 1.15-1.6 2.15M8 13v.01"/>',
+    allow: '<path d="M3.2 8.6 6.4 11.7 12.8 4.8"/>'
+  };
+  var Icon = (p) => (() => {
+    var _el$ = _tmpl$2();
+    effect2(() => P[p.name] || "", (_v$) => {
+      _el$.innerHTML = _v$;
+    });
+    return _el$;
+  })();
+
+  // src/app/dialogIcons.tsx
+  var _tmpl$3 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
+  var EYE = '<path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="2"/>';
+  var PIN = '<path d="M5.8 2.5h4.4M6.4 2.5v4L4.2 9.2v.6h7.6v-.6L9.6 6.5v-4M8 9.8v3.9"/>';
+  var P2 = {
+    add: '<path d="M8 3v10M3 8h10"/>',
+    close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+    search: '<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.2 3.2"/>',
+    history: '<circle cx="8" cy="8" r="5.7"/><path d="M8 4.8V8l2.2 1.6"/>',
+    ghost: '<path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"/><path d="M6.2 7.6v.4M9.8 7.6v.4"/>',
+    undo: '<path d="M6.6 3C5.9 4.7 4.8 5.8 3.2 6.3c1.6.5 2.7 1.6 3.4 3.3"/><path d="M3.4 6.3h5.4a3.5 3.5 0 0 1 0 7H6"/>',
+    stats: '<path d="M1.8 8.5h2.7L6.4 3.4l3 9.2 1.8-4.1h3"/>',
+    log: '<path d="M3.5 2.5h9v11h-9z"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/>',
+    engine: '<rect x="2.5" y="3" width="11" height="4.3" rx="1.2"/><rect x="2.5" y="8.7" width="11" height="4.3" rx="1.2"/><path d="M5 5.2h.01M5 10.9h.01"/>',
+    settings: '<path d="M2 5h7M12.5 5H14M2 11h1.5M7 11h7"/><circle cx="10.7" cy="5" r="1.7"/><circle cx="5.2" cy="11" r="1.7"/>',
+    flask: '<path d="M6 2.3v4L3 12.1a1.2 1.2 0 0 0 1.1 1.7h7.8a1.2 1.2 0 0 0 1.1-1.7L10 6.3v-4M5 2.3h6"/>',
+    file: '<path d="M4 2h5l3 3v9H4zM9 2v3h3"/>',
+    terminal: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.8 6.2 6.6 8 4.8 9.8M8.2 10h3"/>',
+    starts: '<path d="M2.5 5h11M2.5 8h6M2.5 11h.01M5 11h.01M7.5 11h.01"/>',
+    up: '<path d="M8 13V3.4M4.7 6.8C6.4 6.1 7.5 5 8 3.4c.5 1.6 1.6 2.7 3.3 3.4"/>',
+    back: '<path d="M12.6 8H3.4M6.8 4.7C6.1 6.4 5 7.5 3.4 8c1.6.5 2.7 1.6 3.4 3.3"/>',
+    ticks: '<path d="M2.4 4.6 3.5 5.7 5.6 3.1M2.4 11 3.5 12.1 5.6 9.5M8.2 4.7h5.4M8.2 11.1h5.4"/>',
+    tick: '<path d="M4.4 8.3 6.9 10.8 11.6 5.4"/>',
+    pin: PIN,
+    pinned: PIN.replace("<path", '<path fill="currentColor" fill-opacity=".45"'),
+    eye: EYE,
+    hidden: EYE + '<path d="M3 13 13 3"/>',
+    info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.4v3.8M8 4.9v.1"/>',
+    warn: '<path d="M8 2.4 14.2 13H1.8z"/><path d="M8 6.4v3.2M8 11.3v.1"/>',
+    error: '<path d="M5.4 2h5.2L14 5.4v5.2L10.6 14H5.4L2 10.6V5.4z"/><path d="M8 4.9v3.8M8 11v.1"/>'
+  };
+  var Icon2 = (p) => p.name in P2 ? (() => {
+    var _el$ = _tmpl$3();
+    effect2(() => P2[p.name], (_v$) => {
+      _el$.innerHTML = _v$;
+    });
+    return _el$;
+  })() : createComponent(Icon, { get name() {
+    return p.name;
+  } });
+
+  // src/app/dialogList.tsx
+  var dialogList_exports = {};
+  __export(dialogList_exports, {
+    Filter: () => Filter,
+    List: () => List,
+    More: () => More,
+    inside: () => inside,
+    room: () => room,
+    useRows: () => useRows
+  });
+  var _tmpl$4 = /* @__PURE__ */ template(`<div class=dl-find><input type=text role=combobox aria-expanded=true aria-controls=dlRows aria-autocomplete=list spellcheck=false autocomplete=off>`);
+  var _tmpl$22 = /* @__PURE__ */ template(`<div class=dl-rows id=dlRows role=listbox>`);
+  var _tmpl$32 = /* @__PURE__ */ template(`<div class=dl-none>`);
+  var _tmpl$42 = /* @__PURE__ */ template(`<div class=dl-row role=option><!><span class=dl-label></span><span class=dl-about></span><!>`);
+  var _tmpl$5 = /* @__PURE__ */ template(`<span class=dl-tick>`);
+  var _tmpl$6 = /* @__PURE__ */ template(`<span class=dl-ico>`);
+  var _tmpl$7 = /* @__PURE__ */ template(`<span class=dl-btns>`);
+  var _tmpl$8 = /* @__PURE__ */ template(`<button class=dl-ib>`);
+  var _tmpl$9 = /* @__PURE__ */ template(`<span class=dl-more role=status>`);
+  var ROW = 30;
+  var MOST = 12;
+  var REST = 172;
+  var [high, setHigh] = createSignal2(innerHeight);
+  var [wide, setWide] = createSignal2(innerWidth);
+  window.addEventListener("resize", () => {
+    setHigh(innerHeight);
+    setWide(innerWidth);
+  });
+  var inside = () => Math.min(560, wide() - 16) - 24;
+  var top = () => Math.min(140, Math.max(8, high() * 0.14));
+  var room = () => Math.max(2, Math.min(MOST, Math.floor((high() - top() - REST) / ROW)));
+  function useRows(items2, slots) {
+    const [find, setFind] = createSignal2(""), [want, setAt2] = createSignal2(0), [from3, setFrom] = createSignal2(0);
+    const found = createMemo2(() => {
+      const words = find().toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return items2();
+      const has = (text) => words.every((w) => text.toLowerCase().includes(w));
+      const hits = items2().filter((i) => has(`${i.label} ${i.about ?? ""} ${i.value}`));
+      return [...hits.filter((i) => has(i.label)), ...hits.filter((i) => !has(i.label))];
+    });
+    const at2 = () => Math.max(0, Math.min(want(), found().length - 1));
+    const first2 = () => Math.max(0, Math.min(from3(), found().length - slots()));
+    const shown3 = createMemo2(() => found().slice(first2(), first2() + slots()));
+    const go2 = (to) => {
+      const n2 = found().length, on = n2 ? (to + n2) % n2 : 0;
+      setFrom(on < first2() ? on : on >= first2() + slots() ? on - slots() + 1 : first2());
+      setAt2(on);
+      flush();
+    };
+    return {
+      find,
+      found,
+      shown: shown3,
+      first: first2,
+      at: at2,
+      go: go2,
+      now: () => found()[at2()],
+      more: () => found().length - shown3().length,
+      type: (text) => {
+        setFind(text);
+        setAt2(0);
+        setFrom(0);
+        flush();
+      },
+      /** True: the key was for the list. */
+      key: (e) => {
+        const step3 = {
+          ArrowDown: 1,
+          ArrowUp: -1,
+          PageDown: slots(),
+          PageUp: -slots()
+        }[e.key];
+        if (!step3) return false;
+        e.preventDefault();
+        go2(Math.abs(step3) === 1 ? at2() + step3 : Math.max(0, Math.min(at2() + step3, found().length - 1)));
+        return true;
+      }
+    };
+  }
+  var Filter = (p) => (() => {
+    var _el$ = _tmpl$4();
+    var _el$2 = _el$.firstChild;
+    insert(_el$, createComponent(Icon2, { name: "search" }), _el$2);
+    _el$2.addEventListener("input", (e) => p.rows.type(e.currentTarget.value));
+    effect2(() => {
+      return {
+        e: p.rows.now() ? "dl" + p.rows.at() : void 0,
+        t: p.name,
+        a: p.hint
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$2, "aria-activedescendant", e);
+      t !== _p$?.t && setAttribute(_el$2, "aria-label", t);
+      a !== _p$?.a && setAttribute(_el$2, "placeholder", a);
+    });
+    return _el$;
+  })();
+  function List(p) {
+    const icons = () => p.rows.found().some((i) => i.icon);
+    var _el$3 = _tmpl$22();
+    insert(_el$3, createComponent(For, {
+      get each() {
+        return p.rows.shown();
+      },
+      keyed: (i) => i.value,
+      get fallback() {
+        var _el$4 = _tmpl$32();
+        insert(_el$4, () => {
+          return p.none;
+        });
+        return _el$4;
+      },
+      children: (i, n2) => {
+        const at2 = () => p.rows.first() + n2(), on = () => at2() === p.rows.at(), ticked = () => p.ticked?.(i()) ?? false;
+        var _el$5 = _tmpl$42();
+        var _el$6 = _el$5.firstChild;
+        var _el$7 = _el$6.nextSibling;
+        var _el$8 = _el$7.nextSibling;
+        var _el$9 = _el$8.nextSibling;
+        _el$5.addEventListener("click", () => p.take(i()));
+        _el$5.addEventListener("pointermove", () => {
+          if (!on()) p.rows.go(at2());
+        });
+        insert(_el$5, (() => {
+          var _c$ = memo(() => {
+            return !!p.ticked;
+          });
+          return () => {
+            return _c$() ? (() => {
+              var _el$10 = _tmpl$5();
+              insert(_el$10, createComponent(Icon2, { name: "tick" }));
+              effect2(() => !!ticked(), (_v$, _$p) => {
+                _v$ !== _$p && _el$10.classList.toggle("on", _v$);
+              });
+              return _el$10;
+            })() : void 0;
+          };
+        })(), _el$6);
+        insert(_el$5, (() => {
+          var _c$2 = memo(() => {
+            return !!icons();
+          });
+          return () => {
+            return _c$2() ? (() => {
+              var _el$11 = _tmpl$6();
+              insert(_el$11, createComponent(Icon2, { get name() {
+                return i().icon ?? "";
+              } }));
+              return _el$11;
+            })() : void 0;
+          };
+        })(), _el$7);
+        insert(_el$7, () => {
+          return i().label;
+        });
+        insert(_el$8, () => {
+          return i().about;
+        });
+        insert(_el$5, (() => {
+          var _c$3 = memo(() => {
+            return !!i().buttons?.length;
+          });
+          return () => {
+            return _c$3() ? (() => {
+              var _el$12 = _tmpl$7();
+              insert(_el$12, createComponent(For, {
+                get each() {
+                  return i().buttons;
+                },
+                children: (b) => (() => {
+                  var _el$13 = _tmpl$8();
+                  _el$13.addEventListener("click", async (e) => {
+                    e.stopPropagation();
+                    await b.press();
+                    p.pressed?.();
+                  });
+                  insert(_el$13, createComponent(Icon2, { get name() {
+                    return b.icon;
+                  } }));
+                  effect2(() => {
+                    return {
+                      e: !!(b.danger === true),
+                      t: b.tip,
+                      a: `${b.tip}: ${i().label}`,
+                      o: on() ? "0" : "-1"
+                    };
+                  }, ({ e, t, a, o }, _p$) => {
+                    e !== _p$?.e && _el$13.classList.toggle("danger", e);
+                    t !== _p$?.t && setAttribute(_el$13, "data-tip", t);
+                    a !== _p$?.a && setAttribute(_el$13, "aria-label", a);
+                    o !== _p$?.o && setAttribute(_el$13, "tabindex", o);
+                  });
+                  return _el$13;
+                })()
+              }));
+              return _el$12;
+            })() : void 0;
+          };
+        })(), _el$9);
+        effect2(() => {
+          return {
+            e: !!on(),
+            t: "dl" + at2(),
+            a: (p.ticked ? ticked() : on()) ? "true" : "false",
+            o: i().buttons?.length ?? 0
+          };
+        }, ({ e, t, a, o }, _p$) => {
+          e !== _p$?.e && _el$5.classList.toggle("on", e);
+          t !== _p$?.t && setAttribute(_el$5, "id", t);
+          a !== _p$?.a && setAttribute(_el$5, "aria-selected", a);
+          o !== _p$?.o && setStyleProperty(_el$5, "--btns", o);
+        });
+        return _el$5;
+      }
+    }));
+    effect2(() => {
+      return {
+        e: p.name,
+        t: p.ticked ? "true" : void 0,
+        a: p.slots * ROW + "px"
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$3, "aria-label", e);
+      t !== _p$?.t && setAttribute(_el$3, "aria-multiselectable", t);
+      a !== _p$?.a && setStyleProperty(_el$3, "height", a);
+    });
+    return _el$3;
+  }
+  var More = (p) => (() => {
+    var _el$14 = _tmpl$9();
+    insert(_el$14, () => {
+      return p.why || (p.rows.more() ? `${p.rows.more()} more: type to find` : "");
+    });
+    effect2(() => !!Boolean(p.why), (_v$, _$p) => {
+      _v$ !== _$p && _el$14.classList.toggle("why", _v$);
+    });
+    return _el$14;
+  })();
+
+  // src/app/host.ts
+  var api = acquireVsCodeApi();
+  var locals = /* @__PURE__ */ new Map();
+  var heard = /* @__PURE__ */ new Map();
+  var waiting = /* @__PURE__ */ new Map();
+  var ids = 0;
+  window.mentatPage = { take(m) {
+    return (locals.get(m.type) ?? []).some((on) => on(m) !== false);
+  } };
+  function local(type, on) {
+    locals.set(type, [on, ...locals.get(type) ?? []]);
+  }
+  function post(m) {
+    api.postMessage(m);
+  }
+  function ask(m) {
+    const id = "p" + ++ids;
+    return new Promise((done) => {
+      waiting.set(id, (got2) => done(got2));
+      post({ ...m, id });
+    });
+  }
+  function tell(m) {
+    window.dispatchEvent(new MessageEvent("message", { data: m }));
+  }
+  function hear(type, on) {
+    heard.set(type, [...heard.get(type) ?? [], on]);
+  }
+  window.addEventListener("message", ({ data }) => {
+    const m = data;
+    if (typeof m?.type !== "string") return;
+    const answer = typeof m.id === "string" ? waiting.get(m.id) : void 0;
+    if (answer) {
+      waiting.delete(m.id);
+      answer(m);
+      return;
+    }
+    for (const on of heard.get(m.type) ?? []) on(m);
+  });
+
+  // src/app/dialogBoxes.tsx
+  var _tmpl$10 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<button class=dl-ib>`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<div class=dl-foot><!><!>`);
+  var _tmpl$43 = /* @__PURE__ */ template(`<div class=dl-end>`);
+  var _tmpl$52 = /* @__PURE__ */ template(`<button class="dl-btn main"><span class=dl-n>`);
+  var _tmpl$62 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=alertdialog aria-modal=true aria-describedby=dlText><p id=dlText></p><div class=dl-foot><span class=dl-more></span><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
+  var _tmpl$72 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-find><input type=text aria-describedby=dlWhy spellcheck=false autocomplete=off></div><div class=dl-foot><span class="dl-more why"id=dlWhy role=status></span><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
+  var _tmpl$82 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-path><button class=dl-ib data-tip="Go up"aria-label="Go up"></button></div><!><div class=dl-foot><button class=dl-btn>Cancel</button><button class="dl-btn main">`);
+  var _tmpl$92 = /* @__PURE__ */ template(`<button class=dl-crumb>`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<span class=dl-by aria-hidden=true>/`);
+  var inButton = (e) => e.target instanceof HTMLButtonElement;
+  function PickBox(p) {
+    const o = p.o, [turn2, setTurn] = createSignal2(0), given = o.items;
+    const all2 = createMemo2(() => {
+      turn2();
+      return typeof given === "function" ? given() : given;
+    });
+    const most = createMemo2((last2) => Math.max(last2 ?? 1, all2().length));
+    const slots = () => Math.min(room(), most()), rows = useRows(all2, slots);
+    const [ticks, setTicks] = createSignal2(new Set(all2().filter((i) => i.on).map((i) => i.value)));
+    const ticked = () => all2().filter((i) => ticks().has(i.value)).map((i) => i.value);
+    let box3;
+    const take2 = (i) => {
+      if (!i || o.stay) return;
+      if (!o.many) {
+        p.done([i.value]);
+        return;
+      }
+      setTicks((was) => {
+        const now3 = new Set(was);
+        if (!now3.delete(i.value)) now3.add(i.value);
+        return now3;
+      });
+      flush();
+    };
+    const takeAll = () => {
+      if (ticked().length) p.done(ticked());
+    };
+    const key3 = (e) => {
+      if (rows.key(e) || e.key !== "Enter" || inButton(e)) return;
+      e.preventDefault();
+      if (o.many && (e.ctrlKey || e.metaKey)) takeAll();
+      else take2(rows.now());
+    };
+    var _el$ = _tmpl$10();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    var _el$4 = _el$2.nextSibling;
+    var _el$5 = _el$4.nextSibling;
+    var _el$6 = _el$5.nextSibling;
+    _el$.addEventListener("keydown", key3);
+    ref(() => {
+      return (el) => {
+        box3 = el;
+      };
+    }, _el$);
+    insert(_el$3, () => {
+      return o.title;
+    });
+    insert(_el$2, createComponent(For, {
+      get each() {
+        return o.tools ?? [];
+      },
+      children: (b) => (() => {
+        var _el$7 = _tmpl$23();
+        _el$7.addEventListener("click", () => {
+          void b.press();
+        });
+        insert(_el$7, createComponent(Icon2, { get name() {
+          return b.icon;
+        } }));
+        effect2(() => {
+          return {
+            e: !!(b.danger === true),
+            t: b.tip,
+            a: b.tip
+          };
+        }, ({ e, t, a }, _p$) => {
+          e !== _p$?.e && _el$7.classList.toggle("danger", e);
+          t !== _p$?.t && setAttribute(_el$7, "data-tip", t);
+          a !== _p$?.a && setAttribute(_el$7, "aria-label", a);
+        });
+        return _el$7;
+      })()
+    }), null);
+    insert(_el$, createComponent(Filter, {
+      rows,
+      get name() {
+        return `Find in ${o.title}`;
+      },
+      get hint() {
+        return o.hint || "Type to find";
+      }
+    }), _el$4);
+    insert(_el$, createComponent(List, {
+      rows,
+      get slots() {
+        return slots();
+      },
+      get name() {
+        return o.title;
+      },
+      get none() {
+        return memo(() => {
+          return !!all2().length;
+        })() ? "Nothing found" : o.empty || "Nothing here yet";
+      },
+      take: take2,
+      get ticked() {
+        return o.many ? (i) => ticks().has(i.value) : void 0;
+      },
+      pressed: () => {
+        setTurn((n2) => n2 + 1);
+        flush();
+        box3?.querySelector("input")?.focus();
+      }
+    }), _el$5);
+    insert(_el$, (() => {
+      var _c$ = memo(() => {
+        return !!(o.many || o.tools?.length || most() > slots());
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$8 = _tmpl$33();
+          var _el$9 = _el$8.firstChild;
+          var _el$10 = _el$9.nextSibling;
+          insert(_el$8, createComponent(More, { rows }), _el$9);
+          insert(_el$8, createComponent(Show, {
+            get when() {
+              return o.many;
+            },
+            children: (verb) => (() => {
+              var _el$12 = _tmpl$52();
+              var _el$13 = _el$12.firstChild;
+              _el$12.addEventListener("click", takeAll);
+              insert(_el$12, verb, _el$13);
+              insert(_el$13, () => {
+                return ticked().length || "";
+              });
+              effect2(() => {
+                return {
+                  e: !!(o.danger === true),
+                  t: !ticked().length
+                };
+              }, ({ e, t }, _p$) => {
+                e !== _p$?.e && _el$12.classList.toggle("danger", e);
+                t !== _p$?.t && setAttribute(_el$12, "disabled", t);
+              });
+              return _el$12;
+            })()
+          }), _el$10);
+          return _el$8;
+        })() : _tmpl$43();
+      };
+    })(), _el$6);
+    effect2(() => o.title, (_v$, _$p) => {
+      _v$ !== _$p && setAttribute(_el$, "aria-label", _v$);
+    });
+    return _el$;
+  }
+  var ConfirmBox = (p) => (() => {
+    var _el$14 = _tmpl$62();
+    var _el$15 = _el$14.firstChild;
+    var _el$16 = _el$15.nextSibling;
+    var _el$17 = _el$16.firstChild;
+    var _el$18 = _el$17.nextSibling;
+    var _el$19 = _el$18.nextSibling;
+    insert(_el$15, () => {
+      return p.o.text;
+    });
+    _el$18.addEventListener("click", () => p.done(null));
+    _el$19.addEventListener("click", () => p.done(true));
+    insert(_el$19, () => {
+      return p.o.yes;
+    });
+    effect2(() => {
+      return {
+        e: p.o.yes,
+        t: p.o.danger,
+        a: !!p.o.danger,
+        o: !p.o.danger
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$14, "aria-label", e);
+      t !== _p$?.t && setAttribute(_el$18, "autofocus", t);
+      a !== _p$?.a && _el$19.classList.toggle("danger", a);
+      o !== _p$?.o && setAttribute(_el$19, "autofocus", o);
+    });
+    return _el$14;
+  })();
+  function AskBox(p) {
+    const [why, setWhy] = createSignal2("");
+    let input3;
+    const send = () => {
+      const text = input3?.value.trim() ?? "", wrong = p.o.check?.(text) || (text ? "" : "Type something first");
+      if (!wrong) {
+        p.done(text);
+        return;
+      }
+      setWhy(wrong);
+      flush();
+      input3?.focus();
+    };
+    var _el$20 = _tmpl$72();
+    var _el$21 = _el$20.firstChild;
+    var _el$22 = _el$21.firstChild;
+    var _el$23 = _el$21.nextSibling;
+    var _el$24 = _el$23.firstChild;
+    var _el$25 = _el$23.nextSibling;
+    var _el$26 = _el$25.firstChild;
+    var _el$27 = _el$26.nextSibling;
+    var _el$28 = _el$27.nextSibling;
+    insert(_el$22, () => {
+      return p.o.title;
+    });
+    _el$24.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        send();
+      }
+    });
+    _el$24.addEventListener("input", (e) => {
+      setWhy(e.currentTarget.value.trim() ? p.o.check?.(e.currentTarget.value.trim()) ?? "" : "");
+      flush();
+    });
+    ref(() => {
+      return (el) => {
+        input3 = el;
+      };
+    }, _el$24);
+    insert(_el$26, why);
+    _el$27.addEventListener("click", () => p.done(null));
+    _el$28.addEventListener("click", send);
+    insert(_el$28, () => {
+      return p.o.yes || "OK";
+    });
+    effect2(() => {
+      return {
+        e: p.o.title,
+        t: p.o.title,
+        a: why() ? "true" : void 0,
+        o: p.o.hint
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$20, "aria-label", e);
+      t !== _p$?.t && setAttribute(_el$24, "aria-label", t);
+      a !== _p$?.a && setAttribute(_el$24, "aria-invalid", a);
+      o !== _p$?.o && setAttribute(_el$24, "placeholder", o);
+    });
+    return _el$20;
+  }
+  function crumbs(path, chars) {
+    const by = path.includes("\\") ? "\\" : "/", names = path.split(by).filter(Boolean), root5 = path.startsWith("/") ? "/" : "";
+    const all2 = names.map((name, i) => ({
+      name,
+      path: root5 + names.slice(0, i + 1).join(by) + (/:$/.test(name) ? by : "")
+    }));
+    if (root5) all2.unshift({
+      name: "/",
+      path: "/"
+    });
+    let left2 = chars, from3 = all2.length - 1;
+    while (from3 > 0 && (left2 -= (all2[from3]?.name.length ?? 0) + 2) > (all2[from3 - 1]?.name.length ?? 0)) from3--;
+    const cut = all2[from3 - 1];
+    return cut ? [{
+      name: "…",
+      path: cut.path
+    }, ...all2.slice(from3)] : all2;
+  }
+  function FolderBox(p) {
+    const [at2, setAt2] = createSignal2({
+      path: "",
+      up: null,
+      names: []
+    }), [why, setWhy] = createSignal2("");
+    const slots = () => Math.min(room(), 10);
+    const rows = useRows(() => at2().names.map((n2) => ({
+      value: n2,
+      label: n2,
+      icon: "project"
+    })), slots);
+    const parts = createMemo2(() => crumbs(at2().path, (inside() - 56) / 8));
+    let box3, asked2 = 0;
+    const open2 = async (path) => {
+      const mine = ++asked2, got2 = await ask({
+        type: "folders",
+        ...path ? { path } : {}
+      });
+      if (mine !== asked2) return;
+      if (got2.why || !got2.path) setWhy(got2.why || "That folder can't be opened.");
+      else {
+        setWhy("");
+        setAt2({
+          path: got2.path,
+          up: got2.up ?? null,
+          names: got2.names ?? []
+        });
+        const input3 = box3?.querySelector("input");
+        if (input3) input3.value = "";
+        rows.type("");
+      }
+      flush();
+      box3?.querySelector("input")?.focus();
+    };
+    const into = (i) => {
+      const { path } = at2(), by = path.includes("\\") ? "\\" : "/";
+      if (i) void open2(path.endsWith(by) ? path + i.value : path + by + i.value);
+    };
+    const up = () => {
+      const to = at2().up;
+      if (to) void open2(to);
+    };
+    const key3 = (e) => {
+      if (rows.key(e) || inButton(e)) return;
+      if (e.key === "Backspace" && !rows.find()) {
+        e.preventDefault();
+        up();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) p.done(at2().path || null);
+        else into(rows.now());
+      }
+    };
+    void open2(p.o.from);
+    var _el$29 = _tmpl$82();
+    var _el$30 = _el$29.firstChild;
+    var _el$31 = _el$30.firstChild;
+    var _el$32 = _el$30.nextSibling;
+    var _el$33 = _el$32.firstChild;
+    var _el$34 = _el$32.nextSibling;
+    var _el$35 = _el$34.nextSibling;
+    var _el$36 = _el$35.firstChild;
+    var _el$37 = _el$36.nextSibling;
+    _el$29.addEventListener("keydown", key3);
+    ref(() => {
+      return (el) => {
+        box3 = el;
+      };
+    }, _el$29);
+    insert(_el$31, () => {
+      return p.o.title;
+    });
+    _el$33.addEventListener("click", up);
+    insert(_el$33, createComponent(Icon2, { name: "up" }));
+    insert(_el$32, createComponent(For, {
+      get each() {
+        return parts();
+      },
+      keyed: false,
+      children: (c, i) => [memo(() => {
+        return memo(() => {
+          return !!(i > 1 || i === 1 && parts()[0]?.name !== "/");
+        })() ? _tmpl$102() : void 0;
+      }), (() => {
+        var _el$38 = _tmpl$92();
+        _el$38.addEventListener("click", () => {
+          void open2(c().path);
+        });
+        insert(_el$38, () => {
+          return c().name;
+        });
+        effect2(() => c().path, (_v$, _$p) => {
+          _v$ !== _$p && setAttribute(_el$38, "aria-label", _v$);
+        });
+        return _el$38;
+      })()]
+    }), null);
+    insert(_el$29, createComponent(Filter, {
+      rows,
+      name: "Find a folder",
+      hint: "Type to find a folder"
+    }), _el$34);
+    insert(_el$29, createComponent(List, {
+      rows,
+      get slots() {
+        return slots();
+      },
+      name: "Folders",
+      get none() {
+        return memo(() => {
+          return !at2().path;
+        })() ? "" : at2().names.length ? "Nothing found" : "No folders in here";
+      },
+      take: into
+    }), _el$35);
+    insert(_el$35, createComponent(More, {
+      rows,
+      get why() {
+        return why();
+      }
+    }), _el$36);
+    _el$36.addEventListener("click", () => p.done(null));
+    _el$37.addEventListener("click", () => p.done(at2().path));
+    insert(_el$37, () => {
+      return p.o.yes;
+    });
+    effect2(() => {
+      return {
+        e: p.o.title,
+        t: !at2().up,
+        a: !at2().path
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$29, "aria-label", e);
+      t !== _p$?.t && setAttribute(_el$33, "disabled", t);
+      a !== _p$?.a && setAttribute(_el$37, "disabled", a);
+    });
+    return _el$29;
+  }
+
+  // src/app/dialogNotices.tsx
+  var dialogNotices_exports = {};
+  __export(dialogNotices_exports, {
+    Notices: () => Notices,
+    notice: () => notice
+  });
+  var _tmpl$11 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<div class=dn aria-live=polite>`);
+  var _tmpl$34 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
+  var _tmpl$44 = /* @__PURE__ */ template(`<span class=dn-pct>%`);
+  var _tmpl$53 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
+  var _tmpl$63 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
+  var STAY = 4e3;
+  var MOST2 = 4;
+  var [lines, setLines] = createSignal2([]);
+  var [high2, setHigh2] = createSignal2(false);
+  var timers = /* @__PURE__ */ new Map();
+  var root;
+  var held = false;
+  var ids2 = 0;
+  var goes = (n2) => (n2.level ?? "info") === "info" && n2.percent === void 0 && !n2.act;
+  function drop(id) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+    setLines((all2) => all2.filter((n2) => n2.notice !== id));
+    flush();
+  }
+  function wait(id) {
+    clearTimeout(timers.get(id));
+    timers.set(id, window.setTimeout(() => {
+      if (document.hidden) document.addEventListener("visibilitychange", () => {
+        if (timers.has(id)) wait(id);
+      }, { once: true });
+      else if (held) wait(id);
+      else drop(id);
+    }, STAY));
+  }
+  function place() {
+    if (!root) return;
+    const wide3 = Math.min(340, innerWidth - 24), left2 = innerWidth - 12 - wide3, up = innerHeight - 20 - Math.max(root.offsetHeight, 44);
+    setHigh2([...document.querySelectorAll(".composer-card, .mode-strip, .model-line")].some((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.right > left2 && r.bottom > up;
+    }));
+    flush();
+  }
+  function notice(n2) {
+    const id = n2.notice || "n" + ++ids2;
+    if (n2.gone) {
+      drop(id);
+      return;
+    }
+    const line = {
+      ...n2,
+      notice: id
+    };
+    setLines((all2) => all2.some((x) => x.notice === id) ? all2.map((x) => x.notice === id ? line : x) : [...all2, line]);
+    flush();
+    place();
+    clearTimeout(timers.get(id));
+    if (goes(n2)) wait(id);
+  }
+  var Bar = (p) => (() => {
+    var _el$ = _tmpl$11();
+    var _el$2 = _el$.firstChild;
+    effect2(() => {
+      return {
+        e: !!(p.at === null),
+        t: p.at ?? void 0,
+        a: (p.at ?? 30) + "%"
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && _el$.classList.toggle("unknown", e);
+      t !== _p$?.t && setAttribute(_el$, "aria-valuenow", t);
+      a !== _p$?.a && setStyleProperty(_el$2, "width", a);
+    });
+    return _el$;
+  })();
+  var Notices = () => (() => {
+    var _el$3 = _tmpl$24();
+    _el$3.addEventListener("pointerleave", () => {
+      held = false;
+    });
+    _el$3.addEventListener("pointerenter", () => {
+      held = true;
+    });
+    ref(() => {
+      return (el) => {
+        root = el;
+      };
+    }, _el$3);
+    insert(_el$3, createComponent(For, {
+      get each() {
+        return lines().slice(-MOST2);
+      },
+      keyed: (n2) => n2.notice,
+      children: (n2) => (() => {
+        var _el$4 = _tmpl$34();
+        var _el$5 = _el$4.firstChild;
+        var _el$6 = _el$5.nextSibling;
+        var _el$7 = _el$6.nextSibling;
+        var _el$8 = _el$7.nextSibling;
+        var _el$9 = _el$8.nextSibling;
+        insert(_el$4, createComponent(Icon2, { get name() {
+          return n2().level ?? "info";
+        } }), _el$5);
+        insert(_el$5, () => {
+          return n2().text;
+        });
+        insert(_el$4, (() => {
+          var _c$ = memo(() => {
+            return typeof n2().percent === "number";
+          });
+          return () => {
+            return _c$() ? (() => {
+              var _el$10 = _tmpl$44();
+              var _el$11 = _el$10.firstChild;
+              insert(_el$10, () => {
+                return Math.round(n2().percent ?? 0);
+              }, _el$11);
+              return _el$10;
+            })() : void 0;
+          };
+        })(), _el$6);
+        insert(_el$4, createComponent(Show, {
+          get when() {
+            return n2().act;
+          },
+          children: (a) => (() => {
+            var _el$12 = _tmpl$53();
+            _el$12.addEventListener("click", () => {
+              a().press();
+              drop(n2().notice);
+            });
+            insert(_el$12, () => {
+              return a().label;
+            });
+            return _el$12;
+          })()
+        }), _el$7);
+        insert(_el$4, (() => {
+          var _c$2 = memo(() => {
+            return !!n2().stop;
+          });
+          return () => {
+            return _c$2() ? (() => {
+              var _el$13 = _tmpl$63();
+              _el$13.addEventListener("click", () => post({
+                type: "notice_stop",
+                notice: n2().notice
+              }));
+              insert(_el$13, createComponent(Icon2, { name: "stop" }));
+              return _el$13;
+            })() : void 0;
+          };
+        })(), _el$8);
+        _el$8.addEventListener("click", () => drop(n2().notice));
+        insert(_el$8, createComponent(Icon2, { name: "close" }));
+        insert(_el$4, (() => {
+          var _c$3 = memo(() => {
+            return n2().percent !== void 0;
+          });
+          return () => {
+            return _c$3() ? createComponent(Bar, { get at() {
+              return n2().percent ?? null;
+            } }) : void 0;
+          };
+        })(), _el$9);
+        effect2(() => {
+          return {
+            e: readShallow(["dn-line", n2().level ?? "info"]),
+            t: n2().level === "error" ? "alert" : void 0
+          };
+        }, ({ e, t }, _p$) => {
+          className(_el$4, e, _p$?.e);
+          t !== _p$?.t && setAttribute(_el$4, "role", t);
+        });
+        return _el$4;
+      })()
+    }));
+    effect2(() => !!high2(), (_v$, _$p) => {
+      _v$ !== _$p && _el$3.classList.toggle("high", _v$);
+    });
+    return _el$3;
+  })();
+  window.addEventListener("resize", () => {
+    if (lines().length) place();
+  });
+
+  // src/app/Dialogs.tsx
+  var _tmpl$12 = /* @__PURE__ */ template(`<div class=dl-over>`);
+  var root2 = document.createElement("div");
+  var news = document.createElement("div");
+  var [now, setNow] = createSignal2(null);
+  var from2 = null;
+  function behind() {
+    const settings2 = document.body.classList.contains("set-open");
+    for (const el of document.body.children) if (el instanceof HTMLElement && el !== root2 && el.id !== "mTip") el.inert = now() !== null || settings2 && el.id !== "settingsPage" && el !== news;
+    root2.inert = false;
+  }
+  function back() {
+    if (from2 instanceof HTMLElement && from2.isConnected && from2.checkVisibility()) from2.focus();
+    if (document.activeElement === document.body || !document.activeElement) document.querySelector(document.body.classList.contains("set-open") ? '#settingsPage .tab[aria-selected="true"]' : "#input")?.focus();
+    from2 = null;
+  }
+  var land2 = () => {
+    (root2.querySelector("[autofocus]") ?? root2.querySelector("input") ?? root2.querySelector("button"))?.focus();
+  };
+  function show(box3) {
+    now()?.end();
+    return new Promise((ok) => {
+      const done = (v) => {
+        if (now() !== me) return;
+        setNow(null);
+        flush();
+        behind();
+        back();
+        ok(v);
+      };
+      const me = {
+        draw: () => box3(done),
+        end: () => done(null)
+      };
+      from2 = document.activeElement;
+      setNow(me);
+      flush();
+      behind();
+      land2();
+    });
+  }
+  var pick = (o) => show((done) => createComponent(PickBox, {
+    o,
+    done
+  }));
+  var confirm = async (text, yes, danger = false) => await show((done) => createComponent(ConfirmBox, {
+    o: {
+      text,
+      yes,
+      danger
+    },
+    done
+  })) === true;
+  var askText = (o) => show((done) => createComponent(AskBox, {
+    o,
+    done
+  }));
+  var pickFolder = (o) => show((done) => createComponent(FolderBox, {
+    o,
+    done
+  }));
+  function tab(e) {
+    const all2 = [...root2.querySelectorAll("input, button")].filter((b) => b.tabIndex >= 0 && b.checkVisibility({ visibilityProperty: true }) && !b.matches(":disabled"));
+    const at2 = all2.findIndex((b) => b === document.activeElement), to = all2[(at2 + (e.shiftKey ? -1 : 1) + all2.length) % all2.length];
+    e.preventDefault();
+    to?.focus();
+  }
+  var level = (v) => v === "warn" || v === "error" ? v : "info";
+  function mountDialogs() {
+    root2.id = "dialogs";
+    news.id = "notices";
+    document.body.append(news, root2);
+    render(() => createComponent(Show, {
+      get when() {
+        return now();
+      },
+      keyed: true,
+      children: (d) => (() => {
+        var _el$ = _tmpl$12();
+        insert(_el$, () => {
+          return d.draw();
+        });
+        return _el$;
+      })()
+    }), root2);
+    render(() => createComponent(Notices, {}), news);
+    window.addEventListener("keydown", (e) => {
+      const open2 = now();
+      if (!open2) return;
+      if (e.key === "Escape" && !e.isComposing) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        open2.end();
+      } else if (e.key === "Tab") {
+        e.stopImmediatePropagation();
+        tab(e);
+      } else if (!(e.target instanceof Node && root2.contains(e.target))) {
+        e.stopImmediatePropagation();
+        land2();
+      }
+    }, true);
+    let down = null;
+    root2.addEventListener("pointerdown", (e) => {
+      down = e.target;
+    });
+    root2.addEventListener("mousedown", (e) => {
+      if (!(e.target instanceof Element && e.target.closest("input, button, p"))) e.preventDefault();
+    });
+    root2.addEventListener("click", (e) => {
+      if (e.target === down && e.target instanceof Element && e.target.matches(".dl-over")) now()?.end();
+    });
+    for (const type of ["click", "keydown"]) for (const el of [root2, news]) el.addEventListener(type, (e) => e.stopPropagation());
+    new MutationObserver(() => {
+      if (news.inert && !now()) news.inert = false;
+    }).observe(news, {
+      attributes: true,
+      attributeFilter: ["inert"]
+    });
+    hear("notice", (m) => {
+      if (typeof m.notice !== "string") return;
+      notice({
+        notice: m.notice,
+        text: typeof m.text === "string" ? m.text : "",
+        level: level(m.level),
+        stop: m.stop === true,
+        gone: m.gone === true,
+        ...m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}
+      });
+    });
+    flush();
+  }
+
+  // src/app/FileList.tsx
+  var FileList_exports = {};
+  __export(FileList_exports, {
+    FileFind: () => FileFind,
+    FileList: () => FileList,
+    Stats: () => Stats,
+    clearList: () => clearList,
+    focusList: () => focusList,
+    folderOf: () => folderOf,
+    keepPick: () => keepPick,
+    nameOf: () => nameOf,
+    startList: () => startList
+  });
 
   // src/app/fileicons.tsx
   var fileicons_exports = {};
   __export(fileicons_exports, {
     FileIcon: () => FileIcon
   });
-  var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
+  var _tmpl$13 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
   var PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
   var ICON = {
     new: PAGE + "M8 6v4M6 8h4",
@@ -3418,7 +4535,7 @@
     close: "M4 4l8 8M12 4l-8 8"
   };
   var FileIcon = (p) => (() => {
-    var _el$ = _tmpl$();
+    var _el$ = _tmpl$13();
     var _el$2 = _el$.firstChild;
     effect2(() => ICON[p.name], (_v$, _$p) => {
       _v$ !== _$p && setAttribute(_el$2, "d", _v$);
@@ -3427,12 +4544,12 @@
   })();
 
   // src/app/FileList.tsx
-  var _tmpl$2 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
-  var _tmpl$22 = /* @__PURE__ */ template(`<input class=fv-filter type=text spellcheck=false autocomplete=off role=combobox aria-expanded=true aria-controls=fvList aria-label="Find a changed file">`);
-  var _tmpl$3 = /* @__PURE__ */ template(`<div class=fv-list><div id=fvList role=listbox aria-label="Changed files"></div><!><!>`);
-  var _tmpl$4 = /* @__PURE__ */ template(`<div class=fv-row role=option><span role=img></span><span class=fv-name></span><span class=fv-dir>`);
-  var _tmpl$5 = /* @__PURE__ */ template(`<div class=fv-more> more: type to find`);
-  var _tmpl$6 = /* @__PURE__ */ template(`<p class=fv-none>`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
+  var _tmpl$25 = /* @__PURE__ */ template(`<input class=fv-filter type=text spellcheck=false autocomplete=off role=combobox aria-expanded=true aria-controls=fvList aria-label="Find a changed file">`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<div class=fv-list><div id=fvList role=listbox aria-label="Changed files"></div><!><!>`);
+  var _tmpl$45 = /* @__PURE__ */ template(`<div class=fv-row role=option><span role=img></span><span class=fv-name></span><span class=fv-dir>`);
+  var _tmpl$54 = /* @__PURE__ */ template(`<div class=fv-more> more: type to find`);
+  var _tmpl$64 = /* @__PURE__ */ template(`<p class=fv-none>`);
   var STATE = {
     new: {
       icon: "new",
@@ -3451,11 +4568,11 @@
       tip: "Renamed"
     }
   };
-  var ROW = 30;
+  var ROW2 = 30;
   var nameOf = (path) => path.split(/[\\/]/).pop() || path;
   var folderOf = (path) => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
   var Stats = (p) => (() => {
-    var _el$ = _tmpl$2();
+    var _el$ = _tmpl$14();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$2, (() => {
@@ -3478,7 +4595,7 @@
   })();
   var [query, setQuery] = createSignal2("");
   var [picked, setPicked] = createSignal2(0);
-  var [high, setHigh] = createSignal2(0);
+  var [high3, setHigh3] = createSignal2(0);
   var input;
   var focusList = () => input?.focus();
   function startList(at2) {
@@ -3491,17 +4608,17 @@
     startList(0);
     return true;
   }
-  var shown = (files) => {
+  var shown = (files2) => {
     const words = query().toLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? files.filter((f) => words.every((w) => f.path.toLowerCase().includes(w))) : files;
+    return words.length ? files2.filter((f) => words.every((w) => f.path.toLowerCase().includes(w))) : files2;
   };
   function keepPick(was, is) {
     const path = shown(was)[picked()]?.path, i = shown(is).findIndex((f) => f.path === path);
     if (i >= 0) setPicked(i);
   }
   var FileFind = (p) => {
-    function key2(e) {
-      const all2 = shown(p.files), last = all2.length - 1, page2 = Math.max(1, Math.floor(high() / ROW) - 1);
+    function key3(e) {
+      const all2 = shown(p.files), last2 = all2.length - 1, page2 = Math.max(1, Math.floor(high3() / ROW2) - 1);
       const to = {
         ArrowDown: picked() + 1,
         ArrowUp: picked() - 1,
@@ -3510,17 +4627,17 @@
       };
       if (e.key in to && !e.altKey) {
         e.preventDefault();
-        setPicked(Math.max(0, Math.min(last, to[e.key] ?? 0)));
+        setPicked(Math.max(0, Math.min(last2, to[e.key] ?? 0)));
       } else if (e.key === "Enter" && !e.isComposing) {
-        const f = all2[Math.min(picked(), last)];
+        const f = all2[Math.min(picked(), last2)];
         if (f) {
           e.preventDefault();
           p.onOpen(f.path);
         }
       }
     }
-    var _el$4 = _tmpl$22();
-    _el$4.addEventListener("keydown", key2);
+    var _el$4 = _tmpl$25();
+    _el$4.addEventListener("keydown", key3);
     _el$4.addEventListener("input", (e) => {
       setQuery(e.currentTarget.value);
       setPicked(0);
@@ -3545,38 +4662,38 @@
     return _el$4;
   };
   var FileList = (p) => {
-    let box2;
+    let box3;
     const all2 = createMemo2(() => shown(p.files)), at2 = () => Math.min(picked(), all2().length - 1);
-    const fit = () => {
-      const n = Math.floor(high() / ROW);
-      return all2().length > n ? Math.max(1, n - 1) : n;
+    const fit2 = () => {
+      const n2 = Math.floor(high3() / ROW2);
+      return all2().length > n2 ? Math.max(1, n2 - 1) : n2;
     };
-    const from2 = createMemo2(() => Math.max(0, Math.min(at2() - Math.floor(fit() / 2), all2().length - fit())));
-    const more = () => all2().length - fit();
+    const from3 = createMemo2(() => Math.max(0, Math.min(at2() - Math.floor(fit2() / 2), all2().length - fit2())));
+    const more2 = () => all2().length - fit2();
     onSettled(() => {
-      if (!box2) return;
-      const el = box2, size = new ResizeObserver(() => {
-        setHigh(el.clientHeight);
+      if (!box3) return;
+      const el = box3, size = new ResizeObserver(() => {
+        setHigh3(el.clientHeight);
       });
       size.observe(el);
       return () => size.disconnect();
     });
-    var _el$5 = _tmpl$3();
+    var _el$5 = _tmpl$35();
     var _el$6 = _el$5.firstChild;
     var _el$7 = _el$6.nextSibling;
     var _el$8 = _el$7.nextSibling;
     ref(() => {
       return (el) => {
-        box2 = el;
+        box3 = el;
       };
     }, _el$5);
     insert(_el$6, createComponent(For, {
       get each() {
-        return all2().slice(from2(), from2() + fit());
+        return all2().slice(from3(), from3() + fit2());
       },
       keyed: (f) => f.path,
       children: (f, i) => (() => {
-        var _el$9 = _tmpl$4();
+        var _el$9 = _tmpl$45();
         var _el$10 = _el$9.firstChild;
         var _el$11 = _el$10.nextSibling;
         var _el$12 = _el$11.nextSibling;
@@ -3600,8 +4717,8 @@
         }), null);
         effect2(() => {
           return {
-            e: "fv-" + (from2() + i()),
-            t: from2() + i() === at2() ? "true" : "false",
+            e: "fv-" + (from3() + i()),
+            t: from3() + i() === at2() ? "true" : "false",
             a: readShallow(["fv-state", f().state]),
             o: STATE[f().state].tip,
             i: STATE[f().state].tip
@@ -3618,13 +4735,13 @@
     }));
     insert(_el$5, (() => {
       var _c$3 = memo(() => {
-        return more() > 0;
+        return more2() > 0;
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$13 = _tmpl$5();
+          var _el$13 = _tmpl$54();
           var _el$14 = _el$13.firstChild;
-          insert(_el$13, more, _el$14);
+          insert(_el$13, more2, _el$14);
           return _el$13;
         })() : void 0;
       };
@@ -3635,7 +4752,7 @@
       });
       return () => {
         return _c$4() ? (() => {
-          var _el$15 = _tmpl$6();
+          var _el$15 = _tmpl$64();
           insert(_el$15, () => {
             return p.files.length ? "No file has that name." : "No changes.";
           });
@@ -3666,7 +4783,7 @@
   var WORD = String.raw`[A-Za-z_$][\w$]*`;
   var set = (s) => new Set(s.split(" "));
   function lang(p, words = "", anyCase = false) {
-    const groups = Object.entries({ c: p.c, o: p.o, k: p.k, s: p.s, w: words && WORD }).filter(([, r]) => r).map(([n, r]) => `(?<${n}>${r})`);
+    const groups = Object.entries({ c: p.c, o: p.o, k: p.k, s: p.s, w: words && WORD }).filter(([, r]) => r).map(([n2, r]) => `(?<${n2}>${r})`);
     return { token: new RegExp(groups.join("|"), "g"), words: set(words), anyCase };
   }
   var ENDS = {
@@ -3705,25 +4822,25 @@
     return BY_END.get(parts.at(-1) ?? "") ?? BY_END.get(parts[0] ?? "");
   }
   var LONG = 3e3;
-  function colour(line, open, by) {
+  function colour(line, open2, by) {
     const pieces = [];
-    const put = (t, look) => {
-      const last = pieces.at(-1);
+    const put = (t, look2) => {
+      const last2 = pieces.at(-1);
       if (!t) return;
-      if (last && last[1] === look) last[0] += t;
-      else pieces.push([t, look]);
+      if (last2 && last2[1] === look2) last2[0] += t;
+      else pieces.push([t, look2]);
     };
     let at2 = 0;
-    const through = (opener, from2) => {
+    const through = (opener, from3) => {
       const how = ENDS[opener];
       if (!how) return true;
-      how.end.lastIndex = from2;
+      how.end.lastIndex = from3;
       const hit = how.end.exec(line), to = hit ? hit.index + hit[0].length : line.length;
       put(line.slice(at2, to), how.look);
       at2 = to;
       return hit !== null;
     };
-    if (open && !through(open, 0)) return { pieces, open };
+    if (open2 && !through(open2, 0)) return { pieces, open: open2 };
     for (; ; ) {
       by.token.lastIndex = at2;
       const m = by.token.exec(line), g = m?.groups;
@@ -3740,30 +4857,30 @@
     put(line.slice(at2), "");
     return { pieces, open: "" };
   }
-  function colours(lines, by, fresh2 = /* @__PURE__ */ new Set()) {
-    if (!by) return (i) => [[lines[i] ?? "", ""]];
-    const open = [""];
-    const look = (i) => {
-      const line = lines[i] ?? "", before2 = fresh2.has(i) ? "" : open[i] ?? "";
-      const got = line.length > LONG ? { pieces: [[line, ""]], open: before2 } : colour(line, before2, by);
-      open[i + 1] = got.open;
-      return got.pieces;
+  function colours(lines2, by, fresh2 = /* @__PURE__ */ new Set()) {
+    if (!by) return (i) => [[lines2[i] ?? "", ""]];
+    const open2 = [""];
+    const look2 = (i) => {
+      const line = lines2[i] ?? "", before2 = fresh2.has(i) ? "" : open2[i] ?? "";
+      const got2 = line.length > LONG ? { pieces: [[line, ""]], open: before2 } : colour(line, before2, by);
+      open2[i + 1] = got2.open;
+      return got2.pieces;
     };
     return (i) => {
-      for (let k = open.length - 1; k < i; k++) look(k);
-      return look(i);
+      for (let k = open2.length - 1; k < i; k++) look2(k);
+      return look2(i);
     };
   }
-  function over(pieces, spans, look) {
+  function over(pieces, spans, look2) {
     if (!spans.length) return pieces;
     const out = [];
     let at2 = 0, k = 0;
     for (const [text, was] of pieces) {
-      for (let from2 = 0; from2 < text.length; ) {
-        while (k < spans.length && (spans[k]?.[1] ?? 0) <= at2 + from2) k++;
-        const [a, b] = spans[k] ?? [Infinity, Infinity], inside = a <= at2 + from2, to = Math.min(text.length, (inside ? b : a) - at2);
-        out.push([text.slice(from2, to), inside ? (was + " " + look).trim() : was]);
-        from2 = to;
+      for (let from3 = 0; from3 < text.length; ) {
+        while (k < spans.length && (spans[k]?.[1] ?? 0) <= at2 + from3) k++;
+        const [a, b] = spans[k] ?? [Infinity, Infinity], inside2 = a <= at2 + from3, to = Math.min(text.length, (inside2 ? b : a) - at2);
+        out.push([text.slice(from3, to), inside2 ? (was + " " + look2).trim() : was]);
+        from3 = to;
       }
       at2 += text.length;
     }
@@ -3771,23 +4888,23 @@
   }
 
   // src/app/filesheet.ts
-  var columns = (s) => /[\t\u1100-\uffff]/.test(s) ? [...s].reduce((n, c) => n + (c === "	" ? 4 : c >= "ᄀ" ? 2 : 1), 0) : s.length;
-  var widest = (all2) => all2.reduce((n, l) => l.length * 4 <= n ? n : Math.max(n, columns(l)), 0);
+  var columns = (s) => /[\t\u1100-\uffff]/.test(s) ? [...s].reduce((n2, c) => n2 + (c === "	" ? 4 : c >= "ᄀ" ? 2 : 1), 0) : s.length;
+  var widest = (all2) => all2.reduce((n2, l) => l.length * 4 <= n2 ? n2 : Math.max(n2, columns(l)), 0);
   function fileSheet(text, path) {
     const texts = text.split(/\r?\n/);
     if (texts.at(-1) === "") texts.pop();
-    const look = colours(texts, langOf(path));
+    const look2 = colours(texts, langOf(path));
     return {
       diff: false,
       texts,
       wide: widest(texts),
       digits: Math.max(3, String(texts.length).length),
-      line: (i) => ({ kind: "", old: 0, now: i + 1, text: texts[i] ?? "", pieces: look(i), words: [] }),
+      line: (i) => ({ kind: "", old: 0, now: i + 1, text: texts[i] ?? "", pieces: look2(i), words: [] }),
       row: (line) => Math.min(Math.max(line, 1), texts.length) - 1
     };
   }
   function diffSheet(rows, path) {
-    const side = (not) => {
+    const side2 = (not) => {
       const its = [], at2 = /* @__PURE__ */ new Map(), fresh2 = /* @__PURE__ */ new Set();
       for (const r of rows) if (r.kind === "gap") fresh2.add(its.length);
       else if (r.kind !== not) {
@@ -3796,10 +4913,10 @@
       }
       return { at: at2, look: colours(its, langOf(path), fresh2) };
     };
-    const old = side("add"), now = side("del"), last = rows.at(-1);
+    const old2 = side2("add"), now3 = side2("del"), last2 = rows.at(-1);
     const pieces = (r) => {
       if (r.kind === "gap") return [[r.text, "c"]];
-      const its = r.kind === "del" ? old : now;
+      const its = r.kind === "del" ? old2 : now3;
       return its.look(its.at.get(r) ?? 0);
     };
     const texts = rows.map((r) => r.text);
@@ -3807,7 +4924,7 @@
       diff: true,
       texts,
       wide: widest(texts),
-      digits: Math.max(3, String(Math.max(last?.old ?? 0, last?.now ?? 0)).length),
+      digits: Math.max(3, String(Math.max(last2?.old ?? 0, last2?.now ?? 0)).length),
       line: (i) => {
         const r = rows[i];
         return r ? { ...r, pieces: pieces(r), words: r.words() } : { kind: "", old: 0, now: 0, text: "", pieces: [], words: [] };
@@ -3820,29 +4937,29 @@
   }
   function moved(was, is, i) {
     const a = was.texts, b = is.texts;
-    let top2 = 0, end = 0;
-    while (top2 < a.length && top2 < b.length && a[top2] === b[top2]) top2++;
-    if (i < top2) return i;
-    while (end < a.length - top2 && end < b.length - top2 && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+    let top3 = 0, end = 0;
+    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
+    if (i < top3) return i;
+    while (end < a.length - top3 && end < b.length - top3 && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
     return a.length - i <= end ? i + b.length - a.length : Math.min(i, Math.max(0, b.length - 1));
   }
 
   // src/app/FileText.tsx
-  var _tmpl$7 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$23 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><i class=fv-s></i></span><span class=fv-t>
+  var _tmpl$15 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$26 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><i class=fv-s></i></span><span class=fv-t>
 `);
-  var _tmpl$32 = /* @__PURE__ */ template(`<b>`);
-  var _tmpl$42 = /* @__PURE__ */ template(`<i class=fv-m>`);
-  var _tmpl$52 = /* @__PURE__ */ template(`<button tabindex=-1 data-tip="Show this change"aria-label="Show this change">`);
-  var _tmpl$62 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
-  var _tmpl$72 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
-  var ROW2 = 19;
+  var _tmpl$36 = /* @__PURE__ */ template(`<b>`);
+  var _tmpl$46 = /* @__PURE__ */ template(`<i class=fv-m>`);
+  var _tmpl$55 = /* @__PURE__ */ template(`<button tabindex=-1 data-tip="Show this change"aria-label="Show this change">`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
+  var _tmpl$73 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
+  var ROW3 = 19;
   var MORE = 25;
   var STEP = 500;
   var HITS = 5e3;
   var KEEP = 3e3;
   var GAP = 26;
-  var [top, setTop] = createSignal2(0);
+  var [top2, setTop] = createSignal2(0);
   var [left, setLeft] = createSignal2(0);
   var [box, setBox] = createSignal2({
     w: 0,
@@ -3854,10 +4971,10 @@
   var area;
   var all = false;
   var focusText = () => area?.focus({ preventScroll: true });
-  var topLine = (sheet) => sheet.line(Math.ceil((area?.scrollTop ?? 0) / ROW2)).now;
-  var inView = (row) => {
-    const y = row * ROW2 - (area?.scrollTop ?? 0);
-    return y >= 0 && y + ROW2 <= (area?.clientHeight ?? 0);
+  var topLine = (sheet) => sheet.line(Math.ceil((area?.scrollTop ?? 0) / ROW3)).now;
+  var inView = (row2) => {
+    const y = row2 * ROW3 - (area?.scrollTop ?? 0);
+    return y >= 0 && y + ROW3 <= (area?.clientHeight ?? 0);
   };
   var scrollTo = (y, x) => {
     if (!area) return;
@@ -3866,24 +4983,24 @@
     setTop(area.scrollTop);
     setLeft(area.scrollLeft);
   };
-  function startAt(row) {
+  function startAt(row2) {
     setQuery2(null);
     flush();
-    scrollTo(row ? row * ROW2 - Math.round((area?.clientHeight ?? 0) / 3) : 0, 0);
+    scrollTo(row2 ? row2 * ROW3 - Math.round((area?.clientHeight ?? 0) / 3) : 0, 0);
     flush();
   }
   function stayAt(was, is) {
-    const y = area?.scrollTop ?? 0, i = Math.floor(y / ROW2);
-    scrollTo(y + (moved(was, is, i) - i) * ROW2);
+    const y = area?.scrollTop ?? 0, i = Math.floor(y / ROW3);
+    scrollTo(y + (moved(was, is, i) - i) * ROW3);
     flush();
   }
   function openFind() {
     const chosen = String(getSelection() ?? "");
     setQuery2((q) => chosen && !chosen.includes("\n") ? chosen : q ?? "");
     flush();
-    const input2 = area?.parentElement?.querySelector(".fv-find input");
-    input2?.focus();
-    input2?.select();
+    const input3 = area?.parentElement?.querySelector(".fv-find input");
+    input3?.focus();
+    input3?.select();
   }
   function closeFind() {
     if (query2() === null) return false;
@@ -3896,10 +5013,10 @@
     get each() {
       return p.of;
     },
-    children: ([text, look]) => look ? (() => {
-      var _el$ = _tmpl$7();
+    children: ([text, look2]) => look2 ? (() => {
+      var _el$ = _tmpl$15();
       insert(_el$, text);
-      effect2(() => readShallow(look), (_v$, _$p) => {
+      effect2(() => readShallow(look2), (_v$, _$p) => {
         className(_el$, _v$, _$p);
       });
       return _el$;
@@ -3907,15 +5024,15 @@
   });
   var Row = (p) => {
     const line = createMemo2(() => p.sheet.line(p.i));
-    const from2 = createMemo2(() => line().text.length > LONG ? Math.max(0, Math.floor(left() / box().ch / STEP) - 1) * STEP : 0);
+    const from3 = createMemo2(() => line().text.length > LONG ? Math.max(0, Math.floor(left() / box().ch / STEP) - 1) * STEP : 0);
     const pieces = createMemo2(() => {
-      const l = line(), a = from2(), b = a + Math.ceil(box().w / box().ch / STEP + 3) * STEP;
+      const l = line(), a = from3(), b = a + Math.ceil(box().w / box().ch / STEP + 3) * STEP;
       const cut = (s) => a ? s.map(([x, y]) => [Math.max(0, x - a), y - a]).filter(([, y]) => y > 0) : [...s];
-      const base = l.text.length > LONG ? [[l.text.slice(a, b), ""]] : l.pieces;
-      return over(over(over(base, cut(l.words), "w"), cut(p.hits), "f"), p.now ? cut([p.now]) : [], "f-now");
+      const base2 = l.text.length > LONG ? [[l.text.slice(a, b), ""]] : l.pieces;
+      return over(over(over(base2, cut(l.words), "w"), cut(p.hits), "f"), p.now ? cut([p.now]) : [], "f-now");
     });
     const mark = () => p.marks.get(line().now);
-    var _el$2 = _tmpl$23();
+    var _el$2 = _tmpl$26();
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.firstChild;
     var _el$5 = _el$4.nextSibling;
@@ -3927,7 +5044,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$32();
+          var _el$8 = _tmpl$36();
           insert(_el$8, (() => {
             var _c$3 = memo(() => {
               return !!(line().kind === "add" || line().kind === "gap");
@@ -3942,10 +5059,10 @@
             return mark();
           },
           get fallback() {
-            return _tmpl$42();
+            return _tmpl$46();
           },
           children: (m) => (() => {
-            var _el$10 = _tmpl$52();
+            var _el$10 = _tmpl$55();
             _el$10.addEventListener("click", () => p.onMark(line().now));
             effect2(() => readShallow(["fv-m", m()]), (_v$, _$p) => {
               className(_el$10, _v$, _$p);
@@ -3975,7 +5092,7 @@
         ]),
         t: line().kind === "add" || line().kind === "del" ? "img" : void 0,
         a: line().kind === "add" ? "added" : line().kind === "del" ? "removed" : void 0,
-        o: from2() + "ch"
+        o: from3() + "ch"
       };
     }, ({ e, t, a, o }, _p$) => {
       className(_el$2, e, _p$?.e);
@@ -3987,26 +5104,26 @@
   };
   var FileText = (p) => {
     let zeros;
-    const rows = createMemo2((last) => {
-      const count = p.sheet.texts.length;
-      let from2 = Math.max(0, Math.floor(top() / ROW2) - MORE), to = Math.min(count, Math.ceil((top() + box().h) / ROW2) + MORE);
+    const rows = createMemo2((last2) => {
+      const count2 = p.sheet.texts.length;
+      let from3 = Math.max(0, Math.floor(top2() / ROW3) - MORE), to = Math.min(count2, Math.ceil((top2() + box().h) / ROW3) + MORE);
       const chosen = getSelection();
-      const held = last?.length && chosen && !chosen.isCollapsed && area?.contains(chosen.anchorNode) ? last : null;
-      if (held && Math.max(to, (held.at(-1) ?? 0) + 1) - Math.min(from2, held[0] ?? 0) < KEEP) {
-        from2 = Math.min(from2, held[0] ?? 0);
-        to = Math.min(count, Math.max(to, (held.at(-1) ?? 0) + 1));
+      const held2 = last2?.length && chosen && !chosen.isCollapsed && area?.contains(chosen.anchorNode) ? last2 : null;
+      if (held2 && Math.max(to, (held2.at(-1) ?? 0) + 1) - Math.min(from3, held2[0] ?? 0) < KEEP) {
+        from3 = Math.min(from3, held2[0] ?? 0);
+        to = Math.min(count2, Math.max(to, (held2.at(-1) ?? 0) + 1));
       }
-      return Array.from({ length: Math.max(0, to - from2) }, (_, k) => from2 + k);
+      return Array.from({ length: Math.max(0, to - from3) }, (_, k) => from3 + k);
     });
     const hits = createMemo2(() => {
       const q = query2(), out = [];
       if (!q) return out;
       const find = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
-      p.sheet.texts.forEach((text, row) => {
+      p.sheet.texts.forEach((text, row2) => {
         for (const m of text.matchAll(find)) {
           if (out.length >= HITS) return;
           out.push({
-            row,
+            row: row2,
             span: [m.index, m.index + m[0].length]
           });
         }
@@ -4022,30 +5139,30 @@
       }
       return out;
     });
-    const now = () => hits()[picked2()];
+    const now3 = () => hits()[picked2()];
     function go2(to) {
-      const n = hits().length;
-      if (!n) return;
-      setPicked2((to + n) % n);
+      const n2 = hits().length;
+      if (!n2) return;
+      setPicked2((to + n2) % n2);
       flush();
-      const h = now();
+      const h = now3();
       if (!h) return;
       const x = h.span[0] * box().ch, seen = x >= left() && x < left() + box().w - 160;
-      scrollTo(inView(h.row) ? area?.scrollTop ?? 0 : h.row * ROW2 - Math.round(box().h / 3), seen ? void 0 : Math.max(0, x - box().w / 3));
+      scrollTo(inView(h.row) ? area?.scrollTop ?? 0 : h.row * ROW3 - Math.round(box().h / 3), seen ? void 0 : Math.max(0, x - box().w / 3));
     }
     function typed(q) {
       setQuery2(q);
       flush();
-      const from2 = Math.floor(top() / ROW2), i = hits().findIndex((h) => h.row >= from2);
+      const from3 = Math.floor(top2() / ROW3), i = hits().findIndex((h) => h.row >= from3);
       go2(Math.max(0, i));
     }
-    function key2(e) {
+    function key3(e) {
       all = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" || all && (e.ctrlKey || e.metaKey);
       if (!all || e.key.toLowerCase() !== "a" || !area) return;
       e.preventDefault();
       getSelection()?.selectAllChildren(area);
     }
-    function copy(e) {
+    function copy2(e) {
       if (!all) return;
       e.preventDefault();
       e.clipboardData?.setData("text/plain", untrack(() => p.sheet.texts).join("\n") + "\n");
@@ -4068,15 +5185,15 @@
     });
     const numbers = () => (p.sheet.diff ? 2 : 1) * p.sheet.digits;
     return [(() => {
-      var _el$11 = _tmpl$62();
+      var _el$11 = _tmpl$65();
       var _el$12 = _el$11.firstChild;
       var _el$13 = _el$12.nextSibling;
       var _el$14 = _el$13.firstChild;
       _el$11.addEventListener("pointerdown", () => {
         all = false;
       });
-      _el$11.addEventListener("copy", copy);
-      _el$11.addEventListener("keydown", key2);
+      _el$11.addEventListener("copy", copy2);
+      _el$11.addEventListener("keydown", key3);
       _el$11.addEventListener("scroll", () => {
         if (area) {
           setTop(area.scrollTop);
@@ -4107,8 +5224,8 @@
           },
           get now() {
             return memo(() => {
-              return now()?.row === i;
-            })() ? now()?.span : void 0;
+              return now3()?.row === i;
+            })() ? now3()?.span : void 0;
           },
           get sheet() {
             return p.sheet;
@@ -4132,24 +5249,24 @@
           e: !!p.sheet.diff,
           t: p.name,
           a: p.sheet.digits + "ch",
-          o: p.sheet.texts.length * ROW2 + "px",
+          o: p.sheet.texts.length * ROW3 + "px",
           i: `calc(${numbers() + p.sheet.wide}ch + ${GAP * 2 + 20}px)`,
-          n: (rows()[0] ?? 0) * ROW2 + "px"
+          n: (rows()[0] ?? 0) * ROW3 + "px"
         };
-      }, ({ e, t, a, o, i, n }, _p$) => {
+      }, ({ e, t, a, o, i, n: n2 }, _p$) => {
         e !== _p$?.e && _el$11.classList.toggle("diff", e);
         t !== _p$?.t && setAttribute(_el$11, "aria-label", t);
         a !== _p$?.a && setStyleProperty(_el$11, "--digits", a);
         o !== _p$?.o && setStyleProperty(_el$13, "height", o);
         i !== _p$?.i && setStyleProperty(_el$13, "width", i);
-        n !== _p$?.n && setStyleProperty(_el$14, "top", n);
+        n2 !== _p$?.n && setStyleProperty(_el$14, "top", n2);
       });
       return _el$11;
     })(), memo(() => {
       return memo(() => {
         return query2() !== null;
       })() ? (() => {
-        var _el$15 = _tmpl$72();
+        var _el$15 = _tmpl$73();
         var _el$16 = _el$15.firstChild;
         var _el$17 = _el$16.nextSibling;
         _el$16.addEventListener("keydown", (e) => {
@@ -4191,41 +5308,41 @@
   var RUN = 100;
   var NONE = () => [];
   function parseDiff(diff) {
-    const rows = [], lines = diff.split(/\r?\n/);
-    if (lines.at(-1) === "") lines.pop();
-    let old = 1, now = 1;
-    const plain = !lines.some((l) => l.startsWith("@@"));
-    let inside = plain;
+    const rows = [], lines2 = diff.split(/\r?\n/);
+    if (lines2.at(-1) === "") lines2.pop();
+    let old2 = 1, now3 = 1;
+    const plain = !lines2.some((l) => l.startsWith("@@"));
+    let inside2 = plain;
     let gone = [], come = [];
     const pair = () => {
       if (gone.length && come.length) pairUp(gone, come);
       gone = [];
       come = [];
     };
-    for (const line of lines) {
+    for (const line of lines2) {
       const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/.exec(line);
       if (hunk) {
         pair();
-        old = Number(hunk[1]) + (hunk[2] === "0" ? 1 : 0);
-        now = Number(hunk[3]) + (hunk[4] === "0" ? 1 : 0);
-        if (rows.length) rows.push({ kind: "gap", old: 0, now, text: hunk[5] ?? "", words: NONE });
-        inside = true;
+        old2 = Number(hunk[1]) + (hunk[2] === "0" ? 1 : 0);
+        now3 = Number(hunk[3]) + (hunk[4] === "0" ? 1 : 0);
+        if (rows.length) rows.push({ kind: "gap", old: 0, now: now3, text: hunk[5] ?? "", words: NONE });
+        inside2 = true;
         continue;
       }
-      if (!inside || line.startsWith("\\") || plain && !rows.length && /^(--- |\+\+\+ |diff |index )/.test(line)) continue;
+      if (!inside2 || line.startsWith("\\") || plain && !rows.length && /^(--- |\+\+\+ |diff |index )/.test(line)) continue;
       const text = line.slice(1);
       if (line[0] === "-") {
         if (come.length) pair();
-        const r = { kind: "del", old: old++, now, text, words: NONE };
+        const r = { kind: "del", old: old2++, now: now3, text, words: NONE };
         gone.push(r);
         rows.push(r);
       } else if (line[0] === "+") {
-        const r = { kind: "add", old, now: now++, text, words: NONE };
+        const r = { kind: "add", old: old2, now: now3++, text, words: NONE };
         come.push(r);
         rows.push(r);
       } else {
         pair();
-        rows.push({ kind: "same", old: old++, now: now++, text, words: NONE });
+        rows.push({ kind: "same", old: old2++, now: now3++, text, words: NONE });
       }
     }
     pair();
@@ -4241,9 +5358,9 @@
       for (const g of gone) {
         let hit = -1, best = null;
         for (let k = j; k < Math.min(come.length, j + AHEAD); k++) {
-          const got = compare2(g.text, come[k]?.text ?? "");
-          if (got && got.share > (best?.share ?? 0)) {
-            best = got;
+          const got2 = compare2(g.text, come[k]?.text ?? "");
+          if (got2 && got2.share > (best?.share ?? 0)) {
+            best = got2;
             hit = k;
           }
         }
@@ -4261,19 +5378,19 @@
   }
   var split = (s) => s.match(/[\p{L}\p{M}\p{N}_]+|\s+|[^\p{L}\p{M}\p{N}_\s]/gu) ?? [];
   var letters = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
-  function compare2(old, now) {
-    const a = split(old), b = split(now);
-    let top2 = 0, end = 0;
-    while (top2 < a.length && top2 < b.length && a[top2] === b[top2]) top2++;
-    while (end < a.length - top2 && end < b.length - top2 && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
-    const x = a.slice(top2, a.length - end), y = b.slice(top2, b.length - end);
+  function compare2(old2, now3) {
+    const a = split(old2), b = split(now3);
+    let top3 = 0, end = 0;
+    while (top3 < a.length && top3 < b.length && a[top3] === b[top3]) top3++;
+    while (end < a.length - top3 && end < b.length - top3 && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+    const x = a.slice(top3, a.length - end), y = b.slice(top3, b.length - end);
     if (x.length > WORDS || y.length > WORDS) return null;
     const sameX = x.map(() => false), sameY = y.map(() => false);
     const best = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
     const at2 = (i, j) => best[i]?.[j] ?? 0;
     for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
-      const row = best[i];
-      if (row) row[j] = x[i] === y[j] ? at2(i + 1, j + 1) + 1 : Math.max(at2(i + 1, j), at2(i, j + 1));
+      const row2 = best[i];
+      if (row2) row2[j] = x[i] === y[j] ? at2(i + 1, j + 1) + 1 : Math.max(at2(i + 1, j), at2(i, j + 1));
     }
     for (let i = 0, j = 0; i < x.length && j < y.length; ) {
       if (x[i] === y[j]) {
@@ -4282,82 +5399,42 @@
       } else if (at2(i + 1, j) >= at2(i, j + 1)) i++;
       else j++;
     }
-    const kept = [...a.slice(0, top2), ...x.filter((_, i) => sameX[i]), ...a.slice(a.length - end)].reduce((n, w) => n + letters(w), 0);
-    const small = Math.min(letters(old), letters(now));
+    const kept = [...a.slice(0, top3), ...x.filter((_, i) => sameX[i]), ...a.slice(a.length - end)].reduce((n2, w) => n2 + letters(w), 0);
+    const small = Math.min(letters(old2), letters(now3));
     if (!small || kept * 5 < small * 2) return null;
-    return { old: changed(a, top2, sameX), now: changed(b, top2, sameY), share: kept / Math.max(letters(old), letters(now)) };
+    return { old: changed(a, top3, sameX), now: changed(b, top3, sameY), share: kept / Math.max(letters(old2), letters(now3)) };
   }
-  function changed(all2, top2, same) {
-    const isNew = (i) => i >= top2 && i < top2 + same.length && !same[i - top2];
+  function changed(all2, top3, same) {
+    const isNew = (i) => i >= top3 && i < top3 + same.length && !same[i - top3];
     const out = [];
     let at2 = 0;
     all2.forEach((w, i) => {
-      const on = isNew(i) || isNew(i - 1) && isNew(i + 1) && w.length < 3 && !/[\p{L}\p{N}_]/u.test(w), last = out.at(-1);
-      if (on && last && last[1] === at2) last[1] = at2 + w.length;
+      const on = isNew(i) || isNew(i - 1) && isNew(i + 1) && w.length < 3 && !/[\p{L}\p{N}_]/u.test(w), last2 = out.at(-1);
+      if (on && last2 && last2[1] === at2) last2[1] = at2 + w.length;
       else if (on) out.push([at2, at2 + w.length]);
       at2 += w.length;
     });
     return out;
   }
 
-  // src/app/host.ts
-  var api = acquireVsCodeApi();
-  var locals = /* @__PURE__ */ new Map();
-  var heard = /* @__PURE__ */ new Map();
-  var waiting = /* @__PURE__ */ new Map();
-  var ids = 0;
-  window.mentatPage = { take(m) {
-    return (locals.get(m.type) ?? []).some((on) => on(m) !== false);
-  } };
-  function local(type, on) {
-    locals.set(type, [...locals.get(type) ?? [], on]);
-  }
-  function post(m) {
-    api.postMessage(m);
-  }
-  function ask(m) {
-    const id = "p" + ++ids;
-    return new Promise((done) => {
-      waiting.set(id, (got) => done(got));
-      post({ ...m, id });
-    });
-  }
-  function tell(m) {
-    window.dispatchEvent(new MessageEvent("message", { data: m }));
-  }
-  function hear(type, on) {
-    heard.set(type, [...heard.get(type) ?? [], on]);
-  }
-  window.addEventListener("message", ({ data }) => {
-    const m = data;
-    if (typeof m?.type !== "string") return;
-    const answer = typeof m.id === "string" ? waiting.get(m.id) : void 0;
-    if (answer) {
-      waiting.delete(m.id);
-      answer(m);
-      return;
-    }
-    for (const on of heard.get(m.type) ?? []) on(m);
-  });
-
   // src/app/Files.tsx
-  var _tmpl$8 = /* @__PURE__ */ template(`<button type=button><!><!>`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$33 = /* @__PURE__ */ template(`<span class=fv-title><b></b><span>`);
-  var _tmpl$43 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
-  var _tmpl$53 = /* @__PURE__ */ template(`<div class=fv-head><!><!>`);
-  var _tmpl$63 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1>`);
-  var _tmpl$73 = /* @__PURE__ */ template(`<span class=fv-where data-tip="mentat's own copy">`);
-  var _tmpl$82 = /* @__PURE__ */ template(`<p class=fv-foot>Only the first part is shown: this file is too big.`);
-  var _tmpl$9 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
-  var _tmpl$10 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<button type=button><!><!>`);
+  var _tmpl$27 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<span class=fv-title><b></b><span>`);
+  var _tmpl$47 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
+  var _tmpl$56 = /* @__PURE__ */ template(`<div class=fv-head><!><!>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1>`);
+  var _tmpl$74 = /* @__PURE__ */ template(`<span class=fv-where data-tip="mentat's own copy">`);
+  var _tmpl$83 = /* @__PURE__ */ template(`<p class=fv-foot>Only the first part is shown: this file is too big.`);
+  var _tmpl$93 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
+  var _tmpl$103 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
   var [at, setAt] = createSignal2(null);
   var [body, setBody] = createSignal2(null);
   var [changes, setChanges] = createSignal2([]);
   var [where, setWhere] = createSignal2("");
   var [marks, setMarks] = createSignal2(/* @__PURE__ */ new Map());
   var cards = /* @__PURE__ */ new Map();
-  var root = document.createElement("div");
+  var root3 = document.createElement("div");
   var page = document.body.classList;
   var folder = "";
   var worktree = "";
@@ -4372,7 +5449,7 @@
     return home ? path.slice(home.length + 1) : path;
   }
   var changeOf = (path) => changes().find((c) => c.path === short(path));
-  function go(next) {
+  function go(next2) {
     if (!at()) {
       before = document.activeElement;
       page.add("fv-open");
@@ -4383,9 +5460,9 @@
       act: "open",
       id: ""
     });
-    if ((at()?.card ?? "") !== (next.card ?? "")) tell({
+    if ((at()?.card ?? "") !== (next2.card ?? "")) tell({
       type: "diff_shown",
-      id: cards.get(next.card ?? "")?.id ?? ""
+      id: cards.get(next2.card ?? "")?.id ?? ""
     });
     setAt({
       path: "",
@@ -4393,11 +5470,11 @@
       near: 0,
       card: "",
       listed: false,
-      ...next
+      ...next2
     });
-    if (next.view === "list") {
+    if (next2.view === "list") {
       setBody(null);
-      startList(changes().findIndex((c) => c.path === short(next.path ?? "")));
+      startList(changes().findIndex((c) => c.path === short(next2.path ?? "")));
     }
     flush();
     focusView();
@@ -4406,9 +5483,9 @@
   var focusView = () => {
     if (at()?.view === "list") focusList();
     else if (body()?.sheet) focusText();
-    else root.querySelector(".fv-body")?.focus();
+    else root3.querySelector(".fv-body")?.focus();
   };
-  function close(back2 = true) {
+  function close(back3 = true) {
     if (!at()) return;
     if (at()?.card) tell({
       type: "diff_shown",
@@ -4421,7 +5498,7 @@
     page.remove("fv-open");
     flush();
     window.dispatchEvent(new Event("mentat-side"));
-    if (back2) (before instanceof HTMLElement && before !== document.body && before.isConnected && before.offsetParent ? before : document.getElementById("input"))?.focus({ preventScroll: true });
+    if (back3) (before instanceof HTMLElement && before !== document.body && before.isConnected && before.offsetParent ? before : document.getElementById("input"))?.focus({ preventScroll: true });
   }
   function openFile(path, line = 0) {
     if (path) go({
@@ -4434,58 +5511,58 @@
   function openChanges() {
     go({ view: "list" });
   }
-  function back() {
-    const now = at();
-    if (now?.listed && now.view !== "list") go({
+  function back2() {
+    const now3 = at();
+    if (now3?.listed && now3.view !== "list") go({
       view: "list",
-      path: now.path
+      path: now3.path
     });
     else close();
   }
   function turnTo(view, line = 0) {
-    const now = at(), sheet = body()?.sheet;
-    if (now && now.view !== view) go({
-      ...now,
+    const now3 = at(), sheet = body()?.sheet;
+    if (now3 && now3.view !== view) go({
+      ...now3,
       view,
       line: 0,
       near: line || (sheet ? topLine(sheet) : 0)
     });
   }
   function step(by) {
-    const all2 = changes(), now = at();
-    if (!all2.length || !now || now.view === "list") return;
-    const i = all2.findIndex((c) => c.path === short(now.path)), next = all2[i < 0 ? 0 : (i + by + all2.length) % all2.length];
-    if (next) go({
+    const all2 = changes(), now3 = at();
+    if (!all2.length || !now3 || now3.view === "list") return;
+    const i = all2.findIndex((c) => c.path === short(now3.path)), next2 = all2[i < 0 ? 0 : (i + by + all2.length) % all2.length];
+    if (next2) go({
       view: "change",
-      path: next.path,
-      listed: now.listed
+      path: next2.path,
+      listed: now3.listed
     });
   }
   function toEditor() {
-    const now = at(), sheet = body()?.sheet;
-    if (!now) return;
-    const line = !sheet ? 0 : now.line && inView(sheet.row(now.line)) ? now.line : topLine(sheet);
+    const now3 = at(), sheet = body()?.sheet;
+    if (!now3) return;
+    const line = !sheet ? 0 : now3.line && inView(sheet.row(now3.line)) ? now3.line : topLine(sheet);
     post({
       type: "editor_open",
-      path: now.path,
+      path: now3.path,
       ...line > 1 ? { line } : {}
     });
   }
   async function load() {
-    const now = at(), mine = ++turn;
-    if (!now) return;
-    if (now.view === "list") {
+    const now3 = at(), mine = ++turn;
+    if (!now3) return;
+    if (now3.view === "list") {
       await loadChanges();
       return;
     }
-    const key2 = now.view + " " + now.path;
-    const show = (b) => {
+    const key3 = now3.view + " " + now3.path;
+    const show3 = (b) => {
       if (mine !== turn) return;
-      const was = body(), same = was?.key === key2 ? was.sheet : void 0, held = root.contains(document.activeElement) || document.activeElement === document.body;
+      const was = body(), same = was?.key === key3 ? was.sheet : void 0, held2 = root3.contains(document.activeElement) || document.activeElement === document.body;
       if (same && b.sheet && same.diff === b.sheet.diff && same.texts.join("\n") === b.sheet.texts.join("\n")) return;
       if (!same) setMarks(/* @__PURE__ */ new Map());
-      if (same && b.sheet && now.line) {
-        const line = moved(same, b.sheet, now.line - 1) + 1;
+      if (same && b.sheet && now3.line) {
+        const line = moved(same, b.sheet, now3.line - 1) + 1;
         setAt((x) => x && {
           ...x,
           line
@@ -4493,52 +5570,52 @@
       }
       setBody({
         ...b,
-        key: key2
+        key: key3
       });
       flush();
       if (b.sheet && same) stayAt(same, b.sheet);
-      else if (b.sheet) startAt(now.near ? b.sheet.row(now.near) : 0);
-      if (held && !same) focusView();
+      else if (b.sheet) startAt(now3.near ? b.sheet.row(now3.near) : 0);
+      if (held2 && !same) focusView();
     };
-    if (now.view === "file") {
-      const wait = ask({
+    if (now3.view === "file") {
+      const wait2 = ask({
         type: "file",
-        path: now.path
-      }), list2 = loadChanges(), got = await wait;
-      if (got.text !== void 0) show({
-        sheet: fileSheet(got.text, now.path),
-        more: got.more ?? false,
-        ...got.text ? {} : { why: "This file is empty." }
+        path: now3.path
+      }), list3 = loadChanges(), got2 = await wait2;
+      if (got2.text !== void 0) show3({
+        sheet: fileSheet(got2.text, now3.path),
+        more: got2.more ?? false,
+        ...got2.text ? {} : { why: "This file is empty." }
       });
-      else show(got.picture?.startsWith("data:image/") ? { picture: got.picture } : { why: got.why || "That file can't be shown here." });
-      await list2;
-      const diff = changeOf(now.path) ? (await ask({
+      else show3(got2.picture?.startsWith("data:image/") ? { picture: got2.picture } : { why: got2.why || "That file can't be shown here." });
+      await list3;
+      const diff = changeOf(now3.path) ? (await ask({
         type: "change",
-        path: now.path
+        path: now3.path
       })).diff : "";
       if (mine === turn) {
         setMarks(marksOf(parseDiff(diff ?? "")));
         flush();
       }
     } else {
-      const wait = now.card ? {
-        diff: cards.get(now.card)?.diff,
+      const wait2 = now3.card ? {
+        diff: cards.get(now3.card)?.diff,
         why: ""
       } : ask({
         type: "change",
-        path: now.path
+        path: now3.path
       });
       void loadChanges();
-      const got = await wait;
-      const rows = parseDiff(got.diff ?? "");
-      show(rows.length ? { sheet: diffSheet(rows, now.path) } : { why: got.why || (/^(Binary files|GIT binary)/m.test(got.diff ?? "") ? "This change isn't text." : got.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
+      const got2 = await wait2;
+      const rows = parseDiff(got2.diff ?? "");
+      show3(rows.length ? { sheet: diffSheet(rows, now3.path) } : { why: got2.why || (/^(Binary files|GIT binary)/m.test(got2.diff ?? "") ? "This change isn't text." : got2.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
     }
   }
   async function loadChanges() {
-    const got = await ask({ type: "changes" });
-    keepPick(changes(), got.files ?? []);
-    setChanges(got.files ?? []);
-    setWhere(got.where ?? "");
+    const got2 = await ask({ type: "changes" });
+    keepPick(changes(), got2.files ?? []);
+    setChanges(got2.files ?? []);
+    setWhere(got2.where ?? "");
     flush();
   }
   function marksOf(rows) {
@@ -4550,7 +5627,7 @@
     return out;
   }
   var Button = (p) => (() => {
-    var _el$ = _tmpl$8();
+    var _el$ = _tmpl$16();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => p.press());
@@ -4563,7 +5640,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$4 = _tmpl$24();
+          var _el$4 = _tmpl$27();
           insert(_el$4, () => {
             return p.word;
           });
@@ -4588,26 +5665,26 @@
   })();
   var Total = () => createComponent(Stats, {
     get added() {
-      return changes().reduce((n, c) => n + c.added, 0);
+      return changes().reduce((n2, c) => n2 + c.added, 0);
     },
     get removed() {
-      return changes().reduce((n, c) => n + c.removed, 0);
+      return changes().reduce((n2, c) => n2 + c.removed, 0);
     }
   });
   function FileHead(p) {
     const change = () => {
       const asks = cards.get(p.at.card);
       if (!asks) return changeOf(p.at.path);
-      const rows = parseDiff(asks.diff), n = (kind) => rows.filter((r) => r.kind === kind).length;
+      const rows = parseDiff(asks.diff), n2 = (kind) => rows.filter((r) => r.kind === kind).length;
       return {
         state: /^@@ -0,0 /m.test(asks.diff) ? "new" : "edited",
-        added: n("add"),
-        removed: n("del")
+        added: n2("add"),
+        removed: n2("del")
       };
     };
     return [
       (() => {
-        var _el$5 = _tmpl$33();
+        var _el$5 = _tmpl$37();
         var _el$6 = _el$5.firstChild;
         var _el$7 = _el$6.nextSibling;
         insert(_el$6, () => {
@@ -4636,7 +5713,7 @@
           return memo(() => {
             return !!(c().state !== "deleted" && !(p.at.card && c().state === "new"));
           })() ? (() => {
-            var _el$8 = _tmpl$43();
+            var _el$8 = _tmpl$47();
             var _el$9 = _el$8.firstChild;
             var _el$10 = _el$9.nextSibling;
             insert(_el$8, createComponent(Button, {
@@ -4676,7 +5753,7 @@
     return memo(() => {
       return !!at();
     })() ? [(() => {
-      var _el$11 = _tmpl$53();
+      var _el$11 = _tmpl$56();
       var _el$12 = _el$11.firstChild;
       var _el$13 = _el$12.nextSibling;
       insert(_el$11, (() => {
@@ -4704,7 +5781,7 @@
               return memo(() => {
                 return !!where();
               })() ? (() => {
-                var _el$15 = _tmpl$73();
+                var _el$15 = _tmpl$74();
                 insert(_el$15, where);
                 return _el$15;
               })() : void 0;
@@ -4720,7 +5797,7 @@
       }), _el$13);
       return _el$11;
     })(), (() => {
-      var _el$14 = _tmpl$63();
+      var _el$14 = _tmpl$66();
       insert(_el$14, (() => {
         var _c$3 = memo(() => {
           return at().view !== "list";
@@ -4752,7 +5829,7 @@
                 return body()?.picture;
               },
               children: (src) => (() => {
-                var _el$17 = _tmpl$9();
+                var _el$17 = _tmpl$93();
                 var _el$18 = _el$17.firstChild;
                 effect2(() => {
                   return {
@@ -4771,7 +5848,7 @@
                 return body()?.why;
               },
               children: (why) => (() => {
-                var _el$19 = _tmpl$10();
+                var _el$19 = _tmpl$103();
                 var _el$20 = _el$19.firstChild;
                 insert(_el$20, why);
                 insert(_el$19, (() => {
@@ -4796,7 +5873,7 @@
                 return body()?.more;
               },
               get children() {
-                return _tmpl$82();
+                return _tmpl$83();
               }
             })
           ] : createComponent(FileList, {
@@ -4817,35 +5894,35 @@
   });
   var ctx = {};
   function openContextItem(m) {
-    const list2 = (x) => Array.isArray(x) ? x.map(obj) : [];
+    const list3 = (x) => Array.isArray(x) ? x.map(obj) : [];
     if (m.what === "rules") {
-      const r = list2(ctx.rules)[Number(m.index)];
+      const r = list3(ctx.rules)[Number(m.index)];
       if (r?.path) openFile(str(r.path));
       else if (r) post({ type: "open_rules" });
     } else if (m.what === "pin") {
-      const p = list2(ctx.pins)[Number(m.index)], path = str(ctx.root) + "/" + str(p?.path);
+      const p = list3(ctx.pins)[Number(m.index)], path = str(ctx.root) + "/" + str(p?.path);
       if (p?.kind === "folder") post({
         type: "editor_open",
         path
       });
       else if (p) openFile(path, num(p.start));
     } else if (m.what === "saved") {
-      const it = list2(ctx.saved).find((x) => x.name === m.name);
+      const it = list3(ctx.saved).find((x) => x.name === m.name);
       if (it) openFile(str(ctx.dir) + "/saved/" + nameOf(str(it.name)));
     }
   }
   function key(e) {
-    const now = at(), mine = e.target instanceof Node && root.contains(e.target);
-    if (!now || e.defaultPrevented || page.contains("set-open") || !(mine || e.target === document.body)) return;
+    const now3 = at(), mine = e.target instanceof Node && root3.contains(e.target);
+    if (!now3 || e.defaultPrevented || page.contains("set-open") || !(mine || e.target === document.body)) return;
     let used = true;
     if (e.key === "Escape") {
-      if (!closeFind() && !(now.view === "list" && clearList())) back();
+      if (!closeFind() && !(now3.view === "list" && clearList())) back2();
     } else if (!mine) used = false;
     else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
-      if (now.view === "list") focusList();
+      if (now3.view === "list") focusList();
       else if (body()?.sheet) openFind();
       else used = false;
-    } else if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp") && now.view !== "list") step(e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp") && now3.view !== "list") step(e.key === "ArrowDown" ? 1 : -1);
     else used = false;
     if (used) {
       e.preventDefault();
@@ -4858,21 +5935,21 @@
     if (at()) soon = window.setTimeout(() => void load(), 120);
   };
   async function askFolder() {
-    const now = str((await ask({ type: "projects" })).now);
-    if (folder && now !== folder) {
+    const now3 = str((await ask({ type: "projects" })).now);
+    if (folder && now3 !== folder) {
       cards.clear();
       worktree = "";
       close();
     }
-    folder = now;
+    folder = now3;
   }
   function mountFiles() {
-    root.id = "fileView";
-    root.className = "ov";
-    root.role = "region";
-    root.ariaLabel = "File";
-    document.body.append(root);
-    render(Page, root);
+    root3.id = "fileView";
+    root3.className = "ov";
+    root3.role = "region";
+    root3.ariaLabel = "File";
+    document.body.append(root3);
+    render(Page, root3);
     document.addEventListener("keydown", key, true);
     new MutationObserver(() => {
       if (at() && !page.contains("fv-open")) close(false);
@@ -4944,14 +6021,1318 @@
   __export(Left_exports, {
     mountLeft: () => mountLeft
   });
+
+  // src/shared/chat/Logo.tsx
+  var _tmpl$17 = /* @__PURE__ */ template(`<svg><g class=lg-turn><g transform="rotate(-45 12 12)"><path class=lg-a d="M22 7 H10 Q7 7 7 10 V17"></path><path class=lg-b d="M2 17 H14 Q17 17 17 14 V7"></path></g><path class=lg-slash pathLength=1 d="M14 4.5 10 19.5"></svg>`, 2);
+  var _tmpl$28 = /* @__PURE__ */ template(`<svg><g class=lg-code><g transform="rotate(-45 12 12)"stroke-dasharray="0 7.4 14 40"><path transform="translate(-2.1 -2.1)"d="M22 7 H10 Q7 7 7 10 V17"></path><path transform="translate(2.1 2.1)"d="M2 17 H14 Q17 17 17 14 V7"></path></g><path d="M14 4.5 10 19.5"></svg>`, 2);
+  var LogoShapes = () => [_tmpl$17(), _tmpl$28()];
+
+  // src/shared/dom.ts
+  function closest(e, sel) {
+    const x = e.target instanceof Element ? e.target.closest(sel) : null;
+    return x instanceof HTMLElement ? x : null;
+  }
+  function watch(value, apply) {
+    createRoot2(() => createEffect2(value, (v) => {
+      apply(v);
+    }));
+  }
+
+  // src/app/leftProjects.tsx
+  var leftProjects_exports = {};
+  __export(leftProjects_exports, {
+    BUSY: () => BUSY,
+    ProjectRow: () => ProjectRow,
+    TrustBox: () => TrustBox,
+    closePopup: () => closePopup,
+    mountProjects: () => mountProjects,
+    popupOpen: () => popupOpen,
+    projectKey: () => projectKey,
+    projectName: () => projectName,
+    step: () => step2
+  });
+  var _tmpl$18 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
+  var _tmpl$29 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
+  var _tmpl$38 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
+  var _tmpl$48 = /* @__PURE__ */ template(`<i class=l-none>`);
+  var _tmpl$57 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
+  var _tmpl$67 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns><button class=l-no>No</button><button class=l-yes>Yes, open it`);
+  var BUSY = "Stop the run first";
+  var FOLDER2 = "M2 12.4V4.1c0-.5.4-.9.9-.9h3.3l1.5 1.7h5.4c.5 0 .9.4.9.9v6.6c0 .5-.4.9-.9.9H2.9c-.5 0-.9-.4-.9-.9z";
+  var FOLDER_ADD = FOLDER2 + "M8 7.1v4M6 9.1h4";
+  var TICK = "M3.5 8.6 6.6 11.5 12.6 5";
+  var CROSS = "M4 4l8 8M12 4l-8 8";
+  var ROW4 = 30;
+  var PAD = 13;
+  var MOST3 = 8;
+  var last = (path) => path.split("/").filter(Boolean).at(-1) ?? path;
+  var parent = (path) => last(path.slice(0, path.lastIndexOf("/")) || "/");
+  var [now2, setNow2] = createSignal2({
+    path: "",
+    name: ""
+  });
+  var [items, setItems] = createSignal2([]);
+  var [room2, setRoom] = createSignal2(0);
+  var [trust, setTrust] = createSignal2(null);
+  var row;
+  var popup;
+  var box2;
+  var opening = false;
+  var projectName = () => now2().name;
+  function take(got2) {
+    if (got2.items) setItems(got2.items);
+    if (got2.now) setNow2({
+      path: got2.now,
+      name: got2.items?.find((p) => p.path === got2.now)?.name || last(got2.now)
+    });
+  }
+  var load2 = () => {
+    void ask({ type: "projects" }).then(take);
+  };
+  async function open(path) {
+    if (opening || path === now2().path) return;
+    opening = true;
+    try {
+      let got2 = await ask({
+        type: "project_open",
+        path
+      });
+      if (got2.type === "project_ask") {
+        const at2 = got2.path ?? path, yes = await question2(at2, got2.name || last(at2));
+        if (!yes) {
+          post({
+            type: "project_trust",
+            path: at2,
+            yes
+          });
+          return;
+        }
+        got2 = await ask({
+          type: "project_trust",
+          path: at2,
+          yes
+        });
+      }
+      if (got2.why) notice({
+        text: got2.why,
+        level: "warn"
+      });
+      else tell({
+        type: "project",
+        path: got2.path ?? path,
+        name: got2.name || last(got2.path ?? path)
+      });
+    } finally {
+      opening = false;
+    }
+  }
+  async function openFolder() {
+    const path = await pickFolder({
+      title: "Open a folder",
+      yes: "Open"
+    });
+    if (path) await open(path);
+  }
+  async function openOther() {
+    const got2 = await pick({
+      title: "Open a project",
+      items: items().map((p) => ({
+        value: p.path,
+        label: p.name,
+        about: parent(p.path),
+        on: p.path === now2().path
+      }))
+    });
+    if (got2?.[0]) await open(got2[0]);
+  }
+  function question2(path, name) {
+    return new Promise((done) => {
+      setTrust({
+        path,
+        name,
+        answer: (yes) => {
+          setTrust(null);
+          flush();
+          tell({ type: "keyboard" });
+          done(yes);
+        }
+      });
+      flush();
+      box2?.focus();
+    });
+  }
+  var popupOpen = () => room2() > 0;
+  function closePopup(back3 = false) {
+    if (!popupOpen()) return;
+    setRoom(0);
+    flush();
+    if (back3) row?.focus();
+  }
+  function openPopup() {
+    const top3 = row?.getBoundingClientRect().bottom ?? 0;
+    setRoom(Math.max(2, Math.min(MOST3, Math.floor((innerHeight - top3 - 2 * PAD) / ROW4) - 2)));
+    flush();
+    (popup?.querySelector("[aria-current]") ?? popup?.querySelector("[role=menuitem]"))?.focus();
+  }
+  var shown2 = () => {
+    const all2 = items(), some = all2.slice(0, room2()), on = all2.find((p) => p.path === now2().path);
+    return !on || some.includes(on) ? some : [...some.slice(0, -1), on];
+  };
+  var more = () => items().length - shown2().length;
+  async function forget(path) {
+    take(await ask({
+      type: "project_forget",
+      path
+    }));
+    flush();
+    if (popupOpen() && !popup?.contains(document.activeElement)) popup?.querySelector("[role=menuitem]")?.focus();
+  }
+  function press(e, p, busy, go2) {
+    if (closest(e, ".l-x")) {
+      void forget(p.path);
+      return;
+    }
+    if (busy && p.path !== now2().path) return;
+    go2();
+    void open(p.path);
+  }
+  var ProjectRow = (p) => {
+    const off = () => p.busy ? "true" : void 0, why = () => p.busy ? BUSY : void 0;
+    var _el$ = _tmpl$18();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.firstChild;
+    _el$2.addEventListener("click", () => {
+      if (popupOpen()) closePopup();
+      else openPopup();
+    });
+    ref(() => {
+      return (e) => {
+        row = e;
+      };
+    }, _el$2);
+    insert(_el$2, createComponent(LineIcon, {
+      d: FOLDER2,
+      w: 1.4
+    }), _el$3);
+    insert(_el$3, () => {
+      return now2().name;
+    });
+    insert(_el$, (() => {
+      var _c$ = memo(() => {
+        return !!popupOpen();
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$4 = _tmpl$29();
+          var _el$5 = _el$4.firstChild;
+          var _el$6 = _el$5.nextSibling;
+          var _el$7 = _el$6.firstChild;
+          ref(() => {
+            return (e) => {
+              popup = e;
+            };
+          }, _el$4);
+          insert(_el$4, createComponent(For, {
+            get each() {
+              return shown2();
+            },
+            keyed: (x) => x.path,
+            children: (x) => {
+              const on = () => x().path === now2().path;
+              var _el$8 = _tmpl$38();
+              var _el$9 = _el$8.firstChild;
+              var _el$10 = _el$9.nextSibling;
+              var _el$11 = _el$10.nextSibling;
+              _el$8.addEventListener("keydown", (e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  if (!e.repeat) press(e, x(), p.busy, p.go);
+                } else if (e.key === "Delete" && !on()) {
+                  e.preventDefault();
+                  void forget(x().path);
+                }
+              });
+              _el$8.addEventListener("click", (e) => press(e, x(), p.busy, p.go));
+              insert(_el$8, (() => {
+                var _c$3 = memo(() => {
+                  return !!on();
+                });
+                return () => {
+                  return _c$3() ? createComponent(LineIcon, {
+                    d: TICK,
+                    w: 1.4
+                  }) : _tmpl$48();
+                };
+              })(), _el$9);
+              insert(_el$9, () => {
+                return x().name;
+              });
+              insert(_el$10, () => {
+                return parent(x().path);
+              });
+              insert(_el$8, (() => {
+                var _c$4 = memo(() => {
+                  return !on();
+                });
+                return () => {
+                  return _c$4() ? (() => {
+                    var _el$13 = _tmpl$57();
+                    insert(_el$13, createComponent(LineIcon, {
+                      d: CROSS,
+                      w: 1.8
+                    }));
+                    effect2(() => "Forget " + x().name, (_v$, _$p) => {
+                      _v$ !== _$p && setAttribute(_el$13, "aria-label", _v$);
+                    });
+                    return _el$13;
+                  })() : void 0;
+                };
+              })(), _el$11);
+              effect2(() => {
+                return {
+                  e: on() ? "true" : void 0,
+                  t: on() ? void 0 : off(),
+                  a: on() ? x().path : why() ?? x().path
+                };
+              }, ({ e, t, a }, _p$) => {
+                e !== _p$?.e && setAttribute(_el$8, "aria-current", e);
+                t !== _p$?.t && setAttribute(_el$8, "aria-disabled", t);
+                a !== _p$?.a && setAttribute(_el$8, "data-tip", a);
+              });
+              return _el$8;
+            }
+          }), _el$5);
+          insert(_el$4, (() => {
+            var _c$2 = memo(() => {
+              return !!more();
+            });
+            return () => {
+              return _c$2() ? (() => {
+                var _el$14 = _tmpl$67();
+                var _el$15 = _el$14.firstChild;
+                _el$14.addEventListener("click", () => {
+                  if (!p.busy) {
+                    p.go();
+                    void openOther();
+                  }
+                });
+                insert(_el$14, createComponent(LineIcon, {
+                  d: "M4 8h.01M8 8h.01M12 8h.01",
+                  w: 1.8
+                }), _el$15);
+                insert(_el$15, () => {
+                  return more() + " more";
+                });
+                effect2(() => {
+                  return {
+                    e: off(),
+                    t: why()
+                  };
+                }, ({ e, t }, _p$) => {
+                  e !== _p$?.e && setAttribute(_el$14, "aria-disabled", e);
+                  t !== _p$?.t && setAttribute(_el$14, "data-tip", t);
+                });
+                return _el$14;
+              })() : void 0;
+            };
+          })(), _el$6);
+          _el$6.addEventListener("click", () => {
+            if (!p.busy) {
+              p.go();
+              void openFolder();
+            }
+          });
+          insert(_el$6, createComponent(LineIcon, {
+            d: FOLDER_ADD,
+            w: 1.4
+          }), _el$7);
+          effect2(() => {
+            return {
+              e: off(),
+              t: why()
+            };
+          }, ({ e, t }, _p$) => {
+            e !== _p$?.e && setAttribute(_el$6, "aria-disabled", e);
+            t !== _p$?.t && setAttribute(_el$6, "data-tip", t);
+          });
+          return _el$4;
+        })() : void 0;
+      };
+    })(), null);
+    effect2(() => {
+      return {
+        e: !!popupOpen(),
+        t: popupOpen() ? "true" : "false",
+        a: "Project: " + now2().name,
+        o: popupOpen() ? void 0 : now2().path || void 0
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      e !== _p$?.e && _el$2.classList.toggle("open", e);
+      t !== _p$?.t && setAttribute(_el$2, "aria-expanded", t);
+      a !== _p$?.a && setAttribute(_el$2, "aria-label", a);
+      o !== _p$?.o && setAttribute(_el$2, "data-tip", o);
+    });
+    return _el$;
+  };
+  var TrustBox = () => memo(() => {
+    return memo(() => {
+      return !!trust();
+    })() ? (() => {
+      var _el$16 = _tmpl$75();
+      var _el$17 = _el$16.firstChild;
+      var _el$18 = _el$17.firstChild;
+      var _el$19 = _el$18.nextSibling;
+      var _el$20 = _el$19.nextSibling;
+      var _el$21 = _el$20.nextSibling;
+      var _el$22 = _el$21.firstChild;
+      var _el$23 = _el$22.nextSibling;
+      _el$16.addEventListener("click", (e) => {
+        if (e.target === e.currentTarget) trust().answer(false);
+      });
+      ref(() => {
+        return (e) => {
+          box2 = e;
+        };
+      }, _el$17);
+      insert(_el$19, () => {
+        return trust().path;
+      });
+      _el$22.addEventListener("click", () => trust().answer(false));
+      _el$23.addEventListener("click", () => trust().answer(true));
+      return _el$16;
+    })() : void 0;
+  });
+  function projectKey(e) {
+    const asked2 = trust();
+    if (asked2) {
+      const buttons = [...box2?.querySelectorAll("button") ?? []], at2 = buttons.findIndex((b) => b === document.activeElement);
+      if (e.key === "Escape") asked2.answer(false);
+      else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at2 < 0 ? 1 : 1 - at2]?.focus();
+      else return false;
+      return true;
+    }
+    if (!popupOpen()) return false;
+    if (e.key === "Escape" || e.key === "Tab") closePopup(true);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") step2(popup, e.key === "ArrowDown" ? 1 : -1);
+    else return false;
+    return true;
+  }
+  function step2(where2, by) {
+    const rows = [...where2?.querySelectorAll(".row") ?? []];
+    const at2 = rows.findIndex((r) => r === document.activeElement);
+    rows[(at2 < 0 ? by > 0 ? 0 : -1 : at2 + by + rows.length) % rows.length]?.focus();
+  }
+  function mountProjects(onNew) {
+    load2();
+    hear("project", (m) => {
+      if (typeof m.path === "string") setNow2({
+        path: m.path,
+        name: typeof m.name === "string" ? m.name : last(m.path)
+      });
+      onNew();
+      load2();
+    });
+    window.addEventListener("pointerdown", (e) => {
+      if (popupOpen() && !closest(e, ".l-project")) closePopup();
+    }, true);
+    window.addEventListener("resize", () => closePopup());
+  }
+
+  // src/app/leftRows.ts
+  function asRows(m) {
+    const rows = [];
+    for (const r of Array.isArray(m.rows) ? m.rows : [])
+      rows.push({ id: String(r.id), title: String(r.title), on: r.on === true, head: String(r.head) });
+    return { rows, waiting: m.waiting === true, busy: m.busy === true, ghost: m.ghost === true, faded: m.faded === true };
+  }
+
+  // src/app/Left.tsx
+  var _tmpl$19 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$210 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
+  var _tmpl$39 = /* @__PURE__ */ template(`<b class=state><!><!>`);
+  var _tmpl$49 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
+  var _tmpl$58 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
+  var _tmpl$68 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
+  var _tmpl$76 = /* @__PURE__ */ template(`<div class=l-back>`);
+  var _tmpl$84 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
+  var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-mark><svg aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt></svg><span>mentat</span></div><div class=l-acts><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!>`);
+  var _tmpl$104 = /* @__PURE__ */ template(`<small class=l-n>`);
+  var _tmpl$112 = /* @__PURE__ */ template(`<div class=day>`);
+  var ROW5 = 30;
+  var SWAP = "mentat-swapped";
+  var wide2 = matchMedia("(min-width: 900px)");
+  var body2 = document.body.classList;
+  var [got, setGot] = createSignal2(asRows({ type: "chats" }));
+  var [high4, setHigh4] = createSignal2(0);
+  var [changed2, setChanged] = createSignal2(0);
+  var old = false;
+  var list2;
+  var side;
+  var dropped = -1;
+  function fit() {
+    let left2 = high4();
+    const rows = got().rows, end = rows.findIndex((r) => (left2 -= r.head ? 2 * ROW5 : ROW5) < 0);
+    if (end < 0) return rows;
+    const at2 = rows.findIndex((r) => r.on), open2 = rows[at2];
+    return open2 && at2 >= end && end > 0 ? [...rows.slice(0, end - 1), {
+      ...open2,
+      head: ""
+    }] : rows.slice(0, end);
+  }
+  var over2 = () => body2.contains("left-open");
+  function show2() {
+    body2.add("left-open");
+    side?.querySelector(".row")?.focus();
+  }
+  function hide() {
+    closePopup();
+    if (!over2()) return;
+    body2.remove("left-open");
+    toChat();
+  }
+  function toChat() {
+    if (document.activeElement instanceof HTMLElement && side?.contains(document.activeElement)) document.activeElement.blur();
+    tell({ type: "keyboard" });
+  }
+  function act(what, id = "") {
+    const busy = got().busy;
+    if (busy && (id || what === "new" || what === "ghost")) return;
+    if (what === "delete") {
+      post({
+        type: "delete_sessions",
+        ids: [id]
+      });
+      return;
+    }
+    hide();
+    if (what === "settings") tell({ type: "open_settings" });
+    else if (what === "changes") openChanges();
+    else tell({
+      type: "chats_act",
+      act: what,
+      id
+    });
+  }
+  function remove(id) {
+    dropped = [...list2?.querySelectorAll(".row") ?? []].findIndex((r) => r.contains(document.activeElement));
+    act("delete", id);
+  }
+  function key2(e, id) {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      act("open", id);
+    } else if (e.key === "Delete" && id) {
+      e.preventDefault();
+      remove(id);
+    }
+  }
+  var Act = (p) => {
+    const off = () => Boolean(p.leaves && got().busy);
+    var _el$ = _tmpl$19();
+    var _el$2 = _el$.firstChild;
+    var _el$3 = _el$2.nextSibling;
+    _el$.addEventListener("click", () => act(p.act));
+    insert(_el$, () => {
+      return p.children;
+    }, _el$2);
+    insert(_el$2, () => {
+      return p.name;
+    });
+    insert(_el$, () => {
+      return p.end;
+    }, _el$3);
+    effect2(() => {
+      return {
+        e: !!p.on,
+        t: off() ? "true" : void 0,
+        a: off() ? BUSY : p.tip
+      };
+    }, ({ e, t, a }, _p$) => {
+      e !== _p$?.e && _el$.classList.toggle("on", e);
+      t !== _p$?.t && setAttribute(_el$, "aria-disabled", t);
+      a !== _p$?.a && setAttribute(_el$, "data-tip", a);
+    });
+    return _el$;
+  };
+  var Chat = (p) => {
+    const off = () => got().busy && !p.c.on;
+    var _el$4 = _tmpl$210();
+    var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$5.nextSibling;
+    var _el$7 = _el$6.nextSibling;
+    _el$4.addEventListener("keydown", (e) => key2(e, p.c.id));
+    _el$4.addEventListener("click", (e) => {
+      if (closest(e, ".l-x")) remove(p.c.id);
+      else act("open", p.c.id);
+    });
+    insert(_el$5, () => {
+      return p.c.title;
+    });
+    insert(_el$4, (() => {
+      var _c$ = memo(() => {
+        return !!p.c.on;
+      });
+      return () => {
+        return _c$() ? (() => {
+          var _el$8 = _tmpl$39();
+          var _el$9 = _el$8.firstChild;
+          var _el$10 = _el$9.nextSibling;
+          insert(_el$8, (() => {
+            var _c$3 = memo(() => {
+              return !!got().waiting;
+            });
+            return () => {
+              return _c$3() ? _tmpl$49() : void 0;
+            };
+          })(), _el$9);
+          insert(_el$8, (() => {
+            var _c$4 = memo(() => {
+              return !!(got().busy && !got().waiting);
+            });
+            return () => {
+              return _c$4() ? _tmpl$58() : void 0;
+            };
+          })(), _el$10);
+          return _el$8;
+        })() : void 0;
+      };
+    })(), _el$6);
+    insert(_el$4, (() => {
+      var _c$2 = memo(() => {
+        return !p.c.on;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$13 = _tmpl$68();
+          insert(_el$13, createComponent(LineIcon, {
+            d: "M4 4l8 8M12 4l-8 8",
+            w: 1.8
+          }));
+          effect2(() => "Delete " + p.c.title, (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$13, "aria-label", _v$);
+          });
+          return _el$13;
+        })() : void 0;
+      };
+    })(), _el$7);
+    effect2(() => {
+      return {
+        e: !!p.c.on,
+        t: p.c.on ? "true" : void 0,
+        a: off() ? "true" : void 0,
+        o: off() ? BUSY : void 0
+      };
+    }, ({ e, t, a, o }, _p$) => {
+      e !== _p$?.e && _el$4.classList.toggle("on", e);
+      t !== _p$?.t && setAttribute(_el$4, "aria-current", t);
+      a !== _p$?.a && setAttribute(_el$4, "aria-disabled", a);
+      o !== _p$?.o && setAttribute(_el$4, "data-tip", o);
+    });
+    return _el$4;
+  };
+  var Left = () => {
+    const rows = createMemo2(fit);
+    return [
+      (() => {
+        var _el$14 = _tmpl$76();
+        _el$14.addEventListener("click", hide);
+        return _el$14;
+      })(),
+      (() => {
+        var _el$15 = _tmpl$94();
+        var _el$16 = _el$15.firstChild;
+        var _el$17 = _el$16.firstChild;
+        var _el$18 = _el$16.nextSibling;
+        var _el$19 = _el$18.firstChild;
+        var _el$20 = _el$19.nextSibling;
+        var _el$22 = _el$20.nextSibling;
+        var _el$23 = _el$22.nextSibling;
+        var _el$24 = _el$23.nextSibling;
+        var _el$25 = _el$18.nextSibling;
+        var _el$26 = _el$25.nextSibling;
+        ref(() => {
+          return (e) => {
+            side = e;
+          };
+        }, _el$15);
+        insert(_el$17, createComponent(LogoShapes, {}));
+        insert(_el$15, createComponent(ProjectRow, {
+          get busy() {
+            return got().busy;
+          },
+          go: hide
+        }), _el$18);
+        insert(_el$18, createComponent(Act, {
+          act: "new",
+          name: "New chat",
+          leaves: true,
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M8 3v10M3 8h10",
+              w: 1.4
+            });
+          }
+        }), _el$19);
+        insert(_el$18, createComponent(Act, {
+          act: "find",
+          name: "Search",
+          tip: "Search chats",
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M11.4 7A4.4 4.4 0 1 1 2.6 7a4.4 4.4 0 0 1 8.8 0zM10.3 10.3l3.2 3.2",
+              w: 1.4
+            });
+          }
+        }), _el$20);
+        insert(_el$18, createComponent(Act, {
+          act: "ghost",
+          name: "Ghost chat",
+          tip: "Ghost chat: saves nothing",
+          leaves: true,
+          get on() {
+            return got().ghost;
+          },
+          get children() {
+            return _tmpl$84();
+          }
+        }), _el$22);
+        insert(_el$18, createComponent(Act, {
+          act: "overview",
+          name: "Overview",
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M2.5 9.5 4.2 3.5h7.6l1.7 6M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z",
+              w: 1.4
+            });
+          }
+        }), _el$23);
+        insert(_el$18, createComponent(Act, {
+          act: "changes",
+          name: "Changes",
+          tip: "Files changed since the commit",
+          get end() {
+            var _el$27 = _tmpl$104();
+            insert(_el$27, (() => {
+              var _c$5 = memo(() => {
+                return changed2() > 999;
+              });
+              return () => {
+                return _c$5() ? "999+" : changed2() || "";
+              };
+            })());
+            return _el$27;
+          },
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M8 2.6v6.8M4.6 6h6.8M4.6 13h6.8",
+              w: 1.4
+            });
+          }
+        }), _el$24);
+        ref(() => {
+          return (e) => {
+            list2 = e;
+          };
+        }, _el$25);
+        insert(_el$25, createComponent(For, {
+          get each() {
+            return rows();
+          },
+          keyed: (c) => c.id,
+          children: (c) => [memo(() => {
+            return memo(() => {
+              return !!c().head;
+            })() ? (() => {
+              var _el$28 = _tmpl$112();
+              insert(_el$28, () => {
+                return c().head;
+              });
+              return _el$28;
+            })() : void 0;
+          }), createComponent(Chat, { get c() {
+            return c();
+          } })]
+        }));
+        insert(_el$15, createComponent(Act, {
+          act: "settings",
+          name: "Settings",
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M2 5h7M12.5 5H14M2 11h1.5M7 11h7M12.4 5A1.7 1.7 0 1 1 9 5a1.7 1.7 0 0 1 3.4 0zM6.9 11a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0z",
+              w: 1.4
+            });
+          }
+        }), _el$26);
+        return _el$15;
+      })(),
+      createComponent(TrustBox, {})
+    ];
+  };
+  var asked = 0;
+  function count() {
+    const mine = ++asked;
+    void ask({ type: "changes" }).then((m) => {
+      if (mine === asked) setChanged(m.files?.length ?? 0);
+    });
+  }
+  function onProject() {
+    old = true;
+    setGot(asRows({ type: "chats" }));
+    setChanged(0);
+    tell({
+      type: "cleared",
+      fresh: true
+    });
+    tell({ type: "context_changed" });
+    count();
+  }
   function mountLeft() {
+    const root5 = document.createElement("div");
+    root5.id = "leftRoot";
+    document.body.prepend(root5);
+    render(() => createComponent(Left, {}), root5);
+    flush();
+    if (list2) new ResizeObserver(() => setHigh4(list2?.clientHeight ?? 0)).observe(list2);
+    mountProjects(onProject);
+    count();
+    for (const end of [
+      "done",
+      "cancelled",
+      "error"
+    ]) hear(end, count);
+    window.addEventListener("focus", count);
+    hear("sessions", () => {
+      old = false;
+    });
+    local("chats", (m) => {
+      if (old) return;
+      setGot(asRows(m));
+      if (dropped < 0) return;
+      flush();
+      const rows = list2?.querySelectorAll(".row");
+      rows?.[Math.min(dropped, rows.length - 1)]?.focus();
+      dropped = -1;
+    });
+    watch(() => [
+      projectName(),
+      "mentat",
+      got().waiting ? "needs you" : ""
+    ].filter(Boolean).join(" · "), (t) => {
+      document.title = t;
+    });
+    const sides = (on) => body2.toggle("swapped", on);
+    sides(sessionStorage.getItem(SWAP) === "1");
+    local("swap_sides", () => {
+      sessionStorage.setItem(SWAP, sides(!body2.contains("swapped")) ? "1" : "0");
+      window.dispatchEvent(new Event("resize"));
+    });
+    local("show_chats", () => {
+      if (over2()) hide();
+      else show2();
+    });
+    wide2.addEventListener("change", hide);
+    window.addEventListener("keydown", (e) => {
+      const inside2 = e.target instanceof Node && side?.contains(e.target);
+      if (projectKey(e)) {
+      } else if (e.key === "Escape" && over2()) hide();
+      else if (e.key === "Escape" && inside2) toChat();
+      else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && inside2 && !popupOpen()) step2(side, e.key === "ArrowDown" ? 1 : -1);
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    window.addEventListener("load", () => {
+      const show3 = document.getElementById("showChats");
+      if (!show3) return;
+      show3.dataset.tip = "Show chats";
+      tell({ type: "keyboard" });
+    }, { once: true });
   }
 
   // src/app/main.tsx
   var main_exports = {};
 
+  // src/app/menuData.ts
+  var isRec = (x) => typeof x === "object" && x !== null;
+  var recs = (x) => Array.isArray(x) ? x.filter(isRec) : [];
+  var str2 = (x) => typeof x === "string" ? x : "";
+  var strs = (x) => Array.isArray(x) ? x.filter((v) => typeof v === "string") : [];
+  var base = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+
+  // src/app/menuNotify.ts
+  var LONG2 = 3e4;
+  var wanted = true;
+  var running = false;
+  var began = 0;
+  var project = "";
+  var looking = true;
+  var missed = false;
+  var offered = false;
+  var away = () => document.hidden || !document.hasFocus();
+  var can = () => "Notification" in window ? Notification.permission : "denied";
+  async function allow() {
+    if (can() === "default") await Notification.requestPermission();
+    if (can() === "denied") notice({ level: "warn", text: "Your browser blocks mentat's notifications. Allow them in the site settings beside the address." });
+  }
+  function news2(text, ended) {
+    if (!away()) return;
+    if (!document.title.startsWith("(1) ")) document.title = `(1) ${document.title}`;
+    if (!wanted) return;
+    missed = can() === "default";
+    queueMicrotask(() => tell({ type: "notify", title: ["mentat", project].filter(Boolean).join(" · "), text, ended }));
+  }
+  function look() {
+    if (looking === !away()) return;
+    looking = !looking;
+    tell({ type: "looking", on: looking });
+    if (!looking) return;
+    document.title = document.title.replace(/^\(1\) /, "");
+    if (!missed || offered || !wanted) return;
+    offered = true;
+    notice({ notice: "desktop", text: "mentat can tell you on the desktop when it needs you.", act: { label: "Turn on", press: () => {
+      void allow();
+    } } });
+  }
+  function notifySetting(m) {
+    if (!isRec(m.msg)) return;
+    if (m.msg.type === "set" && m.msg.key === "notify") {
+      wanted = m.msg.value === true;
+      if (wanted) void allow();
+    }
+    if (m.msg.type !== "state") return;
+    const row2 = recs(m.msg.sections).flatMap((s) => recs(s.rows)).find((r) => r.key === "notify");
+    if (row2) wanted = row2.value === true;
+  }
+  function mountNotify() {
+    local("task", (m) => {
+      if (!running && !m.queued) began = Date.now();
+      running = true;
+      return false;
+    });
+    local("show_chat", () => {
+    });
+    hear("ready", (m) => {
+      project = base(str2(m.root));
+    });
+    hear("settings", notifySetting);
+    hear("steered", () => {
+      running = true;
+    });
+    for (const type of ["approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt"]) hear(type, () => news2("mentat is waiting for your answer.", false));
+    const over3 = (text, seen = false) => {
+      const was = running;
+      running = false;
+      if (text && !seen && Date.now() - began >= LONG2 && (was || text === "mentat has finished.")) news2(text, true);
+    };
+    hear("done", () => over3("mentat has finished."));
+    hear("error", () => over3("mentat stopped with an error."));
+    hear("cancelled", (m) => over3("mentat stopped.", m.by !== "mentat"));
+    hear("ssh_job_end", (m) => {
+      if (!away()) return;
+      const ok = m.state === "done" && m.exit === 0, how = ok ? "finished" : m.state === "done" ? `failed (exit ${String(m.exit)})` : "stopped";
+      const text = `Job on ${str2(m.host)} ${how}: ${str2(m.what).slice(0, 60)}`;
+      notice({ level: ok ? "info" : "warn", text });
+      news2(text, false);
+    });
+    for (const type of ["focus", "blur", "load"]) window.addEventListener(type, look);
+  }
+
   // src/app/menus.ts
+  var ENGINE = "llama.cpp";
+  var PICTURES = "image/png,image/jpeg,image/webp,image/gif";
+  var MOST4 = 24 * 1024 * 1024;
+  var version = "";
+  var root4 = "";
+  var [past, setPast] = createSignal2([]);
+  var [rules, setRules] = createSignal2([]);
+  var [pinned, setPinned] = createSignal2([]);
+  var [hidden, setHidden] = createSignal2([]);
+  var context2 = {};
+  var editing = false;
+  var n = (count2, what) => `${count2} ${what}${count2 === 1 ? "" : "s"}`;
+  var one = async (o) => (await pick(o))?.[0] ?? "";
+  var waits = /* @__PURE__ */ new Map();
+  function next(type) {
+    const all2 = waits.get(type) ?? [];
+    if (!waits.has(type)) {
+      waits.set(type, all2);
+      hear(type, () => {
+        for (const go2 of all2.splice(0)) go2();
+      });
+    }
+    return new Promise((go2) => {
+      all2.push(go2);
+    });
+  }
+  function stays() {
+    const on = document.body.classList.contains("busy");
+    if (on) tell({ type: "note", id: "stays" + Date.now(), text: "A worker is running: stop it first." });
+    return on;
+  }
+  var settings = (key3 = "") => tell({ type: "open_settings", key: key3 });
+  async function mainMenu() {
+    const what = await one({ title: "mentat", hint: version ? `mentat v${version} · local` : "Type to find", items: [
+      { value: "history", icon: "history", label: "History", about: "past chats" },
+      { value: "ghost", icon: "ghost", label: "New ghost chat", about: "nothing saved" },
+      { value: "starters", icon: "starts", label: "Starters…", about: "add, pin, hide" },
+      { value: "rollback", icon: "reset", label: "Rollback", about: "last turn" },
+      { value: "undo", icon: "undo", label: "Undo last edit", about: "files as before" },
+      // a button on VS Code's title row
+      { value: "stats", icon: "stats", label: "Stats for Nerds", about: "speed, VRAM" },
+      { value: "log", icon: "log", label: "Worker log", about: "last run" },
+      { value: "engine", icon: "engine", label: ENGINE + "…", about: "GPU, models" },
+      { value: "settings", icon: "settings", label: "Settings…", about: "rules, permissions" },
+      { value: "try_pr", icon: "flask", label: "Try PR", about: "dev profile" },
+      { value: "update", icon: "download", label: "Update mentat", about: version ? "v" + version : "" }
+    ] });
+    if (what === "history") void history();
+    else if (what === "ghost") {
+      if (!stays()) tell({ type: "chats_act", act: "ghost", id: "" });
+    } else if (what === "starters") tell({ type: "starters_menu_request" });
+    else if (what === "rollback" || what === "undo" || what === "stats" || what === "update") post({ type: what });
+    else if (what === "log") post({ type: "open_worker_log" });
+    else if (what === "engine") void engineMenu();
+    else if (what === "settings") settings();
+    else if (what === "try_pr") settings("action:try_pr");
+  }
+  async function engineMenu() {
+    const act2 = await one({ title: ENGINE, items: [
+      { value: "unload", icon: "eject", label: "Free the GPU", about: "until your next message" },
+      { value: "remove", icon: "trash", label: "Remove model…", about: "free disk" },
+      { value: "start", icon: "play", label: "Start " + ENGINE },
+      { value: "stop", icon: "stop", label: "Stop " + ENGINE }
+    ] });
+    if (act2 === "remove") void removeModel();
+    else if (act2) post({ type: "engine", act: act2 });
+  }
+  async function removeModel() {
+    const { models, why } = await ask({ type: "engine_models" });
+    if (why) {
+      notice({ level: "error", text: why });
+      return;
+    }
+    const items2 = recs(models).map((m) => ({ value: str2(m.name), icon: "models", label: str2(m.name), about: str2(m.size) }));
+    const name = await one({ title: "Remove a model", hint: "The one to delete from this computer", items: items2, empty: "No local models installed." });
+    if (name && await confirm(`Delete local model ${name}?`, "Delete", true)) post({ type: "engine", act: "remove", name });
+  }
+  async function history(ticking = false) {
+    if (!ticking) post({ type: "list_sessions" });
+    const drop2 = (ids3) => {
+      post({ type: "delete_sessions", ids: ids3 });
+      setPast((all2) => all2.filter((c) => !ids3.includes(str2(c.id))));
+      notice({ notice: "chats", text: `Deleted ${n(ids3.length, "chat")}` });
+    };
+    const items2 = () => past().map((c) => {
+      const id = str2(c.id), turns = Number(c.turns) || 1, ts = Number(c.ts);
+      return {
+        value: id,
+        label: str2(c.title) || "Untitled chat",
+        about: n(turns, "turn") + (ts ? " · " + new Date(ts * 1e3).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""),
+        ...ticking ? {} : { buttons: [{ icon: "trash", tip: "Delete chat", danger: true, press: () => drop2([id]) }] }
+      };
+    });
+    const tools = ticking ? [{ icon: "back", tip: "Back to the list", press: () => history() }] : [{ icon: "ticks", tip: "Select chats", press: () => {
+      if (past().length) void history(true);
+    } }, { icon: "trash", tip: "Delete all chats", danger: true, press: clearHistory }];
+    const got2 = await pick({ title: "Chat history", hint: ticking ? "Tick the chats to delete" : "Find a chat to go on with", items: items2, tools, empty: "No past chats in this project yet.", ...ticking ? { many: "Delete", danger: true } : {} });
+    if (!got2) return;
+    if (ticking) drop2(got2);
+    else if (!stays()) {
+      tell({ type: "close_settings" });
+      post({ type: "load_session", id: got2[0] });
+    }
+  }
+  async function clearHistory() {
+    if (!past().length || !await confirm(`Delete all ${n(past().length, "past chat")}?`, "Delete", true)) return;
+    post({ type: "clear_history" });
+    notice({ notice: "chats", text: "Chat history cleared" });
+  }
+  async function approved() {
+    const answer = next("rules");
+    post({ type: "list_rules" });
+    await answer;
+    const where2 = { chat: "this chat", project: "this project", global: "all projects (older)" };
+    const items2 = () => rules().map((r) => {
+      const rule = str2(r.rule), scope = str2(r.scope), start = r.kind === "prefix";
+      return {
+        value: `${scope} ${str2(r.kind)} ${rule}`,
+        icon: start ? "key" : "terminal",
+        label: start ? rule + " …" : (rule.split("\n")[0] ?? "").slice(0, 90),
+        about: `${start ? "any command starting with this" : "this exact command"} · ${where2[scope] ?? scope}`,
+        buttons: [{ icon: "trash", tip: "Remove approval", danger: true, press: () => {
+          post({ type: "revoke_rule", scope: r.scope, kind: r.kind, rule: r.rule });
+          setRules((all2) => all2.filter((x) => x !== r));
+        } }]
+      };
+    });
+    await pick({ title: "Approved commands", hint: "Find a command", items: items2, stay: true, empty: 'None yet. Press "Always" or "Session" on a command card.' });
+  }
+  async function agentRules() {
+    const what = await one({ title: "Rules mentat follows in every chat", items: [
+      { value: "open_rules", icon: "edit", label: "Edit rules", about: "opens your rules file" },
+      { value: "reset_rules", icon: "reset", label: "Reset to defaults", about: "back to the built-in list" }
+    ] });
+    if (what === "reset_rules" && !await confirm("Replace your rules file with the built-in list?", "Reset", true)) return;
+    if (what) post({ type: what });
+  }
+  var editFile = (path) => {
+    editing = true;
+    post({ type: "editor_open", path });
+  };
+  var EDITOR = ["explain-file", "write-tests", "fix-problems"];
+  async function startersMenu(given) {
+    const all2 = given.filter((c) => !EDITOR.includes(str2(c.id)) || (str2(c.source) || "default") !== "default");
+    const files2 = new Map(all2.map((c) => [str2(c.id), str2(c.file)]));
+    const items2 = () => [{ value: "", icon: "add", label: "Add starter", about: "new prompt file" }, ...all2.map((c) => {
+      const id = str2(c.id), file = str2(c.file), pin2 = c.pin === true || pinned().includes(id), off = hidden().includes(id);
+      const set2 = (what, on) => async () => {
+        if (what === "pinned" && !on && c.pin === true) {
+          notice({ text: `"${str2(c.label)}" is pinned in its file (pin: true).` });
+          return;
+        }
+        const answer = next("starters");
+        post({ type: "starter_set", starter: id, [what]: on });
+        await answer;
+      };
+      return { value: id, icon: pin2 ? "pinned" : "spark", label: str2(c.label), about: `/${id} · ${str2(c.source) || "default"}${off ? " · hidden" : ""}${c.hint ? " · " + str2(c.hint) : ""}`, buttons: [
+        { icon: pin2 ? "pinned" : "pin", tip: pin2 ? "Unpin" : "Pin", press: set2("pinned", !pin2) },
+        { icon: off ? "hidden" : "eye", tip: off ? "Show" : "Hide", press: set2("hidden", !off) },
+        ...file ? [{ icon: "edit", tip: "Edit file", press: () => editFile(file) }] : []
+      ] };
+    })];
+    const got2 = await pick({ title: "Starters", hint: "Pin, hide or edit · 8 show, pinned first", items: items2 });
+    if (got2?.[0] === "") void addStarter();
+    else if (got2) {
+      const file = files2.get(got2[0] ?? "");
+      if (file) editFile(file);
+    }
+  }
+  async function addStarter() {
+    const where2 = await one({ title: "Add starter", hint: "Where should it live?", items: [
+      { value: "project", icon: "project", label: "This project", about: ".mentat/starters" },
+      { value: "all", icon: "home", label: "All projects", about: "~/.mentat/starters" }
+    ] });
+    if (!where2) return;
+    const name = await askText({ title: "Name the starter", hint: "e.g. Deploy check", yes: "Add", check: (v) => !v ? "Name it" : v.split(/\s+/).length > 2 ? "2 words at most" : "" });
+    if (!name) return;
+    editing = true;
+    post({ type: "starter_add", where: where2, name });
+  }
+  async function files() {
+    const got2 = await ask({ type: "files" });
+    if (got2.why) {
+      notice({ level: "error", text: got2.why });
+      return null;
+    }
+    const items2 = strs(got2.paths).map((path) => ({ value: path, icon: "file", label: base(path), about: path.slice(0, -base(path).length).replace(/\/$/, "") }));
+    return { items: items2.sort((a, b) => a.value < b.value ? -1 : 1), more: got2.more === true };
+  }
+  var first = (more2) => more2 ? " · the first 5,000" : "";
+  async function pickFile() {
+    const got2 = await files();
+    if (!got2) return;
+    const path = await one({ title: "Attach a file", hint: "Find a file" + first(got2.more), items: got2.items, empty: "No files in this project yet." });
+    if (path) tell({ type: "insert_input", text: `In ${path}: ` });
+  }
+  var input2 = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: PICTURES });
+  function pickImage() {
+    input2.value = "";
+    input2.click();
+  }
+  input2.onchange = async () => {
+    for (const file of input2.files ?? []) {
+      if (!PICTURES.split(",").includes(file.type)) {
+        notice({ level: "warn", text: `${file.name} isn't a PNG, JPG, WebP or GIF picture.` });
+        continue;
+      }
+      if (file.size > MOST4) {
+        notice({ level: "warn", text: `${file.name} is too big: 24 MB at most.` });
+        continue;
+      }
+      const read2 = new FileReader(), done = new Promise((ok) => {
+        read2.onloadend = ok;
+      });
+      read2.readAsDataURL(file);
+      await done;
+      const b64 = typeof read2.result === "string" ? read2.result.split(",")[1] : "";
+      if (b64) tell({ type: "attach_image", b64, name: file.name });
+      else notice({ level: "error", text: `${file.name} couldn't be read.` });
+    }
+  };
+  async function folderFor(title, yes, go2, from3 = "") {
+    const path = await pickFolder({ title, yes, ...from3 ? { from: from3 } : {} });
+    if (path) go2(path);
+  }
+  async function pin() {
+    const got2 = await files(), send = (path2) => post({ type: "context", op: "pin", path: path2 });
+    if (!got2) return;
+    const path = (await pick({ title: "Pin for mentat", hint: "Find a file" + first(got2.more), items: [{ value: "", icon: "folder", label: "Choose a folder…", about: "one of this project" }, ...got2.items] }))?.[0];
+    if (path) send(path);
+    else if (path === "") void folderFor("Pin a folder of this project", "Pin", send, root4);
+  }
+  async function openPinned(m) {
+    const at2 = Number(m.index) || 0, inRoot = (path) => `${str2(context2.root)}/${path}`;
+    if (m.what === "rules") {
+      const rule = recs(context2.rules)[at2];
+      if (rule && !str2(rule.path)) post({ type: "open_rules" });
+      else if (rule) openFile(str2(rule.path));
+    } else if (m.what === "pin") {
+      const p = recs(context2.pins)[at2], path = str2(p?.path);
+      if (!p || !path) return;
+      if (p.kind !== "folder") {
+        openFile(inRoot(path), Number(p.start) || 0);
+        return;
+      }
+      const all2 = await files(), dir = path.replace(/\/+$/, "") + "/";
+      if (!all2) return;
+      const file = await one({ title: dir, hint: "Find a file", items: all2.items.filter((i) => i.value.startsWith(dir)), empty: "No files in this folder." });
+      if (file) openFile(file);
+    } else if (m.what === "saved" && recs(context2.saved).some((x) => x.name === m.name)) openFile(`${str2(context2.dir)}/saved/${base(str2(m.name))}`);
+  }
+  async function trustEnv() {
+    const what = await one({ title: ".env and direnv values in this project", items: [
+      { value: "mask", icon: "hidden", label: "Mask values", about: "the model sees KEY=•••• (default)" },
+      { value: "show", icon: "eye", label: "Trust this project", about: "the model sees the real values" }
+    ] });
+    if (what) post({ type: "trust_env", on: what === "show" });
+  }
+  async function profile() {
+    const name = await one({ title: "Choose mentat's specialist profile", items: [
+      { value: "coder", label: "coder", about: "General software engineering (TS/React, Python, SQL)" },
+      { value: "ux", label: "ux", about: "UI/UX reviewer (layout, contrast, responsiveness, CSS)" },
+      { value: "stats", label: "stats", about: "Statistics and manufacturing (SPC, Cpk, ANOVA, DOE, Gage R&R)" },
+      { value: "sysops", label: "sysops", about: "Linux server administration, read-only diagnostics" }
+    ] });
+    if (name) post({ type: "set_profile", profile: name });
+  }
+  var ACTIONS = {
+    rules: () => {
+      void approved();
+    },
+    agent_rules: () => {
+      void agentRules();
+    },
+    trust_env: () => {
+      void trustEnv();
+    },
+    profile: () => {
+      void profile();
+    },
+    remove_model: () => {
+      void removeModel();
+    },
+    starters: () => tell({ type: "starters_menu_request" }),
+    auto_presets: () => post({ type: "edit_presets" }),
+    add_folder: () => {
+      void folderFor("Let mentat read a folder", "Let mentat read it", (path) => post({ type: "add_read_folder", path }));
+    },
+    init: () => tell({ type: "run_init" })
+  };
+  async function copy(command) {
+    try {
+      await navigator.clipboard.writeText(command);
+      notice({ notice: "copied", text: "Copied. Paste it in a terminal." });
+    } catch {
+      notice({ notice: "copied", level: "warn", text: `Your browser didn't let mentat copy this: ${command}` });
+    }
+  }
+  var quoted = (a) => /^[\w./:@%+=,-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`;
+  var HOST = /^[\w@][\w.@:-]{0,127}$/;
+  function menuButton() {
+    const b = document.getElementById("serverBtn");
+    if (!b) return;
+    b.tabIndex = 0;
+    b.role = "button";
+    b.ariaHasPopup = "dialog";
+    b.onclick = () => {
+      void mainMenu();
+    };
+    b.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        void mainMenu();
+      }
+    };
+  }
   function mountMenus() {
+    mountNotify();
+    window.addEventListener("DOMContentLoaded", menuButton);
+    hear("ready", (m) => {
+      version = str2(m.version) || version;
+      root4 = str2(m.root) || root4;
+    });
+    hear("sessions", (m) => {
+      setPast(recs(m.sessions));
+    });
+    hear("rules", (m) => {
+      setRules(recs(m.rules));
+    });
+    hear("starters", (m) => {
+      setPinned(strs(m.pinned));
+      setHidden(strs(m.hidden));
+    });
+    hear("context", (m) => {
+      if (isRec(m.context)) context2 = m.context;
+    });
+    hear("rules_file", (m) => {
+      openFile(str2(m.path));
+      if (m.reset) notice({ text: "mentat rules reset to the built-in list." });
+    });
+    for (const type of ["presets_file", "open_path"]) hear(type, (m) => openFile(str2(m.path)));
+    hear("host_terminal", (m) => {
+      const argv = strs(m.argv);
+      if (argv[0] === "ssh" && argv.at(-1) === m.alias && HOST.test(str2(m.alias))) void copy(argv.map(quoted).join(" "));
+    });
+    window.addEventListener("focus", () => {
+      if (editing) post({ type: "get_starters" });
+      editing = false;
+    });
+    local("server_menu", () => {
+      void mainMenu();
+    });
+    local("show_history", () => {
+      void history();
+    });
+    local("show_rules", () => {
+      void approved();
+    });
+    local("starters_menu", (m) => {
+      void startersMenu(recs(m.items));
+    });
+    local("hands_off_add_folder", () => {
+      void folderFor("Add a folder for Hands-off", "Allow Hands-off here", (path) => post({ type: "hands_off_add", folders: [path] }));
+    });
+    local("pick_file", () => {
+      void pickFile();
+    });
+    local("pick_image", pickImage);
+    local("context", (m) => {
+      if (m.op === "pin_pick") void pin();
+      else if (m.op === "open") void openPinned(m);
+      else return false;
+    });
+    local("settings", (m) => {
+      notifySetting(m);
+      const go2 = isRec(m.msg) && m.msg.type === "action" ? ACTIONS[str2(m.msg.action)] : void 0;
+      if (!go2) return false;
+      go2();
+    });
+    local("hide_starter", () => {
+      notice({ text: "Starter hidden. It's under Starters in mentat's menu." });
+      return false;
+    });
+    local("run_in_terminal", (m) => {
+      void copy(str2(m.command));
+    });
+    local("host_terminal", (m) => {
+      if (HOST.test(str2(m.alias))) void copy("ssh " + str2(m.alias));
+    });
+    for (const type of ["attach_context", "chats", "show_chats", "swap_sides", "follow", "panel_big", "panel_focus", "details", "details_act", "details_show", "worker_event", "open_worker"])
+      local(type, () => {
+      });
   }
 
   // src/app/main.tsx
@@ -4963,5 +7344,5 @@
   ]) mount();
 
   // src/app/app.js
-  window.mentatApp = { Dialogs: Dialogs_exports, FileList: FileList_exports, FileText: FileText_exports, Files: Files_exports, Left: Left_exports, fileicons: fileicons_exports, main: main_exports };
+  window.mentatApp = { Dialogs: Dialogs_exports, FileList: FileList_exports, FileText: FileText_exports, Files: Files_exports, Left: Left_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, leftProjects: leftProjects_exports, main: main_exports };
 })();

@@ -11,10 +11,12 @@
   theme();
   light.addEventListener("change", theme);
 
-  let over = false;
+  let over = false, leaving = false;  // a reload breaks the stream too, and must keep the key
+  addEventListener("pagehide", () => { leaving = true; });
+  addEventListener("pageshow", () => { leaving = false; });
   // It never connects again by itself: once mentat has stopped, another program could stand at its address.
   const end = async () => {
-    if (over) return;
+    if (over || leaving) return;
     over = true;
     sessionStorage.removeItem(KEY);
     if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));  // the panel starts on a whole page
