@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import stopping
+from . import access, stopping
 from .cmdrules import command_prefix, covers, names_no_action, stays_with_more_words
 
 DEFAULT_SSH_USERS_PATH = Path.home() / ".config" / "mentat" / "ssh_users.json"
@@ -168,30 +168,31 @@ def load_host_rules(path: Path | None = None, spell=str) -> dict[str, dict]:
     return out
 
 
-def _save_host_rules(rules: dict[str, dict], path: Path | None = None) -> None:
+def _update_host(alias: str, path: Path | None, fn, spell=str) -> None:
+    """Change one host's rules. With `spell`, what was saved under another spelling moves to that name."""
     p = path or DEFAULT_HOST_RULES_PATH
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"hosts": rules}, indent=2) + "\n")
-    tmp.replace(p)
+    with access.one_writer(p.with_suffix(".lock")):
+        if p.exists():
+            try:
+                raw = json.loads(p.read_text())
+            except ValueError:
+                raw = None
+            if not isinstance(raw, dict) or not isinstance(raw.get("hosts", {}), dict):
+                raise ValueError(f"not saved: {p} is damaged. Repair or delete it first")
+        rules = load_host_rules(p, spell)
+        fn(rules.setdefault(spell(alias), {"mode": "normal", "allow": [], "ask": [], "exact": []}))
+        access.write_json(p, {"hosts": rules})
 
 
-def _update_host(alias: str, path: Path | None, fn) -> None:
-    rules = load_host_rules(path)
-    r = rules.setdefault(alias, {"mode": "normal", "allow": [], "ask": [], "exact": []})
-    fn(r)
-    _save_host_rules(rules, path)
-
-
-def set_host_mode(alias: str, mode: str, path: Path | None = None) -> None:
+def set_host_mode(alias: str, mode: str, path: Path | None = None, spell=str) -> None:
     if mode not in MODES:
         raise ValueError(f"unknown host mode {mode!r}; use one of {', '.join(MODES)}")
-    _update_host(alias, path, lambda r: r.__setitem__("mode", mode))
+    _update_host(alias, path, lambda r: r.__setitem__("mode", mode), spell)
 
 
-def add_host_allow(alias: str, rule: str, path: Path | None = None) -> None:
+def add_host_allow(alias: str, rule: str, path: Path | None = None, spell=str) -> None:
     rule = " ".join(rule.split())
-    _update_host(alias, path, lambda r: r["allow"].append(rule) if rule and rule not in r["allow"] else None)
+    _update_host(alias, path, lambda r: r["allow"].append(rule) if rule and rule not in r["allow"] else None, spell)
 
 
 def add_host_ask(alias: str, rule: str, path: Path | None = None) -> None:
@@ -454,10 +455,12 @@ def classify(stderr: str) -> str:
     return ""
 
 
-def kill_run(run_id: str, sudo: str = "") -> str:
-    """The command that ends a remote command and what it started, on its host. sudo: its root part too."""
-    ends = [f"{who}kill -TERM -- -$p 2>/dev/null || {who}kill -TERM $p 2>/dev/null" for who in ("", sudo)[:2 if sudo else 1]]
-    return f"p=$(cat ~/.cache/mentat-jobs/run-{run_id}.pid 2>/dev/null) && {{ {'; '.join(ends)}; }}; true"
+def kill_group(name: str, sudo: str = "") -> str:
+    """The command that ends what a pid file on the host names, and what that started. sudo: its root part too.
+    `-s TERM --` works in bash, dash, busybox and /usr/bin/kill. Never `kill -TERM -$p`: /usr/bin/kill of procps 4.0.2 to
+    4.0.4 reads only the first digit, and group 1 stands for every process there is."""
+    ends = [f"{who}kill -s TERM -- -$p 2>/dev/null || {who}kill -s TERM $p 2>/dev/null" for who in ("", sudo)[:2 if sudo else 1]]
+    return f"p=$(cat ~/.cache/mentat-jobs/{name}.pid 2>/dev/null) && {{ {'; '.join(ends)}; }}; true"
 
 
 class Activity:
@@ -492,6 +495,10 @@ class Activity:
     def state(self) -> tuple[int, list[dict]]:
         with self._lock:
             return self.seq, [dict(v[0]) for v in self._items.values()]
+
+    def stopping(self, item_id: str | None) -> bool:
+        with self._lock:
+            return item_id in self._stopped
 
     def was_stopped(self, item_id: str) -> bool:
         with self._lock:
@@ -534,15 +541,14 @@ class Activity:
         if item["kind"] == "cmd":
             with self._lock:
                 self._stopped.add(item_id)
-        d = "~/.cache/mentat-jobs"
-        if item["kind"] == "job":
-            cmd = (f"tmux kill-session -t mentat-{item_id} 2>/dev/null; p=$(cat {d}/{item_id}.pid 2>/dev/null) && "
-                   f"kill -TERM -- -$p 2>/dev/null || kill -TERM $p 2>/dev/null; echo 143 > {d}/{item_id}.exit; true")
-        else:
-            cmd = kill_run(item_id)
-        mgr.remote_exec(item["host"], cmd, timeout=15, track=False)
-        if item["kind"] == "job":
-            self.remove(item_id)
+            mgr.kill_there(item["host"], item_id)
+            return True
+        end = kill_group(item_id, "sudo -n " if item_id in mgr.as_root else "")
+        done = f"~/.cache/mentat-jobs/{item_id}.exit"    # there already: the job is over, and its pid may be another's
+        mgr.remote_exec(item["host"], f"[ -f {done} ] || {{ tmux kill-session -t mentat-{item_id} 2>/dev/null; {end}; "
+                                      f"echo 143 > {done}; }}", timeout=15, track=False)
+        self.remove(item_id)
+        mgr.as_root.pop(item_id, None)
         return True
 
 
@@ -570,6 +576,7 @@ class SSHManager:
         self.prompt = None
         self.cancel: threading.Event | None = None  # Stop, from the agent
         self._g: dict[str, dict[str, str]] = {}
+        self.as_root: dict[str, str | None] = {}  # what runs with sudo now, by id, and the password line that it was given
         self.rules_path = rules_path or DEFAULT_HOST_RULES_PATH
         self.local_hosts = {h.lower() for h in (local_hosts or set())}
         self.control_dir = control_dir or (Path.home() / ".cache" / "mentat" / "ssh")
@@ -610,15 +617,7 @@ class SSHManager:
         return self.rules(alias)["mode"]
 
     def set_mode(self, alias: str, mode: str) -> None:
-        set_host_mode(self._saved_as(alias), mode, path=self.rules_path)
-
-    def _saved_as(self, alias: str) -> str:
-        """The name to save a rule under. What was saved under another spelling moves there first."""
-        spell = self._spell()
-        rules = load_host_rules(self.rules_path, spell)
-        if rules.keys() != load_host_rules(self.rules_path).keys():
-            _save_host_rules(rules, self.rules_path)
-        return spell(alias)
+        set_host_mode(alias, mode, path=self.rules_path, spell=self._spell())
 
     def clear_session(self) -> None:
         self.session_rules.clear()
@@ -627,18 +626,22 @@ class SSHManager:
         """Store a Session / Always choice from the card; returns a short confirmation."""
         if not rule or scope not in ("chat", "project"):
             return ""
-        alias = self._saved_as(alias) if scope == "project" else self._spell()(alias)
+        spell = self._spell()
+        alias = spell(alias)
         shown = rule["rule"] + (" ..." if rule.get("kind") == "prefix" else "")
         if scope == "chat":
             r = {"host": alias, "kind": rule.get("kind", "exact"), "rule": rule["rule"]}
             if r not in self.session_rules:
                 self.session_rules.append(r)
             return f"Allowed on {alias} for this chat: {shown}"
-        if rule.get("kind") == "prefix":
-            add_host_allow(alias, rule["rule"], path=self.rules_path)
-        else:
-            exact = " ".join(rule["rule"].split())
-            _update_host(alias, self.rules_path, lambda r: r["exact"].append(exact) if exact not in r["exact"] else None)
+        try:
+            if rule.get("kind") == "prefix":
+                add_host_allow(alias, rule["rule"], path=self.rules_path, spell=spell)
+            else:
+                exact = " ".join(rule["rule"].split())
+                _update_host(alias, self.rules_path, lambda r: r["exact"].append(exact) if exact not in r["exact"] else None, spell)
+        except (OSError, ValueError) as e:  # it was allowed: it still runs this once
+            return f"Allowed on {alias} only this once: {e}"
         return f"Always allowed on {alias}: {shown}"
 
     def _remembered(self, alias: str, command: str) -> bool:
@@ -874,26 +877,34 @@ class SSHManager:
         if not track:
             return self._exec(host, command, timeout, None)
         run_id = secrets.token_hex(4)
+        if "sudo" in command:
+            self.as_root[run_id] = None
         ACTIVITY.add({"id": run_id, "host": host, "what": " ".join(command.split())[:160], "kind": "cmd",
                       "since": int(time.time())}, self)
         try:
             out = self._exec(host, command, timeout, run_id, self.cancel if stoppable else None)
-            if ACTIVITY.was_stopped(run_id):
-                return f"STOPPED by the person on {host} before it finished: {command}"
-            return out
-        except stopping.Stopped as e:
+            if not ACTIVITY.was_stopped(run_id):
+                return out
+        except stopping.Stopped:
             # Only our ssh is gone: the command on the host goes on until it is killed there.
-            root = "sudo" in command
-            threading.Thread(target=self._kill_there, args=(host, run_id, root, e.stdin), daemon=True).start()
-            return (f"STOPPED by the person on {host} before it finished: {command}"
-                    + ("\nIt used sudo. mentat asked the host to end the root part too, but has not checked that it did."
-                       if root else ""))
+            self.kill_there(host, run_id, wait=False)
         finally:
             ACTIVITY.remove(run_id)
+            self.as_root.pop(run_id, None)
+        return (f"STOPPED by the person on {host} before it finished: {command}"
+                + ("\nIt used sudo. mentat asked the host to end the root part too, but has not checked that it did."
+                   if "sudo" in command else ""))
 
-    def _kill_there(self, host: str, run_id: str, root: bool, stdin: str | None) -> None:
+    def kill_there(self, host: str, run_id: str, wait: bool = True) -> None:
         """A user may not end what runs as root, so with sudo the kill goes through sudo too, with the same password."""
-        cmd = kill_run(run_id, ("sudo " if stdin else "sudo -n ") if root else "")
+        root, stdin = run_id in self.as_root, self.as_root.get(run_id)
+        cmd = kill_group(f"run-{run_id}", ("sudo " if stdin else "sudo -n ") if root else "")
+        if wait:
+            self._kill(host, cmd, stdin)
+        else:
+            threading.Thread(target=self._kill, args=(host, cmd, stdin), daemon=True).start()
+
+    def _kill(self, host: str, cmd: str, stdin: str | None) -> None:
         try:
             self._run(host, self.sudo_wrap(cmd) if stdin else cmd, 15, stdin)
         except (OSError, subprocess.SubprocessError):
@@ -905,11 +916,10 @@ class SSHManager:
         sent = mark + command
         handled: set[str] = set()
         while True:
+            if ACTIVITY.stopping(run_id):  # while a card was open: what was typed there starts nothing
+                return ""
             try:
                 res = self._run(host, sent, timeout, stdin, cancel)
-            except stopping.Stopped as e:
-                e.stdin = stdin
-                raise
             except subprocess.TimeoutExpired:
                 return f"TIMED OUT after {timeout}s on {host}: {command}"
             out = (res.stdout or "") + (res.stderr or "")
@@ -953,6 +963,8 @@ class SSHManager:
                 if not pw:
                     return f"NOT RUN: no sudo password was given for {host}. Nothing ran as root."
                 stdin, sent = str(pw) + "\n", mark + self.sudo_wrap(command)
+                if run_id:
+                    self.as_root[run_id] = stdin
                 continue
         if res.returncode != 0:
             return f"FAILED (exit {res.returncode}) on {host}:\n{out}".strip()
@@ -965,13 +977,15 @@ class SSHManager:
         d = "$HOME/.cache/mentat-jobs"
         script = (f"echo $$ > {d}/{job}.pid; ( {command}\n) > {d}/{job}.log 2>&1; "  # subshell: `exit 3` ends only the job
                   f"echo $? > {d}/{job}.exit.tmp && mv {d}/{job}.exit.tmp {d}/{job}.exit")
-        inner = "bash -c " + shlex.quote(script)
+        inner = "bash -c " + shlex.quote(script)  # `exec` below: its pid has to be the group's, which Stop ends
         launch = (f"mkdir -p {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
-                  f"{shlex.quote(inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
+                  f"{shlex.quote('exec ' + inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
         out = self.remote_exec(host, launch, timeout=30, track=False)
         if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT")):
             raise OSError(out)
         item = {"id": job, "host": host, "what": " ".join(command.split())[:160], "kind": "job", "since": int(time.time())}
+        if "sudo" in command:
+            self.as_root[job] = None
         ACTIVITY.add(item, self)
         threading.Thread(target=self._watch_job, args=(item, watch_every), daemon=True).start()
         return job
@@ -992,6 +1006,7 @@ class SSHManager:
                 st = {"state": "gone", "exit": None, "output": ""}
             if st["state"] != "running":
                 ACTIVITY.remove(item["id"])
+                self.as_root.pop(item["id"], None)
                 ACTIVITY.on_job_end(item, st)
                 return
 

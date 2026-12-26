@@ -65,7 +65,7 @@ def test_stop_kills_a_running_command_on_its_host(mgr):
     with patch("mentat.ssh.subprocess.run", return_value=fake_ok) as run:
         assert ssh.ACTIVITY.stop("abcd1234")
         sent = run.call_args_list[-1].args[0][-1]
-    assert "run-abcd1234.pid" in sent and "kill -TERM -- -" in sent
+    assert "run-abcd1234.pid" in sent and "kill -s TERM -- -" in sent
     assert not ssh.ACTIVITY.stop("nope0000")
 
 
