@@ -7,7 +7,7 @@ Rules (agreed with the person, Dec 2026):
 - Anywhere else: reading asks once ("once" / "always allow this folder" / "no").
 - Writes outside the project always ask, in every mode.
 - Credentials (~/.ssh, cloud CLIs, keys, .netrc...): ask every time, never remembered.
-- .env / .envrc: reading asks once per project. Values from .env files and direnv are masked
+- .env / .envrc: reading asks once per project, and every time outside it. Values from .env files and direnv are masked
   (KEY=••••) in everything the model sees, so they never land in chat history, files or commits,
   unless the person turns on "trust this project" (shows real values).
 - Commands run with the project's direnv environment when direnv is installed and allowed.
@@ -21,6 +21,7 @@ import re
 import shlex
 import shutil
 import subprocess
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -131,6 +132,7 @@ class Access:
         self.session_ok: set[Path] = set()
         self.trees: list[Path] = []   # in a folder of links: the chat's own one, and its worktrees
         self._secrets: list[str] | None = None
+        self.env_seen: set[Path] = set()  # .env files elsewhere that the person let mentat read: masked too
         self._direnv: dict[str, str] | None = None
         self._direnv_key: tuple | None = None
 
@@ -222,18 +224,28 @@ class Access:
 
     def command_touches_secrets(self, command: str) -> bool:
         """Any path-like word (or a word inside a quoted remote command) that is credentials or .env."""
-        words = re.findall(r"[^\s'\"=<>|;&()`,]+", command)
-        for w in words:
-            for r in dict.fromkeys([w, *self.path_readings(w)]):
-                if not ("/" in r or r.startswith("~") or "." in r):
-                    continue
+        return any(self.is_secret(p) or is_env_file(p) for p in self._named(command))
+
+    def saw_envs(self, command: str) -> None:
+        """Before a command runs: the values of a .env elsewhere that it names, also after a `cd`, are masked in what it prints."""
+        command, folders = os.path.expandvars(command), [self.root]
+        for m in re.finditer(r"""\bcd\s+(?:-\S*\s+)*(?:'([^']+)'|"([^"]+)"|([^\s;&|()'"]+))""", command):
+            to = Path(os.path.expanduser(m[1] or m[2] or m[3]))
+            folders += [self.root / to, folders[-1] / to]
+        for p in self._named(command, dict.fromkeys(folders)):
+            if is_env_file(p) and self.where(p) != "project":
+                self.saw_env(p)
+
+    def _named(self, command: str, after_cd: Iterable[Path] = ()) -> Iterator[Path]:
+        words = dict.fromkeys(re.findall(r"[^\s'\"=<>|;&()`,]+", command))
+        for r in dict.fromkeys(r for w in words for r in [w, *self.path_readings(w)]):
+            if not ("/" in r or r.startswith("~") or "." in r):
+                continue
+            for base in after_cd or [self.root]:
                 try:
-                    p = (self.root / Path(r).expanduser()).resolve()
+                    yield (base / Path(r).expanduser()).resolve()
                 except (OSError, ValueError, RuntimeError):
                     continue
-                if self.is_secret(p) or is_env_file(p):
-                    return True
-        return False
 
     def read_folders(self) -> list[Path]:
         saved = [Path(x).expanduser().resolve() for x in self._load().get("read_folders", []) if isinstance(x, str)]
@@ -289,12 +301,14 @@ class Access:
             if not ui.approve_access(str(p), "credentials", ["once"]) == "once":
                 raise PermissionError(f"the person did not allow access to {p} (credentials)")
             return
-        if is_env_file(p) and not write and not self.env_allowed():
-            ans = ui.approve_access(str(p), "env", ["once", "always"])
+        if is_env_file(p) and not write and not (place == "project" and self.env_allowed()):
+            ans = ui.approve_access(str(p), "env", ["once", "always"] if place == "project" else ["once"])
             if ans == "always":
                 self._add("env_read_projects", str(self.root))
             elif ans != "once":
                 raise PermissionError(f"the person did not allow reading {p.name}")
+            if place != "project":
+                return self.saw_env(p)
         if place == "project":
             return
         if write:
@@ -310,6 +324,11 @@ class Access:
             self.session_ok.add(p)
         else:
             raise PermissionError(f"the person did not allow reading {p} (outside the project)")
+
+    def saw_env(self, p: Path) -> None:
+        if p not in self.env_seen:
+            self.env_seen.add(p)
+            self._secrets = None
 
     # ---------- shell commands ----------
 
@@ -405,7 +424,7 @@ class Access:
         if self._secrets is not None:
             return self._secrets
         vals: set[str] = set()
-        for f in [self.root / ".env", self.root / ".envrc", *sorted(self.root.glob(".env.*"))]:
+        for f in [self.root / ".env", self.root / ".envrc", *sorted(self.root.glob(".env.*")), *sorted(self.env_seen)]:
             if not f.is_file() or not is_env_file(f):
                 continue
             try:
@@ -439,8 +458,8 @@ class Access:
 
 
 def _mask_env_line(line: str) -> str:
-    # read_file adds "    12 " line numbers; keep them
-    m = re.match(r"^(\s*\d+\s)?(\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(.+)$", line)
+    # read_file adds "    12 " line numbers, search "12:" or "file:12:"; keep them
+    m = re.match(r"^((?:[^\s=]*:)?\s*\d+[\s:])?(\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*)(.+)$", line)
     if not m or not m.group(3).strip():
         return line
     return (m.group(1) or "") + m.group(2) + MASK

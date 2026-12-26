@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import links
-from .approvals import _GIT_TAKES_VALUE, _HEREDOC, _SHELL_KEYWORDS, _tokenize
+from .approvals import _GIT_TAKES_VALUE, _SHELL_KEYWORDS, _tokenize, stdin_code
 
 WRITES = ("commit", "merge", "cherry-pick", "revert", "am")
 WHY = ("main only changes through a pull request: commit on a branch (git switch -c mentat/<topic>), "
@@ -38,7 +38,7 @@ class Guard:
 
     def check(self, command: str, depth: int = 0) -> str:
         """What is wrong with the command, or ''."""
-        command = _TOP.sub("${GIT_TOP_}", _PWD.sub("${PWD}", _HEREDOC.sub(r"\1", command)))
+        command = _TOP.sub("${GIT_TOP_}", _PWD.sub("${PWD}", stdin_code(command)))
         try:
             tokens = _tokenize(command)
         except ValueError:  # a quote left open: read it line by line, as plain words
