@@ -53,6 +53,8 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
 
 - Windows Terminal with WSL (picture paste): CI job `WSL terminal` presses the real keys on a GitHub Windows machine, about 2
   minutes, no laptop. By hand: Actions > WSL terminal > Run workflow. Not covered: dragging a file in, other keyboard layouts.
+- The full setup on a fresh Windows PC: CI job `WSL setup` installs Ubuntu, VS Code, the engine and the smallest model on a GitHub
+  Windows machine, then runs doctor on both sides, about 4 minutes. By hand: Actions > WSL setup > Run workflow.
 
 ## Try a PR
 Menu "Try PR" / `mentat try N|main`: a green PR into VS Code profile "mentat dev" (own venv

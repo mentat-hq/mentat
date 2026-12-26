@@ -1,0 +1,52 @@
+name: WSL setup
+
+# The whole `mentat setup` on a Windows machine without WSL or VS Code: Ubuntu, the Linux user, VS Code, llama.cpp, the
+# smallest model and the extension, then `mentat doctor` on both sides. Not a required check: the servers it downloads
+# from can be down. Only when setup's code changes, or by hand:
+# about 4 minutes. scripts/pr_watch.py counts it like any failed check. install.ps1 has its own check (windows.yml).
+on:
+  pull_request:
+    paths:
+      - src/mentat/boxsetup.py
+      - src/mentat/cli.py
+      - src/mentat/dockerhub.py
+      - src/mentat/engine.py
+      - src/mentat/enginebuild.py
+      - src/mentat/hardware.py
+      - src/mentat/llamacpp.py
+      - src/mentat/model_sources.json
+      - src/mentat/models.py
+      - src/mentat/settings.py
+      - src/mentat/sources.py
+      - src/mentat/system.py
+      - src/mentat/vscode.py
+      - src/mentat/windows.py
+      - hatch_build.py
+      - scripts/wsl_setup_check.py
+      - .github/workflows/wsl-setup.yml
+  workflow_dispatch:
+
+concurrency:
+  group: wsl-setup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: windows-2025  # windows-2022 has no WSL 2
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # the build derives the version from the commit count
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Build mentat
+        run: uv build --wheel
+      - name: Setup, then doctor on Windows and in WSL
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: uvx --with pywinpty==3.1.2 python scripts/wsl_setup_check.py (Get-ChildItem dist/*.whl | Select-Object -First 1).FullName
