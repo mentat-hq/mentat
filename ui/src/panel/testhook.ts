@@ -6,7 +6,7 @@ import { byId } from "../shared/dom";
 import { input, sendTask, setInput, stopRun } from "./views/Composer";
 import { cxSend } from "./views/Context";
 import { chat, log } from "./views/Log";
-import { ovBadge } from "./views/Overview";
+import { ovBadge, restPlaying, restPlays } from "./views/Overview";
 import { popEl, showPop } from "./views/StepPop";
 import { logoPlaying, logoPlays, pinWelcome } from "./views/Welcome";
 import { pinLook } from "./fresh";
@@ -31,7 +31,7 @@ let lastChange = Date.now();
 
 function state() {
   return {
-    busy: s.busy, mode: s.curMode, phase: v.curPhase, stopping: s.stopping, logoPlays: logoPlays(),
+    busy: s.busy, mode: s.curMode, phase: v.curPhase, stopping: s.stopping, logoPlays: logoPlays(), restPlays: restPlays(),
     queue: s.queuedTasks.map((t) => ({ text: t.text, mode: t.mode, sent: t.sent })),
     paused: s.queuePaused,
     live: shown(document.getElementById("liveStatus")) ? flat(document.getElementById("liveStatus")).slice(0, 200) : "",
@@ -75,7 +75,7 @@ export function mountTestHook(): void {
     /** Is the person looking at the chat? null: VS Code says it. */
     look(on: boolean | null) { pinLook(on); return true; },
     /** True once the panel has been still for ms, the logo is at rest and the Overview badge matches the cards. */
-    quiet(ms = 400) { ovBadge(); return !logoPlaying() && Date.now() - lastChange >= ms; },
+    quiet(ms = 400) { ovBadge(); return !logoPlaying() && !restPlaying() && Date.now() - lastChange >= ms; },
     state,
     send(text: string) { setInput(text); sendTask(); },
     stop() { stopRun(); },
