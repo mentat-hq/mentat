@@ -92,6 +92,31 @@
       "date": "2026-12-26",
       "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
+    "incoming-hover/all-new": {
+      "sha": "16b58a3617e458d4a42f126c4438ce1871fa4550",
+      "date": "2026-12-26",
+      "note": "The person approved the hover's marked words (Dec 26 2026)"
+    },
+    "incoming-hover/long-line": {
+      "sha": "16b58a3617e458d4a42f126c4438ce1871fa4550",
+      "date": "2026-12-26",
+      "note": "The person approved the hover's marked words (Dec 26 2026)"
+    },
+    "incoming-hover/only-new": {
+      "sha": "16b58a3617e458d4a42f126c4438ce1871fa4550",
+      "date": "2026-12-26",
+      "note": "The person approved the hover's marked words (Dec 26 2026)"
+    },
+    "incoming-hover/only-old": {
+      "sha": "16b58a3617e458d4a42f126c4438ce1871fa4550",
+      "date": "2026-12-26",
+      "note": "The person approved the hover's marked words (Dec 26 2026)"
+    },
+    "incoming-hover/three-lines": {
+      "sha": "16b58a3617e458d4a42f126c4438ce1871fa4550",
+      "date": "2026-12-26",
+      "note": "The person approved the hover's marked words (Dec 26 2026)"
+    },
     "incoming-lines/diff": {
       "sha": "8d167391e93d09f8facd02e33274e561068235fc",
       "date": "2026-12-26",
