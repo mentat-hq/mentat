@@ -4,6 +4,7 @@ twice with the switch off and twice on, in turns. Nothing leaves this computer: 
 
     uv run python scripts/dev/netgate_replay.py [--json FILE] [--only TEXT]
     ... --real    # installs from the real package servers instead, into a folder that is deleted. Needs the network
+    ... --more    # the same with Maven, Gradle, Go and git lfs, which GitHub's computers have (.github/workflows/netgate.yml)
 """
 from __future__ import annotations
 
@@ -159,10 +160,12 @@ def verdict(shapes: dict, off: list[dict], on: list[dict]) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--json"), ap.add_argument("--only", default=""), ap.add_argument("--real", action="store_true")
+    ap.add_argument("--json"), ap.add_argument("--only", default=""), ap.add_argument("--real", action="store_true"), ap.add_argument("--more", action="store_true")
     args = ap.parse_args()
     shapes = json.loads((ROOT / "tests/fixtures/net_shapes.json").read_text())
-    shapes = {g: [s for s in shapes["real" if args.real else g] if args.only in s and (not args.real or g == "install")] for g in GROUPS}
+    if args.real or args.more:
+        shapes = {"install": [*shapes["real"], *(shapes["more"] if args.more else [])]}
+    shapes = {g: [s for s in shapes.get(g, []) if args.only in s] for g in GROUPS}
     if not approvals.sandbox_ready() or not sietch.ROOM.enter():
         print("no verdict: the shared sandbox can't start here")
         return 2

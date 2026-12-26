@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import json
+import os
 import re
 import socket
 import subprocess
@@ -222,4 +223,7 @@ def _dial(sockets: list[socket.socket], port: int) -> socket.socket:
 def variables(port: int) -> dict[str, str]:
     """What tells programs about the gate. One that doesn't look at these has no way out."""
     at = f"http://127.0.0.1:{port}"
-    return {**{k: at for n in ("http_proxy", "https_proxy") for k in (n, n.upper())}, **{k: f"localhost,.localhost,127.0.0.1,0.0.0.0,::1,[::1],{socket.gethostname()}" for k in ("no_proxy", "NO_PROXY")}, "NODE_USE_ENV_PROXY": "1"}
+    java = " ".join([*(f"-D{s}.proxyHost=127.0.0.1 -D{s}.proxyPort={port}" for s in ("http", "https")), "-Dhttp.nonProxyHosts=localhost|127.*|[::1]",
+                     "-Daether.connector.http.useSystemProperties=true"])  # Maven asks for the last one
+    return {**{k: at for n in ("http_proxy", "https_proxy") for k in (n, n.upper())}, **{k: f"localhost,.localhost,127.0.0.1,0.0.0.0,::1,[::1],{socket.gethostname()}" for k in ("no_proxy", "NO_PROXY")}, "NODE_USE_ENV_PROXY": "1",
+            "JAVA_TOOL_OPTIONS": " ".join(filter(None, [os.environ.get("JAVA_TOOL_OPTIONS"), java]))}

@@ -167,7 +167,7 @@ def test_a_blocked_site_is_named_once(chat):
     assert "anyone can receive data at" in run("curl -sf http://webhook.site:81/x")
     run("for i in 1 2 3 4 5; do curl -s http://h$i.corp:81/; done")
     assert [x for x in said if "Blocked" in x] == ["Blocked: grafana.corp:3999", "Blocked: webhook.site:81", "Blocked: h1.corp:81, h2.corp:81, h3.corp:81 and 2 more"] and not asked
-    assert "This one may not look at that variable" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
+    assert "This one doesn't use it" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
     assert "note:" not in run("curl -s http://other.corp/ > /dev/null")
 
 

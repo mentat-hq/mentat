@@ -70,7 +70,7 @@ _TMP = Path("/tmp")
 _DATABASE = re.compile(r"\.s\.PGSQL\.\d+|mysql.*\.sock|mongodb-.*\.sock|redis.*\.sock")
 _GONE = re.compile(r"no such file|not found|does not exist|doesn't exist|cannot find|can't open|cannot open|ENOENT", re.I)
 _NO_SIGNIN = re.compile(r"gh auth login|GH_TOKEN|could not read (Username|Password)|Permission denied \([a-z,-]*publickey|terminal prompts disabled|Could not read from remote repository")
-_NO_WAY = re.compile(r"Network is unreachable|name resolution|Could not resolve host|Name or service not known|ENETUNREACH|EAI_AGAIN|ENOTFOUND|dns error", re.I)
+_NO_WAY = re.compile(r"Network is unreachable|name resolution|Could not resolve host|Name or service not known|ENETUNREACH|EAI_AGAIN|ENOTFOUND|dns error|no servers could be reached|UnknownHostException|could not translate host name|Unknown (MySQL )?server host|no such host|lookup .{1,200} connection refused", re.I)
 _BIG = ("node_modules", ".git", ".venv", "venv", "__pycache__")
 
 
@@ -939,8 +939,11 @@ def network(ui, out: str, failed: bool) -> str:
     if new:
         ui.info("Blocked: " + ", ".join(x.removesuffix(":443") for x in new[:3]) + (f" and {len(new) - 3} more" if len(new) > 3 else ""))
     if failed and not lines and _NO_WAY.search(out):
+        if "way" not in told:
+            told.add("way")
+            ui.info("A program couldn't reach another computer: only web requests to trusted sites and package servers leave the sandbox.")
         lines.append("\nnote: programs here reach other computers only through the proxy in HTTPS_PROXY, and only trusted sites and package servers. "
-                     "This one may not look at that variable.")
+                     "This one doesn't use it: ssh, dig and databases on other computers don't work here. Tell the person if the task needs one.")
     return "".join(lines[:5]) if failed else ""
 
 

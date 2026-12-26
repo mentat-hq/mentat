@@ -1,11 +1,12 @@
 {
- "about": "Where pip, uv, npm, cargo, go, git clone and model downloads fetch from, over https only. A leading dot means every name below it. Hosts whose main use is taking data, such as upload.pypi.org or api.github.com, don't belong here.",
+ "about": "Where pip, uv, npm, cargo, go, Maven, Gradle, git clone, git lfs and model downloads fetch from, over https only. A leading dot means every name below it. Hosts whose main use is taking data, such as upload.pypi.org or api.github.com, don't belong here.",
  "hosts": [
   "pypi.org", "files.pythonhosted.org", "download.pytorch.org", "releases.astral.sh",
   "registry.npmjs.org", "registry.yarnpkg.com", "nodejs.org",
   "index.crates.io", "static.crates.io", "static.rust-lang.org",
   "proxy.golang.org", "sum.golang.org",
-  "github.com", "codeload.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+  "repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "services.gradle.org",
+  "github.com", "codeload.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "github-cloud.githubusercontent.com", "release-assets.githubusercontent.com",
   "huggingface.co", "cdn-lfs.hf.co", "cdn-lfs-us-1.hf.co", "cdn-lfs-eu-1.hf.co", ".xethub.hf.co", ".xethub-eu.hf.co", ".cdn.hf.co"
  ]
 }
