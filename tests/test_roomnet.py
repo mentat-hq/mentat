@@ -4,11 +4,12 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.request
 
 import pytest
 
-from mentat import approvals, sietch
+from mentat import approvals, roomnet, sietch
 
 pytestmark = pytest.mark.skipif(not approvals.sandbox_ready() or not sietch.ROOM.enter(), reason="no usable shared room")
 
@@ -70,13 +71,28 @@ def test_the_gate_answers_for_a_site(room):
     assert "is not a trusted site" not in room(ask % 3999)  # it goes on to look for the name
 
 
+def test_a_computer_without_ipv6(room, server, monkeypatch):
+    real = socket.socket
+
+    def without(family=-1, *more, **kw):
+        if family == socket.AF_INET6:
+            raise OSError(97, "Address family not supported by protocol")
+        return real(family, *more, **kw)
+    monkeypatch.setattr(roomnet, "socket", types.SimpleNamespace(**{**vars(socket), "socket": without}))
+    assert room(f"import urllib.request; print(urllib.request.urlopen('http://localhost:{server[0]}/x').read())") == "b'hi'"
+
+
 def test_this_computers_servers_answer(room, server):
     port, got = server
     out = room(f"import urllib.request; print(urllib.request.urlopen('http://localhost:{port}/x').read())")
     assert out == "b'hi'" and got[0].startswith(b"GET /x "), out
 
 
-@pytest.mark.parametrize("at", ["127.0.0.1", "::1", "0.0.0.0"])
+def _no_newer_address():
+    return socket.AF_INET6 not in roomnet._kinds()
+
+
+@pytest.mark.parametrize("at", ["127.0.0.1", pytest.param("::1", marks=pytest.mark.skipif(_no_newer_address(), reason="no IPv6 here")), "0.0.0.0"])
 def test_a_page_that_a_command_serves_opens_here_and_for_the_next_command(room, at):
     with socket.create_server(("127.0.0.1", 0)) as s:
         port = s.getsockname()[1]
@@ -122,6 +138,7 @@ subprocess.Popen([sys.executable, "-c", "import socket, time; a=[socket.create_s
     assert len(sietch.ROOM.net.outside) == 32 and len(os.listdir("/proc/self/fd")) < before + 150
 
 
+@pytest.mark.skipif(_no_newer_address(), reason="no IPv6 here")
 def test_a_server_here_on_the_newer_address_only(room):
     with socket.socket(socket.AF_INET6) as s:
         s.bind(("::1", 0)), s.listen()
