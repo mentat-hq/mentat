@@ -432,8 +432,8 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
                    on_mask: Callable[[dict], None] | None = None) -> int:
     """Batch-mask old thinking and tool outputs once estimated prompt tokens exceed swa_high_tokens(num_ctx),
     dropping to target_ratio * num_ctx while keeping the last `keep_tools` tool outputs verbatim.
-    If still above high after pass 1 (e.g. <5 huge stale tool outputs or long recent thinking),
-    drops remaining older thinking and masks older tools before the last 6 messages as a safety valve."""
+    A second pass takes what pass 1 spared before the last 6 messages. It is a safety valve that starts above high, with
+    thinking first. With DEEP_DROP it goes on down to the target in a wide window and leaves thinking for last."""
     strip_dead_thinking(messages)
     est = estimate(messages, tools, cal)
     high = swa_high_tokens(num_ctx)
@@ -470,34 +470,24 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
         if saved:
             est -= max(1, int(saved / cpt))
             masked += 1
-    est = estimate(messages, tools, cal)
-    if est > high:
-        for i in range(1, max(1, len(messages) - 1)):
+    # Second pass. DEEP_DROP goes on down to the target, so that the next drop is far away, with old tool outputs and
+    # long texts in old edit calls; what the model worked out goes only when the prompt is still above high.
+    deep, cutoff = wide(num_ctx, "DEEP_DROP"), max(1, len(messages) - 6)
+    thinking = (range(1, max(1, len(messages) - 1)), _pop_thinking, high)
+    old = [([i for i in tool_idxs if i < cutoff], lambda m: _mask_tool_msg(m, fact_fn=fact_fn, on_mask=on_mask)),
+           (range(1, cutoff), _trim_tool_call_args)]
+    rest = [(idxs, cut, target if deep else high) for idxs, cut in old]
+    for idxs, cut, above in [*rest, thinking] if deep else [thinking, *rest]:
+        est = estimate(messages, tools, cal)
+        if est <= above:
+            continue
+        for i in idxs:
             if est <= target:
                 break
-            saved = _pop_thinking(messages[i])
+            saved = cut(messages[i])
             if saved:
                 est -= max(1, int(saved / cpt))
                 masked += 1
-        est = estimate(messages, tools, cal)
-    if est > high:
-        cutoff = max(1, len(messages) - 6)
-        for i in tool_idxs:
-            if est <= target or i >= cutoff:
-                break
-            saved = _mask_tool_msg(messages[i], fact_fn=fact_fn, on_mask=on_mask)
-            if saved:
-                est -= max(1, int(saved / cpt))
-                masked += 1
-        est = estimate(messages, tools, cal)
-        if est > high:
-            for i in range(1, cutoff):
-                if est <= target:
-                    break
-                saved = _trim_tool_call_args(messages[i])
-                if saved:
-                    est -= max(1, int(saved / cpt))
-                    masked += 1
     return masked
 
 

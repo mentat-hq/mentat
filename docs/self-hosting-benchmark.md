@@ -339,6 +339,11 @@ mentat drops old thinking and tool outputs when the chat fills the window, and t
 saved Qwen runs that happened 7 times in a failed run and once in a passed one (median). With `MENTAT_WIDE_DROP=1` a window from 24,576
 tokens up drops at its size minus 5,120 instead of at 75%, sends at most its size minus 4,096, and counts what the server counted, not 5% more.
 
+### `DEEP_DROP`: each drop makes more room (ends Dec 31 2026)
+
+A drop aims at 45% of the window and used to stop at about 60%. With `MENTAT_DEEP_DROP=1` it goes on in the same large windows, with old
+tool outputs and long texts in old edit calls. The model's thinking goes last: a file can be read again, a thought can't.
+
 First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
 
 - All 48 commands without network use ended the same, with no extra question and 13 to 21 ms more per command (median).
