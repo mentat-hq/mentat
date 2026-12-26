@@ -35,7 +35,7 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
-- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state. CI real-vscode scores each one
+- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state. CI real-vscode, started by hand, scores each one
   0-100 against its approved mockup (scripts/mockups/approved.json) and fails under 90. The current design
   of every screen: https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC (how it is made: docs/mockups.md).
 - Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
@@ -46,7 +46,7 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
   `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
   scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.
-  CI (job real-vscode, required on main) runs `scripts/real-vscode-ci.sh`: every recipe in
+  CI (workflow real-vscode, only by hand since Dec 26 2026, start it on main: a red run closes the PR of its branch) runs `scripts/real-vscode-ci.sh`: every recipe in
   scripts/uicheck/{recipes,real} except `"real": true` and `"realSkip": "why"`, dark and light;
   screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
   The model server's log: `~/.local/share/mentat/engine/server.log`.

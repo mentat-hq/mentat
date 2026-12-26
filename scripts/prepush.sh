@@ -113,7 +113,7 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
       [ $real_rc -eq 0 ] || fail "real VS Code check"
     fi
   else
-    echo "prepush: real VS Code check skipped (MENTAT_PREPUSH_REAL=1 runs it once, 'git config mentat.realCheck true' always). CI real-vscode still runs."
+    echo "prepush: real VS Code check skipped (MENTAT_PREPUSH_REAL=1 runs it once, 'git config mentat.realCheck true' always). CI doesn't run it for a PR."
   fi
 fi
 echo "prepush: ok"
