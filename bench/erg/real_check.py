@@ -73,7 +73,7 @@ def secom_rows(folder: Path) -> tuple[list[str], list[list[str]]]:
     return ["time", "fail", *(f"s{i:03}" for i in range(len(cells[0])))], rows
 
 
-def secom(folder: Path, clean: int, planted: int, moved: int) -> bool:
+def secom(folder: Path, clean: int, planted: int, moved: int, seed: int) -> bool:
     head, rows = secom_rows(folder)
     fails = [r[1] for r in rows]
     print(f"SECOM: {len(rows):,} rows, {len(head) - 2} sensors, {fails.count('1')} fails, {rows[0][0]} to {rows[-1][0]}")
@@ -108,11 +108,11 @@ def secom(folder: Path, clean: int, planted: int, moved: int) -> bool:
         full = [v for v in column if v is not None]
         if len(full) > 0.9 * len(rows) and len(set(full)) > 20:
             values[name] = column
-    jobs = [(values[name], seed, seed % 11 == 0, name) for seed, name in ((s, random.Random(s).choice(sorted(values))) for s in range(clean + planted))]
+    jobs = [(values[name], seed, seed % 11 == 0, name) for seed, name in ((s, random.Random(s).choice(sorted(values))) for s in range(seed, seed + clean + planted))]
     blamed = missed = wrong = causes = empties = 0
     engine_dir = _kept.get("engine")
     with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) - 1), initializer=_engine, initargs=(engine_dir,)) as pool:
-        for bad, cause, said, name in pool.map(_planted, jobs, chunksize=4):
+        for bad, cause, said, name, tail in pool.map(_planted, jobs, chunksize=4):
             if cause is None:  # a flat stretch
                 continue
             causes, empties = causes + bad, empties + (not bad)
@@ -120,13 +120,13 @@ def secom(folder: Path, clean: int, planted: int, moved: int) -> bool:
             missed += bad and not said
             wrong += bad and bool(said) and said != cause
             if said != cause and "-v" in _kept:
-                print("  ", name, f"planted {cause}" if bad else "clean", "said", said or "nothing")
+                print("  ", name, f"planted {cause}" if bad else "clean", "said", said or "nothing", f"(ordinary spread {tail:.1f} times the one without outliers)")
     good = blamed <= 0.07 * empties and missed + wrong <= 0.15 * causes
     print(f"3. {'PASS' if good else 'FAIL'}: {blamed} of {empties} clean files blamed a step; of {causes} planted causes {causes - missed - wrong} found, {wrong} wrong, {missed} missed ({len(values)} sensors used)")
     return read and still and good
 
 
-def _planted(job: tuple) -> tuple[bool, str | None, str, str]:
+def _planted(job: tuple) -> tuple[bool, str | None, str, str, float]:
     column, seed, bad, name = job
     r, n = random.Random(seed + 9_000), 300
     start = r.randrange(len(column) - n)
@@ -135,7 +135,7 @@ def _planted(job: tuple) -> tuple[bool, str | None, str, str]:
     middle = statistics.median(full)
     spread = 1.4826 * statistics.median(abs(v - middle) for v in full)
     if not spread:
-        return bad, None, "", name
+        return bad, None, "", name, 0
     uses = [tools_of(r, range(n)) for _ in range(r.randint(20, 40))]
     cause = ""
     if bad:
@@ -146,7 +146,7 @@ def _planted(job: tuple) -> tuple[bool, str | None, str, str]:
         f = _write(Path(tmp, "t.csv"), [*names, "y"], [[*(f"T{u[i] + 1}" for u in uses), "" if v is None else v] for i, v in enumerate(y)])
         found = search.search(f"read_csv({duck.file(f)})", layout.Layout(None, n, names, ["y"], {}, None), "y", lambda sql: duck.query(sql, [f]))
     clear = found.clear() if found else []
-    return bad, cause, f"{clear[0].column}={clear[0].tools[0].name}" if clear else "", name
+    return bad, cause, f"{clear[0].column}={clear[0].tools[0].name}" if clear else "", name, statistics.stdev(full) / spread
 
 
 def tablets(folder: Path) -> bool:
@@ -167,7 +167,7 @@ def tablets(folder: Path) -> bool:
         lay = layout.read(t, _ask(t))
         print(lay.says())
         product = None
-        measured = [c for c in lay.numbers if re.search(r"hardness|release|weight.*(rsd|mean)|yield|waste|impur", c, re.IGNORECASE)][:8]
+        measured = [c for c in lay.numbers if re.search(r"av_hardness|^drug release average|^total impurities|^total_waste", c, re.IGNORECASE)]
         hard = [c for c in measured if "hard" in c.lower()]
         alike = lambda c: tuple(x for x in head if x != c and x.split("_")[0].lower() == c.split("_")[0].lower())
         for y in measured:
@@ -244,13 +244,14 @@ def main() -> int:
     p.add_argument("--clean", type=int, default=1000)
     p.add_argument("--planted", type=int, default=100)
     p.add_argument("--moved", type=int, default=40)
+    p.add_argument("--seed", type=int, default=0, help="another one draws other files for SECOM's third part")
     p.add_argument("--engine", help="folder of mentat's engine, if not the usual one")
     p.add_argument("-v", action="store_true", help="name the files it got wrong")
     a = p.parse_args()
     _engine(a.engine)
     _kept.update({"engine": a.engine} | ({"-v": True} if a.v else {}))
     folder = a.folder.expanduser()
-    return 0 if (secom(folder, a.clean, a.planted, a.moved) if a.what == "secom" else {"tablets": tablets, "bosch": bosch}[a.what](folder)) else 1
+    return 0 if (secom(folder, a.clean, a.planted, a.moved, a.seed) if a.what == "secom" else {"tablets": tablets, "bosch": bosch}[a.what](folder)) else 1
 
 
 if __name__ == "__main__":
