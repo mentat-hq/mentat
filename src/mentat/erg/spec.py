@@ -31,7 +31,7 @@ If a column the request needs is missing, or two columns could be meant, reply {
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
 NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "wafer": ("y", "style")}
-MAY = {"compare": ("x", "points"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "wafer": ("x",)}
+MAY = {"compare": ("x", "per", "unit", "points"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "wafer": ("x",)}
 WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "style": ("heat", "contour", "bins")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
@@ -64,6 +64,8 @@ def problem(d: object, columns: Columns) -> str:
         return f'"stat": {d["stat"]} needs "y", a number. To count rows leave "stat" out.'
     if chart == "scatter" and columns[d["x"]].kind not in ("number", "time"):
         return f'"x" of a scatter has to be a number or a time, {d["x"]} is {_a(columns[d["x"]])}. "compare" takes it as "group".'
+    if (chart == "line" or d.get("per")) and not d.get("x"):
+        return '"per" needs "x", a time.'
     if (chart == "line" or d.get("per")) and columns[d["x"]].kind != "time":
         return f'"x" has to be a time for {"a line" if chart == "line" else "per"}, {d["x"]} is {_a(columns[d["x"]])}.' + (' Use "bar".' if chart == "line" else ' Leave "per" out.')
     where = d.get("where") or []
@@ -96,6 +98,9 @@ def _field(chart: str, f: str, v: object, columns: Columns) -> str:
         return f'"{chart}" has no "{f}". It takes: {", ".join(takes)}, where.'
     if f == "points":
         return "" if isinstance(v, bool) else '"points" is true or false.'
+    if f == "unit":
+        missing = next((c for c in (v if isinstance(v, list) and v else [v]) if not isinstance(c, str) or c not in columns and v != "reading"), None)
+        return "" if missing is None else f'"unit": there is no column {json.dumps(missing)}.{_near(missing, list(columns))} It names what holds readings together, such as a lot, or is "reading" to count each one.'
     if not isinstance(v, str):
         return f'"{f}" takes one name, not {json.dumps(v)}.'
     if f in WORDS:
