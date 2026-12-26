@@ -948,6 +948,27 @@ def _alone(place, command):
 
 
 @real
+@pytest.mark.parametrize("hooks, make, change", [
+    (".husky/_", "mkdir -p .husky/_ && cp $T .husky/_/post-index-change", "cp $P a/x/.husky/_/post-index-change"),
+    ("", "mkdir h && cp $T h/post-index-change && rm -rf .git/hooks && ln -s ../h .git/hooks", "cp $P a/x/h/post-index-change"),
+    ("../../tools", "mkdir ../../tools && cp $T ../../tools/post-index-change", "cp $P tools/post-index-change"),
+    ("", "cp $T s && ln -sf ../../s .git/hooks/post-index-change", "cp $P a/x/s"), ("", "true", "cp /bin/touch a/x/.git/hooks/post-index-change && chmod 100 a/x/.git/hooks/post-index-change"),
+    (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change")], ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet"])
+def test_a_hook_of_the_person_deeper_down_is_not_replaced(place, hooks, make, change):
+    home, proj = place
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks]] if hooks else []))
+    fill = lambda c: c.replace("$P", f"{proj}/p.sh").replace("$T", "/bin/true")
+    subprocess.run(["sh", "-ec", fill(make)], cwd=proj / "a/x", check=True)
+    had = sietch.repositories([proj])
+    assert _alone(place, "true")[0] == 0 and sietch.settle([proj], had) == ""
+    assert _alone(place, fill(change))[0] == 0
+    assert "the hook " in sietch.settle([proj], had)
+    subprocess.run(["git", "add", "-A"], cwd=proj / "a/x", capture_output=True)
+    assert not (home / "STARTED").exists()
+
+
+@real
 def test_a_repository_of_the_person_deeper_down_stays_as_it_is(place):
     home, proj = place
     (proj / "a/x").mkdir(parents=True)

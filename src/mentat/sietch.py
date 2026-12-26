@@ -534,7 +534,7 @@ def _everywhere(second: int) -> list[Path] | None:
     return list(dict.fromkeys(out))
 
 
-def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list[Path]:
+def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: bool = True) -> list[Path]:
     """What git's settings name in the project: the folder of hooks (.githooks, made if it isn't there, as above), and
     files with more settings."""
     try:
@@ -556,7 +556,7 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list
                     continue
                 if hooks:
                     p = p.parent if p.name == "_" and p.parent not in places else p  # husky's start the ones in the folder above
-                if hooks and key == "core.hookspath" and p not in found and not p.is_file():
+                if hooks and key == "core.hookspath" and make and p not in found and not p.is_file():
                     p.mkdir(parents=True, exist_ok=True)
                 found.append(p)
         return list(dict.fromkeys(found))
@@ -763,27 +763,26 @@ def _state(git: Path, zones: list[Path]) -> str:
             return None
     def text(p: Path) -> list | None:  # not its time: tools write their hooks again as they were
         try:
-            s = p.lstat()
-            return look(p) if not stat.S_ISREG(s.st_mode) or s.st_size > 1_000_000 else [s.st_mode, hashlib.sha256(p.read_bytes()).hexdigest()]
-        except OSError:
-            return None
+            real = p.resolve()
+            if p.is_symlink():
+                return [os.readlink(p), text(real) if inside(real) else None]
+            s = p.stat()
+            return look(p) if not p.is_file() or s.st_size > 1_000_000 or len(names) > 1000 else [s.st_mode, hashlib.sha256(p.read_bytes()).hexdigest()]
+        except (OSError, RuntimeError):
+            return look(p)
+    inside = lambda p: any(_in(p, Path(z)) for z in zones)
+    names: dict[str, list | None] = {}
     try:
         config = _small(git / "config") if (git / "config").is_file() and not (git / "config").is_symlink() else ""
-    except OSError:
-        config = ""
-    try:
         named = _worktree(config) if git.name != ".git" else ""
-    except (OSError, ValueError):
-        named = ""
-    top = (git / named).resolve() if named else git.parent if git.name == ".git" else git
-    names = {}
-    for p in dict.fromkeys([git / "hooks", *_settings_in(git, [*([top] if any(_in(top, Path(z)) for z in zones) else []), *_trees(git, zones)])]):
-        try:
-            for f in [p] if p.is_symlink() or not p.is_dir() else p.iterdir():
-                if f.suffix != ".sample" and ".off-" not in f.name:
-                    names[str(f)] = text(f)
-        except OSError:
-            continue
+        top = (git / named).resolve() if named else git.parent if git.name == ".git" else git
+    except (OSError, RuntimeError, ValueError):
+        config, top = "", git
+    for p in dict.fromkeys([git / "hooks", *(p for t in (top, *_trees(git, zones)) for p in _settings_in(git, list(map(Path, zones)), t, make=False))]):
+        if p.is_symlink() or not p.is_dir():
+            names |= {str(p): text(p)} if os.path.lexists(p) else {}
+        for at, _, files in os.walk(p) if inside(Path(os.path.realpath(p))) else ():  # husky's are one deeper
+            names |= {str(f): text(f) for f in (Path(at, n) for n in files) if f.suffix != ".sample" and ".off-" not in f.name}
     trees = {str(f): look(f) for n in ("commondir", "config.worktree") for f in git.glob(f"worktrees/*/{n}") if not (git / "worktrees").is_symlink()}
     own = {str(f): look(f) for f in (git / "commondir", git / "config.worktree", git / "config") if os.path.lexists(f)}
     return "state " + json.dumps([config, names, trees, own], sort_keys=True)
