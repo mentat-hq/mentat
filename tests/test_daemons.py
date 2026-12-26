@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import io
 import json
 import os
 import queue
+import subprocess
 import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from mentat import agent, cli, daemons, vscode
 
@@ -269,14 +273,112 @@ def test_json_repl_exits_cleanly_when_updated_while_idle(tmp_path: Path, monkeyp
     assert not (tmp_path / "daemons" / f"{os.getpid()}.json").exists()
 
 
-def test_a_release_wheel_restarts_after_an_update_like_a_git_install(monkeypatch):
-    from mentat import windows
+def _installed_as(monkeypatch, direct_url):
+    """Fake how mentat was installed: direct_url.json's content, None without one, or an exception to raise."""
+    def distribution(name):
+        assert name == "mentat"
+        if isinstance(direct_url, Exception):
+            raise direct_url
+        raw = None if direct_url is None else json.dumps(direct_url)
+        return SimpleNamespace(read_text=lambda f: raw if f == "direct_url.json" else None)
+
     monkeypatch.delenv("MENTAT_DEV_ROOT", raising=False)
-    monkeypatch.setattr(daemons, "installed_commit", lambda: None)
+    monkeypatch.setattr(importlib.metadata, "distribution", distribution)
+
+
+def test_a_release_wheel_restarts_after_an_update_like_a_git_install(monkeypatch):
+    url = "https://github.com/mentat-hq/mentat/releases/download/v0.2.9/mentat-0.2.9-py3-none-any.whl"
+    _installed_as(monkeypatch, {"url": url, "archive_info": {}})
     monkeypatch.setattr(daemons, "__version__", "0.2.9")
-    monkeypatch.setattr(windows, "own_source", lambda: windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl")
     build = daemons.current_build()
     assert build["channel"] == "prod"
     assert daemons.is_stale(build, {"version": "0.2.10", "commit": "bbb", "channel": "prod"})
-    monkeypatch.setattr(windows, "own_source", lambda: None)
-    assert daemons.current_build()["channel"] == "editable"
+
+
+@pytest.mark.parametrize("direct_url, channel", [
+    ({"url": "file:///src/mentat", "dir_info": {"editable": True}}, "editable"),
+    (importlib.metadata.PackageNotFoundError("mentat"), "editable"),
+    ({"url": "file:///tmp/mentat-0.2.9-py3-none-any.whl", "archive_info": {}}, "prod"),  # offline package
+    (None, "prod"),
+    ({"url": "https://github.com/mentat-hq/mentat", "vcs_info": {"vcs": "git", "commit_id": "abc"}}, "prod"),
+])
+def test_only_a_checkout_counts_as_editable(monkeypatch, direct_url, channel):
+    _installed_as(monkeypatch, direct_url)
+    assert daemons.current_build()["channel"] == channel
+
+
+def _update_on_newest_commit(tmp_path, monkeypatch, listed, code="code", dry_run=False):
+    """`mentat update` with main's commit installed. listed: what VS Code's extension list gives."""
+    monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path))
+    vsix = tmp_path / "mentat.vsix"
+    vsix.write_text("dummy", encoding="utf-8")
+    installed, ran = [], []
+
+    def run(cmd, **kw):
+        assert cmd == [code, "--list-extensions", "--show-versions"]
+        if isinstance(listed, Exception):
+            raise listed
+        return SimpleNamespace(stdout=listed)
+
+    monkeypatch.setattr(vscode.subprocess, "run", run)
+    monkeypatch.setattr(cli, "__version__", "0.2.9")
+    monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
+    monkeypatch.setattr(cli, "detect_os", lambda: "linux")
+    monkeypatch.setattr("shutil.which", lambda name: name)
+    monkeypatch.setattr(cli, "_installed_commit", lambda: "abc")
+    monkeypatch.setattr(cli, "_remote_commit", lambda: "abc")
+    monkeypatch.setattr(cli, "_models_after_update", lambda r: None)
+    monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: ran.append(cmd))
+    monkeypatch.setattr(daemons, "current_build", lambda: {"version": "0.2.9", "commit": "abc", "channel": "prod"})
+    monkeypatch.setattr(vscode, "find_code", lambda _os: code)
+    monkeypatch.setattr(vscode, "bundled_vsix", lambda: vsix)
+    monkeypatch.setattr(vscode, "install_extension", lambda r, c, ext: installed.append(ext))
+    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
+    monkeypatch.setattr(vscode, "update_phone_copy", lambda r, ext: None)
+    assert cli.cmd_update(argparse.Namespace(dry_run=dry_run, ext_only=False)) == 0
+    if not dry_run:
+        assert ran == []  # no uv install: the CLI is already the newest
+    return installed, ran
+
+
+@pytest.mark.parametrize("listed", [
+    "mentat.mentat-agent@0.2.8\n",
+    "some.other@1.0.0\nmentat.mentat-agent-dev@0.2.9\n",
+])
+def test_update_installs_an_extension_that_is_behind_or_missing(tmp_path, monkeypatch, capsys, listed):
+    installed, _ = _update_on_newest_commit(tmp_path, monkeypatch, listed)
+    assert installed == [str(tmp_path / "mentat.vsix")]
+    assert "already up to date" not in capsys.readouterr().out.lower()  # the panel reloads
+    assert daemons.read_installed_stamp()["commit"] == "abc"
+
+
+@pytest.mark.parametrize("listed, code", [
+    ("Mentat.Mentat-Agent@0.2.9\n", "code"),
+    (OSError("broken"), "code"),
+    (subprocess.TimeoutExpired("code", 60), "code"),
+    (subprocess.CalledProcessError(1, "code"), "code"),
+    ("", None),
+])
+def test_update_says_up_to_date_and_stamps(tmp_path, monkeypatch, capsys, listed, code):
+    installed, _ = _update_on_newest_commit(tmp_path, monkeypatch, listed, code=code)
+    assert installed == []
+    assert "already up to date" in capsys.readouterr().out
+    assert daemons.read_installed_stamp()["commit"] == "abc"  # idle older backends restart
+
+
+def test_update_dry_run_on_the_newest_commit_changes_nothing(tmp_path, monkeypatch):
+    _, ran = _update_on_newest_commit(tmp_path, monkeypatch, OSError("not asked"), dry_run=True)
+    assert not daemons.stamp_path().exists()
+    assert ran[0][:3] == ["uv", "tool", "install"]  # as before: a dry run never asks for the newest commit
+
+
+def test_a_stamp_from_before_the_start_restarts_nobody(tmp_path, monkeypatch):
+    """Update to 0.2.9, then the offline package of 0.2.10: that writes no stamp, and must not restart for good."""
+    monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path))
+    mine = {"version": "0.2.10", "commit": "", "channel": "prod"}
+    idle = SimpleNamespace()
+    daemons.write_installed_stamp({"version": "0.2.9", "commit": "", "channel": "prod"})
+    monkeypatch.setattr(daemons, "_STARTED", time.time() + 5)
+    assert not daemons.should_exit_for_update(mine, idle, idle)
+    monkeypatch.setattr(daemons, "_STARTED", time.time() - 5)
+    assert daemons.should_exit_for_update(mine, idle, idle)

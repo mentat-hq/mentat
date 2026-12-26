@@ -29,8 +29,16 @@ install_mentat() {
     file=${wheel##*/}
     new=${file#mentat-}; new=${new%%-*}
     have=$("$bin/mentat" --version 2>/dev/null) || have=
+    newer=
     if [ -n "$have" ] && [ "$have" != "$new" ] &&
         [ "$(printf '%s\n' "$new" "$have" | sort -V | tail -n 1)" = "$have" ]; then
+        # PyPI has another program named mentat, at 1.x: only ours has this option
+        case "$("$bin/mentat" setup --help </dev/null 2>/dev/null || :)" in
+            *--skip-vscode*) newer=1 ;;
+            *) echo "Replacing $bin/mentat ($have): it is a different program with the same name." ;;
+        esac
+    fi
+    if [ -n "$newer" ]; then
         echo "Keeping mentat $have: it is newer than the release ($new)."
         set -- "$bin/mentat" setup "$@"
     else
