@@ -58,6 +58,58 @@ Aim for under 400 changed lines and 15 files. [CONTRIBUTING.md](../CONTRIBUTING.
 
 "odin" in these pages is the first maintainer's own PC. Nothing in steps 1 to 4 needs it.
 
+## If this machine is lost
+
+The code, the issues and the releases are on GitHub. Everything below is only on the machine.
+
+### Copy now, while it works
+
+| What | Where | How |
+|---|---|---|
+| Settings, approved commands, your rules, SSH host rules and trusted host keys | `~/.config/mentat` | the command below. Keys are in it too, so the copy is encrypted |
+| Chats and run records | `~/.local/share/mentat` | the command below. It skips the models and the model server, which setup downloads again |
+| VS Code's settings, and the names of your SSH hosts | `~/.config/Code/User/settings.json`, `~/.ssh/config` | the command below. It leaves out your SSH keys, and pinned or hidden starters |
+| Branches not on GitHub | your clone | `git log --branches --not --remotes=origin --simplify-by-decoration --format='%h %D'` lists them. Push them, or `git bundle create unpushed.bundle --branches --not --remotes=origin`. Merged branches can show up too |
+| Work not committed | every worktree | `git worktree list`, then `git status` in each, and `git stash list`. No command here copies these: commit them first |
+| Benchmark results | `~/.cache/mentat-bench` | `scripts/bench_backup.sh --to PLACE` once, then `--daily` ([how](self-hosting-benchmark.md)). Anything else under `~/.cache/mentat` is not copied: keep files you need somewhere else |
+| Claude Code's notes about the project | `~/.claude/projects` | copy the folder if you use it |
+
+```bash
+tar -C ~ --ignore-failed-read --exclude=.local/share/mentat/{models,engine,dev} -cz .config/mentat .local/share/mentat .config/Code/User/settings.json .ssh/config | gpg -c -o mentat-copy.tar.gz.gpg
+```
+
+It asks for a new password. Keep the file on another machine or disk, and the password in a password manager.
+
+**Two keys can't be made again.** Without them the encrypted results stay locked, so put both in a password manager today:
+`~/.config/mentat/bench-backup.key` (the copy of the benchmark results) and `~/.config/mentat/bench-store.key` (results of rented GPUs).
+
+### Set up the new one
+
+1. **mentat:** [install it](../README.md#try-it). Then close VS Code, unpack your copy with
+   `gpg -d mentat-copy.tar.gz.gpg | tar -C ~ -xz`, and run `mentat doctor`. This replaces VS Code's settings and `~/.ssh/config` on the new machine.
+   A chat belongs to its project's folder, so put your projects at the same paths.
+2. **Working on mentat:** steps 1 to 3 at the top of this page. For your branches: `git fetch unpushed.bundle 'refs/heads/*:refs/heads/saved/*'`.
+   They come back with `saved/` in front of their names.
+3. **The phone page:** [phone.md](phone.md). The address changes if the machine's name does.
+4. **Taking turns on the GPU**, if several tools share it: `scripts/gpu-wait.sh --install` ([gpu-queue.md](gpu-queue.md)).
+5. **Benchmark results:** the two keys come back with step 1, or from your password manager. Then `restic -r PLACE -p ~/.config/mentat/bench-backup.key restore latest --target DIR` and
+   move the results to `~/.cache/mentat-bench`. For a rented run: `scripts/bench_store.sh list`, then `get NAME`.
+6. **Optional timers, after steps 4 and 5:** `scripts/dev/install-triage-timer.sh` ([issue-triage.md](issue-triage.md)) and `scripts/bench_backup.sh --daily`.
+
+### Sign in again, or make a new key
+
+| For | What to do |
+|---|---|
+| GitHub | `gh auth login` |
+| Claude Code, or another agent you use | start it and sign in |
+| Tailscale, for the phone page | sign in with the same account as the phone |
+| SSH hosts | a new key with `ssh-keygen`, added on each host |
+| Rented GPUs from your own machine | a new Vast key with `vastai set api-key`. The SSH key for the rented cards is made by itself |
+| The storage buckets | new access keys from the provider, in `bench-store.env` and `bench-backup.env` under `~/.config/mentat` |
+
+The secrets of GitHub's own workflows stay on GitHub. If the machine was stolen, not broken, also remove it from Tailscale and
+revoke its old keys and sign-ins at each service.
+
 ## Running your own fork
 
 Steps 1 to 3 work as they are. To run the whole project under your name you also need:
