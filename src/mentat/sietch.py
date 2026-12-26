@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import blocked as blocked_sites, sites, switches
+from . import blocked as blocked_sites, scope, sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
@@ -869,6 +869,8 @@ def missing() -> str:
         return ""
     if not sys.platform.startswith("linux"):
         return "Needs Linux or WSL"
+    if scope.open_bus():
+        return "Needs Linux 6.12 or later in this desktop session"
     if stopped_working():
         return "It stopped: commands ask first"
     if not shutil.which("bwrap"):
