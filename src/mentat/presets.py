@@ -1,5 +1,6 @@
 """Auto's presets: the two built-in ones and the person's own, kept in one file that the terminal and VS Code both read."""
 import json
+import re
 from pathlib import Path
 
 from .approvals import AUTO_PRESETS, auto_preset
@@ -16,24 +17,35 @@ def path() -> Path:
 def load() -> tuple[dict[str, dict], str]:
     """Every preset by its name in lower case, built-in ones first, and what is wrong with the file ('' if nothing).
     A preset with a mistake is left out: without half its rules it could run too much. One named like a built-in
-    preset adds its rules to that one."""
-    found, wrong = {name: dict(p) for name, p in AUTO_PRESETS.items()}, ""
+    preset adds its rules to that one, so with a mistake that name is missing altogether."""
+    found, wrong, text = {name: dict(p) for name, p in AUTO_PRESETS.items()}, "", None
     try:
-        own = json.loads(path().read_text())
+        text = path().read_text()
+        own = json.loads(text)
     except FileNotFoundError:
         own = []
     except (OSError, ValueError) as e:
         own, wrong = [], str(e)
     if not isinstance(own, list):
         own, wrong = [], 'it must be a list: [{"name": "Builds", "allow": ["make"]}]'
+    if wrong:  # nothing in it counts: which built-in ones did it change?
+        found = {} if text is None else _unnamed(found, text)
     names = [_key(p.get("name")) if isinstance(p, dict) else "" for p in own]
     for key, p in zip(names, own):
+        if not key or not isinstance(p["name"], str):
+            found = _unnamed(found, json.dumps(p))
         why = _mistake(p) or (f"two presets are named {p['name']}" if names.count(key) > 1 else "")
         if why:
             wrong = why
+            found.pop(key, None)
         else:
             found[key] = auto_preset({**p, "name": p["name"].strip()})
     return found, f"{path().name}: {wrong}" if wrong else ""
+
+
+def _unnamed(found: dict, text: str) -> dict:
+    """Without the built-in presets that this text, which can't be read as a preset, could be about."""
+    return {k: p for k, p in found.items() if k not in AUTO_PRESETS or k not in re.sub(r"base\W+\w+", "", text.lower()) and "\\u" not in text}
 
 
 def _key(name) -> str:
