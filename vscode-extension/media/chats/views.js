@@ -3191,6 +3191,11 @@
     ghost: false,
     faded: false
   });
+  var BUSY = "Stop the run first";
+  var leaves = [...document.querySelectorAll('[data-act="new"], [data-act="ghost"]')].map((b) => ({
+    b,
+    tip: b.dataset.tip ?? ""
+  }));
   var [high, setHigh] = createSignal2(0);
   function fit() {
     let left = high();
@@ -3281,11 +3286,15 @@
       effect2(() => {
         return {
           e: !!c().on,
-          t: c().on ? "true" : void 0
+          t: c().on ? "true" : void 0,
+          a: got().busy && !c().on ? "true" : void 0,
+          o: got().busy && !c().on ? BUSY : void 0
         };
-      }, ({ e, t }, _p$) => {
+      }, ({ e, t, a, o }, _p$) => {
         e !== _p$?.e && _el$.classList.toggle("on", e);
         t !== _p$?.t && setAttribute(_el$, "aria-current", t);
+        a !== _p$?.a && setAttribute(_el$, "aria-disabled", a);
+        o !== _p$?.o && setAttribute(_el$, "data-tip", o);
       });
       return _el$;
     })()]
@@ -3295,6 +3304,10 @@
   window.addEventListener("message", ({ data }) => {
     setGot(data);
     document.body.classList.toggle("busy", data.busy);
+    for (const { b, tip } of leaves) {
+      b.dataset.tip = data.busy ? BUSY : tip;
+      b.ariaDisabled = data.busy ? "true" : null;
+    }
     document.body.classList.toggle("ghost", data.ghost);
     document.body.classList.toggle("faded", data.faded);
   });

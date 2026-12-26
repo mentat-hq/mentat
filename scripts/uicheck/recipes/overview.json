@@ -103,11 +103,39 @@
       "timeout": 3000
     },
     {
-      "assert": "!!document.querySelector('#ovBody .ov-rest [aria-label=\"Nothing running\"]') && document.querySelector('#ovBody').textContent === '' && (window.__rest = JSON.stringify(document.querySelector('.ov-rest .ov-ico').getBoundingClientRect()))",
-      "msg": "nothing yet: a still ring, no words"
+      "assert": "document.querySelector('#ovBody').textContent === 'No worker yet' && s.restPlays === 1 && !!document.querySelector('.ov-empty .w-sigil').dataset.play && document.querySelector('.ov-empty').getAnimations({ subtree: true }).length > 0",
+      "msg": "nothing yet: the logo plays over one line"
+    },
+    {
+      "wait": "window.__mentat.quiet()",
+      "timeout": 5000
+    },
+    {
+      "host": {
+        "type": "hosts",
+        "hosts": []
+      }
+    },
+    {
+      "assert": "s.restPlays === 1 && !document.querySelector('.ov-empty .w-sigil').dataset.play",
+      "msg": "it rests: an update that changes nothing doesn't play it"
+    },
+    {
+      "assert": "(() => { const r = document.querySelector('.ov-empty').getBoundingClientRect(), h = document.querySelector('#overview .ov-head').getBoundingClientRect(); return r.top > h.bottom && r.left >= 0 && r.right <= innerWidth; })()",
+      "msg": "under the tabs, inside the page"
     },
     {
       "shot": "empty"
+    },
+    {
+      "hover": ".ov-empty .w-sigil-slot"
+    },
+    {
+      "wait": "s.restPlays === 2 && document.querySelector('.ov-empty .w-sigil').dataset.play === 'turn-hover'",
+      "timeout": 3000
+    },
+    {
+      "hover": null
     },
     {
       "click": "#ovBack"
@@ -186,8 +214,7 @@
       "timeout": 3000
     },
     {
-      "assert": "JSON.stringify(document.querySelector('#ovWork .ov-ico').getBoundingClientRect()) === window.__rest",
-      "msg": "the worker's icon stands where the resting ring stood"
+      "assert": "!!(window.__work = JSON.stringify(document.querySelector('#ovWork .ov-ico').getBoundingClientRect()))"
     },
     {
       "assert": "(window.__below = document.getElementById('ovQueue').getBoundingClientRect().top) > 0"
@@ -418,7 +445,7 @@
       "timeout": 3000
     },
     {
-      "assert": "!!document.querySelector('.ov-rest') && document.getElementById('ovQueue').getBoundingClientRect().top === window.__below",
+      "assert": "JSON.stringify(document.querySelector('.ov-rest .ov-ico').getBoundingClientRect()) === window.__work && document.getElementById('ovQueue').getBoundingClientRect().top === window.__below",
       "msg": "nor does work that is over: the resting ring keeps its room"
     },
     {

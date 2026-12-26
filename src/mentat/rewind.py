@@ -106,7 +106,7 @@ def _risks(wt: worktree_mod.Worktree, target: str) -> list[str] | None:
     if head == target and not dirty:
         return None
     if dirty:
-        _, out = worktree_mod.git(wt.path, "status", "--porcelain")
+        _, out = worktree_mod.git(wt.path, "status", "--porcelain", "--ignore-submodules=dirty")
         n = len([ln for ln in out.splitlines() if ln.strip()])
         risks.append(f"{n} file{'s' if n != 1 else ''} changed outside mentat since its last step.")
     _, log = worktree_mod.git(wt.path, "log", "--format=%s", f"{target}..HEAD")

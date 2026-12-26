@@ -191,7 +191,7 @@ def test_another_ai_agent_is_rejected_at_once(run):
                            _call("run_command", command="echo hi > d.txt"), _say("Done.")], [], "have claude check this")
     assert run.waits == [] and not [e for e in events if e["type"] == "approve_command"]
     assert _tools(a)[0] == _tools(a)[1] == skipped.AGENT.format(name="claude") and (run.proj / "d.txt").exists()
-    assert text.endswith("- `claude -p review` (also tried: `claude -p 'review it'`)\n\nYou can change this in Settings under Access, or with `--other-agents` in the terminal.")
+    assert text.endswith("- `claude -p review` (also tried: `claude -p 'review it'`)\n\nYou can change this in Settings under Security, or with `--other-agents` in the terminal.")
     assert "need your yes" not in text
 
 

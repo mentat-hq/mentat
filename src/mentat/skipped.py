@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import select
+import shutil
 import sys
 import time
 
@@ -38,6 +39,8 @@ class Skips:
         self.seen = 0.0  # when the panel last saw them move the mouse or type while a card was open
         self.fresh: dict | None = None  # skipped during the tool call that runs now
         self.guess: dict | None = None  # a question whose guess the model still has to name
+        self.warned = False
+        self.unboxed = ""  # why commands run without the sandbox, not reported yet
         self.running = self.silent = False  # a tool runs; its question in the terminal got no answer
 
 
@@ -45,6 +48,18 @@ def of(ui) -> Skips:
     if not isinstance(getattr(ui, "skips", None), Skips):
         ui.skips = Skips()
     return ui.skips
+
+
+def unboxed(ui) -> None:
+    """A command that nobody approved runs without the sandbox: say so once a chat, and in the report."""
+    s = of(ui)
+    if s.warned:
+        return
+    s.warned = True
+    s.unboxed = "Commands ran without the sandbox: " + (
+        "there is none for this system yet." if not sys.platform.startswith("linux")
+        else "bubblewrap can't start here." if shutil.which("bwrap") else "install bubblewrap to turn it on.")
+    ui.info(s.unboxed)
 
 
 def limit(ui) -> float | None:
@@ -219,7 +234,10 @@ def report(ui, answer: str) -> str:
         out.append("**Skipped, these need your yes**\n\n" + "\n".join(todo) + "\n\nTell me which ones to do.")
     if agents:
         out.append("**Not run, Hands-off doesn't start other AI agents**\n\n" + "\n".join(lines[x] for x in lines if x in agents)
-                   + "\n\nYou can change this in Settings under Access, or with `--other-agents` in the terminal.")
+                   + "\n\nYou can change this in Settings under Security, or with `--other-agents` in the terminal.")
+    if s.unboxed:
+        out.append(s.unboxed)
+        s.unboxed = ""
     if s.started:
         out.append("**Other AI agents I started**\n\n" + "\n".join(f"- `{x[:300]}`" for x in dict.fromkeys(s.started)))
         s.started = []

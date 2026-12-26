@@ -1,4 +1,4 @@
-import type { OvRows } from "./views/Overview";
+import type { OvSent } from "./views/Overview";
 import type names from "../../../src/mentat/events.json";
 import type { HostMsg } from "../settings/messages";
 
@@ -22,7 +22,7 @@ export interface SshHost { alias: string; hostname: string; user?: string; port?
 export interface HandsOffFolder { path: string; on?: boolean; why?: string; kind?: string }
 export interface AutoPreset { id: string; label: string; detail?: string; hot?: boolean }
 export interface Progress { phase: string; tok_s?: number; gpu?: number | null; silent: number }
-export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string }
+export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string; site?: string }
 export interface ContextRule { label: string; sub: string; rules?: number; tokens: number }
 export interface ContextPin { path: string; kind: string; start?: number; end?: number; how: string; tokens: number }
 export interface ContextNote { text: string; by: string; at: number }
@@ -62,7 +62,7 @@ export interface Shapes {
   edit_confirm: { risks?: string[]; keep_only?: boolean };
   end: { how: string; text?: string };
   error: { text?: string; waited?: number; gone?: boolean };
-  details: { rows: OvRows };
+  details: OvSent;
   details_act: { key: string };
   details_show: { tab: "ov" | "cx" | "hosts" };
   /** The eye: is the editor following the edits, and did one wait? No "on": nothing was edited yet. */
@@ -113,7 +113,7 @@ export interface Shapes {
   think: { text?: string };
   chats_act: { act: string; id: string };
   chats_shown: { on: boolean };
-  keyboard: object;
+  keyboard: { late?: boolean };
   sides: { split: boolean; swapped: boolean };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };

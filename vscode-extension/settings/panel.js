@@ -13,7 +13,8 @@ const { OWN, setting } = require("../own");
 // grouping and plain descriptions ("description" here wins over package.json's, "" means none). Every
 // mentat.* setting is listed (a test checks), so no raw key ever shows. Settings hold values that persist;
 // one-shot chat actions (ghost chat, rollback, stats, worker log) live in the chat panel. Each section is a tab and
-// each row names its card; a tab shows its cards side by side so no tab scrolls (person, Dec 19).
+// each row names its card; a tab shows its cards side by side so no tab scrolls (person, Dec 19). A row with a `part`
+// shows when the switch at the section's top is on it (Security: Access or Sietch).
 const SECTIONS = [
   { id: "agent", title: "Agent", rows: [
     { card: "Who works", key: "model", label: "Model", control: "text", placeholder: "mentat's default", suggest: "models", fixed: [""], description: "Blank picks for your graphics card" },
@@ -24,13 +25,15 @@ const SECTIONS = [
     { card: "How it edits", key: "attribution", label: "Sign commits", control: "toggle", description: "Add mentat as co-author" },
     { card: "When you're away", key: "notify", label: "Desktop notification", control: "toggle", description: "When mentat needs you or finishes" },
   ] },
-  { id: "access", title: "Access", rows: [
+  { id: "security", title: "Security", rows: [
     { card: "Commands", key: "allowCommands", label: "Allowed commands", control: "chips", placeholder: "e.g. docker compose ps", description: "Run without asking" },
     { card: "Commands", action: "rules", label: "Approved commands", description: "What you allowed from a card", button: "Manage", icon: "list" },
     { card: "Reach", action: "add_folder", label: "Readable folders", description: "Folders outside the project to read", button: "Add", icon: "folder" },
     { card: "Reach", action: "trust_env", label: ".env values", description: "Values mentat may see unmasked", button: "Choose", icon: "key" },
     { card: "Reach", action: "auto_presets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "out" },
     { card: "Hands-off", key: "otherAgents", label: "Start other AI agents", control: "slide", description: "mentat running claude, codex or agy" },
+    { part: "Sietch", card: "Sietch", info: "sandbox", label: "Sandbox", control: "state", description: "The closed box commands run in" },
+    { part: "Sietch", card: "Sietch", info: "sites", label: "Trusted sites", control: "sites", placeholder: "e.g. harbor.corp:8443", description: "Hands-off may send there unasked" },
   ] },
   { id: "project", title: "Project", rows: [
     { card: "Rules", action: "profile", label: "Profile", description: "A specialist role for this project", button: "Choose", icon: "person" },
@@ -79,9 +82,11 @@ function controlFor(s) {
 }
 
 class Settings {
-  /** post: sends the page one message. */
-  constructor(post) {
+  /** post: sends the page one message. ask: sends the agent one. */
+  constructor(post, ask) {
     this.post = post;
+    this.ask = ask;
+    this.sites = null;  // the agent's answer: the lists of trusted sites, and why there is no sandbox
     this.models = [];
     this.agentVersion = "";
     this.asked = false;  // the page has asked for its values
@@ -91,6 +96,12 @@ class Settings {
   /** The running agent's version (from its "ready" event), shown next to the extension's. */
   setAgentVersion(v) {
     this.agentVersion = String(v || "");
+    this.postState();
+  }
+
+  /** The agent's "sites" event. */
+  setSites(ev) {
+    this.sites = ev;
     this.postState();
   }
 
@@ -111,6 +122,7 @@ class Settings {
         return { ...spec, control: "version", key: "info:version", value: ext, agentVersion: agent,
           description: agent && agent !== ext ? "Agent differs" : "Agent and extension" };
       }
+      if (spec.info) return { ...spec, key: "info:" + spec.info, value: this.sites };
       const s = sch[spec.key];
       if (!s) return null;
       seen.add(spec.key);
@@ -159,6 +171,9 @@ class Settings {
       this.postState();
       this.loadModels();
       this.loadOllama();
+      this.ask({ type: "sites" });
+    } else if (m.type === "sites" && /^(add|remove)$/.test(m.act)) {
+      this.ask({ type: "sites", act: m.act, names: Array.isArray(m.names) ? m.names.map(String) : [], every: Boolean(m.every), id: String(m.id) });
     } else if (m.type === "set" && typeof m.key === "string") {
       // Edit where the value currently comes from: the workspace when it overrides, else the user.
       const info = cfg.inspect(m.key) || {};

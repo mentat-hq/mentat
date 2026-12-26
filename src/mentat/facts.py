@@ -21,7 +21,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import links, prtext
+from . import links, prtext, sietch
 from .cmdrules import GIT
 from .replytext import sentences
 
@@ -87,7 +87,7 @@ _BULLET = re.compile(r"^\s*(?:[-*•+]|\d+[.)])\s+")
 
 def _git(root: Path, *args: str) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(sietch.git_words(args, root), cwd=root, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return 1, ""
     return r.returncode, r.stdout.strip()

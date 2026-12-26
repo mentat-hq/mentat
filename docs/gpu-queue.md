@@ -1,6 +1,6 @@
-# GPU queue on odin
+# GPU queue on a shared PC
 
-odin has one GPU, shared by mentat, agy, Claude threads and benchmarks. Jobs take turns behind one lock file,
+For a PC with one GPU, shared by mentat, coding agents and benchmarks. Jobs take turns behind one lock file,
 `~/.cache/mentat/gpu.lock`.
 
 | What | How |

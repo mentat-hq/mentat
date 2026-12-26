@@ -342,6 +342,7 @@
   ],
   "note": [
    "agent",
+   "extension",
    "panel"
   ],
   "orch_reply": [
@@ -539,6 +540,11 @@
    "extension"
   ],
   "card_answered": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "sites": [
    "agent",
    "extension",
    "panel"

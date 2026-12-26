@@ -4940,6 +4940,7 @@
     if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
     return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
   }
+  var clock2 = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   function fmtDur(ms) {
     const s = ms / 1e3;
     return s < 10 ? s.toFixed(1) + "s" : fmtElapsed(Math.round(s));
@@ -5417,7 +5418,7 @@
         }
         const how = String(ev.how || "Done");
         const took = at && start ? fmtElapsed(Math.max(1, Math.round((at - start) / 1e3))) : "";
-        log.items.push({ kind: "end", id: ++log.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
+        log.items.push({ kind: "end", id: ++log.seq, text: [how, took, at && clock2(at)].filter(Boolean).join(" · "), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
         log.last = 0;
       }
     }

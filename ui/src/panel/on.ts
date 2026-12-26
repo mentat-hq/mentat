@@ -84,7 +84,7 @@ export function on(ev: Msg): void {
       break;
     case "chats_act": chatsAct(ev.act, ev.id); return;
     case "sides": document.body.classList.toggle("split", ev.split); document.body.classList.toggle("swapped", ev.swapped); return;
-    case "keyboard": takeKeyboard(); return;
+    case "keyboard": takeKeyboard(ev.late); return;
     case "chats_shown": document.body.classList.toggle("chats-away", !ev.on); return;
     case "rail_style": onRailStyle(ev.value); break;
 
@@ -221,9 +221,12 @@ function dropRuns(): void {
   put((x) => { x.queuedTasks = []; x.queuePaused = false; });
 }
 function onRestored(ev: Ev<"restored">): void {
+  // mentat starts (again, for a changed setting) with the saved chat, which lacks a message sent just before.
+  const at = !ev.run && s.busy ? s.log.findIndex((i) => i.id === v.runAsk) : -1, sent = at < 0 ? [] : s.log.slice(at);
+  if (at > 0 && s.log.slice(0, at).some((i) => i.k === "user")) return;  // the chat stands here already
   if (ev.run?.length) { dropRuns(); clearLog(); }  // this view just opened: what came before this answer is in the run too
   if (ev.run?.length || ev.messages?.length) dropFirst();
-  if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); }
+  if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages, sent); }
   setPastJobs(ev.chat);
   const off = ev.now ? Date.now() - ev.now : 0;  // the agent's clock can differ (Remote-SSH)
   replay(() => { for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off })); });

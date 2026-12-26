@@ -20,6 +20,8 @@ import shlex
 import subprocess
 from pathlib import Path
 
+from . import sietch
+
 # ---------------------------------------------------------------- searches
 
 _GREPS = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
@@ -395,10 +397,10 @@ def whitespace_only_diff(root: Path) -> bool:
     if not (root / ".git").exists():
         return False
     try:
-        raw = subprocess.run(["git", "diff"], cwd=root, capture_output=True, timeout=5).stdout.strip()
+        raw = subprocess.run(sietch.git_words(("diff",), root), cwd=root, capture_output=True, timeout=5).stdout.strip()
         if not raw:
             return False
-        nowsp = subprocess.run(["git", "diff", "-w"], cwd=root, capture_output=True, timeout=5).stdout.strip()
+        nowsp = subprocess.run(sietch.git_words(("diff", "-w"), root), cwd=root, capture_output=True, timeout=5).stdout.strip()
         return not nowsp
     except (OSError, subprocess.TimeoutExpired):
         return False

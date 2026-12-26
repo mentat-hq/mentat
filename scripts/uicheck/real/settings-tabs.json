@@ -1,6 +1,6 @@
 {
   "name": "settings-tabs",
-  "about": "Real VS Code check: Settings is one slim bar of tabs (Agent, Access, Project, Models, Build) with Update and settings.json at its right; each tab shows its cards side by side and fits without scrolling; arrow keys move between tabs. Person, Dec 19: tabs, wide over tall, no scrolling. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-tabs.json --theme dark,light",
+  "about": "Real VS Code check: Settings is one slim bar of tabs (Agent, Security, Project, Models, Build) with Update and settings.json at its right; each tab shows its cards side by side and fits without scrolling; arrow keys move between tabs. Person, Dec 19: tabs, wide over tall, no scrolling. Run: node scripts/vscode-real-check.mjs scripts/uicheck/real/settings-tabs.json --theme dark,light",
   "model": {
     "model": "fake:1b",
     "turns": [],
@@ -19,7 +19,7 @@
       "timeout": 8000
     },
     {
-      "assert": "(() => { const t = [...document.querySelectorAll('#secNav .tab')]; return t.map((x) => x.textContent).join() === 'Agent,Access,Project,Models,Build' && t[0].getAttribute('aria-selected') === 'true' && ['navUpdate', 'openJson', 'setBack'].every((i) => document.getElementById(i)) && !document.querySelector('#settingsPage .foot'); })()",
+      "assert": "(() => { const t = [...document.querySelectorAll('#secNav .tab')]; return t.map((x) => x.textContent).join() === 'Agent,Security,Project,Models,Build' && t[0].getAttribute('aria-selected') === 'true' && ['navUpdate', 'openJson', 'setBack'].every((i) => document.getElementById(i)) && !document.querySelector('#settingsPage .foot'); })()",
       "msg": "five tabs, Agent selected, Update and settings.json in the bar, no old title or footer"
     },
     {
@@ -40,8 +40,8 @@
       "js": "(() => { const t = document.querySelector('#secNav .tab'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true})); return document.activeElement.textContent; })()"
     },
     {
-      "assert": "document.querySelector('#secNav .tab[aria-selected=true]').textContent === 'Access' && !document.getElementById('sec-access').hidden && document.getElementById('sec-agent').hidden",
-      "msg": "ArrowRight moves to Access"
+      "assert": "document.querySelector('#secNav .tab[aria-selected=true]').textContent === 'Security' && !document.getElementById('sec-security').hidden && document.getElementById('sec-agent').hidden",
+      "msg": "ArrowRight moves to Security"
     },
     {
       "shot": "access"

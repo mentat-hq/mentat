@@ -21,7 +21,7 @@ export function setBusy(on: boolean): void {
   if (s.busy !== on) setTimeout(() => turnChats(on), 0);
   resetLoading();
   if (on) startLive();
-  else { v.runStart = 0; finishWork(); }
+  else { v.runStart = v.runAsk = 0; finishWork(); }
   put((x) => {
     x.busy = on;
     if (on) return;

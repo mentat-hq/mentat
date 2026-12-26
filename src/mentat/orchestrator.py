@@ -27,7 +27,7 @@ from . import facts as facts_mod
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
-from . import badcalls, ctxguard, llm, rewind, skipped, sources, typedanswer
+from . import badcalls, ctxguard, llm, rewind, sietch, skipped, sources, typedanswer
 from .checks import deadline_low
 from .toolfmt import CALL_TAGS, _bad_tool_call
 from .workspace import diff_from_undo
@@ -1435,7 +1435,7 @@ class Orchestrator:
         """Build a #87-style fresh-worker retry brief when a worker stopped mid-edit with uncommitted changes."""
         diff = ""
         try:
-            r = subprocess.run(["git", "diff"], cwd=self._work_root(), capture_output=True, text=True, errors="replace", timeout=10)
+            r = subprocess.run(sietch.git_words(("diff",), self._work_root()), cwd=self._work_root(), capture_output=True, text=True, errors="replace", timeout=10)
             if r.returncode == 0 and r.stdout.strip():
                 diff = r.stdout.strip()
         except Exception:  # noqa: BLE001 - non-git workspace or git unavailable

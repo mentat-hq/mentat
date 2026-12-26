@@ -265,6 +265,20 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .act[hidden] { display: none; }
 .act[aria-expanded="true"] { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 
+/* Security: a switch between its parts at the right end of the first heading, and Sietch's own rows. */
+.section:has(> .parts) { position: relative; }
+.parts + .card h2 { padding-bottom: 6px; }
+.parts { position: absolute; right: 0; top: -2px; z-index: 1; }
+.parts button { height: 18px; font-size: 12px; }
+.about { box-sizing: border-box; height: 42px; margin: 0; font-size: 12px; line-height: 1.45; color: var(--vscode-descriptionForeground); }
+.state { height: 20px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; line-height: 20px; color: var(--mode-soft); background: color-mix(in srgb, var(--mode-soft) 14%, transparent); }
+.state.off { color: var(--m-warn); background: color-mix(in srgb, var(--m-warn) 16%, transparent); }
+.why { grid-column: 1 / -1; height: 16px; margin: -8px 0 0; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.chip .mark { display: inline-flex; margin-right: 5px; color: var(--mode-soft); }
+.chip .mark svg { width: 11px; height: 11px; }
+.sites-no { position: absolute; inset: auto 1px 1px; margin: 0; padding: 5px 8px; border-radius: 0 0 7px 7px; font-size: 12px; line-height: 1.35; color: var(--m-warn); background: var(--vscode-sideBar-background); }
+.sites .chips-turn { right: 230px; top: 4px; }  /* the switch is at the right end */
+
 /* Try a PR (Build tab): a git graph. main is the trunk; each PR a lane with a dashed merge arrow back to it */
 #sec-build .text { width: 130px; }
 .graph-card h2 { display: flex; align-items: center; justify-content: space-between; }
@@ -341,6 +355,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 @container (max-width: 440px) {
   .tabs .tab { padding: 0 6px; }
   .section { gap: 12px; }
+  .section:has(> .parts) { gap: 8px; }
   .row { column-gap: 8px; }
   .label { flex-wrap: nowrap; }
   .combo { width: 170px; }
@@ -351,6 +366,8 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   .row.wide:has(.seg) .label { min-height: 20px; }
   .chips-add { margin-top: 4px; }
   .chips-turn { gap: 0; }
+  .sites .chips-turn { right: 0; top: 0; }
+  .about { height: 58px; }
   .chips-turn > span { min-width: 60px; font-size: 11px; }
   .chips-turn button { width: 20px; }
   .seg-wrap { flex-wrap: nowrap; gap: 0 8px; }
