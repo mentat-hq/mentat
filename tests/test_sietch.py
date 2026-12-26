@@ -155,9 +155,9 @@ def test_no_sign_in_for_git_gh_and_ssh(place, monkeypatch):
         code, out = run(place, "cat ~/.ssh/config ~/.ssh/id_x.pub ~/.config/gh/config.yml")
         assert code == 0 and "public" in out and "vi" in out
         out = run(place, f"grep -rs {VALUE} ~; env; cat /proc/*/environ | tr '\\0' '\\n'")[1]
-        assert VALUE not in out, [ln for ln in out.splitlines() if VALUE in ln][:5]
+        assert not [ln.partition("=")[0][:60] for ln in out.splitlines() if VALUE in ln]  # names only: the log is public
         for pid in {sietch.ROOM.proc.pid, sietch.ROOM.pid} if sietch.ROOM.proc else ():
-            assert VALUE.encode() not in Path(f"/proc/{pid}/environ").read_bytes()
+            assert not [v.partition(b"=")[0] for v in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0") if VALUE.encode() in v]
         (proj / "c.py").write_text("import os, socket\nos.chdir(os.path.expanduser('~'))\nsocket.socket(socket.AF_UNIX).connect('.agent.sock')")
         assert run(place, "python3 c.py")[0]
     assert "SSH_AUTH_SOCK" in os.environ and (home / ".ssh/mykey").read_text() == VALUE
