@@ -1,5 +1,6 @@
 """A "continue" after a stopped or unfinished run gets the original request, word for word, with what was added (#1265)."""
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -110,6 +111,28 @@ def test_go_ahead_to_a_question_of_mentats_own_is_not_about_the_stopped_request(
     o.run("is dev merged?")
     o.run("go ahead")
     assert "Original request:\ngo ahead" in got[1][0]
+
+
+@pytest.mark.parametrize("end, then", [("Done: merged it.", LONG), (STOPPED, "Original request:\ncontinue")])
+def test_that_go_ahead_neither_closes_nor_becomes_the_stopped_request(tmp_path: Path, end, then):
+    o, got = _chat(tmp_path, [STOPPED, end])
+    o.run(LONG)
+    o.run("is dev merged?")
+    o.run("go ahead")
+    assert o.request["text"] == LONG
+    o.run("continue")
+    assert then in got[2][0] and (LONG in got[2][0]) == (then == LONG)
+
+
+def test_a_message_as_the_run_ends_is_passed_on(tmp_path: Path, monkeypatch):
+    o, _ = _chat(tmp_path, [STOPPED])
+    sent = []
+    o.active_worker = SimpleNamespace(add_steer=sent.append)
+    o._chat_fn = lambda *_a, **_k: {"message": {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "steer_worker", "arguments": {"instruction": FIX}}}]}}
+    monkeypatch.setattr(o, "_added", lambda _item: setattr(o, "active_worker", None))   # the run ends right here
+    o.run(FIX)
+    assert sent and sent[0]["text"] == FIX
 
 
 def test_continue_after_a_talk_about_the_stop(tmp_path: Path):

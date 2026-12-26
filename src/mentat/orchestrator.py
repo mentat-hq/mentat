@@ -437,6 +437,7 @@ class Orchestrator:
         self._edit_reverts: list = []  # edits the edit check undid in this request (edittx), for the report
         self._request_lock = threading.RLock()
         self._request: dict | None = None   # the unfinished request where the chat has no record
+        self._aside = False   # the latest job was a "go ahead" to a question of mentat's own, not the open request
         self._request_images: tuple[str, list[str]] = "", []   # its text, and the pictures that came with it
         self.asked = ""   # how far this request asks to take the work: "commit", "push" or "pr" (facts.asked)
         self.jobs: int = 0  # dispatched requests; each is one worker line in the panel, however many runs it takes
@@ -482,6 +483,7 @@ class Orchestrator:
         self.last_plan = None
         self._undo_all = []
         self._request = None
+        self._aside = False
         self.reaction = None
         with self.lock:
             self.pending_steer = []
@@ -593,7 +595,7 @@ class Orchestrator:
         what comes in after that must not open its request again."""
         with self._request_lock if self.record is None else self.record.lock:
             before = self.request
-            if callable(change) and before is None:
+            if (callable(change) and before is None) or (self._aside and (callable(change) or change is None)):
                 return
             req = change(before) if callable(change) else change
             if self.record is not None:
@@ -627,7 +629,7 @@ class Orchestrator:
     def _open_request(self, text: str) -> dict | None:
         """The unfinished request that a "continue" goes on with. A "go ahead" to a question of mentat's own answers that."""
         yes = re.search(r"\b(go ahead|go on|proceed|next)\b", text, re.I)
-        return self.request if self._goes_on(text) and not (yes and self._asked_back() == "mentat") else None
+        return self.request if self._goes_on(text) and not self._aside and not (yes and self._asked_back() == "mentat") else None
 
     def _resolve(self, user_text: str, notes: str, images: list[str] | None) -> tuple[str, str, list[str] | None]:
         """(request, notes, pictures) for the worker. "continue" stands for the request that isn't finished yet."""
@@ -1103,13 +1105,13 @@ class Orchestrator:
         name = call.get("name", "")
         args = call.get("arguments") or {}
 
-        if name == "steer_worker" and self.active_worker is not None:
+        if name == "steer_worker" and (worker := self.active_worker) is not None:   # read once: the run can end meanwhile
             instruction = str(args.get("instruction") or user_text).strip()
             self._added({"text": user_text, "images": images})
-            if hasattr(self.active_worker, "add_steer"):
-                self.active_worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
+            if hasattr(worker, "add_steer"):
+                worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
             else:
-                self.active_worker.steer(instruction)
+                worker.steer(instruction)
             reply = f"Steered active worker: {instruction}"
             self.messages.append({"role": "assistant", "content": reply})
             return reply
@@ -1154,6 +1156,7 @@ class Orchestrator:
                  and not str(summary).rstrip().endswith("?") and not skipped.of(self.ui).steps
                  and not agent_mod.unfinished_edits(self.actions, self._work_root()))
         self._keep(None if clean else lambda req: {**req, "asks": str(summary).rstrip().endswith("?")})
+        self._aside = self._aside and not clean   # done: a "continue" is about the open request again
         return clean
 
     def submit(self, user_text: str, images: list[str] | None = None,
@@ -1279,23 +1282,23 @@ class Orchestrator:
                     self.messages.append({"role": "assistant", "content": ctl})
                 return ctl, True
 
-        if name == "steer_worker" and self.active_worker is not None:
+        if name == "steer_worker" and (worker := self.active_worker) is not None:   # read once: the run can end meanwhile
             instruction = str(args.get("instruction") or user_text).strip()
             self._added({"text": user_text, "images": images})
-            if hasattr(self.active_worker, "add_steer"):
-                self.active_worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
+            if hasattr(worker, "add_steer"):
+                worker.add_steer({"id": None, "text": instruction, "images": None, "from": "conductor"})
             else:
-                self.active_worker.steer(instruction)
+                worker.steer(instruction)
             return self._passed(f"Passed to the worker: {instruction}", waiting)
 
         if worker_active:
             # Never start a second worker beside the running one: hand the message to it as a steer.
             with self.lock:
                 self.asked = facts_mod.asked(user_text, self.asked)
-                self._added({"text": user_text, "images": images})
                 worker = self.active_worker
                 if worker is None:
                     self.pending_steer.append({"id": None, "text": user_text, "images": images})
+            self._added({"text": user_text, "images": images})
             if worker is not None:
                 worker.add_steer({"id": None, "text": user_text, "images": images})
             return self._passed("Passed to the running worker.", waiting)
@@ -1390,6 +1393,7 @@ class Orchestrator:
         req = self._open_request(user_text)
         answers = self.request if not req and self._asked_back() == "worker" else None   # its question: the request is still the same
         self.asked = facts_mod.asked(user_text, (req or answers).get("asked", "") if req or answers else self.asked if go_on else "")
+        self._aside = go_on and not req and not answers
         for it in list(self.pending_steer):  # typed while the conductor was still reading the request
             self.asked = facts_mod.asked(str(it.get("text") or ""), self.asked)
         if answers:
