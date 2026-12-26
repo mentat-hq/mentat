@@ -6,8 +6,10 @@ import { Icon } from "./dialogIcons";
 
 const ROW = 30, MOST = 12;       // dialogs.css
 const REST = 172;                // the title, the filter line, the foot and the room below the box
-const [high, setHigh] = createSignal(innerHeight);
-window.addEventListener("resize", () => { setHigh(innerHeight); });
+const [high, setHigh] = createSignal(innerHeight), [wide, setWide] = createSignal(innerWidth);
+window.addEventListener("resize", () => { setHigh(innerHeight); setWide(innerWidth); });
+/** How wide a list's box is inside. */
+export const inside = (): number => Math.min(560, wide() - 16) - 24;
 const top = () => Math.min(140, Math.max(8, high() * 0.14));
 /** How many whole rows the window has room for. */
 export const room = (): number => Math.max(2, Math.min(MOST, Math.floor((high() - top() - REST) / ROW)));

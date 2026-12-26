@@ -127,7 +127,9 @@ async function agentRules(): Promise<void> {
 
 // ---- starters ----
 const editFile = (path: string): void => { editing = true; post({ type: "editor_open", path }); };
-async function startersMenu(all: Rec[]): Promise<void> {
+const EDITOR = ["explain-file", "write-tests", "fix-problems"];  // mentat's own that ask about VS Code's open file: also in dialogs.css
+async function startersMenu(given: Rec[]): Promise<void> {
+  const all = given.filter((c) => !EDITOR.includes(str(c.id)) || (str(c.source) || "default") !== "default");
   const files = new Map(all.map((c) => [str(c.id), str(c.file)]));
   const items = (): Item[] => [{ value: "", icon: "add", label: "Add starter", about: "new prompt file" }, ...all.map((c): Item => {
     const id = str(c.id), file = str(c.file), pin = c.pin === true || pinned().includes(id), off = hidden().includes(id);

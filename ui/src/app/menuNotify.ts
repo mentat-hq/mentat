@@ -18,7 +18,7 @@ async function allow(): Promise<void> {  // only ever from a click
 /** ended: a run is over, which is no news when a queued message goes on with the next one. */
 function news(text: string, ended: boolean): void {
   if (!away()) return;
-  if (!document.title.startsWith("(1) ")) document.title = "(1) " + document.title;
+  if (!document.title.startsWith("(1) ")) document.title = `(1) ${document.title}`;
   if (!wanted) return;
   missed = can() === "default";
   // The panel draws the notification. Later than this event, which the panel still has to hear: it asks whether a run goes on.

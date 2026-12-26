@@ -2,7 +2,7 @@
 import { createMemo, createSignal, flush, For, Show } from "solid-js";
 import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
 import { Icon } from "./dialogIcons";
-import { Filter, List, More, room, useRows } from "./dialogList";
+import { Filter, inside, List, More, room, useRows } from "./dialogList";
 import { ask } from "./host";
 
 type Done<T> = (v: T | null) => void;
@@ -80,6 +80,7 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
   const [at, setAt] = createSignal<Folder>({ path: "", up: null, names: [] }), [why, setWhy] = createSignal("");
   const slots = () => Math.min(room(), 10);
   const rows = useRows(() => at().names.map((n) => ({ value: n, label: n, icon: "project" })), slots);
+  const parts = createMemo(() => crumbs(at().path, (inside() - 56) / 8));
   let box: HTMLElement | undefined, asked = 0;
   const open = async (path?: string) => {
     const mine = ++asked, got = await ask<Partial<Folder>>({ type: "folders", ...(path ? { path } : {}) });
@@ -105,7 +106,7 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
   return <div class="dl-box dl-pick" role="dialog" aria-modal="true" aria-label={p.o.title} ref={(el) => { box = el; }} onKeyDown={key}>
     <div class="dl-head"><span class="dl-title">{p.o.title}</span></div>
     <div class="dl-path"><button class="dl-ib" data-tip="Go up" aria-label="Go up" disabled={!at().up} onClick={up}><Icon name="up" /></button>
-      <For each={crumbs(at().path, (Math.min(560, innerWidth - 16) - 80) / 8)} keyed={false}>{(c, i) => <><Show when={i > 0 && c().name !== "/"}><span class="dl-by" aria-hidden="true">/</span></Show>
+      <For each={parts()} keyed={false}>{(c, i) => <><Show when={i > 1 || i === 1 && parts()[0]?.name !== "/"}><span class="dl-by" aria-hidden="true">/</span></Show>
         <button class="dl-crumb" aria-label={c().path} onClick={() => { void open(c().path); }}>{c().name}</button></>}</For></div>
     <Filter rows={rows} name="Find a folder" hint="Type to find a folder" />
     <List rows={rows} slots={slots()} name="Folders" none={!at().path ? "" : at().names.length ? "Nothing found" : "No folders in here"} take={into} />

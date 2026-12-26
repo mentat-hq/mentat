@@ -3403,6 +3403,7 @@
     Filter: () => Filter,
     List: () => List,
     More: () => More,
+    inside: () => inside,
     room: () => room,
     useRows: () => useRows
   });
@@ -3419,9 +3420,12 @@
   var MOST = 12;
   var REST = 172;
   var [high, setHigh] = createSignal2(innerHeight);
+  var [wide, setWide] = createSignal2(innerWidth);
   window.addEventListener("resize", () => {
     setHigh(innerHeight);
+    setWide(innerWidth);
   });
+  var inside = () => Math.min(560, wide() - 16) - 24;
   var top = () => Math.min(140, Math.max(8, high() * 0.14));
   var room = () => Math.max(2, Math.min(MOST, Math.floor((high() - top() - REST) / ROW)));
   function useRows(items, slots) {
@@ -3955,6 +3959,7 @@
       label: n2,
       icon: "project"
     })), slots);
+    const parts = createMemo2(() => crumbs(at().path, (inside() - 56) / 8));
     let box, asked = 0;
     const open = async (path) => {
       const mine = ++asked, got = await ask({
@@ -4019,12 +4024,12 @@
     insert(_el$33, createComponent(Icon2, { name: "up" }));
     insert(_el$32, createComponent(For, {
       get each() {
-        return crumbs(at().path, (Math.min(560, innerWidth - 16) - 80) / 8);
+        return parts();
       },
       keyed: false,
       children: (c, i) => [memo(() => {
         return memo(() => {
-          return !!(i > 0 && c().name !== "/");
+          return !!(i > 1 || i === 1 && parts()[0]?.name !== "/");
         })() ? _tmpl$102() : void 0;
       }), (() => {
         var _el$38 = _tmpl$92();
@@ -4122,7 +4127,7 @@
   }
   function place() {
     if (!root) return;
-    const wide = Math.min(340, innerWidth - 24), left = innerWidth - 12 - wide, up = innerHeight - 20 - Math.max(root.offsetHeight, 44);
+    const wide2 = Math.min(340, innerWidth - 24), left = innerWidth - 12 - wide2, up = innerHeight - 20 - Math.max(root.offsetHeight, 44);
     setHigh2([...document.querySelectorAll(".composer-card, .mode-strip, .model-line")].some((el) => {
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.right > left && r.bottom > up;
@@ -4453,7 +4458,7 @@
   }
   function news2(text, ended) {
     if (!away()) return;
-    if (!document.title.startsWith("(1) ")) document.title = "(1) " + document.title;
+    if (!document.title.startsWith("(1) ")) document.title = `(1) ${document.title}`;
     if (!wanted) return;
     missed = can() === "default";
     queueMicrotask(() => tell({ type: "notify", title: ["mentat", project].filter(Boolean).join(" · "), text, ended }));
@@ -4657,7 +4662,9 @@
     editing = true;
     post({ type: "editor_open", path });
   };
-  async function startersMenu(all) {
+  var EDITOR = ["explain-file", "write-tests", "fix-problems"];
+  async function startersMenu(given) {
+    const all = given.filter((c) => !EDITOR.includes(str(c.id)) || (str(c.source) || "default") !== "default");
     const files2 = new Map(all.map((c) => [str(c.id), str(c.file)]));
     const items = () => [{ value: "", icon: "add", label: "Add starter", about: "new prompt file" }, ...all.map((c) => {
       const id = str(c.id), file = str(c.file), pin2 = c.pin === true || pinned().includes(id), off = hidden().includes(id);
