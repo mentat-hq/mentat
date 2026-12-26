@@ -98,6 +98,10 @@ TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "3090": "gpu_name=RTX_3090 gpu_ram>=23.5",  # the used-card value option against a 5090
     "4060ti": "gpu_name=RTX_4060_Ti gpu_ram>=15.5 cpu_ram>=30 cpu_ram<=70",  # odin twin: 16 GB card, ~31 GB RAM
     "low": "gpu_name=RTX_3060 gpu_ram>=7.5",  # the 8 GB and 12 GB 3060s; the cheapest wins
+    # For tests on the processor: 32 of its threads are 16 real cores. Any small card will do, it only has to pass the setup's check.
+    # Cheap ones with a low fee per download, so that a small cap lasts for its test.
+    "cores": "gpu_name in [RTX_3060,RTX_3060_Ti,RTX_3070,RTX_4060,RTX_4060_Ti] gpu_ram>=7.5 cpu_cores_effective>=32 inet_down>=500 "
+             "inet_down_cost<=0.005 dph_total<=0.095",
 }
 # Relative LLM decode speed (tokens/s on the same model), 4090 = 1. Token generation is memory-bound, and a 5090
 # has 1.79 TB/s against 1.01 TB/s; 1.5 is a conservative prior until a same-task run on both measures it.
@@ -383,7 +387,8 @@ def ready_within(a: argparse.Namespace) -> float:
 
 def offers(tier: str, interruptible: bool, hours: float, allow_cn: bool = False, limit: int = 8,
            avoid: tuple = (), gb: float = guards.USUAL_GB, disk: int = MIN_DISK_GB) -> list[dict]:
-    got = vast("search", "offers", f"{TIERS[tier]} {COMMON} disk_space>={disk}", "-t", "bid" if interruptible else "on-demand",
+    # The tier last: when both name a field, vastai keeps the last one
+    got = vast("search", "offers", f"{COMMON} {TIERS[tier]} disk_space>={disk}", "-t", "bid" if interruptible else "on-demand",
                "-o", "dph_total", "--limit", "40")
     got = [o for o in (got if isinstance(got, list) else [])
            if (allow_cn or not str(o.get("geolocation") or "").endswith(", CN"))  # GitHub and Docker Hub pulls crawl there

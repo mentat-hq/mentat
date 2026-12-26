@@ -212,6 +212,7 @@ export function openSplit(id: number): void {
   put((x) => { x.splitJob = id; });
   sideSync();
   workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
+  workerView.play(s.live.play);
   updatePlanBtn();
   requestAnimationFrame(() => { workerView.sync(); chat.sync(); });
   renderLive();

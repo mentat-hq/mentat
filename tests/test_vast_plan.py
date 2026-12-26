@@ -279,3 +279,23 @@ def test_a_decision_plan_is_read_and_never_run(tmp_path):
     assert vast.ladder_says(str(plan), "MODEL") == "qwen3.8:27b-q3" and not (tmp_path / "ran").exists()
     plan.write_text("MODEL = pick()\n")
     assert vast.ladder_says(str(plan), "MODEL") is None
+
+
+def test_evals_offers_every_tier():
+    """A tier that only one of the two knows is refused after a minute of checks, or can't be picked."""
+    line = next(x for x in (REMOTE.parents[1] / ".github/workflows/evals.yml").read_text().splitlines() if x.strip().startswith("tier:"))
+    assert set(line.split("options: [")[1].split("]")[0].replace('"', "").split(", ")) == set(vast.TIERS)
+
+
+def test_a_tier_can_ask_for_more_than_every_tier_does(monkeypatch):
+    asked = []
+    monkeypatch.setattr(vast, "vast", lambda *a, **k: asked.append(a[2]) or [])
+    vast.offers("cores", False, 1.0)
+    assert asked[0].index("inet_down>=200") < asked[0].index("inet_down>=500")  # vastai keeps the last one
+
+
+def test_no_tier_asks_for_less_than_every_tier_must():
+    floor = {x for x in vast.COMMON.split() if "inet_down" not in x}
+    for name, tier in vast.TIERS.items():
+        assert not {x.split("=")[0].rstrip("<>") for x in floor} & {x.split("=")[0].rstrip("<>") for x in tier.split()}, name
+        assert all(int(x.split(">=")[1]) >= 200 for x in tier.split() if x.startswith("inet_down>=")), name

@@ -5,8 +5,8 @@ import { createEffect, createMemo, createStore, flush, For, Match, Show, Switch 
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { LEFT } from "../shared/chat/icons";
-import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, Rail, Ring, scroller } from "../shared/chat";
-import type { ComposerHandle } from "../shared/chat";
+import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, playFrom, Rail, Ring, scroller, turnDue, WORK_TURN } from "../shared/chat";
+import type { ComposerHandle, Turns } from "../shared/chat";
 import { apply, curRow, emptyLog } from "./model";
 import type { WorkerEvent, WorkerJob, WorkerLog, WorkerMeta, WorkerStep } from "./model";
 import { Transcript } from "./Transcript";
@@ -32,6 +32,8 @@ export interface WorkerView {
   /** Is the person using this view right now? */
   reading(): boolean;
   live(line: { act: string; detail: string } | null): void;
+  /** What the live line's logo plays, told by the chat panel. An editor tab keeps its own time. */
+  play(next: string): void;
   sync(): void;
   focus(): void;
   readonly job: number;
@@ -43,7 +45,7 @@ interface Store {
   log: WorkerLog;
   /** Nothing has happened yet. */
   empty: boolean;
-  live: { on: boolean; act: string; detail: string | undefined; time: string };
+  live: { on: boolean; act: string; detail: string | undefined; time: string; play: string };
   /** How many jobs this view has shown: a new one starts its steps at the current one again. */
   loads: number;
 }
@@ -81,16 +83,23 @@ function Steps(p: { steps: WorkerStep[]; loads: number }): JSX.Element {
   </section>;
 }
 
-function Model(p: { name: string; pct: number }): JSX.Element {
+function Model(p: { name: string }): JSX.Element {
   return <div class="wk-model"><Show when={p.name}>
     <ModelIcon name={p.name} /><span data-tip={p.name}>{p.name.split("/").pop()}</span>
-    <i data-tip={"Context: " + Math.round(p.pct * 100) + "%"}><Ring pct={p.pct} /></i>
   </Show></div>;
+}
+
+/** Where the chat has its mode switch and context ring. A worker has no mode of its own, so only the ring. */
+function Strip(p: { on: boolean; pct: number }): JSX.Element {
+  const label = () => Math.round(p.pct * 100) + "%";
+  return <div class="mode-strip"><Show when={p.on}><span class="status-cluster">
+    <span class={["ctx-usage", { warn: p.pct >= 0.7 && p.pct < 0.85, crit: p.pct >= 0.85 }]} role="img" aria-label={"Context: " + label()} data-tip={"Context: " + label()}><Ring pct={p.pct} /><span>{label()}</span></span>
+  </span></Show></div>;
 }
 
 /** Draws the view into root. load(job) shows a job, event(id, meta, ev) adds one live event. */
 export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): WorkerView {
-  const [s, set] = createStore<Store>({ meta: null, log: emptyLog(), empty: false, live: { on: false, act: "Thinking", detail: undefined, time: "" }, loads: 0 });
+  const [s, set] = createStore<Store>({ meta: null, log: emptyLog(), empty: false, live: { on: false, act: "Thinking", detail: undefined, time: "", play: "" }, loads: 0 });
   // Every change is drawn at once: the code after it reads and measures the page.
   function put(change: (d: Store) => void): void { set((d) => { change(d); }); flush(); }
   let logEl: HTMLElement | undefined, railEl: HTMLElement | undefined, composer: ComposerHandle | undefined;
@@ -110,7 +119,8 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     return <>
       <header class="wk-head">
         <Show when={opts.onBack}><button class="wk-back" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" onClick={() => opts.onBack?.()}><LineIcon d={LEFT} w={1.4} /></button></Show>
-        <span class="wk-title" data-tip={s.meta ? title() : undefined}>{s.meta ? title() || "Worker" : ""}</span>
+        {/* An editor tab already says it, so the row stays blank there, like the chat's. */}
+        <Show when={!opts.standalone}><span class="wk-title" data-tip={s.meta ? title() : undefined}>{s.meta ? title() || "Worker" : ""}</span></Show>
         <Show when={opts.onPopOut}><button class="wk-pop" data-tip="Open in an editor tab" aria-label="Open in an editor tab" onClick={() => opts.onPopOut?.(jobId)}>
           <LineIcon d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5" w={1.5} /></button></Show>
       </header>
@@ -118,7 +128,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
         <Show when={steps().length}><Steps steps={steps()} loads={s.loads} /></Show>
         <div class="wk-log" ref={(el) => { logEl = el; }}>
           {/* Last in the log whatever is added after it (order: 1) */}
-          <div class="wk-live"><Live on={s.live.on} act={s.live.act} detail={s.live.detail} time={s.live.time} icon={<span class="wk-dots"><i /><i /><i /></span>}
+          <div class="wk-live"><Live on={s.live.on} act={s.live.act} detail={s.live.detail} time={s.live.time} play={s.live.play}
             button={s.meta?.status === "needs" && !!opts.onNeeds} onClick={() => { if (s.meta?.status === "needs") opts.onNeeds?.(); }} /></div>
           <Transcript items={s.log.items} toggle={toggle} />
           <Show when={s.empty}><div class="wk-empty">The worker is starting...</div></Show>
@@ -126,8 +136,9 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
         <Rail ref={(el) => { railEl = el; }} />
       </div>
       <Composer placeholder="Reply to worker" disabled={!!s.meta && !isOpen(s.meta)} cls={{ card: "wk-card", input: "wk-input", send: "wk-send" }}
+        top={<Strip on={!!model()} pct={pct()} />}
         onSend={(text) => opts.post?.({ type: "worker_reply", job: jobId, text })} handle={(h) => { composer = h; }}>
-        <Model name={model()} pct={pct()} />
+        <Model name={model()} />
       </Composer>
     </>;
   }
@@ -162,7 +173,23 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     const row = curRow(d.log);
     if (row && d.log.cur) row.time = since(d.log.cur.start);
   }
-  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) put(tick); }, 1000);
+  const timer = setInterval(() => { if (root.isConnected && root.offsetParent !== null) { put(tick); workTurn(); } }, 1000);
+
+  const turns: Turns = { last: 0, act: "" };
+  let playTimer = 0;
+  function play(next: string): void {
+    clearTimeout(playTimer);
+    if (next) playFrom(root.querySelector<SVGElement>(".wk-live .work-icon"));
+    put((d) => { d.live.play = next; });
+  }
+  function workTurn(): void {
+    if (!opts.standalone) return;
+    const rest = !s.live.on || s.meta?.status === "needs", due = turnDue(turns, s.live.act, s.meta?.start || 0, !rest && !s.live.play);
+    if (rest && s.live.play) play("");
+    if (!due) return;
+    play("work");
+    playTimer = window.setTimeout(() => play(""), WORK_TURN);
+  }
 
   function setLive(d: Store, line: { act: string; detail: string } | null): void {
     if (!line || !isOpen(d.meta)) { d.live.on = false; return; }
@@ -202,6 +229,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
       if (ev) { d.empty = false; apply(d.log, ev, true, d.meta?.start); }
       if (meta) { d.meta = meta; metaChanged(d); }
     });
+    workTurn();
     chat.scroll();
     chat.syncSoon();
   }
@@ -209,7 +237,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     flush();
     const all = (selector: string) => Array.from(root.querySelectorAll(selector));
     const live = root.querySelector(".live-status.on");
-    return { job: jobId, title: root.querySelector(".wk-title")?.textContent || "", status: s.meta ? s.meta.status : "",
+    return { job: jobId, title: opts.standalone ? document.title : root.querySelector(".wk-title")?.textContent || "", status: s.meta ? s.meta.status : "",
       check: all(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
       model: root.querySelector(".wk-model")?.textContent || "", groups: all(".wk-group > button").map((r) => r.textContent || ""),
       live: live ? plain(live) : "", steps: all(".st").map(plain), says: all(".msg").map((r) => plain(r).slice(0, 200)),
@@ -220,7 +248,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     // The live line, fed by the chat panel from the worker's progress events (the same text as the chat's own line),
     // so the view shows what the model is doing between steps instead of sitting still. null hides it.
     live: (line) => put((d) => setLive(d, line)),
-    sync: () => { flush(); chat.sync(); }, focus: () => { flush(); input.focus(); },
+    play, sync: () => { flush(); chat.sync(); }, focus: () => { flush(); input.focus(); },
     get job() { return jobId; },
-    stop: () => { clearInterval(timer); dispose(); } };
+    stop: () => { clearInterval(timer); clearTimeout(playTimer); dispose(); } };
 }

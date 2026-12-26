@@ -934,6 +934,41 @@ def test_a_env_that_a_command_prints_is_masked_after_a_yes(tmp_path: Path, monke
     assert "S=••••" in a.access.mask(a.ws.run_command(cmd)) and asked[0] == "Allow this command?"
 
 
+@pytest.mark.parametrize("sandbox", [True, False])
+def test_a_key_file_in_the_folders_asks_before_a_command_opens_it(tmp_path: Path, monkeypatch, sandbox):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: sandbox)
+    ui = _ui(tmp_path)
+    (tmp_path / "proj/certs").mkdir()
+    for f in ("server.pem", "certs/a.key", "id_ed25519", "notes.txt"):
+        (tmp_path / "proj" / f).write_text("made-up-value\n")
+    (tmp_path / "proj/link.txt").symlink_to("server.pem")
+    for cmd in ["cat server.pem", "cat ./server.pem", "cat certs/a.key", f"cat {tmp_path}/proj/server.pem", "head id_ed25519", "cat link.txt",
+                "cd certs && cat a.key", "cat *.pem", "cat certs/*", "cat < server.pem", "python3 -c \"open('server.pem')\"", "python3 - <<'EOF'\nopen('server.pem')\nEOF",
+                "bash -c 'cd certs && cat a.key'", "cp server.pem x.txt", "awk 1 id_ed25519", "grep x server.pem", "git diff server.pem", "git add -p server.pem",
+                "git mv server.pem x.txt && cat x.txt", "git mv -f server.pem x.txt > new.pem", "git check-ignore --stdin -v -n < server.pem",
+                "grep -e x server.pem", "grep server.pem -e x", "grep -rnI --include='*.js' -A2 -C 2 x server.pem", "grep -n < server.pem x", "grep -- -e server.pem",
+                "grep -f server.pem notes.txt", "ag -t x server.pem", "git grep x -- server.pem", "grep -v *.pem", "git reset -p server.pem",
+                "find . -name '*.pem' -exec cat {} +", "curl --cacert server.pem https://example.com", "echo \"$(cat server.pem)\"", "for f in *.pem; do cat $f; done"]:
+        assert approvals.hands_off_asks(ui, cmd).endswith("holds credentials") and not approvals.runs_unasked(ui, cmd), cmd
+    for cmd in ["ls -l server.pem", "test -f server.pem", "stat server.pem", "git add server.pem", "git status --short server.pem", "git rm --cached server.pem",
+                "git mv server.pem certs", "git mv server.pem new.pem", "rm server.pem", "git check-ignore server.pem", "echo server.pem >> .gitignore", "openssl genrsa -out new.pem", "jq .key a.json", "sort -k1 notes.txt", "cat *.txt.old",
+                "pytest tests/test_pem.py", "npm run x.key", "git commit -m 'rotate server.pem'", "grep -rn server.pem .", "grep -rnI --include='*.js' --exclude-dir=x -A2 -C 2 -v server.pem .",
+                "rg -t js server.pem", "grep -e server.pem notes.txt", "git grep -n server.pem", "egrep -- server.pem notes.txt", "chmod 600 server.pem",
+                "touch server.pem", "git reset server.pem", "git restore --staged server.pem", "git ls-files server.pem", "find . -name '*.pem'",
+                "grep -rn x . --exclude='*.pem'", *["cd certs && cat server.pem", "bash -c 'ls server.pem'"] * sandbox]:  # without the sandbox these two always ask
+        assert approvals.runs_unasked(ui, cmd), f"{cmd}: {approvals.hands_off_asks(ui, cmd)}"
+
+
+def test_a_wildcard_in_a_large_folder_is_checked_quickly(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    ui = _ui(tmp_path)
+    (tmp_path / "proj/data").mkdir()
+    for n in range(20000):
+        (tmp_path / f"proj/data/{n}.csv").touch()
+    start = time.monotonic()
+    assert approvals.runs_unasked(ui, "wc -l data/*.csv | tail -1") and time.monotonic() - start < 5
+
+
 def test_the_projects_own_env_does_not_ask(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
     ui = _ui(tmp_path, zones=("dl",))  # the project isn't a picked folder

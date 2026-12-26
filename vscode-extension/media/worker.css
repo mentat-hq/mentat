@@ -2,16 +2,15 @@
      live line and composer are the main chat's own parts (ui/src/shared/chat), styled by panel.css and rail.css; this file
      only adds the header, the steps card, the tool lines and the model label. Every row has a fixed height; command
      output is a fixed 3-line tail; calls and thoughts are folded. */
-  body.worker-page { background: var(--vscode-editor-background); font-size: 12.5px; }
+  body.worker-page { font-size: 12.5px; }
   body.worker-page #wkRoot { flex: 1 1 auto; min-height: 0; }
   .wk { display: flex; flex-direction: column; min-height: 0; min-width: 0; container-type: inline-size;
-    background: var(--vscode-editor-background, var(--vscode-sideBar-background)); }
+    background: var(--vscode-sideBar-background); }
   .wk-head button { flex-shrink: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none;
     color: var(--vscode-descriptionForeground); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .wk-head button:hover { background: var(--vscode-toolbar-hoverBackground, rgba(127,127,127,0.14)); color: var(--vscode-foreground); }
   .wk-head button svg { width: 14px; height: 14px; }
-  .wk-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px;
-    border-bottom: 1px solid var(--vscode-panel-border); min-width: 0; }
+  .wk-head { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding: 0 10px 0 8px; min-width: 0; }
   .wk-title { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-descriptionForeground); }
   .wk-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   /* Steps the worker set itself: one card, ticked in place, above the thread, which scrolls under it. */
@@ -65,21 +64,23 @@
   .wk-live:not(:has(.on)) { display: none; }
   .wk-live .live-status { z-index: auto; height: 20px; padding: 0 2px; gap: 9px; background: none; font-size: 12px; }
   .wk-live .live-act { font-weight: 400; max-width: 70%; }
-  .wk-dots { display: inline-flex; gap: 3px; flex-shrink: 0; }
-  .wk-dots i { width: 3.5px; height: 3.5px; border-radius: 50%; background: var(--mode-soft); animation: wc-dot 1.2s ease-in-out infinite; }
-  .wk-dots i:nth-child(2) { animation-delay: 0.2s; }
-  .wk-dots i:nth-child(3) { animation-delay: 0.4s; }
   .wk.needs .wk-live .live-status { cursor: pointer; }
   .wk.needs .wk-live .live-act, .wk.needs .wk-live .live-quote { color: var(--mode-accent); opacity: 1; }
-  .wk.needs .wk-dots i { animation: none; opacity: 0.4; }
   .wk-end { height: 20px; line-height: 20px; padding: 0 2px; font-size: 12px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wk-end::before { content: "✓"; color: var(--mode-soft); font-weight: 700; margin-right: 6px; }
   .wk-end.stopped::before { content: "■"; color: var(--mode-soft); font-size: 9px; }
   .wk-end.bad::before { content: "!"; color: var(--m-danger); }
   .wk-empty { color: var(--vscode-descriptionForeground); font-style: italic; }
-  /* The chat's slim input, then the worker's model and context: a label, not a menu. */
-  .wk > .composer-wrap { background: inherit; padding-bottom: 5px; }
-  .wk.closed > .composer-wrap { border-top: 0; }
+  /* The chat's input, row for row: the strip (context only), the slim box, the model as a label, not a menu. */
+  .wk > .composer-wrap { padding-bottom: 5px; }
+  .wk .mode-strip { height: 22px; }
+  .wk .ctx-usage { cursor: default; }
+  .wk .ctx-usage:hover { background: none; }
+  /* Finished: no box, so what is left shares one line. */
+  .wk.closed > .composer-wrap { border-top-color: transparent; display: flex; align-items: center; justify-content: flex-end; }
+  .wk.closed :is(.mode-strip, .wk-model) { height: 18px; margin: 0; }
+  .wk.closed .mode-strip { flex: none; }  /* a long model name gives way, not the ring */
+  .wk.closed .wk-model { min-width: 0; }
   .wk.closed > .composer-wrap::before, .wk.closed .composer-card { display: none; }
   .wk-card { flex-direction: row; align-items: flex-end; gap: 4px; padding: 6px 8px; }
   .wk-card .composer-bar { padding: 0; }
@@ -87,12 +88,13 @@
   .wk-model { display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 18px; margin-top: 4px; padding: 0 8px; font-size: 11px; opacity: 0.85; }
   .wk-model span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wk-model svg { width: 12px; height: 12px; }
-  .wk-model i { display: inline-flex; margin-left: 3px; }
   @container (max-width: 420px) { .wk-steps .st { grid-template-columns: 14px 46px minmax(0, 1fr) 44px; padding: 0 8px; } }
-  /* Wide: the chat's own column, gutter and gaps (panel.css). */
-  @media (min-width: 1280px) {
-    .wk { --wk-g: max(24px, calc((100% - 720px) / 2)); }
-    .wk .wk-log { padding: 12px var(--wk-g) 12px calc(var(--wk-g) + 14px); }
-    .wk-check { margin: 12px var(--wk-g) 0 calc(var(--wk-g) + 14px); }
+  /* Wide: the chat's own column, gutter and gaps (panel.css), from the same width: 640px less the split's border. */
+  @container (min-width: 639px) {
+    .wk-body { --wk-g: max(24px, calc((100cqw - 720px) / 2)); }
+    .wk-log { padding: 12px var(--wk-g); }
+    .wk-check { margin: 12px var(--wk-g) 0; }
+    .wk-log .msg.user { max-width: min(78%, 520px); border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
+      background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background)); }
     .wk > .composer-wrap { width: 100%; max-width: 748px; margin: 0 auto; padding-inline: 12px; box-sizing: border-box; }
   }
