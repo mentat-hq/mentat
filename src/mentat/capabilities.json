@@ -600,7 +600,8 @@
    "id": "sietch",
    "cli": [
     "sietch",
-    "sietch --every"
+    "sietch --every",
+    "/trust"
    ],
    "ui": [
     "settings:sandbox",
