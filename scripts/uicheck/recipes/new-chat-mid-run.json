@@ -1,6 +1,6 @@
 {
   "name": "new-chat-mid-run",
-  "about": "New chat while a run is going (issue 889): what the old run still says never shows in the new chat, and a message sent before the agent has answered keeps its bubble, still, in its place.",
+  "about": "A chat is not left while its worker runs (issue 1229): /clear says why, and the run goes on in its chat. After Stop it works: nothing of the old run shows in the new chat (issue 889), and a message sent before the agent has answered keeps its bubble, still, in its place.",
   "orchestrator": true,
   "model": {
     "model": "fake:1b",
@@ -15,6 +15,11 @@
     {"send": "first task"},
     {"wait": "s.busy && document.querySelectorAll('.wchip').length === 1", "timeout": 15000},
     {"sleep": 1000},
+    {"js": "window.__mentat.send('/clear'); true"},
+    {"wait": "s.messages.some((m) => m.text.includes('stop it first'))", "timeout": 8000},
+    {"assert": "s.busy && s.messages[0].text === 'first task' && document.querySelectorAll('.wchip.working').length === 1", "msg": "the run goes on, in its chat"},
+    {"click": "#stopBtn"},
+    {"wait": "!s.busy", "timeout": 15000},
     {"js": "window.__seen = []; window.__watch = () => { const log = document.getElementById('log'), hi = [...log.querySelectorAll('.msg-user, .user')].find((e) => e.textContent.includes('say hi')); const r = hi && hi.getBoundingClientRect(); window.__seen.push({ old: /Stopped|first task|First task/i.test(log.textContent), at: r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : '' }); window.__raf = requestAnimationFrame(window.__watch); }; window.__mentat.send('/clear'); window.__watch(); true"},
     {"sleep": 0},
     {"js": "window.__mentat.send('say hi'); true"},

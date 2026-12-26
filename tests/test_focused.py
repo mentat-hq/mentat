@@ -255,11 +255,12 @@ def test_the_workers_own_commit_is_the_change_not_the_base(tmp_path: Path):
 
 
 @pytest.mark.skipif(not approvals.sandbox_ready(), reason="needs bubblewrap")
-def test_a_test_that_fails_only_in_the_sandbox_is_not_the_changes_fault(tmp_path: Path):
+def test_a_test_that_fails_only_in_the_sandbox_is_not_the_changes_fault(tmp_path: Path, monkeypatch):
     """#311: the check ran in the write sandbox, its comparison on base outside it, so the change got the blame."""
     _repo(tmp_path)
     outside = tmp_path.parent / f"{tmp_path.name}-outside"
     outside.mkdir()
+    monkeypatch.setenv("OUTSIDE", str(outside))  # so the sandbox shows it
     (tmp_path / "mod.py").write_text("def add(a, b):\n    return a + b\n")
     body = f"import os\ndef test_old():\n    assert os.access({str(outside)!r}, os.W_OK), 'can not write'\n"
     (tmp_path / "tests" / "test_other.py").write_text(body)
@@ -288,7 +289,7 @@ def test_the_rerun_has_the_projects_python_and_a_writable_cache(tmp_path: Path, 
     """#311: 19 tests failed only in this re-run, on the system's python3 and on a cache folder in read-only /tmp."""
     seen = []
     monkeypatch.setattr(focused.edittx, "python_cmd", lambda root: ["/proj/.venv/bin/python"])
-    monkeypatch.setattr("mentat.approvals.sandbox_argv", lambda cmd, zones, cwd: ["box", cmd])
+    monkeypatch.setattr("mentat.approvals.sandbox_argv", lambda cmd, zones, cwd, **k: ["box", cmd])
     monkeypatch.setattr(focused.subprocess, "run", lambda cmd, **k: seen.append((cmd, k["env"])) or SimpleNamespace(
         returncode=1, stdout="PASSED tests/test_a.py::test_b[one two]\n", stderr=""))
     run = focused.pytest(tmp_path, ["tests/test_a.py"], zones=[tmp_path])

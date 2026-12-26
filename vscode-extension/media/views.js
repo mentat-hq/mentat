@@ -14450,6 +14450,7 @@
     if (free()) input.focus();
   }
   var newChat = () => {
+    if (s.busy) return;
     closeSettings();
     post({ type: "clear" });
     emptyChat(true);
@@ -15384,6 +15385,10 @@
       case "/stats":
       case "/update":
         setInput("");
+        if (cmd === "/clear" && s.busy) {
+          addNote2("stays" + Date.now(), "A worker is running: stop it first.");
+          return true;
+        }
         post({ type: cmd === "/undo" ? "undo" : cmd === "/rollback" ? "rollback" : cmd === "/clear" ? "clear" : cmd === "/stats" ? "stats" : "update" });
         if (cmd === "/clear") emptyChat(true);
         return true;

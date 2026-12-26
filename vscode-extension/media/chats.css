@@ -11,7 +11,7 @@ button { margin: 0; border: 0; background: none; color: inherit; font: inherit; 
 .row.on, body.ghost [data-act="ghost"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
 body.vscode-high-contrast .row.on { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
 button:focus-visible, .row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-body.busy :is(.chat:not(.on), [data-act="ghost"]) { opacity: .5; cursor: default; }  /* not during a run */
+body.busy :is(.chat:not(.on), [data-act="new"], [data-act="ghost"]) { opacity: .5; cursor: default; }  /* not during a run */
 .day { height: 30px; padding-left: 8px; font-size: 11px; line-height: 38px; color: var(--vscode-descriptionForeground); }
 .state { display: grid; place-items: center; flex-shrink: 0; width: 14px; height: 14px; margin-left: auto; }  /* one spot for every state, kept when empty */
 .state .work { width: 12px; height: 12px; animation: work-spin 1.1s linear infinite; }
@@ -20,8 +20,8 @@ body.busy :is(.chat:not(.on), [data-act="ghost"]) { opacity: .5; cursor: default
 .row i { width: 7px; height: 7px; border-radius: 50%; background: var(--mode-accent); }
 #list { flex: 1 1 0; min-height: 0; overflow: hidden; }
 .r-del { position: absolute; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 4px; visibility: hidden; }
-.chat:is(:hover, :focus-within) .r-del { visibility: visible; }
-.chat:not(.on):is(:hover, :focus-within) > span { margin-right: 20px; }
+body:not(.busy) .chat:is(:hover, :focus-within) .r-del { visibility: visible; }
+body:not(.busy) .chat:not(.on):is(:hover, :focus-within) > span { margin-right: 20px; }
 .r-del:is(:hover, :focus-visible) { color: var(--m-danger); }
 .r-del svg { width: 11px; height: 11px; }
 /* Behind the Settings box, like mentat's own page (settings.css). */

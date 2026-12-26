@@ -1156,37 +1156,37 @@ def read_guard_log(path: str) -> str:
     except OSError:
         return ""
 
-def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False) -> list[str] | None:
+def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
+                 keep: list[Path] = ()) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
-    script the model just wrote. None when bwrap isn't installed or can't make namespaces here."""
+    script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
+    folders in `keep`. None when bwrap isn't installed or can't make namespaces here."""
     if isinstance(zones, ReadOnly):
         return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
         return None
     exe = shutil.which("bwrap") or "bwrap"
-    home = (home or Path.home())
-    argv = [exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    home = (home or Path.home()).resolve()
+    tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
+    from . import sietch
+    front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
+    room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
+    argv = [*room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
-    tmp = _sandbox_tmp()  # TMPDIR is writable. Without `scratch`, /tmp is read-only like the rest: a write there asks
     if tmp:
-        argv += _scratch_binds() if scratch else []
+        argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
     extra = [home / c for c in _HOME_CACHES]
-    for z in zones:  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
-        dotgit = Path(z) / ".git"
-        if dotgit.is_file():
-            m = re.match(r"gitdir:\s*(.+)", dotgit.read_text(errors="replace").strip())
-            if m:
-                gd = (Path(z) / m.group(1)).resolve()
-                extra.append(gd.parent.parent if gd.parent.name == "worktrees" else gd)
+    repos = [g for z in zones for g in sietch.git_folders(Path(z), home)]
+    extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    argv += ["--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
 
 # A private /dev hides the graphics card, which training and model scripts need.
@@ -1274,11 +1274,16 @@ def scratch_note(ui, command: str) -> str:
     return (f"\nnote: /tmp was the computer's own here. Files you made in /tmp are in {_sandbox_tmp()}." if not scratch_for(ui, command)
             else f"\nnote: /tmp was your scratch folder {_sandbox_tmp()} here. For a file in the computer's own /tmp, give its full path.")
 
-def _scratch_binds() -> list[str]:
+def _scratch_binds(boxed: bool = False) -> list[str]:
     """The scratch folder as /tmp, with what commands need from the real one: services' sockets (the display's, a
-    database's) and what the environment names there (an ssh agent's)."""
+    database's) and what the environment names there (an ssh agent's). In the sandbox (`boxed`) not the display's or an editor's."""
     named = sorted({v for k, v in os.environ.items() if v.startswith("/tmp/") and k != "TMPDIR" and os.path.exists(v)}
                    | {str(f) for f in _TMP.glob("*") if f.is_socket()})
+    if boxed:
+        from . import sietch
+        named = [v for v in named if not Path(v).is_socket() or sietch.tmp_socket(Path(v))]
+        hide = {v: sietch.masks_in(Path(v)) if os.path.isdir(v) else [] for v in named}
+        return ["--bind", _sandbox_tmp(), "/tmp", *(x for v, h in hide.items() if h is not None for x in ("--ro-bind-try", v, v, *h))]
     return ["--bind", _sandbox_tmp(), "/tmp", *(x for v in [*named, "/tmp/.X11-unix"] for x in ("--ro-bind-try", v, v))]
 
 def approved_argv(command: str, cwd: Path) -> list[str] | None:
