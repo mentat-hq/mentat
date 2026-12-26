@@ -14848,6 +14848,7 @@
     });
     sideSync();
     workerView.load({ meta: jobMeta(job), events: jobEvents.get(id) ?? [] });
+    workerView.play(s.live.play);
     updatePlanBtn();
     requestAnimationFrame(() => {
       workerView.sync();
