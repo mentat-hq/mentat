@@ -1,0 +1,140 @@
+"""llama.cpp, downloads and the update in mentat's page (src/mentat/webengine.py)."""
+import json
+import os
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from mentat import cli, engine, webengine
+from test_webhost import answer, host, until  # noqa: F401  (host is a fixture)
+
+pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
+MODELS = [{"name": "gemma4:12b", "bytes": 7.6e9, "loaded": True}, {"name": "qwen3.5:4b", "bytes": 2.8e9, "loaded": False}]
+# In place of mentat: says what WORDS has for its arguments. "wait" waits for Ctrl+C.
+MENTAT = """#!{python}
+import json, os, signal, sys
+with open(os.environ["HOME"] + "/calls", "a") as f: f.write(json.dumps([sys.argv[1:], os.getcwd(), os.environ.get("MENTAT_MODEL_ENSURE")]) + "\\n")
+say, code = json.load(open(os.environ["HOME"] + "/say"))
+print(say.replace("wait", ""), end="", flush=True)
+if "wait" in say:
+    try: signal.pause()
+    except KeyboardInterrupt: sys.exit(1)
+sys.exit(code)
+"""
+
+
+@pytest.fixture(autouse=True)
+def mentat(tmp_path, monkeypatch):
+    """`mentat(says, code)`: what the next program of mentat's says. `mentat.calls()`: how it was called."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    (home / "mentat").write_text(MENTAT.replace("{python}", sys.executable))
+    (home / "mentat").chmod(0o755)
+    monkeypatch.setattr(webengine, "sys", SimpleNamespace(executable=str(home / "mentat")))
+    monkeypatch.setattr(engine, "models", lambda: MODELS)
+
+    def says(text, code=0):
+        (home / "say").write_text(json.dumps([text, code]))
+    says.calls = lambda: [json.loads(x) for x in (home / "calls").read_text().splitlines()] if (home / "calls").exists() else []
+    return says
+
+
+def notices(host, name):  # noqa: F811
+    return [m for m in host.page if m.get("type") == "notice" and m["notice"] == name]
+
+
+def ended(host, name):  # noqa: F811
+    until(lambda: notices(host, name) and "percent" not in notices(host, name)[-1])
+    return notices(host, name)[-1]
+
+
+def test_the_models_and_the_engine(host, monkeypatch):  # noqa: F811
+    asked = []
+    for name in ("start", "stop", "unload", "remove"):
+        monkeypatch.setattr(engine, name, lambda *a, n=name: asked.append((n, *a)) or f"{n}ed gemma4:12b")
+    assert answer(host, "engine_models", {"type": "engine_models", "id": "p1"}) == {
+        "type": "engine_models", "id": "p1", "models": [{"name": "gemma4:12b", "size": "7.6 GB"}, {"name": "qwen3.5:4b", "size": "2.8 GB"}]}
+    assert "GPU is free" in answer(host, "notice", {"type": "engine", "act": "unload"})["text"]
+    answer(host, "notice", {"type": "engine", "act": "start"})
+    answer(host, "engine_models", {"type": "engine", "act": "remove", "name": "qwen3.5:4b"})
+    for act, name in (("remove", "../../x"), ("remove", None), ("uninstall", ""), ("get", "--help"), (["x"], "")):
+        host.on_message({"type": "engine", "act": act, "name": name})
+    answer(host, "engine_models", {"type": "engine_models"})
+    assert asked == [("unload",), ("start",), ("remove", "qwen3.5:4b")]
+
+
+def test_an_engine_that_refuses_says_why(host, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(engine, "unload", lambda: (_ for _ in ()).throw(RuntimeError("The GPU is in use")))
+    got = answer(host, "notice", {"type": "engine", "act": "unload"})
+    assert got["level"] == "error" and "The GPU is in use" in got["text"]
+
+
+def test_a_download_shows_how_far_it_is_and_the_agent_starts_with_it(host, mentat):  # noqa: F811
+    mentat("  mmproj.gguf\n\r  0.1 / 0.2 GB (45%)")
+    before = host.proc
+    host.on_message({"type": "engine", "act": "get", "name": "qwen3.5:4b"})
+    assert ended(host, "model qwen3.5:4b")["text"] == "Downloaded qwen3.5:4b."
+    first, second = notices(host, "model qwen3.5:4b")[:2]
+    assert first["percent"] is None and first["stop"] and second["percent"] == 45
+    until(lambda: host.proc and host.proc is not before)
+    assert mentat.calls() == [[["-P", "-m", "mentat", "use", "qwen3.5:4b"], os.environ["HOME"], "off"]]
+
+
+def test_a_download_can_be_stopped(host, mentat):  # noqa: F811
+    mentat("(5%)wait")
+    host.on_message({"type": "engine", "act": "get", "name": "qwen3.5:4b"})
+    until(lambda: any(m.get("percent") == 5 for m in notices(host, "model qwen3.5:4b")))
+    host.on_message({"type": "engine", "act": "get", "name": "qwen3.5:4b"})  # one is enough
+    host.on_message({"type": "notice_stop", "notice": ["x"]})
+    host.on_message({"type": "notice_stop", "notice": "model qwen3.5:4b"})
+    assert "Stopped" in ended(host, "model qwen3.5:4b")["text"] and len(mentat.calls()) == 1
+
+
+@pytest.mark.parametrize("says, code, level, text", [
+    ("  [ok] mentat is already up to date.\n", 0, "info", "mentat is up to date."), ("  [ok] mentat 9 is installed\n", 0, "info", "mentat is updated."),
+    ("\x1b[31m  [fail] uv not found\x1b[0m\n", 1, "error", "uv not found")])
+def test_an_update_ends_with_one_line(host, mentat, says, code, level, text):  # noqa: F811
+    mentat(says, code)
+    host.on_message({"type": "update"})
+    got = ended(host, "update")
+    assert got["level"] == level and text in got["text"] and "\x1b" not in got["text"] and "[fail]" not in got["text"]
+    assert mentat.calls() == [[["-P", "-m", "mentat", "update"], os.environ["HOME"], "off"]]
+
+
+def test_an_update_cannot_be_cut_in_half(host, mentat):  # noqa: F811
+    mentat("wait")
+    host.on_message({"type": "update"})
+    part = next(p for p in host.parts if isinstance(p, webengine.Engine))
+    proc = until(lambda: part.work.get("update"))
+    part.stop("update")
+    assert proc.poll() is None and not part.stopped
+    webengine._end(proc)
+    ended(host, "update")
+
+
+def test_a_missing_default_comes_by_itself_and_another_model_waits_for_a_yes(host, mentat, monkeypatch):  # noqa: F811
+    mentat("Default model 1 of 1: qwen3.5:4b\n(100%)")
+    monkeypatch.delenv("MENTAT_LLAMACPP_API")
+    monkeypatch.setattr(cli, "ensure_defaults", lambda r, check_only, emit: emit({"missing": ["qwen3.5:4b"], "ask": ["gemma4:12b", "gema4"]}) or 0)
+    host.settings_changed()
+    assert ended(host, "models")["text"] == "Downloaded qwen3.5:4b."
+    assert ended(host, "model gemma4:12b")["get"] == "gemma4:12b" and "doesn't know" in ended(host, "model gema4")["text"]
+    until(lambda: host.up)
+    answer(host, "engine_models", {"type": "engine_models"})
+    assert [c[0][3:] for c in mentat.calls()] == [["models", "ensure"]]  # once, though the agent started again
+
+
+def test_the_statistics_get_what_only_this_side_knows(host, monkeypatch, tmp_path):  # noqa: F811
+    smi = tmp_path / "home" / "nvidia-smi"
+    smi.write_text("#!/bin/sh\necho 'RTX 4080, 9000, 16376, 37'\necho 'Other, 1, 2, 3'\n")
+    smi.chmod(0o755)
+    monkeypatch.setenv("PATH", str(smi.parent), prepend=os.pathsep)
+    with host.lock:
+        host._from_agent({"type": "stats", "stats": {"model": "gemma4:12b"}})
+        assert "stats" not in host.kinds()  # it isn't worked out under the lock
+    until(lambda: "stats" in host.kinds())
+    got = next(m for m in host.page if m["type"] == "stats")["stats"]
+    assert got["vram"] == {"name": "RTX 4080", "used_mb": 9000, "total_mb": 16376, "util_pct": 37} and got["model"] == "gemma4:12b"
+    assert got["loaded"] == [{"name": "gemma4:12b", "size": "7.6 GB", "until": ""}] and got["ext_version"] == webengine.__version__

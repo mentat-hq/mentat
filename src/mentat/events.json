@@ -12,6 +12,7 @@
    "extension"
   ],
   "allow_list": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -199,6 +200,9 @@
   ],
   "end": [
    "panel"
+  ],
+  "engine_models": [
+   "agent"
   ],
   "error": [
    "agent",
@@ -446,6 +450,7 @@
    "panel"
   ],
   "rail_style": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -512,6 +517,7 @@
    "panel"
   ],
   "run_init": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -521,6 +527,7 @@
    "panel"
   ],
   "saved": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -553,6 +560,7 @@
    "panel"
   ],
   "set_history_days": [
+   "agent",
    "extension"
   ],
   "set_incognito": [
@@ -568,6 +576,7 @@
    "extension"
   ],
   "settings": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -623,6 +632,7 @@
    "panel"
   ],
   "starters": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -631,10 +641,12 @@
    "panel"
   ],
   "starters_menu_request": [
+   "agent",
    "extension",
    "panel"
   ],
   "state": [
+   "agent",
    "extension",
    "panel"
   ],
@@ -698,6 +710,7 @@
    "panel"
   ],
   "update": [
+   "agent",
    "extension"
   ],
   "usage": [

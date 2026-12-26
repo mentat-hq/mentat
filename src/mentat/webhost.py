@@ -28,7 +28,9 @@ from html import escape
 from pathlib import Path
 
 from . import demo, settings, tui, web
+from .webengine import Engine
 from .webprojects import Projects
+from .websettings import Settings
 from .webstate import State
 
 HERE = Path(__file__).resolve().parent
@@ -53,7 +55,7 @@ class Host:
         self._stop: threading.Timer | None = None
         self.closed = self.stale = False  # stale: the agent runs with older settings
         self._work_in(folders)
-        self.parts = [Projects(self)]
+        self.parts = [Projects(self), Settings(self), Engine(self)]
         self._jobs = ThreadPoolExecutor(4, "mentat-page")
 
     def _work_in(self, folders: list[Path]) -> None:
