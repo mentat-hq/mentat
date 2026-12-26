@@ -1415,13 +1415,14 @@ class Orchestrator:
             out.append("Changed so far: " + ", ".join(f"{p} (+{a} −{r})" for p, a, r in files[:12]))
         return "".join(x + "\n" for x in out)
 
-    def _announce_run(self, kind: str, title: str) -> None:
-        """Tell the panel a new worker run starts, so each run gets its own labelled step list (#worker-steps)."""
+    def _announce_run(self, kind: str, title: str, brief: str = "") -> None:
+        """Tell the panel a new worker run starts, so each run gets its own labelled step list (#worker-steps).
+        A bench run is incognito and saves no worker log, so what the worker was told goes in here (docs/self-hosting-benchmark.md)."""
         emit = getattr(self.ui, "emit", None)
         if callable(emit):
             first = next((ln.strip() for ln in str(title or "").splitlines() if ln.strip()), "")
             emit({"type": "run_start", "run": self.worker_runs, "kind": kind, "title": first[:120],
-                  "model": self.worker_model})
+                  "model": self.worker_model, **({"brief": brief} if os.environ.get("MENTAT_TRACE_SOURCE") == "bench" else {})})
 
     def _late_for_retry(self, summary: str, started: float) -> bool:
         """#649: a retry worker is due (checks still fail, or a stop mid-edit) but the bench deadline is near."""
@@ -1475,7 +1476,7 @@ class Orchestrator:
         for it in early:
             worker.add_steer(it)
         self.worker_runs += 1
-        self._announce_run(kind, title or brief)
+        self._announce_run(kind, title or brief, brief)
         if self.cancel.is_set():
             raise agent_mod.Cancelled()
         summary, used_plan, worker_ok = "", None, False

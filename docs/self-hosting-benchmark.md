@@ -143,7 +143,7 @@ Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
 - `steer_answered`, `steer_latency_s`: whether a mid-run message from the person was picked up
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
-- transcript (`events.jsonl`) and `diff.patch` saved for every task, and the end of the engine's `server.log` for one that fails
+- transcript (`events.jsonl`; `run_start` holds what each worker was told, the conductor's notes included) and `diff.patch` saved for every task, and the end of the engine's `server.log` for one that fails
 - `seed` and `env`: the sampling seed and every `MENTAT_` setting of the run, in `summary.json` next to the commit and
   the model's checksum. Names that look like a key, token, secret or password are left out
 - `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
