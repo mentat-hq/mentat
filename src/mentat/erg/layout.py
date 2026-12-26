@@ -1,0 +1,140 @@
+"""What the columns of a process table mean: which are steps with their tools, which are measurements, which date belongs to
+which step, and what counts as one unit (a batch, a lot, or simply a row).
+
+Names decide which date goes with which step, the data can only rule a pair out. When two would fit, `question` holds one
+short question, and until it is answered those steps go by the date of the whole row.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from . import columns, duck
+from .columns import MANY
+from .data import Table
+
+_DATE = {"date", "time", "dt", "ts", "timestamp", "datetime", "day", "at", "on"}
+_ROLE = {"tool", "tools", "eqp", "equipment", "machine", "chamber", "recipe", "id", "name", "entity", "operator", "used"}
+_FIRST = {"in", "start", "started", "begin", "from"}
+_LAST = {"out", "end", "ended", "finish", "finished", "stop", "to"}
+_MEASURED = {"meas", "measure", "measured", "measurement", "test", "tested", "result", "sample", "sampled", "value", "val"}
+_WORD = re.compile(r"[^\W\d_]+|\d+")
+UNIT = 1.5  # readings per unit at least, else every row is its own
+
+
+@dataclass
+class Layout:
+    unit: str | None  # the column that names what was processed as one, or None: each row
+    units: int
+    steps: list[str]  # text columns with 2 to MANY values: tools, machines, material lots
+    numbers: list[str]
+    dates: dict[str, str]  # step or number: the date it goes by
+    row_date: str | None  # the date of the whole row
+    split: list[str] = field(default_factory=list)  # steps that differ inside one unit, not searched
+    coded: list[str] = field(default_factory=list)  # of the numbers: whole ones with few values, such as press 1 to 5. Searched as tools too
+    names: list[str] = field(default_factory=list)  # text with more than MANY values, not searched
+    question: str = ""
+
+    def says(self) -> str:
+        """The lines that a model reads about it."""
+        said = [f"{self.units:,} units, one per {self.unit}" if self.unit else "each row counts as one unit"]
+        if with_date := [s for s in self.steps if s in self.dates and s not in self.split]:
+            said.append("steps with their date: " + _short([f"{s} ({self.dates[s]})" for s in with_date]))
+        if bare := [s for s in self.steps if s not in self.dates and s not in self.split]:
+            said.append(f"steps without a date of their own{f', they go by {self.row_date}' if self.row_date else ''}: " + _short(bare))
+        if self.numbers:
+            said.append("numbers: " + _short([f"{n} ({self.dates[n]})" if n in self.dates else n for n in self.numbers]))
+        if self.split:
+            said.append(f"not searched, they differ inside one {self.unit}: " + _short(self.split))
+        if self.names:
+            said.append(f"not searched, more than {MANY} different values: " + _short(self.names))
+        return "\n".join(said)
+
+
+def _short(names: list[str], most: int = 12) -> str:
+    return ", ".join(names[:most]) + (f" and {len(names) - most:,} more" if len(names) > most else "")
+
+
+def key(name: str) -> tuple[tuple[str, ...], str]:
+    """What a name is about, without the words for date, tool and start or end; and which of the two it is."""
+    words = [w.lower() for w in _WORD.findall(re.sub(r"([a-z])([A-Z])", r"\1 \2", name))]
+    side = "end" if _LAST & set(words) else "start" if _FIRST & set(words) else ""
+    return tuple(w.lstrip("0") or "0" if w.isdigit() else w for w in words if w not in _DATE | _ROLE | _FIRST | _LAST), side
+
+
+def pair(order: list[str], steps: list[str], numbers: list[str], dates: list[str], answered: str = "") -> tuple[dict[str, str], str | None, str]:
+    """Which date each step and number goes by, the date of the whole row, and the question if names leave two open.
+    `order` is all columns as they stand in the file; `answered` is "step", "measurement" or "neither"."""
+    keys = {c: key(c)[0] for c in [*steps, *numbers, *dates]}
+    found, row, open_ = {}, [], []
+    same = {d: [c for c in [*steps, *numbers] if keys[c] == keys[d] and keys[d]] for d in dates}
+    for d in sorted(dates, key=lambda d: (not same[d], {"end": 0, "": 1, "start": 2}[key(d)[1]])):  # the same name first, the end of a step before its start
+        k = keys[d]
+        fits = same[d] or [c for c in [*steps, *numbers] if len(k) == 1 and k[0].isdigit() and keys[c][-1:] == k]
+        if not k or not fits and set(k) <= _MEASURED:
+            row.append(d)
+        elif not same[d] and {c in steps for c in fits} == {True, False}:  # date 1 beside step 1 and measurement 1
+            i = order.index(d)
+            near = [c for c in fits if abs(order.index(c) - i) == 1]
+            if answered in ("step", "measurement"):
+                fits = [c for c in fits if (c in steps) == (answered == "step")]
+            elif near and len({c in steps for c in near}) == 1:
+                fits = [c for c in fits if (c in steps) == (near[0] in steps)]
+            else:
+                if not answered:
+                    open_.append((d, next(c for c in fits if c in steps), next(c for c in fits if c in numbers)))
+                fits = []
+        for c in fits:
+            found.setdefault(c, d)
+    question = ""
+    if open_:
+        d, step, number = open_[0]
+        more = f" The answer is used for {open_[1][0]}{f' to {open_[-1][0]}' if len(open_) > 2 else ''} too." if len(open_) > 1 else ""
+        question = f'Is "{d}" the time of "{step}" or of "{number}"?{more}'
+    return found, row[0] if row else dates[0] if len(dates) == 1 else None, question
+
+
+def read(table: Table, ask: Callable, answered: str = "") -> Layout:
+    """The layout of this file. `ask` runs SQL on it."""
+    of = table.columns
+    names = [c for c, about in of.items() if about.different > 1]
+    steps = [c for c in names if of[c].kind == "category"]
+    dates = [c for c in names if of[c].kind == "time"]
+    numbers = [c for c in names if of[c].kind == "number"]
+    coded = [n for n in numbers if of[n].whole and of[n].different <= MANY and not _MEASURED & set(key(n)[0])]
+    unit, units, split = _unit(table, steps, coded, ask)
+    if unit:
+        steps, numbers = [s for s in steps if s != unit], [n for n in numbers if n != unit]
+    coded, split = [n for n in coded if n != unit and n not in split], [s for s in split if s not in coded]
+    found, row, question = pair(list(of), steps + coded, [n for n in numbers if n not in coded], dates, answered)
+    pairs = list(found.items())
+    empty = {}
+    for part in columns.parts(f"[count({duck.name(c)}) FILTER ({duck.name(d)} IS NULL), count({duck.name(c)})] AS p{i}" for i, (c, d) in enumerate(pairs)):
+        empty |= ask(f"SELECT {part} FROM {table.rows_sql}")[0][0]
+    for i, (c, _) in enumerate(pairs):
+        without, full = empty[f"p{i}"]
+        if without > full / 2:  # most rows have the tool but not the date, so they don't belong together
+            del found[c]
+    return Layout(unit, units, steps, numbers, found, row, split, coded, [c for c in names if of[c].kind == "text" and c != unit], question)
+
+
+def _unit(table: Table, steps: list[str], coded: list[str], ask: Callable) -> tuple[str | None, int, list[str]]:
+    """The coarsest name inside which nearly all steps stay the same, and which columns don't. The readings of one unit resemble
+    each other, so they count once. Numbers that may be names have no say in it: a tablet's number differs inside a batch."""
+    ids = [c for c, about in table.columns.items() if (about.kind != "time" and about.kind != "number" or about.whole)
+           and about.different >= 20 and table.rows / about.different >= UNIT]
+    for c in sorted(ids, key=lambda c: table.columns[c].different)[:12]:
+        few = [s for s in steps[::max(1, len(steps) // 200)] if s != c]  # 200 steps tell it as well as 5,000
+        others = few + [s for s in [*steps, *coded] if s != c and s not in few]
+        units, differ = 0, []
+        for i in [*range(0, len(few), 100), *range(len(few), len(others), 100)]:
+            if i == len(few) and len(differ) > len(few) / 5:
+                break
+            some = [duck.name(s) for s in others[i:min(i + 100, len(few)) if i < len(few) else i + 100]]
+            row = ask(f"""SELECT count(*) units, [{", ".join(f"avg((lo{j} = hi{j})::INT)" for j in range(len(some)))}] same
+              FROM (SELECT {", ".join(f"min({s}) lo{j}, max({s}) hi{j}" for j, s in enumerate(some))} FROM {table.rows_sql} WHERE {duck.name(c)} IS NOT NULL GROUP BY {duck.name(c)})""")[0][0]
+            units, differ = row["units"], differ + [s for s, same in zip(others[i:], row["same"]) if (same or 0) < 0.99]
+        if few and len(set(differ) & set(few)) <= len(few) / 5:
+            return c, units, differ
+    return None, table.rows, []
