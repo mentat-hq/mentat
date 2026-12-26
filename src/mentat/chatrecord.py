@@ -155,11 +155,13 @@ class ChatRecord:
 
     def _moved(self) -> bool:
         """Another window went on with the saved chat: it changed since this one last read or wrote it, and has something
-        that this one doesn't. A file that was only touched, by a backup for one, is no other version."""
+        that this one doesn't. A file that was only touched, by a backup for one, is no other version.
+        One that can't be read, half written for one, may be."""
         there = _read(self._file())
         if self._stamp() == self.stamp and _gathered(there) == self.known:
             return False
-        return not _holds(self.data, self.agent.messages[1:], {"messages": _read(self.agent.session_file), "chat": there})
+        said = _read(self.agent.session_file)
+        return not isinstance(said, list) or not _holds(self.data, self.agent.messages[1:], {"messages": said, "chat": there})
 
     def leave(self) -> None:
         """Called before the open chat is filed. If another window went on with it, the saved chat is that window's: it

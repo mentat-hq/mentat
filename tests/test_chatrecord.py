@@ -189,6 +189,21 @@ def test_a_touched_file_is_no_other_version(tmp_path):
     assert _kept(tmp_path) == [("one two", "")]
 
 
+def test_a_half_written_file_is_not_deleted(tmp_path):
+    a = _agent(tmp_path)
+    _chat(a, "shared")
+    b = _agent(tmp_path)
+    b.load_session()
+    _chat(b, "more in b")
+    b.chat_record.pr(PR)
+    half = b.session_file.read_text()[:-20]
+    b.session_file.write_text(half)
+    a.chat_record.saved("note")
+    a.reset()
+    assert b.session_file.read_text() == half
+    assert json.loads(b.session_file.with_suffix(".chat.json").read_text())["pr"] == PR
+
+
 def test_only_opening_a_chat_in_a_second_window_does_not_split_it(tmp_path):
     a = _agent(tmp_path)
     _chat(a, "shared")
