@@ -58,6 +58,7 @@ function act(what: string, id = ""): void {
   hide();
   if (what === "settings") tell({ type: "open_settings" });
   else if (what === "changes") openChanges();
+  else if (what === "files") post({ type: "open_file_pick" });
   else tell({ type: "chats_act", act: what, id });
 }
 function remove(id: string): void {
@@ -97,6 +98,7 @@ const Left = () => {
         <Act act="find" name="Search" tip="Search chats"><LineIcon d="M11.4 7A4.4 4.4 0 1 1 2.6 7a4.4 4.4 0 0 1 8.8 0zM10.3 10.3l3.2 3.2" w={1.4} /></Act>
         <Act act="ghost" name="Ghost chat" tip="Ghost chat: saves nothing" leaves on={got().ghost}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z" /><g fill="currentColor" stroke="none"><circle cx="6.2" cy="7.8" r=".9" /><circle cx="9.8" cy="7.8" r=".9" /></g></svg></Act>
         <Act act="overview" name="Overview"><LineIcon d="M2.5 9.5 4.2 3.5h7.6l1.7 6M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z" w={1.4} /></Act>
+        <Act act="files" name="Files" tip="Open a file"><LineIcon d="M9 2H4.2v12h7.6V4.8zM9 2v2.8h2.8" w={1.4} /></Act>
         <Act act="changes" name="Changes" tip="Files changed since the commit" end={<small class="l-n">{changed() > 999 ? "999+" : changed() || ""}</small>}><LineIcon d="M8 2.6v6.8M4.6 6h6.8M4.6 13h6.8" w={1.4} /></Act>
       </div>
       <div ref={(e) => { list = e; }} class="l-list" role="group" aria-label="Chats">

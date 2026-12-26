@@ -175,6 +175,12 @@ async function pickFile(): Promise<void> {
   const path = await one({ title: "Attach a file", hint: "Find a file" + first(got.more), items: got.items, empty: "No files in this project yet." });
   if (path) tell({ type: "insert_input", text: `In ${path}: ` });
 }
+async function viewFile(): Promise<void> {
+  const got = await files();
+  if (!got) return;
+  const path = await one({ title: "Open a file", hint: "Find a file" + first(got.more), items: got.items, empty: "No files in this project yet." });
+  if (path) post({ type: "open_file", path });
+}
 const input = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: PICTURES });
 function pickImage(): void { input.value = ""; input.click(); }
 input.onchange = async () => {
@@ -197,22 +203,6 @@ async function pin(): Promise<void> {
   if (!got) return;
   const path = (await pick({ title: "Pin for mentat", hint: "Find a file" + first(got.more), items: [{ value: "", icon: "folder", label: "Choose a folder…", about: "one of this project" }, ...got.items] }))?.[0];
   if (path) send(path); else if (path === "") void folderFor("Pin a folder of this project", "Pin", send, root);
-}
-/** A click on a row of the Context page. The page names the row only: the path comes from mentat's last answer. */
-async function openPinned(m: Msg): Promise<void> {
-  const at = Number(m.index) || 0, inRoot = (path: string) => `${str(context.root)}/${path}`;
-  if (m.what === "rules") {
-    const rule = recs(context.rules)[at];
-    if (rule && !str(rule.path)) post({ type: "open_rules" }); else if (rule) openFile(str(rule.path));
-  } else if (m.what === "pin") {
-    const p = recs(context.pins)[at], path = str(p?.path);
-    if (!p || !path) return;
-    if (p.kind !== "folder") { openFile(inRoot(path), Number(p.start) || 0); return; }
-    const all = await files(), dir = path.replace(/\/+$/, "") + "/";
-    if (!all) return;
-    const file = await one({ title: dir, hint: "Find a file", items: all.items.filter((i) => i.value.startsWith(dir)), empty: "No files in this folder." });
-    if (file) openFile(file);
-  } else if (m.what === "saved" && recs(context.saved).some((x) => x.name === m.name)) openFile(`${str(context.dir)}/saved/${base(str(m.name))}`);
 }
 
 // ---- what Settings asks for ----
@@ -278,9 +268,10 @@ export function mountMenus(): void {
   local("show_rules", () => { void approved(); });
   local("starters_menu", (m) => { void startersMenu(recs(m.items)); });
   local("hands_off_add_folder", () => { void folderFor("Add a folder for Hands-off", "Allow Hands-off here", (path) => post({ type: "hands_off_add", folders: [path] })); });
+  local("open_file_pick", () => { void viewFile(); });
   local("pick_file", () => { void pickFile(); });
   local("pick_image", pickImage);
-  local("context", (m) => { if (m.op === "pin_pick") void pin(); else if (m.op === "open") void openPinned(m); else return false; });
+  local("context", (m) => { if (m.op === "pin_pick") void pin(); else return false; });
   local("settings", (m) => {
     notifySetting(m);
     const go = isRec(m.msg) && m.msg.type === "action" ? ACTIONS[str(m.msg.action)] : undefined;

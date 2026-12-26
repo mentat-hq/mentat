@@ -6457,7 +6457,7 @@
   var _tmpl$68 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
   var _tmpl$76 = /* @__PURE__ */ template(`<div class=l-back>`);
   var _tmpl$84 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
-  var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-mark><svg aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt></svg><span>mentat</span></div><div class=l-acts><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!>`);
+  var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-mark><svg aria-hidden=true viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.4 stroke-linecap=butt></svg><span>mentat</span></div><div class=l-acts><!><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!>`);
   var _tmpl$104 = /* @__PURE__ */ template(`<small class=l-n>`);
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=day>`);
   var ROW5 = 30;
@@ -6509,6 +6509,7 @@
     hide();
     if (what === "settings") tell({ type: "open_settings" });
     else if (what === "changes") openChanges();
+    else if (what === "files") post({ type: "open_file_pick" });
     else tell({
       type: "chats_act",
       act: what,
@@ -6651,8 +6652,9 @@
         var _el$22 = _el$20.nextSibling;
         var _el$23 = _el$22.nextSibling;
         var _el$24 = _el$23.nextSibling;
-        var _el$25 = _el$18.nextSibling;
-        var _el$26 = _el$25.nextSibling;
+        var _el$25 = _el$24.nextSibling;
+        var _el$26 = _el$18.nextSibling;
+        var _el$27 = _el$26.nextSibling;
         ref(() => {
           return (e) => {
             side = e;
@@ -6710,12 +6712,23 @@
           }
         }), _el$23);
         insert(_el$18, createComponent(Act, {
+          act: "files",
+          name: "Files",
+          tip: "Open a file",
+          get children() {
+            return createComponent(LineIcon, {
+              d: "M9 2H4.2v12h7.6V4.8zM9 2v2.8h2.8",
+              w: 1.4
+            });
+          }
+        }), _el$24);
+        insert(_el$18, createComponent(Act, {
           act: "changes",
           name: "Changes",
           tip: "Files changed since the commit",
           get end() {
-            var _el$27 = _tmpl$104();
-            insert(_el$27, (() => {
+            var _el$28 = _tmpl$104();
+            insert(_el$28, (() => {
               var _c$5 = memo(() => {
                 return changed2() > 999;
               });
@@ -6723,7 +6736,7 @@
                 return _c$5() ? "999+" : changed2() || "";
               };
             })());
-            return _el$27;
+            return _el$28;
           },
           get children() {
             return createComponent(LineIcon, {
@@ -6731,13 +6744,13 @@
               w: 1.4
             });
           }
-        }), _el$24);
+        }), _el$25);
         ref(() => {
           return (e) => {
             list2 = e;
           };
-        }, _el$25);
-        insert(_el$25, createComponent(For, {
+        }, _el$26);
+        insert(_el$26, createComponent(For, {
           get each() {
             return rows();
           },
@@ -6746,11 +6759,11 @@
             return memo(() => {
               return !!c().head;
             })() ? (() => {
-              var _el$28 = _tmpl$112();
-              insert(_el$28, () => {
+              var _el$29 = _tmpl$112();
+              insert(_el$29, () => {
                 return c().head;
               });
-              return _el$28;
+              return _el$29;
             })() : void 0;
           }), createComponent(Chat, { get c() {
             return c();
@@ -6765,7 +6778,7 @@
               w: 1.4
             });
           }
-        }), _el$26);
+        }), _el$27);
         return _el$15;
       })(),
       createComponent(TrustBox, {})
@@ -7137,6 +7150,12 @@
     const path = await one({ title: "Attach a file", hint: "Find a file" + first(got2.more), items: got2.items, empty: "No files in this project yet." });
     if (path) tell({ type: "insert_input", text: `In ${path}: ` });
   }
+  async function viewFile() {
+    const got2 = await files();
+    if (!got2) return;
+    const path = await one({ title: "Open a file", hint: "Find a file" + first(got2.more), items: got2.items, empty: "No files in this project yet." });
+    if (path) post({ type: "open_file", path });
+  }
   var input2 = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: PICTURES });
   function pickImage() {
     input2.value = "";
@@ -7172,25 +7191,6 @@
     const path = (await pick({ title: "Pin for mentat", hint: "Find a file" + first(got2.more), items: [{ value: "", icon: "folder", label: "Choose a folder…", about: "one of this project" }, ...got2.items] }))?.[0];
     if (path) send(path);
     else if (path === "") void folderFor("Pin a folder of this project", "Pin", send, root4);
-  }
-  async function openPinned(m) {
-    const at2 = Number(m.index) || 0, inRoot = (path) => `${str2(context2.root)}/${path}`;
-    if (m.what === "rules") {
-      const rule = recs(context2.rules)[at2];
-      if (rule && !str2(rule.path)) post({ type: "open_rules" });
-      else if (rule) openFile(str2(rule.path));
-    } else if (m.what === "pin") {
-      const p = recs(context2.pins)[at2], path = str2(p?.path);
-      if (!p || !path) return;
-      if (p.kind !== "folder") {
-        openFile(inRoot(path), Number(p.start) || 0);
-        return;
-      }
-      const all2 = await files(), dir = path.replace(/\/+$/, "") + "/";
-      if (!all2) return;
-      const file = await one({ title: dir, hint: "Find a file", items: all2.items.filter((i) => i.value.startsWith(dir)), empty: "No files in this folder." });
-      if (file) openFile(file);
-    } else if (m.what === "saved" && recs(context2.saved).some((x) => x.name === m.name)) openFile(`${str2(context2.dir)}/saved/${base(str2(m.name))}`);
   }
   async function trustEnv() {
     const what = await one({ title: ".env and direnv values in this project", items: [
@@ -7305,13 +7305,15 @@
     local("hands_off_add_folder", () => {
       void folderFor("Add a folder for Hands-off", "Allow Hands-off here", (path) => post({ type: "hands_off_add", folders: [path] }));
     });
+    local("open_file_pick", () => {
+      void viewFile();
+    });
     local("pick_file", () => {
       void pickFile();
     });
     local("pick_image", pickImage);
     local("context", (m) => {
       if (m.op === "pin_pick") void pin();
-      else if (m.op === "open") void openPinned(m);
       else return false;
     });
     local("settings", (m) => {

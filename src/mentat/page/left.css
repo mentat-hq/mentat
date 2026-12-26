@@ -6,7 +6,10 @@
    --chat-x  where the chat begins;  --col-x, --col-r  the column's place, as left and right */
 body { --left: 0px; --half: round(down, calc((100vw - var(--left)) / 2), 1px); --chat-x: var(--left); --col-x: calc(100vw - var(--half)); --col-r: 0px; }
 #leftRoot { display: contents; }
-@media (min-width: 900px) { body:has(> #leftRoot) { --left: 250px; } }
+@media (min-width: 900px) {
+  body:has(> #leftRoot) { --left: 250px; }
+  body:has(> #leftRoot) :is(.ghost-bar, #ovBtn) { display: none !important; }  /* both stand on the left */
+}
 @media (min-width: 600px) { body.swapped.side-open { --chat-x: calc(100vw - var(--half)); --col-x: var(--left); --col-r: var(--half); } }
 body { padding-left: var(--chat-x); }
 
@@ -38,7 +41,7 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #left .row svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .8; }
 #left .row:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
 #left .row:is(.on, .open, [aria-current]) { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
-#left :is(button, .row):focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
+#left :is(button, .row):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 #left .row[aria-disabled] { cursor: default; background: none; }  /* not during a run */
 #left .row[aria-disabled] > * { opacity: .5; }
 #left .row > small { flex-shrink: 0; margin-left: auto; font-size: 11px; line-height: 20px; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
@@ -92,4 +95,4 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 .l-btns button { height: 30px; padding: 0 14px; border: 1px solid var(--vscode-panel-border); border-radius: 7px; font-size: 13px; opacity: 1; }
 .l-btns .l-yes { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 18%, transparent); font-weight: 600; }
 .l-btns .l-yes:hover { background: color-mix(in srgb, var(--mode-accent) 30%, transparent); }
-.l-btns button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 2px; }
+.l-btns button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }

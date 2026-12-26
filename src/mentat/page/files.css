@@ -6,7 +6,7 @@ body.fv-open #fileView { display: flex; z-index: 46; }
   --word: var(--vscode-textLink-foreground); --dim: color-mix(in srgb, var(--vscode-descriptionForeground) 72%, var(--vscode-foreground));  /* 4.5:1 on a coloured line too */
   font-size: 13px;
   & button { border: 0; padding: 0; opacity: 1; font-size: inherit; transition: none; }
-  & button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
+  & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 }
 body.vscode-light #fileView { --word: color-mix(in srgb, var(--vscode-textLink-foreground) 82%, var(--m-ink)); }
 
@@ -28,7 +28,7 @@ body.vscode-light #fileView { --word: color-mix(in srgb, var(--vscode-textLink-f
 .fv-where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--vscode-descriptionForeground); }
 
 .fv-body { position: relative; flex: 1; min-height: 0; outline: none; }
-.fv-body:has(> .fv-text:focus-visible)::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 1px solid var(--mode-accent); pointer-events: none; }  /* over the lines, which have a colour of their own */
+.fv-body:has(> .fv-text:focus-visible)::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 1px solid var(--vscode-focusBorder); pointer-events: none; }  /* over the lines, which have a colour of their own */
 
 /* The lines. They scroll in themselves, without a bar, as the chat does. */
 .fv-text { position: absolute; inset: 0; overflow: auto; outline: none; scrollbar-width: none; font: 12.5px/19px var(--vscode-editor-font-family); tab-size: 4; font-variant-ligatures: none; }
@@ -69,13 +69,13 @@ body.vscode-light #fileView { --word: color-mix(in srgb, var(--vscode-textLink-f
 
 .fv-find { position: absolute; top: 6px; right: 8px; z-index: 2; display: flex; align-items: center; width: min(280px, calc(100% - 16px)); height: 30px; padding: 0 10px; box-sizing: border-box; border-radius: 7px;
   background: var(--vscode-menu-background); border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border)); box-shadow: 0 4px 14px var(--m-shadow); }
-.fv-find:focus-within { border-color: var(--mode-accent); }
+.fv-find:focus-within { border-color: var(--vscode-focusBorder); }
 .fv-stats > :empty { display: none; }
 .fv-row .fv-stats > * { display: block; min-width: 4ch; text-align: right; }
 #fileView input { flex: 1; min-width: 0; height: 26px; padding: 0; border: 0; outline: none; background: none; color: var(--vscode-input-foreground); font: inherit; }
 #fileView input::placeholder { color: var(--vscode-descriptionForeground); opacity: 1; }
 #fileView .fv-filter { padding: 0 9px; border-radius: 6px; background: var(--vscode-input-background); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-soft) 30%, transparent); }
-#fileView .fv-filter:focus { box-shadow: inset 0 0 0 1px var(--mode-accent); }
+#fileView .fv-filter:focus { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
 .fv-find span { flex: none; width: 92px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
 
 /* The changed files: whole rows only. */

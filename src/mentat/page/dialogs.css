@@ -18,7 +18,7 @@
   & .dl-btn.main.danger { color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 12%, transparent); border-color: color-mix(in srgb, var(--m-danger) 55%, transparent); }
   & .dl-btn.main.danger:hover { background: color-mix(in srgb, var(--m-danger) 22%, transparent); }
   & .dl-btn:disabled { color: var(--vscode-descriptionForeground); background: none; border-color: var(--line); cursor: default; }
-  & button:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
+  & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 }
 
 #dialogs {
@@ -36,7 +36,7 @@
   .dl-find input { box-sizing: border-box; display: block; width: 100%; height: 32px; margin: 0; padding: 0 10px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
     background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; outline: none; text-overflow: ellipsis; }
   .dl-find svg + input { padding-left: 34px; }
-  .dl-find input:focus { border-color: var(--mode-accent); }
+  .dl-find input:focus { border-color: var(--vscode-focusBorder); }
   .dl-find input::placeholder { color: var(--vscode-descriptionForeground); opacity: 1; }
 
   .dl-rows { margin: 0 8px; overflow: hidden; }
@@ -92,4 +92,4 @@ body.vscode-high-contrast :is(#dialogs .dl-row.on) { outline: 1px solid currentC
 /* The model's name is the way to mentat's menu here. */
 #serverBtn { cursor: pointer; border-radius: 6px; }
 #serverBtn:hover { opacity: 1; background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
-#serverBtn:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: -1px; }
+#serverBtn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
