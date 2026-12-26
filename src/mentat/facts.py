@@ -414,7 +414,7 @@ def report(prose: str, facts: dict) -> str:
     top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
     if found:
         words = set(re.findall(r"\w+", w.lower()))
-        first = 0 < len(w.split()) <= SHORT and words & {"yes", "no", "none", *re.findall(r"\w+", " ".join(facts["charts"]).lower())}
+        first = 0 < len(w.split()) <= SHORT and words & {"yes", "no", "none", *re.findall(r"\w+", " ".join(ln for x in facts["charts"] for ln in x.splitlines()[1:] if ln.startswith("|")).lower())}
         w = f"{w}\n\n{found}" if first else f"{found}\n\n{w}"
     return "\n\n".join(x for x in (lead, top, w.strip() or ("" if lead else done), body) if x)
 

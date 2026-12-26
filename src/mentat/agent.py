@@ -31,7 +31,6 @@ from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused,
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
 from . import banner
-from .erg import tool as chart_tool
 from .churn import whitespace_only_diff as _is_whitespace_only_diff
 from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
@@ -65,7 +64,7 @@ from .approvals import (
     hands_off_ok,  # noqa: F401 (re-exported)
     hands_off_why,
 )
-from .workspace import (
+from .workspace import (chart_tool,
     HEARTBEAT_SECONDS,
     Identity,
     MAX_TOOL_OUTPUT,
@@ -546,10 +545,7 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         ok = first.startswith(("created", "updated"))
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
         return {"kind": "edit", "what": str(args.get("path", "")), "status": status, "detail": first[:80]}
-    if name == "chart" and (lines := chart_tool.lines(result)):
-        return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": first[:80], "lines": lines,
-                "why": '"why"' in json.dumps([args.get("what"), args.get("chart")]).replace("\\", "")}
-    return None
+    return chart_tool.entry(args, result) if name == "chart" else None
 
 
 def with_tip(result: str, tip: str) -> str:
@@ -944,7 +940,6 @@ class Agent:
         self.owns_cancel = True          # False when an orchestrator shares its Stop event and clears it itself
         self.was_cancelled = False
         self.actions: list[dict] = []    # what the last run actually did (from tool results)
-        self._data: tuple[str | None, bool] = None, False   # a task, and whether there is a data file for it
         self.timeline: list[dict] = []   # #138: when each tool call ended (s since run start) and how long it ran
         self.trace: trace_mod.Trace | None = None   # #384: this run's numbers (turns, tokens, guard trips)
         self.rereads: churn.RereadGuard | None = None   # this run's; trim() tells it which reads it removed (#382)
@@ -1420,15 +1415,7 @@ class Agent:
             ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
         slim = switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
-        if switches.on("CHART_TOOL") and self._has_data(task_text):
-            slim = [*slim, chart_tool.SCHEMA]
-        return slim if self.condensing else self.push.tools(slim)
-
-    def _has_data(self, task: str) -> bool:
-        """Looked up once a task, so the list of tools stays the same while it runs."""
-        if self._data[0] != task:
-            self._data = task, any(chart_tool.wanted(r, task) for r in {self.ws.root, self.ws.home or self.ws.root})
-        return self._data[1]
+        return chart_tool.add(slim if self.condensing else self.push.tools(slim), self.ws, task_text)
 
     def _on_reroot(self) -> None:
         if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):

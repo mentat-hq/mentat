@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from .. import switches
 from . import chart, duck, spec
 
 LIKE = '{"chart": "why", "y": "yield_pct"}'
@@ -43,11 +44,32 @@ def wanted(root: Path, said: str) -> bool:
         for p in inside:
             if (looked := looked + 1) > LOOKED:
                 return False
-            if NAMED.search(p.name[-9:]) and p.is_file():
-                return True
-            if deep < 2 and not p.name.startswith(".") and p.name not in SKIPPED and p.is_dir():
-                folders.append((Path(p.path), deep + 1))
+            try:
+                if NAMED.search(p.name[-9:]) and p.is_file():
+                    return True
+                if deep < 2 and not p.name.startswith(".") and p.name not in SKIPPED and p.is_dir():
+                    folders.append((Path(p.path), deep + 1))
+            except OSError:   # a link to itself
+                continue
     return False
+
+
+def add(tools: list[dict], ws, task: str) -> list[dict]:
+    """The model's tools with this one, when it is on and there is data. Looked up once a task, so the list stays the same while it runs."""
+    if not switches.on("CHART_TOOL"):
+        return tools
+    if ws.data_for[0] != task:
+        ws.data_for = task, any(wanted(r, task) for r in {ws.root, ws.home or ws.root})
+    return [*tools, SCHEMA] if ws.data_for[1] else tools
+
+
+def entry(args: dict, result: str) -> dict | None:
+    """The line of the action log that carries an answer to the report (facts.py)."""
+    if not (said := lines(result)):
+        return None
+    asked = json.dumps(args).replace("\\", "")
+    return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": said.split("\n")[0][:80], "lines": said,
+            "why": '"why"' in asked and '"where"' not in asked}  # the search over the whole file
 
 
 def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Callable[[], bool], say: Callable[[str], None], shown: bool) -> str:

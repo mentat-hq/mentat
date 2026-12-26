@@ -90,7 +90,7 @@ def test_a_number_that_drifts_with_it(why):
 def test_filters_and_mixed_tables(why):
     row = lambda i, r: {"coater": (c := r.choice(["C1", "C2", "C3"])), "press": r.choice(["P1", "P2"]), "hardness": 100 + r.gauss(0, 1) - 2 * (c == "C2")}
     assert "lower with coater C2 than with C1" in why(row, n=400, y="hardness", where=[["coater", "in", ["C1", "C2"]]]).head
-    assert "coater" not in why(row, n=400, y="hardness", where=[["coater", "=", "C2"]]).text()
+    assert "| coater" not in (part := why(row, n=400, y="hardness", where=[["coater", "=", "C2"]]).text()) and "only at the rows with coater = C2." in part
     tall = lambda i, r: {"parameter": (p := ("thickness", "leakage")[i % 2]), "press": r.choice(["P1", "P2"]), "value": r.gauss(500, 5) if p == "thickness" else r.gauss(0.1, 0.01)}
     with pytest.raises(duck.DataError, match="can't share a chart"):
         why(tall)

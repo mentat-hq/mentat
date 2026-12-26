@@ -33,7 +33,8 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
         if not f.tools and f.line:
             said.table.append([f.column, "", f"{f.units:,}", "", f"r = {f.line.r:+.2f}", stars(f.p)])
     said.table = said.table[:ROWS + 1]
-    said.more = [line for line in (*(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), *_doubts(y, clear, found, one), _means(clear, found, one), *_left_out([s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one)) if line]
+    kept = "This looked only at the rows with " + " and ".join(f"{c} {op} {v if op != 'in' else ' or '.join(map(str, v))}" for c, op, v in d["where"]) + "." if d.get("where") else ""
+    said.more = [line for line in (kept, *(_also(y, f, {s for g in clear[:i] for s in g.same}, stars) for i, f in enumerate(clear[:NAMED]) if i), *_doubts(y, clear, found, one), _means(clear, found, one), *_left_out([s for s in about.split if s not in fixed], [n for n in about.names if table.columns[n].different < 0.9 * about.units], about, found, one)) if line]
     return said
 
 

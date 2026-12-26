@@ -530,6 +530,7 @@ class Workspace:
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     seen: private.Seen = field(default_factory=private.Seen)  # figures from read files, which no search may hold
     _data_home: "tempfile.TemporaryDirectory | None" = None
+    data_for: tuple = (None, False)  # a task, and whether there is a data file for it (erg/tool.py)
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.

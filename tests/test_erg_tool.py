@@ -3,10 +3,10 @@ import random
 import sys
 
 import pytest
+from test_agent import FakeUI
 
 from mentat import agent, facts, orchestrator, replytext
 from mentat.erg import spec, tool
-from tests.test_agent import FakeUI
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
 WHY = {"path": "t.csv", "what": '{"chart": "why", "y": "hardness"}'}
@@ -144,3 +144,15 @@ def test_the_next_worker_knows_what_was_found_and_a_second_look_replaces_the_fir
     assert "- weight runs 3 lower" in briefs[1] and "Already found" not in briefs[0] and facts.heads(o.actions) == ["y runs 2 lower with press P3."]
     o._run_worker("three", kind="retry")
     assert "- y runs 2 lower" in briefs[2] and "weight" not in briefs[2] and facts.heads(o.actions) == ["y runs 2 lower with press P3."]
+
+
+def test_a_look_at_a_part_does_not_replace_the_answer(place):
+    part = {"path": "t.csv", "what": {"chart": "why", "y": "hardness", "where": [["press", "!=", "P4"]]}}
+    a = worker(place, WHY, part, "See above.")
+    said = report(a, a.run("why?"))
+    assert "press P3" in said.split("\n")[0] and "- This looked only at the rows with press != P4." in said and said.endswith("See above.")
+
+
+def test_a_link_to_itself_ends_nothing(tmp_path):
+    (tmp_path / "loop").symlink_to("loop"), (tmp_path / "loop.csv").symlink_to("loop.csv")
+    assert not tool.wanted(tmp_path, "")

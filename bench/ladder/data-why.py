@@ -45,7 +45,8 @@ def grade(end, text, bad, used=True):
         return {"end": "done" if end == "gave up" else end, "pass": False, "used": used, "why": end if end != "done" else "the tool wasn't called"}
     found = [x for x in text.splitlines() if NOTHING in x or "hardness_n runs " in x and HEAD in x]
     right = bool(found) and (NOTHING in found[0] if not bad else f" {bad} than with " in found[0])
-    others = {m for x in text.splitlines() if x not in found[:1] and not x.startswith("|") for m in re.findall(r"\b[GDPC][1-4]\b", x)} - {bad}
+    named = [set(re.findall(r"\b[GDPC][1-4]\b", x)) for x in text.splitlines() if x not in found[:1] and not x.startswith("|")]
+    others = any(m and bad not in m for m in named)  # beside the bad machine a line may name those it is compared with
     why = "wrong" if found and not right else "the search's sentence isn't in the reply" if not found else UNCLEAR if others else ""
     return {"end": end, "pass": not why, "used": used, "why": why}
 
@@ -60,7 +61,7 @@ def run(arm, task, seed, env, folder):
     with (folder / "run.log").open("w") as log:
         end, said, _, asked = d.talk(work, env, seed, log)
     text = said[-1] if said else ""
-    used = '"name": "chart"' in (folder / "run.log").read_text()
+    used = bool(re.search(r"→ chart\([^\n]*\b(?:what|chart)=", (folder / "run.log").read_text().replace("\\u2192", "→")))  # not only the list of columns
     row = grade(end, text, bad, used) | {"true": bad or "none", "looks_bad": busy, "asked": asked, "wall_s": round(time.monotonic() - began)}
     (folder / "summary.json").write_text(json.dumps(row))  # the card's watchdog reads it as progress
     (folder / "answers.md").write_text(f"# File {seed}: {end}. True: {row['true']}. Looks bad: {busy}. {row['why']}\n\n{text}\n")
