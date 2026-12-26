@@ -30,9 +30,12 @@ def _load(store: Path) -> dict:
         return {}
 
 
+def trusted_folders(store: Path | None = None) -> list[str]:
+    return [x for x in _load(store or _store()).get("trusted_folders", []) if isinstance(x, str)]
+
+
 def is_trusted(root: Path, store: Path | None = None) -> bool:
-    store = store or _store()
-    return str(root) in [x for x in _load(store).get("trusted_folders", []) if isinstance(x, str)]
+    return str(root) in trusted_folders(store)
 
 
 def remember_trust(root: Path, store: Path | None = None) -> None:

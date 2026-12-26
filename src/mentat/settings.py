@@ -41,6 +41,8 @@ TABLE = {s.key: s for s in (
     Setting("otherAgents", other_agents.CHOICES[0], "when Hands-off wants to start another AI agent", "other_agents", tuple(other_agents.CHOICES)),
     Setting("historyKeep", "forever", "delete older chats", "history_days", ("forever", "90 days", "30 days", "7 days")),
     Setting("railStyle", "line", "the turn rail in VS Code's panel", "", ("line", "dots", "stars", "resonance", "stitch")),
+    Setting("webPort", 0, "the page's port, 0 takes 6767 or else 7676"),
+    Setting("editor", "", "the program that opens your files from the page, empty picks one"),
     Setting(ALLOW, [], "commands that run without asking"),
 )}
 
@@ -196,6 +198,10 @@ def _parse(s: Setting, text: str):
         if value is None:
             raise ValueError(f"{s.key} is on or off")
         return value
+    if isinstance(s.default, int):
+        if text != "0" and not (text.isdigit() and 1024 <= int(text) < 65536):
+            raise ValueError(f"{s.key} is a number from 1024 to 65535, or 0")
+        return int(text)
     if s.choices and text not in s.choices:
         raise ValueError(f"{s.key} is one of: {', '.join(s.choices)}")
     return text

@@ -644,7 +644,8 @@
    "cli": [
     "web",
     "web --dir",
-    "web --no-open"
+    "web --no-open",
+    "web --serve"
    ],
    "ui": [],
    "exempt": "cli-only",

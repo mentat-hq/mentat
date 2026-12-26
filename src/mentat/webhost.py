@@ -3,7 +3,10 @@
 `Host` does for the page what vscode-extension/extension.js does for the panel. It runs `mentat --json`, starts it
 again when it stops, and passes messages both ways. From the page only what `_from_page` names gets through, each
 rebuilt from the fields it may have: the agent itself trusts what it reads. A yes on a card can be remembered, and
-Hands-off takes the folders the page names, as in the panel. Allowed commands and settings can't be changed here yet.
+Hands-off takes the folders the page names, as in the panel.
+
+What the agent has no part in is in modules of their own (`Host.parts`): each names its messages in KINDS and answers
+them in `handle`, on a thread that may wait for git or a program. The host's lock isn't held there.
 """
 
 from __future__ import annotations
@@ -20,38 +23,97 @@ import threading
 import time
 import zipfile
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from html import escape
 from pathlib import Path
 
-from . import web
+from . import demo, settings, tui, web
+from .webprojects import Projects
+from .webstate import State
 
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "page"  # host.js, theme.css, and app.js with its styles (ui/src/app)
-PLAIN = {"clear", "compact", "stats", "list_sessions", "here", "retry", "hands_off_menu", "hosts", "undo", "rollback"}
-# A click on one of these gets a line in the chat. Others that aren't passed on are the panel's own news to VS Code.
-NOT_YET = {"open_file", "open_output", "open_worker", "show_diff", "pick_file", "pick_image", "attach_context",
-           "attach_diff", "server_menu", "run_in_terminal", "update", "show_history", "show_rules", "set_allow",
-           "starters_menu", "hands_off_add_folder", "host_terminal", "show_chats"}
+PLAIN = {"clear", "compact", "stats", "list_sessions", "here", "retry", "hands_off_menu", "hosts", "undo", "rollback",
+         "list_rules", "open_rules", "reset_rules", "edit_presets", "clear_history", "open_worker_log"}
 ENDS = {"done", "cancelled", "error"}
 GRACE = 5  # seconds a run may take to stop
+LONG = 30  # seconds after which the end of a run is worth a notification
+WAITS = {"approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt"}  # it can't go on without an answer
 
 
 class Host:
     """`publish` sends a message to the page. `command` starts the agent."""
 
-    def __init__(self, folders: list[Path], publish: Callable[[dict], None], command: list[str] | None = None):
-        self.folders, self.publish = folders, publish
-        # -P: a folder named mentat in the project must not be run in place of mentat
-        self.command = command or [sys.executable, "-P", "-m", "mentat", "--json", "--saved",
-                                   *(a for f in folders for a in ("--dir", str(f)))]
+    def __init__(self, folders: list[Path], publish: Callable[[dict], None], command: list[str] | None = None, state: State | None = None):
+        self.publish, self.state = publish, state or State()
+        self._command = command
         self.lock = threading.RLock()
         self.proc: subprocess.Popen | None = None
         self._out: queue.SimpleQueue[str | None] = queue.SimpleQueue()  # what the agent still has to read
-        self.ready: dict | None = None
-        self.up = self.running = self.closed = False
-        self.mode: dict | None = None  # as the page picked it, for an agent that starts again
-        self.preset, self.draft = "default", ""
-        self.queue: dict = {"items": [], "paused": False}
         self._stop: threading.Timer | None = None
+        self.closed = self.stale = False  # stale: the agent runs with older settings
+        self._work_in(folders)
+        self.parts = [Projects(self)]
+        self._jobs = ThreadPoolExecutor(4, "mentat-page")
+
+    def _work_in(self, folders: list[Path]) -> None:
+        self.empty = not folders  # no project yet: an empty folder of mentat's own, for Settings and such
+        if self.empty:
+            folders = [Path.home() / ".local" / "share" / "mentat" / "no-folder"]
+            folders[0].mkdir(parents=True, exist_ok=True)
+        self.folders = folders
+        self.ready: dict | None = None
+        self.up = self.running = False
+        self.began = 0.0
+        mode, self.preset = self.state.mode(folders[0])
+        self.mode: dict | None = self._mode(mode) if mode != "edit" else None  # for an agent that starts
+        self.work: Path | None = None  # the chat's own copy of the project, while it has one
+        self.draft = ""
+        self.queue: dict = {"items": [], "paused": False}
+
+    def _mode(self, mode: str) -> dict:
+        return {"type": "set_mode", "mode": mode, **({"preset": self.preset} if mode == "auto" else {})}
+
+    @property
+    def command(self) -> list[str]:
+        # -P: a folder named mentat in the project must not be run in place of mentat
+        return self._command or [sys.executable, "-P", "-m", "mentat", "--json", "--saved", *(a for f in self.folders for a in ("--dir", str(f)))]
+
+    # ---------- for the parts ----------
+
+    def root(self) -> Path:
+        """Where the agent works. With several folders that is mentat's own folder with a link to each."""
+        return Path((self.ready or {}).get("root") or self.folders[0])
+
+    def busy(self) -> str:
+        return "Stop the run first." if self.running else ""
+
+    def notice(self, name: str, level: str, text: str, **more) -> None:
+        """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
+        self.publish({"type": "notice", "notice": name, "level": level, "text": text, **more})
+
+    def open(self, folders: list[Path]) -> None:
+        """Work in these. The person trusts them, and no run is going on: the parts ask `busy` first."""
+        with self.lock:
+            if self.running or self.closed or folders == self.folders and not self.empty:
+                return
+            self._kill()
+            self._work_in(folders)
+            self.state.opened(folders[0])
+            self.publish({"type": "cleared", "first": self.first()})
+            self.start()
+
+    def first(self) -> str:
+        """The message that `mentat demo` left for this folder."""
+        return demo.prefill(self.folders[0])
+
+    def settings_changed(self) -> None:
+        """The agent reads them when it starts: now if it is idle, else before your next message."""
+        with self.lock:
+            self.stale = self.proc is not None
+            if self.stale and not self.running and not (self.ready or {}).get("incognito"):
+                self._kill()
+                self.start()
 
     # ---------- the agent ----------
 
@@ -59,6 +121,7 @@ class Host:
         with self.lock:
             if self.closed or self.proc:
                 return
+            self.stale = False
             env = dict(os.environ)
             env["PATH"] = os.pathsep.join([str(Path.home() / ".local" / "bin"), env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])
             self.proc = proc = subprocess.Popen(self.command, cwd=self.folders[0], env=env, text=True, encoding="utf-8", errors="replace",
@@ -135,6 +198,7 @@ class Host:
             self.closed = True
             self._stopped()
             self._kill()
+        self._jobs.shutdown(wait=False, cancel_futures=True)
 
     def _stopped(self) -> None:
         if self._stop:
@@ -155,12 +219,12 @@ class Host:
         if kind == "check_diagnostics":  # at once: the agent waits up to 30 s for an editor's errors, and here is none
             self.send({"type": "diagnostics", "id": event.get("id"), "errors": []})
             return
-        if kind in ("open_path", "rules_file", "presets_file"):
-            event = {"type": "info", "text": f"The file is at {event.get('path')}"}
-        elif kind == "open_preview":
-            event = {"type": "info", "text": f"Open {event.get('url')} in your browser."}
-        elif kind in ("host_terminal", "sites"):
-            return
+        for part in self.parts:
+            if (hear := getattr(part, "hear", None)) and hear(event):
+                return
+        news = "mentat is waiting for your answer." if kind in WAITS else ""
+        if self.running and not (kind == "cancelled" and event.get("by") != "mentat") and time.monotonic() - self.began >= LONG:
+            news = news or {"done": "mentat has finished.", "error": "mentat stopped with an error.", "cancelled": "mentat stopped."}.get(kind, "")
         if kind in ENDS:
             self.running = False
             self._stopped()
@@ -180,19 +244,31 @@ class Host:
                 self.ready = {**self.ready, "mode": event["mode"], "plan": bool(event.get("plan"))}
         elif kind == "incognito" and self.ready:
             self.ready = {**self.ready, "incognito": bool(event.get("on"))}
-        elif kind == "worktree" and event.get("adopted"):
-            event = {"type": "worktree", "base": event.get("base")}
-        elif kind == "restored" and event.get("run"):
-            event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
+        elif kind == "worktree":
+            self.work = _copy(event)
+            if event.get("adopted"):  # the page drew it when it was made
+                event = {"type": "worktree", "base": event.get("base")}
+        elif kind == "cleared" and not event.get("idle"):
+            self.work = None
+        elif kind == "restored":
+            self.work = _copy((event.get("chat") or {}).get("worktree")) or self.work
+            if event.get("run"):
+                event = {**event, "queue": self.queue["items"], "paused": self.queue["paused"]}
         elif kind == "edit":
             event = {k: v for k, v in event.items() if k != "old"}
         self.publish(event)
+        if news and settings.load()["notify"]:  # the page shows it only while you look at something else
+            name = "" if self.empty else self.folders[0].name
+            self.publish({"type": "notify", "title": " · ".join(filter(None, ("mentat", name))), "text": news, "ended": kind in ENDS})
 
     # ---------- the page ----------
 
     def on_message(self, message: dict) -> None:
         kind = message.get("type")
         if not isinstance(kind, str):
+            return
+        if part := next((p for p in self.parts if kind in p.KINDS), None):
+            self._jobs.submit(self._answer, part, message)
             return
         with self.lock:
             if kind == "webview_ready":
@@ -220,12 +296,24 @@ class Host:
                 if self.running and _text(message).strip():
                     self.send({"type": "steer", "id": f"w{time.time_ns()}", "text": _text(message).strip(), "via": "worker"})
                     self.publish({"type": "worker_reply", "job": message.get("job"), "text": _text(message).strip()})
-            elif kind in NOT_YET or (kind == "settings" and isinstance(message.get("msg"), dict) and message["msg"].get("type") == "set"):
-                self.publish({"type": "info", "text": "That isn't in the page yet. Use VS Code or the terminal for it."})
+            elif kind == "task" and self.empty:  # it waits in the box until you picked a project
+                self.publish({"type": "cancelled", "text": ""})
+                self.publish({"type": "insert_input", "text": _text(message)})
+                self.publish({"type": "project_needed"})
             elif allowed := self._from_page(kind, message):
                 if kind == "task":
+                    if self.stale and not self.running and not (self.ready or {}).get("incognito"):
+                        self._kill()
+                    if not self.running:
+                        self.began = time.monotonic()
                     self.draft, self.running = "", True
                 self.send(allowed)
+
+    def _answer(self, part, message: dict) -> None:
+        try:
+            part.handle(message)
+        except Exception as e:  # noqa: BLE001  (nobody waits for this thread's result: it must be seen)
+            self.notice(message["type"], "error", f"That didn't work: {e}")
 
     def _from_page(self, kind: str, m: dict) -> dict | None:
         """What the agent gets for a message of the page, or None."""
@@ -249,7 +337,8 @@ class Host:
                     return {"type": "hands_off_menu"}
                 self.mode = {"type": "set_mode", "mode": mode, "folders": folders}
             else:
-                self.mode = {"type": "set_mode", "mode": mode, **({"preset": self.preset} if mode == "auto" else {})}
+                self.mode = self._mode(mode)
+                self.state.project(self.folders[0], mode=mode)
             return self.mode
         if kind == "auto_menu":
             return {"type": "auto_menu", "current": self.preset}
@@ -257,7 +346,8 @@ class Host:
             if m.get("id") == "__edit":
                 return {"type": "edit_presets"}
             self.preset = str(m.get("id") or "default")
-            self.mode = {"type": "set_mode", "mode": "auto", "preset": self.preset}
+            self.mode = self._mode("auto")
+            self.state.project(self.folders[0], mode="auto", preset=self.preset)
             return self.mode
         if kind == "context":
             return _context(m)
@@ -280,7 +370,23 @@ class Host:
             return {"type": kind, "id": m["id"], "text": _text(m), **_pictures(m), **_only(m, "re")}
         if kind == "unsteer" and "id" in m:
             return {"type": kind, "id": m["id"]}
+        if kind == "revoke_rule":
+            return {"type": kind, **_only(m, "scope", "kind", "rule")}
+        if kind == "set_profile" and m.get("profile") in ("coder", "ux", "stats", "sysops"):
+            return {"type": kind, "profile": m["profile"]}
+        if kind == "trust_env":
+            return {"type": kind, "on": m.get("on") is True}
+        if kind == "add_read_folder" and m.get("path"):
+            return {"type": kind, "path": str(m["path"])}
+        if kind == "hands_off_add" and isinstance(m.get("folders"), list):
+            return {"type": kind, "folders": [str(f) for f in m["folders"]]}
+        if kind == "delete_sessions" and isinstance(m.get("ids"), list):
+            return {"type": kind, "ids": [str(i) for i in m["ids"]]}
         return None
+
+
+def _copy(tree) -> Path | None:
+    return Path(str(tree["path"]), str(tree.get("prefix") or "")) if isinstance(tree, dict) and tree.get("path") else None
 
 
 def _text(m: dict) -> str:
@@ -334,7 +440,7 @@ SLOTS = {"paletteCssUri": "palette.css", "railCssUri": "rail.css", "cssUri": "pa
          "workerCssUri": "worker.css", "railJsUri": "rail.js", "mdJsUri": "markdown.js", "viewsJsUri": "views.js"}
 
 
-def page_and_files() -> tuple[Callable[[str, str], str], dict[str, bytes]]:
+def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str], str], dict[str, bytes]]:
     read = media()
     files = {name: read(name) for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
     styles = "".join(f'<link rel="stylesheet" href="/media/{n}">\n' for n in sorted(files) if n.endswith(".css") and n not in SLOTS.values() and n != "theme.css")
@@ -342,10 +448,10 @@ def page_and_files() -> tuple[Callable[[str, str], str], dict[str, bytes]]:
     html = html.replace("<head>", '<head>\n<title>mentat</title>\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
     html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
-    fixed = {"railCls": "rail-line", "first": "", **{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
+    fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
 
     def page(nonce: str, policy: str) -> str:
-        values = {**fixed, "nonce": nonce, "csp": policy}
+        values = {**fixed, "nonce": nonce, "csp": policy, "first": escape(first(), quote=False), "railCls": f"rail-{settings.load()['railStyle']}"}
         return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], html)
     return page, files
 
@@ -375,31 +481,46 @@ def show(address: str, wsl: bool, browser: bool) -> None:
     print(f"  {address}", flush=True)
 
 
-def run(folders: list[Path], wsl: bool, trusted: Callable[[Path], bool], browser: bool = True) -> int:
-    """Until Ctrl+C. `trusted` asks about a folder, before anything in it is read or run."""
+def last_project() -> list[Path]:
+    """The project you had open last, if it is still there and trusted. Else none: the page asks."""
+    rows = State().projects().items()
+    return next(([Path(f)] for f, r in rows if not r.get("gone") and Path(f).is_dir() and tui.is_trusted(Path(f))), [])
+
+
+def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = False) -> int:
+    """Until Ctrl+C or a signal. The person trusts `folders`; none: the page asks for a project. quiet: started without a
+    person (starter.py), so no address is made or printed until somebody rings the bell."""
     bell = web.Bell(Path.home() / ".local" / "share" / "mentat")
     if not bell.held:
-        address, _, where = (bell.ask() or "").partition("\n")
+        address, _, where = (bell.ask(folders) or "").partition("\n")
         if not address:
             print("  [fail] another `mentat web` is just starting or stopping. Try again in a moment.")
             return 1
-        print(f"  mentat's page already runs, for {where}.")
-        show(address, wsl, browser)
+        if not quiet:
+            print(f"  mentat's page already runs, for {where}." if where else "  mentat's page already runs.")
+            show(address, wsl, browser)
         return 0
     door = host = None
     try:
-        if not all(trusted(f) for f in folders):
-            return 1
-        page, files = page_and_files()
         host = Host(folders, lambda m: door.publish(m) if door else None)
+        page, files = page_and_files(host.first)
         try:
-            door = web.Door(page, files, host.on_message, wsl)
+            port = settings.load()["webPort"]
+            door = web.Door(page, files, host.on_message, wsl, tuple(dict.fromkeys((*([port] if port else []), *web.PORTS))))
         except web.PortsTaken as e:
-            print(f"  [fail] {e}. mentat's page needs one of them; the chat in the terminal works without it.")
+            print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1
-        bell.answer(lambda: f"{door.address()}\n{', '.join(map(str, folders))}")
-        show(door.address(), wsl, browser)
-        print("  Ctrl+C stops mentat. `mentat web` in another terminal opens the page again.", flush=True)
+        if folders:
+            host.state.opened(folders[0])
+
+        def address(wanted: list[str]) -> str:
+            if wanted:
+                host.open([Path(f) for f in wanted])
+            return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}"
+        bell.answer(address)
+        if not quiet:
+            show(door.address(), wsl, browser)
+            print("  Ctrl+C stops mentat. `mentat web` in another terminal opens the page again.", flush=True)
         done = threading.Event()
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, lambda *_: done.set())

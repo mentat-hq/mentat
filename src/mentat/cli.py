@@ -750,15 +750,15 @@ def cmd_web(args: argparse.Namespace) -> int:
     if missing := next((d for d in folders if not d.is_dir()), None):
         bad(f"not a folder: {missing}")
         return 1
-
-    def trusted(folder: Path) -> bool:
-        if sys.stdin.isatty() and sys.stdout.isatty():
-            return tui.trust_check(folder)
-        if folder != Path.home().resolve() and tui.is_trusted(folder):
-            return True
-        bad(f"mentat hasn't been told to trust {folder} yet. Run `mentat web` there in a terminal once.")
-        return False
-    return webhost.run(folders, detect_os() == "wsl", trusted, browser=not args.no_open)
+    if args.serve:  # nobody can answer a question here
+        return webhost.run(webhost.last_project(), detect_os() == "wsl", quiet=True)
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        if not all(tui.trust_check(f) for f in folders):
+            return 1
+    elif unknown := next((f for f in folders if f == Path.home().resolve() or not tui.is_trusted(f)), None):
+        bad(f"mentat hasn't been told to trust {unknown} yet. Run `mentat web` there in a terminal once.")
+        return 1
+    return webhost.run(folders, detect_os() == "wsl", browser=not args.no_open)
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
@@ -1170,6 +1170,7 @@ def build_parser() -> argparse.ArgumentParser:
     wb = sub.add_parser("web", help="the chat as a page in your browser, on this computer only")
     wb.add_argument("--dir", action="append", metavar="FOLDER", help="the project (default: this folder)")
     wb.add_argument("--no-open", action="store_true", help="only print the address")
+    wb.add_argument("--serve", action="store_true", help="run without a browser, as mentat's own start with the computer does")
     wb.set_defaults(func=cmd_web)
 
     us = sub.add_parser("use", help="download a model if needed")

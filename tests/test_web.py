@@ -8,6 +8,8 @@ import sys
 import threading
 import time
 
+from pathlib import Path
+
 import pytest
 
 from mentat import web
@@ -231,7 +233,7 @@ def test_nothing_gets_in_after_close(door):
 def test_a_second_mentat_gets_an_address_from_the_first(door, tmp_path):
     first, second = web.Bell(tmp_path), web.Bell(tmp_path)
     assert first.held and not second.held and second.ask() is None
-    first.answer(door.address)
+    first.answer(lambda wanted: door.address())
     assert (tmp_path / "web.sock").stat().st_mode & 0o777 == 0o600
     assert door.redeem(second.ask().partition("#")[2])
     first.close()
@@ -239,6 +241,13 @@ def test_a_second_mentat_gets_an_address_from_the_first(door, tmp_path):
     third = web.Bell(tmp_path)
     assert third.held and third.ask() is None
     third.close()
+
+
+def test_a_long_home_folder_is_no_problem_for_the_socket(tmp_path):
+    bell = web.Bell(tmp_path / ("long" * 30))
+    bell.answer(lambda wanted: ",".join(wanted))
+    assert bell.ask([Path("/a"), Path("/b")]) == "/a,/b"
+    bell.close()
 
 
 def test_a_message_too_big_or_without_a_length_is_refused_unread(door):
@@ -260,7 +269,7 @@ def test_a_new_tab_ends_the_stream_of_the_old_one(door):
 
 
 def test_a_tab_that_stopped_reading_is_dropped(door, monkeypatch):
-    monkeypatch.setattr(web, "MAX_WAITING", 3)
+    monkeypatch.setattr(web, "MAX_WAITING", 30)  # each message has 8 characters
     go, wrote = threading.Event(), []
     t = threading.Thread(target=door.stream, args=(lambda b: (wrote.append(b), go.wait(10)),))
     t.start()
