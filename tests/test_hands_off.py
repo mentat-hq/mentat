@@ -1170,12 +1170,15 @@ def test_the_real_tmp_when_the_person_ticked_it_or_hands_off_is_off(scratch):
 
 
 @needs_bwrap
-def test_an_ssh_agent_in_tmp_stays_reachable(scratch, monkeypatch):
+def test_an_ssh_agent_in_tmp_is_only_there_for_an_approved_command(scratch, monkeypatch):
     import tempfile
     a, ui, asked, tmp = scratch
     with tempfile.TemporaryDirectory(dir="/tmp") as d, socket.socket(socket.AF_UNIX) as s:
         s.bind(f"{d}/agent"), s.listen()
         assert "--ro-bind-try" in approvals._scratch_binds()
         monkeypatch.setenv("SSH_AUTH_SOCK", f"{d}/agent")
-        out = a.ws.run_command("""python3 -c 'import os, socket; socket.socket(socket.AF_UNIX).connect(os.environ["SSH_AUTH_SOCK"]); print("ok")' && X=1""")
-        assert "ok" in out, out
+        code = f"""python3 -c 'import socket; socket.socket(socket.AF_UNIX).connect("{d}/agent"); print("ok")'"""
+        out = a.ws.run_command(code + " && X=1")
+        assert "FAILED" in out and "ok" not in out.splitlines(), out
+        r = subprocess.run(approvals.approved_argv(code, tmp), capture_output=True, text=True, timeout=30)
+        assert r.stdout == "ok\n", r.stderr
