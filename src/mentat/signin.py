@@ -26,6 +26,9 @@ _GH = {"pr": {"create", "view", "list", "checks", "diff", "merge", "edit", "comm
 _GH_OPTIONS = set("title body base head label json limit state search assignee reviewer milestone squash merge rebase auto delete-branch comments draft "
                   "fill log log-failed job branch workflow status add-label remove-label add-assignee remove-assignee add-reviewer author name-only "
                   "watch required reason comment jq body-file".split())
+# Options that take no word after them. With a letter it depends on the command.
+_BARE = {"squash", "merge", "rebase", "auto", "delete-branch", "comments", "draft", "fill", "log", "log-failed", "name-only", "watch", "required"}
+_BARE_LETTERS = {"pr merge": "smrd", "pr create": "df", "pr view": "c", "issue view": "c", "pr close": "d", "pr list": "d", "pr status": "c", "run list": "a"}
 _LASTS = {"cd", "export", "source", ".", "pushd", "popd", "alias", "set", "unset", "eval", "exec", "trap", "exit", "umask", "read"}  # these change the shell itself
 
 
@@ -99,30 +102,53 @@ def _plain(words: list[str], cwd: Path, access, zones: list[Path] = ()) -> bool:
         return name in _GIT and set(options) <= _GIT[name] and not any(re.search(r"[:/~]", w) for w in names[:1])
     if len(words) < 3 or words[2] not in _GH.get(words[1], ()):
         return False
-    if "://" in "".join(words[3:4]) and not sites.trusts(access, words[3]):
+    if sum(w in ("-F", "--body-file") for w in words) > 1 or any(w.startswith(("--body-file=", "-F=")) for w in words):
         return False
-    for i, w in enumerate(words[3:], 3):
-        if not w.startswith("-") or re.search(r"\s", w.partition("=")[0]) or w == "-":
+    i = 2
+    while (i := i + 1) < len(words):
+        w = words[i]
+        if not w.startswith("-") or w == "-":
+            if words[1] == "repo" and "://" not in w:  # `gh repo view` also takes owner/repo and host/owner/repo
+                if re.search(r"[@:]", w):
+                    return False
+                w = "https://" + (w if w.count("/") > 1 else "github.com/" + w)
+            if "://" in w and not sites.trusts(access, w):
+                return False
             continue
         name, _, value = w.partition("=")
         if not (re.fullmatch(r"-[tbBHlLsSaArmdcfqjF]", name) or name.startswith("--") and name[2:] in _GH_OPTIONS):
             return False
-        value = value or (words[i + 1] if i + 1 < len(words) else "")
+        bare = name[2:] in _BARE if name.startswith("--") else name[1] in _BARE_LETTERS.get(" ".join(words[1:3]), "")
+        if not bare and "=" not in w:
+            i += 1
+            value = words[i] if i < len(words) else ""
+            if value in ("-F", "--body-file"):
+                return False  # _body would take it for the option
         if name in ("-q", "--jq") and re.search(r"env|input", value, re.I):
             return False  # jq can print the sign-in from the environment
-        if name in ("-F", "--body-file") and value not in prtext.OWN_BODY_FILES:
+        if name in ("-F", "--body-file") and (value not in prtext.OWN_BODY_FILES or "=" in w):
             p = (cwd / value).resolve()
-            if not any(p.is_relative_to(Path(z).resolve()) for z in (access.root, *zones)) or access.is_secret(p):
+            if "=" in w or not any(p.is_relative_to(Path(z).resolve()) for z in (access.root, *zones)) or access.is_secret(p) or sietch.secret_name(p.name):
                 return False
     return True
 
 
-def _known(around: list[str], cwd: Path, access, path: str) -> bool:
-    """Whether every remote of the repository here is a site that the person trusts. Asked just as the command will run."""
+def _known(around: list[str], cwd: Path, access, path: str, words: list[str]) -> bool:
+    """Whether every remote of the repository here is a site that the person trusts, and the command goes to one of them.
+    Asked just as the command will run."""
     try:
-        r = subprocess.run([*around, shutil.which("git", path=path) or "/usr/bin/git", "config", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True, text=True,
+        r = subprocess.run([*around, shutil.which("git", path=path) or "/usr/bin/git", "config", "--get-regexp", r"^(remote\..*\.(push)?url|remote\.pushdefault|branch\..*\.(push)?remote)$"], capture_output=True, text=True,
                            errors="replace", timeout=10, cwd=cwd)
-        addresses, mine = [ln.partition(" ")[2] for ln in r.stdout.splitlines()], sites.trusted(access)
+        found, mine = [ln.partition(" ")[::2] for ln in r.stdout.splitlines()], sites.trusted(access)
+        # an address like no_push is no place, and GIT_ALLOW_PROTOCOL lets git use no folder
+        addresses = [v for k, v in found if k.endswith("url") and not re.fullmatch(r"[\w.-]+", v)]
+        names = {k[7:].rpartition(".")[0] for k, _ in found if k.startswith("remote.") and k.endswith(".url")}
+        to = next((w for w in _after(words)[1:] if not w.startswith("-")), "") if words[0] == "git" else ""
+        if not to and any(v != "." and v not in names for k, v in found if not k.endswith("url")):
+            return False  # an address in the place of a name
+        usual = next((v for k, v in found if k == "remote.pushdefault" and "push" in words), "origin")
+        if words[0] == "git" and "--all" not in words and (to or usual) not in names:
+            return False  # git would look for one in other files
         return bool(addresses) and all(any(sites.covers(s, "https://" + sites._remote(a)) for s in mine) for a in addresses)
     except (OSError, ValueError, subprocess.SubprocessError):
         return False
@@ -133,13 +159,19 @@ def _held(top: Path, zones: list[Path]) -> bool:
     these in the project, or a submodule."""
     tops = {p.resolve() for p in (*sietch._places(zones), *(r for z in zones for r in sietch._repository(Path(z), Path.home())))}
     own = next(iter(sietch.git_folders(top, Path.home())), None)
+    try:
+        if ((own or top / ".git") / "config").stat().st_nlink > 1:
+            return False  # a second name for the file stays open to commands
+    except OSError:
+        return False
     if top in tops:
         return _shares(top, own, _path(zones))
     if own is None or not any(top.is_relative_to(Path(z).resolve()) for z in zones):
         return False
-    if own in {(p / ".git").resolve() for p in tops} | {g for z in zones for g in sietch.git_folders(Path(z), Path.home())}:
+    held = {(p / ".git").resolve() for p in tops} | {g for z in zones for g in sietch.git_folders(Path(z), Path.home())}
+    if own in held:
         return _shares(top, own, _path(zones))
-    return not sietch.ROOM.busy() and any(own.is_relative_to(Path(z).resolve() / ".git/modules") for z in zones) and not sietch._keys(own / "config", own)
+    return not sietch.ROOM.busy() and any(own == m.resolve() for g in held for m in sietch._submodules(g)) and not sietch._keys(own / "config", own)
 
 
 _SPARSE = {"core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse"}  # what `git sparse-checkout` writes
@@ -229,7 +261,7 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
             around = _env(top, zones, env)
             if around is None:
                 return None
-            if not _known(around, at, access, _path(zones)):
+            if not _known(around, at, access, _path(zones), words):
                 return _no("a remote of this repository isn't a trusted site, or it has none, so git and gh get no sign-in. The person can add it under Trusted sites.")
             if not _was_there(top):
                 return _no("a program that a command left running could change this repository, so git and gh get no sign-in. Stop it first.")
@@ -241,8 +273,6 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                     return None
                 out.append(shlex.join(hook))
             fetch = ["--no-recurse-submodules"] if words[0] == "git" else []
-            if any(w.startswith("--body-file=") for w in words):
-                return None
             body, feed = _body(words), ""
             if body:
                 boxed, rest = sandbox_argv(f"cat -- {shlex.quote(body)}", zones, at, **box), words[1:]

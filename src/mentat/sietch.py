@@ -30,7 +30,7 @@ from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
 # and the folders where Docker and others listen.
 _PRIVATE = (".mozilla", ".cache/mozilla", ".thunderbird", ".cache/thumbnails", ".local/share/Trash", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge", ".var/app",
-            ".local/share/keyrings", ".config/op", ".vault-token", ".Xauthority", ".config/Code", ".config/Code - Insiders", ".config/VSCodium", ".config/Cursor", ".cursor",
+            ".local/share/keyrings", ".config/op", ".local/share/chezmoi", ".vault-token", ".Xauthority", ".config/Code", ".config/Code - Insiders", ".config/VSCodium", ".config/Cursor", ".cursor",
             ".config/Slack", ".config/discord", ".config/Signal", ".local/share/TelegramDesktop", ".config/teams-for-linux", ".config/syncthing", ".local/state/syncthing",
             ".vscode-server/data/User", ".claude", ".claude.json", ".codex", ".gemini", ".kiro", ".config/github-copilot", ".local/share/opencode",
             ".config/mentat", ".local/share/mentat", ".local/share/mentat-web", ".cache/mentat", ".cache/mentat-bench", ".bash_history", ".zsh_history", ".python_history",
@@ -256,21 +256,59 @@ def masks_in(folder: Path, but: list[Path] = ()) -> list[str] | None:
     return None if found is None else [w for f in found for w in ("--ro-bind-try", empty, str(f))]
 
 
-def _signins(home: Path) -> list[Path]:
-    """The files and sockets that git, gh and ssh sign in with, where they really are."""
-    found, todo = [home / x for x in _SIGNINS], [home / ".ssh"]
-    while todo:
+def _real(p: Path) -> Path:
+    try:
+        return p.resolve()
+    except (OSError, RuntimeError):
+        return p
+
+
+def _behind(folder: Path, home: Path, zones: list[Path], seen: list[Path]) -> list[Path]:
+    """What a link in ~/.ssh to another folder leads to. All of a small folder. Of a big one, or one that the project has a
+    part in, only what is a key by its name or its first line: the rest is used for other things."""
+    out, looked, end = [], 0, time.monotonic() + 1.5
+    todo, some = [folder], any(_in(folder, Path(z).resolve()) or _in(Path(z).resolve(), folder) for z in zones)
+    while todo and looked < 5000 and time.monotonic() < end:
+        at = todo.pop()
+        if at in seen or at == home or at in home.parents:
+            continue
+        seen.append(at)
         try:
-            entries = list(todo.pop().iterdir())
+            entries = list(at.iterdir())
         except OSError:
             continue
-        todo += [p for p in entries if p.is_dir() and not p.is_symlink()]
-        found += [p for p in entries if not p.is_dir() and not _SSH_OPEN.fullmatch(p.name)]
+        looked += len(entries)
+        todo += [_real(p) for p in entries if p.is_dir()]
+        out += [p for p in entries if not p.is_dir() and not _SSH_OPEN.fullmatch(p.name)]
+    return [p for p in out if secret_name(p.name) or _is_key(p)] if some or looked > 200 or todo else out
+
+
+def _is_key(p: Path) -> bool:
     try:
-        keys = re.findall(r"(?im)^\s*IdentityFile[\s=]+\"?([^\"\n%]+)", _small((home / ".ssh/config").resolve()))
-    except OSError:
-        keys = []
-    found += [home / k.strip().removeprefix("~/") for k in keys]
+        if not p.is_file():
+            return False
+        with p.open("rb") as f:
+            return bool(re.match(rb"-----BEGIN [A-Z ]*PRIVATE KEY|PuTTY-User-Key-File", f.read(100)))
+    except (OSError, RuntimeError):
+        return False
+
+
+def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
+    """The files and sockets that git, gh and ssh sign in with, where they really are."""
+    found, seen, links = [home / x for x in _SIGNINS], [], []
+    for at, dirs, files in os.walk(_real(home / ".ssh")):  # all of it, however many
+        seen.append(Path(at))
+        found += [Path(at, n) for n in files if not _SSH_OPEN.fullmatch(n)]
+        links += [Path(at, n) for n in dirs if os.path.islink(os.path.join(at, n))]
+    for link in links:
+        found += _behind(_real(link), home, zones, seen)
+    for f in [f for at in seen[:500] for f in at.glob("*conf*")][:100]:  # ~/.ssh/config can include others
+        try:
+            found += [home / k.strip().removeprefix("~/") for k in re.findall(r"(?im)^\s*IdentityFile[\s=]+\"?([^\"\n%]+)", _small(f.resolve()))]
+        except (OSError, RuntimeError):
+            continue
+    xdg = os.environ.get("XDG_CONFIG_HOME") or home / ".config"
+    found += [Path(os.environ.get("GH_CONFIG_DIR") or Path(xdg, "gh"), "hosts.yml"), Path(xdg, "git/credentials")]
     sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), home / ".gnupg/S.gpg-agent.ssh"]
     return [p for p in dict.fromkeys(p.resolve() for p in (*found, *sockets)) if _exists(p)]
 
@@ -336,18 +374,28 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         p = home / x
         if not _exists(p) or p in own or "/" not in x and not whole and not any(_in(z, p) for z in own):  # not there at all
             continue
-        # ~/.config can be a link itself. In the sandbox it is a folder, so both places need the cover.
+        # ~/.config can be a link itself. In the sandbox it is a folder, so both places need the cover,
+        # but not in a folder of the project, where it is a link again.
         top, rest = home / Path(x).parts[0], Path(x).relative_to(Path(x).parts[0])
-        twice = [p] if top.is_symlink() and p.resolve() == top.resolve() / rest else []
+        twice = [p] if top.is_symlink() and not any(_in(p, z) for z in own) and p.resolve() == top.resolve() / rest else []
         for p in [*twice, p.resolve()]:
             back += _cover(x, p, home, tmp, own, list(map(Path, zones)))
     shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
-    for p in _signins(home):
-        if any(_in(p, s) for s in (*shown, *own)):  # else it isn't there, and bwrap can't make a place for it
-            back += ["--tmpfs", str(p)] if p.is_dir() else ["--ro-bind", _empty(), str(p)]
+    for p in _signins(home, own):
+        for at in _seen_at(p, [*(s for s in shown if not (s.is_symlink() and any(_in(s, z) for z in own))), *own], home):  # nowhere: it isn't there, and bwrap can't make a place for it
+            back += ["--tmpfs", str(at)] if p.is_dir() else ["--ro-bind", _empty(), str(at)]
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*masks, *back]
+
+
+def _seen_at(p: Path, shown: list[Path], home: Path) -> list[Path]:
+    """Where a command sees this file. A folder that is a link is a folder in there, so what is in it has two places."""
+    out = [] if _in(p, home) or any(_in(p, Path(b)) for b in (*_BASES, _TMP)) else [p]
+    for s in shown:
+        real = s.resolve()
+        out += [s / p.relative_to(real)] if _in(p, real) else []
+    return list(dict.fromkeys(out))
 
 
 def _cover(x: str, p: Path, home: Path, tmp: str, own: list[Path], zones: list[Path]) -> list[str]:
@@ -406,13 +454,14 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
             continue
         out += ["--bind", str(g), str(g)]  # and nor can the folder: what is mounted can't be moved
         _own_folder(g)
-        for at in [g, *_modules(g / "modules")]:
+        trees = _trees(g, zones)  # each has a .githooks of its own
+        for at in [g, *_submodules(g)]:
             hooks = at / "hooks"
             try:
                 hooks.mkdir(exist_ok=True)  # so a command can't make one
             except OSError:
                 pass
-            for p in (hooks, *_settings_in(at, places), at / "config", at / "config.worktree",
+            for p in (hooks, *_settings_in(at, [*places, *trees] if at == g else places), at / "config", at / "config.worktree",
                       *(f for n in ("config.worktree", "commondir", "gitdir") for f in at.glob(f"worktrees/*/{n}") if _in(f.parent.resolve(), at.resolve()))):
                 if p.is_symlink():  # a link itself can't be held in place, only what it leads to in the project
                     p = p.resolve()
@@ -421,6 +470,18 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
                 out += ["--ro-bind-try", str(p), str(p)]
     for z in zones if home else ():  # the hooks of the repository that the project is a part of can be in the project
         out += [w for r in _repository(Path(z), home) if (r / ".git").is_dir() for p in _settings_in(r / ".git", [Path(z)], r) for w in ("--ro-bind-try", str(p), str(p))]
+    return out
+
+
+def _trees(git: Path, zones: list[Path]) -> list[Path]:
+    """This repository's worktrees in the zones."""
+    out = []
+    for f in git.glob("worktrees/*/gitdir"):
+        try:
+            top = (f.parent / _small(f).strip()).resolve().parent
+        except (OSError, RuntimeError, ValueError):
+            continue
+        out += [top] if top.is_dir() and any(_in(top, Path(z)) for z in zones) else []
     return out
 
 
@@ -453,14 +514,14 @@ def _places(zones: list[Path]) -> list[Path]:
     out = []
     for z in map(Path, zones):
         # A worktree inside keeps its .git file free, so it can be removed. settle() sees when it changes.
-        out += [z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()), *(g.parent for g, text in repositories([z]) if text is None)]
+        out += [z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()), *(g.parent for g, text in repositories([z]) if text is None and g.name == ".git")]
     return list(dict.fromkeys(out))
 
 
 def _own_folder(git: Path) -> bool:
     """Take away a file that sends git to other hooks and settings than the ones that stay as they are. A repository's own
     .git never has one, only a worktree's folder does. Whether there was one."""
-    at = [g for g in (git, *_modules(git / "modules")) if os.path.lexists(g / "commondir")] if git.is_dir() and not git.is_symlink() else []
+    at = [g for g in (git, *_submodules(git)) if os.path.lexists(g / "commondir")] if git.is_dir() and not git.is_symlink() else []
     for g in at:
         _away(g / "commondir")
     return bool(at)
@@ -476,11 +537,15 @@ def _away(p: Path) -> None:
 
 
 def repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
-    """Each .git in the folders and directly below, and what it says when it isn't a folder, to compare with later."""
+    """Each .git in the folders, directly below, and where git itself looks into one deeper: a submodule. And what it says
+    when it isn't a folder, to compare with later."""
     found = set()
     for z in map(Path, zones):
         try:
-            for g in (z / ".git", *(x / ".git" for x in z.iterdir() if x.is_dir() and not x.is_symlink())):
+            tops = [z, *(x for x in z.iterdir() if x.is_dir() and not x.is_symlink())]
+            tops += [w for t in tops for w in _trees(t / ".git", [z])]
+            found |= {(m, None) for t in tops for g in (t / ".git", *git_folders(t, Path.home())) if g.is_dir() and not g.is_symlink() for m in _submodules(g)}
+            for g in (t / ".git" for t in dict.fromkeys([*tops, *_linked(tops)])):
                 if g.is_symlink():
                     found.add((g, os.readlink(g)))
                 elif g.is_dir():
@@ -524,6 +589,10 @@ def _plain(at: Path) -> list[str]:
         if os.path.lexists(p):
             _away(p)
             off.append("its settings")
+    if config.is_file() and config.stat().st_nlink > 1:  # a second name for it stays open to commands
+        text = config.read_bytes()
+        _away(config)
+        config.write_bytes(text)
     for key in _keys(config, at) if config.is_file() else ():
         subprocess.run(["git", "config", "-f", str(config), "--unset-all", key], capture_output=True, timeout=5)
         off.append(key)
@@ -566,14 +635,15 @@ def _settle(zones: list[Path], before: set) -> list[str]:
         try:
             if g.is_dir() and not g.is_symlink():
                 off += [other] if _own_folder(g) else []
-                off += [x for at in (g, *_modules(g / "modules")) for x in _plain(at)]
+                off += [x for at in (g, *_submodules(g)) for x in _plain(at)]
                 continue
             m = re.match(r"gitdir:\s*(.+)", _small(g).strip()) if g.is_file() and not g.is_symlink() else None
             at = (g.parent / m.group(1)).resolve() if m else g
             own = [r for r in (*(g for g, _ in now), *(x for p in places for x in git_folders(p, Path.home()))) if r.is_dir() and not r.is_symlink()]
             if any(_in(at, r / "worktrees") and (at / _small(at / "commondir").strip()).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
                 continue  # a worktree, with the settings of a repository that is taken care of
-            if any(_in(at, r / "modules") for r in own):
+            if any(_in(at, r / "modules") or _in(at, r / "worktrees") and at.relative_to(r / "worktrees").parts[1:2] == ("modules",) for r in own):
+                off += [other] if _own_folder(at) else []
                 off += _plain(at)
                 continue
             _away(g)
@@ -619,13 +689,35 @@ def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list
     return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at) or quiet
 
 
+def _linked(tops: list[Path]) -> list[Path]:
+    """The folders that these repositories list as another repository. `git status` looks into them."""
+    out, todo = [], [t for t in tops if os.path.lexists(t / ".git")]
+    while todo:
+        top = todo.pop()
+        try:
+            # a command can have written this repository's settings: no way to fetch what is missing in it, which can start a program
+            r = subprocess.run(["git", *_QUIET, "-C", str(top), "ls-files", "-s", "-z", "--sparse"], capture_output=True, text=True, errors="replace", timeout=10,
+                               env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"})
+        except (OSError, subprocess.SubprocessError):
+            continue
+        new = [top / x.partition("\t")[2] for x in r.stdout.split("\0") if x.startswith("160000 ")]
+        new = [p for p in new if p not in out and os.path.lexists(p / ".git") and _in(p.resolve(), top.resolve())]
+        out, todo = [*out, *new], [*todo, *new]
+    return out
+
+
+def _submodules(git: Path) -> list[Path]:
+    """The git folders of a repository's submodules, also of those in its worktrees."""
+    return [m for at in (git, *git.glob("worktrees/*")) if not at.is_symlink() for m in _modules(at / "modules")]
+
+
 def _modules(folder: Path) -> list[Path]:
     """The git folders of submodules, whose names can have slashes."""
     out: list[Path] = []
     if folder.is_symlink():  # a command can point it at any folder
         return out
     for at, dirs, files in os.walk(folder):
-        if "HEAD" in files and "config" in files:
+        if "HEAD" in files:
             out.append(Path(at))
             dirs[:] = [d for d in dirs if d == "modules"]
     return out
