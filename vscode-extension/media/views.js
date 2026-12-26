@@ -15546,9 +15546,9 @@
     log.scrollTop = atEnd ? log.scrollHeight : logTop;
   }
   var told2 = "";
-  var telling = 0;
+  var telling = false;
   function tellDraft() {
-    telling = 0;
+    telling = false;
     const text2 = isFirst() ? "" : input.value;
     if (text2 !== told2) post({
       type: "draft",
@@ -15556,7 +15556,10 @@
     });
   }
   function syncSendState() {
-    telling ||= window.setTimeout(tellDraft, 150);
+    if (!telling) {
+      telling = true;
+      queueMicrotask(tellDraft);
+    }
     sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
     fitInput();
   }
