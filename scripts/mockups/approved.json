@@ -2,10 +2,65 @@
   "about": "Which commit each UI state's approved mockup is drawn from (docs/mockups.md). Key: <recipe>/<shot>. A state not listed uses default. Change with scripts/mockups/approve.mjs, only for a UI change the person asked for or approved. Dec 25 2026: every state moved to the commit that renamed the Hands-off mode's inner names (#1141). All 400 passed there against their older mockups; those counted the renamed button as missing.",
   "default": "7caf35587fc2f44c64fee78ed092cd372e744378",
   "states": {
+    "attach-menu/menu": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "auto-presets/aggressive": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "auto-presets/popover": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "demo-first-message/typed": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
     "editor-tab-chats/chats-away": {
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
       "date": "2026-12-25",
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+    },
+    "follow-eye/off": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "follow-eye/on": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "follow-eye/waiting": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "hands-off/popover": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "incognito-history/new-chat": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "new-chat-line/new-chat": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "pasted-image/chip": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
     "pick-quote/code": {
       "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
@@ -26,6 +81,16 @@
       "sha": "99559f2ebe16a92ac45404e56202fb7933ba88ff",
       "date": "2026-12-25",
       "note": "Quote button at selected text: the person approved its pictures (Dec 24)"
+    },
+    "secret-found/secret-found": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "secret-found/secret-more": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
     },
     "settings-inside/access": {
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
@@ -62,6 +127,26 @@
       "date": "2026-12-25",
       "note": "New card 'When you're away' with the switch for the desktop notification, the one setting the person approved on Dec 25 2026."
     },
+    "starters/hidden-one": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "starters/welcome": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "status-chips/idle": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
+    "status-chips/live": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
+    },
     "step-line/done": {
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
       "date": "2026-12-25",
@@ -76,6 +161,11 @@
       "sha": "dc00e4f81b8352a47a1b1a9b8219c682d9979870",
       "date": "2026-12-25",
       "note": "The maximized side bar's left pane is gone, part of the new layout the person approved on Dec 24"
+    },
+    "wide-chat/welcome-wide": {
+      "sha": "a89749da5aac2d5538b97d37dfa3f964ac0c512e",
+      "date": "2026-12-26",
+      "note": "The person approved the line on every new chat (Dec 26 2026)"
     }
   }
 }
