@@ -689,7 +689,7 @@ def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
         there = to / Path(x).name
         (home / x).rename(there), (home / x).symlink_to(there)
     (home / ".all").symlink_to(home / "store"), (home / ".ssh/big").symlink_to("/usr/bin")
-    code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc ~/store/.ssh/id_rsa {away}/more/key {away}/.git-credentials; cat ~/.ssh/config ~/.config/tool.toml")
+    code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc {away}/more/key {away}/.git-credentials; cat ~/store/.ssh/id_rsa 2>/dev/null; cat ~/.ssh/config ~/.config/tool.toml")
     assert code == 0 and "k3y" not in out and out.endswith("Host x\nx"), out
     assert not [p for p in sietch._signins(home) if str(p).startswith("/usr")]
 
