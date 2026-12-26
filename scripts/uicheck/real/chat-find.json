@@ -1,6 +1,6 @@
 {
  "name": "chat-find",
- "about": "Ctrl+F in mentat's tab opens VS Code's own find box, Enter goes to a word far up in the chat, Escape closes the box and leaves the word selected, as in a browser. The same after a window reload. The second before Escape: VS Code looks every 250 ms where the keyboard is, and an Escape before that look can leave it outside the page.",
+ "about": "Ctrl+F in mentat's tab opens VS Code's own find box, Enter goes to a word far up in the chat, Escape closes the box and leaves the word selected, as in a browser. The same after a window reload. The second before Escape: VS Code looks every 250 ms where the keyboard is, and an Escape before that look can leave it outside the page. The last word comes at a person's pace on purpose: after that look, so it also notices a keyboard taken away again.",
  "size": "1600x900",
  "uiLimits": false,
  "start": "tab",
@@ -52,12 +52,12 @@
   {"workbenchAssert": "!document.querySelector('.simple-find-part.visible')", "msg": "Escape closes it"},
   {"wait": "document.hasFocus() && String(getSelection()) === 'zebra'", "timeout": 5000},
   {"key": "Control+F"},
-  {"insert": "zebra"},
+  {"insert": "zebra", "pace": false},
   {"sleep": 500},
   {"workbench": ".simple-find-part.visible .codicon-widget-close"},
   {"wait": "document.hasFocus()", "timeout": 5000},
-  {"key": "Enter"},
-  {"key": "h"},
+  {"key": "Enter", "pace": false},
+  {"key": "h", "pace": false},
   {"wait": "document.activeElement.id === 'input' && !s.busy", "timeout": 5000},
   {"insert": "hello"},
   {"assert": "document.getElementById('input').value === 'hello'", "msg": "after the find box is closed typing lands in the message box"}
