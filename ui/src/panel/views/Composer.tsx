@@ -208,7 +208,7 @@ function typedFor(plain: boolean): CardFor {
   return plain && open.length === 1 && began > card.waits.shown + READ_MS ? card.ev.id : null;
 }
 
-let queueIds = 0;
+let queueIds = Date.now();  // a panel that opens later goes on with this one's queue
 /** ctx: context the host adds ("file", "problems"). expanded: the text stands for a slash command already remembered. */
 export function sendTask(ctx = "", expanded = false): void {
   const text = input.value.trim(), imgs = [...s.pendingImages];

@@ -230,6 +230,11 @@ function onRestored(ev: Ev<"restored">): void {
   setPastJobs(ev.chat);
   const off = ev.now ? Date.now() - ev.now : 0;  // the agent's clock can differ (Remote-SSH)
   replay(() => { for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off })); });
+  // With no run nothing takes them any more, so the person sends them.
+  if (ev.queue?.length) put((x) => {
+    x.queuedTasks = (ev.queue ?? []).map((t) => ({ ...t, sent: t.sent && s.busy }));
+    x.queuePaused = !!ev.paused || !s.busy;
+  });
 }
 /** The agent dropped the edited message and everything after it, and put the files back: redraw the chat as it now is,
  *  then send the edited text as a new message. */

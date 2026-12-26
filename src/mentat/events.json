@@ -401,6 +401,10 @@
    "agent",
    "panel"
   ],
+  "queue": [
+   "extension",
+   "panel"
+  ],
   "ready": [
    "agent",
    "extension",

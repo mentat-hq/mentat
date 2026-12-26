@@ -1,0 +1,25 @@
+{
+  "name": "queue-reopened",
+  "about": "Real VS Code: mentat moves to a tab while two messages wait for the run. They still wait there, can be edited or removed, and one that starts on its own stands in the chat, with Stop (issue 1247).",
+  "orchestrator": false,
+  "files": {"a.py": "x = 1\n"},
+  "model": {"model": "qwen3.8:27b-q3", "turns": [{"when": "First question", "steps": [{"hold": "first"}, {"say": "First answer."}]}, {"when": "Second question", "steps": [{"hold": "second"}, {"say": "Second answer."}]}], "default": "OK."},
+  "steps": [
+    {"send": "First question"},
+    {"wait": "s.busy", "timeout": 20000},
+    {"sleep": 1000},
+    {"send": "Second question"},
+    {"send": "Third question"},
+    {"wait": "s.queue.length === 2", "timeout": 5000},
+    {"command": "mentat: Open mentat as a Tab"},
+    {"frame": "tab", "timeout": 20000},
+    {"wait": "s.busy && s.queue.length === 2 && s.queue.every((q) => q.sent)", "timeout": 15000},
+    {"js": "[...document.querySelectorAll('#queueBar .queue-item')].find((e) => /Third/.test(e.textContent)).querySelector('[data-tip=\"Remove from queue\"]').click(); 1"},
+    {"wait": "s.queue.length === 1", "timeout": 3000},
+    {"release": "first"},
+    {"wait": "s.queue.length === 0 && s.busy && /First answer[^]*Second question/.test(document.getElementById('log').textContent) && document.getElementById('stopBtn').getClientRects().length > 0", "timeout": 15000},
+    {"release": "second"},
+    {"wait": "!s.busy && /Second answer/.test(document.getElementById('log').textContent)", "timeout": 15000},
+    {"assert": "!/Third question/.test(document.getElementById('log').textContent)", "msg": "a removed message never runs"}
+  ]
+}
