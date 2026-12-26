@@ -1308,6 +1308,7 @@ class Workspace:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
                 box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
+                signin.LAST.why = ""
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
                         or sandbox_argv(command, zones, self.root, **box))
                 if zones and argv is None and not isinstance(zones, ReadOnly):

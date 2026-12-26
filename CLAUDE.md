@@ -40,8 +40,14 @@ The tiers are the subagents in `.claude/agents/`, each with its model and effort
 - `scripts/pr_watch.py` closes an agent's PR (a branch of this repo named `claude/*`, `agy/*` or `mentat/*`, or with the attribution line) open 15
   minutes that is a draft, un-armed, conflicting, or has a check that failed over 10 minutes ago. `needs-review`
   exempts it, and a drop from the merge queue starts the 15 minutes again. Anyone else's PR is never closed: a conflict or failed check gets one friendly comment.
-- At most 3 open Claude PRs that change mentat itself, 1 per area (extension UI, agent core, CI/release; `scripts/`
+- At most 3 open Claude PRs that change mentat itself: at most 1 for the extension UI and 1 for CI/release (`scripts/`
   counts as CI/release). UI pieces that passed together on the maintainer's PC may stack inside the 3.
+- Agent core (`src/mentat/`) may use every place left in the 3, when for each pair of open PRs:
+  - they share no file, tests included;
+  - they don't change the same thing in different files: what a chat saves (messages, their positions, the chat record),
+    what the model is sent (prompts, briefs, context fitting, compaction), a worktree's commits and undo points, or
+    approvals. Unsure: one after the other;
+  - at most one needs a before/after score.
 - A PR whose every file is under `docs/`, `handoff.d/`, `bench/`, a top-level `*.md`, or a test of `bench/` code does not
   count toward the 3: at most 2 of those open at once, sharing no files with each other or with any other open PR. A PR
   that touches anything else counts in full.

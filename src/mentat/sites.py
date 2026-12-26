@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from . import links
 from .access import CHANGING
 
 # Anyone can have a repository there, so the host alone says nothing. The number of names that make one place.
@@ -116,7 +117,9 @@ def _remote(address: str) -> str:
 
 
 def remotes(root: Path) -> list[str]:
-    """The repositories of the project's git remotes, as sites."""
+    """The repositories of the project's git remotes, as sites. With several projects open, of each."""
+    if several := links.of(root):
+        return list(dict.fromkeys(s for p in several.values() for s in remotes(p)))
     try:
         r = subprocess.run(["git", "-C", str(root), "config", "--local", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True,
                            text=True, errors="replace", timeout=10)
