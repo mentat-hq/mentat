@@ -113,7 +113,7 @@ export interface Shapes {
   think: { text?: string };
   chats_act: { act: string; id: string };
   chats_shown: { on: boolean };
-  keyboard: object;
+  keyboard: { late?: boolean };
   sides: { split: boolean; swapped: boolean };
   tool_end: { name?: string; status?: string; detail?: string };
   tool_output: { text?: string };
