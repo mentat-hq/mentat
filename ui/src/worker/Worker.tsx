@@ -7,6 +7,8 @@ import type { JSX } from "@solidjs/web";
 import { LEFT } from "../shared/chat/icons";
 import { Composer, fmtElapsed, LineIcon, Live, ModelIcon, playFrom, Rail, Ring, scroller, turnDue, WORK_TURN } from "../shared/chat";
 import type { ComposerHandle, Turns } from "../shared/chat";
+import { textClick } from "../shared/textclick";
+import type { TextMsg } from "../shared/textclick";
 import { apply, curRow, emptyLog } from "./model";
 import type { WorkerEvent, WorkerJob, WorkerLog, WorkerMeta, WorkerStep } from "./model";
 import { Transcript } from "./Transcript";
@@ -14,7 +16,7 @@ import { Transcript } from "./Transcript";
 export interface WorkerOptions {
   /** An editor tab: it names the tab, and gets no progress events, only the job itself. */
   standalone?: boolean;
-  post?: (m: { type: "worker_reply"; job: number; text: string }) => void;
+  post?: (m: { type: "worker_reply"; job: number; text: string } | TextMsg) => void;
   onBack?: () => void;
   onPopOut?: (job: number) => void;
   /** The live line was pressed while the worker waits for an answer. */
@@ -126,11 +128,12 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
       </header>
       <div class="wk-body">
         <Show when={steps().length}><Steps steps={steps()} loads={s.loads} /></Show>
-        <div class="wk-log" ref={(el) => { logEl = el; }}>
+        <div class="wk-log" ref={(el) => { logEl = el; }} onClick={(e) => textClick(e, (m) => opts.post?.(m))}>
           {/* Last in the log whatever is added after it (order: 1) */}
           <div class="wk-live"><Live on={s.live.on} act={s.live.act} detail={s.live.detail} time={s.live.time} play={s.live.play}
             button={s.meta?.status === "needs" && !!opts.onNeeds} onClick={() => { if (s.meta?.status === "needs") opts.onNeeds?.(); }} /></div>
-          <Transcript items={s.log.items} toggle={toggle} />
+          {/* Drawn afresh for another job: its rows count from 1 again, and nothing selected or scrolled may carry over */}
+          <Show when={s.meta?.id ?? "none"} keyed>{(_job) => <Transcript items={s.log.items} toggle={toggle} />}</Show>
           <Show when={s.empty}><div class="wk-empty">The worker is starting...</div></Show>
         </div>
         <Rail ref={(el) => { railEl = el; }} />

@@ -1,0 +1,52 @@
+{
+ "about": "Made-up commands for scripts/dev/netgate_replay.py. Each runs in the sandbox with NETGATE off and on, one after the other in one project. {WEB} and {TLS} (https) are web servers that are trusted sites when the switch is on, {HERE} and {NEWER} (only ::1) are servers of this computer, {SECOND} an address that is not mirrored, {PORT} a free port. `plain`: needs no network. `install`: gets packages or files from the site. `closed`: must work when off and fail when on.",
+ "plain": [
+  "ls && cat a.py", "grep -rn def . | head", "python3 a.py", "python3 -m unittest -q test_a", "python3 -m compileall -q .", "make all", "gcc -o hello hello.c && ./hello",
+  "node -e 'console.log(1+1)'", "node server_test.js", "node --test unit.test.js", "sqlite3 x.db 'create table if not exists t(a); insert into t values(1); select count(*)>0 from t'",
+  "git status --short | head -3", "git add -A && git commit -q --allow-empty -m x && git log --oneline | wc -l | grep -c .", "git diff --stat HEAD", "find . -name '*.py' | sort | head", "sed -n 1,2p a.py",
+  "python3 -c 'import multiprocessing as m; p=m.Pool(2); print(p.map(abs,[-1,2])); p.close(); p.join()'",
+  "python3 -c 'import multiprocessing.managers as m; x=m.SyncManager(); x.start(); print(list(x.list([1]))); x.shutdown()'",
+  "python3 -c 'import asyncio; print(asyncio.run(asyncio.sleep(0, 3)))'",
+  "python3 loop.py 127.0.0.1", "python3 loop.py localhost", "python3 loop.py ::1", "python3 loop.py 0.0.0.0", "python3 udp.py", "python3 unixsock.py",
+  "python3 -c 'import socket; print(bool(socket.gethostbyname(\"localhost\")))'",
+  "python3 -c 'import socket; print(bool(socket.gethostbyname(socket.gethostname())))'",
+  "curl -s {HERE}/a.txt", "wget -qO- {HERE}/a.txt", "python3 -c 'import urllib.request as u; print(u.urlopen(\"{HERE}/a.txt\").read())'",
+  "node -e 'fetch(\"{HERE}/a.txt\").then(r=>r.text()).then(t=>console.log(t.trim()))'", "curl -s -d x=1 {HERE}/post | head -1",
+  "python3 -m http.server {PORT} >/dev/null 2>&1 & sleep 1; curl -s http://127.0.0.1:{PORT}/a.txt", "curl -s http://localhost:{PORT}/a.txt",
+  "(cd sub && python3 ../a.py)", "timeout 5 python3 a.py", "env -i PATH=/usr/bin:/bin python3 a.py", "bash s.sh", "cat <<'X' | python3\nprint(5)\nX", "awk 'NR==1' a.py", "tar czf t.tgz sub && tar tzf t.tgz",
+  "uv --version | cut -c1-2", "npm --version | wc -l", "gh --version | head -1 | cut -c1-2", "date +%Y",
+  "python3 newer.py {NEWER}", "python3 -m http.server --bind 0.0.0.0 {PORT} >/dev/null 2>&1 & sleep 1; curl -s http://app.localhost:{PORT}/a.txt; curl -s http://0.0.0.0:{PORT}/a.txt; curl -s http://$(hostname):{PORT}/a.txt",
+  "seq 80 | xargs -P80 -I{} curl -s {HERE}/a.txt | wc -l"
+ ],
+ "install": [
+  "curl -sf {WEB}/a.txt", "curl -sfL -o got.txt {WEB}/a.txt && cat got.txt", "wget -qO- {WEB}/a.txt", "python3 -c 'import urllib.request as u; print(u.urlopen(\"{WEB}/a.txt\").read())'",
+  "node -e 'fetch(\"{WEB}/a.txt\").then(r=>r.text()).then(t=>console.log(t.trim()))'",
+  "uv venv -q --clear .v && uv pip install -q --python .v --no-cache --allow-insecure-host {WEBHOST} --index-url {WEB}/simple tinypkg && .v/bin/python -c 'import tinypkg; print(tinypkg.x)'",
+  "uv run -q --no-project --no-cache --allow-insecure-host {WEBHOST} --index-url {WEB}/simple --with tinypkg python -c 'import tinypkg; print(tinypkg.x)'",
+  "python3 pipget.py {WEB}/simple/tinypkg/", "npm install --silent --no-audit --no-fund --cache ./nc --registry {WEB}/npm/ tinyjs && node -e 'console.log(require(\"tinyjs\"))'",
+  "npm view --cache ./nc --registry {WEB}/npm/ tinyjs version", "git clone -q {WEB}/repo.git c1 && ls c1", "git ls-remote {WEB}/repo.git | wc -l", "git -C c1 fetch -q origin && git -C c1 log --oneline | wc -l",
+  "cargo --version | cut -c1-5; curl -sf {WEB}/index/ti/ny/tiny", "bash get.sh {WEB}",
+  "curl -sf --cacert site.txt {TLS}/a.txt", "CURL_CA_BUNDLE=site.txt bash get.sh {TLS}", "git -c http.sslCAInfo=$PWD/site.txt clone -q {TLS}/repo.git c2 && ls c2",
+  "SSL_CERT_FILE=$PWD/site.txt uv pip install -q --python .v --reinstall --no-cache --index-url {TLS}/simple tinypkg && .v/bin/python -c 'import tinypkg; print(tinypkg.x)'",
+  "NODE_EXTRA_CA_CERTS=$PWD/site.txt npm install --silent --no-audit --no-fund --cache ./nc2 --registry {TLS}/npm/ tinyjs && echo ok",
+  "SSL_CERT_FILE=$PWD/site.txt python3 -c 'import urllib.request as u; print(u.urlopen(\"{TLS}/a.txt\").read())'",
+  "seq 80 | xargs -P80 -I{} curl -sf {WEB}/a.txt | wc -l", "env -i PATH=/usr/bin:/bin curl -sf {WEB}/a.txt", "python3 plainhttp.py {WEBHOST}"
+ ],
+ "real": [
+  "uv venv -q --clear .r && uv pip install -q --python .r --no-cache six && .r/bin/python -c 'import six; print(six.PY3)'",
+  "uv venv -q --seed --clear .p && .p/bin/pip install -q --no-cache-dir --disable-pip-version-check six && .p/bin/python -c 'import six; print(six.PY3)'",
+  "npm install --silent --no-audit --no-fund --cache ./nr is-odd && node -e 'console.log(require(\"is-odd\")(3))'",
+  "mkdir -p cr/src && cd cr && printf '[package]\\nname=\"t\"\\nversion=\"0.1.0\"\\nedition=\"2021\"\\n[dependencies]\\nitoa=\"1\"\\n' > Cargo.toml && echo 'fn main(){}' > src/main.rs && CARGO_HOME=$PWD/home cargo fetch -q && echo ok",
+  "git clone -q --depth 1 https://github.com/octocat/Hello-World.git hw && ls hw",
+  "curl -sfL https://github.com/octocat/Hello-World/archive/refs/heads/master.tar.gz | tar tz | head -1",
+  "curl -sfL -o /dev/null https://huggingface.co/gpt2/resolve/main/config.json && echo ok",
+  "python3 -c 'import urllib.request as u; print(len(u.urlopen(\"https://pypi.org/simple/six/\").read()) > 100)'"
+ ],
+ "closed": ["python3 raw.py", "curl -sf {SECOND}/a.txt"],
+ "more": [
+  "mkdir -p mv && cd mv && mvn -q -B -Dmaven.repo.local=$PWD/r dependency:get -Dartifact=org.hamcrest:hamcrest:2.2 && ls r/org/hamcrest/hamcrest/2.2 | grep -c jar$",
+  "mkdir -p gr && cd gr && printf \"plugins { id 'com.github.ben-manes.versions' version '0.51.0' }\\nrepositories { mavenCentral() }\\nconfigurations { runtimeClasspath }\\ndependencies { runtimeClasspath 'org.hamcrest:hamcrest:2.2' }\\ntasks.register('get') { doLast { println configurations.runtimeClasspath.files.size() } }\\n\" > build.gradle && touch settings.gradle && gradle -q --no-daemon -g $PWD/home get",
+  "GOPATH=$PWD/gp GOCACHE=$PWD/gc GOFLAGS=-modcacherw go mod download rsc.io/quote@v1.5.2 && ls gp/pkg/mod/rsc.io",
+  "git lfs version > /dev/null && git -c filter.lfs.smudge='git-lfs smudge -- %f' -c filter.lfs.process='git-lfs filter-process' -c filter.lfs.required=true clone -q --depth 1 https://huggingface.co/hf-internal-testing/tiny-random-gpt2 lf && test $(stat -c %s lf/pytorch_model.bin) -gt 1000 && echo ok"
+ ]
+}

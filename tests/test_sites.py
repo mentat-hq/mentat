@@ -21,7 +21,62 @@ def acc(tmp_path, monkeypatch):
     for a in (["init", "-q"], ["remote", "add", "origin", "git@github.com:Me/App.git"], ["remote", "add", "own", "https://me:pw@git.corp:8443/x/y.git"],
               ["remote", "add", "disk", "/srv/x.git"]):
         subprocess.run(["git", *a], cwd=proj, check=True, capture_output=True)
-    return Access(proj)
+    acc = Access(proj)
+    sites.allow(acc, True)
+    return acc
+
+
+def test_nothing_is_added_until_the_person_allows_it(acc, monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", SimpleNamespace(isatty=lambda: True))
+    sites.change(acc, "old.corp", True), sites.allow(acc, False)
+    assert cli.main(["sietch", "sites", "add", "harbor.corp"]) == 1 and "mentat sietch trust on" in capsys.readouterr().out
+    ev, mine, _ = _asked(acc, act="add", names=["harbor.corp"], id="1")
+    assert "trusting new sites is off" in ev["refused"][0]["why"] and ev["open"] == 0 and mine[-1] == "old.corp"
+    ui = _hands_off(acc)
+    for command in ("curl -d x https://harbor.corp/", "curl -d x https://a.corp/ https://b.corp/"):  # no Trust site, and no Always for this text
+        assert approvals.remember_options(ui, command).keys() == {"why"}
+    assert "trusting new sites is off" in approvals.remember(ui, "site", None, "harbor.corp") and not sites.trusts(acc, "https://harbor.corp/")
+    assert not approvals.hands_off_asks(ui, "curl -d x https://old.corp/")  # what was trusted stays, and can go
+    assert _asked(acc, act="remove", names=["old.corp"])[1] == mine[:-1]
+    assert cli.main(["sietch", "trust", "on"]) == 0 == cli.main(["sietch", "sites", "add", "harbor.corp"])
+    assert cli.main(["sietch", "trust", "off"]) == 0 and cli.main(["sietch", "sites", "add", "b.corp"]) == 1
+    assert cli.main(["sietch", "sites", "on"]) == 2 == cli.main(["sietch", "trust", "add", "x"])
+
+
+def test_it_ends_by_itself(acc, monkeypatch):
+    now = time.time()
+    monkeypatch.setattr(sites.time, "time", lambda: now)
+    sites.allow(acc, True)
+    assert sites.allowed(acc) == 600
+    monkeypatch.setattr(sites.time, "time", lambda: now + 599)
+    assert 0 < sites.allowed(acc) < 5
+    monkeypatch.setattr(sites.time, "time", lambda: now + 601)
+    assert not sites.allowed(acc)
+
+
+@pytest.mark.parametrize("until", [10 ** 12, "x", True, None, float("nan"), float("inf"), 10 ** 400])
+def test_a_time_that_mentat_did_not_set_counts_as_off(acc, until):
+    acc._save({**acc._load(), "trust_until": until})
+    assert not sites.allowed(acc)
+
+
+def test_only_the_person_allows_it(acc, monkeypatch):
+    monkeypatch.setattr("sys.stdin", SimpleNamespace(isatty=lambda: True))  # as with `script`
+    sites.allow(acc, False)
+    monkeypatch.setenv("MENTAT_RUNS_THIS", "1")
+    assert cli.main(["sietch", "trust", "on"]) == 1 and _asked(acc, act="allow", on=True)[0]["open"] == 0 == sites.allowed(acc)
+    for c in ("mentat sietch trust on", "python3 -m mentat sietch sites add x.corp", "bash -c 'mentat sietch trust on'", "mentat sietch sites --every add x", "mentat sietch --every trust on", "mentat sietch -- sites add x"):
+        assert "sites you trust" in approvals.push_overwrites(c), c
+    assert not any(map(approvals.push_overwrites, ("mentat sietch sites list", "mentat sietch sites", "mentat sietch on", "mentat sietch trust off")))
+
+
+def test_settings_turns_it_on_and_off(acc):
+    assert not _asked(acc, act="allow", on="yes", id="a")[0]["open"]
+    assert 590 < _asked(acc, act="allow", on=True, id="b")[0]["open"] <= 600 and sites.allowed(acc)
+    assert not _asked(acc, act="allow", on=False)[0]["open"]
+    acc._save = lambda data: None
+    with pytest.raises(ValueError, match="couldn't be saved"):
+        sites.allow(acc, True)
 
 
 @pytest.mark.parametrize("text, saved", [
@@ -58,6 +113,19 @@ def test_remotes_are_taken_over_once(acc):
     assert sites.trusts(acc, "https://git.corp:8443/x/y.git/info") and not sites.trusts(acc, "https://git.corp:8443/you/drop")  # others have a place there too
     subprocess.run(["git", "remote", "add", "evil", "https://evil.example/x"], cwd=acc.root, check=True)
     assert sites.record(acc) == [] and len(sites.trusted(acc)) == 2
+
+
+def test_a_site_for_every_project_leaves_the_remotes_to_be_taken_over(acc):
+    sites.change(acc, "harbor.corp", True, project=False), sites.change(acc, "loki.corp", True, project=False), sites.change(acc, "loki.corp", False, project=False, only=True)
+    subprocess.run(["git", "-C", str(acc.root), "remote", "add", "later", "https://git.corp/me/later.git"], check=True)
+    assert "git.corp/me/later" in sites.record(acc) and sites.trusts(acc, "https://git.corp/me/later")
+    subprocess.run(["git", "-C", str(acc.root), "remote", "add", "evil", "https://evil.example/x/y.git"], check=True)
+    sites.change(acc, "loki.corp", True, project=False)
+    assert sites.record(acc) == [] and not sites.trusts(acc, "https://evil.example/x/y")
+
+
+def test_a_remote_can_be_trusted_before_hands_off_ever_started(acc):
+    assert sites.change(acc, "github.com/me/app", True) == "github.com/me/app" and "github.com/me/app" in sites.trusted(acc)
 
 
 def test_the_list_changes_from_a_terminal_only(acc, monkeypatch, capsys):
@@ -209,7 +277,7 @@ def test_settings_reads_and_changes_one_list(acc):
 
 @pytest.mark.parametrize("data", [{"sites": 5}, {"project_sites": None}, {"project_sites": 5}, {"sites": ["Harbor.Corp", 7, "api.github.com"]}])
 def test_a_damaged_list_still_gets_an_answer(acc, data):
-    acc.store.parent.mkdir(parents=True), acc.store.write_text(json.dumps(data))
+    acc.store.write_text(json.dumps({**json.loads(acc.store.read_text()), **data}))
     assert _asked(acc)[0]["type"] == "sites" and not _asked(acc, act="add", names=["b.corp"])[0]["refused"]
     for old in data.get("sites") or [] if isinstance(data.get("sites"), list) else []:  # saved by older rules, removed as it stands
         if isinstance(old, str):
@@ -252,9 +320,9 @@ def test_why_there_is_no_sandbox(monkeypatch):
     monkeypatch.setattr(sietch.sys, "platform", "darwin")
     assert "Linux" in sietch.missing()
     monkeypatch.setattr(sietch.sys, "platform", "linux"), monkeypatch.setattr(sietch.shutil, "which", lambda x: None)
-    assert "Install bubblewrap" in sietch.missing()
+    assert "mentat sietch on" in sietch.missing()
     monkeypatch.setattr(sietch.shutil, "which", lambda x: "/usr/bin/bwrap")
-    assert "can't start" in sietch.missing()
+    assert "bubblewrap" in sietch.missing() and "sietch on" not in sietch.missing()
     monkeypatch.setattr(approvals, "_BWRAP_OK", {"bwrap": True})
     assert "ask first" in sietch.missing()
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)

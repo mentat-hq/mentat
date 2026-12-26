@@ -263,15 +263,15 @@ def test_use_and_ensure_get_models_for_llamacpp(home, monkeypatch, tmp_path, cap
     monkeypatch.setattr(cli.Path, "home", lambda: tmp_path)
     monkeypatch.setattr(cli, "models_in_use", lambda *a: ["gemma4:12b", "qwen3.5:9b"])
     monkeypatch.setattr(cli, "mentat_defaults", lambda *a: {"gemma4:12b", "qwen3.5:9b"})
-    settings, got = tmp_path / "settings.json", []
-    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: settings)
+    monkeypatch.delenv("MENTAT_SETTINGS")
+    got = []
     monkeypatch.setattr(engine, "get", lambda m: got.append(m) or f"{m}: downloaded")
     assert cli.main(["models", "ensure"]) == 0 and got == ["gemma4:12b", "qwen3.5:9b"]  # gemma was never checked
     folder = home.parent / "models" / "gemma4-12b"
     (folder / "sha256.json").write_text(json.dumps({f.name: "x" for f in folder.glob("*.gguf")}))
     got.clear()
     assert cli.main(["models", "ensure"]) == 0 and got == ["qwen3.5:9b"]  # gemma is on disk, though no server runs
-    assert cli.main(["use", "gemma4:12b"]) == 0 and "gemma4:12b" in settings.read_text()
+    assert cli.main(["use", "gemma4:12b"]) == 0 and cli.settings.load()["model"] == "gemma4:12b"
 
 
 def test_downloading_a_model_brings_the_engine(home, monkeypatch, capsys):

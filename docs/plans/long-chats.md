@@ -1,7 +1,7 @@
 # Plan: long chats that condense less often and more quietly
 
 **Next issue:** slice 2 (keep approvals and undo, #686). Slice 1 (count) is built: `python3 scripts/trace_report.py
---condensing`. Its first real numbers still have to be read on odin. Slices 3 to 5 change how mentat condenses, so they wait for the Dec 22 eval results and need a before and after
+--condensing`. Its first real numbers still have to be read on the maintainer's PC. Slices 3 to 5 change how mentat condenses, so they wait for the Dec 22 eval results and need a before and after
 score.
 
 Moved here from #678.
@@ -73,7 +73,7 @@ To condense less often, start smaller and add less: shorten the fixed prompt and
 
 ## Slices
 
-1. Done (#685). Count first, no behaviour change. Worker traces already record `compactions` (summaries) and `trims` (hidden outputs) per run, so report both per run, by model and window size, from the traces on odin. The conductor's removed messages are not recorded: add that count, and the size of the first prompt.
+1. Done (#685). Count first, no behaviour change. Worker traces already record `compactions` (summaries) and `trims` (hidden outputs) per run, so report both per run, by model and window size, from the traces on the maintainer's PC. The conductor's removed messages are not recorded: add that count, and the size of the first prompt.
 2. Fix: condensing keeps this chat's approvals and undo. No change to what the model sees.
 3. Condense less often: a smaller start, one cut at a time, each behind a switch that ships off.
 4. Main chat: condense instead of removing old messages, behind a switch that ships off. A reload restores the condensed memory instead of the last 20 messages.
@@ -90,6 +90,6 @@ To condense less often, start smaller and add less: shorten the fixed prompt and
 - A long-chat test plants several decisions early, fills the window, then asks about them. It reports how many survive before and after. The self-hosting benchmark tasks are too short to show this on their own.
 - No solid task breaks with the switch on: the guard step of the fail-fast ladder (docs/self-hosting-benchmark.md).
 - The time the person waits because of condensing is measured before and after.
-- One `review-high` pass before commit, and a real VS Code check on odin, then `--my-profile`, for slice 5.
+- One `review-high` pass before commit, and a real VS Code check on the maintainer's PC, then `--my-profile`, for slice 5.
 
 Related: #517 (an 8k window can't start a worker), #309 (closed, showing compaction in the conductor), PR #268 (the overflow guard), PR #593 (hiding old tool output).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write the GPU queue page with a snapshot baked in: `python3 scripts/gpu_queue_page.py OUT.html`.
-Viewers outside the installed desktop app see this snapshot; the app on odin reads the queue live."""
+Viewers outside the installed desktop app see this snapshot; the app on the computer with the queue reads it live."""
 import json
 import subprocess
 import sys

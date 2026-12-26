@@ -189,14 +189,11 @@ def test_setup_dry_run_linux_without_a_gpu(monkeypatch, capsys):
     assert "TypeError" not in capsys.readouterr().out
 
 
-def test_use_sets_the_extensions_model(monkeypatch, tmp_path):
-    settings = tmp_path / "settings.json"
-    settings.write_text('{"editor.fontSize": 14}')
+def test_use_saves_the_model_for_both(monkeypatch):
+    monkeypatch.delenv("MENTAT_SETTINGS")
     monkeypatch.setattr(cli, "detect", lambda: fake_machine())
     monkeypatch.setattr(cli.engine, "complete", lambda m: True)
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: settings)
-    assert cli.main(["use", "qwen3:4b"]) == 0
-    assert json.loads(settings.read_text()) == {"editor.fontSize": 14, "mentat.model": "qwen3:4b"}
+    assert cli.main(["use", "qwen3:4b"]) == 0 and cli.settings.load()["model"] == "qwen3:4b"
 
 
 def test_setup_tier_override(monkeypatch, capsys):
@@ -479,7 +476,7 @@ def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
         monkeypatch.setattr(cli.engine, name, lambda *a, reply=reply: reply)
     monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: None)
     monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
-    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x")
+    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x", tier="auto", model=None)
     capsys.readouterr()
     rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
     out = capsys.readouterr().out
@@ -654,14 +651,17 @@ def test_own_source_reads_uv_direct_url(monkeypatch):
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="runs the Linux side's shell")
-@pytest.mark.parametrize("have, runs", [("0.2.10", "kept"), ("0.2.9", "uvx"), ("0.2.8", "uvx"), ("", "uvx")])
-def test_release_wheel_never_replaces_a_newer_mentat_in_linux(tmp_path, have, runs):
+@pytest.mark.parametrize("have, usage, runs", [
+    ("0.2.10", "--skip-vscode", "kept"), ("0.2.9", "--skip-vscode", "uvx"), ("0.2.8", "--skip-vscode", "uvx"), ("", "", "uvx"),
+    ("1.0.5", "[paths ...]", "uvx"), ("1.0.5", "[paths ...]'; exit 2; '", "uvx")])  # PyPI's other mentat
+def test_release_wheel_never_replaces_a_newer_mentat_of_ours_in_linux(tmp_path, have, usage, runs):
     import subprocess
     bin_dir = tmp_path / ".local" / "bin"
     bin_dir.mkdir(parents=True)
     (bin_dir / "uvx").write_text('#!/bin/sh\necho "uvx $*"\n')
     if have:
-        (bin_dir / "mentat").write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo {have} || echo "kept $*"\n')
+        (bin_dir / "mentat").write_text(
+            f"#!/bin/sh\ncase \"$*\" in\n--version) echo {have} ;;\n'setup --help') echo '{usage}' ;;\n*) echo \"kept $*\" ;;\nesac\n")
     for f in bin_dir.iterdir():
         f.chmod(0o755)
     wheel = windows.RELEASES + "v0.2.9/mentat-0.2.9-py3-none-any.whl"
@@ -670,6 +670,7 @@ def test_release_wheel_never_replaces_a_newer_mentat_in_linux(tmp_path, have, ru
     last = out.splitlines()[-1]
     assert last.startswith(runs) and "setup --from-windows --yes" in last
     assert (f"--source {wheel}" in last) == (runs == "uvx")
+    assert ("a different program" in out) == (have == "1.0.5")
 
 
 def _fake_wsl(monkeypatch, listed, users, rc=0, group="sudo:x:27:", uids=("", "1000"), uid1000=""):

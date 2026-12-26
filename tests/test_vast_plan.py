@@ -26,7 +26,7 @@ NOW = 1_800_000_000.0
 
 
 def _plan(**kw):
-    args = dict(why="screen switches, odin busy", what="run.py --only a,b", tier="high", prefix="screen-", cap=1.0,
+    args = dict(why="screen switches, own GPU busy", what="run.py --only a,b", tier="high", prefix="screen-", cap=1.0,
                 hours=2.0, boxes=2, ceiling=None, model="gemma4:12b", interruptible=False, commit="b659c1a" * 6,
                 credit=6.0, reserve=1.0, price=0.4, dl_cost=0.03, now=NOW)
     args.update(kw)
@@ -246,7 +246,7 @@ def test_the_github_launcher_owns_only_its_boxes_and_never_touches_the_account(m
     gone = []
     monkeypatch.setattr(gh, "destroy", lambda iid: gone.append(iid) or True)
     monkeypatch.setattr(gh.sys, "argv", ["vast.py", "kill"])
-    assert gh.main() == 0 and gone == [2]  # not odin's, nor another run's
+    assert gh.main() == 0 and gone == [2]  # not a PC's, nor another run's
     asked.clear()
     gh.KEY.parent.mkdir()
     gh.KEY.write_text("x")

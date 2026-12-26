@@ -4,7 +4,7 @@ Done: merged 499 503 506 507 508 512 515 (Windows installer), 516 (held-out benc
 Open: 520 distro menu with --yes (armed). 522 held-out bench slice 2 (armed). 521 Settings git graph, draft:
 needs the person's approval of the changed build states, then ready + arm.
 Running: held-out 5-seed baseline on a rental (plan 24cddfc929, due ~02:40 UTC, results in
-~/.cache/mentat-bench/results on odin, post on #366). Laptop model eval (#493 context, 8k CPU tier
+~/.cache/mentat-bench/results on the maintainer's PC, post on #366). Laptop model eval (#493 context, 8k CPU tier
 cannot start a worker: prompt needs ~7281 tokens of 5734).
 Next, in order:
 1. Full-harness arm beside the baseline, same commit/tasks/seeds:

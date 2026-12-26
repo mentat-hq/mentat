@@ -19,9 +19,10 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, devchannel, windows
+from . import __version__, devchannel
 
 IDLE = object()
+_STARTED = time.time()
 
 
 def _cache_dir() -> Path:
@@ -60,9 +61,21 @@ def _channel() -> str:
     return "prod"
 
 
+def _checkout() -> bool:
+    """A developer's checkout: an editable install, or not installed at all (PYTHONPATH=src)."""
+    import importlib.metadata
+    try:
+        raw = importlib.metadata.distribution("mentat").read_text("direct_url.json")
+        return bool(json.loads(raw or "{}").get("dir_info", {}).get("editable"))
+    except importlib.metadata.PackageNotFoundError:
+        return True
+    except Exception:
+        return False
+
+
 def current_build() -> dict[str, str]:
     commit = str(installed_commit() or "")
-    channel = _channel() if commit or windows.own_source() else "editable"  # a release wheel has no commit
+    channel = "editable" if _checkout() else _channel()  # a release or wheel file has no commit
     return {
         "version": str(__version__ or ""),
         "commit": commit,
@@ -246,9 +259,12 @@ def should_exit_for_update(my_build: dict[str, str], agent, ui, orchestrator=Non
         return False
     if (getattr(agent, "steer", None) or getattr(agent, "runs_pending", 0)
             or getattr(ui, "waiting", None) or getattr(ui, "edit_pending", False)
-            or getattr(ui, "chat_rules", None)):
+            or getattr(ui, "chat_rules", None) or getattr(ui, "ssh_rules", None)):
         return False
     q = getattr(ui, "_q", None)
     if q is not None and not q.empty():
         return False
-    return is_stale(my_build)
+    try:  # only `mentat update` writes the stamp: one from before this start may be older than an offline install
+        return stamp_path().stat().st_mtime > _STARTED and is_stale(my_build)
+    except OSError:
+        return False

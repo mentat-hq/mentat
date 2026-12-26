@@ -7,6 +7,7 @@
 const vscode = require("vscode");
 const fs = require("fs");
 const path = require("path");
+const { rows } = require("./worddiff.js");
 
 const MODIFIED = 5;  // Status.MODIFIED in the API of VS Code's git
 const ROOM = 40;     // a note goes beside a line of at most this many characters, so it isn't cut off
@@ -41,6 +42,20 @@ function place(h, local) {
     else if (l.from < end) { own = true; first = Math.min(first, l.from); end = Math.max(end, past); more += grew; }
   }
   return { line: first + moved, count: Math.max(0, end - first + more), own };
+}
+
+/** A change as HTML for a hover, in VS Code's diff colors: a sign, then the line with its changed words marked. The text is
+ *  someone else's, so everything in it that HTML could read as its own is written out. */
+function html(text) {
+  const safe = (t) => t.replace(/[^\p{L}\p{N} ]/gu, (c) => `&#${c.codePointAt(0)};`).replace(/ (?= )|^ | $/g, "&nbsp;");
+  const { rows: list, more } = rows(text);
+  if (!list.length) return "<div>Only line endings change</div>";
+  const row = ({ sign, parts }) => {
+    const [mark, kind, gutter] = sign === "-" ? ["&minus;", "removed", "deleted"] : ["+", "inserted", "added"];
+    const line = parts.map(([t, changed]) => (changed ? `<span style="background-color:var(--vscode-diffEditor-${kind}TextBackground);">${safe(t)}</span>` : safe(t))).join("");
+    return `<div><samp><span style="color:var(--vscode-editorGutter-${gutter}Background);">${mark}</span> ${line}</samp></div>`;
+  };
+  return list.map(row).join("") + (more ? `<div>${more} more lines</div>` : "");
 }
 
 const fold = (file) => (process.platform === "win32" || process.platform === "darwin" ? file.toLowerCase() : file);
@@ -170,7 +185,8 @@ class Incoming {
       const md = new vscode.MarkdownString();
       md.isTrusted = { enabledCommands: ["mentat.showIncoming"] };
       if (own) md.appendMarkdown("You changed this too.\n\n");
-      md.appendCodeblock(h.text.slice(0, 10).map((l) => l.slice(0, 200)).join("\n"), "diff");
+      md.supportHtml = true;
+      md.appendMarkdown(`${h.html ||= html(h.text)}\n\n`);
       md.appendMarkdown(`[Open full diff](${link})`);
       return md;
     };
@@ -201,4 +217,4 @@ class Incoming {
   }
 }
 
-module.exports = { Incoming, hunks, place };
+module.exports = { Incoming, hunks, place, html };

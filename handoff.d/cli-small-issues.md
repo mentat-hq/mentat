@@ -6,5 +6,5 @@ Done: #536, the terminal chat shows `⠋ thinking · 12s` in quiet stretches (no
 Done: #463, `mentat doctor` reports a problem when other machines can reach Ollama (`ollama.exposed`). The panel half is
 part of the `doctor` row in docs/capabilities.md#closing-the-gaps. Not tried on macOS (`lsof`) or live IPv6.
 Done: #685, `python3 scripts/trace_report.py --condensing` counts condensed chats (trace version 4).
-Next: once the Dec 22 evals end, run that command on odin (and with `--bench`) and put the numbers in
+Next: once the Dec 22 evals end, run that command on the maintainer's PC (and with `--bench`) and put the numbers in
 docs/plans/long-chats.md. The main chat is only counted from version 4 on, so it needs some use first. Then delete this file.

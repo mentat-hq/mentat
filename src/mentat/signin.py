@@ -10,6 +10,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from . import prtext, sietch, sites
@@ -25,7 +26,27 @@ _GH = {"pr": {"create", "view", "list", "checks", "diff", "merge", "edit", "comm
 _GH_OPTIONS = set("title body base head label json limit state search assignee reviewer milestone squash merge rebase auto delete-branch comments draft "
                   "fill log log-failed job branch workflow status add-label remove-label add-assignee remove-assignee add-reviewer author name-only "
                   "watch required reason comment jq body-file".split())
+# Options that take no word after them. With a letter it depends on the command.
+_BARE = {"squash", "merge", "rebase", "auto", "delete-branch", "comments", "draft", "fill", "log", "log-failed", "name-only", "watch", "required"}
+_BARE_LETTERS = {"pr merge": "smrd", "pr create": "df", "pr view": "c", "issue view": "c", "pr close": "d", "pr list": "d", "pr status": "c", "run list": "a"}
 _LASTS = {"cd", "export", "source", ".", "pushd", "popd", "alias", "set", "unset", "eval", "exec", "trap", "exit", "umask", "read"}  # these change the shell itself
+
+
+LAST = threading.local()  # workers run their commands at the same time
+
+
+def _no(why: str) -> None:
+    """All of the command stays in the sandbox. `why` is for the note, in case it then misses a sign-in."""
+    LAST.why = why
+
+
+def why() -> str:
+    """Why this thread's last command got no sign-in, or what to do when it had one."""
+    return getattr(LAST, "why", "") or _ALONE
+
+
+_ALONE = ("scripts and chains here have no sign-in for git, gh or ssh. Run `git push origin HEAD`, `git fetch` or the `gh` command "
+          "by itself, not in a script or with other options.")
 
 
 def _steps(command: str) -> list[str] | None:
@@ -72,7 +93,7 @@ def _at(words: list[str], cwd: Path) -> Path:
     return cwd
 
 
-def _plain(words: list[str], cwd: Path, access) -> bool:
+def _plain(words: list[str], cwd: Path, access, zones: list[Path] = ()) -> bool:
     if any("$" in w or "`" in w for w in words):
         return False  # only the shell knows what it says
     if words[0] == "git":
@@ -81,46 +102,103 @@ def _plain(words: list[str], cwd: Path, access) -> bool:
         return name in _GIT and set(options) <= _GIT[name] and not any(re.search(r"[:/~]", w) for w in names[:1])
     if len(words) < 3 or words[2] not in _GH.get(words[1], ()):
         return False
-    if "://" in "".join(words[3:4]) and not sites.trusts(access, words[3]):
+    if sum(w in ("-F", "--body-file") for w in words) > 1 or any(w.startswith(("--body-file=", "-F=")) for w in words):
         return False
-    for i, w in enumerate(words[3:], 3):
-        if not w.startswith("-") or re.search(r"\s", w.partition("=")[0]) or w == "-":
+    i = 2
+    while (i := i + 1) < len(words):
+        w = words[i]
+        if not w.startswith("-") or w == "-":
+            if words[1] == "repo" and "://" not in w:  # `gh repo view` also takes owner/repo and host/owner/repo
+                if re.search(r"[@:]", w):
+                    return False
+                w = "https://" + (w if w.count("/") > 1 else "github.com/" + w)
+            if "://" in w and not sites.trusts(access, w):
+                return False
             continue
         name, _, value = w.partition("=")
         if not (re.fullmatch(r"-[tbBHlLsSaArmdcfqjF]", name) or name.startswith("--") and name[2:] in _GH_OPTIONS):
             return False
-        value = value or (words[i + 1] if i + 1 < len(words) else "")
+        bare = name[2:] in _BARE if name.startswith("--") else name[1] in _BARE_LETTERS.get(" ".join(words[1:3]), "")
+        if not bare and "=" not in w:
+            i += 1
+            value = words[i] if i < len(words) else ""
+            if value in ("-F", "--body-file"):
+                return False  # _body would take it for the option
         if name in ("-q", "--jq") and re.search(r"env|input", value, re.I):
             return False  # jq can print the sign-in from the environment
-        if name in ("-F", "--body-file") and value not in prtext.OWN_BODY_FILES:
+        if name in ("-F", "--body-file") and (value not in prtext.OWN_BODY_FILES or "=" in w):
             p = (cwd / value).resolve()
-            if not p.is_relative_to(access.root.resolve()) or access.is_secret(p):
+            if "=" in w or not any(p.is_relative_to(Path(z).resolve()) for z in (access.root, *zones)) or access.is_secret(p) or sietch.secret_name(p.name):
                 return False
     return True
 
 
-def _known(cwd: Path, access, path: str) -> bool:
-    """Whether every remote of the repository here is a site that the person trusts."""
+def _known(around: list[str], cwd: Path, access, path: str, words: list[str]) -> bool:
+    """Whether every remote of the repository here is a site that the person trusts, and the command goes to one of them.
+    Asked just as the command will run."""
     try:
-        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "-C", str(cwd), "config", "--local", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True, text=True,
-                           errors="replace", timeout=10)
-        addresses, mine = [ln.partition(" ")[2] for ln in r.stdout.splitlines()], sites.trusted(access)
+        r = subprocess.run([*around, shutil.which("git", path=path) or "/usr/bin/git", "config", "--get-regexp", r"^(remote\..*\.(push)?url|remote\.pushdefault|branch\..*\.(push)?remote)$"], capture_output=True, text=True,
+                           errors="replace", timeout=10, cwd=cwd)
+        found, mine = [ln.partition(" ")[::2] for ln in r.stdout.splitlines()], sites.trusted(access)
+        # an address like no_push is no place, and GIT_ALLOW_PROTOCOL lets git use no folder
+        addresses = [v for k, v in found if k.endswith("url") and not re.fullmatch(r"[\w.-]+", v)]
+        names = {k[7:].rpartition(".")[0] for k, _ in found if k.startswith("remote.") and k.endswith(".url")}
+        to = next((w for w in _after(words)[1:] if not w.startswith("-")), "") if words[0] == "git" else ""
+        if not to and any(v != "." and v not in names for k, v in found if not k.endswith("url")):
+            return False  # an address in the place of a name
+        usual = next((v for k, v in found if k == "remote.pushdefault" and "push" in words), "origin")
+        if words[0] == "git" and "--all" not in words and (to or usual) not in names:
+            return False  # git would look for one in other files
         return bool(addresses) and all(any(sites.covers(s, "https://" + sites._remote(a)) for s in mine) for a in addresses)
     except (OSError, ValueError, subprocess.SubprocessError):
         return False
 
 
 def _held(top: Path, zones: list[Path]) -> bool:
-    """Whether commands can't change this repository's settings: a project's own, the one it is a part of, or a submodule."""
-    if top in sietch._places(zones) or any(top in sietch._repository(Path(z), Path.home()) for z in zones):
-        return True
+    """Whether commands can't change this repository's settings: a project's own, the one it is a part of, a worktree of
+    these in the project, or a submodule."""
+    tops = {p.resolve() for p in (*sietch._places(zones), *(r for z in zones for r in sietch._repository(Path(z), Path.home())))}
     own = next(iter(sietch.git_folders(top, Path.home())), None)
-    return own is not None and not sietch.ROOM.busy() and any(own.is_relative_to(Path(z).resolve() / ".git/modules") for z in zones) and not sietch._keys(own / "config", own)
+    try:
+        if ((own or top / ".git") / "config").stat().st_nlink > 1:
+            return False  # a second name for the file stays open to commands
+    except OSError:
+        return False
+    if top in tops:
+        return _shares(top, own, _path(zones))
+    if own is None or not any(top.is_relative_to(Path(z).resolve()) for z in zones):
+        return False
+    held = {(p / ".git").resolve() for p in tops} | {g for z in zones for g in sietch.git_folders(Path(z), Path.home())}
+    if own in held:
+        return _shares(top, own, _path(zones))
+    return not sietch.ROOM.busy() and any(own == m.resolve() for g in held for m in sietch._submodules(g)) and not sietch._keys(own / "config", own)
+
+
+_SPARSE = {"core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse"}  # what `git sparse-checkout` writes
+
+
+def _shares(top: Path, own: Path | None, path: str) -> bool:
+    """Whether all of the settings are in the repository's one file, which commands can't change: read from there alone, as git does. With extensions.worktreeConfig
+    each worktree can have more in its own folder. The main one's file is held in place too, once it exists: with the settings of `git sparse-checkout` alone it is fine."""
+    try:
+        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "config", "--no-includes", "-f", str((own or top / ".git") / "config"), "--type=bool", "extensions.worktreeConfig"],
+                           capture_output=True, text=True, timeout=10)
+        if r.stdout.strip() != "true":
+            return r.returncode == 1 or r.stdout.strip() == "false"  # 1: not set
+        more = top / ".git/config.worktree"
+        if own is not None or not more.is_file() or more.is_symlink() or more.stat().st_nlink > 1 or sietch.ROOM.busy():  # a second name for it could be written to
+            return False
+        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "config", "--no-includes", "-f", str(more), "--name-only", "--list"], capture_output=True, text=True, timeout=10)
+        return r.returncode == 0 and set(r.stdout.split()) <= _SPARSE
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def _was_there(top: Path) -> bool:
-    """Not a repository that a command made while its programs still run: they can change its settings at any moment."""
-    return all(any(g == top / ".git" for g, _ in before) for before in sietch.ROOM.pending.values())
+    """Not a repository that a command made while its programs still run: they can change its settings at any moment.
+    A worktree has the settings of its main one."""
+    mine = {(top / ".git").resolve(), *sietch.git_folders(top, Path.home())}
+    return all(any(g.resolve() in mine for g, _ in before) for before in sietch.ROOM.pending.values())
 
 
 def _tail(step: list[tuple[str, bool]]) -> tuple[list[str], str] | None:
@@ -151,6 +229,7 @@ def _body(words: list[str]) -> str:
 def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, str] | None = None, **box) -> list[str] | None:
     """The command with its plain git and gh steps outside the sandbox and the rest in it. None: all of it runs in the sandbox.
     `env`: what the command gets, with the project's own variables."""
+    LAST.why = ""
     steps = _steps(command)
     if not steps or access is None:
         return None
@@ -169,17 +248,23 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
         got = _tail(step)
         if got and _needs(got[0]):
             words, tail = got
-            at = _at(words, cwd)
+            at = _at(words, cwd).resolve()  # with several projects open, `cd etl` follows mentat's link to it
             top = next((p for p in (at, *at.parents) if os.path.lexists(p / ".git")), None)
             if top is None:
                 return None
             sietch.git_words(("rev-parse",), at)  # turns off what a program left there that has ended
             # only a repository whose settings no command could change: a deeper one could hold a program to start
-            if not _held(top, zones) or not (_plain(words, at, access) and _known(at, access, _path(zones)) and _was_there(top)):
+            if not _plain(words, at, access, zones):
                 return None
+            if not _held(top, zones):
+                return _no("the repository here isn't the project's own, or commands could change its settings, so git and gh get no sign-in in it.")
             around = _env(top, zones, env)
             if around is None:
                 return None
+            if not _known(around, at, access, _path(zones), words):
+                return _no("a remote of this repository isn't a trusted site, or it has none, so git and gh get no sign-in. The person can add it under Trusted sites.")
+            if not _was_there(top):
+                return _no("a program that a command left running could change this repository, so git and gh get no sign-in. Stop it first.")
             rest = _after(words) if words[0] == "git" else words[1:]
             if rest[0] == "push":
                 remote = next((w for w in rest[1:] if not w.startswith("-")), "origin")
@@ -188,8 +273,6 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                     return None
                 out.append(shlex.join(hook))
             fetch = ["--no-recurse-submodules"] if words[0] == "git" else []
-            if any(w.startswith("--body-file=") for w in words):
-                return None
             body, feed = _body(words), ""
             if body:
                 boxed, rest = sandbox_argv(f"cat -- {shlex.quote(body)}", zones, at, **box), words[1:]
@@ -203,12 +286,14 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
         ops = {w for w, op in step if op}
         if _LASTS & set(words) or re.match(r"\w+=", text) or n and ops & {";", "||", "&", "\n"} or any(_needs(words[i:]) for i in range(len(words))):
             return None
-        boxed = sandbox_argv(text, zones, cwd, **box)
+        boxed = sandbox_argv(text, zones, cwd if cwd == root else cwd.resolve(), **box)
         if boxed is None:
             return None
         out.append(shlex.join(boxed))
     if not found or max(map(len, out)) > _WORD or sum(map(len, out)) > 8 * _WORD:
         return None
+    if len(steps) == 1:
+        _no("this ran with the person's own sign-in, and the server didn't take it, or there is none. Tell the person to try the same command in a terminal.")
     return ["/bin/sh", "-c", " && ".join(f'eval "${{{n}}}"' for n in range(1, len(out) + 1)), "sh", *out]  # each step a word of its own
 
 

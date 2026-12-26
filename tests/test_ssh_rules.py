@@ -18,13 +18,13 @@ from mentat.ssh import SSHManager
 @pytest.fixture
 def mgr(tmp_path):
     cfg = tmp_path / "ssh_config"
-    cfg.write_text("Host loki\n  HostName 192.168.50.243\n  User mentat\n"
-                   "Host nas\n  HostName 192.168.50.20\n"
-                   "Host vault\n  HostName 192.168.50.30\n"
-                   "Host web2\n  HostName 192.168.50.40\n")
+    cfg.write_text("Host loki\n  HostName 192.0.2.243\n  User mentat\n"
+                   "Host nas\n  HostName 192.0.2.20\n"
+                   "Host vault\n  HostName 192.0.2.30\n"
+                   "Host web2\n  HostName 192.0.2.40\n")
     rules = tmp_path / "hosts.json"
     rules.write_text(json.dumps({"hosts": {"nas": {"mode": "read-only"}, "vault": {"mode": "ask"}}}))
-    return SSHManager(config_path=cfg, rules_path=rules, local_hosts={"odin"}, control_dir=tmp_path / "sock")
+    return SSHManager(config_path=cfg, rules_path=rules, local_hosts={"desk"}, control_dir=tmp_path / "sock")
 
 
 # ---------- rules file ----------
@@ -41,7 +41,8 @@ def test_rules_load_save_and_unknown_mode(tmp_path):
     with pytest.raises(ValueError):
         ssh.set_host_mode("nas", "yolo", path=p)
     p.write_text("not json")
-    assert ssh.load_host_rules(p) == {}
+    with pytest.raises(ValueError, match="is damaged"):
+        ssh.load_host_rules(p)
 
 
 def test_host_mode_defaults_to_normal(mgr):
@@ -166,7 +167,7 @@ def test_hosts_snapshot_and_disconnect(mgr):
     with patch("mentat.ssh.subprocess.run", side_effect=fake_run) as run:
         snap = mgr.hosts_snapshot()
         by = {h["alias"]: h for h in snap}
-        assert by["loki"] == {"alias": "loki", "hostname": "192.168.50.243", "user": "mentat", "port": 22,
+        assert by["loki"] == {"alias": "loki", "hostname": "192.0.2.243", "user": "mentat", "port": 22,
                               "mode": "normal", "connected": True, "active": []}
         assert by["nas"]["mode"] == "read-only" and not by["nas"]["connected"]
         mgr.disconnect("loki")
@@ -218,12 +219,12 @@ def test_agent_routes_plain_ssh_to_configured_host_through_rules(tmp_path, mgr):
 
 
 @pytest.mark.parametrize("target, alias", [
-    ("192.168.50.20", "nas"), ("me@192.168.50.20", "nas"), ("-l me 192.168.50.20", "nas"), ("-Tp 22 192.168.50.20", "nas"),
-    ("ssh://me@192.168.50.20:22", "nas"), ("me@Web.Example.lan", "web"), ("ssh://me@[FD00:0::5]:22/", "v6"), ("web.example.lan.", "web"), ("box.lan", "box"),
+    ("192.0.2.20", "nas"), ("me@192.0.2.20", "nas"), ("-l me 192.0.2.20", "nas"), ("-Tp 22 192.0.2.20", "nas"),
+    ("ssh://me@192.0.2.20:22", "nas"), ("me@Web.Example.lan", "web"), ("ssh://me@[FD00:0::5]:22/", "v6"), ("web.example.lan.", "web"), ("box.lan", "box"),
     ("10.0.0.9", "shared-ro"), ("shared", "shared"), ("10.0.0.8", "asks"), ("10.0.0.7", None)])
 def test_plain_ssh_finds_the_configured_host_by_its_hostname(tmp_path, mgr, monkeypatch, target, alias):
     (tmp_path / "ssh_config").write_text(
-        "Host nas\n  HostName 192.168.50.20\nHost web\n  HostName web.example.LAN\nHost v6\n  HostName fd00::5\n"
+        "Host nas\n  HostName 192.0.2.20\nHost web\n  HostName web.example.LAN\nHost v6\n  HostName fd00::5\n"
         "Host box\n  HostName %h.lan\nHost shared shared-ask shared-ro\n  HostName 10.0.0.9\n"
         "Host open asks\n  HostName 10.0.0.8\n")
     (tmp_path / "hosts.json").write_text(json.dumps({"hosts": {
@@ -291,7 +292,7 @@ def test_ssh_dir_env_points_at_test_hosts_only(tmp_path, monkeypatch):
     (tmp_path / "ssh_config").write_text("Host test-plain\n  HostName 172.18.0.2\n")
     (tmp_path / "hosts.json").write_text(json.dumps({"hosts": {"test-plain": {"mode": "read-only"}}}))
     monkeypatch.setenv("MENTAT_SSH_DIR", str(tmp_path))
-    m = SSHManager(local_hosts={"odin"})
+    m = SSHManager(local_hosts={"desk"})
     assert [h.alias for h in m.list_hosts()] == ["test-plain"]
     assert m.rules_path == tmp_path / "hosts.json"
     assert m.known_hosts_path == tmp_path / "mentat_known_hosts"  # trusted test keys never reach ~/.config/mentat
@@ -344,7 +345,7 @@ def test_terminal_argv_reuses_mentats_connection_and_keys(mgr):
     assert plain[-1] == "loki" and not any(a.startswith("RemoteCommand=") for a in plain)
     with pytest.raises(ValueError):
         mgr.terminal_argv("mystery")
-    mgr.local_hosts.add("192.168.50.243")
+    mgr.local_hosts.add("192.0.2.243")
     with pytest.raises(ValueError):
         mgr.terminal_argv("loki")  # never a shell on this machine through ssh
 
@@ -423,3 +424,33 @@ def test_aliases_that_differ_only_in_case_keep_their_own_rules(mgr):
     mgr.config_path.write_text("Host nas\n  HostName 10.0.0.1\nHost NAS\n  HostName 10.0.0.2\n")
     mgr.set_mode("NAS", "ask")
     assert (mgr.mode("nas"), mgr.mode("NAS"), mgr.host("NAS").hostname) == ("read-only", "ask", "10.0.0.2")
+
+
+def test_ssh_chat_rule_holds_across_workers_and_clears_on_chat_switch(tmp_path, monkeypatch):
+    from mentat import agent as agent_mod, chatswitch, guards
+    from mentat.orchestrator import Orchestrator
+    (tmp_path / "ssh_config").write_text("Host loki\n  HostName 192.0.2.1\n")
+    monkeypatch.setenv("MENTAT_SSH_DIR", str(tmp_path))
+    ui, cards = agent_mod.TerminalUI(), []
+    ui.approve_remote = lambda h, t, r: (cards.append((h, t)), (True, "chat"))[1]
+    main, orch = agent_mod.Agent(tmp_path, "m", ui=ui, attribution=False), Orchestrator(tmp_path, "m", ui=ui)
+
+    def spawn(o=orch):
+        w = o._spawn_worker()
+        w.messages.append({"role": "user", "content": "on loki"})
+        w._task_idx = 1
+        return w
+
+    ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
+    with patch("mentat.ssh.stopping.run", return_value=ok):
+        assert spawn().call("remote_exec", {"host": "loki", "command": "docker restart web"}) == "ok"
+        assert spawn().call("remote_exec", {"host": "loki", "command": "docker restart db"}) == "ok"
+        assert len(cards) == 1
+        guards.condense(main, False)
+        assert spawn().ssh.decide("loki", "exec", "docker restart web")["action"] == "run"
+        for mode, want in (("ask", "ask"), ("read-only", "refuse")):
+            main.ssh.set_mode("loki", mode)
+            assert spawn().ssh.decide("loki", "exec", "docker restart web")["action"] == want
+        main.ssh.set_mode("loki", "normal")
+        chatswitch.forget(main, orch)
+        assert spawn().call("remote_exec", {"host": "loki", "command": "docker restart web"}) == "ok" and len(cards) == 2

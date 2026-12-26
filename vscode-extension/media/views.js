@@ -4607,8 +4607,8 @@
   function unregisterDelegatedContainer(container, owner = container) {
     const state2 = delegatedContainers.get(container);
     if (!state2) return;
-    const count = state2.owners.get(owner);
-    if (count > 1) state2.owners.set(owner, count - 1);
+    const count2 = state2.owners.get(owner);
+    if (count2 > 1) state2.owners.set(owner, count2 - 1);
     else state2.owners.delete(owner);
     if (state2.owners.size) return;
     state2.handlers.forEach((handler, name2) => {
@@ -5572,6 +5572,29 @@
     icon.style.setProperty("--from-t", now3.transform);
   }
 
+  // src/shared/textclick.ts
+  function textClick(e, post2) {
+    const link2 = closest(e, ".file-link");
+    if (link2) {
+      e.preventDefault();
+      post2({ type: "open_file", path: link2.dataset.path || "", line: Number(link2.dataset.line || 1) });
+      return;
+    }
+    const btn = closest(e, ".copy-btn");
+    if (!btn) return;
+    const code = decodeURIComponent(btn.dataset.code || "");
+    if (btn.matches(".run-code-btn")) {
+      if (code) post2({ type: "run_in_terminal", command: code });
+      return;
+    }
+    navigator.clipboard?.writeText(code).then(() => {
+      btn.innerHTML = window.mentatMd.CHECK_SVG;
+      setTimeout(() => {
+        btn.innerHTML = window.mentatMd.COPY_SVG;
+      }, 1200);
+    });
+  }
+
   // src/worker/model.ts
   var emptyLog = () => ({ items: [], seq: 0, last: 0, lastGroup: 0, cur: null, held: [], lastEnd: 0 });
   var STEP_VERB = {
@@ -5772,6 +5795,48 @@
     });
   }
 
+  // src/shared/Markdown.tsx
+  function match(now3, next) {
+    let a = now3.firstChild, b = next.firstChild;
+    while (a && b) {
+      const [nextA, nextB] = [a.nextSibling, b.nextSibling];
+      if (!a.isEqualNode(b)) {
+        if (a instanceof Text && b instanceof Text) {
+          const was = a.data, is3 = b.data;
+          let same2 = 0;
+          while (same2 < was.length && was[same2] === is3[same2]) same2++;
+          a.replaceData(same2, was.length - same2, is3.slice(same2));
+        } else if (a instanceof Element && b instanceof Element && a.tagName === b.tagName) {
+          for (const x of Array.from(a.attributes)) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
+          for (const x of Array.from(b.attributes)) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+          match(a, b);
+        } else now3.replaceChild(b, a);
+      }
+      [a, b] = [nextA, nextB];
+    }
+    while (a) {
+      const gone = a;
+      a = a.nextSibling;
+      gone.remove();
+    }
+    while (b) {
+      const more2 = b;
+      b = b.nextSibling;
+      now3.appendChild(more2);
+    }
+  }
+  var drawn = document.createElement("div");
+  var Markdown = (p) => {
+    const el = document.createElement("div");
+    if (p.class) el.className = p.class;
+    createRenderEffect2(() => p.html, (html) => {
+      drawn.innerHTML = html;
+      match(el, drawn);
+      drawn.replaceChildren();
+    });
+    return el;
+  };
+
   // src/worker/Transcript.tsx
   var _tmpl$12 = /* @__PURE__ */ template(`<div class=tail>`);
   var _tmpl$24 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
@@ -5781,10 +5846,9 @@
   var _tmpl$62 = /* @__PURE__ */ template(`<div class=wk-group><button><span></span></button><div class=wk-steps>`);
   var _tmpl$72 = /* @__PURE__ */ template(`<span class=bad>`);
   var _tmpl$82 = /* @__PURE__ */ template(`<pre class=wk-think>`);
-  var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
-  var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you to worker`);
-  var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
-  var _tmpl$122 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you to worker`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<div class=wk-run>`);
+  var _tmpl$112 = /* @__PURE__ */ template(`<div>`);
   var Tail = (p) => (() => {
     var _el$ = _tmpl$12();
     insert(_el$, createComponent(For, {
@@ -5961,13 +6025,12 @@
           get when() {
             return say(item());
           },
-          children: (x) => (() => {
-            var _el$18 = _tmpl$92();
-            effect2(() => mentatMd.renderMarkdown(x().raw, x().streaming), (_v$) => {
-              _el$18.innerHTML = _v$;
-            });
-            return _el$18;
-          })()
+          children: (x) => createComponent(Markdown, {
+            class: "msg assistant",
+            get html() {
+              return mentatMd.renderMarkdown(x().raw, x().streaming);
+            }
+          })
         }),
         createComponent(Match, {
           get when() {
@@ -5987,14 +6050,14 @@
             return reply(item());
           },
           children: (x) => (() => {
-            var _el$19 = _tmpl$102();
-            insert(_el$19, () => {
+            var _el$18 = _tmpl$92();
+            insert(_el$18, () => {
               return x().text;
             }, null);
             effect2(() => x().text, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$19, "data-turn", _v$);
+              _v$ !== _$p && setAttribute(_el$18, "data-turn", _v$);
             });
-            return _el$19;
+            return _el$18;
           })()
         }),
         createComponent(Match, {
@@ -6002,14 +6065,14 @@
             return run(item());
           },
           children: (x) => (() => {
-            var _el$21 = _tmpl$112();
-            insert(_el$21, () => {
+            var _el$20 = _tmpl$102();
+            insert(_el$20, () => {
               return x().text;
             });
             effect2(() => x().tip, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$21, "data-tip", _v$);
+              _v$ !== _$p && setAttribute(_el$20, "data-tip", _v$);
             });
-            return _el$21;
+            return _el$20;
           })()
         }),
         createComponent(Match, {
@@ -6017,14 +6080,14 @@
             return end(item());
           },
           children: (x) => (() => {
-            var _el$22 = _tmpl$122();
-            insert(_el$22, () => {
+            var _el$21 = _tmpl$112();
+            insert(_el$21, () => {
               return x().text;
             });
             effect2(() => readShallow(["wk-end", x().look]), (_v$, _$p) => {
-              className(_el$22, _v$, _$p);
+              className(_el$21, _v$, _$p);
             });
-            return _el$22;
+            return _el$21;
           })()
         })
       ];
@@ -6043,7 +6106,7 @@
   var _tmpl$93 = /* @__PURE__ */ template(`<div class=mode-strip>`);
   var _tmpl$103 = /* @__PURE__ */ template(`<span class=status-cluster><span class=ctx-usage role=img><span>`);
   var _tmpl$113 = /* @__PURE__ */ template(`<header class=wk-head><!><!><!>`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
+  var _tmpl$122 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
   var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
   var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-title>`);
   var _tmpl$15 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
@@ -6308,7 +6371,7 @@
           return _el$14;
         })(),
         (() => {
-          var _el$18 = _tmpl$123();
+          var _el$18 = _tmpl$122();
           var _el$19 = _el$18.firstChild;
           var _el$20 = _el$19.firstChild;
           var _el$21 = _el$20.nextSibling;
@@ -6329,6 +6392,7 @@
               }) : void 0;
             };
           })(), _el$19);
+          _el$19.addEventListener("click", (e) => textClick(e, (m2) => opts.post?.(m2)));
           ref(() => {
             return (el) => {
               logEl = el;
@@ -6359,11 +6423,17 @@
               if (s3.meta?.status === "needs") opts.onNeeds?.();
             }
           }));
-          insert(_el$19, createComponent(Transcript, {
-            get items() {
-              return s3.log.items;
+          insert(_el$19, createComponent(Show, {
+            get when() {
+              return s3.meta?.id ?? "none";
             },
-            toggle: toggle2
+            keyed: true,
+            children: (_job) => createComponent(Transcript, {
+              get items() {
+                return s3.log.items;
+              },
+              toggle: toggle2
+            })
           }), _el$21);
           insert(_el$19, (() => {
             var _c$7 = memo(() => {
@@ -6450,7 +6520,7 @@
       const sel = window.getSelection();
       return Date.now() - touched < TOUCH_MS || !!log2.querySelector(".wk-group.open") || !!input2.value.trim() || log2.scrollHeight - log2.scrollTop - log2.clientHeight > 40 || !!sel && !sel.isCollapsed && root2.contains(sel.anchorNode);
     }
-    function tick(d) {
+    function tick2(d) {
       if (!d.meta || d.meta.end) return;
       if (d.meta.start) d.live.time = since(d.meta.start);
       const row2 = curRow(d.log);
@@ -6458,7 +6528,7 @@
     }
     const timer2 = setInterval(() => {
       if (root2.isConnected && root2.offsetParent !== null) {
-        put5(tick);
+        put5(tick2);
         workTurn2();
       }
     }, 1e3);
@@ -6489,7 +6559,7 @@
       }
       d.live.act = line2.act;
       d.live.detail = line2.detail;
-      tick(d);
+      tick2(d);
       d.live.on = true;
     }
     function metaChanged(d) {
@@ -6503,7 +6573,7 @@
         act: m2.now || "Working",
         detail: ""
       });
-      tick(d);
+      tick2(d);
     }
     function load2(job) {
       const meta = job.meta || null, next = emptyLog();
@@ -7518,7 +7588,7 @@
   var _tmpl$95 = /* @__PURE__ */ template(`<strong>`);
   var _tmpl$104 = /* @__PURE__ */ template(`<span class=stats> <!>`);
   var _tmpl$114 = /* @__PURE__ */ template(`<span class=stat-add>`);
-  var _tmpl$124 = /* @__PURE__ */ template(`<span class=stat-del>`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<span class=stat-del>`);
   var _tmpl$133 = /* @__PURE__ */ template(`<div class=card><!><!><!>`);
   var _tmpl$142 = /* @__PURE__ */ template(`<div class=card-head>`);
   var _tmpl$152 = /* @__PURE__ */ template(`<button type=button class=card-head>`);
@@ -7725,13 +7795,13 @@
     if (tail > 0) body3.length = tail;
     while (blank(body3.at(-1))) body3.pop();
     while (blank(body3[0])) body3.shift();
-    let used = 0, end2 = body3.findIndex((l) => (used += rows(l.text)) > ROWS);
-    if (end2 < 0) end2 = body3.length;
-    if (body3.length - end2 <= 3 && body3.slice(end2).every((l) => rows(l.text) === 1)) end2 = body3.length;
-    end2 = Math.min(body3.length, Math.max(end2, 1));
-    const gap = body3.slice(0, end2).findLastIndex((l) => l.cls === "diff-hunk");
-    if (end2 < body3.length && gap > 0 && body3.slice(gap + 1, end2).every((l) => l.cls === "diff-ctx")) end2 = gap;
-    const lines = body3.slice(0, end2), rest2 = body3.length - end2, long = lines.some((l) => l.text.length > LONGEST);
+    let used = 0, end3 = body3.findIndex((l) => (used += rows(l.text)) > ROWS);
+    if (end3 < 0) end3 = body3.length;
+    if (body3.length - end3 <= 3 && body3.slice(end3).every((l) => rows(l.text) === 1)) end3 = body3.length;
+    end3 = Math.min(body3.length, Math.max(end3, 1));
+    const gap = body3.slice(0, end3).findLastIndex((l) => l.cls === "diff-hunk");
+    if (end3 < body3.length && gap > 0 && body3.slice(gap + 1, end3).every((l) => l.cls === "diff-ctx")) end3 = gap;
+    const lines = body3.slice(0, end3), rest2 = body3.length - end3, long = lines.some((l) => l.text.length > LONGEST);
     return {
       lines: lines.map((l) => l.text.length > LONGEST ? {
         ...l,
@@ -7771,7 +7841,7 @@
   var EditCard = (p) => {
     const lines = createMemo2(() => diffLines(p.ev.diff || ""));
     const shown6 = createMemo2(() => cardDiff(lines()));
-    const count = (cls) => lines().filter((l) => l.cls === cls).length;
+    const count2 = (cls) => lines().filter((l) => l.cls === cls).length;
     const showDiff = () => post({
       type: "show_diff",
       id: p.ev.id
@@ -7800,13 +7870,13 @@
         var _el$16 = _el$15.nextSibling;
         insert(_el$14, (() => {
           var _c$ = memo(() => {
-            return !!count("diff-add");
+            return !!count2("diff-add");
           });
           return () => {
             return _c$() ? (() => {
               var _el$17 = _tmpl$114();
               insert(_el$17, () => {
-                return "+" + count("diff-add");
+                return "+" + count2("diff-add");
               });
               return _el$17;
             })() : void 0;
@@ -7814,13 +7884,13 @@
         })(), _el$15);
         insert(_el$14, (() => {
           var _c$2 = memo(() => {
-            return !!count("diff-del");
+            return !!count2("diff-del");
           });
           return () => {
             return _c$2() ? (() => {
-              var _el$18 = _tmpl$124();
+              var _el$18 = _tmpl$123();
               insert(_el$18, () => {
-                return "-" + count("diff-del");
+                return "-" + count2("diff-del");
               });
               return _el$18;
             })() : void 0;
@@ -8820,7 +8890,7 @@
   var _tmpl$96 = /* @__PURE__ */ template(`<button class=mp-page data-tip="More folders"> / <!>`);
   var _tmpl$105 = /* @__PURE__ */ template(`<button class="mp-row mp-chip"><!><!>`);
   var _tmpl$115 = /* @__PURE__ */ template(`<span class=mp-name>`);
-  var _tmpl$125 = /* @__PURE__ */ template(`<div class=mp-strip><span class=mp-sep></span><!>`);
+  var _tmpl$124 = /* @__PURE__ */ template(`<div class=mp-strip><span class=mp-sep></span><!>`);
   var pop2 = byId("modePop");
   var asked = "";
   var home = "";
@@ -9142,7 +9212,7 @@
     return _el$20;
   };
   var Presets = () => (() => {
-    var _el$24 = _tmpl$125();
+    var _el$24 = _tmpl$124();
     var _el$25 = _el$24.firstChild;
     var _el$26 = _el$25.nextSibling;
     insert(_el$24, createComponent(For, {
@@ -9276,8 +9346,8 @@
       return k >= 0 ? k : c.pin ? 999 : -1;
     };
     const rank = (c) => pin(c) >= 0 ? pin(c) : c.source === "repo" ? 1001 : c.source === "user" ? 1002 : 1003;
-    const seen2 = /* @__PURE__ */ new Set();
-    return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen2.has(c.id) && seen2.add(c.id));
+    const seen3 = /* @__PURE__ */ new Set();
+    return [...st.custom, ...DEFAULTS].sort((a, b) => rank(a) - rank(b)).filter((c) => !seen3.has(c.id) && seen3.add(c.id));
   }
   var findStarter = (id) => allStarters().find((c) => c.id === id);
   function runStarter(c, extra, typed = false) {
@@ -9650,7 +9720,7 @@
         setTimeout(show);
       }
     }, true);
-    for (const end2 of ["pointercancel", "contextmenu"]) addEventListener(end2, () => {
+    for (const end3 of ["pointercancel", "contextmenu"]) addEventListener(end3, () => {
       down = false;
     }, true);
     addEventListener("scroll", (e) => {
@@ -9745,7 +9815,6 @@
   var _tmpl$78 = /* @__PURE__ */ template(`<div class="msg assistant"><!><!><!><!><!><!><!>`);
   var _tmpl$87 = /* @__PURE__ */ template(`<div class=ack>`);
   var _tmpl$97 = /* @__PURE__ */ template(`<div class=wchips>`);
-  var _tmpl$106 = /* @__PURE__ */ template(`<div>`);
   var { renderMarkdown: renderMarkdown2 } = window.mentatMd;
   var Images2 = (p) => memo(() => {
     return memo(() => {
@@ -9964,13 +10033,9 @@
         return p.item.body !== null;
       });
       return () => {
-        return _c$4() ? (() => {
-          var _el$19 = _tmpl$106();
-          effect2(() => p.item.body ?? "", (_v$) => {
-            _el$19.innerHTML = _v$;
-          });
-          return _el$19;
-        })() : void 0;
+        return _c$4() ? createComponent(Markdown, { get html() {
+          return p.item.body ?? "";
+        } }) : void 0;
       };
     })(), _el$14);
     insert(_el$9, createComponent(Show, {
@@ -10275,37 +10340,9 @@
     return _el$2;
   })();
   function onClick(e) {
-    const link2 = closest(e, ".file-link");
-    if (link2) {
-      e.preventDefault();
-      post({
-        type: "open_file",
-        path: link2.dataset.path,
-        line: Number(link2.dataset.line || 1)
-      });
-      return;
-    }
     const full2 = closest(e, ".full-report"), job = full2 && jobOf(Number(full2.dataset.job));
-    if (job) {
-      openSplit(job.id);
-      return;
-    }
-    const btn = closest(e, ".copy-btn");
-    if (!btn) return;
-    const code = decodeURIComponent(btn.dataset.code || "");
-    if (btn.matches(".run-code-btn")) {
-      if (code) post({
-        type: "run_in_terminal",
-        command: code
-      });
-      return;
-    }
-    navigator.clipboard?.writeText(code).then(() => {
-      btn.innerHTML = window.mentatMd.CHECK_SVG;
-      setTimeout(() => {
-        btn.innerHTML = window.mentatMd.COPY_SVG;
-      }, 1200);
-    });
+    if (job) openSplit(job.id);
+    else textClick(e, post);
   }
   function mountLog() {
     render(() => [memo(() => {
@@ -10347,9 +10384,9 @@
   var _tmpl$79 = /* @__PURE__ */ template(`<svg><path d="M8 5v3.2l2 1.3"></svg>`, 2);
   var _tmpl$88 = /* @__PURE__ */ template(`<svg><path d="m5.6 8.2 1.7 1.7 3.2-3.4"></svg>`, 2);
   var _tmpl$98 = /* @__PURE__ */ template(`<svg><rect x=4.5 y=4.5 width=7 height=7 rx=1.2 fill=currentColor></svg>`, 2);
-  var _tmpl$107 = /* @__PURE__ */ template(`<svg><path d="m6 6 4 4M10 6l-4 4"></svg>`, 2);
+  var _tmpl$106 = /* @__PURE__ */ template(`<svg><path d="m6 6 4 4M10 6l-4 4"></svg>`, 2);
   var _tmpl$116 = /* @__PURE__ */ template(`<svg><circle cx=8 cy=8 r=5.4 stroke-dasharray="1.6 2.2"></svg>`, 2);
-  var _tmpl$126 = /* @__PURE__ */ template(`<svg><circle cx=4.5 cy=3.8 r=1.5></svg>`, 2);
+  var _tmpl$125 = /* @__PURE__ */ template(`<svg><circle cx=4.5 cy=3.8 r=1.5></svg>`, 2);
   var _tmpl$134 = /* @__PURE__ */ template(`<svg><circle cx=4.5 cy=12.2 r=1.5></svg>`, 2);
   var _tmpl$143 = /* @__PURE__ */ template(`<svg><circle cx=11.5 cy=5.4 r=1.5></svg>`, 2);
   var _tmpl$153 = /* @__PURE__ */ template(`<svg><path d="M4.5 5.3v5.4M11.5 6.9c0 2.4-3 2.6-6 3.6"></svg>`, 2);
@@ -10403,10 +10440,10 @@
     queue: () => [_tmpl$413(), _tmpl$79()],
     done: () => [_tmpl$413(), _tmpl$88()],
     stop: () => _tmpl$98(),
-    fail: () => [_tmpl$413(), _tmpl$107()],
+    fail: () => [_tmpl$413(), _tmpl$106()],
     idle: () => _tmpl$116(),
     branch: () => [
-      _tmpl$126(),
+      _tmpl$125(),
       _tmpl$134(),
       _tmpl$143(),
       _tmpl$153()
@@ -10466,10 +10503,10 @@
     return _el$59;
   })();
   function named(rows) {
-    const seen2 = /* @__PURE__ */ new Map();
+    const seen3 = /* @__PURE__ */ new Map();
     return rows.map((r) => {
-      const n = seen2.get(r.key) || 0;
-      seen2.set(r.key, n + 1);
+      const n = seen3.get(r.key) || 0;
+      seen3.set(r.key, n + 1);
       return n ? {
         ...r,
         key: r.key + "#" + n
@@ -10819,9 +10856,9 @@
   var _tmpl$711 = /* @__PURE__ */ template(`<span class=sub>`);
   var _tmpl$810 = /* @__PURE__ */ template(`<div class=up-sep>`);
   var _tmpl$99 = /* @__PURE__ */ template(`<div class="up-row up-sec"><span>Chats using the most</span><span>`);
-  var _tmpl$108 = /* @__PURE__ */ template(`<div class=up-chat><span class=dot></span><span class=t></span><span class=v>`);
+  var _tmpl$107 = /* @__PURE__ */ template(`<div class=up-chat><span class=dot></span><span class=t></span><span class=v>`);
   var _tmpl$117 = /* @__PURE__ */ template(`<div class=up-head><strong>Usage</strong><span class=up-acts><button id=upDetails data-tip="Stats for Nerds"aria-label="Stats for Nerds"><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round><path d="M1.5 8.5h3l2-5 3 9 2-4h3">`);
-  var _tmpl$127 = /* @__PURE__ */ template(`<span class=stats-k>`);
+  var _tmpl$126 = /* @__PURE__ */ template(`<span class=stats-k>`);
   var _tmpl$135 = /* @__PURE__ */ template(`<span class=stats-v>`);
   var _tmpl$144 = /* @__PURE__ */ template(`<div class=up-head><strong>Stats for Nerds</strong><span class=up-acts style=margin-left:auto><button id=closeStatsPop data-tip=Close>✕`);
   var _tmpl$154 = /* @__PURE__ */ template(`<div class=stats-grid><div class=stats-sec>Session</div><!><!><!><!><div class=stat-bar-wrap><div class=stat-bar-track><div></div></div></div><!><!><div class=stats-sec>All-Time (local)</div><!><!><!><!><!>`);
@@ -11033,7 +11070,7 @@
         return p.chats;
       },
       children: (c) => (() => {
-        var _el$24 = _tmpl$108();
+        var _el$24 = _tmpl$107();
         var _el$25 = _el$24.firstChild;
         var _el$26 = _el$25.nextSibling;
         var _el$27 = _el$26.nextSibling;
@@ -11114,7 +11151,7 @@
     })
   ];
   var Cell = (p) => [(() => {
-    var _el$32 = _tmpl$127();
+    var _el$32 = _tmpl$126();
     insert(_el$32, () => {
       return p.k;
     });
@@ -11800,9 +11837,9 @@
   var _tmpl$713 = /* @__PURE__ */ template(`<ul class=ov-rows>`);
   var _tmpl$811 = /* @__PURE__ */ template(`<section class=ov-sec><button class=ov-sh><span></span><span class=ov-n></span></button><!><!>`);
   var _tmpl$910 = /* @__PURE__ */ template(`<button class=ov-more>Show more <span>`);
-  var _tmpl$109 = /* @__PURE__ */ template(`<div class=ov-empty><span class=w-sigil-slot></span><span>No worker yet`);
+  var _tmpl$108 = /* @__PURE__ */ template(`<div class=ov-empty><span class=w-sigil-slot></span><span>No worker yet`);
   var _tmpl$118 = /* @__PURE__ */ template(`<div class="ov-sec ov-rest"><span class=ov-ico role=img aria-label="Nothing running"data-tip="Nothing running">`);
-  var _tmpl$128 = /* @__PURE__ */ template(`<div id=ovHosts>`);
+  var _tmpl$127 = /* @__PURE__ */ template(`<div id=ovHosts>`);
   var HOW3 = {
     done: "Done",
     stopped: "Stopped",
@@ -11909,15 +11946,15 @@
     return rows;
   }
   function doneRows(jobs) {
-    const row2 = (key, how, title, steps, end2, under2, go) => ({
-      end: end2,
+    const row2 = (key, how, title, steps, end3, under2, go) => ({
+      end: end3,
       row: {
         key,
         k: how === "done" ? "done" : how === "stopped" ? "stop" : "fail",
         ico: HOW_ICO[how] ?? "fail",
         t: title,
         s: HOW3[how] + (steps ? " · " + steps + (steps === 1 ? " step" : " steps") : ""),
-        at: end2,
+        at: end3,
         act: go ? key : "",
         hang: under2,
         open: go
@@ -12169,9 +12206,9 @@
   function fitDone() {
     const body3 = byId("ovBody"), rows = [...body3.querySelectorAll("#ovDone .ov-row")];
     for (const r of rows) r.hidden = false;
-    const end2 = body3.getBoundingClientRect().top + body3.clientHeight - body3.scrollTop - PAD, last2 = rows.at(-1);
+    const end3 = body3.getBoundingClientRect().top + body3.clientHeight - body3.scrollTop - PAD, last2 = rows.at(-1);
     let n = rows.length;
-    if (last2 && !untrack(showAll) && last2.getBoundingClientRect().bottom > end2) n = rows.filter((r) => r.getBoundingClientRect().bottom + MORE_H <= end2).length;
+    if (last2 && !untrack(showAll) && last2.getBoundingClientRect().bottom > end3) n = rows.filter((r) => r.getBoundingClientRect().bottom + MORE_H <= end3).length;
     rows.forEach((r, i) => {
       r.hidden = i >= n;
     });
@@ -12207,7 +12244,7 @@
   var restPlays = rest.plays;
   var isEmpty = (m2) => !m2.now.length && !m2.queue.length && !m2.done.length;
   var Empty = () => (() => {
-    var _el$23 = _tmpl$109();
+    var _el$23 = _tmpl$108();
     var _el$24 = _el$23.firstChild;
     _el$24.addEventListener("pointerenter", () => rest.play(true));
     insert(_el$24, () => {
@@ -12270,7 +12307,7 @@
     return memo(() => {
       return tab() === "hosts";
     })() ? (() => {
-      var _el$27 = _tmpl$128();
+      var _el$27 = _tmpl$127();
       insert(_el$27, createComponent(Hosts, {
         get hosts() {
           return p.m.hosts;
@@ -12570,7 +12607,7 @@
   var tf = (on2) => on2 ? "true" : "false";
 
   // src/settings/prs.tsx
-  var _tmpl$110 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-refresh"data-tip="Refresh PRs"aria-label="Refresh PRs">`);
+  var _tmpl$109 = /* @__PURE__ */ template(`<button class="bar-btn mini pr-refresh"data-tip="Refresh PRs"aria-label="Refresh PRs">`);
   var _tmpl$229 = /* @__PURE__ */ template(`<span class=pr-note role=status>`);
   var _tmpl$321 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$420 = /* @__PURE__ */ template(`<span class=pr-prog>`);
@@ -12581,7 +12618,7 @@
   var _tmpl$911 = /* @__PURE__ */ template(`<span class=pr-age>`);
   var _tmpl$1010 = /* @__PURE__ */ template(`<svg><path></svg>`, 2);
   var _tmpl$119 = /* @__PURE__ */ template(`<svg><circle class=trunk-node cx=14 r=3.5></svg>`, 2);
-  var _tmpl$129 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
+  var _tmpl$128 = /* @__PURE__ */ template(`<svg><circle class=node r=4.5></svg>`, 2);
   var _tmpl$136 = /* @__PURE__ */ template(`<svg><circle class=halo r=7.5></svg>`, 2);
   var _tmpl$145 = /* @__PURE__ */ template(`<svg><circle class="node installing"r=5.5></svg>`, 2);
   var _tmpl$155 = /* @__PURE__ */ template(`<svg class=graph aria-hidden=true><path class=trunk></path><path class=trunk d="M10 10 L14 3 L18 10"></path><circle class="node base"cx=14 r=5>`);
@@ -12717,7 +12754,7 @@
     });
   }
   var Refresh = () => (() => {
-    var _el$ = _tmpl$110();
+    var _el$ = _tmpl$109();
     _el$.addEventListener("click", () => load());
     insert(_el$, createComponent(Icon2, { name: "reset" }));
     effect2(() => {
@@ -12972,7 +13009,7 @@
         return memo(() => {
           return !at2().busy;
         })() ? [(() => {
-          var _el$18 = _tmpl$129();
+          var _el$18 = _tmpl$128();
           effect2(() => {
             return {
               e: !!p.it.on,
@@ -13186,7 +13223,7 @@
   })()];
 
   // src/settings/controls.tsx
-  var _tmpl$111 = /* @__PURE__ */ template(`<button class=toggle role=switch>`);
+  var _tmpl$110 = /* @__PURE__ */ template(`<button class=toggle role=switch>`);
   var _tmpl$230 = /* @__PURE__ */ template(`<input class=text type=text spellcheck=false>`);
   var _tmpl$324 = /* @__PURE__ */ template(`<div class=combo><button class=combo-btn tabindex=-1></button><div class=combo-list role=listbox>`);
   var _tmpl$421 = /* @__PURE__ */ template(`<span class=combo-empty>No models found`);
@@ -13197,7 +13234,7 @@
   var _tmpl$912 = /* @__PURE__ */ template(`<div>`);
   var _tmpl$1011 = /* @__PURE__ */ template(`<div class=slide role=radiogroup>`);
   var _tmpl$1110 = /* @__PURE__ */ template(`<button role=radio>`);
-  var _tmpl$1210 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
+  var _tmpl$129 = /* @__PURE__ */ template(`<div><div class="turn-rail on"><div class=turn-dots></div><button class="jump-latest on"></button></div><div class=pv-bars>`);
   var _tmpl$137 = /* @__PURE__ */ template(`<button class=turn-dot>`);
   var _tmpl$146 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$156 = /* @__PURE__ */ template(`<div><div class=chips-add><input type=text spellcheck=false autocomplete=off><button>Add</button></div><div class=chips aria-live=polite>`);
@@ -13206,13 +13243,15 @@
   var _tmpl$186 = /* @__PURE__ */ template(`<i class=mark>`);
   var _tmpl$194 = /* @__PURE__ */ template(`<span class=state>`);
   var _tmpl$204 = /* @__PURE__ */ template(`<p class=why>`);
-  var _tmpl$2111 = /* @__PURE__ */ template(`<div class=sites><div class=seg role=group aria-label="Which projects"></div><!><!>`);
-  var _tmpl$2210 = /* @__PURE__ */ template(`<p class=sites-no role=alert>`);
-  var _tmpl$234 = /* @__PURE__ */ template(`<button class=act><span>`);
-  var _tmpl$244 = /* @__PURE__ */ template(`<div class=acts>`);
-  var _tmpl$254 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
+  var _tmpl$2111 = /* @__PURE__ */ template(`<span class=trust><button class=toggle role=switch>`);
+  var _tmpl$2210 = /* @__PURE__ */ template(`<span class=left> min`);
+  var _tmpl$234 = /* @__PURE__ */ template(`<div class=sites><div class=seg role=group aria-label="Which projects"></div><!><!>`);
+  var _tmpl$244 = /* @__PURE__ */ template(`<p class=sites-no role=alert>`);
+  var _tmpl$254 = /* @__PURE__ */ template(`<button class=act><span>`);
+  var _tmpl$264 = /* @__PURE__ */ template(`<div class=acts>`);
+  var _tmpl$274 = /* @__PURE__ */ template(`<div class=acts><span class=ver>`);
   var Toggle = (p) => (() => {
-    var _el$ = _tmpl$111();
+    var _el$ = _tmpl$110();
     _el$.addEventListener("click", () => setValue(p.spec, !p.spec.value));
     effect2(() => {
       return {
@@ -13382,7 +13421,7 @@
     });
     return _el$3;
   };
-  var Text = (p) => memo(() => {
+  var Text2 = (p) => memo(() => {
     return memo(() => {
       return p.spec.suggest === "models";
     })() ? createComponent(Combo, { get spec() {
@@ -13527,7 +13566,7 @@
         onSettled(() => {
           shapeMarks(dots.children);
         });
-        var _el$16 = _tmpl$1210();
+        var _el$16 = _tmpl$129();
         var _el$17 = _el$16.firstChild;
         var _el$18 = _el$17.firstChild;
         var _el$19 = _el$18.nextSibling;
@@ -13759,14 +13798,22 @@
     }));
     effect2(() => {
       return {
-        e: p.placeholder || "",
-        t: "Add to " + p.label,
-        a: page2() * -LINES() * LINE + "px"
+        e: !!Boolean(p.off),
+        t: p.off || void 0,
+        a: Boolean(p.off),
+        o: p.placeholder || "",
+        i: "Add to " + p.label,
+        n: Boolean(p.off),
+        s: page2() * -LINES() * LINE + "px"
       };
-    }, ({ e, t, a }, _p$) => {
-      e !== _p$?.e && setAttribute(_el$26, "placeholder", e);
-      t !== _p$?.t && setAttribute(_el$26, "aria-label", t);
-      a !== _p$?.a && setStyleProperty(_el$28, "--up", a);
+    }, ({ e, t, a, o, i, n, s: s3 }, _p$) => {
+      e !== _p$?.e && _el$25.classList.toggle("off", e);
+      t !== _p$?.t && setAttribute(_el$25, "data-tip", t);
+      a !== _p$?.a && setAttribute(_el$26, "disabled", a);
+      o !== _p$?.o && setAttribute(_el$26, "placeholder", o);
+      i !== _p$?.i && setAttribute(_el$26, "aria-label", i);
+      n !== _p$?.n && setAttribute(_el$27, "disabled", n);
+      s3 !== _p$?.s && setStyleProperty(_el$28, "--up", s3);
     });
     return _el$24;
   };
@@ -13809,6 +13856,64 @@
       return _el$37;
     })()];
   };
+  var [minutes, setMinutes] = createSignal2(0);
+  var end2 = 0;
+  var seen = "";
+  var tick;
+  var count = () => {
+    clearTimeout(tick);
+    const left3 = Math.max(0, end2 - Date.now());
+    setMinutes(Math.ceil(left3 / 6e4));
+    if (left3) tick = window.setTimeout(() => {
+      count();
+      flush();
+    }, left3 % 6e4 + 50);
+  };
+  var Trust = (p) => {
+    let asked2 = 0;
+    createEffect2(() => {
+      const now3 = sitesOf(p.spec);
+      return [now3?.open || 0, now3?.id];
+    }, ([open3, id]) => {
+      const news = `${id} ${open3}`;
+      if (news !== seen) {
+        seen = news;
+        end2 = Date.now() + open3 * 1e3;
+      }
+      count();
+    });
+    var _el$38 = _tmpl$2111();
+    var _el$39 = _el$38.firstChild;
+    insert(_el$38, (() => {
+      var _c$4 = memo(() => {
+        return !!minutes();
+      });
+      return () => {
+        return _c$4() ? (() => {
+          var _el$40 = _tmpl$2210();
+          var _el$41 = _el$40.firstChild;
+          insert(_el$40, minutes, _el$41);
+          return _el$40;
+        })() : void 0;
+      };
+    })(), _el$39);
+    _el$39.addEventListener("click", () => send({
+      type: "sites",
+      act: "allow",
+      on: !minutes(),
+      id: "allow" + ++asked2
+    }));
+    effect2(() => {
+      return {
+        e: p.spec.label,
+        t: tf(minutes() > 0)
+      };
+    }, ({ e, t }, _p$) => {
+      e !== _p$?.e && setAttribute(_el$39, "aria-label", e);
+      t !== _p$?.t && setAttribute(_el$39, "aria-checked", t);
+    });
+    return _el$38;
+  };
   var TrustedSites = (p) => {
     let input2;
     const all2 = () => sitesOf(p.spec);
@@ -13832,29 +13937,29 @@
         id: String(++asked2)
       });
     };
-    var _el$38 = _tmpl$2111();
-    var _el$39 = _el$38.firstChild;
-    var _el$40 = _el$39.nextSibling;
-    var _el$41 = _el$40.nextSibling;
-    insert(_el$39, createComponent(For, {
+    var _el$42 = _tmpl$234();
+    var _el$43 = _el$42.firstChild;
+    var _el$44 = _el$43.nextSibling;
+    var _el$45 = _el$44.nextSibling;
+    insert(_el$43, createComponent(For, {
       each: ["project", "every"],
       children: (w2) => (() => {
-        var _el$42 = _tmpl$715();
-        _el$42.addEventListener("click", () => {
+        var _el$46 = _tmpl$715();
+        _el$46.addEventListener("click", () => {
           setWhere(w2);
           setError2("");
           flush();
         });
-        insert(_el$42, () => {
+        insert(_el$46, () => {
           return (w2 === "project" ? "This project " : "Every project ") + (all2()?.[w2].length ?? "");
         });
         effect2(() => tf(where() === w2), (_v$, _$p) => {
-          _v$ !== _$p && setAttribute(_el$42, "aria-pressed", _v$);
+          _v$ !== _$p && setAttribute(_el$46, "aria-pressed", _v$);
         });
-        return _el$42;
+        return _el$46;
       })()
     }));
-    insert(_el$38, createComponent(ChipBox, {
+    insert(_el$42, createComponent(ChipBox, {
       get items() {
         return (all2()?.[where()] || []).map((x) => ({
           text: x.site,
@@ -13871,6 +13976,9 @@
       get placeholder() {
         return p.spec.placeholder;
       },
+      get off() {
+        return minutes() ? "" : "Allow trusting new sites first";
+      },
       get turned() {
         return where();
       },
@@ -13886,20 +13994,20 @@
         return false;
       },
       remove: (at2) => change2("remove", [all2()?.[where()][at2]?.site || ""])
-    }), _el$40);
-    insert(_el$38, (() => {
-      var _c$4 = memo(() => {
+    }), _el$44);
+    insert(_el$42, (() => {
+      var _c$5 = memo(() => {
         return !!error();
       });
       return () => {
-        return _c$4() ? (() => {
-          var _el$43 = _tmpl$2210();
-          insert(_el$43, error);
-          return _el$43;
+        return _c$5() ? (() => {
+          var _el$47 = _tmpl$244();
+          insert(_el$47, error);
+          return _el$47;
         })() : void 0;
       };
-    })(), _el$41);
-    return _el$38;
+    })(), _el$45);
+    return _el$42;
   };
   function ActBtn(p) {
     const [width, setWidth] = createSignal2("");
@@ -13909,9 +14017,9 @@
       setWidth(w2);
       flush();
     };
-    var _el$44 = _tmpl$234();
-    var _el$45 = _el$44.firstChild;
-    _el$44.addEventListener("click", (e) => {
+    var _el$48 = _tmpl$254();
+    var _el$49 = _el$48.firstChild;
+    _el$48.addEventListener("click", (e) => {
       if (p.danger && !width()) {
         arm(e.currentTarget.getBoundingClientRect().width + "px");
         timer2 = window.setTimeout(() => arm(""), 3e3);
@@ -13920,15 +14028,15 @@
       if (width()) arm("");
       p.onGo();
     });
-    insert(_el$44, createComponent(Icon2, { get name() {
+    insert(_el$48, createComponent(Icon2, { get name() {
       return p.icon;
-    } }), _el$45);
-    insert(_el$45, (() => {
-      var _c$5 = memo(() => {
+    } }), _el$49);
+    insert(_el$49, (() => {
+      var _c$6 = memo(() => {
         return !!width();
       });
       return () => {
-        return _c$5() ? "Sure?" : p.label;
+        return _c$6() ? "Sure?" : p.label;
       };
     })());
     effect2(() => {
@@ -13941,22 +14049,22 @@
         n: p.tip
       };
     }, ({ e, t, a, o, i, n }, _p$) => {
-      e !== _p$?.e && _el$44.classList.toggle("danger", e);
-      t !== _p$?.t && _el$44.classList.toggle("armed", t);
-      a !== _p$?.a && setStyleProperty(_el$44, "min-width", a);
-      o !== _p$?.o && setAttribute(_el$44, "disabled", o);
-      i !== _p$?.i && setAttribute(_el$44, "hidden", i);
-      n !== _p$?.n && setAttribute(_el$44, "data-tip", n);
+      e !== _p$?.e && _el$48.classList.toggle("danger", e);
+      t !== _p$?.t && _el$48.classList.toggle("armed", t);
+      a !== _p$?.a && setStyleProperty(_el$48, "min-width", a);
+      o !== _p$?.o && setAttribute(_el$48, "disabled", o);
+      i !== _p$?.i && setAttribute(_el$48, "hidden", i);
+      n !== _p$?.n && setAttribute(_el$48, "data-tip", n);
     });
-    return _el$44;
+    return _el$48;
   }
   var act = (action2) => () => send({
     type: "action",
     action: action2
   });
   var Action = (p) => (() => {
-    var _el$46 = _tmpl$244();
-    insert(_el$46, createComponent(ActBtn, {
+    var _el$50 = _tmpl$264();
+    insert(_el$50, createComponent(ActBtn, {
       get label() {
         return p.spec.button || "Open";
       },
@@ -13974,16 +14082,16 @@
         action: p.spec.action || ""
       })
     }));
-    return _el$46;
+    return _el$50;
   })();
   var Service = (p) => (() => {
-    var _el$47 = _tmpl$244();
-    insert(_el$47, (() => {
-      var _c$6 = memo(() => {
+    var _el$51 = _tmpl$264();
+    insert(_el$51, (() => {
+      var _c$7 = memo(() => {
         return !!p.spec.ollama?.running;
       });
       return () => {
-        return _c$6() ? createComponent(ActBtn, {
+        return _c$7() ? createComponent(ActBtn, {
           label: "Stop",
           icon: "stop",
           danger: true,
@@ -13999,13 +14107,13 @@
         });
       };
     })());
-    return _el$47;
+    return _el$51;
   })();
   var Unload = (p) => {
     const loaded = () => p.spec.ollama?.loaded || [];
     const off = () => Boolean(p.spec.ollama?.known) && !loaded().length;
-    var _el$48 = _tmpl$244();
-    insert(_el$48, createComponent(ActBtn, {
+    var _el$52 = _tmpl$264();
+    insert(_el$52, createComponent(ActBtn, {
       label: "Free",
       icon: "eject",
       get onGo() {
@@ -14020,21 +14128,21 @@
         })() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model");
       }
     }));
-    return _el$48;
+    return _el$52;
   };
   var Version = (p) => {
     const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
-    var _el$49 = _tmpl$254();
-    var _el$50 = _el$49.firstChild;
-    insert(_el$50, (() => {
-      var _c$7 = memo(() => {
+    var _el$53 = _tmpl$274();
+    var _el$54 = _el$53.firstChild;
+    insert(_el$54, (() => {
+      var _c$8 = memo(() => {
         return !!differs();
       });
       return () => {
-        return _c$7() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
+        return _c$8() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value);
       };
     })());
-    insert(_el$49, createComponent(ActBtn, {
+    insert(_el$53, createComponent(ActBtn, {
       label: "Update",
       icon: "download",
       get hidden() {
@@ -14045,17 +14153,18 @@
       }
     }), null);
     effect2(() => !!differs(), (_v$, _$p) => {
-      _v$ !== _$p && _el$50.classList.toggle("off", _v$);
+      _v$ !== _$p && _el$54.classList.toggle("off", _v$);
     });
-    return _el$49;
+    return _el$53;
   };
   var CONTROLS = {
     toggle: Toggle,
-    text: Text,
+    text: Text2,
     segmented: Segmented,
     slide: Slide,
     chips: Chips,
     state: State,
+    trust: Trust,
     sites: TrustedSites,
     action: Action,
     version: Version,
@@ -14065,7 +14174,7 @@
   };
 
   // src/settings/page.tsx
-  var _tmpl$120 = /* @__PURE__ */ template(`<div class=meta><!><!>`);
+  var _tmpl$111 = /* @__PURE__ */ template(`<div class=meta><!><!>`);
   var _tmpl$231 = /* @__PURE__ */ template(`<button class="mini-ico ws"data-tip="Set for this workspace · clear"aria-label="Set for this workspace. Clear the workspace value">`);
   var _tmpl$325 = /* @__PURE__ */ template(`<button class=mini-ico data-tip="Changed · reset to default"aria-label="Reset to default">`);
   var _tmpl$424 = /* @__PURE__ */ template(`<span class=reload-note>Applies after a reload<button class=mini>Reload window`);
@@ -14076,7 +14185,7 @@
   var _tmpl$913 = /* @__PURE__ */ template(`<p class=about>In Hands-off, curl and wget ask before sending to a new site.`);
   var _tmpl$1012 = /* @__PURE__ */ template(`<div class="seg parts"role=group>`);
   var _tmpl$1111 = /* @__PURE__ */ template(`<button>`);
-  var _tmpl$1211 = /* @__PURE__ */ template(`<section class=section role=tabpanel><!><!>`);
+  var _tmpl$1210 = /* @__PURE__ */ template(`<section class=section role=tabpanel><!><!>`);
   var _tmpl$138 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
   var _tmpl$147 = /* @__PURE__ */ template(`<button class=bar-btn><span></span><!>`);
   var _tmpl$157 = /* @__PURE__ */ template(`<i>`);
@@ -14088,7 +14197,7 @@
     return el;
   };
   var Meta = (p) => (() => {
-    var _el$ = _tmpl$120();
+    var _el$ = _tmpl$111();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$, (() => {
@@ -14330,7 +14439,7 @@
       return layout();
     },
     children: (sec) => (() => {
-      var _el$27 = _tmpl$1211();
+      var _el$27 = _tmpl$1210();
       var _el$28 = _el$27.firstChild;
       var _el$29 = _el$28.nextSibling;
       insert(_el$27, (() => {
@@ -14842,7 +14951,7 @@
   }
   function renderStable() {
     let cut2 = -1, pos = 0, fence = false;
-    for (const ln of v.curRaw.split("\n")) {
+    for (const ln of v.curRaw.split("\n").slice(0, -1)) {
       if (/^\s*```/.test(ln)) fence = !fence;
       else if (!fence && !ln.trim() && pos > 0) cut2 = pos;
       pos += ln.length + 1;
@@ -15145,7 +15254,7 @@
   }
   var workerViewEl = document.getElementById("workerView") ?? document.body;
   var workerView = mountWorker(workerViewEl.appendChild(document.createElement("div")), {
-    post: (m2) => post({ type: "worker_steer", job: m2.job, text: m2.text }),
+    post: (m2) => post(m2.type === "worker_reply" ? { type: "worker_steer", job: m2.job, text: m2.text } : m2),
     onBack: () => closeSplit(),
     onNeeds: () => {
       const card2 = itemEl.get(ovPending().pop()?.id ?? 0);
@@ -15259,7 +15368,7 @@
   }
 
   // src/panel/views/QueueBar.tsx
-  var _tmpl$121 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
+  var _tmpl$120 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="M10.5 2.5l3 3L6 13H3v-3z">`);
   var _tmpl$235 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.7 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var _tmpl$326 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><circle cx=8 cy=8 r=6></circle><path d="M8 5v3l2 1.5">`);
   var _tmpl$425 = /* @__PURE__ */ template(`<div class=queue-head><span></span><!>`);
@@ -15339,7 +15448,7 @@
     setInput(text2);
     input.focus();
   }
-  var EditIcon = () => _tmpl$121();
+  var EditIcon = () => _tmpl$120();
   var RemoveIcon = () => _tmpl$235();
   var ClockIcon = () => _tmpl$326();
   var Head = () => {
@@ -15477,7 +15586,7 @@
   }
 
   // src/panel/views/Composer.tsx
-  var _tmpl$130 = /* @__PURE__ */ template(`<div class=md-quote>`);
+  var _tmpl$121 = /* @__PURE__ */ template(`<div class=md-quote>`);
   var _tmpl$236 = /* @__PURE__ */ template(`<button data-tip="Remove quote"aria-label="Remove quote">`);
   var { renderMarkdown: renderMarkdown4, ownWords } = window.mentatMd;
   var input = byId("input", HTMLTextAreaElement);
@@ -15624,7 +15733,7 @@
     return memo(() => {
       return !!s.quote;
     })() ? [(() => {
-      var _el$ = _tmpl$130();
+      var _el$ = _tmpl$121();
       insert(_el$, () => {
         return oneLine(s.quote);
       });
@@ -15944,8 +16053,8 @@
     chat.sync();
     chat.toLatestSoon();
   }
-  function since2(t, end2 = 0) {
-    return fmtElapsed(Math.max(end2 ? 1 : 0, Math.round(((end2 || Date.now()) - t) / 1e3)));
+  function since2(t, end3 = 0) {
+    return fmtElapsed(Math.max(end3 ? 1 : 0, Math.round(((end3 || Date.now()) - t) / 1e3)));
   }
   function ensureReply() {
     if (!v.curReply) {
@@ -15959,7 +16068,7 @@
   }
 
   // src/panel/views/Allowed.tsx
-  var _tmpl$131 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
+  var _tmpl$130 = /* @__PURE__ */ template(`<span class=al-empty>No extra commands yet.`);
   var _tmpl$237 = /* @__PURE__ */ template(`<span class=al-tag><span></span><button><svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M4 4l8 8M12 4l-8 8">`);
   var allowPop = byId("allowPop");
   var allowTags = byId("allowTags");
@@ -16021,7 +16130,7 @@
         return items();
       },
       get fallback() {
-        return _tmpl$131();
+        return _tmpl$130();
       },
       children: (cmd, i) => (() => {
         var _el$2 = _tmpl$237();
@@ -16111,7 +16220,7 @@
   var shown4 = null;
   function notify(title, body3, ended2) {
     if (ended2 && (s.busy || s.queuedTasks.some((t) => t.sent))) return;
-    seen();
+    seen2();
     try {
       if (Notification.permission !== "granted") return;
       shown4 = new Notification(title, { body: body3, silent: true });
@@ -16122,7 +16231,7 @@
     } catch {
     }
   }
-  function seen() {
+  function seen2() {
     shown4?.close();
     shown4 = null;
   }
@@ -16209,7 +16318,7 @@
         return;
       case "looking":
         look(ev.on);
-        if (ev.on) seen();
+        if (ev.on) seen2();
         return;
       case "notify":
         notify(ev.title, ev.text, ev.ended);
@@ -16435,11 +16544,11 @@
         break;
       case "skipped":
         skipCard(ev.id);
-        seen();
+        seen2();
         break;
       case "card_answered":
         typedAnswer(ev);
-        seen();
+        seen2();
         break;
       case "cancelled":
         onCancelled(ev);
@@ -16451,6 +16560,7 @@
         });
         endJob("failed", "Error", ev.text);
         setBusy(false);
+        keepSaid();
         resetAssistant();
         addError(ev.text || "");
         break;
@@ -16864,12 +16974,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$139 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$131 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box2 = document.createElement("div"), shown6 = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$139();
+      var _el$ = _tmpl$131();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

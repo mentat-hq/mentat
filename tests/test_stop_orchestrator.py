@@ -243,7 +243,7 @@ def test_stopped_request_is_marked_and_its_actions_carried(tmp_path: Path):
     assert b.rstrip().endswith("Fix the hang first.")
 
 
-def test_each_worker_run_is_announced(tmp_path: Path):
+def test_each_worker_run_is_announced(tmp_path: Path, monkeypatch):
     class UI(FakeUI):
         def __init__(self):
             super().__init__()
@@ -265,6 +265,10 @@ def test_each_worker_run_is_announced(tmp_path: Path):
     orch.run("Second task")
     runs = [e for e in ui.events if e.get("type") == "run_start"]
     assert [(r["run"], r["kind"], r["title"]) for r in runs] == [(1, "new", "First task"), (2, "new", "Second task")]
+    assert not any("brief" in r for r in runs)
+    monkeypatch.setenv("MENTAT_TRACE_SOURCE", "bench")   # the bench saves no worker log
+    orch.run("Third task\nwith detail")
+    assert "Third task\nwith detail" in [e for e in ui.events if e.get("type") == "run_start"][-1]["brief"]
 
 
 def test_tool_end_closes_each_step(tmp_path: Path):

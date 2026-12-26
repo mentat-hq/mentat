@@ -104,7 +104,7 @@ const score = (out, ...more) => spawnSync("python3", [path.join(HERE, "fidelity.
 // draws it. The panel and the agent both come from the approved commit, so this checkout's src doesn't matter.
 const cacheParts = [".png", ".regions.json"];
 const drawCode = createHash("sha256").update(process.env.ImageVersion || "");  // GitHub's runner image: its fonts
-if (cacheDir) for (const f of git("ls-files", "--", "scripts/vscode-real-check.mjs", "scripts/mockups/regions.mjs", "scripts/uicheck/fake_ollama.py", "scripts/uicheck/run.mjs", "scripts/uicheck/engine_env.mjs",
+if (cacheDir) for (const f of git("ls-files", "--", "scripts/vscode-real-check.mjs", "scripts/mockups/regions.mjs", "scripts/uicheck/fake_ollama.py", "scripts/uicheck/run.mjs", "scripts/uicheck/mouse.mjs", "scripts/uicheck/pace.mjs", "scripts/uicheck/engine_env.mjs",
   "scripts/uicheck/serve.py", "scripts/uicheck/real/stubs", "scripts/ssh-test-hosts.sh", "tests/ssh_hosts").split("\n").filter(Boolean)) drawCode.update(f).update(fs.readFileSync(path.join(ROOT, f)));
 const drawnBy = drawCode.digest("hex");
 const cacheName = (s) => path.join(cacheDir, `${s.state}.` + createHash("sha256")

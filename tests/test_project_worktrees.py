@@ -257,3 +257,14 @@ def test_a_folder_without_links_keeps_its_commands(tmp_path: Path):
     from mentat.workspace import cd_by_name
     (tmp_path / "sub").mkdir()
     assert cd_by_name(f"cd {tmp_path}/sub && ls", tmp_path) == f"cd {tmp_path}/sub && ls"
+
+
+def test_a_projects_named_branch_that_cannot_be_opened_changes_no_other(ws, tmp_path: Path, monkeypatch):
+    etl = tmp_path / "work" / "etl"
+    _git(etl, "branch", "fix")
+    _git(etl, "switch", "-qc", "unrelated")
+    monkeypatch.setattr(worktree, "_add", lambda *_a: (1, "disk full"))
+    ws.target_branch = "fix"
+    for out in (ws.write_file("etl/run.py", "x = 2\n"), ws.run_command("echo y > etl/b.txt")):
+        assert "NOT RUN" in out and "branch fix of etl" in out
+    assert _git(etl, "status", "--short") == "" and _git(etl, "branch", "--show-current") == "unrelated"

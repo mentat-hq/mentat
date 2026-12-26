@@ -3,7 +3,7 @@
 
     python3 bench/remote/vast.py search --tier low                  # cheapest matching offers, rents nothing
     python3 bench/remote/vast.py plan --tier high --run screen- --boxes 3 --cap 1 --hours 2 \
-        --why "screen 3 switches, odin GPU is busy" --what "run.py --only a,b,c with each switch on"
+        --why "screen 3 switches, own GPU is busy" --what "run.py --only a,b,c with each switch on"
                                                                     # prints a plan + id for the person; rents nothing
     python3 bench/remote/vast.py run --approve <id> --tier high --run screen-x --cap 1 --hours 2 -- --limit 1800
     python3 bench/remote/vast.py list                               # instances, plans, spend per run
@@ -19,7 +19,7 @@ prepaid credit is the ceiling); every run is posted, with the week so far, to th
 
 Needs `vastai set api-key` on this machine. The key never leaves it: the GPU box gets only the public mentat repo.
 Results land in ~/.cache/mentat-bench/results/<run>-vast-<tier> (synced after every task and every few minutes, so a lost box
-still leaves partial results). Remote GPUs need their own baseline: compare pass/fail with odin, not timings.
+still leaves partial results). Remote GPUs need their own baseline: compare pass/fail with a local run, not timings.
 
 Money guards (bench/remote/guards.py, Dec 18): `plan --tasks N` refuses a cap that past runs say can't finish N
 tasks; offers are ranked by what the whole run costs on that host (download speed and reliability included);
@@ -96,7 +96,7 @@ TIERS = {  # gpu_ram is in GB; a 4090 reports 23.99, so 23.5 means "24 GB"
     "high": "gpu_name in [RTX_4090,RTX_5090] gpu_ram>=23.5",  # a 5090 wins when its cost per run is lower
     "5090": "gpu_name=RTX_5090 gpu_ram>=31",  # 32 GB: room for a ~20 GB model at 32k
     "3090": "gpu_name=RTX_3090 gpu_ram>=23.5",  # the used-card value option against a 5090
-    "4060ti": "gpu_name=RTX_4060_Ti gpu_ram>=15.5 cpu_ram>=30 cpu_ram<=70",  # odin twin: 16 GB card, ~31 GB RAM
+    "4060ti": "gpu_name=RTX_4060_Ti gpu_ram>=15.5 cpu_ram>=30 cpu_ram<=70",  # like the maintainer's PC: 16 GB card, ~31 GB RAM
     "low": "gpu_name=RTX_3060 gpu_ram>=7.5",  # the 8 GB and 12 GB 3060s; the cheapest wins
     # For tests on the processor: 32 of its threads are 16 real cores. Any small card will do, it only has to pass the setup's check.
     # Cheap ones with a low fee per download, so that a small cap lasts for its test.
@@ -454,7 +454,7 @@ def ssh_target(iid: int) -> tuple[str, int] | None:
 def ssh(target: tuple[str, int], cmd: str, timeout: int = 600, quiet: bool = False) -> tuple[int, str]:
     host, port = target
     try:
-        # Every call is a heartbeat for the on-box watchdog (WATCHDOG): if this launcher, its reaper and odin all
+        # Every call is a heartbeat for the on-box watchdog (WATCHDOG): if this launcher, its reaper and its PC all
         # die, the box destroys itself once the heartbeat goes stale.
         r = subprocess.run(["ssh", "-i", str(KEY), "-p", str(port), *SSH_OPTS, host, "touch /root/.hb 2>/dev/null; " + cmd],
                            capture_output=True, text=True, timeout=timeout)
@@ -505,7 +505,7 @@ while sleep 30; do
   fi
 done
 """
-WATCHDOG_STALE = 1800  # no ssh from the launcher for 30 min: launcher, reaper and odin are all gone
+WATCHDOG_STALE = 1800  # no ssh from the launcher for 30 min: launcher, reaper and their PC are all gone
 WATCHDOG_MARGIN = 600  # past the launcher's deadline: the launcher and its reaper act first
 WATCHDOG_IDLE = 2700  # no setup line or finished task for 45 min (a task is capped at 10 min + hang): stuck
 

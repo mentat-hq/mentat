@@ -623,3 +623,128 @@ def test_a_cd_to_the_checkout_or_the_worktree_runs_in_the_worktree(repo):
         assert "x = 2" in w.run_command(f"cd {folder} && cat a.py"), folder
     (repo / "sub").mkdir()
     assert "NOT RUN" in w.run_command(f"cd {repo}/sub && cat ../a.py")
+
+
+@pytest.mark.parametrize("dirty", [False, True])
+def test_submodules_stay_in_a_new_worktree(ws, repo, tmp_path_factory, dirty):
+    lib = tmp_path_factory.mktemp("lib")
+    _git(lib, "init", "-q", "-b", "main")
+    _git(lib, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "lib")
+    _git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(lib), "vendor/sub")
+    _git(repo, "commit", "-qm", "with a submodule")
+    _git(repo, "config", "submodule.recurse", "true")
+    if dirty:
+        (repo / "a.py").write_text("x = 5\n")
+    ws.write_file("a.py", "x = 2\n")
+    assert _git(ws.root, "status", "--porcelain") == "M a.py"
+    one = ws.checkpoint("one")
+    assert one["files"] == ["a.py"]
+    ws.write_file("a.py", "x = 3\n")
+    ws.checkpoint("two")
+    assert worktree.restore(ws.worktree, one["sha"])[0]
+    assert (ws.root / "a.py").read_text() == "x = 2\n" and _git(ws.root, "status", "--porcelain") == ""
+    assert ws.worktree.path.joinpath("vendor/sub").is_dir() and "160000" in _git(ws.root, "ls-tree", "HEAD", "vendor/sub")
+
+
+@pytest.mark.parametrize("how", ["merge", "rebase", "cherry-pick"])
+def test_no_checkpoint_in_the_middle_of_a_merge(ws, repo, how):
+    said = []
+    ws.ui.info = said.append
+    for name in ("a.py", "b.py"):
+        (repo / name).write_text("x = 1\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "both files")
+    ws.write_file("a.py", "x = 2\n")
+    ws.write_file("b.py", "x = 2\n")
+    first = ws.checkpoint("mine")
+    for name in ("a.py", "b.py"):
+        (repo / name).write_text("x = 3\n")
+    _git(repo, "commit", "-qam", "theirs")
+    subprocess.run(["git", how, "main"], cwd=ws.root, capture_output=True)
+    (ws.root / "a.py").write_text("x = 5\n")
+    _git(ws.root, "add", "a.py")
+    head = _git(ws.root, "rev-parse", "HEAD")
+    assert ws.checkpoint("first file resolved") is None and how in said[-1]
+    assert worktree.restore(ws.worktree, first["sha"])[0] is False
+    (ws.root / "b.py").write_text("x = 5\n")
+    _git(ws.root, "add", "b.py")
+    assert ws.checkpoint("all resolved") is None and _git(ws.root, "rev-parse", "HEAD") == head
+    _git(ws.root, *(["commit", "-qm", "merged"] if how == "merge" else ["-c", "core.editor=true", how, "--continue"]))
+    ws.write_file("a.py", "x = 6\n")
+    assert ws.checkpoint("after it")["files"] == ["a.py"]
+
+
+@pytest.fixture
+def two_remotes(repo, tmp_path_factory):
+    """`fix` is a branch of both origin and upstream, with other files in it, and there is no local one."""
+    for name in ("upstream", "origin"):
+        bare = tmp_path_factory.mktemp(name)
+        _git(bare, "init", "-q", "--bare")
+        _git(repo, "remote", "add", name, str(bare))
+        _git(repo, "switch", "-qc", "fix", "main")
+        (repo / "from.txt").write_text(name)
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", name)
+        _git(repo, "push", "-q", name, "fix")
+        _git(repo, "switch", "-q", "main")
+        _git(repo, "branch", "-qD", "fix")
+    _git(repo, "switch", "-qc", "unrelated")
+    return repo
+
+
+def test_a_branch_of_two_remotes_opens_origins(ws, two_remotes):
+    ws.target_branch = "fix"
+    ws.write_file("a.py", "x = 2\n")
+    assert ws.worktree.branch == "fix" and (ws.root / "from.txt").read_text() == "origin"
+    assert _git(ws.root, "rev-parse", "--abbrev-ref", "fix@{u}") == "origin/fix"
+    assert (two_remotes / "a.py").read_text() == "x = 1\n"
+
+
+def test_a_branch_that_only_another_remote_has(ws, two_remotes):
+    _git(two_remotes, "update-ref", "-d", "refs/remotes/origin/fix")
+    ws.target_branch = "fix"
+    ws.write_file("a.py", "x = 2\n")
+    assert (ws.root / "from.txt").read_text() == "upstream"
+
+
+def test_a_named_branch_that_cannot_be_opened_changes_no_other(ws, two_remotes, monkeypatch):
+    monkeypatch.setattr(worktree, "_add", lambda *_a: (1, "disk full"))
+    ws.target_branch = "fix"
+    for out in (ws.write_file("a.py", "x = 2\n"), ws.run_command("echo y > b.txt"), ws.write_file("a.py", "x = 2\n")):
+        assert "NOT RUN" in out and "branch fix" in out and "disk full" in out
+    assert _git(two_remotes, "status", "--porcelain") == "" and ws.worktree is None
+
+
+def test_a_named_branch_that_does_not_exist_is_a_new_one(ws, repo):
+    _git(repo, "switch", "-qc", "unrelated")
+    ws.target_branch = "nowhere"
+    out = ws.write_file("a.py", "x = 2\n")
+    assert "There is no branch 'nowhere' here" in out and ws.worktree.branch.startswith("mentat/")
+    assert (repo / "a.py").read_text() == "x = 1\n"
+    _git(repo, "branch", "nowhere")   # pushed or fetched later: the chat's work is still here
+    again = worktree.adopt(ws.worktree.to_dict())
+    assert worktree.made_for(again, "nowhere") and not worktree.made_for(again, "main")
+    ws.asked = "push"
+    assert "HEAD:nowhere" not in ws.rules_for("Git\n1. x\n")
+
+
+def test_a_branch_of_several_remotes_without_origins_is_not_guessed(ws, two_remotes):
+    _git(two_remotes, "remote", "rename", "origin", "fork")
+    ws.target_branch = "fix"
+    assert "several remotes" in ws.write_file("a.py", "x = 2\n") and _git(two_remotes, "status", "--porcelain") == ""
+
+
+def test_a_named_branch_from_inside_another_chats_worktree(ws, repo):
+    _git(repo, "branch", "fix")
+    ws.write_file("a.py", "x = 2\n")
+    inner = agent.Workspace(ws.root, UI())
+    inner.use_worktree, inner.target_branch = True, "fix"
+    assert "NOT RUN" in inner.write_file("a.py", "x = 3\n")
+    inner.target_branch = ws.worktree.branch
+    assert "NOT RUN" not in inner.write_file("a.py", "x = 3\n")
+
+
+def test_a_worktree_that_is_gone_is_in_no_merge(ws, repo):
+    ws.write_file("a.py", "x = 2\n")
+    _git(repo, "worktree", "remove", "--force", str(ws.worktree.path))
+    assert worktree.unfinished(ws.worktree) == ""

@@ -41,7 +41,7 @@ _ENV_SKIP = (
     "test_vsix_in_sync"
     " or test_repack_vsix_gives_dev_identity_and_channel"  # also needs the committed vsix rebuilt (pr165 pr167 ...)
     " or test_terminal_ctrl_c_stops_a_reply_and_keeps_the_session"
-    " or test_terminal_modes_help_and_ctrl_d"  # failed two right Qwen changes on rented cards, passed twice on odin (Dec 24)
+    " or test_terminal_modes_help_and_ctrl_d"  # failed two right Qwen changes on rented cards, passed twice on a local PC (Dec 24)
     " or test_wrong_numbers_fail"
     " or test_every_grader_passes_its_reference_and_fails_a_refusal"
     " or test_caps_reach_every_request"

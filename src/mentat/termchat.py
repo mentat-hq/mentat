@@ -66,6 +66,7 @@ class UI(JsonUI):
     """The session's side. The panel shows an edit it wasn't asked about in the editor, a terminal prints it."""
 
     undo_hint = "/undo takes back the last one"
+    ways_on = "answer it in the input row", "press Ctrl-C"     # there are no cards here
     _message = False
 
     def next_message(self, timeout: float | None = None) -> dict | None:
@@ -391,7 +392,7 @@ class Chat:
 
     def _open(self, now: bool = False) -> None:
         """Give the first question the input row. A half-typed message or an open menu keeps it for as long as somebody types,
-        and a message against a question that is answered by typing until Tab: the rest of the message would be the answer."""
+        and a message against a question that is answered by typing until Tab or an empty row: the rest of the message would be the answer."""
         if not self.asks or self.asking:
             return
         buf = self.session.default_buffer
@@ -446,15 +447,15 @@ class Chat:
             self._reply(ask.typed(text))
 
     def _key_pressed(self, _) -> None:
-        self._secret_next()     # the row may also have been emptied without a key
+        self._row_free()
         self.keyed = time.monotonic()
         if self.asks and self.keyed - self.told > HERE_S:   # Hands-off gives them the time again
             self.told = self.keyed
             self.send(type="here")
 
-    def _secret_next(self, _=None) -> None:
-        """The message that kept a password question waiting has left the row: the next key is the password's first."""
-        if self.asks and self.asks[0].secret and not (self.session.default_buffer.text or self.box.menu):
+    def _row_free(self, _=None) -> None:
+        """The message that kept a question waiting has left the row: the next key is the answer's first."""
+        if self.asks and not (self.session.default_buffer.text or self.box.menu):
             self._open()
 
     # ---- the box
@@ -537,6 +538,9 @@ class Chat:
                 self.loop.call_soon(self.fill, quoted)
                 self.box.note = "quoted, now write your message"
         elif name == "/compact":
+            if rewind.running(self.conductor):
+                self._info(rewind.RUNS)
+                return False
             self.answer = Answer()
             self._do("condensing the chat", local=True)
             self.send(type="compact")
@@ -729,7 +733,9 @@ class Chat:
         window = self.session.layout.current_window
         window.always_hide_cursor = window.always_hide_cursor | self._picks
         app.key_processor.before_key_press += self._key_pressed
-        app.key_processor.after_key_press += self._secret_next
+        app.key_processor.after_key_press += self._row_free
+        # emptied without a key: a message sent once the clipboard was read, or one that was read before Up took it back
+        app.before_render += lambda _: self.loop.call_soon(self._row_free)
         app.erase_when_done = True
         app.cpr_not_supported_callback = lambda: None           # its warning would be printed into the chat
         draw = app._redraw

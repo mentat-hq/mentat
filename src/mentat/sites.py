@@ -3,15 +3,20 @@ under `project_sites` for one. Only the person adds one, and the project's own g
 
 A site is `host`, `host:port`, or one repository, `host/owner/repo`: on a host that many share, and for each remote that was
 taken over, because anyone may have a place on that host too. This computer is always fine, so it is no site.
+
+Adding one is hard on purpose: it only works for ten minutes after the person allowed it (`allow`).
 """
 from __future__ import annotations
 
 import ipaddress
+import math
 import re
 import subprocess
+import time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from . import links, settings
 from .access import CHANGING
 
 # Anyone can have a repository there, so the host alone says nothing. The number of names that make one place.
@@ -81,6 +86,26 @@ def check(text: str) -> str:
     return shown if port in (None, 443) else f"{shown}:{port}"
 
 
+_ALLOWED = 600  # seconds
+OFF = "trusting new sites is off. Turn it on in Settings under Security, or with mentat sietch trust on"
+
+
+def allowed(access) -> int:
+    """For how many more seconds a site can be added. A time further ahead than `allow` sets it was written by something else."""
+    until = access._load().get("trust_until")
+    left = until - time.time() if isinstance(until, float) else 0
+    return min(math.ceil(left), _ALLOWED) if 0 < left <= _ALLOWED + 5 else 0  # the clock may be set back a little
+
+
+def allow(access, on: bool) -> None:
+    """The person lets sites be added, for every project, or ends that."""
+    settings.may_change()
+    with CHANGING:
+        access._save({**access._load(), "trust_until": time.time() + _ALLOWED if on else 0.0})
+    if bool(allowed(access)) != on:
+        raise ValueError("it couldn't be saved")
+
+
 def _repo(names: list[str]) -> list[str]:
     return [*names[:-1], names[-1].removesuffix(".git")]
 
@@ -116,7 +141,9 @@ def _remote(address: str) -> str:
 
 
 def remotes(root: Path) -> list[str]:
-    """The repositories of the project's git remotes, as sites."""
+    """The repositories of the project's git remotes, as sites. With several projects open, of each."""
+    if several := links.of(root):
+        return list(dict.fromkeys(s for p in several.values() for s in remotes(p)))
     try:
         r = subprocess.run(["git", "-C", str(root), "config", "--local", "--get-regexp", r"^remote\..*\.(push)?url$"], capture_output=True,
                            text=True, errors="replace", timeout=10)
@@ -177,13 +204,19 @@ def status(access, own: list[str]) -> dict:
     data = access._load()
     mine = _by_project(data).get(str(access.root), own)
     return {"type": "sites", "project": [{"site": x, "remote": x in own} for x in _names(mine)],
-            "every": [{"site": x, "remote": False} for x in _names(data.get("sites"))], "sandbox": sietch.missing()}
+            "every": [{"site": x, "remote": False} for x in _names(data.get("sites"))], "sandbox": sietch.missing(), "open": allowed(access)}
 
 
 def message(ui, access, msg: dict) -> None:
-    """The panel asks for the lists, or the person changed one there: `names` to add or remove, and `id` to know the answer by.
+    """The panel asks for the lists, or the person changed one there: `names` to add or remove, or whether sites can be added
+    (`act` allow, `on`), and `id` to know the answer by.
     Never raises: this runs where the agent reads every message of the panel."""
     refused, own = [], remotes(access.root)
+    if msg.get("act") == "allow":
+        try:
+            allow(access, msg.get("on") is True)
+        except (OSError, ValueError):
+            pass  # the answer says how it stands
     names = msg.get("names") if msg.get("act") in ("add", "remove") and isinstance(msg.get("names"), list) else []
     for name in names[:200]:
         try:
@@ -195,7 +228,7 @@ def message(ui, access, msg: dict) -> None:
     try:
         ui.emit({**status(access, own), "refused": refused, "id": msg.get("id")})
     except Exception:
-        ui.emit({"type": "sites", "project": [], "every": [], "sandbox": "mentat can't tell", "refused": refused, "id": msg.get("id")})
+        ui.emit({"type": "sites", "project": [], "every": [], "sandbox": "mentat can't tell", "open": 0, "refused": refused, "id": msg.get("id")})
 
 
 def record(access) -> list[str]:
@@ -216,11 +249,15 @@ def record(access) -> list[str]:
 
 def change(access, text: str, add: bool, project: bool = True, only: bool = False, own: list[str] | None = None) -> str:
     """Add a site or take it away (`only`: from that list, not from both). Returns it as saved. ValueError says why not."""
+    settings.may_change()
     own = remotes(access.root) if own is None else own
     with CHANGING:
+        if add and not allowed(access):
+            raise ValueError(OFF)
         data = access._load()
         every = _by_project(data)
         lists = {True: _names(every[str(access.root)] if str(access.root) in every else own), False: _names(data.get("sites"))}
+        was = lists[True]
         there = not add and any(text in x for x in lists.values())
         site = text if there or add and text in own else check(text)  # one saved before can be no site by today's rules
         if add:
@@ -229,7 +266,8 @@ def change(access, text: str, add: bool, project: bool = True, only: bool = Fals
             raise ValueError("it isn't on the list")
         else:
             lists = {k: [x for x in v if x != site or only and k != project] for k, v in lists.items()}
-        every[str(access.root)] = lists[True]
+        if str(access.root) in every or lists[True] != was or add and project:  # else its remotes are still taken over when Hands-off starts
+            every[str(access.root)] = lists[True]
         access._save({**data, "sites": lists[False], "project_sites": every})
     if (site in trusted(access)) < add:
         raise ValueError("it couldn't be saved")

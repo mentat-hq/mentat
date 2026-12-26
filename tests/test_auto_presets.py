@@ -269,3 +269,15 @@ def test_the_flag_takes_own_presets(own_file, capsys):
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args([cli.CHAT, "--auto-preset", "nope"])
     assert "there is: default, aggressive, builds" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("text, missing", [
+    ('[{"name": "Default", "ask": "git push"}]', {"default"}), ('[{"name": "default", "ask": ["x"]}, {"name": "Default"}]', {"default"}),
+    ('[{"name": "Default", "ask": ["git push"],}]', {"default"}), ('{"name": "aggressive", "ask": ["x"]}', {"aggressive"}),
+    ('[{"name": "Builds", "base": "default",}]', set()), ('[{"name": "Builds", "ask": 1}]', set()),
+    ("[{'name': 'Default', 'ask': ['x']}]", {"default"}), ('{"default": {"ask": ["x"]}}', {"default"}), ('[{"Name": "Default", "ask": ["x"]}]', {"default"}),
+    ('[{"name": ["Aggressive"]}]', {"aggressive"}), ('[{"name": "D\\u0065fault", "ask": ["x"],}]', {"default", "aggressive"})])
+def test_a_built_in_preset_never_runs_without_the_persons_rules(own_file, text, missing):
+    own_file(text)
+    every, wrong = presets.load()
+    assert wrong and {"default", "aggressive"} - set(every) == missing

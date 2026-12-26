@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(not (HOSTS / "ssh_config").is_file() or not shut
 def mgr(tmp_path):
     rules = tmp_path / "hosts.json"
     rules.write_text((HOSTS / "hosts.json").read_text())
-    m = SSHManager(config_path=HOSTS / "ssh_config", rules_path=rules, local_hosts={"odin"},
+    m = SSHManager(config_path=HOSTS / "ssh_config", rules_path=rules, local_hosts={"desk"},
                    control_dir=Path("/tmp") / f"mentat-cm-{os.getpid()}-{tmp_path.name[-6:]}")
     yield m
     for h in ("test-plain", "test-pw", "test-ro"):
@@ -88,7 +88,7 @@ def test_agent_on_real_hosts(tmp_path, mgr):
 # ---------- phase 2: prompts as cards, tmux jobs ----------
 
 def _pw_mgr(tmp_path, answers):
-    m = SSHManager(config_path=HOSTS / "ssh_config", rules_path=tmp_path / "hosts.json", local_hosts={"odin"},
+    m = SSHManager(config_path=HOSTS / "ssh_config", rules_path=tmp_path / "hosts.json", local_hosts={"desk"},
                    control_dir=Path("/tmp") / f"mentat-cm-{os.getpid()}-{tmp_path.name[-6:]}",
                    known_hosts_path=tmp_path / "known_hosts")
     asked = []

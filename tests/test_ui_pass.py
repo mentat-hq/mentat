@@ -8,7 +8,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-import prepush_lib  # noqa: E402
 import ui_pass  # noqa: E402
 
 HEAD, HASH = "a" * 40, "f" * 64
@@ -148,7 +147,8 @@ def test_the_hash_follows_every_input(tmp_path):
 def test_every_file_that_starts_a_ui_run_is_an_input():
     for p in ui_pass.INPUTS:
         assert (ROOT / p).exists(), p
-    alternatives = prepush_lib.UI_RE.pattern.removeprefix("^(").removesuffix(")").replace("\\", "").split("|")
+    regex = re.search(r"regex='\^\((.+)\)'", (ROOT / ui_pass.WORKFLOW).read_text(encoding="utf-8"))[1]
+    alternatives = regex.replace("\\", "").split("|")
     for a in alternatives:
         assert any(a.rstrip("/") == p or a.startswith(p + "/") for p in ui_pass.INPUTS), a
 

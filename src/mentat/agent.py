@@ -27,7 +27,7 @@ from . import plan as plan_mod
 from . import modes as modes_mod
 from . import sites
 from . import checks as checks_mod
-from . import chatdates, chatrecord, chatswitch, churn, demo, focused, runlog
+from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
 from . import steer as steer_mod
 from .requestchat import RequestInChat, ask, saved_message
 from . import banner
@@ -36,13 +36,13 @@ from . import prtext as pr_mod
 from . import gpuqueue, hardware, msgcmds, sietch, skipped, stopping, switches, typedanswer
 from . import version as version_mod
 from .nudges import (CONTINUE_CUT, EMPTY_REPLY_NOTE, LOOP_NUDGE, NUDGE, PLAN_NUDGE, REPEAT_NOTE,  # noqa: F401
-                     STEER_CONTINUE, UNFINISHED_NUDGE, empty_answer, sums_note)
+                     STEER_CONTINUE, STEER_FROM, UNFINISHED_NUDGE, empty_answer, sums_note)
 from . import context as context_mod
 from . import rewind as rewind_mod
 from .projects import context as project_context
 from .repomap import repo_map  # noqa: F401 (re-exported)
 from . import trace as trace_mod, guards
-from . import access as access_mod, badcalls, ctxguard, daemons, edittx, llm, silence, ssh as ssh_mod
+from . import access as access_mod, badcalls, corrections, ctxguard, daemons, edittx, llm, silence, ssh as ssh_mod
 from .approvals import (
     AUTO_PRESETS,
     _auto_allowed,  # noqa: F401 (re-exported)
@@ -178,7 +178,6 @@ WORKER_ROLE = ("You are fedaykin, a worker. mentat, the conductor, started you f
                "mentat's brief with the person's request. Later messages say who wrote them: \"(From the person ...)\" "
                "is the person's own words and wins over the brief; \"(From mentat, your conductor ...)\" is mentat. "
                "Your final summary goes to mentat, which reports to the person.")
-STEER_FROM = {"person": "(From the person, typed while you work:) ", "conductor": "(From mentat, your conductor:) "}
 
 SYSTEM = """You are a coding agent working in the project folder {root}.
 Use the tools to look at the code, change it and run commands (tests, linters, builds).
@@ -583,6 +582,7 @@ class TerminalUI:
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
+        self.ssh_rules: list[dict] = []   # ssh approvals remembered until the chat is cleared
         self.allow, self.saved_allow = allow or [], True  # saved_allow: the saved allowed commands count too (not with --allow)
         self.auto_edit, self.edit_outside = auto_edit, False
         self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
@@ -913,7 +913,10 @@ class Agent:
         self.sysops = self.profile == "sysops"
         self.session_file = session_file
         ident = local_identity()
-        self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs)
+        if getattr(ui, "ssh_rules", None) is None:
+            ui.ssh_rules = []
+        # Shared on ui so every worker in the chat keeps ssh rules allowed "for this chat".
+        self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs, session_rules=ui.ssh_rules)
         if callable(getattr(ui, "emit", None)) and not getattr(ui, "_ssh_activity_on", False):
             # The Hosts view shows what runs over ssh right now, and a notice when a long job ends.
             ui._ssh_activity_on = True
@@ -957,6 +960,7 @@ class Agent:
         self.step: int | None = None                  # step number this worker does, in step-by-step mode
         self.stepwise = False                         # orchestrator workers: big plans run one step per worker
         self.think_off = False                        # the next reply comes without a thought
+        self.push = editpush.EditPush(False)          # a worker that only plans is asked for its first edit
         self.effort = ""                              # orchestrator workers: the model's thinking level for coding
         self.auto_checks = auto_checks                # run the project's checks after edits, repair failures (#75)
         self.history_days = 0                         # auto-delete history older than this many days (0 = keep)
@@ -978,6 +982,7 @@ class Agent:
         hdir = self._history_dir()
         if not hdir:
             return None
+        self.chat_record.leave()
         return chatrecord.file_chat(hdir, self.chat_record.view(), self.messages[1:],
                                     chatdates.filing_ms(self.session_file, self.history_days))
 
@@ -998,7 +1003,7 @@ class Agent:
         return True
 
     def _safe_sid(self, session_id: str) -> bool:
-        return bool(session_id) and session_id.isdigit()
+        return chatrecord.is_id(session_id)
 
     def delete_sessions(self, session_ids: list[str]) -> int:
         """Delete chats from history by id. Returns how many were removed."""
@@ -1060,10 +1065,12 @@ class Agent:
         self.messages = [self.messages[0]] + self._rehydrate_messages(raw_msgs)
         self.checkpoints = []
         self.chat_record.take(data.get("chat"), session_id, raw_msgs)
-        self.save_session()
-        chatdates.keep(self.session_file, int(data.get("ms") or session_id))
-        self.chat_record.seen()
-        path.unlink(missing_ok=True)
+        with self.save_lock, self.chat_record.lock:
+            self.save_session()
+            chatdates.keep(self.session_file, int(data.get("ms") or session_id))
+            self.chat_record.seen()
+        if self.chat_record.data["id"] == session_id:  # else another window has it open, and its version is filed there now
+            path.unlink(missing_ok=True)
         return self._visible_messages()
 
     def reset(self, clear_saved: bool = True) -> None:
@@ -1267,7 +1274,8 @@ class Agent:
         if not self.session_file or self.incognito:
             return
         self.session_file.parent.mkdir(parents=True, exist_ok=True)
-        with self.save_lock:  # the main loop, a worker's end and a trouble note each save from their own thread
+        # The main loop, a worker's end and a trouble note each save from their own thread.
+        with self.save_lock, self.chat_record.lock:
             msgs = self._dehydrate_messages(self.messages[1:])
             self.chat_record.save(msgs)
             self.session_file.write_text(json.dumps(msgs))
@@ -1406,7 +1414,8 @@ class Agent:
             ([] if (plan or (self.incognito and not self.role_note)) else [NOTE_TOOL, SAVE_TOOL]) + [READ_SAVED_TOOL] + \
             ([GPU_TOOL] if gpuqueue.available() else [])
         task_text = str(self.messages[self._task_idx].get("content") or "") if 0 < self._task_idx < len(self.messages) else ""
-        return switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
+        slim = switches.filter_worker_tools(all_tools, task_text, bool(ssh_tools and self.ssh_task_note(task_text))) if switches.slim_for(self) else all_tools
+        return slim if self.condensing else self.push.tools(slim)
 
     def _on_reroot(self) -> None:
         if getattr(self, "messages", None) and (len(self.messages) <= 1 or not ctxguard.swa_trim_enabled()):
@@ -1434,6 +1443,7 @@ class Agent:
     def chat(self) -> dict:
         """One streamed reply from the model: text shown as it arrives, tool calls collected.
         While self.quiet is set the text isn't shown (compaction summaries are bookkeeping, not an answer)."""
+        self.ctx_cal.usual()
         for attempt in range(3):
             try:
                 return silence.once_more(self._chat_once, self._silent_note)
@@ -1446,12 +1456,9 @@ class Agent:
                 if attempt == 2:
                     raise ctxguard.ContextOverflow(str(e)) from None
                 # llama-server says how many tokens it was: "request (87977 tokens) exceeds the available context
-                # size". Calibrate on that exact count (measured on odin: number-dense text is ~1.9 chars/token).
+                # size". The next try goes by that exact count (measured: number-dense text is ~1.9 chars/token).
                 m = re.search(r"\((\d+) tokens\)", str(e))
-                if m and getattr(self, "_sent_chars", 0):
-                    self.ctx_cal.observe(self._sent_chars, int(m.group(1)))
-                else:
-                    self.ctx_cal.cpt = max(ctxguard.MIN_CHARS_PER_TOKEN, self.ctx_cal.cpt * 0.8)
+                self.ctx_cal.refused(self.messages, self.tools(), int(m.group(1)) if m else 0)
                 self.ui.info("(the request was too long for the context window; shortening it and asking again)")
         raise AssertionError("unreachable")
 
@@ -1461,22 +1468,16 @@ class Agent:
         self.ui.info(f"({why}; asking again)")
 
     def fit_context(self, tools: list | None = None) -> None:
-        """The hard guard before every request (ctxguard): never let Ollama drop the system prompt or the task."""
-        task = self.messages[self._task_idx] if 0 < self._task_idx < len(self.messages) else None
-        done = ctxguard.fit(self.messages, self.context, tools, protect={self._task_idx} if task else set(),
-                            cal=self.ctx_cal)
-        if task is not None:  # old messages may have been removed: find the task again
-            self._task_idx = next(i for i, m in enumerate(self.messages) if m is task)
-        if done:
-            self.ui.info("(fitting the context window: " + ", ".join(done) + ")")
+        """The hard guard before every request: never let the engine drop the system prompt or the task."""
+        corrections.fit(self, tools)
 
     def _chat_once(self) -> dict:
         quiet = self.quiet
         tools = self.tools()
         self.fit_context(tools)
-        sent_chars = self._sent_chars = ctxguard.prompt_chars(self.messages, tools)
+        sent_chars = ctxguard.prompt_chars(self.messages, tools)
         sent_est = ctxguard.estimate(self.messages, tools, self.ctx_cal)
-        extra_opts, extra_body = worker_extra(self.effort, self.think_off)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
+        extra_opts, extra_body = worker_extra(self.effort, self.think_off or self.push.active)  # MENTAT_WORKER_OPTIONS / MENTAT_WORKER_THINK (bench, #366)
         opts = ctxguard.worker_options(llm.chat_options(self.context), extra_opts, self.context, sent_est)
         body = llm.wire(llm.body(self.model, self.messages, self.context, tools=tools, stream=True,
                                  options=opts, **extra_body))
@@ -1566,6 +1567,7 @@ class Agent:
             if msg.get("thinking"):
                 thinking += msg["thinking"]
                 if not quiet:
+                    self.push.think(msg["thinking"])
                     self.ui.think(msg["thinking"])
                 thought = True
                 prog.chunk("thinking")
@@ -1798,19 +1800,24 @@ class Agent:
             "Summarize our work so far in 5-10 concise bullet points: files changed, decisions, remaining "
             "steps. Keep every exact fact needed to continue: hostnames and IPs, usernames, paths, "
             "commands that worked, and what failed and why (never secret values). Do not call any tools.")}
+        whole = [dict(m) for m in self.messages]  # what is cut to fit it in is cut in place
         self.messages.append(prompt)
         self.quiet, self.condensing = quiet, True
         try:
             reply = badcalls.summary(self)
-        except BaseException:
-            if self.messages and self.messages[-1] is prompt:
-                self.messages.pop()
-            raise
         finally:
             self.quiet = self.condensing = False
+            if self.messages and self.messages[-1] is prompt:
+                self.messages.pop()
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
-        guards.condense(self, mid_run=task is not None)
+        sent = [m for m in self.messages[self._task_idx + 1:] if m.get(corrections.STEER)]
+        cut, self.messages = self.messages, whole  # the copy in the history is the chat as it was
+        try:
+            guards.condense(self, mid_run=task is not None)
+        except OSError:  # a full disk: the chat goes on
+            self.messages = cut
+            raise
         self.last_prompt_tokens = 0
         if task is not None:
             # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
@@ -1818,6 +1825,7 @@ class Agent:
             task.pop("mid", None)
             self.messages.append(task)
             self._task_idx = len(self.messages) - 1
+            corrections.after_summary(self, sent)
         elif summary:
             self.messages.append({"role": "user", "content": (
                 f"Summary of earlier work (may be stale — verify git/files for current state):\n{summary}"
@@ -1855,10 +1863,9 @@ class Agent:
     def top_chats(self, limit: int = 5) -> dict:
         """This workspace's chats (the open one and its history) by estimated tokens, biggest first."""
         msgs = self.messages[1:]
-        users = [m.get("content", "") for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)]
         chats: list[dict] = []
-        if users:
-            chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
+        if title := chatrecord.title(self.chat_record.data, msgs):
+            chats.append({"title": title, "tokens": self._chat_tokens(msgs), "current": True})
         chats += [{"title": c["title"], "tokens": c["tokens"], "current": False}
                   for c in chatrecord.filed(self._history_dir(), self._chat_tokens)
                   if c["tokens"] and c["id"] != self.chat_record.data["id"]]
@@ -1919,12 +1926,14 @@ class Agent:
         if not items:
             return False
         self.last_steer = " ".join(str(it.get("text") or "") for it in items)
+        if self.push.active:  # the message may ask for something else than an edit
+            self.push.stop()
         self.ws.issues_read.append(self.last_steer)
         for it in items:
             text = str(it.get("text") or "") or "Look at this image."
             if getattr(self, "role_note", ""):  # a worker: say who wrote it (the person, or mentat through steer_worker)
                 text = STEER_FROM.get(str(it.get("from") or "person"), STEER_FROM["person"]) + text
-            m: dict = {"role": "user", "content": text}
+            m: dict = {"role": "user", "content": text, corrections.STEER: True}
             if it.get("images"):
                 m["images"] = it["images"]
             self.messages.append(m)
@@ -2031,6 +2040,7 @@ class Agent:
         checked_at = exports_checked_at = 0  # len(ws.undo) when checks last ran: only re-check after new edits
         outages = 0
         bad, empties, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), 0, False
+        self.push = editpush.EditPush(getattr(self.ws, "in_worker", False) and not (self.plan or hosts_note), self.ws)  # over SSH no edit shows
         turns = hardware.max_turns(MAX_TURNS)
         for _ in range(turns):
             if self.cancel.is_set():
@@ -2056,6 +2066,7 @@ class Agent:
                 self.ui.info("(compacted the conversation to free up context; still working)")
             if not swa:
                 self.trim()
+            self.push.before_reply(self.messages, self.ui, trip)
             try:
                 planned, reply = self.plan, self.chat()  # the mode it was asked in: a plan isn't carried out unasked
             except RetryStep:
@@ -2082,6 +2093,7 @@ class Agent:
             bad, self.think_off = badcalls.BadCalls(MAX_BAD_CALLS), False
             done_reason, capped = reply.pop("done_reason", ""), reply.pop("think_capped", False)
             self.messages.append(reply)
+            self.push.replied()
             if steered is not None:
                 steered["replies"] += 1
             if empties < MAX_EMPTY and retry_empty(reply, capped, done_reason):
@@ -2107,6 +2119,8 @@ class Agent:
                     continue
                 steered = None
                 cut_off = done_reason == "length"
+                if not cut_off and self.push.answered(self.messages, self.ui, trip):
+                    continue
                 empty = None if (cut_off and nudges < MAX_NUDGES) else empty_answer(reply, asked=empty_nudged)  # #380
                 if empty == "ask":
                     empty_nudged = True
@@ -2184,7 +2198,7 @@ class Agent:
                         reply["content"] = (f"NOT finished: checks still fail after {checks_mod.MAX_TRIES} repair "
                                             f"tries ({', '.join(l for l, _ in fails)}). "
                                             + str(reply.get("content") or ""))
-                if focus is not None and focus.skipped:   # #430: name the tests the done-gate left alone
+                if focus is not None:   # #430: name the tests the done-gate left alone
                     reply["content"] = focus.disclosure() + str(reply.get("content") or "")
                 self.save_session()
                 return reply["content"]
@@ -2780,6 +2794,9 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
         elif kind == "load_session":
             chatswitch.open_chat(agent, orchestrator, str(msg.get("id") or "").strip())
         elif kind == "compact":
+            if rewind_mod.running(orchestrator):  # its request is part of this chat
+                chatswitch.refuse(agent)
+                continue
             try:
                 summary = agent.compact()
                 orchestrator is None or orchestrator.live or orchestrator.load_history(agent._visible_messages())

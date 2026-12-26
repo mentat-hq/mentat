@@ -143,7 +143,7 @@ Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
 - `steer_answered`, `steer_latency_s`: whether a mid-run message from the person was picked up
 - `end`: `done`, `error`, `timeout`, `crash`
 - `overreach`: files changed outside `scope`
-- transcript (`events.jsonl`) and `diff.patch` saved for every task, and the end of the engine's `server.log` for one that fails
+- transcript (`events.jsonl`; `run_start` holds what each worker was told, the conductor's notes included) and `diff.patch` saved for every task, and the end of the engine's `server.log` for one that fails
 - `seed` and `env`: the sampling seed and every `MENTAT_` setting of the run, in `summary.json` next to the commit and
   the model's checksum. Names that look like a key, token, secret or password are left out
 - `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
@@ -319,6 +319,39 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
+### `NETGATE`: the sandbox without a network of its own (ends Jan 9 2027)
+
+With `MENTAT_NETGATE=1`, commands in the sandbox reach the trusted sites, the package servers in `src/mentat/packagehosts.json`
+and this computer's own servers, except known proxies. A server here that fetches pages for others stays a way out. It is not a switch for the model, so no bench run decides it, and it has no
+count in the trace. The deciding test replays about 60 made-up commands with the switch off and on, against a fake server here:
+
+- **Dropped** when the median command takes over 50 ms longer, any command asks that didn't ask before, more than 5% of the
+  commands without network use end differently, or more than 10% of the package installs fail.
+- **On for good** otherwise, after one real read-only install per package manager on CI.
+- A computer where the shared sandbox can't start gives no verdict.
+
+Run it with `uv run --group dev python scripts/dev/netgate_replay.py`. mentat runs each command itself in Hands-off, twice off and twice
+on, in turns. A command that fails or changes its answer with the switch off means no verdict.
+
+First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
+
+- All 48 commands without network use ended the same, with no extra question and 13 to 21 ms more per command (median).
+- 2 of 24 installs and downloads failed: one that starts with an empty environment, and a program that doesn't look at the proxy
+  variables. Such programs lose the network under this switch.
+- With `--real`, uv, pip, npm, cargo, a git clone and a Hugging Face file each installed from the real servers, off and on.
+- With `--more`, Maven (3 and 4), Gradle, Go and `git lfs` each installed from the real servers. None of the real installs may fail.
+- A command that sets `MAVEN_OPTS` or `GRADLE_OPTS` itself loses the network. The project's own values stay in front of the gate's.
+- Not working under this switch: ssh, `dig`, databases on another computer, `fetch()` in Node before version 24, and Java programs
+  other than Maven and Gradle. A note says so.
+- On GitHub (Dec 26 2026) the rules hold too: Linux and a new WSL Ubuntu each lost the same 2 of 24, and all 12 real installs
+  worked. On GitHub's Linux 2 of the 48 other commands failed as well: the computer's own name came from a name server there.
+  Since then the sandbox gets a hosts file in which that name leads to the computer itself.
+- Not tried: `git lfs` files on GitHub itself.
+
+The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
+account can still send to GitHub, npm, Hugging Face or the Gradle plugin portal. A limit on bytes there was built and dropped: any password fits under it, and
+a long session could use it up.
+
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.
@@ -330,6 +363,18 @@ Not switches: they move checks out of the model into the harness, which is what 
   it is a package module, and its nearest test file (`tests/test_<stem>.py`) runs before and after. An edit that
   breaks something that worked is undone and the model gets `REVERTED: ...` with the error. A new failing test in a
   test file is allowed (red step). About 3 s per edit of `agent.py`. A/B: `run.py --edit-check off`.
+- **Push to a first edit** (`src/mentat/editpush.py`, Dec 26): after 40,000 characters of thinking without an edit, a worker thinks no
+  further and gets only the reading, planning and editing tools, until its first edit, an answer in text or 5 replies. Not over SSH and
+  not in plan mode; a message from the person ends it. 16 runs with qwen3.8:27b-q3 on 4060 Ti cards, 30 minutes each, rule written
+  first (`bench/ladder/edit-push.py` in commit 597f4108; evals runs 51862937467, 51866331577, 51898183924, 51898212316; $0.89):
+  10 were pushed, 9 of them edited within 5 minutes and 2 ended with the right fix; the rule asked for two thirds and for 1. The
+  other 8 ran out of time. What that leaves open:
+  - It cures the missing first edit; it isn't shown to raise the score. Both right fixes were pr107, one after 1,785 s, and pr107 also
+    passed once without a push. The figure to compare with, 14 of 48 edited within 5 minutes, comes from timed-out runs only.
+  - Only bug fixes were tested. The ways out for SSH, tasks without an edit and messages from the person came after the test.
+  - Harm to a task that passes after long thought wasn't tested: none of the 4 runs of pr201 was pushed (all passed).
+  - The tool list changes twice, so the prompt is read again twice; what that costs without a graphics card is unmeasured. A model
+    that sends no separate thinking (gemma4:12b) is never pushed.
 - **Factual reports** (`src/mentat/facts.py`): the worker report the person reads lists files changed (+/- on
   disk), edits undone, checks and their real results, commits and push state from git, the PR link from `gh`'s
   output. The model's text stands above them, tables and code included. Only a sentence claiming a push, commit,

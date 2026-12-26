@@ -1,4 +1,4 @@
-"""Rented evals without odin: scripts/bench_store.sh against a small S3 stand-in, and what evals.yml may hold."""
+"""Rented evals from GitHub: scripts/bench_store.sh against a small S3 stand-in, and what evals.yml may hold."""
 import importlib.util
 import json
 import os

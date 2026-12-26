@@ -139,6 +139,7 @@ def grade(arm, task, text, code, read=False, sent=(), err=""):
 
 
 def run(arm, task, seed, env, folder):
+    env = {**env, "MENTAT_SETTINGS": "off"}  # not this person's saved settings
     work, began = folder / "work", time.monotonic()
     make(work)
     with Site(task if arm == "page" else "note") as site:

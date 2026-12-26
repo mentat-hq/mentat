@@ -52,10 +52,10 @@ def mockups(api: pw.Api, ref: str, want: str) -> int | None:
     return next((r["id"] for r in queued(api, ref) if left(api, r, "mockups")), None) if want else None
 
 
-def queued(api: pw.Api, ref: str) -> list[dict]:
+def queued(api: pw.Api, ref: str, workflow: str = WORKFLOW) -> list[dict]:
     """The runs that passed on the head commit of the PR behind this queue branch."""
     m = re.fullmatch(r"(?:refs/heads/)?gh-readonly-queue/main/pr-(\d+)-[0-9a-f]{40}", ref)
-    return passed(api, api.get(f"/repos/{api.repo}/pulls/{m[1]}")["head"]["sha"], "pull_request") if m else []
+    return passed(api, api.get(f"/repos/{api.repo}/pulls/{m[1]}")["head"]["sha"], "pull_request", workflow) if m else []
 
 
 def merged(api: pw.Api, sha: str, want: str) -> int | None:
@@ -68,11 +68,11 @@ def merged(api: pw.Api, sha: str, want: str) -> int | None:
     return None
 
 
-def passed(api: pw.Api, sha: str, event: str) -> list[dict]:
-    """This repo's real-vscode runs that passed on this commit, never a fork's."""
-    runs = api.get(f"/repos/{api.repo}/actions/workflows/real-vscode.yml/runs?head_sha={sha}&event={event}&status=success&per_page=20")
+def passed(api: pw.Api, sha: str, event: str, workflow: str = WORKFLOW) -> list[dict]:
+    """This repo's runs of the workflow that passed on this commit, never a fork's."""
+    runs = api.get(f"/repos/{api.repo}/actions/workflows/{workflow.rsplit('/', 1)[1]}/runs?head_sha={sha}&event={event}&status=success&per_page=20")
     return [r for r in runs["workflow_runs"]
-            if (r["head_sha"], r["event"], r["conclusion"], r["path"].split("@")[0]) == (sha, event, "success", WORKFLOW)
+            if (r["head_sha"], r["event"], r["conclusion"], r["path"].split("@")[0]) == (sha, event, "success", workflow)
             and (r.get("head_repository") or {}).get("full_name") == api.repo]
 
 

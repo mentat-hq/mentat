@@ -293,10 +293,15 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
                 return True
     return False
 
+# mentat's saved settings hold for every later chat: only the person changes them (`mentat config NAME VALUE`).
+_OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+config(?:\s+>\s+\S+)*\s+[^\s;>]+(?:\s+>\s+\S+)*\s+[^\s;>]"), "changes mentat's own settings"),
+                 (re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+sietch(?:\s+(?:>\s+\S+|-\S*))*\s+(?:trust|sites)(?:\s+>\s+\S+)*\s+(?!list\b|off\b)[^\s;>]"), "changes the sites you trust"),
+                 (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
+
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
 def push_overwrites(command: str, depth: int = 0) -> str:
-    """Why this push (or gh command) loses something on the remote, or "". Reads the words as the shell does, so quotes,
+    """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings, or "". Reads the words as the shell does, so quotes,
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
@@ -307,7 +312,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES) if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS) if rx.search(text)), ""):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
@@ -447,9 +452,12 @@ def remember_options(ui, command: str) -> dict:
         return {"why": f"Asks every time: {why}"}
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
-    if _uploads(ui, cmd):
+    if to := _uploads(ui, cmd):
         from . import sites
-        if site := sites.on_card(ui, cmd):
+        site = sites.on_card(ui, cmd)
+        if not sites.allowed(ui.access):  # nor an "Always" for this text: that would be trust by another name
+            return {"why": f"Sends data to {site or to}. Trusting new sites is off."}
+        if site:
             return {"why": "Sends data to a site you haven't trusted:", "site": site}
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     prefix = command_prefix(cmd)
@@ -1175,12 +1183,19 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     from . import sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
+    if not room and sietch.ROOM.closed:
+        return None  # its network was closed before: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
     argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
+    net = sietch.ROOM.net if room else None  # once: another chat can end the room meanwhile
+    if net:
+        from . import roomnet
+        argv += roomnet.hosts()
+        argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
@@ -1191,7 +1206,10 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
-    return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
+    first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
+    if net:
+        first += roomnet.java(net.port)
+    return argv + ([first + 'exec /bin/sh -c "$1"', str(_GUARD), command] if first else [command])
 
 # A private /dev hides the graphics card, which training and model scripts need.
 _GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")

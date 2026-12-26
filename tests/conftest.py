@@ -49,8 +49,9 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 def _no_real_engine(monkeypatch, tmp_path_factory):
-    """Tests must never reach, start or download into this machine's own engine."""
+    """Tests must never reach, start or download into this machine's own engine, or install a package."""
     from mentat import (
+        boxsetup,
         demo,
         dockerhub,
         engine,
@@ -61,8 +62,10 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         offline,
         ollama,
         presets,
+        settings,
     )
     from mentat.erg import duck
+    monkeypatch.setattr(boxsetup, "install", lambda r, asked=True, question=True: "")
 
     def no_download(repo):
         raise OSError(f"a test tried to download {repo}")
@@ -76,6 +79,9 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(offline, "FLAG", none / "offline")
     monkeypatch.setattr(demo, "_prefill_file", lambda: none / "prefill.json")  # the message typed into the person's panel
     monkeypatch.setattr(presets, "path", lambda: none / "auto-presets.json")  # not the person's own presets
+    monkeypatch.setattr(settings, "folder", lambda: none / "config")  # nor their settings, here and in VS Code
+    monkeypatch.setattr(settings, "vscode_file", lambda: None)
+    shutil.rmtree(none / "config", ignore_errors=True)
     monkeypatch.setattr(gpuqueue, "LOCK", str(none / "gpu.lock"))  # not this machine's real GPU queue
     monkeypatch.setattr(newfolders, "STEP", 1e-6)  # no VS Code watches the tests' folders
     monkeypatch.setattr(dockerhub, "token", no_download)
@@ -132,6 +138,7 @@ def _same_hardware_tier_everywhere(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("MENTAT_MODELS_DIR", str(tmp_path_factory.getbasetemp() / "no-engine" / "models"))
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
     monkeypatch.setenv("MENTAT_TRACE", "0")
+    monkeypatch.setenv("MENTAT_SETTINGS", "off")  # the extension (node tests) must not write this person's settings
     yield
     for k in list(os.environ):
         if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:

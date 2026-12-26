@@ -21,7 +21,7 @@ def forget(agent, orchestrator=None) -> None:
     """Drop what the chat being left allowed and, with a conductor, what it remembers."""
     if hasattr(agent.ui, "chat_rules"):
         agent.ui.chat_rules.clear()
-    agent.ssh.clear_session()
+    agent.ssh.clear_session()   # the list is ui.ssh_rules, which its workers share
     agent.access.session_ok.clear()
     agent.ws.forget_edits()     # /undo in the next chat must not take back this one's
     agent.checkpoints = []
@@ -90,6 +90,12 @@ def rolled_back(agent, said: str) -> None:
     agent.ui.emit({"type": "info", "text": said})
 
 
+def refuse(agent) -> None:
+    """Say that the worker has to be stopped first. Not "info": during a run the panel puts that in the worker's own view.
+    A new id: each try gets its answer."""
+    agent.ui.emit({"type": "note", "id": f"stays{time.monotonic_ns()}", "text": STAYS})
+
+
 def _stays(agent, orchestrator, emptied: bool = False) -> bool:
     """A chat isn't left while its worker runs: the person stops that first, as for /undo. `emptied`: the panel has drawn
     an empty chat already, so it gets the run back as it stands. Otherwise the chat is ready to be filed."""
@@ -104,8 +110,7 @@ def _stays(agent, orchestrator, emptied: bool = False) -> bool:
         with agent.ui.run_log.lock:  # nothing of the run goes out in between
             agent.ui.emit({"type": "cleared", "idle": True})  # idle: the run hasn't ended
             agent.ui.run_log.heard({"type": "attach"}, agent.ui, agent)
-    # Not "info": during a run the panel puts that in the worker's own view. A new id: each try gets its answer.
-    agent.ui.emit({"type": "note", "id": f"stays{time.monotonic_ns()}", "text": STAYS})
+    refuse(agent)
     return True
 
 

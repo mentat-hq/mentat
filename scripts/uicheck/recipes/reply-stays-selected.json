@@ -1,0 +1,181 @@
+{
+ "name": "reply-stays-selected",
+ "about": "Text that is already drawn stays as it is while the reply grows, in the chat and in the worker's transcript: selected words, and a code block scrolled sideways. After every piece the page equals a full draw, also where a later line changes an earlier one, and a list or table never shows half and goes back. Opening another worker starts afresh: nothing selected or scrolled carries over. What was said before an error is all shown.",
+ "width": 900,
+ "fixed": [],
+ "model": {
+  "model": "fake:1b",
+  "turns": [
+   {
+    "steps": [
+     {
+      "hold": "end"
+     },
+     {
+      "say": "Done."
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "hold": "two"
+     },
+     {
+      "say": "Done."
+     }
+    ]
+   },
+   {
+    "steps": [
+     {
+      "hold": "three"
+     },
+     {
+      "say": "Done."
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "send": "show me",
+   "allowShift": true
+  },
+  {
+   "wait": "s.busy",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "js": "(() => {\n const md = window.mentatMd.renderMarkdown, fresh = document.createElement('div'), F = '```';\n const host = (d) => window.dispatchEvent(new MessageEvent('message', { data: d }));\n const drawn = (h) => { fresh.innerHTML = h; return fresh.innerHTML; };\n const calm = 'First words here.\\n\\n' + F + 'py\\nx = \"' + 'long '.repeat(80) + '\"\\n' + F + '\\n\\n## Head\\n\\n- one\\n- two\\n\\n| a | b |\\n|---|---|\\n| 1 | 2 |\\n| 3 | 4 |\\n\\nSee `a.png` and src/app.py:12.\\n\\n' + F + '\\nopen = 1\\nmore = 2\\n' + F + '\\nLast.\\n\\n';\n const odd = 'Bold **from here\\n\\nto here** on.\\n\\n## H *x\\n\\ntext* end\\n\\nTitle\\n---\\nunder\\n\\n1. a\\n   - b\\n\\n> quoted\\n> - item\\n\\nplain `tick\\n\\ntock` end\\n\\n';\n window.__try = (worker) => {\n  const bad = [], root = () => [...document.querySelectorAll((worker ? '#workerView' : '#log') + ' .msg.assistant')].pop();\n  const body = () => { const m = root(); return worker ? m : [...m.children].find((c) => c.tagName === 'DIV' && !c.className); };\n  let raw = '', at = 0, pre = null, kept = 0;\n  const text = calm + odd + (worker ? 'in ' + F + ' line\\n\\n' + F + '\\n\\nend' : ''), cuts = [''];\n  for (let i = 1; i <= text.length; i++) if (text.slice(0, i).endsWith('\\n\\n')) cuts.push(drawn(md(text.slice(0, i).trim(), false)));\n  for (let i = 0; i < text.length; i += 3) {\n   const piece = text.slice(i, i + 3); raw += piece; host({ type: 'say', text: piece });\n   const now = body()?.innerHTML ?? '';\n   if (worker) { if (now !== drawn(md(raw, true))) bad.push('not the full draw: ' + raw.slice(-30)); }\n   else { const k = cuts.indexOf(now, at); if (k < 0) bad.push('went back or half a block: ' + raw.slice(-30)); else at = k; }\n   if (!pre && raw.length < calm.length && raw.includes(F + '\\n\\n## Head\\n\\n')) {\n    pre = body().querySelector('pre'); pre.scrollLeft = 150; const t = body().firstChild; getSelection().setBaseAndExtent(t, 0, t, 5);\n   } else if (pre && raw.length <= calm.length) { kept++; if (!pre.isConnected || pre.scrollLeft !== 150 || String(getSelection()) !== 'First') bad.push('selection or scroll lost: ' + raw.slice(-30)); }\n  }\n  if (kept < 20) bad.push('only ' + kept + ' pieces after the selection');\n  if (!worker && at !== cuts.length - 1) bad.push('the end is missing');\n  return bad;\n };\n window.__host = host;\n})(); 1",
+   "allowShift": true
+  },
+  {
+   "js": "window.__chat = __try(false); 1",
+   "allowShift": true
+  },
+  {
+   "assert": "!window.__chat.length || (console.error(window.__chat.length + ' x ' + window.__chat[0]), false)",
+   "msg": "the chat keeps what is drawn, and equals a full draw",
+   "allowShift": true
+  },
+  {
+   "js": "__host({ type: 'tool_start', name: 'read_file', detail: 'a.txt' }); __host({ type: 'tool_end', name: 'read_file', status: 'ok' }); 1",
+   "allowShift": true
+  },
+  {
+   "wait": "s.jobs.length === 1",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "click": ".wc-title",
+   "allowShift": true
+  },
+  {
+   "wait": "s.split === 1",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "js": "window.__worker = __try(true); 1",
+   "allowShift": true
+  },
+  {
+   "assert": "!window.__worker.length || (console.error(window.__worker.length + ' x ' + window.__worker[0]), false)",
+   "msg": "the transcript keeps what is drawn, and equals a full draw",
+   "allowShift": true
+  },
+  {
+   "release": "end",
+   "allowShift": true
+  },
+  {
+   "wait": "!s.busy",
+   "timeout": 20000,
+   "allowShift": true
+  },
+  {
+   "send": "show me more",
+   "allowShift": true
+  },
+  {
+   "wait": "s.busy",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "js": "__host({ type: 'say', text: 'First B.\\n\\n```py\\ny = \"' + 'wide '.repeat(80) + '\"\\n```\\n\\nAfter B.\\n\\n' }); __host({ type: 'tool_start', name: 'read_file', detail: 'b.txt' }); __host({ type: 'tool_end', name: 'read_file', status: 'ok' }); 1",
+   "allowShift": true
+  },
+  {
+   "wait": "s.jobs.length === 2",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "js": "document.querySelectorAll('.wchip[data-job] .wc-title')[0].click(); 1",
+   "allowShift": true
+  },
+  {
+   "wait": "s.split === s.jobs[0].id && document.querySelector('#workerView .msg.assistant pre')",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "js": "(() => { const m = document.querySelector('#workerView .msg.assistant'), pre = m.querySelector('pre'), t = m.firstChild; pre.scrollLeft = 150; getSelection().setBaseAndExtent(t, 0, t, 5); window.__left = pre.scrollLeft; })(); 1",
+   "allowShift": true
+  },
+  {
+   "js": "document.querySelectorAll('.wchip[data-job] .wc-title')[1].click(); 1",
+   "allowShift": true
+  },
+  {
+   "wait": "s.split === s.jobs[1].id && document.querySelector('#workerView .msg.assistant').textContent.startsWith('First B')",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "assert": "window.__left === 150 && document.querySelector('#workerView .msg.assistant pre').scrollLeft === 0 && !String(getSelection())",
+   "msg": "another worker's transcript starts afresh",
+   "allowShift": true
+  },
+  {
+   "release": "two",
+   "allowShift": true
+  },
+  {
+   "wait": "!s.busy",
+   "timeout": 20000,
+   "allowShift": true
+  },
+  {
+   "send": "and once more",
+   "allowShift": true
+  },
+  {
+   "wait": "s.busy",
+   "timeout": 8000,
+   "allowShift": true
+  },
+  {
+   "js": "__host({ type: 'say', text: 'Cut off here' }); __host({ type: 'error', text: 'It broke.' }); 1",
+   "allowShift": true
+  },
+  {
+   "wait": "document.querySelector('#log').textContent.includes('Cut off here')",
+   "timeout": 5000,
+   "allowShift": true
+  },
+  {
+   "release": "three",
+   "allowShift": true
+  },
+  {
+   "sleep": 300,
+   "allowShift": true
+  }
+ ]
+}

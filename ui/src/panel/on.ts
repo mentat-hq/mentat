@@ -169,6 +169,7 @@ export function on(ev: Msg): void {
       putJob(s.curJob, (j) => { j.waited = ev.waited ?? 0; });
       endJob("failed", "Error", ev.text);
       setBusy(false);
+      keepSaid();
       resetAssistant();
       addError(ev.text || "");
       break;

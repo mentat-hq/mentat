@@ -107,6 +107,8 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 |---|---|
 | `bad_call` | the engine couldn't read the model's tool call; asked again |
 | `open_thought_call` | one of those: the call began inside an unfinished thought, so it didn't run |
+| `edit_push` | a worker had thought for 40,000 characters without an edit and was asked for its first one |
+| `edit_push_edited`, `edit_push_ignored`, `edit_push_answered` | how that push ended: at the first edit, after 5 replies without one, or at an answer in text (the run goes on) |
 | `repeat_limit` | the server stopped on its token-repeat limit; asked again |
 | `silent_retry` | a warm model sent nothing for 60 s with an idle GPU; aborted and asked once more (#429) |
 | `steer_continue` | a mid-run message got a short answer; the run went on (#121) |
@@ -129,6 +131,7 @@ whole stored chat without the tools. The size of the first prompt is entry 0 of 
 | `loop_nudge` | the same call kept giving the same result; asked to try something else |
 | `loop_stop` | the loop guard stopped the run |
 | `pre_existing_skipped` | the done-gate's pytest passed once pre-existing failures were deselected |
+| `crowded_skipped` | a test failed in the run of all tests and passed when run again after the change's own tests: left alone, and named in the reply |
 | `fat_target` | `run_command` disk-image allocation targeting a FAT (`vfat`/`msdos`/`exfat`) directory was blocked (#632) |
 | `build_repeat` | the same `run_command` failed with the same last error line twice in a task; appended a prebuilt/ask note once (#633) |
 

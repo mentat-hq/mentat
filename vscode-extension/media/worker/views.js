@@ -5224,6 +5224,10 @@
 
   // src/shared/dom.ts
   var lessMotion = () => document.body.classList.contains("vscode-reduce-motion") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function closest(e, sel) {
+    const x = e.target instanceof Element ? e.target.closest(sel) : null;
+    return x instanceof HTMLElement ? x : null;
+  }
 
   // src/shared/chat/turns.ts
   var FIRST_TURN = 3e3;
@@ -5243,6 +5247,29 @@
     const now = getComputedStyle(icon);
     icon.style.setProperty("--from-o", now.opacity);
     icon.style.setProperty("--from-t", now.transform);
+  }
+
+  // src/shared/textclick.ts
+  function textClick(e, post) {
+    const link2 = closest(e, ".file-link");
+    if (link2) {
+      e.preventDefault();
+      post({ type: "open_file", path: link2.dataset.path || "", line: Number(link2.dataset.line || 1) });
+      return;
+    }
+    const btn = closest(e, ".copy-btn");
+    if (!btn) return;
+    const code = decodeURIComponent(btn.dataset.code || "");
+    if (btn.matches(".run-code-btn")) {
+      if (code) post({ type: "run_in_terminal", command: code });
+      return;
+    }
+    navigator.clipboard?.writeText(code).then(() => {
+      btn.innerHTML = window.mentatMd.CHECK_SVG;
+      setTimeout(() => {
+        btn.innerHTML = window.mentatMd.COPY_SVG;
+      }, 1200);
+    });
   }
 
   // src/worker/model.ts
@@ -5445,6 +5472,48 @@
     });
   }
 
+  // src/shared/Markdown.tsx
+  function match(now, next) {
+    let a = now.firstChild, b = next.firstChild;
+    while (a && b) {
+      const [nextA, nextB] = [a.nextSibling, b.nextSibling];
+      if (!a.isEqualNode(b)) {
+        if (a instanceof Text && b instanceof Text) {
+          const was = a.data, is = b.data;
+          let same = 0;
+          while (same < was.length && was[same] === is[same]) same++;
+          a.replaceData(same, was.length - same, is.slice(same));
+        } else if (a instanceof Element && b instanceof Element && a.tagName === b.tagName) {
+          for (const x of Array.from(a.attributes)) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
+          for (const x of Array.from(b.attributes)) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+          match(a, b);
+        } else now.replaceChild(b, a);
+      }
+      [a, b] = [nextA, nextB];
+    }
+    while (a) {
+      const gone = a;
+      a = a.nextSibling;
+      gone.remove();
+    }
+    while (b) {
+      const more = b;
+      b = b.nextSibling;
+      now.appendChild(more);
+    }
+  }
+  var drawn = document.createElement("div");
+  var Markdown = (p) => {
+    const el = document.createElement("div");
+    if (p.class) el.className = p.class;
+    createRenderEffect2(() => p.html, (html) => {
+      drawn.innerHTML = html;
+      match(el, drawn);
+      drawn.replaceChildren();
+    });
+    return el;
+  };
+
   // src/worker/Transcript.tsx
   var _tmpl$12 = /* @__PURE__ */ template(`<div class=tail>`);
   var _tmpl$24 = /* @__PURE__ */ template(`<div class=tl>No output yet`);
@@ -5454,10 +5523,9 @@
   var _tmpl$62 = /* @__PURE__ */ template(`<div class=wk-group><button><span></span></button><div class=wk-steps>`);
   var _tmpl$72 = /* @__PURE__ */ template(`<span class=bad>`);
   var _tmpl$82 = /* @__PURE__ */ template(`<pre class=wk-think>`);
-  var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg assistant">`);
-  var _tmpl$102 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you to worker`);
-  var _tmpl$112 = /* @__PURE__ */ template(`<div class=wk-run>`);
-  var _tmpl$122 = /* @__PURE__ */ template(`<div>`);
+  var _tmpl$92 = /* @__PURE__ */ template(`<div class="msg user"><span class=via>you to worker`);
+  var _tmpl$102 = /* @__PURE__ */ template(`<div class=wk-run>`);
+  var _tmpl$112 = /* @__PURE__ */ template(`<div>`);
   var Tail = (p) => (() => {
     var _el$ = _tmpl$12();
     insert(_el$, createComponent(For, {
@@ -5634,13 +5702,12 @@
           get when() {
             return say(item());
           },
-          children: (x) => (() => {
-            var _el$18 = _tmpl$92();
-            effect2(() => mentatMd.renderMarkdown(x().raw, x().streaming), (_v$) => {
-              _el$18.innerHTML = _v$;
-            });
-            return _el$18;
-          })()
+          children: (x) => createComponent(Markdown, {
+            class: "msg assistant",
+            get html() {
+              return mentatMd.renderMarkdown(x().raw, x().streaming);
+            }
+          })
         }),
         createComponent(Match, {
           get when() {
@@ -5660,14 +5727,14 @@
             return reply(item());
           },
           children: (x) => (() => {
-            var _el$19 = _tmpl$102();
-            insert(_el$19, () => {
+            var _el$18 = _tmpl$92();
+            insert(_el$18, () => {
               return x().text;
             }, null);
             effect2(() => x().text, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$19, "data-turn", _v$);
+              _v$ !== _$p && setAttribute(_el$18, "data-turn", _v$);
             });
-            return _el$19;
+            return _el$18;
           })()
         }),
         createComponent(Match, {
@@ -5675,14 +5742,14 @@
             return run(item());
           },
           children: (x) => (() => {
-            var _el$21 = _tmpl$112();
-            insert(_el$21, () => {
+            var _el$20 = _tmpl$102();
+            insert(_el$20, () => {
               return x().text;
             });
             effect2(() => x().tip, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$21, "data-tip", _v$);
+              _v$ !== _$p && setAttribute(_el$20, "data-tip", _v$);
             });
-            return _el$21;
+            return _el$20;
           })()
         }),
         createComponent(Match, {
@@ -5690,14 +5757,14 @@
             return end(item());
           },
           children: (x) => (() => {
-            var _el$22 = _tmpl$122();
-            insert(_el$22, () => {
+            var _el$21 = _tmpl$112();
+            insert(_el$21, () => {
               return x().text;
             });
             effect2(() => readShallow(["wk-end", x().look]), (_v$, _$p) => {
-              className(_el$22, _v$, _$p);
+              className(_el$21, _v$, _$p);
             });
-            return _el$22;
+            return _el$21;
           })()
         })
       ];
@@ -5716,7 +5783,7 @@
   var _tmpl$93 = /* @__PURE__ */ template(`<div class=mode-strip>`);
   var _tmpl$103 = /* @__PURE__ */ template(`<span class=status-cluster><span class=ctx-usage role=img><span>`);
   var _tmpl$113 = /* @__PURE__ */ template(`<header class=wk-head><!><!><!>`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
+  var _tmpl$122 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
   var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
   var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-title>`);
   var _tmpl$15 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
@@ -5981,7 +6048,7 @@
           return _el$14;
         })(),
         (() => {
-          var _el$18 = _tmpl$123();
+          var _el$18 = _tmpl$122();
           var _el$19 = _el$18.firstChild;
           var _el$20 = _el$19.firstChild;
           var _el$21 = _el$20.nextSibling;
@@ -6002,6 +6069,7 @@
               }) : void 0;
             };
           })(), _el$19);
+          _el$19.addEventListener("click", (e) => textClick(e, (m) => opts.post?.(m)));
           ref(() => {
             return (el) => {
               logEl = el;
@@ -6032,11 +6100,17 @@
               if (s.meta?.status === "needs") opts.onNeeds?.();
             }
           }));
-          insert(_el$19, createComponent(Transcript, {
-            get items() {
-              return s.log.items;
+          insert(_el$19, createComponent(Show, {
+            get when() {
+              return s.meta?.id ?? "none";
             },
-            toggle
+            keyed: true,
+            children: (_job) => createComponent(Transcript, {
+              get items() {
+                return s.log.items;
+              },
+              toggle
+            })
           }), _el$21);
           insert(_el$19, (() => {
             var _c$7 = memo(() => {
