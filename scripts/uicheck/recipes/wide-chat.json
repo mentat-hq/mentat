@@ -1,6 +1,6 @@
 {
   "name": "wide-chat",
-  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, puts the welcome line beside the logo, caps and groups user turns, and docks #turnRail 18px left of the reading column. Zero change below 640px.",
+  "about": "Wide-screen chat layout (#526): at 640px and wider, constrains chat reading measure to 720px while keeping #log full-bleed for scrolling, centers the composer and mode strip to match, puts the welcome line beside the logo, caps and groups user turns, and docks #turnRail 20px left of the reading column. Zero change below 640px.",
   "sidebar": 800,
   "fixed": [
     "#composerCard"
@@ -21,7 +21,7 @@
         "when": "720px target",
         "steps": [
           {
-            "say": "At `640px` and above, capping the reading column keeps prose near 70ch while preserving full-bleed scrolling on `#log`:\n\n| Width | Gutter | Column | Rail |\n| --- | --- | --- | --- |\n| 420px | compact | full | `5px` |\n| 640px | `24px` | `578px` | `20px` |\n| 1100px | `190px` | `706px` | `186px` |\n\n```css\n@media (min-width: 640px) {\n  body:not(.wv-open) { --m-col-max: 720px; }\n  body:not(.wv-open) #log { padding-left: calc(var(--m-gutter) + 14px); }\n}\n```",
+            "say": "At `640px` and above, capping the reading column keeps prose near 70ch while preserving full-bleed scrolling on `#log`:\n\n| Width | Gutter | Column | Rail |\n| --- | --- | --- | --- |\n| 420px | compact | full | `5px` |\n| 640px | `24px` | `592px` | `5px` |\n| 1100px | `190px` | `720px` | `170px` |\n\n```css\n@media (min-width: 640px) {\n  body:not(.wv-open) { --m-col-max: 720px; }\n  body:not(.wv-open) #log { padding-inline: var(--m-gutter); }\n}\n```",
             "ms": 5
           }
         ]
@@ -30,7 +30,7 @@
         "when": "wide-column rules",
         "steps": [
           {
-            "say": "Ready to apply the wide-column tokens and dock `#turnRail` 18px left of the reading column.",
+            "say": "Ready to apply the wide-column tokens and dock `#turnRail` 20px left of the reading column.",
             "ms": 5
           }
         ]
@@ -77,7 +77,7 @@
       "send": "Apply wide-column rules in vscode-extension/media/panel.css and vscode-extension/media/chatview.js"
     },
     {
-      "wait": "!s.busy && s.messages.some((m) => m.text.includes('18px left'))",
+      "wait": "!s.busy && s.messages.some((m) => m.text.includes('20px left'))",
       "timeout": 15000
     },
     {
@@ -85,7 +85,7 @@
         "type": "approve_edit",
         "id": "e1",
         "path": "vscode-extension/media/panel.css",
-        "diff": "@@ -60,2 +60,5 @@\n #log, .chat-log { flex: 1; overflow-y: auto; }\n+@media (min-width: 640px) {\n+  #log { padding-left: calc(var(--m-gutter) + 14px); }\n+}"
+        "diff": "@@ -60,2 +60,5 @@\n #log, .chat-log { flex: 1; overflow-y: auto; }\n+@media (min-width: 640px) {\n+  #log { padding-inline: var(--m-gutter); }\n+}"
       }
     },
     {
@@ -96,7 +96,7 @@
       "sleep": 250
     },
     {
-      "assert": "(() => { const w = window.innerWidth; const log = document.getElementById('log'); const lr = log.getBoundingClientRect(); const padL = parseFloat(getComputedStyle(log).paddingLeft) || 0; const rail = document.getElementById('turnRail').getBoundingClientRect(); const cc = document.getElementById('composerCard').getBoundingClientRect(); const users = [...document.querySelectorAll('.msg.user')]; const maxU = Math.max(...users.map((u) => u.getBoundingClientRect().width)); const noOverflow = document.documentElement.scrollWidth <= w + 1; if (!noOverflow) return false; if (w < 640) return Math.abs(Math.round(rail.left) - Math.round(lr.left + 5)) <= 1 && Math.round(padL) === 22; const colLeft = lr.left + padL; const expectedRail = Math.max(6, Math.round(colLeft - 18)); return Math.abs(lr.width - w) <= 1 && Math.abs(Math.round(rail.left) - expectedRail) <= 1 && maxU <= 521 && cc.width <= 726 && Math.abs((cc.left + cc.right) / 2 - w / 2) <= 2; })()",
+      "assert": "(() => { const w = window.innerWidth; const log = document.getElementById('log'); const lr = log.getBoundingClientRect(); const padL = parseFloat(getComputedStyle(log).paddingLeft) || 0; const rail = document.getElementById('turnRail').getBoundingClientRect(); const cc = document.getElementById('composerCard').getBoundingClientRect(); const users = [...document.querySelectorAll('.msg.user')]; const maxU = Math.max(...users.map((u) => u.getBoundingClientRect().width)); const noOverflow = document.documentElement.scrollWidth <= w + 1; if (!noOverflow) return false; if (w < 640) return Math.abs(Math.round(rail.left) - Math.round(lr.left + 5)) <= 1 && Math.round(padL) === 22; const colLeft = lr.left + padL, padR = parseFloat(getComputedStyle(log).paddingRight); const expectedRail = Math.round(Math.max(lr.left + 5, colLeft - 20)); return padL === padR && Math.abs(colLeft - cc.left) <= (w < 768 ? 12 : 2) && rail.left >= 0 && rail.right <= colLeft - 6 && Math.abs(lr.width - w) <= 1 && Math.abs(Math.round(rail.left) - expectedRail) <= 1 && maxU <= 521 && cc.width <= 726 && Math.abs((cc.left + cc.right) / 2 - w / 2) <= 2; })()",
       "msg": "wide layout preserves full-bleed #log, 720px column, centered composer, capped user bubbles, and column-docked #turnRail"
     },
     {
