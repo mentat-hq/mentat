@@ -96,3 +96,23 @@ def test_twenty_groups_are_quick_and_lettered():
     assert [letters[f"t{i:02}"] for i in (19, 14, 9, 4)] == ["A", "B", "C", "D"] and time.monotonic() - start < 15
     many = stats.blocks({f"t{i}": [i / 10, i / 10 + 1, i / 10 - 1 + i % 3 / 9] for i in range(120)})
     assert many.p < 0.05 and many.letters() is None
+
+
+def test_two_way_with_the_spread_inside_the_cells():
+    """Unequal counts, against statsmodels' type II table and SciPy's studentized range."""
+    cells = {("A", "day"): [8.78, 10.38, 10.99], ("B", "day"): [10.69, 9.87, 11.13, 11.68], ("C", "day"): [10.7, 8.38], ("A", "night"): [10.71, 12.71, 12.47, 13.53],
+             ("B", "night"): [14.18, 13.1], ("C", "night"): [11.33, 14.17, 11.31, 10.82, 10.46]}
+    found = stats.inside({at: summary(v) for at, v in cells.items()})
+    assert (found.f, found.df, found.p) == (pytest.approx(2.745754, rel=1e-6), (2, 14), pytest.approx(0.098623, rel=1e-4))
+    b_a, c_b = found.pair("B", "A"), found.pair("C", "B")
+    assert (b_a.gap, b_a.error, b_a.p) == (pytest.approx(0.9743465), pytest.approx(0.6873126), pytest.approx(0.3589171, rel=1e-5))
+    assert (c_b.gap, c_b.error, c_b.p) == (pytest.approx(-1.6570973), pytest.approx(0.7080723), pytest.approx(0.0827378, rel=1e-5))
+    assert stats.inside({at: (1, v[0], 0.0) for at, v in cells.items()}) is None
+
+
+def test_one_way_with_a_shared_spread():
+    """Against SciPy's f_oneway and tukey_hsd."""
+    found = stats.pooled({"A": summary([5.1, 5.9, 6.4]), "B": summary([7.0, 7.7]), "C": summary([5.0, 4.1, 4.9, 5.5])})
+    assert (found.f, found.p) == (pytest.approx(11.6272189), pytest.approx(0.00862737, rel=1e-6))
+    assert [found.pair(*p).p for p in ("AB", "AC", "BC")] == [pytest.approx(0.06463101, rel=1e-5), pytest.approx(0.1831893, rel=1e-5), pytest.approx(0.00705252, rel=1e-5)]
+    assert found.reach("A") == pytest.approx(2.4469119 * (2.1125 / 6 / 3) ** 0.5, rel=1e-3)  # t for 6 degrees of freedom

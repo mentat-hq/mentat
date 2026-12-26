@@ -1,7 +1,9 @@
 """The statistics behind a chart: which groups differ, by how much, and what moves with what. Plain Python on small tables that DuckDB has counted.
 
 - blocks():  groups measured at the same times or batches. ANOVA with the time as block, then Tukey.
+- inside():  groups measured in the same few categories, such as shifts. Two-way ANOVA with the spread inside each cell, then Tukey.
 - welch():   groups without shared times. Welch's ANOVA, which needs no equal spread, then Games-Howell.
+- pooled():  the same for a handful of values per group, too few to know each group's own spread. One-way ANOVA, then Tukey.
 - changes(): does the difference between groups depend on the batch?
 - line():    does one number move with another?
 tests/test_erg_stats.py checks each against results from R, SciPy and statsmodels.
@@ -143,7 +145,10 @@ class Groups:
     share: float | None  # of the variation between readings that the groups explain, 0 to 1. None where only means per block are known
     means: dict[str, float]
     pairs: dict[tuple[str, str], Pair] = field(default_factory=dict)
-    counts: dict[str, int] = field(default_factory=dict)  # readings, where known
+    counts: dict[str, int] = field(default_factory=dict)  # values per group, where each group's own spread was used
+    of: str = "readings"  # what the counts count
+    errors: dict[str, tuple[float, float]] = field(default_factory=dict)  # of each mean, and its degrees of freedom
+    adjust: str = "Tukey"  # how the pairs allow for each other
 
     def pair(self, a: str, b: str) -> Pair:
         if (a, b) in self.pairs:
@@ -156,6 +161,16 @@ class Groups:
         one = self.pair(a, b)
         reach = _reach(len(self.means), one.df) * one.error
         return one.gap - reach, one.gap + reach
+
+    def reach(self, g: str) -> float:
+        """How far the 95% range of a group's mean goes to each side."""
+        error, df = self.errors[g]
+        return _solve(lambda t: t_tail(t, df), LIMIT) * error
+
+    def least(self) -> float:
+        """The smallest gap that could have been clear, in the pair that is known best."""
+        one = min(self.pairs.values(), key=lambda pair: pair.error)
+        return _reach(len(self.means), one.df) * one.error
 
     def solid(self) -> list[str]:
         """The groups a headline may rest on, lowest mean first: those with FEW readings or more, or all if that leaves fewer than two."""
@@ -225,8 +240,49 @@ def blocks(cells: dict[str, list[float]]) -> Groups:
     df = (k - 1) * (b - 1)
     f = between / (k - 1) / (left / df) if left else math.inf if between else 0.0
     error = math.sqrt(2 * left / df / b)
-    found = Groups("ANOVA with time as block", f, (k - 1, df), f_tail(f, k - 1, df), None, means)
+    found = Groups("ANOVA with time as block", f, (k - 1, df), f_tail(f, k - 1, df), None, means, errors=dict.fromkeys(names, (error / math.sqrt(2), df)))
     return _pairs(found, lambda a, c: (error, df))
+
+
+def inside(cells: dict[tuple[str, str], tuple[int, float, float]]) -> Groups | None:
+    """Each group's count, mean and variance in each category. None if a cell is missing or none has two values."""
+    groups, places = list(dict.fromkeys(g for g, _ in cells)), list(dict.fromkeys(p for _, p in cells))
+    k, df = len(groups), sum(n for n, _, _ in cells.values()) - len(cells)
+    if k < 2 or len(places) < 2 or len(cells) != k * len(places) or df < 1:
+        return None
+    noise = math.fsum((n - 1) * max(v, _rounding(n, m)) for n, m, v in cells.values()) / df
+    every = {p: sum(cells[g, p][0] for g in groups) for p in places}
+    at = {p: math.fsum(cells[g, p][0] * cells[g, p][1] for g in groups) / every[p] for p in places}
+    # each group against the last one, with the categories' own differences taken out
+    free = groups[:-1]
+    left = [[(sum(cells[g, p][0] for p in places) if g == h else 0) - math.fsum(cells[g, p][0] * cells[h, p][0] / every[p] for p in places) for h in free] for g in free]
+    right = [math.fsum(cells[g, p][0] * (cells[g, p][1] - at[p]) for p in places) for g in free]
+    back = _inverse(left)
+    gaps = dict(zip(groups, [math.fsum(a * b for a, b in zip(row, right)) for row in back] + [0.0]))
+    f = math.fsum(gaps[g] * b for g, b in zip(free, right)) / (k - 1) / noise
+    base = math.fsum(at[p] - math.fsum(cells[g, p][0] * gaps[g] for g in groups) / every[p] for p in places) / len(places)
+    number = {g: i for i, g in enumerate(free)}
+
+    def error(a, c):
+        i, j = number.get(a), number.get(c)
+        both = (back[i][i] if i is not None else 0) + (back[j][j] if j is not None else 0) - (2 * back[i][j] if i is not None and j is not None else 0)
+        return math.sqrt(both * noise), df
+    errors = {g: (math.sqrt(noise / sum(cells[g, p][0] for p in places)), df) for g in groups}
+    found = Groups("Two-way ANOVA", f, (k - 1, df), f_tail(f, k - 1, df), None, {g: base + gaps[g] for g in groups}, errors=errors)
+    return _pairs(found, error)
+
+
+def _inverse(m: list[list[float]]) -> list[list[float]]:
+    n = len(m)
+    rows = [[*row, *(float(i == j) for j in range(n))] for i, row in enumerate(m)]
+    for i in range(n):
+        best = max(range(i, n), key=lambda r: abs(rows[r][i]))
+        rows[i], rows[best] = rows[best], rows[i]
+        rows[i] = [x / rows[i][i] for x in rows[i]]
+        for r in range(n):
+            if r != i and rows[r][i]:
+                rows[r] = [x - rows[r][i] * y for x, y in zip(rows[r], rows[i])]
+    return [row[n:] for row in rows]
 
 
 def _rounding(n: int, mean: float) -> float:
@@ -239,10 +295,8 @@ def welch(groups: dict[str, tuple[int, float, float]]) -> Groups:
     if len(groups) < 2 or any(n < 2 for n, _, _ in groups.values()):
         raise ValueError("needs two groups or more, each with two values or more")
     k, means = len(groups), {g: m for g, (_, m, _) in groups.items()}
-    count = sum(n for n, _, _ in groups.values())
-    every = math.fsum(n * m for n, m, _ in groups.values()) / count
-    between, inside = math.fsum(n * (m - every) ** 2 for n, m, _ in groups.values()), math.fsum((n - 1) * v for n, _, v in groups.values())
-    share = between / (between + inside) if between else 0.0
+    between, within = _spread(groups)
+    share = between / (between + within) if between else 0.0
     groups = {g: (n, m, max(v, _rounding(n, m))) for g, (n, m, v) in groups.items()}
     w = {g: n / v for g, (n, _, v) in groups.items()}
     total = math.fsum(w.values())
@@ -255,7 +309,27 @@ def welch(groups: dict[str, tuple[int, float, float]]) -> Groups:
         (n, _, v), (m, _, u) = groups[a], groups[c]
         x, y = v / n, u / m
         return math.sqrt(x + y), (x + y) ** 2 / (x * x / (n - 1) + y * y / (m - 1))
-    return _pairs(Groups("Welch's ANOVA", f, (k - 1, df), f_tail(f, k - 1, df), share, means), error)
+    return _pairs(Groups("Welch's ANOVA", f, (k - 1, df), f_tail(f, k - 1, df), share, means, counts={g: n for g, (n, _, _) in groups.items()},
+                         errors={g: (math.sqrt(v / n), n - 1) for g, (n, _, v) in groups.items()}, adjust="Games-Howell"), error)
+
+
+def _spread(groups: dict[str, tuple[int, float, float]]) -> tuple[float, float]:
+    """The sums of squares between groups and inside them."""
+    every = math.fsum(n * m for n, m, _ in groups.values()) / sum(n for n, _, _ in groups.values())
+    return math.fsum(n * (m - every) ** 2 for n, m, _ in groups.values()), math.fsum((n - 1) * v for n, _, v in groups.values())
+
+
+def pooled(groups: dict[str, tuple[int, float, float]]) -> Groups:
+    """Each group's count, mean and variance."""
+    k, df = len(groups), sum(n - 1 for n, _, _ in groups.values())
+    if k < 2 or df < 1:
+        raise ValueError("needs two groups or more, one of them with two values or more")
+    between, within = _spread(groups)
+    noise = max(within / df, max(_rounding(n, m) for n, m, _ in groups.values()))
+    f = between / (k - 1) / noise
+    found = Groups("One-way ANOVA", f, (k - 1, df), f_tail(f, k - 1, df), between / (between + within) if between else 0.0, {g: m for g, (_, m, _) in groups.items()},
+                   errors={g: (math.sqrt(noise / n), df) for g, (n, _, _) in groups.items()})
+    return _pairs(found, lambda a, c: (math.sqrt(noise * (1 / groups[a][0] + 1 / groups[c][0])), df))
 
 
 def _pairs(found: Groups, error) -> Groups:
@@ -299,11 +373,6 @@ class Line:
     high: float
 
 
-def reach(n: int, variance: float) -> float:
-    """How far the 95% range of a mean goes to each side, by the group's own spread."""
-    return _solve(lambda t: t_tail(t, n - 1), LIMIT) * math.sqrt(variance / n)
-
-
 def line(n: int, sx: float, sy: float, r: float) -> Line:
     """From the count, both standard deviations and the correlation."""
     if n < 3 or not sx or not sy or math.isnan(r):
@@ -315,3 +384,8 @@ def line(n: int, sx: float, sy: float, r: float) -> Line:
     error = abs(sy / sx) * math.sqrt(rest / (n - 2))
     side = _solve(lambda t: t_tail(t, n - 2), LIMIT) * error
     return Line(r, t_tail(slope / error, n - 2), slope, slope - side, slope + side)
+
+
+def reach(n: int, variance: float) -> float:
+    """How far the 95% range of a mean goes to each side, by the group's own spread."""
+    return _solve(lambda t: t_tail(t, n - 1), LIMIT) * math.sqrt(variance / n)
