@@ -127,7 +127,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   color: var(--vscode-foreground); opacity: 0.7; display: inline-flex; align-items: center; justify-content: center;
 }
 .slide button svg { width: 16px; height: 16px; }
-.row:has(.slide) .meta { display: none; }  /* no reset icon: the default is one click away, and the icon would wrap the label in a narrow panel */
+.row:has(.slide, .trust) .meta { display: none; }  /* no reset icon: the default is one click away, and the icon would wrap the label in a narrow panel */
 .slide button:hover { opacity: 1; }
 .slide button[aria-checked="true"] { opacity: 1; color: var(--vscode-editor-background); }
 
@@ -165,6 +165,9 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); background: transparent;
 }
 .chips-add button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+.chips-add.off > * { opacity: 0.45; cursor: default; pointer-events: none; }
+.trust { display: flex; align-items: center; gap: 7px; }
+.trust .left { font-size: 12px; white-space: nowrap; color: var(--vscode-descriptionForeground); }
 /* Four lines of commands (controls.tsx LINES), for none as for forty. */
 .chips {
   box-sizing: border-box; height: 122px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px;

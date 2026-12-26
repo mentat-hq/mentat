@@ -33,6 +33,7 @@ const SECTIONS = [
     { card: "Reach", action: "auto_presets", label: "Auto presets", description: "Your own Auto modes", button: "Edit", icon: "out" },
     { card: "Hands-off", key: "otherAgents", label: "Start other AI agents", control: "slide", description: "mentat running claude, codex or agy" },
     { part: "Sietch", card: "Sietch", info: "sandbox", label: "Sandbox", control: "state", description: "The closed box commands run in" },
+    { part: "Sietch", card: "Sietch", info: "trust", label: "Allow trusting new sites", control: "trust", description: "Turns itself off after 10 minutes" },
     { part: "Sietch", card: "Sietch", info: "sites", label: "Trusted sites", control: "sites", placeholder: "e.g. harbor.corp:8443", description: "Hands-off may send there unasked" },
   ] },
   { id: "project", title: "Project", rows: [
@@ -102,6 +103,7 @@ class Settings {
   /** The agent's "sites" event. */
   setSites(ev) {
     this.sites = ev;
+    this.until = Date.now() + (Number(ev.open) || 0) * 1000;
     this.postState();
   }
 
@@ -122,7 +124,7 @@ class Settings {
         return { ...spec, control: "version", key: "info:version", value: ext, agentVersion: agent,
           description: agent && agent !== ext ? "Agent differs" : "Agent and extension" };
       }
-      if (spec.info) return { ...spec, key: "info:" + spec.info, value: this.sites };
+      if (spec.info) return { ...spec, key: "info:" + spec.info, value: this.sites && { ...this.sites, open: Math.max(0, (this.until - Date.now()) / 1000) } };
       const s = sch[spec.key];
       if (!s) return null;
       seen.add(spec.key);
@@ -174,6 +176,8 @@ class Settings {
       this.ask({ type: "sites" });
     } else if (m.type === "sites" && /^(add|remove)$/.test(m.act)) {
       this.ask({ type: "sites", act: m.act, names: Array.isArray(m.names) ? m.names.map(String) : [], every: Boolean(m.every), id: String(m.id) });
+    } else if (m.type === "sites" && m.act === "allow") {
+      this.ask({ type: "sites", act: "allow", on: m.on === true, id: String(m.id) });
     } else if (m.type === "set" && typeof m.key === "string") {
       // Edit where the value currently comes from: the workspace when it overrides, else the user.
       const info = cfg.inspect(m.key) || {};
