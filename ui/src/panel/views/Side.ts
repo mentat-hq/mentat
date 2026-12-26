@@ -75,7 +75,8 @@ export function takeKeyboard(late = false): void {
   window.focus();
   if (free()) input.focus();
 }
-const newChat = (): void => { closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
+// Nothing leaves the chat while its worker runs: the list says so on hover (chats/main.tsx), and the agent refuses too.
+const newChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "clear" }); emptyChat(true); input.focus(); };
 const findChat = (): void => post({ type: "show_history" });
 const ghostChat = (): void => { if (s.busy) return; closeSettings(); post({ type: "set_incognito", on: true }); input.focus(); };
 function overview(): void {

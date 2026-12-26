@@ -1,6 +1,6 @@
 {
  "name": "editor-tab-chats",
- "about": "mentat's section in VS Code's Explorer: on top of the files and open from the second start on, with new chat, search, ghost chat, Overview, Settings and the past chats. A click there works in mentat's tab, and it fades with the tab behind Settings. With the Explorer away, one icon in the tab brings the section back. The open chat's row shows a ring while mentat works.",
+ "about": "mentat's section in VS Code's Explorer: on top of the files and open from the second start on, with new chat, search, ghost chat, Overview, Settings and the past chats. A click there works in mentat's tab, and it fades with the tab behind Settings. With the Explorer away, one icon in the tab brings the section back. The open chat's row shows a ring while mentat works; New chat, Ghost chat and the other chats are dimmed then and say why.",
  "size": "1920x1010",
  "uiLimits": false,
  "git": true,
@@ -69,6 +69,14 @@
   {"frame": "chats"},
   {"wait": "document.querySelector('.chat.on .work')", "timeout": 10000},
   {"js": "window.busyAt = [document.querySelector('.state'), ...document.querySelectorAll('.chat > span')].map((e) => JSON.stringify(e.getBoundingClientRect())).join()"},
+  {"assert": "[...document.querySelectorAll('.row')].filter((r) => getComputedStyle(r).opacity === '0.5').map((r) => r.dataset.act || (r.classList.contains('on') ? 'open' : 'other')).join() === 'new,ghost,other'", "msg": "new chat, ghost chat and the other chats are dimmed during a run"},
+  {"js": "for (const r of document.querySelectorAll('[data-act=new], [data-act=ghost], .chat:not(.on)')) r.click()"},
+  {"hover": "[data-act=new]"},
+  {"wait": "document.querySelector('.m-tip.on')?.textContent === 'Stop the run first'", "timeout": 5000},
+  {"hover": ".chat:not(.on)"},
+  {"wait": "document.querySelector('.m-tip.on')?.textContent === 'Stop the run first' && getComputedStyle(document.querySelector('.chat:not(.on) .r-del')).visibility === 'hidden'", "timeout": 5000},
+  {"hover": null},
+  {"assert": "!!document.querySelector('.chat.on .work') && !document.body.classList.contains('ghost')", "msg": "a click on them leaves the run in its chat"},
   {"release": "receipt"},
   {"wait": "!document.querySelector('.work')", "timeout": 10000},
   {"assert": "window.busyAt === [document.querySelector('.state'), ...document.querySelectorAll('.chat > span')].map((e) => JSON.stringify(e.getBoundingClientRect())).join()", "msg": "the working mark comes and goes without moving a title"}
