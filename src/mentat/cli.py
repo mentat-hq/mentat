@@ -1067,7 +1067,7 @@ def build_parser() -> argparse.ArgumentParser:
     si.add_argument("--every", action="store_true", help="with add: for every project, not only the one in this folder")
     si.set_defaults(func=cmd_sietch)
 
-    ch = sub.add_parser("chart", help="numbers and tests from a data file (CSV, TSV, Parquet), for people and agents")
+    ch = sub.add_parser("chart", help="numbers, tests and a picture from a data file (CSV, TSV, Parquet), for people and agents")
     ch.add_argument("file", help="CSV, TSV or Parquet")
     ch.add_argument("what", nargs="?", metavar="DESCRIPTION", help="what to show, as one JSON object; without it you get the file's columns and how to write one")
     ch.set_defaults(func=cmd_chart)
@@ -1238,14 +1238,20 @@ def cmd_loops(args) -> int:
 
 
 def cmd_chart(args) -> int:
-    from .erg import chart, duck, spec
+    from .erg import chart, duck, look, spec
     try:
-        print(chart.answer(args.file, args.what, say=lambda text: print(text, file=sys.stderr)))
+        found = chart.answer(args.file, args.what, say=lambda text: print(text, file=sys.stderr), draw=True)
+        print(found.text())
     except duck.DataError as e:
         print(e, file=sys.stderr)
         return 2
     if not args.what:
         print(f"\nNext: mentat chart {shlex.quote(args.file)} '{{...}}'\n{spec.PAGE}", end="")
+    if found.page:
+        print(f"\nPicture: {found.page}", flush=True)
+        if sys.stdout.isatty():  # an agent that runs this gets the path, a person sees the picture
+            if not look.show(found.page):
+                print("No browser came for it. Open that file in one.")
     return 0
 
 
