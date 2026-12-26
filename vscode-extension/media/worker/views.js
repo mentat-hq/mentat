@@ -4852,7 +4852,7 @@
   });
 
   // src/shared/chat/Composer.tsx
-  var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send>`);
+  var _tmpl$8 = /* @__PURE__ */ template(`<div class=composer-wrap><div><textarea rows=1></textarea><div class=composer-bar><button data-tip="Send (Enter)"aria-label=Send></button></div></div><!>`);
   var MAX_HEIGHT = 140;
   function Composer(p) {
     const [text, setText] = createSignal2("");
@@ -4878,6 +4878,10 @@
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$3.nextSibling;
     var _el$5 = _el$4.firstChild;
+    var _el$6 = _el$2.nextSibling;
+    insert(_el$, () => {
+      return p.top;
+    }, _el$2);
     _el$3.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
@@ -4907,7 +4911,7 @@
     }));
     insert(_el$, () => {
       return p.children;
-    }, null);
+    }, _el$6);
     effect2(() => {
       return {
         e: readShallow(["composer-card", p.cls.card]),
@@ -5690,13 +5694,15 @@
   var _tmpl$63 = /* @__PURE__ */ template(`<div><span>`);
   var _tmpl$73 = /* @__PURE__ */ template(`<div class=wk-model>`);
   var _tmpl$83 = /* @__PURE__ */ template(`<span>`);
-  var _tmpl$93 = /* @__PURE__ */ template(`<i>`);
-  var _tmpl$103 = /* @__PURE__ */ template(`<header class=wk-head><span class=wk-title></span><!>`);
-  var _tmpl$113 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
-  var _tmpl$123 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
-  var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
-  var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
-  var _tmpl$15 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
+  var _tmpl$93 = /* @__PURE__ */ template(`<div class=mode-strip>`);
+  var _tmpl$103 = /* @__PURE__ */ template(`<span class=status-cluster><span class=ctx-usage role=img><span>`);
+  var _tmpl$113 = /* @__PURE__ */ template(`<header class=wk-head><!><!><!>`);
+  var _tmpl$123 = /* @__PURE__ */ template(`<div class=wk-body><div class=wk-log><div class=wk-live></div><!><!></div><!>`);
+  var _tmpl$132 = /* @__PURE__ */ template(`<button class=wk-back data-tip="Back to the chat (Esc)"aria-label="Back to the chat">`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<span class=wk-title>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<button class=wk-pop data-tip="Open in an editor tab"aria-label="Open in an editor tab">`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<span class=wk-dots><i></i><i></i><i>`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<div class=wk-empty>The worker is starting...`);
   var STEPS_SHOWN = 6;
   var TOUCH_MS = 4e3;
   var isOpen = (m) => !!m && (m.status === "working" || m.status === "needs");
@@ -5805,34 +5811,56 @@
         return !!p.name;
       });
       return () => {
-        return _c$() ? [
-          createComponent(ModelIcon, { get name() {
-            return p.name;
-          } }),
-          (() => {
-            var _el$9 = _tmpl$83();
-            insert(_el$9, () => {
-              return p.name.split("/").pop();
-            });
-            effect2(() => p.name, (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$9, "data-tip", _v$);
-            });
-            return _el$9;
-          })(),
-          (() => {
-            var _el$10 = _tmpl$93();
-            insert(_el$10, createComponent(Ring, { get pct() {
-              return p.pct;
-            } }));
-            effect2(() => "Context: " + Math.round(p.pct * 100) + "%", (_v$, _$p) => {
-              _v$ !== _$p && setAttribute(_el$10, "data-tip", _v$);
-            });
-            return _el$10;
-          })()
-        ] : void 0;
+        return _c$() ? [createComponent(ModelIcon, { get name() {
+          return p.name;
+        } }), (() => {
+          var _el$9 = _tmpl$83();
+          insert(_el$9, () => {
+            return p.name.split("/").pop();
+          });
+          effect2(() => p.name, (_v$, _$p) => {
+            _v$ !== _$p && setAttribute(_el$9, "data-tip", _v$);
+          });
+          return _el$9;
+        })()] : void 0;
       };
     })());
     return _el$8;
+  }
+  function Strip(p) {
+    const label = () => Math.round(p.pct * 100) + "%";
+    var _el$10 = _tmpl$93();
+    insert(_el$10, (() => {
+      var _c$2 = memo(() => {
+        return !!p.on;
+      });
+      return () => {
+        return _c$2() ? (() => {
+          var _el$11 = _tmpl$103();
+          var _el$12 = _el$11.firstChild;
+          var _el$13 = _el$12.firstChild;
+          insert(_el$12, createComponent(Ring, { get pct() {
+            return p.pct;
+          } }), _el$13);
+          insert(_el$13, label);
+          effect2(() => {
+            return {
+              e: !!(p.pct >= 0.7 && p.pct < 0.85),
+              t: !!(p.pct >= 0.85),
+              a: "Context: " + label(),
+              o: "Context: " + label()
+            };
+          }, ({ e, t, a, o }, _p$) => {
+            e !== _p$?.e && _el$12.classList.toggle("warn", e);
+            t !== _p$?.t && _el$12.classList.toggle("crit", t);
+            a !== _p$?.a && setAttribute(_el$12, "aria-label", a);
+            o !== _p$?.o && setAttribute(_el$12, "data-tip", o);
+          });
+          return _el$11;
+        })() : void 0;
+      };
+    })());
+    return _el$10;
   }
   function mountWorker(root, opts = {}) {
     const [s, set] = createStore2({
@@ -5873,67 +5901,79 @@
       });
       return [
         (() => {
-          var _el$11 = _tmpl$103();
-          var _el$12 = _el$11.firstChild;
-          var _el$13 = _el$12.nextSibling;
-          insert(_el$11, (() => {
-            var _c$2 = memo(() => {
+          var _el$14 = _tmpl$113();
+          var _el$15 = _el$14.firstChild;
+          var _el$16 = _el$15.nextSibling;
+          var _el$17 = _el$16.nextSibling;
+          insert(_el$14, (() => {
+            var _c$3 = memo(() => {
               return !!opts.onBack;
             });
             return () => {
-              return _c$2() ? (() => {
-                var _el$20 = _tmpl$123();
-                _el$20.addEventListener("click", () => opts.onBack?.());
-                insert(_el$20, createComponent(LineIcon, {
+              return _c$3() ? (() => {
+                var _el$24 = _tmpl$132();
+                _el$24.addEventListener("click", () => opts.onBack?.());
+                insert(_el$24, createComponent(LineIcon, {
                   d: LEFT,
                   w: 1.4
                 }));
-                return _el$20;
+                return _el$24;
               })() : void 0;
             };
-          })(), _el$12);
-          insert(_el$12, (() => {
-            var _c$3 = memo(() => {
-              return !!s.meta;
-            });
-            return () => {
-              return _c$3() ? title() || "Worker" : "";
-            };
-          })());
-          insert(_el$11, (() => {
+          })(), _el$15);
+          insert(_el$14, (() => {
             var _c$4 = memo(() => {
-              return !!opts.onPopOut;
+              return !opts.standalone;
             });
             return () => {
               return _c$4() ? (() => {
-                var _el$21 = _tmpl$132();
-                _el$21.addEventListener("click", () => opts.onPopOut?.(jobId));
-                insert(_el$21, createComponent(LineIcon, {
+                var _el$25 = _tmpl$14();
+                insert(_el$25, (() => {
+                  var _c$8 = memo(() => {
+                    return !!s.meta;
+                  });
+                  return () => {
+                    return _c$8() ? title() || "Worker" : "";
+                  };
+                })());
+                effect2(() => s.meta ? title() : void 0, (_v$, _$p) => {
+                  _v$ !== _$p && setAttribute(_el$25, "data-tip", _v$);
+                });
+                return _el$25;
+              })() : void 0;
+            };
+          })(), _el$16);
+          insert(_el$14, (() => {
+            var _c$5 = memo(() => {
+              return !!opts.onPopOut;
+            });
+            return () => {
+              return _c$5() ? (() => {
+                var _el$26 = _tmpl$15();
+                _el$26.addEventListener("click", () => opts.onPopOut?.(jobId));
+                insert(_el$26, createComponent(LineIcon, {
                   d: "M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5",
                   w: 1.5
                 }));
-                return _el$21;
+                return _el$26;
               })() : void 0;
             };
-          })(), _el$13);
-          effect2(() => s.meta ? title() : void 0, (_v$, _$p) => {
-            _v$ !== _$p && setAttribute(_el$12, "data-tip", _v$);
-          });
-          return _el$11;
+          })(), _el$17);
+          return _el$14;
         })(),
         (() => {
-          var _el$14 = _tmpl$113();
-          var _el$15 = _el$14.firstChild;
-          var _el$16 = _el$15.firstChild;
-          var _el$17 = _el$16.nextSibling;
-          var _el$18 = _el$17.nextSibling;
-          var _el$19 = _el$15.nextSibling;
-          insert(_el$14, (() => {
-            var _c$5 = memo(() => {
+          var _el$18 = _tmpl$123();
+          var _el$19 = _el$18.firstChild;
+          var _el$20 = _el$19.firstChild;
+          var _el$21 = _el$20.nextSibling;
+          var _el$22 = _el$21.nextSibling;
+          var _el$23 = _el$19.nextSibling;
+          insert(_el$18, (() => {
+            var _c$6 = memo(() => {
               return !!steps().length;
             });
             return () => {
-              return _c$5() ? createComponent(Steps, {
+              return _c$6() ? createComponent(Steps, {
                 get steps() {
                   return steps();
                 },
@@ -5942,13 +5982,13 @@
                 }
               }) : void 0;
             };
-          })(), _el$15);
+          })(), _el$19);
           ref(() => {
             return (el) => {
               logEl = el;
             };
-          }, _el$15);
-          insert(_el$16, createComponent(Live2, {
+          }, _el$19);
+          insert(_el$20, createComponent(Live2, {
             get on() {
               return s.live.on;
             },
@@ -5962,7 +6002,7 @@
               return s.live.time;
             },
             get icon() {
-              return _tmpl$14();
+              return _tmpl$16();
             },
             get button() {
               return memo(() => {
@@ -5973,24 +6013,24 @@
               if (s.meta?.status === "needs") opts.onNeeds?.();
             }
           }));
-          insert(_el$15, createComponent(Transcript, {
+          insert(_el$19, createComponent(Transcript, {
             get items() {
               return s.log.items;
             },
             toggle
-          }), _el$17);
-          insert(_el$15, (() => {
-            var _c$6 = memo(() => {
+          }), _el$21);
+          insert(_el$19, (() => {
+            var _c$7 = memo(() => {
               return !!s.empty;
             });
             return () => {
-              return _c$6() ? _tmpl$15() : void 0;
+              return _c$7() ? _tmpl$17() : void 0;
             };
-          })(), _el$18);
-          insert(_el$14, createComponent(Rail, { ref: (el) => {
+          })(), _el$22);
+          insert(_el$18, createComponent(Rail, { ref: (el) => {
             railEl = el;
-          } }), _el$19);
-          return _el$14;
+          } }), _el$23);
+          return _el$18;
         })(),
         createComponent(Composer, {
           placeholder: "Reply to worker",
@@ -6004,6 +6044,16 @@
             input: "wk-input",
             send: "wk-send"
           },
+          get top() {
+            return createComponent(Strip, {
+              get on() {
+                return !!model();
+              },
+              get pct() {
+                return pct();
+              }
+            });
+          },
           onSend: (text) => opts.post?.({
             type: "worker_reply",
             job: jobId,
@@ -6013,14 +6063,9 @@
             composer = h;
           },
           get children() {
-            return createComponent(Model, {
-              get name() {
-                return model();
-              },
-              get pct() {
-                return pct();
-              }
-            });
+            return createComponent(Model, { get name() {
+              return model();
+            } });
           }
         })
       ];
@@ -6128,7 +6173,7 @@
       const live = root.querySelector(".live-status.on");
       return {
         job: jobId,
-        title: root.querySelector(".wk-title")?.textContent || "",
+        title: opts.standalone ? document.title : root.querySelector(".wk-title")?.textContent || "",
         status: s.meta ? s.meta.status : "",
         check: all(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
         model: root.querySelector(".wk-model")?.textContent || "",
@@ -6203,12 +6248,12 @@
   });
 
   // src/shared/selftest.tsx
-  var _tmpl$16 = /* @__PURE__ */ template(`<button type=button>`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<button type=button>`);
   function draws() {
     const [n, setN] = createSignal2(1);
     const box = document.createElement("div"), shown = [];
     const stop = render(() => (() => {
-      var _el$ = _tmpl$16();
+      var _el$ = _tmpl$18();
       _el$.addEventListener("click", () => setN((x) => x + 1));
       insert(_el$, n);
       effect2(() => n(), (_v$, _$p) => {

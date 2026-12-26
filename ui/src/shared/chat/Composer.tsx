@@ -16,6 +16,8 @@ export interface ComposerProps {
   cls: { card: string; input: string; send: string };
   onSend: (text: string) => void;
   handle: (h: ComposerHandle) => void;
+  /** The row above the card, as high as the chat's mode switch. */
+  top?: JSX.Element;
   /** Under the card. */
   children?: JSX.Element;
 }
@@ -43,6 +45,7 @@ export function Composer(p: ComposerProps): JSX.Element {
     fit();
   }
   return <div class="composer-wrap">
+    {p.top}
     <div class={["composer-card", p.cls.card]}>
       <textarea class={p.cls.input} rows="1" placeholder={p.placeholder} disabled={p.disabled}
         ref={(el) => { input = el; p.handle({ input: el, sendText: (t) => { put(t); submit(); } }); }}

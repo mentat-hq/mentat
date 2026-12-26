@@ -81,11 +81,18 @@ function Steps(p: { steps: WorkerStep[]; loads: number }): JSX.Element {
   </section>;
 }
 
-function Model(p: { name: string; pct: number }): JSX.Element {
+function Model(p: { name: string }): JSX.Element {
   return <div class="wk-model"><Show when={p.name}>
     <ModelIcon name={p.name} /><span data-tip={p.name}>{p.name.split("/").pop()}</span>
-    <i data-tip={"Context: " + Math.round(p.pct * 100) + "%"}><Ring pct={p.pct} /></i>
   </Show></div>;
+}
+
+/** Where the chat has its mode switch and context ring. A worker has no mode of its own, so only the ring. */
+function Strip(p: { on: boolean; pct: number }): JSX.Element {
+  const label = () => Math.round(p.pct * 100) + "%";
+  return <div class="mode-strip"><Show when={p.on}><span class="status-cluster">
+    <span class={["ctx-usage", { warn: p.pct >= 0.7 && p.pct < 0.85, crit: p.pct >= 0.85 }]} role="img" aria-label={"Context: " + label()} data-tip={"Context: " + label()}><Ring pct={p.pct} /><span>{label()}</span></span>
+  </span></Show></div>;
 }
 
 /** Draws the view into root. load(job) shows a job, event(id, meta, ev) adds one live event. */
@@ -110,7 +117,8 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     return <>
       <header class="wk-head">
         <Show when={opts.onBack}><button class="wk-back" data-tip="Back to the chat (Esc)" aria-label="Back to the chat" onClick={() => opts.onBack?.()}><LineIcon d={LEFT} w={1.4} /></button></Show>
-        <span class="wk-title" data-tip={s.meta ? title() : undefined}>{s.meta ? title() || "Worker" : ""}</span>
+        {/* An editor tab already says it, so the row stays blank there, like the chat's. */}
+        <Show when={!opts.standalone}><span class="wk-title" data-tip={s.meta ? title() : undefined}>{s.meta ? title() || "Worker" : ""}</span></Show>
         <Show when={opts.onPopOut}><button class="wk-pop" data-tip="Open in an editor tab" aria-label="Open in an editor tab" onClick={() => opts.onPopOut?.(jobId)}>
           <LineIcon d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5H3a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V9.5" w={1.5} /></button></Show>
       </header>
@@ -126,8 +134,9 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
         <Rail ref={(el) => { railEl = el; }} />
       </div>
       <Composer placeholder="Reply to worker" disabled={!!s.meta && !isOpen(s.meta)} cls={{ card: "wk-card", input: "wk-input", send: "wk-send" }}
+        top={<Strip on={!!model()} pct={pct()} />}
         onSend={(text) => opts.post?.({ type: "worker_reply", job: jobId, text })} handle={(h) => { composer = h; }}>
-        <Model name={model()} pct={pct()} />
+        <Model name={model()} />
       </Composer>
     </>;
   }
@@ -209,7 +218,7 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
     flush();
     const all = (selector: string) => Array.from(root.querySelectorAll(selector));
     const live = root.querySelector(".live-status.on");
-    return { job: jobId, title: root.querySelector(".wk-title")?.textContent || "", status: s.meta ? s.meta.status : "",
+    return { job: jobId, title: opts.standalone ? document.title : root.querySelector(".wk-title")?.textContent || "", status: s.meta ? s.meta.status : "",
       check: all(".ck").map((r) => r.className.replace("ck ", "") + ":" + r.textContent),
       model: root.querySelector(".wk-model")?.textContent || "", groups: all(".wk-group > button").map((r) => r.textContent || ""),
       live: live ? plain(live) : "", steps: all(".st").map(plain), says: all(".msg").map((r) => plain(r).slice(0, 200)),
