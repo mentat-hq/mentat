@@ -3,6 +3,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 
 import pytest
 from test_hands_off import _ui
@@ -16,13 +17,10 @@ CALL = "python3 -c \"import socket, sys; s = socket.socket(socket.AF_UNIX); s.co
 
 @pytest.fixture
 def old(monkeypatch):
-    """A Linux before 6.12, where the launcher itself says that it can't, and a session bus without a file."""
-    monkeypatch.setattr(scope, "_START", scope._START.replace("(0, 0, 1)", "(0, 0, 1 << 60)"))  # a bit that no kernel knows
+    """A Linux before 6.12, and a session bus without a file."""
+    monkeypatch.setattr(scope, "_known", lambda: False)
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", BUS)
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
-    scope.words.cache_clear(), scope._bus.cache_clear()
-    yield
-    scope.words.cache_clear(), scope._bus.cache_clear()
 
 
 def run(place, command):  # noqa: F811
@@ -46,6 +44,20 @@ def test_a_command_reaches_no_abstract_socket_outside(place, monkeypatch, room):
     serve = f"python3 -c \"import socket; s = socket.socket(socket.AF_UNIX); s.bind(chr(0) + '{name}2'); s.listen(); print('up', flush=True); s.accept()[0].send(b'hi')\""
     code, out = run(place, f"{serve} > up & until [ -s up ]; do sleep 0.1; done; {CALL}{name}2")
     assert (code, out) == (0, "b'hi'\n")  # its own ones work
+
+
+def test_the_checks_run_where_it_works():
+    assert scope.words() or not os.environ.get("GITHUB_ACTIONS") or sys.platform != "linux", os.uname().release
+
+
+@real
+@pytest.mark.skipif(not scope.words(), reason="can't scope")
+@pytest.mark.parametrize("bad", [("(0, 0, 1)", "(0, 0, 1 << 60)"), ("num(446)", "num(9999)")])
+def test_when_the_launcher_fails_the_command_does_not_start(place, monkeypatch, bad):  # noqa: F811
+    monkeypatch.delenv("MENTAT_NETGATE", raising=False)
+    monkeypatch.setattr(scope, "_START", scope._START.replace(*bad))
+    code, out = run(place, "touch made.txt; echo hi")
+    assert code and "the sandbox couldn't start" in out and "hi" not in out and not (place[1] / "made.txt").exists()
 
 
 @real
@@ -73,6 +85,7 @@ def test_an_older_linux_asks_and_never_runs_it_open(place, old, monkeypatch):  #
             ws.run_command(command)
             assert asked and not (place[1] / "made.txt").exists(), (ui.hands_off, command)
             asked.clear()
+    assert "6.12" in sietch.stopped_why() and approvals._read_only_works()  # a calculation has a network of its own
     called = []
     monkeypatch.setattr(focused.stopping, "run", lambda *a, **k: called.append(a))
     monkeypatch.setattr(sietch, "named", lambda *a: [])
@@ -98,7 +111,11 @@ def test_when_the_network_cut_fails_too_it_asks(place, old, monkeypatch):  # noq
     "secret-tool lookup service db", "echo $(secret-tool lookup service db)", "bash -c 'secret-tool search a b'", "kwallet-query -r db kdewallet", "keyctl print 123", "keyctl pipe 123",
     "security find-generic-password -s db -w", "security dump-keychain -d", "gpg --armor --export-secret-keys me", "gh auth token", "X=1 gh auth token | cat", "gh auth status --show-token",
     "printf 'host=github.com\\n' | git credential fill", "pass show db/prod", "cd . && pass show db", "keyring get db me", "op read op://a/b/c", "bw get password db",
-    "python3 -c \"import keyring; print(keyring.get_password('db', 'me'))\"", "python3 <<'E'\nfrom keyring import x\nimport keyring\nkeyring.get_password('a', 'b')\nE"])
+    "python3 -c \"import keyring; print(keyring.get_password('db', 'me'))\"", "pass db/prod", "gopass db/prod", "PASSWORD_STORE_DIR=~/x pass show db", "/usr/bin/pass show db", "time env pass show db", "if pass show db; then echo y; fi", "echo a | xargs -n1 pass show",
+    "pass grep token", "pass otp db", "python3 -m keyring get db me", "uvx keyring get db me", "keyring -b x get db me", "git -C . credential fill", "git -c x=y credential fill",
+    "git-credential-libsecret get", "gpg --export-secret-key me", "op item get x --reveal", "bw list items", "a=$(pass db/prod)", "timeout 5 gh auth token", "bash -c 'pass db/prod'",
+    "python3 -c \"from keyring import get_password; print(get_password('a', 'b'))\"", "cd x && uv run python -c \"import keyring as k; print(k.get_password('a', 'b'))\"",
+    "python3 <<'E'\nfrom keyring import x\nimport keyring\nkeyring.get_password('a', 'b')\nE"])
 def test_printing_a_saved_password_asks_every_time(tmp_path, command):
     ui = _ui(tmp_path)
     assert "saved password" in approvals.hands_off_asks(ui, command)
@@ -107,9 +124,14 @@ def test_printing_a_saved_password_asks_every_time(tmp_path, command):
     assert approvals.remember_options(ui, command).keys() == {"why"}
 
 
+def test_find_that_prints_them_asks():
+    assert "saved password" in approvals.push_overwrites("find . -exec pass show {} +")
+
+
 @pytest.mark.parametrize("command", [
     "secret-tool store --label=x service db", "secret-tool clear service db", "kwallet-query -l kdewallet", "keyctl show", "security find-generic-password -s db", "gpg --list-secret-keys", "gpg --export me",
     "gh auth status", "gh pr list", "git credential-cache exit", "git config credential.helper", "pass ls", "pass insert db", "npm run pass show", "grep -rn 'secret-tool lookup' docs",
-    "git commit -m 'use gh auth token'", "python3 -c \"import keyring; print(keyring.get_keyring())\"", "echo pass show", "man secret-tool"])
+    "git commit -m 'use gh auth token'", "python3 -c \"import keyring; print(keyring.get_keyring())\"", "echo pass show", "man secret-tool", "pass", "pass show -c db", "pass git log", "pass generate db 20", "grep -rn 'keyring.get_password(' src", "git grep -n 'keyring.get_password('", "gh auth token --help",
+    "python3 - <<'E'\nfor x in y:\n    pass\nprint(1)\nE", "python3 tests/run.py --pass db", "pytest -k keyring", "pip install keyring", "ls ~/pass && ./pass.sh db"])
 def test_the_rest_does_not(tmp_path, command):
     assert not re.search("saved password", approvals.push_overwrites(command))

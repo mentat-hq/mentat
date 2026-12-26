@@ -3,10 +3,10 @@ could hide. Linux does it from 6.12 on (Landlock). With its own network (MENTAT_
 """
 from __future__ import annotations
 
+import ctypes
 import functools
 import os
 import re
-import subprocess
 import sys
 
 from . import switches
@@ -24,16 +24,19 @@ os.execv(sys.argv[1], sys.argv[1:])"""
 
 
 @functools.cache
-def words() -> tuple[str, ...]:
-    """What stands before bwrap. (): this Linux can't do it."""
-    start = (sys.executable, "-ISc", _START)
+def _known() -> bool:
+    """Whether this Linux has it."""
     try:
-        return start if subprocess.run([*start, "/usr/bin/env", "true"], capture_output=True, timeout=20).returncode == 0 else ()
-    except (OSError, subprocess.SubprocessError):
-        return ()
+        return sys.platform.startswith("linux") and ctypes.CDLL(None).syscall(ctypes.c_long(444), None, ctypes.c_long(0), ctypes.c_long(1)) >= 6
+    except (OSError, AttributeError):
+        return False
 
 
-@functools.cache
+def words() -> tuple[str, ...]:
+    """What stands before bwrap. (): this Linux can't do it. When it can and the launcher fails, the command doesn't start."""
+    return (sys.executable, "-ISc", _START) if _known() else ()
+
+
 def _bus() -> bool:
     """Whether the session's bus, which knows the saved passwords, has an abstract address. Rare: most have a file."""
     if "unix:abstract=" in os.environ.get("DBUS_SESSION_BUS_ADDRESS", ""):
@@ -48,4 +51,4 @@ def _bus() -> bool:
 def open_bus() -> bool:
     """A command in the sandbox could reach the session's bus, so the sandbox isn't good enough here."""
     from .sietch import ROOM
-    return sys.platform.startswith("linux") and _bus() and not words() and (ROOM.failed or not switches.on("NETGATE"))
+    return sys.platform.startswith("linux") and not words() and (ROOM.failed or not switches.on("NETGATE")) and _bus()

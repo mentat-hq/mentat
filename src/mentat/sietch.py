@@ -859,6 +859,12 @@ def stopped_working() -> bool:
     return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and ROOM.closed
 
 
+def stopped_why() -> str:
+    """The same on the command's card."""
+    return f"the sandbox {OLD[0].lower() + OLD[1:]}" if scope.open_bus() else "mentat's sandbox stopped working"
+
+
+OLD = "Needs Linux 6.12 or later: saved passwords are in reach"
 PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"  # as Ubuntu names it
 
 
@@ -870,7 +876,7 @@ def missing() -> str:
     if not sys.platform.startswith("linux"):
         return "Needs Linux or WSL"
     if scope.open_bus():
-        return "Needs Linux 6.12 or later in this desktop session"
+        return OLD
     if stopped_working():
         return "It stopped: commands ask first"
     if not shutil.which("bwrap"):

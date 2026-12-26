@@ -298,21 +298,23 @@ _OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(
                  (re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+sietch(?:\s+(?:>\s+\S+|-\S*))*\s+(?:trust|sites)(?:\s+>\s+\S+)*\s+(?!list\b|off\b)[^\s;>]"), "changes the sites you trust"),
                  (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
 
-def _shows_password() -> re.Pattern:
-    """Commands that print a password or key which a store keeps for the person: the output goes to the model."""
-    here, rest, first = r"(?<![\w.-])", r"[^\n;|&]*", r"(?:^|(?<=[;(`])\s?)"
-    return re.compile(
-        here + r"(?:secret-tool\s+(?:lookup|search)\b"
-        r"|kwallet-query\b(?=" + rest + r"\s-(?:[a-zA-Z]*r|-read-password)\b)|kwalletcli\b(?=" + rest + r"\s-\w*e\b)"
-        r"|keyctl\s+(?:print|pipe|read)\b"
-        r"|security\s+(?:find-(?:generic|internet)-password\b(?=" + rest + r"\s-[a-zA-Z]*[wg][a-zA-Z]*\b)|dump-keychain\b(?=" + rest + r"\s-[a-zA-Z]*d[a-zA-Z]*\b))"
-        r"|gpg2?\b(?=" + rest + r"\s--export-secret-(?:sub)?keys\b)"
-        r"|gh\s+auth\s+(?:token\b|status\b(?=" + rest + r"\s(?:-t|--show-token)\b))"
-        r"|git\s+credential(?:-[\w-]+)?\s+(?:fill|get)\b)"
-        r"|" + first + r"(?:(?:go)?pass\s+(?:show|cat)\b(?!" + rest + r"\s(?:-c|--clip)\b)|keyring\s+get\b|op\s+read\b|bw\s+get\s+(?:password|totp|notes|item)\b)"
-        r"|\bkeyring\s*\.\s*get_(?:password|credential)\s*\(|\bimport\s+keyring\b(?=[\s\S]*\bget_(?:password|credential)\b)|\bSecret\s*\.\s*password_lookup")
-
-_SHOWS_PASSWORD = [(_shows_password(), "prints a saved password into this chat")]
+# Commands that print a password or key which a store keeps for the person: the output goes to the model.
+_ON = r"[^\n;|&]*"
+_FIRST = (r"(?:^|(?<=[;(`])|\s-exec\s)\s*(?:(?:[A-Za-z_]\w*=[^\s;]*|if|then|elif|else|do|while|until|!|\{|env|command|exec|time|timeout\s+\S+|nohup|uvx|uv\s+run|xargs|sudo|-[^\s;]+)\s+)*"
+          r"(?:[^\s;=]*/)?")
+_SHOWS_PASSWORD = [(re.compile(
+    r"(?<![\w.-])(?:secret-tool\s+(?:lookup|search)\b"
+    r"|kwallet-query\b(?=" + _ON + r"\s-(?:[a-zA-Z]*r|-read-password)\b)|kwalletcli\b(?=" + _ON + r"\s-\w*e\b)"
+    r"|keyctl\s+(?:print|pipe|read)\b"
+    r"|security\s+(?:find-(?:generic|internet)-password\b(?=" + _ON + r"\s-[a-zA-Z]*[wg][a-zA-Z]*\b)|dump-keychain\b(?=" + _ON + r"\s-[a-zA-Z]*d[a-zA-Z]*\b))"
+    r"|gpg2?\b(?=" + _ON + r"\s--export-secret-(?:sub)?keys?\b)"
+    r"|gh\s+auth\s+(?:token\b(?!\s+(?:-h|--help)\s*(?:$|;))|status\b(?=" + _ON + r"\s(?:-\w*t|--show-token)\b))"
+    r"|git(?:\s+-[cC]\s+\S+)*\s+credential(?:-[\w-]+)?\s+(?:fill|get)\b|git-credential-[\w-]+\s(?=" + _ON + r"\bget\b))"
+    r"|" + _FIRST + r"(?:(?:go)?pass\s+(?!(?:ls|list|insert|add|edit|generate|rm|remove|delete|mv|move|rename|cp|copy|git|init|help|version|find|search|-h|--help|--version)(?:\s|$)|[#;>|&]|"
+    + _ON + r"(?<=\s)(?:-c|--clip)\b)|keyring\s(?=" + _ON + r"\bget\s)|op\s+(?:read\b|item\s+get\b(?=" + _ON + r"\s--reveal\b))|bw\s+(?:get\s+(?:password|totp|notes|item)|list\s+items|export)\b)"
+    # inline Python, not a search for these words in files
+    r"|\A(?=[\s\S]*?(?<![\w.-])python[\d.]*\s)(?=[\s\S]*?(?:keyring|secretstorage|\bSecret\b))(?=[\s\S]*?(?:get_(?:password|credential|secret)\b|-m\s+keyring\s[^\n;|&]*\bget\s|password_lookup))"),
+    "prints a saved password into this chat")]
 
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
@@ -1416,7 +1418,8 @@ def _stdlib_only(part: str) -> bool:
 
 def _read_only_works() -> bool:
     """Some machines can make the write sandbox but not one without a network."""
-    if not sandbox_ready():
+    exe = shutil.which("bwrap")  # not sandbox_ready: this one has a network of its own on any Linux
+    if not exe or os.name == "nt" or not _bwrap_works(exe):
         return False
     if "read-only" not in _BWRAP_OK:
         try:
