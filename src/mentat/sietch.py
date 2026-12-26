@@ -728,7 +728,8 @@ class _Room:
             self.proc = subprocess.Popen(
                 [shutil.which("bwrap") or "bwrap", "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-user", "--unshare-pid",
                  "--as-pid-1", "--info-fd", str(w), "--", sys.executable, "-ISc", _FIRST],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(w,), start_new_session=True)
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(w,), start_new_session=True,
+                env={k: v for k, v in os.environ.items() if k not in SIGNIN_VARS})
         finally:
             os.close(w)
         with os.fdopen(r) as info:

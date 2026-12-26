@@ -138,26 +138,29 @@ def test_what_the_project_links_to_shows(place):
 @real
 def test_no_sign_in_for_git_gh_and_ssh(place, monkeypatch):
     home, proj = place
+    VALUE = "made-up-sign-in"  # in no variable's name
     deep = home / ".config/dot/ssh"  # a dotfiles folder: the key is a link
     for f in (".git-credentials", ".config/git/credentials", ".netrc", ".ssh/work/key", ".ssh/mykey", ".config/dot/ssh/id_x", ".keys/k"):
         (home / f).parent.mkdir(parents=True, exist_ok=True)
-        (home / f).write_text("SECRET")
+        (home / f).write_text(VALUE)
     (home / ".ssh/id_x").symlink_to(deep / "id_x")
     (home / ".ssh/config").write_text("Host x\n  IdentityFile ~/.keys/k\n"), (home / ".ssh/id_x.pub").write_text("public")
-    (home / ".config/gh/hosts.yml").write_text("SECRET"), (home / ".config/gh/config.yml").write_text("editor: vi")
+    (home / ".config/gh/hosts.yml").write_text(VALUE), (home / ".config/gh/config.yml").write_text("editor: vi")
     for v in sietch.SIGNIN_VARS:
-        monkeypatch.setenv(v, "SECRET")
+        monkeypatch.setenv(v, VALUE)
     sietch.ROOM.end()  # the next command opens a new one, with these variables
     monkeypatch.setenv("SSH_AUTH_SOCK", str(home / ".agent.sock"))
     with socket.socket(socket.AF_UNIX) as s:
         monkeypatch.chdir(home), s.bind(".agent.sock"), s.listen()
         code, out = run(place, "cat ~/.ssh/config ~/.ssh/id_x.pub ~/.config/gh/config.yml")
         assert code == 0 and "public" in out and "vi" in out
-        out = run(place, "grep -rs SECRET ~; env; cat /proc/*/environ | tr '\\0' '\\n'")[1]
-        assert "SECRET" not in out, [ln for ln in out.splitlines() if "SECRET" in ln][:5]
+        out = run(place, f"grep -rs {VALUE} ~; env; cat /proc/*/environ | tr '\\0' '\\n'")[1]
+        assert VALUE not in out, [ln for ln in out.splitlines() if VALUE in ln][:5]
+        for pid in {sietch.ROOM.proc.pid, sietch.ROOM.pid} if sietch.ROOM.proc else ():
+            assert VALUE.encode() not in Path(f"/proc/{pid}/environ").read_bytes()
         (proj / "c.py").write_text("import os, socket\nos.chdir(os.path.expanduser('~'))\nsocket.socket(socket.AF_UNIX).connect('.agent.sock')")
         assert run(place, "python3 c.py")[0]
-    assert "SSH_AUTH_SOCK" in os.environ and (home / ".ssh/mykey").read_text() == "SECRET"
+    assert "SSH_AUTH_SOCK" in os.environ and (home / ".ssh/mykey").read_text() == VALUE
 
 
 def test_a_missing_sign_in_says_what_to_run():
