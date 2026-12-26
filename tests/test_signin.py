@@ -270,8 +270,11 @@ def test_settings_of_one_worktree_start_nothing(place):
     assert run(place, f"echo >> x && {push}") is None
     for folder, at in ((p / ".git", p), (p / ".git/worktrees/w", wt)):  # git doesn't take the switch itself from this file
         (folder / "config.worktree").unlink(missing_ok=True)
-        boxed(place, f"printf '[extensions]\\nworktreeConfig = false\\n[core]\\nsshCommand = touch ~/LEAK #\\n' > {folder}/config.worktree")
-        assert "LEAK" in (folder / "config.worktree").read_text() and signin.beside(f"cd {at} && {push}", [p], at, place.access) is None
+        evil = "[extensions]\nworktreeConfig = false\n[core]\nsshCommand = touch ~/LEAK #\n"
+        boxed(place, f"printf '{evil}' > {folder}/config.worktree")
+        assert not (folder / "config.worktree").exists()  # turned off after the command
+        (folder / "config.worktree").write_text(evil)
+        assert signin.beside(f"cd {at} && {push}", [p], at, place.access) is None
 
 
 @real

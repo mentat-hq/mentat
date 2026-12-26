@@ -708,7 +708,7 @@ def settle(zones: list[Path], before: set) -> str:
     else:
         ROOM.pending.pop(key, None)
     if not off:
-        return ""
+        return "mentat ended the programs that commands left running: they made new repositories without end." if ended else ""
     return ("mentat turned off what could start a program outside the sandbox, in a repository that this command made or changed: "
             + ", ".join(dict.fromkeys(off))[:300] + ". The person can set it again."
             + (" It also ended the programs that commands left running." if ended else ""))
