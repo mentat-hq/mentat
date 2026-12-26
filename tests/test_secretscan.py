@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, secretscan
+from mentat import agent, links, projects, secretscan
 
 AWS = "AKIA" + "Q3XJ7ZPLM2KVNT5W"
 GITHUB = "ghp_" + "a8Kd0Lq2Zx7Vn4Rt6Yb1Mc9Wp3Hs5Jf0GeQu"
@@ -165,7 +165,11 @@ def test_every_way_to_commit(repo):
     assert scan("git status && ls", repo) == []
     for other in ("(git add a.py && git commit -m x)", "if true; then git add a.py && git commit -m x; fi",
                   "git add a.py & git commit -m x", "time git commit -am x", "sudo /usr/bin/git commit -am x",
-                  "bash -c 'git commit -am x'", 'cd "$(pwd)" && git commit -am x'):
+                  "bash -c 'git commit -am x'", "bash -ce 'git commit -am x'",
+                  "git add a.py nope.py; git add a.py 2>&1 > log && git commit -m x", 'cd "$(pwd)" && git commit -am x',
+                  'cd "$(git rev-parse --show-toplevel)/sub" && cd .. && git add a.py && git commit -m x',
+                  'cd "$TOP" && cd sub && git add ../a.py && git commit -m x', "(cd /tmp && ls); git commit -am x",
+                  "git commit -am \"$(cat <<'EOF'\nfix(x): it's (\nEOF\n)\" && cd .."):
         assert scan(other, repo) == [tracked], other
     assert (repo / ".git" / "index").read_bytes() == index
     assert sorted((repo / ".git" / "objects").rglob("*")) == objects
@@ -177,7 +181,8 @@ def test_options_of_the_command_never_run(repo, tmp_path):
     (repo / "a.py").write_text("z\n")
     mark = tmp_path / "ran"
     scan(f"git -c core.fsmonitor='touch {mark}' add -A && git commit -m x", repo)
-    scan(f"git add $(touch {mark}) && git commit -m x", repo)
+    with pytest.raises(secretscan.PartlyScanned):   # so what it adds isn't known
+        scan(f"git add $(touch {mark}) && git commit -m x", repo)
     assert not mark.exists()
 
 
@@ -225,3 +230,152 @@ def test_the_panel_gets_a_card_without_the_value(repo):
     card = next(e for e in events if e["type"] == "secret_found")
     assert card["more"] == 2 and card["found"][0] == {"file": "a.py", "line": 1, "rule": "aws-access-token", "commit": ""}
     assert AWS not in str(events)
+
+
+@pytest.fixture
+def two(repo, tmp_path, monkeypatch):
+    """A chat's folder with links to two projects, etl and frontend. A third beside etl, `other`, isn't open."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for at in ("a/etl", "a/other", "b/frontend"):
+        git(tmp_path, "clone", "-q", "-b", "work", "origin.git", at)
+        git(tmp_path / at, "config", "core.hooksPath", ".git/hooks")
+    return links.folder([tmp_path / "a" / "etl", tmp_path / "b" / "frontend"])
+
+
+def scan_two(command, root):
+    return [str(f).split(" ")[0] for f in secretscan.scan_command(command, root, inside=projects.inside(root))]
+
+
+def add_key(at, commit=True):
+    (at / "b.py").write_text(f"k = '{AWS}'\n")
+    if commit:
+        git(at, "add", ".")
+        git(at, "commit", "-qm", "checkpoint")
+
+
+@pytest.mark.parametrize("command", [
+    "git -C etl push && git -C frontend push", "cd etl && git push && cd ../frontend && git push",
+    "(cd etl && git push) && (cd frontend && git push)", "cd frontend && (cd ../etl && git push); git push",
+    "cd frontend && x=\"$(cd ../etl && git push)\"; git push", "(cd etl && git push) # it's (done\ncd frontend && git push",
+    "bash -c 'cd etl && git push' 2>&1; cd frontend && git push", "pushd etl && git push; popd; pushd frontend && git push",
+    "cd etl && git push; cd - && cd etl/../frontend && git push", "cd etl && git push & cd frontend && git push",
+    "for p in etl frontend; do (cd $p && git push); done",
+    "git --git-dir=etl/.git push; git --git-dir frontend/.git --work-tree frontend push",
+    "cd etl && gh pr create --fill && cd ../frontend && gh pr create --fill"])
+def test_every_project_a_command_pushes_is_scanned(two, command):
+    assert scan_two(command, two) == []
+    add_key(two / "frontend")
+    assert scan_two(command, two) == ["frontend/b.py:1"]
+    add_key(two / "etl")
+    assert sorted(scan_two(command, two)) == ["etl/b.py:1", "frontend/b.py:1"]
+
+
+def test_every_project_a_command_commits_in_is_scanned_by_its_own_allow_list(two):
+    command = "cd etl && git add -A && git commit -m 'fix(etl): x' && cd ../frontend && git add -A && git commit -m x"
+    for name in ("etl", "frontend"):
+        add_key(two / name, commit=False)
+    assert scan_two(command, two) == ["etl/b.py:1", "frontend/b.py:1"]
+    (two / "etl" / ".gitleaks.toml").write_text(f"[allowlist]\nregexes = ['''{AWS}''']\n")
+    assert scan_two(command, two) == ["frontend/b.py:1"]
+
+
+def test_a_project_that_is_not_open_leaves_the_others_scanned(two, tmp_path):
+    add_key(tmp_path / "a" / "other")
+    ws = agent.Workspace(two, _UI())
+    # git and `cd -P` go by the real folder, and `other` lies beside that one.
+    for command in ("cd etl && git push && git -C ../other push", "cd -P etl && git push && cd ../other && git push"):
+        assert ws._secrets_in(command) == ""
+        assert ws.ui.infos.pop() == "(no secret scan for a part of this command: it works in another git project)"
+    add_key(two / "etl")
+    assert scan_two(command, two) == ["etl/b.py:1"]
+
+
+def test_a_commit_and_a_push_in_two_projects_need_not_go_apart(two, tmp_path):
+    command = "cd etl && git add -A && git commit -m x && cd ../frontend && git push"
+    assert scan_two(command, two) == []
+    add_key(two / "etl", commit=False)
+    add_key(two / "frontend")
+    assert scan_two(command, two) == ["etl/b.py:1", "frontend/b.py:1"]
+    etl, side = tmp_path / "a" / "etl", tmp_path / "side"
+    git(etl, "worktree", "add", "-q", "-b", "side", str(side))
+    with pytest.raises(secretscan.PushApart):   # beside the projects
+        scan_two("git commit -am x; git push", two)
+    with pytest.raises(secretscan.PushApart):   # two worktrees share their commits
+        secretscan.scan_command(f"git commit -am x && git -C {side} push --all", etl, side)
+
+
+def test_one_project_takes_no_extra_calls_of_git(repo, monkeypatch):
+    calls, real = [], secretscan._git
+    monkeypatch.setattr(secretscan, "_git", lambda *a, **kw: calls.append(a) or real(*a, **kw))
+    add_key(repo)
+    for command, found, n in (("git push", ["b.py:1"], 1), ("git commit -m x", [], 4), ("git status", [], 0)):
+        assert scan_two(command, repo) == found and len(calls) == n
+        calls.clear()
+
+
+@pytest.mark.parametrize("command", [
+    'FRONT=$PWD/frontend; cd etl && git push && cd "$FRONT" && git push', "cd etl && git push; X=../../b; git -C ${X}/y push",
+    'cd frontend && git push; cd etl; cd "$OLDPWD/../etl" && git push', 'cd etl && cd ../frontend && git push && cd "$OLDPWD" && git push',
+    'cd etl && git push; cd "$(cat ../where)" && git push', "cd etl && git push; cd `cat ../where` && git push"])
+def test_a_folder_in_a_variable_can_be_any_project(two, command):
+    for name in ("etl", "frontend"):
+        add_key(two / name)
+    assert sorted(scan_two(command, two)) == ["etl/b.py:1", "frontend/b.py:1"]
+    for same in ('"$(git rev-parse --show-toplevel)"', "$(git rev-parse --show-toplevel)", '"$(pwd)"', "`pwd`"):
+        assert scan_two(f"cd etl && cd {same} && git push", two) == ["etl/b.py:1"]   # the project it is in
+
+
+@pytest.mark.parametrize("command, said", [
+    ("echo k > new.py && git add new.py && git commit -m x", True), ("git add $FILES && git commit -m x", True),
+    ("git add {a,new}.py && git commit -m x", True),
+    ("git add nope.py && git commit -m x", False), ("echo k > a.log && git add old.log && git commit -m x", False),
+    ("ls && git add -A 2>&1 > out && git commit -m x", False)])
+def test_an_add_that_cannot_be_tried_first_is_said(repo, command, said):
+    (repo / ".gitignore").write_text("*.log\n")
+    (repo / "old.log").write_text("x\n")
+    ws = agent.Workspace(repo, _UI())
+    assert ws._secrets_in(command) == ""
+    assert ws.ui.infos == ["(no secret scan for a part of this command: what a `git add` in it takes isn't known yet)"] * said
+
+
+def test_the_persons_own_checkouts_are_scanned_from_a_chats_worktrees(two, tmp_path):
+    for name, at in (("etl", "a/etl"), ("frontend", "b/frontend")):
+        git(tmp_path / at, "worktree", "add", "-q", "-b", "side", str(tmp_path / "trees" / name))
+    add_key(two / "frontend")
+    chat = links.fill(two.with_name(f"{two.name}-1"), {name: tmp_path / "trees" / name for name in ("etl", "frontend")})
+    found = secretscan.scan_command(f"git -C {tmp_path / 'b/frontend'} push && git -C frontend push", chat, two, projects.inside(chat))
+    assert [f.file for f in found] == ["frontend/b.py"]
+
+
+def test_an_add_that_takes_too_long_leaves_the_rest_scanned(repo, monkeypatch):
+    real = secretscan._git
+
+    def slow(cwd, *args, env=None):
+        if args[0] == "add" and "sub" in args:
+            Path(env["GIT_INDEX_FILE"] + ".lock").touch()   # as git leaves it when it is stopped
+            raise OSError("the change is too large to scan")
+        return real(cwd, *args, env=env)
+    monkeypatch.setattr(secretscan, "_git", slow)
+    command = "git add sub; git add a.py && git commit -m x"
+    (repo / "a.py").write_text("x = 3\n")
+    with pytest.raises(secretscan.PartlyScanned, match="too large"):
+        scan(command, repo)
+    (repo / "a.py").write_text(f"k = '{AWS}'\n")
+    assert scan(command, repo) == ["a.py:1 (aws-access-token)"]
+
+
+def test_a_project_the_command_makes_is_not_the_one_around_it(repo):
+    add_key(repo, commit=False)
+    for make in ("mkdir new && cd new && git init", "git clone x new && cd new"):
+        with pytest.raises(OSError, match="isn't there yet"):
+            scan(f"{make} && git add . && git commit -m x", repo)
+    assert scan("mkdir new && cd new && git add -A && git commit -m x", repo) == ["b.py:1 (aws-access-token)"]
+    # When the clone fails, the lines after it work in the project itself.
+    for command in ("git clone -q x new\ncd new\ngit add -A\ngit commit -qm x\ngit push -q",
+                    "git -c a=b clone x new; cd new; git push; cd ..; git commit -am x", "gh repo clone x new; cd new; git commit -am x; git push",
+                    "cd typo; git add -A; git commit -m x; git push origin init"):
+        with pytest.raises(secretscan.PushApart):
+            scan(command, repo)
+    assert scan("cd typo; git push origin init", repo) == []
+    assert scan("git init -q new; pushd new; git add -A; git commit -m x", repo) == ["b.py:1 (aws-access-token)"]
+    assert scan("cd typo; git add -A; git commit -m clone", repo) == ["b.py:1 (aws-access-token)"]

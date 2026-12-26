@@ -1462,7 +1462,8 @@ class Workspace:
             return ("error: [fix-arg] NOT RUN: this commits and pushes in one command, so the commit can't be checked "
                     "for secrets first. Nothing happened. Run the push as its own command.")
         except (OSError, StopIteration) as e:
-            self.ui.info(f"(no secret scan before this command: {str(e)[:120]})")
+            what = "for a part of" if isinstance(e, secretscan.PartlyScanned) else "before"
+            self.ui.info(f"(no secret scan {what} this command: {str(e)[:120]})")
             return ""
         if not found:
             return ""
