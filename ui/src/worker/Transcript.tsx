@@ -2,6 +2,7 @@
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { LineIcon, MORE } from "../shared/chat/icons";
+import { Markdown } from "../shared/Markdown";
 import { groupLine } from "./model";
 import type { CallRow, EndItem, GroupItem, Item, NoteRow, ReplyItem, Row, RunItem, SayItem, ThinkRow } from "./model";
 
@@ -52,7 +53,7 @@ const end = (x: Item): EndItem | undefined => (x.kind === "end" ? x : undefined)
 
 export const Transcript = (p: { items: Item[]; toggle: (id: number) => void }): JSX.Element =>
   <For each={p.items} keyed={(x) => x.id}>{(item) => <Switch>
-    <Match when={say(item())}>{(x) => <div class="msg assistant" innerHTML={mentatMd.renderMarkdown(x().raw, x().streaming)} />}</Match>
+    <Match when={say(item())}>{(x) => <Markdown class="msg assistant" html={mentatMd.renderMarkdown(x().raw, x().streaming)} />}</Match>
     <Match when={group(item())}>{(x) => <Group item={x()} toggle={p.toggle} />}</Match>
     <Match when={reply(item())}>{(x) => <div class="msg user" data-turn={x().text}><span class="via">you to worker</span>{x().text}</div>}</Match>
     <Match when={run(item())}>{(x) => <div class="wk-run" data-tip={x().tip}>{x().text}</div>}</Match>
