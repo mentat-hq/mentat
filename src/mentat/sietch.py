@@ -552,7 +552,7 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: b
             files = [git / origin.removeprefix("file:")] if origin.startswith("file:") else []
             hooks = [(top or z) / os.path.expanduser(value) for z in places] if key == "core.hookspath" and value else []
             for p in (Path(os.path.normpath(x)).resolve() for x in (*files, *hooks)):
-                if not any(_in(p, z) and p != z for z in places) or _in(p, git):
+                if not any(_in(p, z) and p != z for z in places) or _in(git, p) or p in (git / "config", git / "config.worktree"):
                     continue
                 if hooks:
                     p = p.parent if p.name == "_" and p.parent not in places else p  # husky's start the ones in the folder above
@@ -752,6 +752,10 @@ def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
     return found
 
 
+# What git starts in a folder of hooks, and husky's own two. Other files there can be the project's.
+_HOOK = re.compile(r"(pre|post|p4)-[a-z-]+|(applypatch|prepare-commit|commit)-msg|update|proc-receive|reference-transaction|push-to-checkout|sendemail-validate|fsmonitor-watchman|h|husky\.sh")
+
+
 def _state(git: Path, zones: list[Path]) -> str:
     """What git starts programs from here. A repository deeper down isn't held as it is during a command, since each takes
     the sandbox time and couldn't be deleted. What a command changed in one is turned off after it."""
@@ -763,9 +767,8 @@ def _state(git: Path, zones: list[Path]) -> str:
             return None
     def text(p: Path) -> list | None:  # not its time: tools write their hooks again as they were
         try:
-            real = p.resolve()
             if p.is_symlink():
-                return [os.readlink(p), text(real) if inside(real) else None]
+                return [os.readlink(p), None if p.is_dir() else text(p.resolve())]
             s = p.stat()
             return look(p) if not p.is_file() or s.st_size > 1_000_000 or len(names) > 1000 else [s.st_mode, hashlib.sha256(p.read_bytes()).hexdigest()]
         except (OSError, RuntimeError):
@@ -779,10 +782,13 @@ def _state(git: Path, zones: list[Path]) -> str:
     except (OSError, RuntimeError, ValueError):
         config, top = "", git
     for p in dict.fromkeys([git / "hooks", *(p for t in (top, *_trees(git, zones)) for p in _settings_in(git, list(map(Path, zones)), t, make=False))]):
-        if p.is_symlink() or not p.is_dir():
-            names |= {str(p): text(p)} if os.path.lexists(p) else {}
-        for at, _, files in os.walk(p) if inside(Path(os.path.realpath(p))) else ():  # husky's are one deeper
-            names |= {str(f): text(f) for f in (Path(at, n) for n in files) if f.suffix != ".sample" and ".off-" not in f.name}
+        for d in (p, p / "_"):  # husky's are one deeper
+            if d.is_symlink() or d.is_file():
+                names[str(d)] = text(d)
+            real = Path(os.path.realpath(d))
+            for f in d.iterdir() if d.is_dir() and inside(real) and os.access(d, os.R_OK) else ():
+                if (_in(real, git) or _HOOK.fullmatch(f.name)) and f.suffix != ".sample" and ".off-" not in f.name:
+                    names[str(f)] = text(f)
     trees = {str(f): look(f) for n in ("commondir", "config.worktree") for f in git.glob(f"worktrees/*/{n}") if not (git / "worktrees").is_symlink()}
     own = {str(f): look(f) for f in (git / "commondir", git / "config.worktree", git / "config") if os.path.lexists(f)}
     return "state " + json.dumps([config, names, trees, own], sort_keys=True)
@@ -808,27 +814,25 @@ def _undo(git: Path, state: str, zones: list[Path]) -> list[str]:
         return []
     config, names, trees, own = json.loads(state[6:])
     config2, names2, trees2, own2 = json.loads(after[6:])
-    hooks = [Path(f) for f, now in names2.items() if now != names.get(f)]
-    folders = {Path(f).parent for f in {*trees, *trees2} if trees.get(f) != trees2.get(f)}
     more, at = git / "config.worktree", git / "config"
     other = own2.get(str(more)) != own.get(str(more)) and os.path.lexists(more)
     changed = own2.get(str(at)) != own.get(str(at)) and os.path.lexists(at) and (
         at.is_symlink() or not at.is_file() or at.stat().st_nlink > 1 or at.stat().st_size > 99_999 or not _values(config2) <= _values(config))
-    if (hooks or folders or other or changed or os.path.lexists(git / "commondir")) and ROOM.left():
+    if (names2 != names or trees2 != trees or other or changed or os.path.lexists(git / "commondir")) and ROOM.left():
         ROOM.end()  # what still runs could put a link in the place of a folder while mentat works in it
         return _undo(git, state, zones)
-    off = []
-    for f in hooks:
-        _away(f)
-        off.append(f"the hook {f.name}")
-    for t in folders:
-        off += _tree(t) if t.is_dir() and not t.is_symlink() else []
-    off += ["a file that sends git to other settings"] if _own_folder(git) else []
+    off = ["a file that sends git to other settings"] if _own_folder(git) else []
     off += _own_settings(more) if other else []
     if changed:
         _away(at)
         at.write_text(config)
         off.append("its settings, which are as before")
+    _, names2, trees2, _ = json.loads(_state(git, zones)[6:])  # with the settings from before: not what only the command calls a hook
+    for f in [Path(f) for f, now in names2.items() if now != names.get(f)]:
+        _away(f)
+        off.append(f"the hook {f.name}")
+    for t in {Path(f).parent for f in {*trees, *trees2} if trees.get(f) != trees2.get(f)}:
+        off += _tree(t) if t.is_dir() and not t.is_symlink() else []
     return off
 
 

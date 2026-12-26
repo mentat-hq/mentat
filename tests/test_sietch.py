@@ -887,8 +887,35 @@ def nested(tmp_path):
     return top
 
 
+def test_a_new_repository_with_nothing_added_starts_no_git(nested, tmp_path, monkeypatch):
+    _git(tmp_path, "init", "-q", "new"), _git(tmp_path / "new", "init", "-q", "inner")
+    asked, real = [], subprocess.run
+    monkeypatch.setattr(sietch.subprocess, "run", lambda a, *r, **k: asked.append(a[a.index("-C") + 1]) or real(a, *r, **k))
+    assert sietch._linked([tmp_path / "new"]) == [] == asked
+    assert sietch._linked([nested]) == [nested / "sub"] and str(nested) in asked
+    # Added later, also while a command still runs: seen at the next look.
+    _git(tmp_path / "new/inner", "commit", "-q", "--allow-empty", "-m", "x"), _git(tmp_path / "new", "add", "inner")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/inner"]
+    # Another folder moved to its place, then an empty one: neither keeps what was read before.
+    (tmp_path / "new").rename(tmp_path / "old"), nested.rename(tmp_path / "new")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+    (tmp_path / "new/.git").rename(tmp_path / "kept"), _git(tmp_path / "new", "init", "-q")
+    assert sietch._linked([tmp_path / "new"]) == []
+    (tmp_path / "new/.git").rename(tmp_path / "gone"), (tmp_path / "kept").rename(tmp_path / "new/.git")
+    assert sietch._linked([tmp_path / "new"]) == [tmp_path / "new/sub"]
+
+
+@pytest.mark.parametrize("says", ["gitdir:  g\n", "gitdir: g \n", "gitdir: g\t\n"])
+def test_a_way_that_git_reads_otherwise_is_still_asked_about(nested, says):
+    """The folder that mentat reads in this line is new and empty, the one git reads lists sub."""
+    line = says[len("gitdir: "):].rstrip("\n")
+    (nested / ".git").rename(nested / line), _git(nested, "init", "-q")
+    (nested / ".git").rename(nested / "g"), (nested / ".git").write_text(says)
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
 @pytest.mark.parametrize("spoil", ["empty", "HEAD", "no objects", "no refs", "linked HEAD", "closed objects"])
-def test_a_git_folder_that_git_passes_over_hides_nothing(nested, spoil):
+def test_a_git_folder_that_git_passes_over_is_still_asked_about(nested, spoil):
     """git then takes the folder itself, which is a repository's own folder too, and lists sub."""
     for f in (nested / ".git").iterdir():
         f.rename(nested / f.name)
@@ -907,7 +934,13 @@ def test_a_git_folder_that_git_passes_over_hides_nothing(nested, spoil):
             (nested / ".git/objects").chmod(0)
         else:
             (nested / ".git" / spoil[3:]).rename(nested / "away")
-    assert {(nested, None), (nested / "sub/.git", None)} <= sietch._found([nested.parent])
+    assert sietch._linked([nested]) == [nested / "sub"]
+
+
+def test_a_list_named_in_the_surroundings_is_still_asked_about(nested, tmp_path, monkeypatch):
+    (nested / ".git/index").rename(tmp_path / "list")
+    monkeypatch.setenv("GIT_INDEX_FILE", str(tmp_path / "list"))
+    assert sietch._linked([nested]) == [nested / "sub"]
 
 
 _SET = "git config core.fsmonitor $P"
@@ -953,19 +986,39 @@ def _alone(place, command):
     ("", "mkdir h && cp $T h/post-index-change && rm -rf .git/hooks && ln -s ../h .git/hooks", "cp $P a/x/h/post-index-change"),
     ("../../tools", "mkdir ../../tools && cp $T ../../tools/post-index-change", "cp $P tools/post-index-change"),
     ("", "cp $T s && ln -sf ../../s .git/hooks/post-index-change", "cp $P a/x/s"), ("", "true", "cp /bin/touch a/x/.git/hooks/post-index-change && chmod 100 a/x/.git/hooks/post-index-change"),
-    (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change")], ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet"])
+    (".later", "true", "mkdir a/x/.later && cp $P a/x/.later/post-index-change"), (".git/own", "mkdir .git/own", "cp $P a/x/.git/own/post-index-change"),
+    ("", "touch ~/.cache/s && chmod +x ~/.cache/s && ln -s ~/.cache/s .git/hooks/post-index-change", "cp $P ~/.cache/s")],
+    ids=["husky", "linked folder", "shared", "linked", "unreadable", "not there yet", "inside .git", "in the cache"])
 def test_a_hook_of_the_person_deeper_down_is_not_replaced(place, hooks, make, change):
     home, proj = place
     (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
     _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks]] if hooks else []))
     fill = lambda c: c.replace("$P", f"{proj}/p.sh").replace("$T", "/bin/true")
-    subprocess.run(["sh", "-ec", fill(make)], cwd=proj / "a/x", check=True)
+    subprocess.run(["sh", "-ec", fill(make)], cwd=proj / "a/x", check=True, env={**os.environ, "HOME": str(home)})
     had = sietch.repositories([proj])
     assert _alone(place, "true")[0] == 0 and sietch.settle([proj], had) == ""
     assert _alone(place, fill(change))[0] == 0
     assert "the hook " in sietch.settle([proj], had)
     subprocess.run(["git", "add", "-A"], cwd=proj / "a/x", capture_output=True)
     assert not (home / "STARTED").exists()
+
+
+@real
+@pytest.mark.parametrize("hooks, command, note", [
+    ("", "git -C a/x config core.hooksPath $PWD/tools", "as before"), ("", "git -C a/x config core.hooksPath $PWD/.git", "as before"), ("", "git -C a/x config core.hooksPath $PWD", "as before"),
+    (".", "cd a/x && echo 2 >> f && echo 3 > update.txt && git add -A && git -c user.name=a -c user.email=a@b.c commit -qm b", ""),
+    ("../../tools", "echo 2 >> tools/build.sh && mkdir tools/lib && echo 1 > tools/lib/update", "")])
+def test_only_hooks_are_put_away(place, hooks, command, note):
+    home, proj = place
+    (proj / "tools").mkdir(), (proj / "tools/build.sh").write_text("1\n"), (proj / "tools/pre-push").write_text("1\n")
+    _repo(proj), _repo(proj / "a/x", *([["core.hooksPath", hooks]] if hooks else []))
+    had = sietch.repositories([proj])
+    code, out = _alone(place, command)
+    assert code == 0, out
+    said = sietch.settle([proj], had)
+    assert note in said if note else said == ""
+    assert not [f for f in proj.rglob("*.off-*") if not f.name.startswith("config.off-")] and (proj / "tools/build.sh").exists()
+    assert subprocess.run(["git", "status"], cwd=proj / "a/x", capture_output=True).returncode == 0
 
 
 @real
