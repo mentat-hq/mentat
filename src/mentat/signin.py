@@ -146,15 +146,15 @@ _SPARSE = {"core.sparsecheckout", "core.sparsecheckoutcone", "index.sparse"}  # 
 
 
 def _shares(top: Path, own: Path | None, path: str) -> bool:
-    """Whether all of the settings are in the repository's one file, which commands can't change. With extensions.worktreeConfig
+    """Whether all of the settings are in the repository's one file, which commands can't change: read from there alone, as git does. With extensions.worktreeConfig
     each worktree can have more in its own folder. The main one's file is held in place too, once it exists: with the settings of `git sparse-checkout` alone it is fine."""
     try:
-        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", f"--git-dir={own or top / '.git'}", "config", "--type=bool", "extensions.worktreeConfig"],
+        r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "config", "--no-includes", "-f", str((own or top / ".git") / "config"), "--type=bool", "extensions.worktreeConfig"],
                            capture_output=True, text=True, timeout=10)
         if r.stdout.strip() != "true":
             return r.returncode == 1 or r.stdout.strip() == "false"  # 1: not set
         more = top / ".git/config.worktree"
-        if own is not None or not more.is_file() or more.is_symlink() or sietch.ROOM.busy():
+        if own is not None or not more.is_file() or more.is_symlink() or more.stat().st_nlink > 1 or sietch.ROOM.busy():  # a second name for it could be written to
             return False
         r = subprocess.run([shutil.which("git", path=path) or "/usr/bin/git", "config", "--no-includes", "-f", str(more), "--name-only", "--list"], capture_output=True, text=True, timeout=10)
         return r.returncode == 0 and set(r.stdout.split()) <= _SPARSE
