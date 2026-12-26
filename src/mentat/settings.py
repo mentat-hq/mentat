@@ -75,6 +75,8 @@ def _read(file: Path) -> dict:
 def _valid(s: Setting, value) -> bool:
     if isinstance(s.default, list):
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    if s.key == "webPort" and type(value) is int and value and not 1024 <= value < 65536:
+        return False
     return type(value) is type(s.default) and (not s.choices or value in s.choices)
 
 

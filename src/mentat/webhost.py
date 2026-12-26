@@ -15,7 +15,6 @@ import json
 import os
 import queue
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -57,7 +56,8 @@ class Host:
         self.closed = self.stale = False  # stale: the agent runs with older settings
         self._work_in(folders)
         self.parts = [Projects(self), Settings(self), Engine(self), Files(self)]
-        self._jobs = ThreadPoolExecutor(4, "mentat-page")
+        self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-save")
+        self.port = 0  # the page's
 
     def _work_in(self, folders: list[Path]) -> None:
         self.empty = not folders  # no project yet: an empty folder of mentat's own, for Settings and such
@@ -65,6 +65,7 @@ class Host:
             folders = [Path.home() / ".local" / "share" / "mentat" / "no-folder"]
             folders[0].mkdir(parents=True, exist_ok=True)
         self.folders = folders
+        self.sent: set[str] = set()  # messages that the agent hasn't taken up yet
         self.ready: dict | None = None
         self.up = self.running = self.ghost = False  # ghost: a chat that saves nothing, also after its agent starts again
         self.began = 0.0
@@ -95,16 +96,20 @@ class Host:
         """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
         self.publish({"type": "notice", "notice": name, "level": level, "text": text, **more})
 
-    def open(self, folders: list[Path]) -> None:
-        """Work in these. The person trusts them, and no run is going on: the parts ask `busy` first."""
+    def open(self, folders: list[Path], then: Callable[[], None] = lambda: None) -> str:
+        """Work in these, which the person trusts. `then` runs before the page hears more. Gives back why it can't."""
         with self.lock:
-            if self.running or self.closed or folders == self.folders and not self.empty:
-                return
+            if why := self.busy():
+                return why
+            then()
+            if self.closed or folders == self.folders and not self.empty:
+                return ""
             self._kill()
             self._work_in(folders)
             self.state.opened(folders[0])
             self.publish({"type": "cleared", "first": self.first()})
             self.start()
+        return ""
 
     def first(self) -> str:
         """The message that `mentat demo` left for this folder."""
@@ -125,7 +130,7 @@ class Host:
             if self.closed or self.proc:
                 return
             self.stale = False
-            env = dict(os.environ)
+            env = {**os.environ, "MENTAT_PAGE_PORT": str(self.port)}
             env["PATH"] = os.pathsep.join([str(Path.home() / ".local" / "bin"), env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])
             self.proc = proc = subprocess.Popen([*self.command, *(["--incognito"] if self.ghost else [])], cwd=self.folders[0], env=env, text=True, encoding="utf-8", errors="replace",
                                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -178,6 +183,7 @@ class Host:
             if proc is not self.proc:
                 return  # we stopped it ourselves
             self.proc, self.up = None, False
+            self.sent = set()
             if self.running:
                 self.running = False
                 self.publish({"type": "cancelled", "gone": True, "text": f"mentat's agent stopped unexpectedly (exit code {code}{why}) in the "
@@ -189,6 +195,8 @@ class Host:
     def _kill(self) -> None:
         proc, self.proc = self.proc, None
         self.up = self.running = False
+        self.sent = set()
+        self._stopped()
         if proc:
             proc.terminate()
             try:
@@ -199,8 +207,8 @@ class Host:
     def close(self) -> None:
         with self.lock:
             self.closed = True
-            self._stopped()
             self._kill()
+        self._turn.shutdown(wait=False, cancel_futures=True)
         self._jobs.shutdown(wait=False, cancel_futures=True)
 
     def _stopped(self) -> None:
@@ -228,8 +236,14 @@ class Host:
         news = "mentat is waiting for your answer." if kind in WAITS else ""
         if self.running and not (kind == "cancelled" and event.get("by") != "mentat") and time.monotonic() - self.began >= LONG:
             news = news or {"done": "mentat has finished.", "error": "mentat stopped with an error.", "cancelled": "mentat stopped."}.get(kind, "")
+        if kind == "taken":
+            self.sent.discard(event.get("mid"))
+            self.running = self.running or bool(event.get("run"))
+            return
         if kind in ENDS:
-            self.running = False
+            if kind == "cancelled":
+                self.sent.clear()
+            self.running = bool(self.sent)  # the next message is on its way to the agent
             self._stopped()
         elif kind == "steered":
             self.running = True  # sent at the very end of a run, it began the next one
@@ -277,7 +291,8 @@ class Host:
         if kind == "context" and message.get("op") == "open":
             kind = "context_open"  # shows a file: the agent has no part in it
         if part := next((p for p in self.parts if kind in p.KINDS), None):
-            self._jobs.submit(self._answer, part, message)
+            saves = getattr(part, "saves", None)
+            (self._turn if saves and saves(message) else self._jobs).submit(self._answer, part, message)
             return
         with self.lock:
             if kind == "webview_ready":
@@ -305,6 +320,8 @@ class Host:
                 if self.running and _text(message).strip():
                     self.send({"type": "steer", "id": f"w{time.time_ns()}", "text": _text(message).strip(), "via": "worker"})
                     self.publish({"type": "worker_reply", "job": message.get("job"), "text": _text(message).strip()})
+            elif kind == "task" and not _text(message).strip() and not message.get("images"):
+                pass  # the agent wouldn't answer
             elif kind == "task" and self.empty:  # it waits in the box until you picked a project
                 self.publish({"type": "cancelled", "text": ""})
                 self.publish({"type": "insert_input", "text": _text(message)})
@@ -316,6 +333,8 @@ class Host:
                     if not self.running:
                         self.began = time.monotonic()
                     self.draft, self.running = "", True
+                    if isinstance(mid := allowed.get("mid"), str):
+                        self.sent.add(mid)
                 self.send(allowed)
 
     def _answer(self, part, message: dict) -> None:
@@ -504,12 +523,13 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         except web.PortsTaken as e:
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1
+        host.port = door.server_port
         if folders:
             host.state.opened(folders[0])
 
         def address(wanted: list[str]) -> str:
-            if wanted:
-                host.open([Path(f) for f in wanted])
+            if folders := [Path(f) for f in wanted if isinstance(f, str) and Path(f).is_dir() and tui.is_trusted(Path(f))]:
+                host.open(folders)
             return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}"
         bell.answer(address)
         if not quiet:

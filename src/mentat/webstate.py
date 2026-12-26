@@ -43,6 +43,15 @@ class State:
             data[key] = [n for n in had if n != name] + ([name] if on else [])
         self._change(change)
 
+    def take(self, key: str, names: list[str]) -> None:
+        """What VS Code had, once and in one step: what you change here later wins."""
+        def change(data: dict) -> None:
+            moved = data.get("fromVSCode") if isinstance(data.get("fromVSCode"), list) else []
+            if key not in moved:
+                had = data.get(key) if isinstance(data.get(key), list) else []
+                data[key], data["fromVSCode"] = list(dict.fromkeys([*had, *names])), [*moved, key]
+        self._change(change)
+
     # ---------- projects ----------
 
     def projects(self) -> dict[str, dict]:

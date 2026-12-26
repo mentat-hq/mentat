@@ -32,7 +32,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -52,7 +52,8 @@ TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
 def own_ports() -> set[int]:
     """Every port the page may be on: Sietch keeps them out of a command's box, both ways."""
     from . import settings
-    return {*PORTS, settings.load()["webPort"]} - {0}
+    now = os.environ.get("MENTAT_PAGE_PORT", "")  # the page that started us keeps its port when the setting changes
+    return {*PORTS, settings.load()["webPort"], int(now) if now.isdigit() else 0} - {0}
 
 
 def policy(nonce: str) -> str:
@@ -157,7 +158,8 @@ class Door(ThreadingHTTPServer):
         uid = owner(client_address, self.server_address[:2])
         if uid == os.getuid() or (self.wsl and uid in (None, 0)):
             return True
-        request.sendall(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+        with suppress(OSError):  # it may be gone, and an error here would end the server
+            request.sendall(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
         return False
 
     def process_request(self, request, client_address) -> None:
@@ -404,7 +406,7 @@ class Bell:
                         caller.settimeout(5)
                         folders = json.loads(caller.makefile().readline(MAX_BODY) or "[]")
                         caller.sendall(address(folders if isinstance(folders, list) else []).encode())
-                    except (OSError, ValueError):
+                    except Exception:  # noqa: BLE001, S110  (one bad caller must not end this thread)
                         pass
 
     def ask(self, folders: Sequence[Path] = ()) -> str | None:

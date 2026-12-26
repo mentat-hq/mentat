@@ -119,9 +119,18 @@ def test_messages_that_wait_without_a_run_come_back_with_the_page(host):
 
 
 def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
-    host.on_message({"type": "task", "text": "one"})
-    for event in ({"type": "done"}, {"type": "run_start", "run": 1}):
-        host._from_agent(event)
+    host.on_message({"type": "task", "text": ""})
+    assert not host.busy()  # the agent wouldn't answer that
+    host._from_agent({"type": "ready"})
+    for mid in ("1", "2"):
+        host.on_message({"type": "task", "text": mid, "mid": mid})
+    host._from_agent({"type": "taken", "mid": "1", "run": True})
+    host._from_agent({"type": "done"})
+    assert host.busy() and host.open([host.folders[0].parent])  # the second is still on its way
+    host._from_agent({"type": "taken", "mid": "2", "run": True})
+    host._from_agent({"type": "done"})
+    assert not host.busy()
+    host._from_agent({"type": "run_start", "run": 1})
     assert host.busy()
 
 

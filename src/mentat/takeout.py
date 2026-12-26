@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import unquote, urlsplit
 
-from . import access, devchannel, presets, settings, vscode, webstate
+from . import access, devchannel, presets, settings, starter, vscode, webstate
 
 IDS = (vscode.MENTAT_EXT, devchannel.DEV_EXT)
 APPS = (("Code", ".vscode", "code", "Microsoft VS Code"), ("Code - Insiders", ".vscode-insiders", "code-insiders", "Microsoft VS Code Insiders"))
@@ -69,7 +69,7 @@ def _windows(local: Path, program: str, folder: str) -> list[str] | None:
     for c in vscode.wsl_code_candidates(local):
         cmd = Path(str(c).replace("Microsoft VS Code", folder)).with_name(f"{program}.cmd")
         if cmd.is_file():
-            return ["cmd.exe", "/c", subprocess.run(["wslpath", "-w", str(cmd)], capture_output=True, text=True, timeout=10).stdout.strip()]
+            return ["code.cmd", subprocess.run(["wslpath", "-w", str(cmd)], capture_output=True, text=True, timeout=10).stdout.strip()]
     return None
 
 
@@ -118,7 +118,13 @@ def _listed(file: Path) -> set[str]:
 
 def left(wsl: bool) -> list[str]:
     """For doctor: where mentat's extension still is."""
-    return [f"{ext} in {s.name}" + (f", profile {p}" if p else "") for s in _sides(wsl) for ext, p in _installed(s)]
+    out = []
+    for s in _sides(wsl):
+        try:
+            out += [f"{ext} in {s.name}" + (f", profile {p}" if p else "") for ext, p in _installed(s)]
+        except (OSError, ValueError) as e:
+            out.append(f"maybe in {s.name}, {e}")
+    return out
 
 
 # ---------- what VS Code remembers ----------
@@ -138,6 +144,8 @@ def _state(db: Path) -> dict[str, dict]:
                 raise ValueError("VS Code is writing to it, close VS Code")
             con = sqlite3.connect(Path(tmp, db.name))
             try:
+                if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'ItemTable'").fetchone():
+                    return {}  # VS Code made the file and never wrote to it
                 rows = con.execute("SELECT key, value FROM ItemTable WHERE key IN (?, ?)", IDS).fetchall()
             finally:
                 con.close()
@@ -179,20 +187,19 @@ def _distro() -> str:
 
 def _move_settings(sides: list[Side], dry: bool) -> list[str]:
     now = settings._read(settings.path())
-    if now.get(settings.SEEDED) and now.get(settings.ALLOW_SEEDED):
-        return []
     seen: dict = {}
     files = [f for s in reversed(sides) for f in (s.user and s.user / "settings.json", s.root and s.root / "data/Machine/settings.json")]
     for file in filter(None, [settings.vscode_file(), *files]):  # the later one counts: a server's own over the person's, as in VS Code
         seen |= {k.removeprefix("mentat."): v for k, v in _json(file).items() if k.startswith("mentat.")}
-    new = [k for k, v in seen.items() if k in settings.TABLE and k != settings.ALLOW and k not in now and settings._valid(settings.TABLE[k], v)]
-    new = ([] if now.get(settings.SEEDED) else sorted(new)) + (["your allowed commands"] if seen.get(settings.ALLOW) else [])
+    done = now.get(settings.SEEDED) and now.get(settings.ALLOW_SEEDED)
+    new = [] if done else [k for k, v in seen.items() if k in settings.TABLE and k != settings.ALLOW and k not in now and settings._valid(settings.TABLE[k], v)]
+    new = ([] if now.get(settings.SEEDED) else sorted(new)) + (["your allowed commands"] if seen.get(settings.ALLOW) and not done else [])
     own = seen.get("autoPresets")  # a setting until Dec 24 2026
     if isinstance(own, list) and own and not presets.path().exists():
         new.append("your Auto presets")
         if not dry:
             access.write_json(presets.path(), own)
-    if not dry:
+    if not dry and not done:
         settings.take_over(seen)
     return [f"Settings from VS Code: {', '.join(new)}."] if new else []
 
@@ -255,10 +262,10 @@ def _move_state(sides: list[Side], wsl: bool, dry: bool) -> tuple[list[str], lis
     usual, dev = ([had for ext, had in everywhere if ext == i] for i in IDS)
     for word, key in STARTERS.items():
         names, tried = ([n for had in some for n in had.get(f"mentat.{key}") or [] if isinstance(n, str)] for some in (usual or dev, dev))
-        if new := [n for n in dict.fromkeys(names) if n not in page.names(key)]:
+        if new := [n for n in dict.fromkeys(names) if n not in page.names(key) and key not in page.names("fromVSCode")]:
             lines.append(f"Starters from VS Code, {word}: {', '.join(new)}.")
-            for n in [] if dry else new:
-                page.mark(key, n, True)
+            if not dry:
+                page.take(key, new)
         if rest := [n for n in dict.fromkeys(tried) if n not in names]:
             lines.append(f"Not moved, {word} only in the dev copy: {', '.join(rest)}.")
     if any(had.get("mentat.swapped") for had in usual or dev):
@@ -280,16 +287,20 @@ def _take_out(side: Side, ext: str, profile: str | None) -> str:
     """'' or why it is still there."""
     try:
         tool = side.tool() if profile != "" else None
+        words = [*(["--profile", profile] if profile else []), "--uninstall-extension", ext]
+        if tool and tool[0] == "code.cmd":  # cmd.exe would take the quotes of two names with spaces apart
+            starter._powershell("$v = [Console]::In.ReadLine() | ConvertFrom-Json; $w = @($v.words); & $v.program @w; exit $LASTEXITCODE",
+                                json.dumps({"program": tool[1], "words": words}))
+            return ""
         if tool:
-            got = subprocess.run([*tool, *(["--profile", profile] if profile else []), "--uninstall-extension", ext], capture_output=True, text=True,
-                                 timeout=120, stdin=subprocess.DEVNULL, cwd="/mnt/c" if tool[0] == "cmd.exe" else None)
+            got = subprocess.run([*tool, *words], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
             said = [x for x in (got.stdout + got.stderr).splitlines() if "DEP0" not in x and "--trace-deprecation" not in x]
             return "" if got.returncode == 0 else " ".join(said)[-300:] or f"{tool[0]} failed"
         for folder in _folders(side, ext):
             if folder.is_symlink() or folder.resolve().parent != side.extensions.resolve():
                 return f"{folder} is a link, remove it yourself"
             shutil.rmtree(folder)
-    except (OSError, subprocess.SubprocessError) as e:
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
         return str(e)
     return ""
 
@@ -325,7 +336,10 @@ def run(wsl: bool, dry: bool = False, keep: bool = True) -> list[str]:
         for ext, profile in found:
             where = f"{ext} in {side.name}" + (f", profile {profile}" if profile else "")
             why = "" if dry else _take_out(side, ext, profile)
-            if not why and not dry and (ext, profile) in _installed(side):
-                why = "VS Code still lists it"
+            try:
+                if not why and not dry and (ext, profile) in _installed(side):
+                    why = "VS Code still lists it"
+            except (OSError, ValueError) as e:
+                why = str(e)
             lines.append(f"Still there: {where}. {why}" if why else f"Taken out: {where}.")
     return ["Only a look, nothing is changed. It would say:", *lines] if dry else lines

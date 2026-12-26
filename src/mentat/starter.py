@@ -73,7 +73,9 @@ def _put(file: Path, text: str) -> None:
     if file.exists() and not _ours(file):
         raise FileExistsError(f"{file} isn't mentat's, so it stays as it is")
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(text, encoding="utf-8")
+    new = file.with_name(f"{file.name}.new")  # in one step: half a file would never count as ours again
+    new.write_text(text, encoding="utf-8")
+    os.replace(new, file)
 
 
 # ---------- the app menu ----------
@@ -306,15 +308,19 @@ def boot(on: bool | None = None) -> bool:
         _put(_unit(), _service(mentat))
     except OSError as e:
         raise ValueError(str(e)) from None
-    for args in (("daemon-reload",), ("enable", UNIT)):
-        if (done := _user(*args)).returncode:
-            if before is None:  # left here it would look as if the person had turned it off
-                _unit().unlink()
-                wants.unlink(missing_ok=True)
-            else:
-                _unit().write_text(before, encoding="utf-8")
-            raise ValueError(f"systemd didn't take it: {done.stderr.strip()}")
-    if (LINGER / _name()).exists():
+    taken = False
+    try:
+        for args in (("daemon-reload",), ("enable", UNIT)):
+            if (done := _user(*args)).returncode:
+                raise ValueError(f"systemd didn't take it: {done.stderr.strip()}")
+        taken = True
+    finally:  # also after Ctrl+C
+        if not taken and before is None:  # left here it would look as if the person had turned it off
+            _unit().unlink()
+            wants.unlink(missing_ok=True)
+        elif not taken:
+            _unit().write_text(before, encoding="utf-8")
+    if before is not None or (LINGER / _name()).exists():  # they may have turned the start before the login off
         return True
     try:
         early = not subprocess.run(["loginctl", "--no-ask-password", "enable-linger", _name()], capture_output=True, timeout=30, check=False).returncode

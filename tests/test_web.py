@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -312,7 +313,17 @@ def test_a_connection_closed_one_way_is_refused(monkeypatch, wsl):
         door.close()
 
 
-def test_a_long_home_folder_is_no_problem_for_the_socket(tmp_path):
+def test_a_caller_that_hangs_up_while_it_is_refused_stops_nothing(door, monkeypatch):
+    monkeypatch.setattr(web, "owner", lambda *a: web.NOBODY)
+    for _ in range(300):
+        with socket.create_connection(("127.0.0.1", door.server_port), 5) as c:
+            c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            c.shutdown(socket.SHUT_WR)
+    with socket.create_connection(("127.0.0.1", door.server_port), 5) as c:
+        assert b" 403 " in c.recv(99)
+
+
+def test_a_long_home_folder_works_with_the_bell(tmp_path):
     bell = web.Bell(tmp_path / ("long" * 30))
     bell.answer(lambda folders: "an address")
     assert bell.ask() == "an address"

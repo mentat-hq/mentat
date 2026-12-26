@@ -68,7 +68,7 @@ class Repo:
         self.folder, self.quiet, self.git = folder, [*sietch._QUIET], _which("git", [folder])
         top = Path(os.fsdecode(self.run("rev-parse", "--show-toplevel").removesuffix(b"\n")) or "/nope")
         # its settings can say that it is about another folder
-        self.there = os.path.lexists(top / ".git") and folder.is_relative_to(top.resolve())
+        self.there = os.path.lexists(top / ".git") and folder.is_relative_to(top.resolve()) and self._own(top.resolve())
         if not self.there:
             return
         said = self.run("config", "--show-scope", "--name-only", "-z", "--list").decode(errors="surrogateescape").split("\0")
@@ -78,6 +78,21 @@ class Repo:
                     self.there = False
                 self.quiet += ["-c", f"filter.{name}.clean=", "-c", f"filter.{name}.process=", "-c", f"filter.{name}.required=false"]
         self.base = (self.run("rev-parse", "--verify", "-q", "HEAD") or self.run("hash-object", "-t", "tree", "--stdin")).decode().strip()
+
+    def _own(self, top: Path) -> bool:
+        """Whether what git reads is this project's. A .git can name any other repository, and its files would show here.
+        A copy (git worktree) and a submodule are known there by their folder, which a project can't write."""
+        at, common = (Path(os.fsdecode(self.run("rev-parse", "--path-format=absolute", what).removesuffix(b"\n")) or "/nope").resolve()
+                      for what in ("--git-dir", "--git-common-dir"))
+        if any(not (common / part).resolve().is_relative_to(common) for part in ("objects", "refs", "HEAD", "packed-refs")):
+            return False
+        if at == common:
+            back = os.fsdecode(self.run("config", "--file", str(at / "config"), "core.worktree").removesuffix(b"\n"))
+            return at == top / ".git" or bool(back) and (at / back).resolve() == top
+        try:
+            return at.parent == common / "worktrees" and Path((at / "gitdir").read_text().strip()).parent.resolve() == top
+        except (OSError, ValueError):
+            return False
 
     def run(self, *args: str, most: int = 8 * TEXT) -> bytes:
         """What it prints, `most` bytes and one. b"" when it fails."""
@@ -172,11 +187,28 @@ def _text(data: bytes) -> str:
 
 
 def _hide(line: str) -> str:
-    """A line of a .env without its value. Values can go over several lines, so what isn't plainly a name or a note goes too."""
+    """A line of a .env without its value. It can be the middle of a value that goes over several lines, such as a key:
+    what isn't plainly a name goes too, and = at the end of a key's last line isn't one."""
     name, is_one, value = line.partition("=")
-    if is_one:
+    if is_one and re.fullmatch(r"\s*(export\s+)?[A-Za-z_][\w.]{0,99}\s*", name) and value.strip() != "=" and (value.strip() or "_" in name or name == name.upper()):
         return name + "=" + (access.MASK if value.strip() else value)
-    return line if not line.strip() or line.lstrip().startswith("#") else access.MASK
+    return line if not line.strip() else access.MASK
+
+
+def _hide_text(text: str) -> str:
+    out, end = [], ""  # end: the quote that a value over several lines still waits for
+    for line in text.split("\n"):
+        if end:
+            out.append(access.MASK)
+        else:
+            out.append(line if line.lstrip().startswith("#") else _hide(line))
+            value = line.partition("=")[2].lstrip()
+            if line.lstrip().startswith("#") or value[:1] not in ("'", '"', "`") or not value:
+                continue
+            end, line = value[0], value[1:]
+        if end in line.replace("\\" + end, ""):
+            end = ""
+    return "\n".join(out)
 
 
 def _hide_diff(diff: str) -> str:
@@ -205,7 +237,7 @@ def _flag(exe: str, file: str, line: int) -> list[str]:
 
 
 def _windows(file: str) -> str:
-    done = subprocess.run(["wslpath", "-w", file], capture_output=True, text=True, timeout=10, check=False)
+    done = subprocess.run([_which("wslpath", [Path(file).parent]) or "/bin/wslpath", "-w", file], cwd="/", capture_output=True, text=True, timeout=10, check=False)
     if done.returncode or not done.stdout.strip():
         raise Nope("Windows can't reach that file.")
     return done.stdout.rstrip("\n")
@@ -261,8 +293,15 @@ class Files:
 
     def __init__(self, host: Host):
         self.host = host
-        self.named: set[str] = set()  # files that mentat itself named, also outside the project
+        self._named: tuple[list[Path], set[str]] = ([], set())
         self.context: dict = {}  # what the agent last said about the Context page
+
+    @property
+    def named(self) -> set[str]:
+        """Files that mentat itself named, also outside the project: for as long as this project is open."""
+        if self._named[0] is not self.host.folders:
+            self._named = (self.host.folders, set())
+        return self._named[1]
 
     def hear(self, event: dict) -> bool:
         kind = event.get("type")
@@ -358,7 +397,7 @@ class Files:
         if acc.is_secret(real) and not self._mentats(path):
             raise Nope("That file holds keys or passwords, so it isn't shown here. Your editor can open it.")
         ours = [*self._now().values(), *self._projects().values()]
-        return real, _read(real, TEXT, PICTURE), any(real.is_relative_to(f) for f in ours) and ".git" not in real.parts
+        return real, _read(real, TEXT, PICTURE), any(real.is_relative_to(f) for f in ours) and ".git" not in [p.casefold() for p in real.parts]
 
     def _file(self, path: str) -> dict:
         real, data, own = self._look(path)
@@ -368,7 +407,7 @@ class Files:
             return {"picture": f"data:image/{kind};base64,{base64.b64encode(data).decode()}"}
         text, whole = _text(data), len(data) <= TEXT
         if hidden := access.is_env_file(real) and not access.Access(self.host.root()).env_trusted():
-            text = "\n".join(map(_hide, text.split("\n")))
+            text = _hide_text(text)
         more = {"rev": hashlib.sha256(data).hexdigest()} if whole and not hidden else {}  # what a change of it starts from
         return {"text": text, "more": not whole, "eol": lineends.kind(data), "write": bool(more) and own and lineends.exact(data), **more}
 
@@ -459,6 +498,8 @@ class Files:
         if not pick:
             raise Nope("mentat found no editor on this computer.")
         _, label, exe, command = pick
+        if file.suffix == ".code-workspace" and command is _goto:
+            raise Nope(f"{label} would open the projects that this file names, so mentat doesn't open it there.")
         env = starter.screen()
         if detect_os() != "wsl" and not (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
             raise Nope(f"{label} needs a screen, and nobody is logged in on this computer's screen.")

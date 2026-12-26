@@ -7,16 +7,17 @@ from __future__ import annotations
 import os
 import re
 import select
-import shutil
 import signal
 import subprocess
 import sys
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, engine, sources
+from . import __version__, engine, llamacpp, sources, tui
 from .system import Runner
+from .webfiles import _which
 
 if TYPE_CHECKING:
     from .webhost import Host
@@ -28,6 +29,8 @@ PATIENCE = 1800  # seconds in which a download or an update has to say something
 def power(host: Host, act: str) -> None:
     """Start or stop llama.cpp, or free the GPU."""
     try:
+        if act == "stop" and any(llamacpp.busy(m["name"]) for m in engine.models() if m["loaded"]):
+            raise RuntimeError("a model is answering. Stop that run first, also in other windows")
         said = {"start": engine.start, "stop": engine.stop, "unload": engine.unload}[act]()
     except (OSError, RuntimeError, ValueError) as e:
         host.notice("engine", "error", f"{FAILED[act]}: {e}")
@@ -108,14 +111,16 @@ class Engine:
                 self.host.notice(f"model {name}", "warn", f"mentat doesn't know the model {name}. Pick another one in Settings.")
         if missing:
             names = ", ".join(missing)
-            self.start("models", f"Downloading {names}", ["models", "ensure"], lambda code, said: self.downloaded("models", names, code, said))
+            self.start("models", f"Downloading {names}", ["models", "ensure"], lambda code, said: self.downloaded("models", names, code, said, missing))
 
     def get(self, name: str) -> None:
         at = f"model {name}"
         self.start(at, f"Downloading {name}", ["use", name], lambda code, said: self.downloaded(at, name, code, said))
 
-    def downloaded(self, at: str, name: str, code: int, said: str) -> None:
+    def downloaded(self, at: str, name: str, code: int, said: str, again: Sequence[str] = ()) -> None:
         if code:
+            with self.lock:  # the next agent tries once more: there may be internet by then
+                self.offered.difference_update(again)
             self.host.notice(at, "error", f"{name} wasn't downloaded: {_last(said)}")
             return
         self.host.notice(at, "info", f"Downloaded {name}.")
@@ -133,6 +138,12 @@ class Engine:
     def start(self, at: str, title: str, words: list[str], done, stop: bool = True) -> None:
         with self.lock:
             if at in self.work or self.host.closed:
+                return
+            # An update takes mentat's program away for a moment, and what runs would miss it
+            why = "Wait for the update first." if "update" in self.work else "" if at != "update" else (
+                "Wait for the download first." if self.work else self.host.busy())
+            if why:
+                self.host.notice(at, "warn", why)
                 return
             self.work[at] = None
             self.stopped.discard(at)
@@ -171,6 +182,9 @@ class Engine:
         assert out
         while True:
             if not select.select([out], [], [], PATIENCE)[0]:
+                if not stop:  # half an update would leave no mentat
+                    self.host.notice(at, "warn", f"{title} takes very long. It goes on.", stop=False)
+                    continue
                 _end(proc)
                 return "it said nothing for half an hour"
             if not (new := os.read(out.fileno(), 65536)):
@@ -215,7 +229,7 @@ def _gb(model: dict) -> str:
 
 def _vram() -> dict | None:
     """The graphics card's memory now."""
-    smi = shutil.which("nvidia-smi") or "/usr/lib/wsl/lib/nvidia-smi"
+    smi = _which("nvidia-smi", [Path(f) for f in tui.trusted_folders()]) or "/usr/lib/wsl/lib/nvidia-smi"
     try:
         out = subprocess.run([smi, "--query-gpu=name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
                              capture_output=True, text=True, timeout=3, check=False).stdout

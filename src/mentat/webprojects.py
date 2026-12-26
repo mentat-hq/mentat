@@ -48,9 +48,11 @@ class Projects:
             self.asked = path
             self.host.publish({"type": "project_ask", **answer, "path": str(path), "name": path.name, "rules": any((path / r).exists() for r in RULES)})
             return
-        self.host.publish({"type": "project", **answer, "path": str(path), "name": path.name, **({"why": why} if why else {})})
+        said = {"type": "project", **answer, "path": str(path), "name": path.name}
         if not why:
-            self.host.open([path])
+            why = self.host.open([path], lambda: self.host.publish(said))
+        if why:
+            self.host.publish({**said, "why": why})
 
     def list(self, answer: dict) -> None:
         rows = self.host.state.projects()
@@ -63,4 +65,4 @@ class Projects:
 def why_not(path: Path) -> str:
     if path == Path() or not path.is_dir():
         return "That folder isn't there any more."
-    return HOME if path == Path.home().resolve() else ""
+    return HOME if Path.home().resolve().is_relative_to(path) else ""

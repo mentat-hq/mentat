@@ -333,3 +333,42 @@ def test_a_file_says_what_a_change_of_it_would_start_from(host, home):
         got = ask(host, "file", path=path)
         assert got.get("write", False) is False, path
     assert "rev" not in ask(host, "file", path=".env") and "rev" not in ask(host, "file", path="big.txt")
+
+
+def test_a_key_over_several_lines_shows_nothing(host):
+    (host.project / ".env").write_text('KEY="-----BEGIN KEY-----\nMIIEvQIBADAN\n# still inside\nc2VjcmV0LXRhaWwtb2Y=\n-----END KEY-----"\nURL=x\n?token=abc\nEMPTY=\n')
+    assert ask(host, "file", path=".env")["text"] == "KEY=••••\n••••\n••••\n••••\n••••\nURL=••••\n••••\nEMPTY=\n"
+    git(host.project, "add", "-f", ".env")
+    assert not any(v in ask(host, "change", path=".env")["diff"] for v in ("MII", "c2Vj", "token", "inside", "abc"))
+
+
+def test_a_git_that_names_another_repository_shows_nothing_of_it(host, home):
+    other, planted = home / "private", home / "planted"
+    other.mkdir()
+    git(other, "init", "-q", "-b", "main")
+    (other / "notes.txt").write_text("private words\n")
+    git(other, "add", ".")
+    git(other, "commit", "-qm", "x")
+    planted.mkdir()
+    (planted / ".git").write_text(f"gitdir: {other / '.git'}\n")
+    assert "no git" in ask(make([planted], home), "changes")["why"]
+    (planted / ".git").unlink()
+    git(planted, "init", "-q", "-b", "main")
+    (planted / ".git" / "commondir").write_text(str(other / ".git"))
+    assert "why" in ask(make([planted], home), "changes")
+    # What git itself makes is fine: a copy of a project beside it, and a submodule
+    git(other, "worktree", "add", "-q", str(home / "copy"))
+    (home / "copy" / "notes.txt").write_text("new\n")
+    assert [f["path"] for f in ask(make([home / "copy"], home), "changes")["files"]] == ["notes.txt"]
+    git(host.project, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(other), "sub")
+    assert ask(make([host.project / "sub"], home), "changes")["files"] == []
+
+
+def test_what_mentat_named_ends_with_the_project(host, home):
+    (home / "b").mkdir()
+    link = host.project / "rules.md"
+    link.symlink_to(home / ".ssh" / "id_rsa")
+    host.files.hear({"type": "context", "context": {"root": str(host.project), "rules": [{"path": str(link)}]}})
+    ask(host, "context", op="open", what="rules", index=0)
+    host.folders = [home / "b"]
+    assert "why" in ask(host, "file", path=str(link))

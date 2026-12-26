@@ -75,7 +75,12 @@ def make(home: Path, kind: str = "linux") -> dict:
         _program(home, server / "bin/abc/bin/code-server", ext)
         (home / "bin/cmd.exe").write_text(f'#!/bin/sh\ncase "$2" in echo*) echo "{win}/AppData/Roaming";; *) shift; exec "$@";; esac\n')
         (home / "bin/wslpath").write_text("#!/bin/sh\nfor last; do :; done\necho \"$last\"\n")
-        for f in ("cmd.exe", "wslpath"):
+        (home / "bin/powershell.exe").write_text(f"""#!{sys.executable}
+import json, subprocess, sys
+v = json.loads(sys.stdin.readline())
+sys.exit(subprocess.run([v["program"], *v["words"]]).returncode)
+""")
+        for f in ("cmd.exe", "powershell.exe", "wslpath"):
             (home / "bin" / f).chmod(0o755)
     elif kind == "code-server":
         ext, user = home / ".local/share/code-server/extensions", home / ".local/share/code-server/User"

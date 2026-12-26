@@ -281,29 +281,31 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     return 0
 
 
-def setup_app(r: Runner, m: Machine, ask: bool = False) -> None:
+def setup_app(r: Runner, m: Machine, ask: bool = False) -> bool:
     """mentat's page without a terminal: its entry in the app menu, a free port, its start with the computer.
-    `ask`: somebody can answer. Setup and every update run this."""
+    `ask`: somebody can answer. Setup and every update run this. True when it took the extension out of VS Code."""
     if m.os not in ("linux", "wsl"):
-        return
+        return False
     from . import starter, takeout
     wsl = m.os == "wsl"
-    for line in takeout.run(wsl, r.dry_run):
+    said = takeout.run(wsl, r.dry_run)
+    for line in said:
         print(f"  {line}")
+    out = any(line.startswith("Taken out: ") for line in said)
     if r.dry_run:
         print("  (would add mentat to your apps" + ("" if wsl else ", start it with the computer") + " and check its port)")
-        return
-    said = starter.install(wsl)
-    for line in said:
+        return False
+    for line in starter.install(wsl):
         (ok if starter.installed(wsl) else warn)(line)
     _page_port(wsl, ask)
     if wsl or starter.declined():
-        return
+        return out
     try:
         starter.boot(True)
         ok("mentat starts by itself from now on, without loading a model. To turn that off: mentat web --boot off")
     except ValueError as e:
         warn(str(e))
+    return out
 
 
 def _page_port(wsl: bool, ask: bool) -> None:
@@ -650,16 +652,18 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not r.dry_run:
             mentat_bin = shutil.which("mentat") or "mentat"
             return subprocess.run([mentat_bin, "update", "--ext-only"]).returncode
-    setup_app(r, detect())
+    out = setup_app(r, detect())
     if not newest:
         ok(f"mentat {__version__} is installed")
     if not r.dry_run:
         other = daemons.read_installed_stamp() != daemons.current_build()
         _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
         _models_after_update(r)
-        if other and not newest and sys.platform.startswith("linux"):
+        if other and sys.platform.startswith("linux"):
             from . import starter
             starter.renew()
+        if out and not sys.stdout.isatty():  # Update in VS Code started this, and mentat is gone from there now
+            _open_page([], stay=False)
     return 0
 
 
@@ -720,7 +724,7 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0 if done else 1
 
 
-def _open_page(folders: list[Path]) -> bool:
+def _open_page(folders: list[Path], stay: bool = True) -> bool:
     """The page in a window of its own, for these folders, which the person trusts. It asks nothing: there may be no terminal."""
     from . import starter
     wsl = detect_os() == "wsl"
@@ -736,7 +740,7 @@ def _open_page(folders: list[Path]) -> bool:
     if not address or not starter.open_window(address, wsl):
         bad("No browser opened mentat's page. This prints its address: mentat web")
         return False
-    if wsl:
+    if wsl and stay:
         if sys.stdout.isatty():
             print("  Leave this terminal open while you use the page, or open mentat from the Windows Start menu.", flush=True)
         starter.stay()

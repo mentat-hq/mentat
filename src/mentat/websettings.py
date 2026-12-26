@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, engine, llamacpp, settings, webengine
+from . import __version__, access, engine, llamacpp, settings, webengine
 from .settings import ALLOW, TABLE
 
 if TYPE_CHECKING:
@@ -101,6 +101,11 @@ class Settings:
         self.host._jobs.submit(self.state)
         return kind == "sites"
 
+    @staticmethod
+    def saves(m: dict) -> bool:
+        """These go one after the other: the last one counts."""
+        return m["type"] == "set_allow" or isinstance(m.get("msg"), dict) and m["msg"].get("type") in ("set", "reset")
+
     def handle(self, m: dict) -> None:
         kind = m["type"]
         if kind == "settings":
@@ -109,7 +114,10 @@ class Settings:
         elif kind == "get_allow":
             self.allowed()
         elif kind == "set_allow":
-            self.save(ALLOW, m.get("items"))
+            if isinstance(m.get("items"), list):  # nothing would mean: back to none
+                self.save(ALLOW, m["items"])
+            else:
+                self.allowed()
         elif kind == "starter_add":
             self.add_starter(m)
         else:
@@ -136,7 +144,7 @@ class Settings:
             self.host.send({"type": "sites", "act": act, "names": [str(n) for n in names[:200]], "every": m.get("every") is True, "id": str(m.get("id"))})
         elif kind == "sites" and act == "allow":
             self.host.send({"type": "sites", "act": "allow", "on": m.get("on") is True, "id": str(m.get("id"))})
-        elif kind in ("set", "reset") and isinstance(key, str) and key in LABELS:
+        elif kind in ("set", "reset") and isinstance(key, str) and key in LABELS and (kind == "reset" or m.get("value") is not None):
             saved = self.save(key, m.get("value") if kind == "set" else None)
             self.state()  # also after a no: the page then shows the old value again
             if saved:
@@ -291,7 +299,7 @@ def _checked(key: str, value):
         value = "" if value == ANY_EDITOR else value
         if value and value not in [i for i, _ in _editors()]:  # it names a program to run: only one that was offered
             raise ValueError("That editor isn't on this computer")
-    if not settings._valid(s, value) or isinstance(value, str) and len(value) > 200:
+    if not settings._valid(s, value) or isinstance(value, str) and (len(value) > 200 or not value.isprintable()):
         raise ValueError("mentat doesn't know that value")
     return None if value == s.default else value
 
@@ -320,7 +328,7 @@ def _starters(folder: Path, source: str, root: Path | None = None) -> list[dict]
         name = re.sub(r"[^a-z0-9-]+", "-", re.sub(r"(\.prompt)?\.md$", "", file.name, flags=re.I).lower()).strip("-")
         try:
             real = file.resolve(strict=True)
-            if not name or not real.is_file() or root and not real.is_relative_to(root.resolve()):
+            if not name or not real.is_file() or root and (not real.is_relative_to(root.resolve()) or access.is_env_file(real) or access.Access(root).is_secret(real)):
                 continue
             with open(real, "rb") as f:
                 body = f.read(MOST).decode("utf-8", "replace").removeprefix("\ufeff")

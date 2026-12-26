@@ -12,6 +12,8 @@ import json
 import shutil
 from pathlib import Path
 
+from . import access
+
 MODES = ("ask", "edit", "auto")  # Shift+Tab never reaches Hands-off, it only leaves it
 READING = "reading the clipboard"
 
@@ -40,14 +42,11 @@ def is_trusted(root: Path, store: Path | None = None) -> bool:
 
 def remember_trust(root: Path, store: Path | None = None) -> None:
     store = store or _store()
-    data = _load(store)
-    items = [x for x in data.get("trusted_folders", []) if isinstance(x, str)]
-    if str(root) not in items:
-        items.append(str(root))
-    data["trusted_folders"] = items
     try:
-        store.parent.mkdir(parents=True, exist_ok=True)
-        store.write_text(json.dumps(data, indent=2))
+        with access.one_writer(store.parent / "settings.lock"):  # Settings writes this file too
+            data = _load(store)
+            items = [x for x in data.get("trusted_folders", []) if isinstance(x, str)]
+            access.write_json(store, {**data, "trusted_folders": items if str(root) in items else [*items, str(root)]})
     except OSError:
         pass
 
