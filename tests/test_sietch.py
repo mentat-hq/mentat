@@ -940,6 +940,13 @@ def test_a_repository_at_any_depth_starts_nothing(place, first, second, at):
     assert not (home / "STARTED").exists(), r
 
 
+def _alone(place, command):
+    """run() without the look afterwards."""
+    home, proj = place
+    r = subprocess.run(approvals.sandbox_argv(command, [proj], proj, home), capture_output=True, text=True, timeout=30)
+    return r.returncode, r.stdout + r.stderr
+
+
 @real
 def test_a_repository_of_the_person_deeper_down_stays_as_it_is(place):
     home, proj = place
@@ -947,17 +954,17 @@ def test_a_repository_of_the_person_deeper_down_stays_as_it_is(place):
     _repo(proj), _repo(proj / "a/x", ["core.fsmonitor", "false"], ["alias.s", "status"])
     text = (proj / "a/x/.git/config").read_text()
     had = sietch.repositories([proj])
-    code, out = run(place, "cd a/x && echo 1 > f && git add f && git -c user.name=a -c user.email=a@b.c commit -qm f && git switch -qc more && cd ../.. && mv a b && mv b a")
+    code, out = _alone(place, "cd a/x && echo 1 > f && git add f && git -c user.name=a -c user.email=a@b.c commit -qm f && git switch -qc more && cd ../.. && mv a b && mv b a")
     assert code == 0, out
     assert sietch.settle([proj], had) == "" and (proj / "a/x/.git/config").read_text() == text
     had = sietch.repositories([proj])
-    assert run(place, "mkdir -p c/d && mv a/x c/d/y")[0] == 0
+    assert _alone(place, "mkdir -p c/d && mv a/x c/d/y")[0] == 0
     assert sietch.settle([proj], had) == "" and (proj / "c/d/y/.git/config").read_text() == text
     had = sietch.repositories([proj])
-    assert run(place, "git -C c/d/y config core.fsmonitor /bin/x; mv c/d/y c/z; mkdir -p k; git init -q k/n")[0] == 0
+    assert _alone(place, "git -C c/d/y config core.fsmonitor /bin/x; mv c/d/y c/z; mkdir -p k; git init -q k/n")[0] == 0
     assert "core.fsmonitor" in sietch.settle([proj], had) and "/bin/x" not in (proj / "c/z/.git/config").read_text()
     had = sietch.repositories([proj])
-    assert run(place, "rm -rf c k")[0] == 0 and sietch.settle([proj], had) == ""
+    assert _alone(place, "rm -rf c k")[0] == 0 and sietch.settle([proj], had) == ""
 
 
 @real
@@ -968,12 +975,12 @@ def test_what_a_command_changes_deeper_down_goes_back(place):
     x = proj / "a/x"
     (x / ".hooks").mkdir(), (x / ".hooks/pre-commit").write_text("#!/bin/sh\n")
     had, text = sietch.repositories([proj]), (x / ".git/config").read_text()
-    assert run(place, "cd a/x && git config alias.s '!/bin/x' && echo > .hooks/pre-push")[0] == 0
+    assert _alone(place, "cd a/x && git config alias.s '!/bin/x' && echo > .hooks/pre-push")[0] == 0
     note = sietch.settle([proj], had)
     assert "as before" in note and "pre-push" in note and (x / ".git/config").read_text() == text
     assert (x / ".hooks/pre-commit").exists() and not (x / ".hooks/pre-push").exists()
     had = sietch.repositories([proj])
-    assert run(place, "cd a/x && git remote add o https://example.com/x && git config --unset alias.s")[0] == 0
+    assert _alone(place, "cd a/x && git remote add o https://example.com/x && git config --unset alias.s")[0] == 0
     assert sietch.settle([proj], had) == "" and "example.com" in (x / ".git/config").read_text()
 
 
