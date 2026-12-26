@@ -29,9 +29,11 @@ def load() -> tuple[dict[str, dict], str]:
     if not isinstance(own, list):
         own, wrong = [], 'it must be a list: [{"name": "Builds", "allow": ["make"]}]'
     if wrong:  # nothing in it counts: which built-in ones did it change?
-        found = {k: p for k, p in found.items() if text is not None and not re.search(rf'"name"\s*:\s*"\s*{k}\s*"', text, re.I)}
+        found = {} if text is None else _unnamed(found, text)
     names = [_key(p.get("name")) if isinstance(p, dict) else "" for p in own]
     for key, p in zip(names, own):
+        if not key or not isinstance(p["name"], str):
+            found = _unnamed(found, json.dumps(p))
         why = _mistake(p) or (f"two presets are named {p['name']}" if names.count(key) > 1 else "")
         if why:
             wrong = why
@@ -39,6 +41,11 @@ def load() -> tuple[dict[str, dict], str]:
         else:
             found[key] = auto_preset({**p, "name": p["name"].strip()})
     return found, f"{path().name}: {wrong}" if wrong else ""
+
+
+def _unnamed(found: dict, text: str) -> dict:
+    """Without the built-in presets that this text, which can't be read as a preset, could be about."""
+    return {k: p for k, p in found.items() if k not in AUTO_PRESETS or k not in re.sub(r"base\W+\w+", "", text.lower()) and "\\u" not in text}
 
 
 def _key(name) -> str:

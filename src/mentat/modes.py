@@ -24,7 +24,7 @@ def apply_mode(agent, mode, folders=None, preset=None) -> tuple[str, list[Path],
             m = "edit"
     p = presets.find(preset or "default") if m == "auto" else None
     if m == "auto" and not p:  # deleted or misspelled since: Default could run what this one asked for
-        m, refused = "edit", [f"no Auto preset named {preset}"]
+        m, refused = "edit", [f"no Auto preset named {preset or 'Default'}"]
     agent.ws.ui.auto_edit = m in ("auto", "hands-off")
     agent.ws.ui.hands_off = zones
     if zones and getattr(agent, "access", None) is not None:

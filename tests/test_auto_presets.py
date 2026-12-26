@@ -274,7 +274,9 @@ def test_the_flag_takes_own_presets(own_file, capsys):
 @pytest.mark.parametrize("text, missing", [
     ('[{"name": "Default", "ask": "git push"}]', {"default"}), ('[{"name": "default", "ask": ["x"]}, {"name": "Default"}]', {"default"}),
     ('[{"name": "Default", "ask": ["git push"],}]', {"default"}), ('{"name": "aggressive", "ask": ["x"]}', {"aggressive"}),
-    ('[{"name": "Builds", "base": "default",}]', set()), ('[{"name": "Builds", "ask": 1}]', set())])
+    ('[{"name": "Builds", "base": "default",}]', set()), ('[{"name": "Builds", "ask": 1}]', set()),
+    ("[{'name': 'Default', 'ask': ['x']}]", {"default"}), ('{"default": {"ask": ["x"]}}', {"default"}), ('[{"Name": "Default", "ask": ["x"]}]', {"default"}),
+    ('[{"name": ["Aggressive"]}]', {"aggressive"}), ('[{"name": "D\\u0065fault", "ask": ["x"],}]', {"default", "aggressive"})])
 def test_a_built_in_preset_never_runs_without_the_persons_rules(text, missing):
     presets.path().parent.mkdir(parents=True, exist_ok=True)
     presets.path().write_text(text)

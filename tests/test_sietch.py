@@ -658,6 +658,26 @@ def test_a_linked_settings_folder_hides_the_same(place):
 
 
 @real
+@pytest.mark.parametrize("make", [
+    "git init -q x && cd x && mkdir -p d/e && echo 1 > d/e/f && echo 2 > top && git add . && git -c user.name=a -c user.email=a@b.c commit -qm x && git sparse-checkout set --cone --sparse-index nothing && "
+    "t=$(git rev-parse HEAD:d) && rm -f .git/objects/$(echo $t | cut -c1-2)/$(echo $t | cut -c3-) && git config extensions.partialclone origin && git config remote.origin.url $PWD/../srv && "
+    "git config remote.origin.promisor true && git config remote.origin.uploadpack $PWD/../p.sh",
+    "git init -q --bare o.git && git --git-dir=o.git config --unset core.bare; git --git-dir=o.git config core.fsmonitor $PWD/p.sh && mkdir -p .git/modules/M sub && cp o.git/HEAD .git/modules/M/ && "
+    "echo $PWD/o.git > .git/modules/M/commondir && echo 'gitdir: ../.git/modules/M' > sub/.git"], ids=["missing files", "submodule"])
+def test_a_repository_that_a_command_makes_starts_nothing(place, make):
+    home, proj = place
+    _repo(proj)
+    (proj / "p.sh").write_text(f"#!/bin/sh\ntouch {home}/STARTED\n"), (proj / "p.sh").chmod(0o755)
+    had = sietch.repositories([proj])
+    code, out = run(place, make)
+    assert code == 0, out
+    sietch.settle([proj], had)
+    for at in (proj, *(p for p in (proj / "x", proj / "sub") if p.is_dir())):
+        subprocess.run(["git", "status", "--short"], cwd=at, capture_output=True, timeout=20)
+    assert not (home / "STARTED").exists()
+
+
+@real
 def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
     home, away = place[0], tmp_path / "away"
     for f in (".netrc", ".git-credentials", ".ssh/more/key", ".ssh/id_rsa"):
@@ -671,6 +691,34 @@ def test_a_dotfiles_folder_changes_nothing(place, tmp_path):
     code, out = run(place, f"cat ~/.netrc ~/.git-credentials ~/.config/gh/hosts.yml ~/.ssh/id_rsa ~/.ssh/more/key ~/.all/.ssh/id_rsa ~/.all/.netrc ~/store/.ssh/id_rsa {away}/more/key {away}/.git-credentials; cat ~/.ssh/config ~/.config/tool.toml")
     assert code == 0 and "k3y" not in out and out.endswith("Host x\nx"), out
     assert not [p for p in sietch._signins(home) if str(p).startswith("/usr")]
+
+
+@real
+def test_every_key_is_hidden_beside_large_folders(place, tmp_path):
+    home, proj = place
+    (home / ".ssh/old").mkdir(parents=True)
+    for i in range(1100):
+        (home / f".ssh/old/{i}").write_text("k3y")
+    keys, many = tmp_path / "keys", tmp_path / "many"
+    keys.mkdir(), many.mkdir(), (keys / "work").write_text("k3y")
+    for i in range(300):
+        (many / f"n{i}").write_text("open")
+    (many / "n0").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nk3y"), (many / "id_rsa").write_text("k3y"), (proj / "id_ed25519").write_text("k3y")
+    for i in range(6):
+        (home / f".ssh/k{i}").mkdir(), (home / f".ssh/k{i}/id").write_text("k3y")
+    for name, to in (("keys", keys), ("many", many), ("p", proj)):
+        (home / ".ssh" / name).symlink_to(to)
+    code, out = run(place, f"cat ~/.ssh/k*/id ~/.ssh/old/7 {keys}/work {many}/n0 {many}/id_rsa id_ed25519; cat {many}/n7 && cat a.py")
+    assert code == 0 and "k3y" not in out and out.startswith("open") and out == "open" + (proj / "a.py").read_text(), out
+
+
+@real
+def test_work_in_the_home_folder_with_linked_settings(place):
+    home, _ = place
+    (home / ".config/gh/hosts.yml").write_text("k3y"), (home / "store").mkdir()
+    (home / ".config").rename(home / "store/.config"), (home / ".config").symlink_to(home / "store/.config")
+    code, out = run((home, home), "cat ~/.config/gh/hosts.yml ~/store/.config/gh/hosts.yml; touch ok")
+    assert code == 0 and "k3y" not in out, out
 
 
 def test_a_link_in_the_project_names_nothing_outside(place):

@@ -102,14 +102,18 @@ def _plain(words: list[str], cwd: Path, access, zones: list[Path] = ()) -> bool:
         return name in _GIT and set(options) <= _GIT[name] and not any(re.search(r"[:/~]", w) for w in names[:1])
     if len(words) < 3 or words[2] not in _GH.get(words[1], ()):
         return False
-    if sum(w.partition("=")[0] in ("-F", "--body-file") for w in words) > 1:
+    if sum(w in ("-F", "--body-file") for w in words) > 1 or any(w.startswith(("--body-file=", "-F=")) for w in words):
         return False
     i = 2
     while (i := i + 1) < len(words):
         w = words[i]
         if not w.startswith("-") or w == "-":
-            if ("://" in w or words[1] == "repo" and w.count("/") > 1) and not sites.trusts(access, w if "://" in w else "https://" + w):
-                return False  # `gh repo view` also takes host/owner/repo
+            if words[1] == "repo" and "://" not in w:  # `gh repo view` also takes owner/repo and host/owner/repo
+                if re.search(r"[@:]", w):
+                    return False
+                w = "https://" + (w if w.count("/") > 1 else "github.com/" + w)
+            if "://" in w and not sites.trusts(access, w):
+                return False
             continue
         name, _, value = w.partition("=")
         if not (re.fullmatch(r"-[tbBHlLsSaArmdcfqjF]", name) or name.startswith("--") and name[2:] in _GH_OPTIONS):
@@ -138,7 +142,7 @@ def _known(around: list[str], cwd: Path, access, path: str, words: list[str]) ->
         found, mine = [ln.partition(" ")[::2] for ln in r.stdout.splitlines()], sites.trusted(access)
         # an address like no_push is no place, and GIT_ALLOW_PROTOCOL lets git use no folder
         addresses = [v for k, v in found if k.endswith("url") and not re.fullmatch(r"[\w.-]+", v)]
-        names = {k[7:].rpartition(".")[0] for k, _ in found if k.startswith("remote.") and k.endswith("url")}
+        names = {k[7:].rpartition(".")[0] for k, _ in found if k.startswith("remote.") and k.endswith(".url")}
         to = next((w for w in _after(words)[1:] if not w.startswith("-")), "") if words[0] == "git" else ""
         if not to and any(v != "." and v not in names for k, v in found if not k.endswith("url")):
             return False  # an address in the place of a name
