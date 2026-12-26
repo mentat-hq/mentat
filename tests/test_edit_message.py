@@ -269,3 +269,10 @@ def test_a_message_of_a_run_that_never_ended_asks_first(repo, tmp_path):
     card = h.wait("edit_confirm")[0]
     h.close()
     assert card["risks"] == ["It was sent while mentat worked, so what that run changed after it goes too."]
+
+
+def test_a_later_worker_says_where_it_started(repo, tmp_path):
+    h = Harness(repo, tmp_path)
+    wt = _two_turns(h)
+    h.close()
+    assert [e["base"] for e in h.events("worktree")] == [wt.base, worktree.list_checkpoints(wt)[0]["sha"]]

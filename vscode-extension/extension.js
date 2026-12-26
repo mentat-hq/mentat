@@ -1279,7 +1279,7 @@ class MentatViewProvider {
     }
     if (ev.type === "worktree") {
       this._workRoot = path.join(String(ev.path), String(ev.prefix || ""));
-      if (ev.adopted) return;  // the panel drew it when it was made
+      if (ev.adopted) ev = { type: ev.type, base: ev.base };  // the panel drew it when it was made: only this worker's start is new
     }
     if (ev.type === "cleared") this._workRoot = null;
     if (ev.type === "incognito") {
@@ -1487,7 +1487,7 @@ class MentatViewProvider {
       if (typeof msg.mid === "string" && /^[a-z0-9]{1,64}$/i.test(msg.mid)) m.mid = msg.mid;
       if (Number.isInteger(msg.index) && msg.index >= 0) m.index = msg.index;
       this._takeBack(m);
-    } else if (msg.type === "restore_checkpoint" && /^[0-9a-f]{7,64}$/.test(String(msg.sha || ""))) {
+    } else if (msg.type === "restore_checkpoint" && /^([0-9a-f]{7,64}|start)$/.test(String(msg.sha || ""))) {
       this._takeBack({ type: "restore_checkpoint", sha: String(msg.sha) });
     } else if (msg.type === "update") {
       this._runUpdate();

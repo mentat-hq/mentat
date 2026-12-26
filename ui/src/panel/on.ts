@@ -136,7 +136,7 @@ export function on(ev: Msg): void {
     case "worktree": case "checkpoint": {
       // Undo points: each lands on the job that made it; an undo after the run lands on the last one.
       const id = s.curJob || v.cpJob;
-      if (id) { jobEvent(id, ev); v.cpJob = id; }
+      if (id) { jobEvent(id, ev); if (ev.type === "checkpoint" || ev.branch) v.cpJob = id; }
       break;
     }
     case "worker_reply": jobEvent(Number(ev.job), { type: "reply", text: ev.text || "" }); break;

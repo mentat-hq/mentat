@@ -618,7 +618,7 @@ class Workspace:
             self.ui.info("(" + notes + ")")
             emit = getattr(self.ui, "emit", None)
             if callable(emit):
-                emit({"type": "worktree", **trees.to_dict()})
+                emit({"type": "worktree", **trees.to_dict(), "base": "start"})
             notes = "\nnote: " + notes
         for name in names:
             if name in self.no_worktree:
