@@ -46,7 +46,7 @@ def shown(p: Path) -> str:
     try:
         return text(p)
     except ValueError:
-        return p.read_text(errors="replace")
+        return p.read_text("utf-8", errors="replace")
 
 
 def plain(text: str) -> str:
