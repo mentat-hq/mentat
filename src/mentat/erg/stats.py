@@ -9,6 +9,7 @@ tests/test_erg_stats.py checks each against results from R, SciPy and statsmodel
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -147,6 +148,21 @@ class Groups:
         one = self.pair(a, b)
         reach = _reach(len(self.means), one.df) * one.error
         return one.gap - reach, one.gap + reach
+
+    def gaps(self) -> dict[str, float]:
+        """How far each group lies from the middle of the others."""
+        return {g: m - statistics.median(v for h, v in self.means.items() if h != g) for g, m in self.means.items()}
+
+    def apart(self) -> tuple[str, str] | None:
+        """The one group that is clearly lower or higher than every other, while those can't all be told apart, and the one nearest to it."""
+        order = sorted(self.means, key=self.means.get)
+        if self.p >= LIMIT or len(order) < 3:
+            return None
+        for one in (order[0], order[-1]):
+            others = [g for g in order if g != one]
+            if all(self.pair(one, g).p < LIMIT for g in others) and not all(self.pair(g, h).p < LIMIT for i, g in enumerate(others) for h in others[:i]):
+                return one, min(others, key=lambda g: abs(self.pair(one, g).gap))
+        return None
 
     def letters(self) -> dict[str, str] | None:
         """Groups that share a letter can't be told apart, A for the highest. {} if the overall test isn't clear, None if 26 letters aren't enough."""

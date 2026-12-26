@@ -1,0 +1,130 @@
+"""The picture of a chart: its numbers, and the page that holds them."""
+import base64
+import hashlib
+import json
+import random
+import re
+import sys
+from datetime import datetime, timedelta
+
+import pytest
+
+from mentat.erg import chart, picture
+
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
+
+
+@pytest.fixture
+def show(tmp_path, duckdb):
+    """A description's picture, as the page holds it."""
+    def one(rows, **d):
+        f = tmp_path / "lots.csv"
+        f.write_text("\n".join(rows) + "\n")
+        found = chart.answer(f, {"chart": "compare", "y": "hardness", "group": "press"} | d, tmp_path / "home", draw=True)
+        page = found.page.read_text()
+        return json.loads(re.search(r'<script id="picture" type="application/json">(.*?)</script>', page, re.DOTALL)[1]) | {"page": page, "file": found.page}
+    return one
+
+
+def _lots(n=400, low="P2", gap=3.0, minutes=300):
+    r, t, rows = random.Random(1), datetime(2026, 3, 2, 6), ["lot,press,when,batch,hardness"]
+    for i in range(n):
+        p = f"P{i % 4 + 1}"
+        rows.append(f"L{i},{p},{t + timedelta(minutes=i * minutes):%Y-%m-%d %H:%M},B{i // 100},{90 + r.gauss(0, 1) - gap * (p == low):.3f}")
+    return rows
+
+
+def test_trend_and_boxes(show):
+    p = show(_lots(), x="when")
+    assert p["title"] == "P2 runs 2.99 below the middle of the others" and p["stands"] == 1
+    assert "400 readings, a line's point is the mean of a week. Groups differ, p < 0.001." in p["about"]
+    assert [(g["name"], g["n"], g["letter"]) for g in p["groups"]] == [("P1", 100, "A"), ("P2", 100, "B"), ("P3", 100, "A"), ("P4", 100, "A")]
+    p2 = p["groups"][1]
+    assert sum(t[2] for t in p2["trend"]) == 100 and len(p2["trend"]) == 12 and p2["gap"] == pytest.approx(-2.99, abs=0.01)
+    assert p2["box"] == sorted(p2["box"]) and p2["out"] == len(p2["far"])
+    assert len(p["dots"]) == 3 * 400
+    lo, hi = p["x"]["range"]
+    first = datetime(2026, 3, 2, 6)
+    assert lo < (first - datetime(1970, 1, 1)).total_seconds() * 1000 < p2["trend"][0][0] < p2["trend"][-1][0] < hi  # the file's own clock, whatever zone this computer is in
+
+
+def test_one_wild_reading_does_not_flatten_it(show):
+    rows = [*_lots(), "L900,P1,2026-03-05 10:00,B1,9000", "L901,P1,2026-03-05 11:00,B1,-5000"]
+    p = show(rows, x="when")
+    assert p["y"][1] < 100 and (p["below"], p["above"]) == (1, 1) and len(p["dots"]) == 3 * 400
+
+
+def test_times_shared_by_the_groups_have_a_point_each(show):
+    rows = [re.sub(r"(\d{4}-\d\d-\d\d) \d\d:\d\d", lambda m: m[1], r) for r in _lots(minutes=15)]
+    p = show(rows, x="when")
+    assert p["each"] == 0 and len(p["groups"][0]["trend"]) == 5 and "a line's point" not in p["about"]
+
+
+def test_boxes_per_batch(show):
+    p = show([*_lots(), "L900,P1,2026-03-05 10:00,B9,90"], x="batch")
+    assert p["x"]["places"] == ["B0", "B1", "B2", "B3", "B9"] and len(p["cells"]) == 17 and not p["points"] and p["dots"]
+    assert p["cells"][-1] == [4, 0, [90.0] * 5, 1]  # one reading is no box
+
+
+def test_without_x_and_with_a_filter(show):
+    p = show(_lots(gap=0), where=[["batch", "=", "B1"]])
+    assert p["x"] is None and p["dots"] == [] and p["title"] == "No press stands out" and p["about"].startswith("batch = B1, 100 readings.")
+    assert all(g["letter"] == "" and g["gap"] is None for g in p["groups"])
+
+
+def test_few_readings_are_no_box_and_rows_without_a_time_are_told(show):
+    p = show([*_lots(), "L900,P9,,B1,88", "L901,P9,,B1,89"], x="when")
+    nine = next(g for g in p["groups"] if g["name"] == "P9")
+    assert nine["box"] is None and sorted(v for v, _ in nine["far"]) == [88, 89] and nine["trend"] == []
+    assert p["about"].endswith("2 without when, or with one far off, are only in the boxes on the right.")
+
+
+def test_groups_that_are_numbers_are_named(show):
+    assert show([r.replace(",P", ",") for r in _lots()])["title"] == "press 2 runs 2.99 below the middle of the others"
+
+
+def test_the_page_runs_only_its_own_code(show):
+    p = show([r.replace("P2", "</script><script>alert(1)</script>") for r in _lots()], x="when")
+    assert p["groups"][0]["name"] == "</script><script>alert(1)</script>"
+    codes = re.findall(r"<script>(.*?)</script>", p["page"], re.DOTALL)
+    assert len(codes) == 1 and "alert(1)" not in codes[0] and "<title>&lt;/script&gt;" in p["page"]
+    assert f"default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; script-src 'sha256-{base64.b64encode(hashlib.sha256(codes[0].encode()).digest()).decode()}'" in p["page"]
+    assert p["file"].stat().st_mode & 0o077 == 0
+
+
+def test_a_stretch_of_time_fits_the_readings():
+    def of(days, readings, n=10_000):
+        return picture._stretch({"a": 0, "b": days * 86_400_000, "n": n, "readings": readings, "k": 4})[0]
+    assert [of(1, 10_000), of(30, 10_000), of(365, 300), of(9000, 10_000)] == ["an hour", "a day", "12 weeks", "about a year"]
+    assert of(30, 10_000, n=30) == ""
+
+
+def test_a_shifted_batch_is_on_the_scale(show):
+    p = show([*_lots(), *(f"L{i},P1,2026-06-01 10:00,B8,{140 + i % 7}" for i in range(30))], x="batch")
+    assert p["y"][1] > 142 and p["above"] < 30
+
+
+def test_a_date_far_off_does_not_squeeze_the_rest(show):
+    p = show([*_lots(), "L900,P1,9999-12-31 00:00,B1,90", "L901,P1,1900-01-01 00:00,B1,90"], x="when")
+    assert p["x"]["range"][1] - p["x"]["range"][0] < 100 * 86_400_000 and len(p["dots"]) == 3 * 400
+    assert "2 without when, or with one far off" in p["about"]
+
+
+def test_before_1970_each_reading_is_in_its_own_stretch(show):
+    p = show([re.sub(r"2026-(\d\d)", r"1926-\1", r) for r in _lots()], x="when")
+    ends = p["x"]["range"]
+    assert all(ends[0] < t[0] < ends[1] for g in p["groups"] for t in g["trend"]) and len(p["groups"][0]["trend"]) == 12
+
+
+def test_groups_the_title_names_have_a_color(show):
+    r = random.Random(2)
+    p = show(["press,hardness", *(f"T{i % 6},{i % 6 * 2 + r.gauss(0, 1):.2f}" for i in range(300))])
+    names = [g["name"] for g in p["groups"]]
+    assert p["title"].startswith("T5 runs ") and p["title"].endswith("above T0") and {"T5", "T0"} <= {names[i] for i in p["colored"]} and len(p["colored"]) == 4
+
+
+def test_the_numbers_stay_when_the_picture_fails(show, tmp_path, monkeypatch):
+    show(_lots())
+    monkeypatch.setattr(picture, "compare", lambda *a: 1 / 0)
+    found = chart.answer(tmp_path / "lots.csv", {"chart": "compare", "y": "hardness", "group": "press"}, tmp_path / "home", draw=True)
+    assert found.page is None and found.text().startswith("P2 is lower") and "The picture couldn't be drawn" in found.text()

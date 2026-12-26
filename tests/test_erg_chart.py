@@ -27,7 +27,7 @@ def ask(tmp_path_factory, duckdb, monkeypatch):
                     rows.append(f"B{d:02}{p}{i},{p},{r.choice('XYZ')},2026-11-{d + 1:02},{110 + d * .1 - 6 * (p == 'P3') + r.gauss(0, 3) - blend:.1f},{r.gauss(250, 2):.1f},{blend:.1f},{'night' if i else 'day'}")
         rows.append("late,P9,X,2026-11-30,90,250,,night")
         f.write_text("\n".join(rows) + "\n")
-    return lambda **d: chart.answer(f, d or None)
+    return lambda **d: chart.answer(f, d or None).text()
 
 
 def test_without_a_description_it_lists_the_columns(ask):
@@ -97,7 +97,7 @@ def test_numbers(x, want):
 def test_columns_named_like_ours_and_empty_groups(tmp_path, duckdb):
     f = tmp_path / "odd.csv"
     f.write_text("x,y,g,n,v\n" + "".join(f"7,{i % 5},{'' if i % 4 == 0 else 'a|b' if i % 2 else 'c'},{i},{'' if i % 7 == 0 else i % 3 + 1}\n" for i in range(84)))
-    ask = lambda **d: chart.answer(f, d, tmp_path / "home")  # noqa: E731
+    ask = lambda **d: chart.answer(f, d, tmp_path / "home").text()  # noqa: E731
     assert ask(chart="scatter", x="x", y="v").startswith("There are too few different values to say whether v moves with x.")
     assert "| (empty) | 21 |" in ask(chart="scatter", x="n", y="y", group="g") and "| a/b | 42 | " in ask(chart="histogram", y="y", group="g")
     said = ask(chart="bar", x="g", y="v")

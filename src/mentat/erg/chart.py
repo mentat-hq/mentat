@@ -1,4 +1,4 @@
-"""From a chart's description to its numbers and the sentences about them. Agents and the terminal read the text; the chart tab draws the same numbers.
+"""From a chart's description to its numbers and the sentences about them. Agents and the terminal read the text; picture.py draws the same numbers.
 
 Nothing here is worked out by the model: the test is chosen by what the data looks like, and every p says what it means.
 """
@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import data, duck, spec, stats
+from . import data, duck, picture, spec, stats
 
 SHOWN = 20  # rows of a table in the text
 CELLS = 200_000  # groups times shared times
@@ -21,6 +21,8 @@ class Answer:
     head: str  # the one sentence that answers the question
     table: list[list[str]] = field(default_factory=list)  # the first row names the columns
     more: list[str] = field(default_factory=list)  # what the test says, and what was decided on the way
+    test: stats.Groups | None = None
+    page: Path | None = None  # the picture, to open in a browser
 
     def text(self) -> str:
         rows = self.table[:SHOWN + 1] if len(self.table) <= SHOWN + 1 else [*self.table[:SHOWN // 2 + 1], *self.table[-SHOWN // 2:]]
@@ -32,24 +34,35 @@ class Answer:
 
 
 def answer(path: str | Path, description: str | dict | None = None, home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-           say: Callable[[str], None] = lambda text: None) -> str:
-    """The text for one chart, or what is in the file if there is no description. Raises DataError with a sentence that says how to fix it."""
+           say: Callable[[str], None] = lambda text: None, draw: bool = False) -> Answer:
+    """The text for one chart, and with `draw` its picture, or what is in the file if there is no description. Raises DataError with a sentence that says how to fix it."""
     table = data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
-        return f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns)}" + "".join(f"\n{n}" for n in notes)
+        return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns)}" + "".join(f"\n{n}" for n in notes))
     try:
         d = json.loads(description) if isinstance(description, str) else description
     except ValueError as e:
         raise duck.DataError(f"The description is one JSON object, and this isn't valid JSON: {e}.") from None
     if isinstance(d, dict) and isinstance(d.get("ask"), str):
-        return f"Ask the user: {d['ask']}"
+        return Answer(f"Ask the user: {d['ask']}")
     if wrong := spec.problem(d, table.columns):
         raise duck.DataError(wrong)
     used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}
-    found = KINDS[d["chart"]](d, table, lambda sql: duck.query(sql, table.files, stopped=stopped, say=say))
+
+    def ask(sql):
+        return duck.query(sql, table.files, stopped=stopped, say=say)
+    found = KINDS[d["chart"]](d, table, ask)
     found.more += [f"Note: {n}." for n in table.notes if n.split(": ")[0] in used or ": " not in n]
-    return found.text()
+    if draw and d["chart"] != "compare":
+        found.more.append("Only compare has a picture so far, this one is text.")
+    elif draw:
+        try:
+            drawn = picture.compare(d, table, _rows(d, table), ask, found.test)
+            found.page = picture.save(drawn, f"{table.source}\n{json.dumps(d, sort_keys=True)}", home) if drawn else None
+        except (duck.DataError, OSError, ValueError, ArithmeticError, LookupError) as e:  # the numbers above hold all the same
+            found.more.append(f"The picture couldn't be drawn: {e}")
+    return found
 
 
 # ---- how numbers and chances are written ----
@@ -102,6 +115,7 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
         same = f" within the same {d['x']}"
     else:
         same = ""
+    found.test = test
     found.head, letters = _headline(d, test, same), test.letters()
     if letters:
         found.table[0].append("same letter = can't be told apart")
@@ -143,12 +157,9 @@ def _headline(d: dict, test: stats.Groups, same: str) -> str:
     low, high = order[0], order[-1]
     if test.p >= stats.LIMIT:
         return f"The groups of {d['group']} can't be told apart in {d['y']}{same} ({chance(test.p)})."
-    if len(order) > 2:  # one that stands apart from all others is the news
-        for one, side in ((low, "lower"), (high, "higher")):
-            others = [g for g in order if g != one]
-            if all(test.pair(one, g).p < stats.LIMIT for g in others) and not all(test.pair(g, h).p < stats.LIMIT for i, g in enumerate(others) for h in others[:i]):
-                near = min(others, key=lambda g: abs(test.pair(one, g).gap))
-                return f"{one} is {side} than every other {d['group']} in {d['y']}{same}: {num(abs(test.pair(one, near).gap))} {'below' if one == low else 'above'} the nearest, {near} ({chance(test.p)}*)."
+    if apart := test.apart():  # one that stands apart from all others is the news
+        one, near = apart
+        return f"{one} is {'lower' if one == low else 'higher'} than every other {d['group']} in {d['y']}{same}: {num(abs(test.pair(one, near).gap))} {'below' if one == low else 'above'} the nearest, {near} ({chance(test.p)}*)."
     said = f"{d['y']} differs between the groups of {d['group']}{same} ({chance(test.p)}*): "
     if test.pair(high, low).p >= stats.LIMIT:
         return said + f"{high} is highest and {low} lowest, but no single pair is clear."
