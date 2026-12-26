@@ -66,8 +66,10 @@ def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
         return f'"x" of a scatter has to be a number or a time, {d["x"]} is {_a(columns[d["x"]])}. "compare" takes it as "group".'
     if (chart == "line" or d.get("per")) and not d.get("x"):
         return '"per" needs "x", a time.'
-    if (chart == "line" or d.get("per")) and columns[d["x"]].kind != "time":
+    if (chart == "line" or d.get("per")) and columns[d["x"]].kind != "time" and (d.get("per") or not columns[d["x"]].whole):  # a line goes along weeks 1 to 53 too
         return f'"x" has to be a time for {"a line" if chart == "line" else "per"}, {d["x"]} is {_a(columns[d["x"]])}.' + (' Use "bar".' if chart == "line" else ' Leave "per" out.')
+    if d.get("per") and (own := columns[d["x"]].per) and WORDS["per"].index(d["per"]) < (*WORDS["per"], "quarter").index(own):
+        return f'{d["x"]} only says the {own}, so "per" can\'t be {d["per"]}. Leave "per" out.'
     where = d.get("where") or []
     if wrong := _where(where, columns):
         return wrong

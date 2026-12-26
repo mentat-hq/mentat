@@ -78,3 +78,10 @@ def test_a_date_that_is_mostly_missing_is_no_pair(tmp_path, duckdb):
     t = data.table(f, tmp_path / "home")
     seen = layout.read(t, lambda sql: duck.query(sql, t.files))
     assert seen.dates == {} and seen.unit is None and seen.units == 90
+
+
+def test_settings_with_a_unit_are_steps(tmp_path, duckdb):
+    f = tmp_path / "a.csv"
+    f.write_text("supply,nm\n" + "".join(f"{(3.3, 5, 12)[i % 3]} V,{i * 1.7:.1f}\n" for i in range(90)))
+    t = data.table(f, tmp_path / "home")
+    assert layout.read(t, lambda sql: duck.query(sql, t.files)).coded == ["supply"] and t.columns["supply"].says() == "number, 3.3 to 12 V"

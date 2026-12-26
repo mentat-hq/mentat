@@ -71,6 +71,17 @@ def test_scatter(ask):
     assert "P1 falls by" in said and "P4 falls by" in said and "It allows for all 4 groups" in said
 
 
+def test_weeks_as_numbers(tmp_path, duckdb):
+    f = tmp_path / "a.csv"
+    f.write_text("week,nm\n" + "".join(f"{w},{100 + w + i}\n" for w in range(1, 54) for i in range(3)))
+
+    def ask(**d):
+        return chart.answer(f, d, tmp_path / "home").text()
+    said = ask(chart="scatter", x="week", y="nm")
+    assert said.startswith("nm on average per 1 week: up 1.") and "No p here: neighbours in time" in said and "p <" not in said
+    assert "| 1 | 102 |" in ask(chart="line", x="week", y="nm") and "| 53 | 53 |" not in ask(chart="compare", y="nm", group="week")
+
+
 def test_histogram_bar_and_line(ask):
     said = ask(chart="histogram", y="blend_min")
     assert said.startswith("Half of the blend_min values lie between ") and "Rows without a value of blend_min: 1." in said

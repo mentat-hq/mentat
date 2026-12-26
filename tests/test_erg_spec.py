@@ -33,10 +33,10 @@ BOX = {"chart": "compare", "y": "nm", "group": "tool"}
     ({"chart": "compare", "y": "nm"}, '"compare" needs "group", a column name'), ({"chart": "wafer", "y": "nm"}, 'needs "style": heat, contour, bins'),
     (BOX | {"y": "NMM"}, "Did you mean nm?"), (BOX | {"y": "humidity"}, "There are: lot, started, tool"), (BOX | {"stat": "mean"}, 'has no "stat". It takes: y, group, x, per, unit, points, where'),
     (BOX | {"group": ["tool", "ok"]}, "takes one name"), (BOX | {"points": "yes"}, "true or false"), (BOX | {"y": "tool"}, '"y" has to be a number, tool is text'),
-    ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 50 fit"), (BOX | {"x": "temp_c"}, "at most 50 fit"),
-    (BOX | {"y": "temp"}, "Did you mean temp_c?"), (BOX | {"group": "lot"}, "lot has about 900 different values, at most 50 fit"), ({"chart": "bar", "x": "tool", "y": "lot"}, 'leave "y" out'),
+    ({"chart": "bar", "x": "tool", "stat": "mean"}, 'mean needs "y"'), ({"chart": "bar", "x": "lot"}, "at most 53 fit"), (BOX | {"x": "temp_c"}, "at most 53 fit"),
+    (BOX | {"y": "temp"}, "Did you mean temp_c?"), (BOX | {"group": "lot"}, "lot has about 900 different values, at most 53 fit"), ({"chart": "bar", "x": "tool", "y": "lot"}, 'leave "y" out'),
     ({"chart": "bar", "x": "tool", "stat": "mode"}, "mean, median"), ({"chart": "scatter", "x": "tool", "y": "nm"}, '"compare" takes it as "group"'),
-    ({"chart": "line", "x": "tool", "y": "nm"}, 'Use "bar"'), ({"chart": "bar", "x": "tool", "per": "week"}, 'Leave "per" out'),
+    ({"chart": "line", "x": "tool", "y": "nm"}, 'Use "bar"'), ({"chart": "line", "x": "temp_c", "y": "nm"}, 'temp_c is a number. Use "bar"'), ({"chart": "bar", "x": "tool", "per": "week"}, 'Leave "per" out'),
     (BOX | {"where": ["tool", "=", "ETCH01"]}, "is a list of [column, op, value]"), (BOX | {"where": [["shift", "=", 1]]}, 'no column "shift"'),
     (BOX | {"where": [["tool", "is", "ETCH01"]]}, "op is one of"), (BOX | {"where": [["tool", "in", "ETCH01"]]}, '"in" takes a list'),
     (BOX | {"where": [["tool", "=", None]]}, "doesn't work"), (BOX | {"where": [["tool", "in", []]]}, "doesn't work"),
@@ -81,3 +81,10 @@ def test_the_rows_kept(tmp_path, duckdb):
         assert spec.problem({"chart": "histogram", "y": "n", "where": where}, t.columns) == ""
         got = duck.query(f"SELECT n FROM {t.rows_sql} WHERE {spec.rows(where, t.columns)} ORDER BY n", t.files)[0]
         assert [r["n"] for r in got] == want, where
+
+
+def test_weeks_cant_be_shown_by_day():
+    week = {"w": Column("time", False, 9, 0, "2026-11-02", "2026-12-28", None, per="week"), "nm": COLUMNS["nm"]}
+    d = {"chart": "line", "x": "w", "y": "nm"}
+    assert spec.problem(d | {"per": "day"}, week) == 'w only says the week, so "per" can\'t be day. Leave "per" out.'
+    assert not any(spec.problem(d | more, week) for more in ({}, {"per": "week"}, {"per": "month"}))

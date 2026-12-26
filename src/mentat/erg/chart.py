@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import data, duck, picture, points, spec, stats, tall
+from . import columns, data, duck, picture, points, spec, stats, tall
 
 SHOWN = 20  # rows of a table in the text
 CELLS = 200_000  # groups times shared times
@@ -296,11 +296,12 @@ def pairs(test: stats.Groups) -> list[str]:
 # ---- numbers against numbers, and one number alone ----
 
 def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
-    time = table.columns[d["x"]].kind == "time"
+    day = table.columns[d["x"]].kind == "time"
+    time = day or bool(columns.period(d["x"], table.columns[d["x"]]))  # a week as a number is a time as well
     rows = ask(f"""SELECT g, count(*) n, stddev_samp(x)::DOUBLE sx, stddev_samp(y)::DOUBLE sy, CASE WHEN min(x) < max(x) AND min(y) < max(y) THEN corr(y, x) END r
-      FROM {_rows(d, table, "(epoch({x}) / 86400)::DOUBLE" if time else "{x}::DOUBLE", "{y}::DOUBLE")} WHERE x IS NOT NULL AND y IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1""")[0]
+      FROM {_rows(d, table, "(epoch({x}) / 86400)::DOUBLE" if day else "{x}::DOUBLE", "{y}::DOUBLE")} WHERE x IS NOT NULL AND y IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1""")[0]
     lines = [(r, stats.line(r["n"], r["sx"], r["sy"], r["r"]) if r["n"] > 2 and r["r"] is not None else None) for r in rows]
-    step, many = " per day" if time else f" per 1 {d['x']}", len(lines)
+    step, many = " per day" if day else f" per 1 {d['x']}", len(lines)
     ps = [None if one is None or time else min(1.0, one.p * many) for _, one in lines]  # a p for each group has to allow for all of them
     found = Answer("", [[d.get("group") or "all", "points", "r", f"{d['y']}{step}", *([] if time else ["95% range", "p"])]] + [
         [r["g"] or "all", f"{r['n']:,}", *((f"{one.r + 0:.2f}".replace("-0.00", "0.00"), num(one.slope), *([] if time else [f"{num(one.low)} to {num(one.high)}", chance(p) + "*" * (p < stats.LIMIT)])) if one
@@ -311,7 +312,7 @@ def _scatter(d: dict, table: data.Table, ask: Callable) -> Answer:
         found.head = f"There are too few different values to say whether {d['y']} moves with {d['x']}."
     elif time:
         going = [(r, one) for r, one, _ in both if one.p * many < stats.LIMIT]  # what even this lenient test can't see is no trend
-        found.head = f"{d['y']} shows no clear trend over {d['x']}." if not going else f"{d['y']} on average per day: " + ", ".join(
+        found.head = f"{d['y']} shows no clear trend over {d['x']}." if not going else f"{d['y']} on average{step}: " + ", ".join(
             f"{r['g'] + ' ' if r['g'] else ''}{'up' if one.slope > 0 else 'down'} {num(abs(one.slope))}" for r, one in going[:6]) + "."
         found.more.append("No p here: neighbours in time resemble each other, so a straight line through them looks surer than it is.")
     elif not clear:

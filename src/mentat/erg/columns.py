@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from . import duck
 
-MANY = 50  # more different values than this are no groups
+MANY = 53  # more different values than this are no groups; a year can have 53 weeks
 _MOSTLY = 0.95  # of a column's values are numbers or dates: the rest, such as "overload" or "pending", are gaps
 _NUMBER = r"^[-+]?(\d+([.,]\d+)?|[.]\d+|\d{1,3}(,\d{3})+(\.\d+)?|\d{1,3}(\.\d{3})+,\d+)([eE][-+]?\d{1,2})?$"  # 1,234.5 and 1.234,5 too
 _THOUSANDS = r"^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$"
@@ -88,6 +88,13 @@ def names(name: str) -> bool:
 
 def _words(name: str) -> set[str]:
     return {w.lower() for w in re.findall(r"[^\W\d_]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", name))}
+
+
+def period(name: str, c: Column) -> str:
+    """week, month or year for whole numbers that count them, such as a week of 1 to 53 without its year."""
+    unit = calendar(name) if c.kind == "number" and c.whole and c.low else None
+    low, high = {"week": (1, 53), "month": (1, 12), "year": (1900, 2100)}.get(unit or "", (1, 0))
+    return unit if unit and low <= float(c.low) and float(c.high) <= high else ""
 
 
 def as_dates(name: str, low: str, high: str) -> list[tuple[str, str, str]]:

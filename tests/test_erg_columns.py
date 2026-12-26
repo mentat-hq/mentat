@@ -172,6 +172,11 @@ def test_numbers_that_a_parquet_file_holds_as_text(tmp_path, duckdb):
     assert t.notes == [f"{c}: the file holds it as text, though it looks like {what}, so it stays text" for c, what in (("nm", "numbers"), ("day", "dates"))]
 
 
+@pytest.mark.parametrize("name, low, high, what", [("week", "1", "53", "week"), ("Month", "1", "12", "month"), ("year", "2020", "2027", "year"), ("bin", "1", "12", ""), ("power_kw", "5", "50", ""), ("KW", "5", "50", "week"), ("month", "1", "40", ""), ("weeks_open", "1", "40", "")])
+def test_a_week_month_or_year_alone(name, low, high, what):
+    assert columns.period(name, columns.Column("number", True, 9, 0, low, high, None)) == what
+
+
 NAMED = {  # what looks like dates or numbers and names something: cells, what the note says
     "wafer_id": (["2026-01", "2026-02", "2026-12"], ""),
     "fiscal": (["2009-10", "2010-11", "2011-12"], ""),

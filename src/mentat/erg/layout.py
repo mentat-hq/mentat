@@ -32,7 +32,7 @@ class Layout:
     dates: dict[str, str]  # step or number: the date it goes by
     row_date: str | None  # the date of the whole row
     split: list[str] = field(default_factory=list)  # steps that differ inside one unit, not searched
-    coded: list[str] = field(default_factory=list)  # of the numbers: whole ones with few values, such as press 1 to 5. Searched as tools too
+    coded: list[str] = field(default_factory=list)  # of the numbers: whole ones with few values, such as press 1 to 5, or settings such as 3.3 V. Searched as tools too
     names: list[str] = field(default_factory=list)  # text with more than MANY values, not searched
     question: str = ""
 
@@ -102,7 +102,7 @@ def read(table: Table, ask: Callable, answered: str = "") -> Layout:
     steps = [c for c in names if of[c].kind == "category"]
     dates = [c for c in names if of[c].kind == "time"]
     numbers = [c for c in names if of[c].kind == "number"]
-    coded = [n for n in numbers if of[n].whole and of[n].different <= MANY and not _MEASURED & set(key(n)[0])]
+    coded = [n for n in numbers if (of[n].whole or of[n].unit) and of[n].different <= MANY and not _MEASURED & set(key(n)[0])]
     unit, units, split = _unit(table, steps, coded, ask)
     if unit:
         steps, numbers = [s for s in steps if s != unit], [n for n in numbers if n != unit]
