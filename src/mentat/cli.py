@@ -243,9 +243,19 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
 
 # ---------- setup ----------
 
+def _sandbox(r: Runner, asked: bool = True) -> int:
+    from . import boxsetup
+    if why := boxsetup.install(r, asked):
+        warn(f"Sandbox off. {why}")
+    elif not r.dry_run:
+        ok(boxsetup.ON)
+    return int(bool(why))
+
+
 def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> int:
     steps = 4 if args.skip_vscode else 5
     print(f"\n[1/{steps}] llama.cpp")
+    _sandbox(r)  # first, so that one password does for both
     enginebuild.system_libraries(r)
     ok("would install it" if r.dry_run else engine.install())
     print(f"\n[2/{steps}] Settings: {hardware.detect().context // 1024}k context, this computer only")
@@ -521,6 +531,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         return 0
 
     problems += _doctor_engine(args)
+    from . import boxsetup, sietch
+    why = sietch.missing()
+    (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
 
     code = vscode.find_code(m.os)
     if code:
@@ -568,7 +581,8 @@ def _remote_commit() -> str | None:
 
 
 def _models_after_update(r: Runner) -> None:
-    """A release can change the default models or the engine. A failure here doesn't fail the update."""
+    """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
+    _sandbox(r, asked=False)
     if ensure_defaults(r) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
 
@@ -1073,7 +1087,7 @@ def build_parser() -> argparse.ArgumentParser:
     en.set_defaults(func=cmd_engine)
 
     si = sub.add_parser("sietch", help="what protects you from a wrong command, and the sites that mentat may send to")
-    si.add_argument("part", nargs="?", choices=["sites"], help="the trusted sites")
+    si.add_argument("part", nargs="?", choices=["on", "sites"], help="on: install what the sandbox needs; sites: the trusted sites")
     si.add_argument("what", nargs="?", default="list", choices=["list", "add", "remove"])
     si.add_argument("site", nargs="?", help="such as harbor.corp:8443 or github.com/owner/repo")
     si.add_argument("--every", action="store_true", help="with add: for every project, not only the one in this folder")
@@ -1202,8 +1216,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_sietch(args) -> int:
-    from . import sietch, sites
+    from . import boxsetup, sietch, sites
     from .access import Access
+    if args.part == "on":
+        return _sandbox(Runner())
     acc = Access(Path.cwd())
     if args.what != "list":
         if not args.site:
@@ -1221,7 +1237,7 @@ def cmd_sietch(args) -> int:
         return 0
     if not args.part:
         why = sietch.missing()
-        (warn if why else ok)(f"Sandbox off. {why}" if why else "commands run in a closed box")
+        (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
     mine = sites._names(acc._load().get("sites"))
     print("Trusted sites, where a command may send without asking:")
     for site in sites.trusted(acc):

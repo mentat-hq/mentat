@@ -49,8 +49,9 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 def _no_real_engine(monkeypatch, tmp_path_factory):
-    """Tests must never reach, start or download into this machine's own engine."""
+    """Tests must never reach, start or download into this machine's own engine, or install a package."""
     from mentat import (
+        boxsetup,
         demo,
         dockerhub,
         engine,
@@ -63,6 +64,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         presets,
         settings,
     )
+    monkeypatch.setattr(boxsetup, "install", lambda r, asked=True: "")
 
     def no_download(repo):
         raise OSError(f"a test tried to download {repo}")
