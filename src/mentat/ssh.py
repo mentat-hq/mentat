@@ -925,7 +925,7 @@ class SSHManager:
 
     def _exec(self, host: str, command: str, timeout: int, run_id: str | None, cancel=None) -> str:
         stdin = None
-        mark = (f"mkdir -p ~/.cache/mentat-jobs && echo $$ > ~/.cache/mentat-jobs/run-{run_id}.pid; ") if run_id else ""
+        mark = (f"mkdir -p ~/.cache/mentat-jobs && chmod 700 ~/.cache/mentat-jobs && echo $$ > ~/.cache/mentat-jobs/run-{run_id}.pid; ") if run_id else ""
         sent = mark + command
         handled: set[str] = set()
         while True:
@@ -991,7 +991,7 @@ class SSHManager:
         script = (f"echo $$ > {d}/{job}.pid; ( {command}\n) > {d}/{job}.log 2>&1; "  # subshell: `exit 3` ends only the job
                   f"echo $? > {d}/{job}.exit.tmp && mv {d}/{job}.exit.tmp {d}/{job}.exit")
         inner = "bash -c " + shlex.quote(script)  # `exec` below: its pid has to be the group's, which Stop ends
-        launch = (f"mkdir -p {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
+        launch = (f"mkdir -p {d} && chmod 700 {d} && if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s mentat-{job} "
                   f"{shlex.quote('exec ' + inner)}; else nohup setsid {inner} >/dev/null 2>&1 < /dev/null & fi; echo started")
         out = self.remote_exec(host, launch, timeout=30, track=False)
         if out.startswith(("FAILED", "NOT RUN", "REFUSED", "TIMED OUT")):

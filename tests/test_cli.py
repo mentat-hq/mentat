@@ -267,6 +267,25 @@ def _trust(env: dict, folder: Path) -> None:
     store.write_text(json.dumps({"trusted_folders": [str(folder.resolve())]}))
 
 
+def test_no_other_user_can_read_what_a_chat_saves(fake, proj, tmp_path):
+    env = fake({"turns": [{"content": "Hi."}]})
+    env |= {"XDG_DATA_HOME": str(tmp_path / "data"), "XDG_CACHE_HOME": str(tmp_path / "cache"), "MENTAT_TRACE": "1"}
+    home = Path(env["HOME"])
+    old = home / ".local/share/mentat/sessions"
+    old.mkdir(parents=True)     # from an older mentat
+    (home / ".mentat").mkdir()  # your own starters
+    old.parent.chmod(0o755)
+    r = run(["--model", "fake:1b", "--no-checks", "say hi"], env, proj)
+    assert r.returncode == 0, r.stderr
+    assert list(old.glob("*.json")) and list((tmp_path / "data/mentat/traces").iterdir())     # a chat and its trace were saved
+    for base in (home / ".local/share", home / ".cache", home / ".config", tmp_path / "data", tmp_path / "cache"):
+        assert (base / "mentat").stat().st_mode & 0o777 == 0o700
+    assert (home / ".mentat").stat().st_mode & 0o777 == 0o700
+    seen = [f for top in (home, tmp_path / "data", tmp_path / "cache") for at, dirs, files in os.walk(top)
+            if not {"mentat", ".mentat"} & set(Path(at).relative_to(tmp_path).parts) for f in files]
+    assert not seen     # nothing of mentat's lies outside those folders
+
+
 def _xterm(env: dict) -> dict:
     env = {**env, "TERM": "xterm-256color"}
     env.pop("NO_COLOR", None)
