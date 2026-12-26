@@ -12322,7 +12322,7 @@
     } });
   });
   var ovIsOpen = () => document.body.classList.contains("ov-open");
-  var tabsOpen = () => ovIsOpen() || cxIsOpen();
+  var tabsOpen = () => (ovIsOpen() || cxIsOpen()) && !document.body.classList.contains("fv-open");
   function ovBadge() {
     flush();
   }
@@ -14768,12 +14768,13 @@
 
   // src/panel/views/Side.ts
   var NARROW = 600;
-  var RIGHT2 = ["wv-open", "ov-open", "cx-open"];
+  var RIGHT2 = ["wv-open", "ov-open", "cx-open", "fv-open"];
   var body2 = document.body.classList;
   var [faded, setFaded] = createSignal2(false);
   var [chats2, setChats] = createSignal2(null);
   var rightHas = () => RIGHT2.some((c) => body2.contains(c));
   function showRight(page2) {
+    body2.remove("fv-open");
     body2.add(page2);
   }
   var escFor = (id, e) => window.innerWidth < NARROW || e.target instanceof Node && byId(id).contains(e.target) || e.target === document.body || e.target === document;
@@ -14862,6 +14863,7 @@
     else if (act2 === "open") openChat(id);
   }
   function mountSide() {
+    window.addEventListener("mentat-side", sideSync);
     if (!isDetails) watch(() => ({ rows: chats2(), waiting: waiting() > 0, busy: s.busy, ghost: s.incognito, faded: faded() }), (all2) => {
       if (all2.rows) post({ type: "chats", ...all2 });
     });
@@ -15850,7 +15852,7 @@
       sendTask();
     }
     if (e.key === "Escape") {
-      if (s.splitJob && document.body.classList.contains("side-open")) closeSplit();
+      if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit();
       else stopRun();
     }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);

@@ -3,19 +3,18 @@
 // Only this file uses "as": it is where untyped messages come in.
 export interface Msg { type: string; [field: string]: unknown }
 type On = (m: Msg) => void;
+type Take = (m: Msg) => void | boolean;
 
 const api = acquireVsCodeApi();
-const locals = new Map<string, On>(), heard = new Map<string, On[]>();
+const locals = new Map<string, Take[]>(), heard = new Map<string, On[]>();
 const waiting = new Map<string, (m: Msg) => void>();
 let ids = 0;
 
 window.mentatPage = { take(m) {
-  const on = locals.get((m as Msg).type);
-  on?.(m as Msg);
-  return Boolean(on);
+  return (locals.get((m as Msg).type) ?? []).some((on) => on(m as Msg) !== false);
 } };
-/** Takes over a message that the panel meant for VS Code. */
-export function local(type: string, on: On): void { locals.set(type, on); }
+/** Takes over a message that the panel meant for VS Code. false from on: not this one, it goes to the next taker or to mentat. */
+export function local(type: string, on: Take): void { locals.set(type, [...(locals.get(type) ?? []), on]); }
 
 /** To mentat (webhost.py), as the panel's own messages go. */
 export function post(m: Msg): void { api.postMessage(m); }
