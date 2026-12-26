@@ -60,7 +60,8 @@ about to download (and downloads it again), then turns offline mode back on if i
 other models.
 
 Setup also installs the `mentat` command (with `uv tool install`), so afterwards `mentat doctor`,
-`mentat demo` and the rest work in a new terminal. To install or update it yourself:
+`mentat demo` and the rest work in a new terminal. `mentat update` installs the
+newest release, after checking it against its published SHA256. Newer code that isn't released yet:
 `uv tool install --force git+https://github.com/mentat-hq/mentat`.
 
 > **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,

@@ -157,7 +157,7 @@ mentat demo            open the practice project
 mentat doctor          check that everything works
 mentat models          what fits your machine, what's downloaded
 mentat use MODEL       download a model and make it VS Code's model
-mentat update          install the newest code from GitHub (needs git)
+mentat update          install the newest release
 mentat offline on|off  download no models and no engine
 mentat uninstall       remove llama.cpp and its settings
 ```

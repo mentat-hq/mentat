@@ -74,7 +74,7 @@ def test_agent_source_has_no_non_localhost_urls():
     # Installer/download/docs modules allowed to name external URLs; core runtime modules must stay localhost-only.
     allow_external = {
         "sources.py", "vscode.py", "windows.py", "devchannel.py", "demo.py", "vsix.py",
-        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "enginebuild.py", "facts.py", "cli.py", "doctor.py", "setup.py",
+        "ollama.py", "model_sources.py", "models.py", "dockerhub.py", "enginebuild.py", "release.py", "facts.py", "cli.py", "doctor.py", "setup.py",
     }
     src_dir = Path(agent.__file__).resolve().parent
     for py in sorted(src_dir.glob("*.py")):

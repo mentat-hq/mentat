@@ -11,7 +11,7 @@ mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
 mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
 mentat setup [--tier auto|cpu|small|small+|medium|large] [--model NAME] [--dry-run] [--yes]
                  [--fresh] [--keep-copilot] [--update-vscode] [--skip-vscode]
-mentat update [--ext-only] update CLI + reinstall bundled VS Code extension
+mentat update [--ext-only] update to the newest release, with its VS Code extension (`mentat try main` runs the newest code beside it)
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)

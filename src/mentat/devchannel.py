@@ -1,6 +1,6 @@
 """Dev channel: try an open PR (or main) in a separate VS Code profile without touching prod.
 
-Prod is what `mentat update` installs: the CLI from `uv tool` and the extension in the default VS Code
+Prod is what `mentat update` installs, the newest release: the CLI from `uv tool` and the extension in the default VS Code
 profile. The dev channel sits next to it:
 - the CLI goes into its own venv under DEV_DIR/<sha>/ (prod's ~/.local/bin/mentat is never touched);
 - the extension is the PR's bundled .vsix, repacked as `mentat.mentat-agent-dev` (so it never shares an
