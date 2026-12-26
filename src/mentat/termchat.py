@@ -25,7 +25,7 @@ from prompt_toolkit.keys import Keys
 from prompt_toolkit.output import DummyOutput
 from prompt_toolkit.utils import get_cwidth as wide
 
-from . import chatswitch, commands, msgcmds, pictures, rewind, stopping, tour
+from . import blocked, chatswitch, commands, msgcmds, pictures, rewind, stopping, tour
 from .agent import JsonUI
 from .answer import Answer, ran
 from .approvals import in_hands_off
@@ -338,6 +338,8 @@ class Chat:
             self._give_back()
             if conducted := self.conductor and not self.local and not ev.get("idle"):
                 self._reported(kind, text)
+            if ev.get("blocked"):
+                self._info(blocked.lines(ev["blocked"]))
             if kind != "done":
                 hint = ". Is it running? (mentat doctor)" if text.startswith("error talking to") else ""
                 if not ev.get("idle") or self.stopping and self.asked:

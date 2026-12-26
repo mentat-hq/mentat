@@ -166,13 +166,21 @@ def chat(room, tmp_path):
 def test_a_blocked_site_is_named_once(chat):
     run, said, asked = chat
     out = run("curl -sf http://grafana.corp:3999/")
-    assert "can't reach grafana.corp:3999: it is not a trusted site" in out and "mentat sietch sites add grafana.corp:3999" in out, out
+    assert "can't reach grafana.corp:3999: it is not a trusted site" in out and "Only the person can trust it" in out, out
     run("curl -sf http://grafana.corp:3999/")
     assert "anyone can receive data at" in run("curl -sf http://webhook.site:81/x")
     run("for i in 1 2 3 4 5; do curl -s http://h$i.corp:81/; done")
     assert [x for x in said if "Blocked" in x] == ["Blocked: grafana.corp:3999", "Blocked: webhook.site:81", "Blocked: h1.corp:81, h2.corp:81, h3.corp:81 and 2 more"] and not asked
     assert "This one doesn't use it" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
     assert "note:" not in run("curl -s http://other.corp/ > /dev/null")
+
+
+def test_a_command_that_hangs_on_a_blocked_site_counts_too(chat):
+    run = chat[0]
+    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 30", timeout=2)
+    run("curl -s http://fine.corp:81/; true")
+    from mentat import blocked
+    assert list(blocked.of(run.__self__.ui).now) == ["slow.corp:81"]
 
 
 def test_only_a_proxy_on_this_computer_hides_its_port(monkeypatch):

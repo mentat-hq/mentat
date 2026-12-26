@@ -109,6 +109,7 @@ class Gate:
         self.listener, self.trusted, self.lock = listener, trusted, threading.Lock()
         self.sent: Counter[str] = Counter()  # bytes that left, by host
         self.refused: Counter[str] = Counter()
+        self.fresh: dict[str, None] = {}  # refused since `since` was last asked
         self.slots = threading.BoundedSemaphore(_MOST)
         threading.Thread(target=self._run, daemon=True, name="mentat-netgate").start()
 
@@ -124,6 +125,12 @@ class Gate:
         with self.lock:
             new = [x for x in self.refused if x not in told and x != "others"]
         told.update(new)
+        return new
+
+    def since(self) -> list[str]:
+        """The `host:port`s refused since this was last asked."""
+        with self.lock:
+            new, self.fresh = list(self.fresh), {}
         return new
 
     def _run(self) -> None:
@@ -154,7 +161,10 @@ class Gate:
             first, *lines = head.split("\r\n")
             host, port, line = _target(first)
             if not allowed(host, port, self.trusted()):
-                self._count(self.refused, f"{host}:{port}", 1)
+                name = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+                self._count(self.refused, name, 1)
+                if name in self.refused:
+                    self.fresh[name] = None
                 raise Refused(f"mentat: {host}{'' if port == 443 else f':{port}'} is not a trusted site")
         except Refused as e:
             return _answer(client, "403 Forbidden", str(e))

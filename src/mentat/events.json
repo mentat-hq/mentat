@@ -553,6 +553,9 @@
    "extension",
    "panel"
   ],
+  "blocked": [
+   "agent"
+  ],
   "skipped": [
    "agent",
    "extension",
