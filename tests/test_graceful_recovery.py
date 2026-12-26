@@ -158,7 +158,7 @@ class _Flaky(fake_llama.Handler):
 
 
 def test_stream_cut_mid_reply_is_an_outage_not_an_empty_answer(tmp_path: Path, monkeypatch):
-    """Found on odin: killing Ollama mid-stream ended the task with an empty 'done'."""
+    """Found in use: killing Ollama mid-stream ended the task with an empty 'done'."""
     srv = fake_llama.serve(monkeypatch, _Flaky)
     monkeypatch.setattr(agent, "_gpu_util", lambda: None)
     a = _agent(tmp_path)

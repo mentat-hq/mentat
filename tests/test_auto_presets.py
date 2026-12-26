@@ -46,7 +46,7 @@ def test_aggressive_keeps_its_guardrails(tmp_path: Path):
     for cmd in ["rm -rf build", "rm -f x.txt", "git push --force origin topic", "git reset --hard HEAD~1",
                 "git rebase -i HEAD~2", "sudo apt install x", "cat .env", "cat ~/.ssh/id_ed25519",
                 "cp a.txt /etc/", "touch ~/x", "echo $HOME", "cd .. && ls", "cat list | xargs touch",
-                "ssh odin uptime", "bash -c 'touch x'", "git checkout -- a.py"]:
+                "ssh box uptime", "bash -c 'touch x'", "git checkout -- a.py"]:
         assert not agent.preset_runs(ui, cmd), cmd
 
 

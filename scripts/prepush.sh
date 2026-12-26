@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local gate before a push, run by .githooks/pre-push. Same checks as CI's "checks" job, plus the runtime of the
 # suite against this machine's baseline, so a slow PR shows up here as a number instead of a CI timeout.
-#   MENTAT_PREPUSH_REAL=1|0   force the real VS Code run on or off (default: on only when the host is odin)
+#   MENTAT_PREPUSH_REAL=1|0   force the real VS Code run on or off (default: on where `git config mentat.realCheck true` was set)
 #   MENTAT_PREPUSH_MAIN_S=N   baseline suite time in seconds, instead of the saved one
 # Never bypass with --no-verify: fix the failure. The suite-time comparison is advisory (a warning, never a failure).
 set -uo pipefail
@@ -87,7 +87,11 @@ echo "prepush: $line"
 
 if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib as p; sys.exit(0 if p.ui_changed(sys.stdin.read().split()) else 1)' <<<"$files"; then
   real="${MENTAT_PREPUSH_REAL:-}"
-  [ -z "$real" ] && { [ "$(hostname -s)" = odin ] && real=1 || real=0; }
+  if [ -z "$real" ]; then
+    want=$(git config --type=bool --get mentat.realCheck 2>/dev/null); rc=$?  # 1: not set, 128: not a yes or no
+    [ $rc -le 1 ] || echo "prepush: WARNING: mentat.realCheck is not true or false, so the real VS Code check is off" >&2
+    [ "$want" = true ] && real=1 || real=0
+  fi
   if command -v google-chrome chromium chromium-browser >/dev/null 2>&1; then
     MENTAT_UICHECK_SOLID_DEV=1 node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json || fail "uicheck"
   else
@@ -107,7 +111,7 @@ if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib a
       [ $real_rc -eq 0 ] || fail "real VS Code check"
     fi
   else
-    echo "prepush: real VS Code check skipped (not odin; set MENTAT_PREPUSH_REAL=1 to run it). CI real-vscode still runs."
+    echo "prepush: real VS Code check skipped (MENTAT_PREPUSH_REAL=1 runs it once, 'git config mentat.realCheck true' always). CI real-vscode still runs."
   fi
 fi
 echo "prepush: ok"
