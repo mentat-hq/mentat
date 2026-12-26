@@ -204,12 +204,15 @@ class Door(ThreadingHTTPServer):
 
     def publish(self, message: dict) -> None:
         """To the open tab. With none open it is dropped: a tab asks for the state when it opens."""
+        if self._tab is None:
+            return
+        line = json.dumps(message)  # before the lock: a big one takes a while, and each request needs the lock
         with self._lock:
             tab = self._tab
             if tab is None:
                 return
             try:
-                tab.put_nowait(json.dumps(message))
+                tab.put_nowait(line)
             except queue.Full:
                 self._tab = None
                 _end(tab)

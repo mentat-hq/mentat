@@ -44,8 +44,13 @@ $there = wsl -d $distro -u other -- curl -s -m 5 -o /dev/null -w "%{http_code}" 
 Check ($there -eq "403") "another account in WSL is refused"
 
 $env:MENTAT_UICHECK_CHROME = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+# As on a company computer: a proxy for everything, here one that doesn't exist. The page must not go through it.
+$proxy = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+Set-ItemProperty $proxy ProxyServer "127.0.0.1:9"
+Set-ItemProperty $proxy ProxyEnable 1
 node scripts/uicheck/page.mjs --open $address
 if ($LASTEXITCODE -ne 0) { $bad++ }
+Set-ItemProperty $proxy ProxyEnable 0
 
 wsl -d $distro -u root -- pkill -f "mentat web"
 exit $bad
