@@ -1,4 +1,6 @@
 {
+  "motion": true,
+  "mute": ["hosts"],
   "name": "overview",
   "about": "Overview page: the inbox icon in the mode strip (spice with a count while something waits on you) opens this chat's work grouped as Waiting on you, Working, Queued and Done. Tabs in its head switch to Context (this folder) and, with SSH hosts, to Hosts. Rows open what they are: a card, a worker transcript.",
   "files": {

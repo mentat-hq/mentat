@@ -1,4 +1,5 @@
 {
+ "pageSkip": "mentat web has no Settings page yet",
  "name": "settings-narrow",
  "about": "Settings in the side bar: the same box as elsewhere, its section names in a row on top, each row's control beside its label. Nothing scrolls or is cut at 300 px, also with 40 allowed commands.",
  "tryStub": "scripts/uicheck/real/stubs/mentat-try.sh",

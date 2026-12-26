@@ -1,4 +1,5 @@
 {
+  "motion": true,
   "name": "work-turn",
   "slowSeconds": 25,
   "about": "The live line's logo while mentat works: now and then it trims to </> and a half turn brings it back, at most every 8 seconds and at least every 20. The pulse goes on underneath, nothing on the line moves, a question to the person or Stop ends a turn at once, and with reduced motion it never turns. The clock is moved ahead instead of waiting (__skip).",

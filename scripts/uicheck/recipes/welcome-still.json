@@ -1,4 +1,5 @@
 {
+  "motion": true,
   "name": "welcome-still",
   "slowSeconds": 15,
   "widths": [300, 420, 640],

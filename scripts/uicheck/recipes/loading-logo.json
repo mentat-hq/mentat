@@ -1,4 +1,5 @@
 {
+  "motion": true,
   "name": "loading-logo",
   "slowSeconds": 30,
   "about": "The live line while the model loads (issue 679): the logo turns into a </> that breathes softly, then one half turn brings the logo back when the model answers. The clock never restarts it, Stop goes straight to the logo, nothing on the line or around it moves, and with reduced motion </> stands still and fades.",

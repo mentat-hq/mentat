@@ -1,4 +1,5 @@
 {
+ "pageSkip": "mentat web has no Settings page yet",
  "name": "settings-trust",
  "about": "Allow trusting new sites counts down by itself, also while another part of Settings shows, and closes the field at the end",
  "width": 900,

@@ -1,4 +1,5 @@
 {
+  "pageSkip": "mentat web can't change the allowed commands yet",
   "name": "allowed-commands",
   "sandbox": true,
   "about": "Allowed commands popover: add tags (Enter, comma paste, duplicate flash), remove one, no layout shift; a newly allowed prefix runs on the next message without an approval card.",

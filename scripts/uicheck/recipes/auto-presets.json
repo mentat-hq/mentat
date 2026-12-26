@@ -125,7 +125,7 @@
       "timeout": 15000
     },
     {
-      "js": "acquireVsCodeApi().postMessage({ type: 'set_mode', mode: 'auto', preset: 'default' })"
+      "js": "acquireVsCodeApi().postMessage({ type: 'set_auto_preset', id: 'default' })"
     },
     {
       "wait": "document.getElementById('autoModeBtn').textContent.trim() === 'Auto'",

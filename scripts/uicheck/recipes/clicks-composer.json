@@ -1,4 +1,5 @@
 {
+ "mute": ["hands_off_add_folder"],
  "name": "clicks-composer",
  "realSkip": "reads what the panel sent from uicheck's stand-in host (window.__sent)",
  "fixed": [],

@@ -1,0 +1,48 @@
+name: Page checks
+
+# The UI recipes on mentat's own page (`mentat web`), in dark and light. Not a required check yet. A recipe that the page
+# can't do yet says why in its "pageSkip". On pull requests only when something the recipes depend on changed.
+on:
+  pull_request:
+    paths: ["src/mentat/**", "ui/**", "vscode-extension/media/**", "scripts/uicheck/**", "scripts/mockups/regions.mjs", ".github/workflows/page-checks.yml", ".github/actions/uv/**"]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: page-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  recipes:
+    runs-on: ubuntu-latest  # its Chrome, as in ci.yml's uicheck
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/uv
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Tools for the Solid views
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix ui
+      - name: Recipes on the page (shard ${{ matrix.shard }}/4)
+        env:
+          MENTAT_UICHECK_SOLID_DEV: "1"
+        run: node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/page-checks"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: page-checks-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/page-checks/*.png
+            ${{ runner.temp }}/page-checks/report.json
+          if-no-files-found: ignore
+          retention-days: 3
+          overwrite: true
