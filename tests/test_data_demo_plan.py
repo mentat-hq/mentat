@@ -1,6 +1,7 @@
 """bench/ladder/data-demo.py: its files, its rule, and what counts as naming a machine."""
 import csv
 import io
+import json
 import os
 import runpy
 import subprocess
@@ -43,6 +44,14 @@ def test_the_command_says_so_when_the_gap_ends(tmp_path):
     P["write"](made, tmp_path / "t.csv")
     said = subprocess.run([ROOT / "bench/data_why.py", tmp_path / "t.csv", "hardness_n"], capture_output=True, text=True, check=True).stdout
     assert f" {bad}. Its" in said and "but not all along" in said
+
+
+def test_the_searches_answers_are_counted(tmp_path):
+    P["write"](P["make"](P["FIRST"])[0], tmp_path / "t.csv")
+    said = subprocess.run([ROOT / "bench/data_why.py", tmp_path / "t.csv", "hardness_n"], capture_output=True, text=True, check=True).stdout
+    log = [json.dumps({"type": "info", "text": "  " + x[:140]}) for x in said.splitlines()]  # as workspace.py shows a command's first lines
+    asked = json.dumps({"type": "tool_start", "name": "run_command", "detail": "why tablets.csv"})
+    assert P["answers"]("\n".join([asked, *log, asked])) == 1
 
 
 def rows(marks):

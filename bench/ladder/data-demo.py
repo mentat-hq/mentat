@@ -217,6 +217,11 @@ def grade(end, said, wrote, bad, busy):
     return {"end": "done" if end == "gave up" else end, "pass": not why, "why": why, "true": bad or "none", "looks_bad": busy}
 
 
+def answers(log):
+    """How often the search's answer came back: mentat logs a command's first 40 lines as info, cut at 140 characters, and the rest as tool_output."""
+    return sum(('"type": "info"' in x or '"type": "tool_output"' in x) and "isn't blamed for running in a bad week" in x for x in log.splitlines())
+
+
 def run(arm, task, seed, env, folder):
     work, began = folder / "work", time.monotonic()
     work.mkdir()
@@ -227,7 +232,7 @@ def run(arm, task, seed, env, folder):
     env = {**env, "PATH": f"{VENV}/bin:{env['PATH']}", "PYTHONPATH": str(Path.cwd() / "src"), "MENTAT_ALLOW_MAIN": "1"}
     with (folder / "run.log").open("w") as log:
         end, said, wrote, asked = talk(work, env, seed, log)
-    used = sum('"tool_output"' in x and "isn't blamed for running in a bad week" in x for x in (folder / "run.log").read_text().splitlines())
+    used = answers((folder / "run.log").read_text())
     row = grade(end, said, wrote, bad, busy) | {"asked": asked, "used": used, "wall_s": round(time.monotonic() - began)}
     (folder / "summary.json").write_text(json.dumps(row))  # the card's watchdog reads it as progress
     (folder / "answers.md").write_text("\n\n".join([f"# File {seed}: {end}. True: {row['true']}. Looks bad: {busy}. {row['why']}",
