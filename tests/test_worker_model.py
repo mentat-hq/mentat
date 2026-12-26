@@ -1,6 +1,7 @@
 """What the worker's transcript shows for a run's events (ui/src/worker/model.ts), without a page."""
 import json
 import shutil
+import re
 import subprocess
 from pathlib import Path
 
@@ -60,7 +61,7 @@ DRAFT = "I fixed the parser so that it reads empty lines and the three tests for
 def test_the_answer_is_shown_once(report, kept):
     items = show({"type": "say", "text": DRAFT}, {"type": "end", "how": "Done", "text": report, "at": 19000})
     assert [x["raw"] for x in items if x["kind"] == "say"] == kept
-    assert (items[-1]["text"], items[-1]["look"]) == ("Done · 18s", "done")
+    assert re.match(r"Done · 18s · \d+:\d\d", items[-1]["text"]) and items[-1]["look"] == "done"  # then the time of day
 
 
 def test_thinking_of_a_worker_that_called_nothing_gets_its_own_line_above_the_answer():
