@@ -1,8 +1,10 @@
 """Hands-off asks before a command throws away data in a database (databases.py)."""
+import time
+
 import pytest
 from test_hands_off import _ui
 
-from mentat import approvals
+from mentat import approvals, databases
 
 
 @pytest.fixture
@@ -41,6 +43,9 @@ def ui(tmp_path):
     "sqlcmd -Q \"EXEC('update lots set a = 1; select 1 from x where a = 1')\"", "snow sql -q 'CREATE OR REPLACE SCHEMA prod'", "snow sql -q 'insert overwrite into lots select * from s'",
     "beeline -e 'INSERT OVERWRITE TABLE lots SELECT * FROM s'", "bq load --replace ds.lots x.csv", "clickhouse-client -q 'ALTER TABLE lots DELETE WHERE 1'",
     "clickhouse-client -q 'ALTER TABLE lots UPDATE a = 1 WHERE 1'", "mongosh --eval 'db.lots.updateMany({}, {$set: {a: 1}})'",
+    "mysql -e \"insert into log values ('O\\'Brien'); truncate lots; select 'done'\" db", "sqlcmd -Q \"select [it's] from t; DELETE lots; print 'x'\"", "psql -c \"select E'it\\'s'; update lots set a = 1; select 'a'\"",
+    "sqlcmd -Q \"DELETE c FROM dbo.[Case] c\nSELECT * FROM audit WHERE id = 1\"", "sqlcmd -Q 'update c set a = 1 from dbo.[Case] c\nSELECT * FROM audit WHERE id = 1'",
+    "snow sql -q 'create or replace database prod'", "snow sql -q 'create or replace transient schema s'", "bq query --replace=true 'select 1'", "clickhouse-client -q 'alter table lots on cluster c delete where 1'",
 ])
 def test_it_asks(ui, command):
     why = approvals.hands_off_asks(ui, command)
@@ -74,6 +79,8 @@ def test_it_asks(ui, command):
     "clickhouse-client -q 'ALTER TABLE lots\nDELETE WHERE id = 3'", "mongosh --eval 'db.lots.updateMany({a: 1}, {$set: {b: 2}})'", "mongosh --eval 'db.lots.replaceOne({_id: 1}, {a: 1})'",
     "sqlcmd -Q 'merge lots as t using s on t.id = s.id when not matched by source then delete;'", "sqlite3 x.db 'update lots set a = 1'",
     "duckdb x.db -c 'create or replace table lots as select 1'", "snow sql -q 'create or replace table lots as select 1'",
+    "psql <<'E'\nUPDATE t SET body = 'Hi,\n\nPlease look.\nIf it is fine, reply.\nEnd of message.' WHERE id = 3;\nE", "psql -c \"insert into t values ('Please update profile and set visible = yes')\"",
+    "sqlcmd -Q 'CREATE TRIGGER t ON lots AFTER INSERT, UPDATE AS\nBEGIN\n  SET @n = 1\nEND'", "mysql -e \"select 'search and replace database names'\" db", "beeline -e \"INSERT OVERWRITE TABLE lots PARTITION (d='1') SELECT 1\"",
 ])
 def test_reading_and_changing_rows_does_not(ui, command):
     assert not approvals._destroys(ui, command)
@@ -91,6 +98,16 @@ def test_a_remembered_tool_does_not_cover_it(ui, monkeypatch):
     assert approvals.runs_unasked(ui, "psql -c 'select 1'") and not approvals.runs_unasked(ui, drop)
     ui.hands_off = []
     assert not approvals._destroys(ui, drop)  # the other modes are as before
+
+
+def test_long_code_takes_no_time():
+    start = time.monotonic()
+    for text in ("update t set a = 1 where x (\nset ", "delete from t where x case\nif ", "where  " + " " * 40):
+        try:
+            databases._in("delete from t " + text * 3000)
+        except databases._Unseen:
+            pass  # asks
+    assert time.monotonic() - start < 20
 
 
 def test_it_never_fails(ui, monkeypatch):

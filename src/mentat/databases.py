@@ -32,23 +32,23 @@ _TOOL = re.compile(r"(?i)(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _TOOLS)
 
 # A comment, but a text in quotes first: '--' starts none. MySQL runs what stands in /*! */.
 _COMMENT = re.compile(r"""'[^']*'|"[^"]*"|--[^\n]*|/\*(?!!).*?(?:\*/|\Z)""", re.S)
-_STATEMENT = re.compile(r"(?im)'[^']*'|\"[^\"]*\"|(;|^[ \t]*go[ \t]*$)")
+_STATEMENT = re.compile(r"(?im);|^[ \t]*go[ \t]*$")
 _KIND = r"(?:table|database|schema|keyspace|column|partition|tablespace|collection|measurement|series|owned|catalog|dataset|stage)"
 _GONE = re.compile(r"(?i)\bdrop\s+(?:(?:external|foreign|transient|dynamic|iceberg|hybrid)\s+)?" + _KIND + r"\b(?!\s+(?:if\s+exists\s+)?(?:#|tempdb\.))"
                    r"|\balter\s+table\b.{0,300}?\bdrop\s+(?!constraint|index|key|foreign|primary|check|default|not\b|expression|identity|row|clustering|search)"
                    r"|\btruncate\s+table\b(?!\s+#)|(?:^|['\"({\n]|\b(?:begin|then|else|do)\b)\s{0,99}truncate\s+(?!table\b|on\b|[-#(])[\w\"`\[]"
                    r"|\brestore\s+database\b.{0,300}?\breplace\b"
-                   r"|\b(?:create\s+or\s+)?replace\s+(?:schema|database)\b|\b(?:insert|load\s+data(?:\s.{0,300}?)?)\s+overwrite\s+(?!(?:local\s+)?directory\b)"
+                   r"|\bcreate\s+or\s+replace\s+(?:transient\s+)?(?:schema|database)\b|\binsert\s+overwrite\s+(?!(?:local\s+)?directory\b)(?!(?:table\s+)?\S+\s+partition\b)"
                    r"|\bflush(?:all|db)\b|\.?\bdropDatabase['\"]?\s*[(:]|\.drop\(\s*[){]|\bdrop['\"]?\s*:\s*['\"]|\.(?:deleteMany|remove|updateMany)\(\s*(?:\{\s*\})?\s*[,)]", re.S)
-_ROWS = re.compile(r"(?im)\bdelete\s+(?:top\s*\([^)]*\)\s*(?:percent\s+)?)?from\s+(?![#@])[^\s;]+|^[ \t]*delete[ \t]+(?!from\b|on\b|or\b|where\b|[#@])[\w\[\"`.]+"
-                   r"|\bupdate\s+(?:only\s+)?(?![#@]|(?:set|of|on|statistics)\b)[\w.:\"`\[\]$]+(?:\s+(?:as\s+)?(?!set\b)\w+)?\s+set\s+(?:(?=\()|[^\s=(]+\s*=)"
+_DELETE = re.compile(r"(?im)\bdelete\s+(?:top\s*\([^)]*\)\s*(?:percent\s+)?)?from\s+(?![#@])[^\s;]+|^[ \t]*delete[ \t]+(?!from\b|on\b|or\b|where\b|[#@])[\w\[\"`.]+")
+_START = r"\n\s*(?:select|insert|update|delete|exec|commit|begin|end|create|alter|print|if|use|set|declare|with|merge|drop|truncate|return)\b"
+_NEXT = re.compile("(?i)" + _START)
+# The same for an UPDATE, whose WHERE comes after values: these are read past, with their brackets, quotes and CASE ... END.
+_ROWS = re.compile(r"(?i)\bdelete\s+from\s+(?![#@])[^\s;]+"
+                   r"|\bupdate\s+(?:only\s+)?(?![#@]|(?:set|of|on|as|statistics)\b)[\w.:\"`\[\]$]+(?:\s+(?:as\s+)?(?!(?:set|and|or|then|to)\b)\w+)?\s+set\s+(?:(?=\()|[^\s=(]+\s*=)"
                    r"|\balter\s+table\s+\S+\s+(?:on\s+cluster\s+\S+\s+)?(?:delete|update)\b")
-_TEXT = re.compile(r"""'[^']*'|"[^"]*\"""")
-_TRUE = re.compile(r"(?i)\(\s*(?:1\s*=\s*1|true|1)\s*\)")
-_INSIDE = re.compile(r"(?is)\([^()]*\)|\bcase\b(?:(?!\bcase\b).)*?\bend\b")
-_OPEN = re.compile(r"(?i)\(|\bcase\b")
-_NEXT = re.compile(r"(?i)\n\s*(?:select|insert|update|delete|exec|commit|begin|end|create|alter|print|if|use|set|declare|with|merge|drop|truncate|return)\b(?!\s*=)")
-_SOME = re.compile(r"(?i)\b(?:where(?!\s*\(?\s*(?:1\s*=\s*1|true|1)\s*\)?\s*(?:$|returning))|using|join|limit)\b")
+_STEP = re.compile(r"""(?im)'[^']*'|"[^"]*"|\(\s*(?:1\s*=\s*1|true|1)\s*\)|[();]|^[ \t]*go[ \t]*$|""" + _START + r"""(?!\s*=)|(?<![\w\[`.@#$])(?:case|end)\b""")
+_SOME = re.compile(r"(?i)\b(?:where(?!\s*(?:\(\s*)?(?:1\s*=\s*1|true|1)\s*\)?\s*(?:$|returning))|using|join|limit)\b")
 _READS_IN = re.compile(r"(?im)^[ \t]*(?:\\(?:ir?|include|include_relative|\.)[ \t]+|\.read[ \t]+|:r[ \t]+|!?source[ \t]+(?=\S+\.(?:sql|cql)\b)|@@?(?=\S+\.sql\b))['\"]?([^\s;'\"]+)")
 
 _SAYS = {"echo", "printf"}
@@ -90,33 +90,46 @@ class _Unseen(Exception):
     pass
 
 
-def _flat(text: str) -> str:
-    """The text without its texts in quotes, what stands in brackets, and CASE ... END."""
-    text = _TRUE.sub(" 1 ", _TEXT.sub("''", text))
-    for _ in range(50):
-        text, n = _INSIDE.subn(" ", text)
-        if not n:
-            break
-    return text
-
-
-def _rest(text: str) -> str:
-    """What follows of the same statement. The next one starts on a line where no bracket and no CASE is open, at a ; outside quotes, or where its own bracket closes."""
-    for m in _NEXT.finditer(text):
-        if not _OPEN.search(head := _flat(text[:m.start()])):
-            return re.split("[);]", head)[0]
-    return re.split("[);]", _flat(text))[0]
+def _rest(text: str, steps: list[int]) -> str:
+    """What follows of the same statement, without texts in quotes, what stands in brackets, and CASE ... END."""
+    out, at, opened = [], 0, []
+    for m in _STEP.finditer(text):
+        steps[0] += 1
+        if steps[0] > 1_000_000:  # a real file of 5 MB needs 200,000
+            raise _Unseen
+        if not opened:
+            out.append(text[at:m.start()])
+        at, t = m.end(), m[0].strip().lower()
+        if t[0] in "'\"":
+            continue
+        if t[0] == "(" and len(t) > 1:
+            out.append(" 1 " if not opened else "")
+        elif t in ("(", "case"):
+            opened.append(t)
+        elif t == "end" and opened[-1:] == ["case"]:
+            opened.pop()
+        elif t == ")" and "(" in opened:
+            del opened[len(opened) - 1 - opened[::-1].index("("):]
+        elif t in (")", ";", "go") or not opened and (t != "end" or m[0][0] == "\n"):
+            return "".join(out)
+    return "".join(out) + ("" if opened else text[at:])
 
 
 def _in(code: str, js: bool = False) -> str:
     """The first thing in this code that throws data away, or ""."""
     if not js:
         code = _COMMENT.sub(lambda m: m[0] if m[0][0] in "'\"" else " ", code)
-    for one in _STATEMENT.sub(lambda m: m[0] if m[1] is None else "\0", code).split("\0"):
-        found = _GONE.search(one) or not js and next((m for m in _ROWS.finditer(one) if not _SOME.search(_rest(one[m.end():m.end() + 9999]))), None)
+    for one in _STATEMENT.split(code):
+        found = _GONE.search(one) or not js and next((m for m in _DELETE.finditer(one) if not _SOME.search(_NEXT.split(one[m.end():m.end() + 9999], maxsplit=1)[0])), None)
         if found:
-            return one[found.start():].lstrip(" \t\n.'\"({").split("\n")[0][:60].rstrip(" '\")}")
-    return ""
+            return _shown(one[found.start():])
+    steps = [0]
+    found = None if js else next((m for m in _ROWS.finditer(code) if not _SOME.search(_rest(code[m.end():m.end() + 9999], steps))), None)
+    return _shown(code[found.start():]) if found else ""
+
+
+def _shown(text: str) -> str:
+    return text.lstrip(" \t\n.'\"({").split("\n")[0].split(";")[0][:60].rstrip(" '\")}")
 
 
 @functools.lru_cache(maxsize=256)
