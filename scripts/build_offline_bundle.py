@@ -1,7 +1,7 @@
 """Build a self-contained offline installer tarball (dist/mentat-offline.tar.gz).
 
-Contains mentat's Python wheel, the wheels it needs (pinned by uv.lock), the standalone VS Code .vsix extension,
-install.sh (Linux/WSL), install.ps1 (Windows), and README-OFFLINE.txt.
+Contains mentat's Python wheel with its page, the wheels it needs (pinned by uv.lock), install.sh (Linux/WSL), install.ps1
+(Windows: runs install.sh inside WSL), and README-OFFLINE.txt.
 Also writes dist/install.ps1 and dist/install.sh: the online installers, fixed to this build's release and wheel checksum.
 """
 
@@ -18,7 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-VSIX = DIST / "mentat-agent.vsix"
+# What `mentat web` shows and its app icon. The vsix is where an installed mentat keeps the page's screens (webhost.media).
+PAGE = ("page/host.js", "page/theme.css", "page/icons/mentat.svg", "page/icons/mentat.ico", "ext/mentat-agent.vsix")
 
 INSTALL_SH = """#!/usr/bin/env bash
 set -euo pipefail
@@ -37,48 +38,36 @@ else
   exit 1
 fi
 
-if command -v code >/dev/null 2>&1; then
-  code --install-extension "$DIR/mentat-agent.vsix" --force
-fi
-
-echo "Done. Reload VS Code (Ctrl+Shift+P -> Developer: Reload Window) and click the Mentat icon."
+MENTAT="$(command -v mentat || echo "$HOME/.local/bin/mentat")"
+"$MENTAT" setup --app-only || echo "To try that again: mentat setup --app-only" >&2
+echo "Done. The model engine and a model come from another computer: see README-OFFLINE.txt."
 """
 
-INSTALL_PS1 = """$ErrorActionPreference = "Stop"
-$Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Whl = (Get-ChildItem -Path $Dir -Filter "mentat-*.whl" | Select-Object -First 1).FullName
-
-if (Get-Command uv -ErrorAction SilentlyContinue) {
-  uv tool install --offline --no-index --find-links $Dir --force --link-mode=copy $Whl
-} elseif (Get-Command python -ErrorAction SilentlyContinue) {
-  python -m pip install --no-index --find-links $Dir --user --force-reinstall $Whl
-} else {
-  Write-Error "Need uv or python installed."
+INSTALL_PS1 = """$Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
+  Write-Host "mentat runs in Linux inside Windows. Install WSL 2 with Ubuntu first, then run this again."
   exit 1
 }
-
-if (Get-Command code -ErrorAction SilentlyContinue) {
-  code --install-extension (Join-Path $Dir "mentat-agent.vsix") --force
-  Write-Host "Installed Mentat CLI + VS Code extension. Reload VS Code to activate."
-} else {
-  Write-Host "Installed Mentat CLI. Install mentat-agent.vsix via VS Code Extensions -> Install from VSIX..."
-}
+wsl.exe --cd $Dir -- bash ./install.sh
+exit $LASTEXITCODE
 """
 
-README_OFFLINE = """Mentat Offline Installer (Zero Internet Required)
-==================================================
+README_OFFLINE = """mentat's offline installer (needs no internet)
+==============================================
 
 Linux / WSL:
   tar -xzf mentat-offline.tar.gz
   cd mentat-offline
   ./install.sh
 
-Windows (VS Code extension only; run install.sh inside WSL for the CLI):
-  Expand-Archive / tar -xzf mentat-offline.tar.gz
-  .\\mentat-offline\\install.ps1
+Windows, in PowerShell (installs into your default WSL Linux):
+  tar -xzf mentat-offline.tar.gz
+  powershell -ExecutionPolicy Bypass -File .\\mentat-offline\\install.ps1
 
 The model engine and a model are not in this bundle. Copy both from a computer where mentat already works:
   the folders engine and models in ~/.local/share/mentat (inside WSL on Windows)
+
+Then search for "mentat" in your apps, or run: mentat web
 """
 
 THIRD_PARTY = """The wheels beside this file are other people's work, unchanged. Each one holds its own license.
@@ -153,9 +142,9 @@ def build_bundle() -> Path:
     if not wheels:
         raise FileNotFoundError("No wheel produced in dist/")
     whl = wheels[-1]
-    # The same vsix the wheel carries (hatch_build.py packs it at build time; nothing is committed).
     with zipfile.ZipFile(whl) as zf:
-        VSIX.write_bytes(zf.read("mentat/ext/mentat-agent.vsix"))
+        if missing := {f"mentat/{name}" for name in PAGE} - set(zf.namelist()):
+            raise FileNotFoundError(f"The wheel lacks files of the page: {', '.join(sorted(missing))}")
 
     for script in ("install.ps1", "install.sh"):
         (DIST / script).write_text(pinned_installer(whl, script), encoding="utf-8", newline="")
@@ -171,7 +160,6 @@ def build_bundle() -> Path:
 
     with tarfile.open(out, "w:gz") as tf:
         tf.add(whl, arcname=f"mentat-offline/{whl.name}")
-        tf.add(VSIX, arcname="mentat-offline/mentat-agent.vsix")
         for name in ("install.sh", "install.ps1", "README-OFFLINE.txt", *(p.name for p in needed), *third_party(stage)):
             tf.add(stage / name, arcname=f"mentat-offline/{name}")
     return out

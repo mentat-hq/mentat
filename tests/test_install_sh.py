@@ -172,5 +172,4 @@ def test_the_offline_bundle_carries_every_wheel_mentat_needs():
     assert all(w["url"].endswith("-none-any.whl") and w["hash"].startswith("sha256:") for w in wheels)
     with pytest.raises(ValueError, match="no wheel that fits every computer"):
         bundle["needed_wheels"]({"package": [{"name": "mentat", "dependencies": [{"name": "a"}]}, {"name": "a", "wheels": []}]})
-    for text, here in ((bundle["INSTALL_SH"], '"$DIR"'), (bundle["INSTALL_PS1"], "$Dir")):
-        assert text.count(f"--no-index --find-links {here}") == 2 and "--no-deps" not in text
+    assert bundle["INSTALL_SH"].count('--no-index --find-links "$DIR"') == 2 and "--no-deps" not in bundle["INSTALL_SH"]
