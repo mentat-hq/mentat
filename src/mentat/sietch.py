@@ -70,7 +70,7 @@ _TMP = Path("/tmp")
 _DATABASE = re.compile(r"\.s\.PGSQL\.\d+|mysql.*\.sock|mongodb-.*\.sock|redis.*\.sock")
 _GONE = re.compile(r"no such file|not found|does not exist|doesn't exist|cannot find|can't open|cannot open|ENOENT", re.I)
 _NO_SIGNIN = re.compile(r"gh auth login|GH_TOKEN|could not read (Username|Password)|Permission denied \([a-z,-]*publickey|terminal prompts disabled|Could not read from remote repository")
-_NO_WAY = re.compile(r"Network is unreachable|name resolution|Could not resolve host|Name or service not known|ENETUNREACH|EAI_AGAIN|ENOTFOUND|dns error", re.I)
+_NO_WAY = re.compile(r"Network is unreachable|name resolution|Could not resolve host|Name or service not known|ENETUNREACH|EAI_AGAIN|ENOTFOUND|dns error|no servers could be reached|UnknownHostException|could not translate host name|Unknown (MySQL )?server host|no such host|lookup .{1,200} connection refused", re.I)
 _BIG = ("node_modules", ".git", ".venv", "venv", "__pycache__")
 
 
@@ -416,9 +416,9 @@ def _cover(x: str, p: Path, home: Path, tmp: str, own: list[Path], zones: list[P
 
 def _small(p: Path) -> str:
     """The text of one of git's small files. A command can put a pipe or an endless device in its place."""
-    if not stat.S_ISREG(p.lstat().st_mode):
-        raise OSError("not a file")
-    with p.open("rb") as f:
+    with open(p, "rb", opener=lambda name, flags: os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))) as f:  # also when it changes right now
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise OSError("not a file")
         return f.read(100_000).decode(errors="replace")
 
 
@@ -651,8 +651,14 @@ _PLAIN = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupda
                     r"extensions\.(objectformat|refstorage|partialclone)|submodule\.(.*\.(url|active)|active)", re.I | re.S)
 
 
+# What `git init` writes, word for word: no need to start git for it.
+_NEW = re.compile(r"\[core\]\n(\t(repositoryformatversion|filemode|bare|logallrefupdates) = (0|1|true|false)\n)*")
+
+
 def _keys(config: Path, at: Path) -> list[str]:
     """The settings in this file that aren't plain."""
+    if len(text := _small(config)) < 1000 and _NEW.fullmatch(text):  # _small stops reading at some length: more could follow
+        return []
     def own_tree() -> bool:  # a submodule names its folder, and that one's .git names the submodule
         try:
             tree = (at / subprocess.run(["git", "config", "--no-includes", "-f", str(config), "core.worktree"], capture_output=True, text=True, timeout=20).stdout.strip()).resolve()
@@ -681,10 +687,11 @@ def _plain(at: Path) -> list[str]:
         text = config.read_bytes()
         _away(config)
         config.write_bytes(text)
-    for key in _keys(config, at) if config.is_file() else ():
+    keys = _keys(config, at) if config.is_file() else []
+    for key in keys:
         subprocess.run(["git", "config", "-f", str(config), "--unset-all", key], capture_output=True, timeout=5)
         off.append(key)
-    if config.is_file() and _keys(config, at):  # a lock file or a read-only folder kept them
+    if keys and config.is_file() and _keys(config, at):  # a lock file or a read-only folder kept them
         _away(config)
         off.append("its settings")
     return off
@@ -700,8 +707,9 @@ def settle(zones: list[Path], before: set) -> str:
     ROOM.found = []
     ended = ROOM.proc is not room
     if off and ROOM.left():
-        ended = True  # what still runs could set it again
+        ended = True
         ROOM.end()
+    if ended:  # what ran until now could have set it again
         off += _settle(zones, before)
     if ROOM.left():
         ROOM.pending[key] = before
@@ -714,18 +722,21 @@ def settle(zones: list[Path], before: set) -> str:
             + (" It also ended the programs that commands left running." if ended else ""))
 
 
+_PATIENCE = 5  # seconds that a program may go on making repositories while mentat looks at them
+
+
 def _settle(zones: list[Path], before: set) -> list[str]:
     off: list[str] = []
     other = "a file that sends git to other settings"
     places = _places(zones)
     for g in (*(p / ".git" for p in places), *(g for p in places for g in git_folders(p, Path.home()))):
         off += [other] if _own_folder(g) else []
-    swapped, now, done, rounds, end = _swapped(before, off), _found(zones), set(), 0, time.monotonic() + 5
+    swapped, now, done, rounds, end = _swapped(before, off), _found(zones), set(), 0, time.monotonic() + _PATIENCE
     while new := {*swapped, *(g for g, _ in now - before)} - done:
         rounds += 1
-        if time.monotonic() > end and ROOM.left():  # a program that ran on may never stop making them
-            ROOM.end()
         for g in sorted(new):
+            if time.monotonic() > end and ROOM.left():  # a program that ran on may never stop making them, and each is work here
+                ROOM.end()
             try:
                 if rounds > 10:  # each showed only when the one above it was dealt with: not by chance
                     raise ValueError
@@ -939,8 +950,11 @@ def network(ui, out: str, failed: bool) -> str:
     if new:
         ui.info("Blocked: " + ", ".join(x.removesuffix(":443") for x in new[:3]) + (f" and {len(new) - 3} more" if len(new) > 3 else ""))
     if failed and not lines and _NO_WAY.search(out):
+        if "way" not in told:
+            told.add("way")
+            ui.info("A program couldn't reach another computer: only web requests to trusted sites and package servers leave the sandbox.")
         lines.append("\nnote: programs here reach other computers only through the proxy in HTTPS_PROXY, and only trusted sites and package servers. "
-                     "This one may not look at that variable.")
+                     "This one doesn't use it: ssh, dig and databases on other computers don't work here. Tell the person if the task needs one.")
     return "".join(lines[:5]) if failed else ""
 
 

@@ -476,7 +476,7 @@ def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
         monkeypatch.setattr(cli.engine, name, lambda *a, reply=reply: reply)
     monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: None)
     monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
-    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x")
+    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x", tier="auto", model=None)
     capsys.readouterr()
     rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
     out = capsys.readouterr().out

@@ -663,32 +663,3 @@ def test_fit_strips_dead_thinking_step0_and_drops_older_thinking_step3():
     assert ctxguard.CUT_NOTE not in msgs_step3[2]["content"]
     assert len(msgs_step3) == 4
     assert ctxguard.estimate(msgs_step3, cal=cal) <= limit
-
-
-def _six_reads(thinking: int):
-    messages = [{"role": "system", "content": "s" * 20000}, {"role": "user", "content": "task"}]
-    for i in range(6):
-        messages.append({"role": "assistant", "content": "", "thinking": f"idea {i} " * thinking,
-                         "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": f"f{i}.py"}}}]})
-        messages.append({"role": "tool", "tool_name": "read_file", "content": f"f{i}.py\n" + "x" * 6500})
-    return messages
-
-
-def test_deep_drop_goes_on_with_old_outputs_and_spares_thinking(monkeypatch):
-    """DEEP_DROP: the second pass goes on towards 45% with old tool outputs; thinking goes only when still above high."""
-    num_ctx, cal = 26624, ctxguard.Calibration()
-    masked = lambda ms: [ctxguard._is_masked(m["content"]) for m in ms if m["role"] == "tool"]
-    kept = lambda ms: ["thinking" in m for m in ms if m["role"] == "assistant"]
-    monkeypatch.setenv("MENTAT_WIDE_DROP", "1")
-    today = _six_reads(150)
-    ctxguard.swa_block_mask(today, num_ctx, cal=cal)
-    assert masked(today) == [True] + [False] * 5
-    monkeypatch.setenv("MENTAT_DEEP_DROP", "1")
-    deep = _six_reads(150)
-    ctxguard.swa_block_mask(deep, num_ctx, cal=cal)
-    assert masked(deep) == [True] * 3 + [False] * 3
-    assert kept(deep) == kept(today) == [False] + [True] * 5
-    full = _six_reads(1500)  # the outputs alone don't make enough room: thinking goes too, before a summary is needed
-    ctxguard.swa_block_mask(full, num_ctx, cal=cal)
-    assert masked(full) == [True] * 3 + [False] * 3 and not any(kept(full))
-    assert not ctxguard.needs_compact(full, num_ctx, None, cal, 0, 0.85, swa=True)

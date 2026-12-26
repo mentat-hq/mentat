@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
+from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
 
@@ -114,15 +115,21 @@ def cmd_use(args: argparse.Namespace) -> int:
         model = download_model(r, model)
         if model is None:
             return 1
-    if not r.dry_run:
-        settings.load()  # the first time it takes over what VS Code has
-        try:
-            settings.save({"model": model})
-        except (OSError, ValueError) as e:
-            bad(str(e))
-            return 1
+    if not r.dry_run and not _keep_model(model):
+        return 1
     ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and in VS Code.")
     return 0
+
+
+def _keep_model(model: str) -> bool:
+    """Save it as the model of the terminal and VS Code."""
+    settings.load()  # the first time it takes over what VS Code has
+    try:
+        settings.save({"model": model})
+    except (OSError, ValueError) as e:
+        bad(str(e))
+        return False
+    return True
 
 
 # ---------- downloading ----------
@@ -198,8 +205,8 @@ def cmd_engine(args) -> int:
 
 
 def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str | None = None) -> int:
-    """Install any missing default model, without asking. A local check comes first, so nothing touches the
-    network when every default is there. One install at a time across windows (lock, then check again)."""
+    """Install any missing default model and mentat's newer llama.cpp, without asking. A local check
+    comes first, so nothing touches the network when all is there. One install at a time across windows (lock, then check again)."""
     def say(obj: dict) -> None:
         if emit:
             emit(obj)
@@ -211,18 +218,19 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
     defaults = [x for x in in_use if x in mentat_defaults(m)]
     missing = _missing(defaults)
     ask = _missing([x for x in in_use if x not in defaults])  # not a default: never downloaded without a yes
-    say({"missing": missing, "ask": ask})
+    behind = [f"llama.cpp {enginebuild.BUILD}"] if engine.behind() else []
+    say({"missing": behind + missing, "ask": ask})
     if ask and not emit:
         for x in ask:
             warn(f"{x} is set in mentat's settings but isn't downloaded. It's not a default, so it won't download "
                  f"by itself: run `mentat use {x}` to download it.")
-    if not missing:
+    if not missing and not behind:
         if not emit and not ask:
             ok("default models are downloaded")
         return 0
     if check_only:
         if not emit:
-            print("missing: " + ", ".join(missing))
+            print("missing: " + ", ".join(behind + missing))
         return 0
     lock_path = Path.home() / ".cache" / "mentat" / "models.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -233,6 +241,12 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
         except ImportError:  # native Windows: the CLI runs in WSL there
             pass
         failed = []
+        if behind and engine.behind():
+            try:
+                ok(f"would install {behind[0]}" if r.dry_run else f"{engine.install()}. It's used from the engine's next start.")
+            except (OSError, RuntimeError, ValueError) as e:
+                warn(f"the newer llama.cpp couldn't be installed, so the older one stays: {e}")
+                failed.append("llama.cpp")
         todo = _missing(defaults)
         for i, x in enumerate(todo, 1):
             print(f"Default model {i} of {len(todo)}: {x}", flush=True)
@@ -265,6 +279,9 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     if model is None:
         return 1
     tier = replace(tier, model=model)
+    # A picked one is kept, or the chat would go back to this computer's default. From Windows a pick comes as --model.
+    if (args.model or args.tier != "auto" and not args.from_windows) and not r.dry_run and not _keep_model(model):
+        return 1
 
     if not args.skip_vscode:
         print(f"\n[4/{steps}] VS Code and Mentat extension")
@@ -414,6 +431,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
     except ValueError as e:
         bad(str(e))
         return 2
+    if not args.model and (args.tier == "auto" or args.from_windows) and m.os != "windows":
+        args.model = settings.load()["model"]  # an earlier pick stays: the chat runs it, not this computer's default
     if args.model:  # any Ollama model, keeping the tier's context size
         tier = Tier(tier.name, args.model, 0, 0, tier.context, "custom model")
     if m.os == "macos":
@@ -423,7 +442,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     print(f"mentat {__version__}")
     print(f"Machine: {describe(m)}")
     size = f"{tier.download_gb:g} GB download, " if tier.download_gb else ""
-    print(f"Tier:    {tier.name} -> {tier.model} ({size}{tier.context // 1024}k context)")
+    print(f"Tier:    {tier.name} -> {tier.model} ({size}{hardware.detect().context // 1024}k context)")  # the card decides the context, not the model
     if m.vram_gb is None:
         warn("no NVIDIA GPU found: the model will run on the CPU and be slow.")
     elif tier.min_vram_gb and m.vram_gb < tier.min_vram_gb:
@@ -443,7 +462,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
     was_offline = False
     try:
         if m.os == "windows":
-            forward = ["--tier", tier.name, "--yes"] + (["--model", args.model] if args.model else [])
+            forward = ["--tier", tier.name, "--yes"]
+            if args.model or args.tier != "auto":  # picked: the Linux side keeps it
+                forward += ["--model", tier.model]
             forward += (["--skip-vscode"] if args.skip_vscode else [])
             forward += (["--fresh"] if args.fresh else [])
             return windows.setup(r, args.source, forward, make_ask(args), assume_yes=args.yes)
@@ -518,17 +539,21 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if m.os == "windows":
         windows.select_distro()
         dist = windows.distros()
+        problems += windows.DISTRO not in dist
         (ok if windows.DISTRO in dist else bad)(f"WSL distro {windows.DISTRO}: {'found' if windows.DISTRO in dist else 'missing'}")
         code = vscode.find_code()
+        problems += not code
         (ok if code else bad)(f"VS Code: {code or 'missing'}")
         if code:
             has = vscode.REMOTE_WSL in vscode.extensions(code)
+            problems += not has
             (ok if has else bad)("WSL extension " + ("installed" if has else "missing"))
         if windows.DISTRO in dist:
             why = windows.wsl_probe()
+            problems += bool(why)
             (bad if why else ok)("WSL internet access (github.com, model registry)" + (f": {why}" if why else ""))
-        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/uvx mentat doctor")
-        return 0
+        print(f"\nRun inside WSL for the rest:  wsl -d {windows.DISTRO} -- ~/.local/bin/mentat doctor")
+        return int(problems > 0)
 
     problems += _doctor_engine(args)
     from . import boxsetup, sietch
@@ -552,6 +577,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         warn("VS Code command 'code' not found")
 
     print(f"  [info] offline mode: {'on' if offline.is_on() else 'off'}")
+    print(f"  [info] DuckDB, for data files: {duck.state()}")
     print("\nAll good." if problems == 0 else f"\n{problems} problem(s) found.")
     return 0 if problems == 0 else 1
 
@@ -838,20 +864,20 @@ def cmd_agent(args: argparse.Namespace) -> int:
         conductor = None
         if args.orchestrator is not False:
             args.worktrees = args.worktrees is not False
-            given = {"read_dirs": args.read_dir, **({"context": ctx} if args.context else {})}
-            conductor = _conductor(args, root, model, ui, plan, profile, sfile, worker_factory=functools.partial(agent.Agent, **given))
+            conductor = _conductor(args, root, model, ui, plan, profile, sfile)
         box = tui.InputBox(modes.Switch(a), model, commands=[n for n, _, _ in commands.COMMANDS] + ["/quit"], root=root,
                            history=None if a.incognito else tui.history_file(), chats=resume.Chats(a, conductor))
         return termchat.Chat(a, box, banner.banner(__version__, model, llamacpp.api(), root, plan=plan), conductor, args.notify).run(args.task, last, name, said, once=args.once)
     return plain.repl(a, first_task=args.task, once=args.once or bool(args.task and not sys.stdin.isatty()), last=last, name=name)
 
 
-def _conductor(args, root, model: str, ui, plan: bool, profile: str, sfile, **more):
+def _conductor(args, root, model: str, ui, plan: bool, profile: str, sfile):
     from .orchestrator import Orchestrator
     ghost = getattr(args, "incognito", False)
+    given = {"read_dirs": args.read_dir, **({"context": args.context} if args.context else {})}  # for each worker too
     it = Orchestrator(root=root, model=model, ui=ui, plan_only=plan, profile=profile, attribution=getattr(args, "attribution", True),
                       transcript_dir=None if ghost else agent.worker_log_dir(sfile), auto_checks=getattr(args, "checks", True),
-                      worktrees=bool(args.worktrees), **more)
+                      worktrees=bool(args.worktrees), worker_factory=functools.partial(agent.Agent, **given))
     it.ghost = ghost
     return it
 

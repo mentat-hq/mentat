@@ -31,7 +31,7 @@ MENTAT_LOCKED = (
     "AGENTS.md",
     ".mentat/rules.md",
 )
-MENTAT_LOCKED_PREFIXES = (".github/workflows/",)
+MENTAT_LOCKED_PREFIXES = (".github/workflows/", ".github/actions/")
 ALLOWED_EMAIL_RE = re.compile(
     r"(@users\.noreply\.github\.com$|@google\.com$|@anthropic\.com$|@local$|@mentat\.local$|@example\.com$)",
     re.I,

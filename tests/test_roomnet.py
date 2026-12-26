@@ -1,4 +1,6 @@
 """The sandbox without a network of its own (roomnet.py): only the gate and this computer's servers. Nothing here leaves this computer."""
+import contextlib
+import os
 import socket
 import subprocess
 import sys
@@ -47,6 +49,8 @@ def server():
                 c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
     threading.Thread(target=serve, daemon=True).start()
     yield s.getsockname()[1], got
+    with contextlib.suppress(OSError):
+        s.shutdown(socket.SHUT_RDWR)  # wakes accept(), which else takes a later test's connections once its number is reused
     s.close()
 
 
@@ -167,7 +171,7 @@ def test_a_blocked_site_is_named_once(chat):
     assert "anyone can receive data at" in run("curl -sf http://webhook.site:81/x")
     run("for i in 1 2 3 4 5; do curl -s http://h$i.corp:81/; done")
     assert [x for x in said if "Blocked" in x] == ["Blocked: grafana.corp:3999", "Blocked: webhook.site:81", "Blocked: h1.corp:81, h2.corp:81, h3.corp:81 and 2 more"] and not asked
-    assert "This one may not look at that variable" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
+    assert "This one doesn't use it" in run("env -i /usr/bin/curl -sS http://grafana.corp/")
     assert "note:" not in run("curl -s http://other.corp/ > /dev/null")
 
 
@@ -197,3 +201,40 @@ def test_a_computer_where_it_never_works_says_so(chat, monkeypatch):
         assert [x for x in said if "can reach any site" in x] == ["Sietch can't limit the network here, so commands can reach any site."]
     finally:
         sietch.ROOM.failed = False
+
+
+@pytest.mark.parametrize("line, six", [("", 0), ("192.0.2.7 pc-7.corp.example PC-7 # the network's", 0), ("127.0.1.1 pc-7", 0), ("# pc-7", 0),
+                                       ("::1 localhost pc-7", 1), ("192.0.2.8 caf\udce9 pc-70", 0)])
+def test_the_own_name_leads_to_this_computer(room, server, monkeypatch, tmp_path, line, six):
+    file, real, read = tmp_path / "hosts", os.path.realpath, type(tmp_path).read_text
+    file.write_text(f"127.0.0.1 localhost\n{line}\n192.0.2.9 other.corp\n", encoding="utf-8", errors="surrogateescape")
+    monkeypatch.setattr(roomnet, "_COPY", str(tmp_path / "copy"))
+    monkeypatch.setattr(roomnet.socket, "gethostname", lambda: "pc-7")
+    monkeypatch.setattr(type(tmp_path), "read_text", lambda self, *a, **k: read(file if str(self) in ("/etc/hosts", real("/etc/hosts")) else self, *a, **k))
+    ask = "import socket; print(socket.gethostbyname('pc-7'), socket.gethostbyname('other.corp')); socket.create_connection(('pc-7', %d), 3)"
+    assert room(ask % server[0]) == "127.0.0.1 192.0.2.9"
+    assert ("::1 localhost pc-7" in (tmp_path / "copy").read_text(errors="replace")) == bool(six)
+    assert ("pc-7.corp.example" in roomnet.variables(1)["no_proxy"].split(",")) == ("corp.example" in line)
+
+
+def test_without_a_hosts_file_nothing_is_put_in_its_place(monkeypatch, tmp_path):
+    def none(self, *a, **k):
+        raise FileNotFoundError
+    monkeypatch.setattr(roomnet, "_COPY", str(tmp_path / "copy"))
+    monkeypatch.setattr(type(tmp_path), "read_text", none)
+    assert roomnet.hosts() == [] and not (tmp_path / "copy").exists()
+
+
+def test_java_tools_get_the_gate_beside_the_own_settings(room, monkeypatch):
+    monkeypatch.setenv("MAVEN_OPTS", "-Xmx2g -Dx='a b'"), monkeypatch.delenv("GRADLE_OPTS", raising=False)  # as a project's .envrc sets it
+    monkeypatch.delenv("JAVA_TOOL_OPTIONS", raising=False)  # a cloud container sets it
+    maven, gradle, tool = room("import os; print(*(os.environ.get(k, '-') for k in ('MAVEN_OPTS', 'GRADLE_OPTS', 'JAVA_TOOL_OPTIONS')), sep='\\n')").split("\n")
+    port = sietch.ROOM.net.port
+    assert maven.startswith(f"-Xmx2g -Dx='a b' -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort={port} ") and gradle.startswith("-Dhttp.") and f"https.proxyPort={port}" in gradle
+    assert "|" not in maven and tool == "-"  # java prints a line for that one, also in `java -version`
+
+
+@pytest.mark.parametrize("line", ["psql: error: could not translate host name \"db.corp\" to address", "ERROR 2005 (HY000): Unknown MySQL server host 'db.corp'", ";; no servers could be reached",
+                                  "java.net.UnknownHostException: db.corp", "dial tcp: lookup db.corp on 127.0.0.53:53: read: connection refused"])
+def test_what_programs_say_without_a_network(line):
+    assert sietch._NO_WAY.search(line)

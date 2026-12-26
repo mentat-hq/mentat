@@ -44,7 +44,7 @@ class Trees:
         hint = next((t.path.name for t in self.trees.values()), hint)   # the projects' branches share a name where it is free
         wt, why = worktree.create(real, hint, branch or None)
         for _ in range(2):   # another mentat may take the same free name just then
-            if wt is None and (branch and "not found" in why or "git worktree add failed" in why):
+            if wt is None and (branch and "not found" in why or worktree.ADD_FAILED in why):
                 branch = branch if "not found" not in why else ""
                 wt, why = worktree.create(real, hint, branch or None)
         if wt is None:
@@ -141,6 +141,8 @@ class Trees:
         heads = self.at(sha)
         if heads is None:
             return False, "that checkpoint is not one of this chat"
+        if what := worktree.unfinished(self):
+            return False, worktree.IN_THE_MIDDLE.format(what=what)
         each = {n: (t, heads.get(n) or t.base) for n, t in self.each().items()}
         for n in heads:
             if n not in each:

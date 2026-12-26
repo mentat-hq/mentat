@@ -1187,8 +1187,11 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
-    if sietch.ROOM.net and room:
-        argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in sietch.ROOM.net.variables.items() for w in ("--setenv", k, v))]
+    net = sietch.ROOM.net if room else None  # once: another chat can end the room meanwhile
+    if net:
+        from . import roomnet
+        argv += roomnet.hosts()
+        argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
@@ -1199,7 +1202,10 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
     argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
-    return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
+    first = 'PATH="$0:$PATH"; export PATH; ' if _guard_ready() else ""
+    if net:
+        first += roomnet.java(net.port)
+    return argv + ([first + 'exec /bin/sh -c "$1"', str(_GUARD), command] if first else [command])
 
 # A private /dev hides the graphics card, which training and model scripts need.
 _GPU_DEVICES = ("/dev/nvidia*", "/dev/dri", "/dev/kfd", "/dev/dxg")

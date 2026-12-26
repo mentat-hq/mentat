@@ -16,7 +16,7 @@ def repo_map(root: Path, max_files: int = 40, max_chars: int = 3000, max_scan: i
     """Code map with line numbers: per source file its length and its classes/functions (start line),
     methods of classes, and big template regions. Main source first, biggest files first, so the files
     a small model is most likely to get lost in are always on the map. Tests, bench and scripts come last.
-    The walk stops after `max_scan` files: started in a home folder it used to read all of it (6 s on odin).
+    The walk stops after `max_scan` files: started in a home folder it used to read all of it (6 s on one computer).
     `projects`, repositories directly in root, share the map, so a big one doesn't push the others off it."""
     found = [_sources(root, root / name, max_scan // len(projects)) for name in projects]
     found = [files for files in (*found, _sources(root, root, max_scan, skip=projects)) if files]

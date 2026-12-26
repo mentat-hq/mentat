@@ -53,7 +53,7 @@ export function resetAssistant(): void {
  *  rendered as markdown, so nothing appears raw and then jumps when it turns into markdown. */
 export function renderStable(): void {
   let cut = -1, pos = 0, fence = false;
-  for (const ln of v.curRaw.split("\n")) {
+  for (const ln of v.curRaw.split("\n").slice(0, -1)) {  // the last line is still being written: empty so far, it is no blank line
     if (/^\s*```/.test(ln)) fence = !fence;
     else if (!fence && !ln.trim() && pos > 0) cut = pos;
     pos += ln.length + 1;

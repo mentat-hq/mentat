@@ -195,26 +195,6 @@ def test_calibration_ema_adapts_both_ways_and_clamps():
     assert cal4.cpt == pytest.approx(2.4)
 
 
-def test_wide_windows_go_by_the_servers_count_and_drop_late(monkeypatch):
-    """From WIDE_CTX up the count is the server's own, and old content goes 1,024 tokens before fit() and compact()."""
-    assert (ctxguard.swa_high_tokens(26624), ctxguard.budget(26624)) == (19968, 21196)  # off: as before
-    monkeypatch.setenv("MENTAT_WIDE_DROP", "1")
-    cal = ctxguard.Calibration()
-    for _ in range(30):
-        ctxguard.verify_reply(35000, 10000, {"prompt_eval_count": 10000}, 26624, cal)
-    assert cal.cpt == pytest.approx(3.5, abs=0.01)
-    assert (ctxguard.swa_high_tokens(26624), ctxguard.budget(26624)) == (21504, 22528)
-    assert (ctxguard.swa_high_tokens(24575), ctxguard.budget(24575)) == (18431, 19250)  # below: as before
-    cal.observe(35000, 17500, 26624)
-    assert cal.cpt == pytest.approx(2.0)   # denser text counts at once
-    cal.observe(35000, 8750, 26624)
-    assert cal.cpt == pytest.approx(2.6)   # lighter text bit by bit
-    small = ctxguard.Calibration()
-    for _ in range(30):
-        ctxguard.verify_reply(35000, 10000, {"prompt_eval_count": 10000}, 16384, small)
-    assert small.cpt == pytest.approx(3.5 * 0.95, abs=0.01)
-
-
 def test_full_window_is_reported_loudly():
     assert "CONTEXT OVERFLOW" in ctxguard.check_counts(30000, 32760, 8, 32768)
     assert "CONTEXT OVERFLOW" in ctxguard.check_counts(90000, 30000, 100, 32768)
@@ -319,7 +299,7 @@ def test_compact_refuses_overflow_and_rolls_back_prompt(tmp_path, fake):
 
 
 def test_specialist_preflight_and_post_call_overflow_refused(tmp_path, monkeypatch):
-    """#485: consult_specialist fits pre-flight (refusing without cutting) and refuses overflow."""
+    """#485: consult_specialist fits pre-flight (refusing without cutting), calibrates, and refuses overflow."""
     logged: list[str] = []
     monkeypatch.setattr(agent, "_log_overflow", logged.append)
     called = []
@@ -343,14 +323,14 @@ def test_specialist_preflight_and_post_call_overflow_refused(tmp_path, monkeypat
         a.consult_specialist("ux", "short question")
     assert len(logged) == 1 and logged[0].startswith("specialist: CONTEXT OVERFLOW")
 
-    # A normal reply teaches the agent's own count nothing: the specialist reads prose, the agent code.
+    # Normal reply calibrates ctx_cal downward when tokens are denser than default.
     a2 = _agent(tmp_path, ctx=16384)
     monkeypatch.setattr(llm, "chat", lambda *a, **k: {
         "message": {"content": "good advice"},
         "prompt_eval_count": 2000, "eval_count": 10, "done_reason": "stop",
     })
     assert a2.consult_specialist("ux", "n" * 4000) == "good advice"
-    assert a2.ctx_cal.cpt == ctxguard.CHARS_PER_TOKEN
+    assert a2.ctx_cal.cpt < ctxguard.CHARS_PER_TOKEN
 
 
 def test_conductor_default_chat_uses_precall_estimate_and_refuses_overflow(monkeypatch):

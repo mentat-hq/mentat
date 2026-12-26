@@ -16,7 +16,9 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import offline, system
 from .system import Runner, sudo_prefix
@@ -44,22 +46,27 @@ def kind() -> str:
     return "vulkan" if loader and "0x1002" in cards else "cpu"  # an AMD card; Intel's built-in graphics aren't faster
 
 
-def _fetch(name: str, sha: str, size: int, dest: Path) -> None:
-    got, done = hashlib.sha256(), 0
+def _bar(done: int, size: int) -> None:
+    print(f"\r  {done / 1e6:5.0f} / {size / 1e6:.0f} MB", end="\n" if done >= size else "", flush=True)
+
+
+def fetch(url: str, sha: str, size: int, dest: Path, progress: Callable[[int, int], None] | None = None) -> None:
+    """One file of a known size and checksum, or a RuntimeError that says why not."""
+    host, got, done = urlsplit(url).netloc, hashlib.sha256(), 0
     try:
-        with urllib.request.urlopen(URL + name, timeout=120) as resp, open(dest, "wb") as out:
+        with urllib.request.urlopen(url, timeout=120) as resp, open(dest, "wb") as out:
             while done <= size and (chunk := resp.read(4 << 20)):
                 out.write(chunk)
                 got.update(chunk)
                 done += len(chunk)
-                print(f"\r  {done / 1e6:5.0f} / {size / 1e6:.0f} MB", end="", flush=True)
+                if progress:
+                    progress(done, size)
     except OSError as e:
-        raise RuntimeError(f"the download from github.com failed ({e}); try again") from None
-    print()
+        raise RuntimeError(f"the download from {host} failed ({e}); try again") from None
     if done < size:
-        raise RuntimeError("the download from github.com was cut off; try again")
+        raise RuntimeError(f"the download from {host} was cut off after {done / 1e6:.0f} MB; try again")
     if got.hexdigest() != sha:
-        raise RuntimeError(f"checksum mismatch for {name}; nothing was installed")
+        raise RuntimeError(f"checksum mismatch for {url.rsplit('/', 1)[1]}; nothing was installed")
 
 
 def missing_libraries() -> str:
@@ -119,7 +126,7 @@ def install(root: Path, what: str = "") -> str:
         for name, sha, size in ARCHIVES[what]:
             print(f"  {name}")
             archive = Path(tmp, "archive.tar.gz")
-            _fetch(name, sha, size, archive)
+            fetch(URL + name, sha, size, archive, _bar)
             with tarfile.open(archive) as tar:
                 # Nothing outside the folder. Python before 3.11.4 has no filter; the checksum already vouches for the file
                 tar.extractall(Path(tmp, "out"), **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))

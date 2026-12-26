@@ -13,8 +13,7 @@ import re
 
 # Every experiment ends: name -> the last day for its deciding test, "YYYY-MM-DD" (UTC), at most two weeks after it is added.
 # Past that day scripts/ci_guards.py and the tests fail until the switch is on for good or deleted.
-# WIDE_DROP and DEEP_DROP (ctxguard.py) are tested together: bench/ladder/window.py.
-ENDS: dict[str, str] = {"NETGATE": "2027-01-09", "WIDE_DROP": "2026-12-31", "DEEP_DROP": "2026-12-31"}
+ENDS: dict[str, str] = {"NETGATE": "2027-01-09"}
 NAMES = list(ENDS)
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 

@@ -5,15 +5,14 @@ instead (it runs with --no-context-shift, engine.py), and an error in the middle
 
 mentat therefore:
 - counts tokens before every request (calibrated estimate, below) and fits the messages into
-  budget(num_ctx) by masking old tool output, then cutting the newest tool output, then
+  num_ctx - RESERVE_OUTPUT - margin by masking old tool output, then cutting the newest tool output, then
   cutting old chat text. The system prompt (message 0) and the protected messages (the task, the newest
   message) are never touched. If they alone don't fit, ContextOverflow is raised instead of sending;
 - checks the server's prompt count (prompt_eval_count) afterwards (check_counts) and reports loudly when the window was full
   or the count is far below what was sent.
 
-Tokens are estimated from characters, which costs no request. CHARS_PER_TOKEN is deliberately low (over-counts) until a
-real reply reports its count (Calibration), and even then 5% too many are counted. With the switch WIDE_DROP, windows from
-WIDE_CTX up go by the server's count as it is, and drop old content only when the room for a reply is really needed.
+Tokens are estimated from characters, which costs no request. CHARS_PER_TOKEN is deliberately
+low (over-counts) and is only ever lowered further by what a real reply reports (Calibration).
 """
 
 from __future__ import annotations
@@ -23,26 +22,17 @@ import os
 import re
 from typing import Callable
 
-from . import switches
-
 CHARS_PER_TOKEN = 3.0      # conservative start: code/JSON measures ~3.2-4 on gemma, prose ~4
 MIN_CHARS_PER_TOKEN = 1.5  # floor, so one odd reading can't make the guard absurdly strict
 RESERVE_OUTPUT = 4096      # tokens kept free for the reply (a BIG_WRITE is ~4k tokens)
-MARGIN = 0.05              # plus 5% of the window for estimate error, below WIDE_CTX
-WIDE_CTX = 24576           # with WIDE_DROP, from here up: no margin, the server's own count, DROP_ROOM instead of SWA_HIGH_RATIO
-DROP_ROOM = 1024           # wide windows: old content is dropped this many tokens before fit() cuts or compact() summarizes
+MARGIN = 0.05              # plus 5% of the window for estimate error
 IMAGE_TOKENS = 1024        # Ollama counts 768 per clip image, engine.IMAGE_TOKENS caps llama.cpp at 512; round up
 MASK_NOTE = "(old output removed to fit the context window)"
 TRIM_NOTE = "(old output removed to save space)"
 CUT_NOTE = "\n...(cut to fit the context window; ask for a smaller part)...\n"
-SWA_HIGH_RATIO = 0.75       # trigger batch masking above 75% of num_ctx (wide windows: DROP_ROOM)
+SWA_HIGH_RATIO = 0.75       # trigger batch masking above 75% of num_ctx
 SWA_TARGET_RATIO = 0.45     # drop to 45% in one block so KV prefix stays stable across turns
 SWA_KEEP_RECENT_TOOLS = 5   # keep last N=5 tool outputs verbatim for gemma4:12b's 2,048-token SWA window
-
-
-def wide(num_ctx: int, switch: str = "WIDE_DROP") -> bool:
-    """Is this window large enough for the rules of that switch, and is it on?"""
-    return num_ctx >= WIDE_CTX and switches.on(switch)
 
 
 class ContextOverflow(RuntimeError):
@@ -96,14 +86,10 @@ class Calibration:
         return int(tokens * self.cpt) if not self.dense or not text else \
             int(tokens * len(text) / (len(text) / self.cpt + self.dense * len(_DENSE.findall(text))))
 
-    def observe(self, chars: int, tokens: int, num_ctx: int = 0) -> None:
+    def observe(self, chars: int, tokens: int) -> None:
         self.usual()
         if chars < 2000 or tokens <= 0 or chars / tokens > 8.0:
             return  # too small to say anything, or an incremental prefix-cache-hit delta
-        if wide(num_ctx):  # no margin behind this one: denser text counts at once, lighter text bit by bit
-            seen = chars / tokens
-            self.cpt = max(MIN_CHARS_PER_TOKEN, min(4.5, seen, 0.7 * self.cpt + 0.3 * seen))
-            return
         seen = (chars / tokens) * 0.95
         self.cpt = max(MIN_CHARS_PER_TOKEN, min(3.8, 0.7 * self.cpt + 0.3 * seen))
 
@@ -187,9 +173,7 @@ def prompt_chars(messages: list[dict], tools: list | None = None) -> int:
 
 
 def budget(num_ctx: int, reserve: int = RESERVE_OUTPUT) -> int:
-    """Most prompt tokens we will send: the window minus room for the reply and, unless wide(), a safety margin."""
-    if wide(num_ctx):
-        return num_ctx - min(reserve, num_ctx // 4)
+    """Most prompt tokens we will send: the window minus room for the reply and a safety margin."""
     reserve = min(reserve, num_ctx // 4)  # tiny windows (tests, 4k models) still leave room for a prompt
     return int(num_ctx - reserve - num_ctx * MARGIN)
 
@@ -374,7 +358,7 @@ def verify_reply(sent_chars: int, sent_estimate: int, data: dict, num_ctx: int,
     ec = int(data.get("eval_count") or 0)
     done_reason = str(data.get("done_reason") or "")
     if cal is not None and pec > 0:
-        cal.observe(sent_chars, pec, num_ctx)
+        cal.observe(sent_chars, pec)
     warn = check_counts(sent_estimate, pec, ec, num_ctx, done_reason)
     if warn:
         if on_warn is not None:
@@ -397,11 +381,9 @@ def _is_masked(content: str) -> bool:
     )
 
 
-def swa_high_tokens(num_ctx: int) -> int:
-    """SWA trim trigger in tokens, always below budget(num_ctx) so every window masks before compact()."""
-    if wide(num_ctx):
-        return budget(num_ctx) - DROP_ROOM
-    return min(int(num_ctx * SWA_HIGH_RATIO), max(1, budget(num_ctx) - 1))
+def swa_high_tokens(num_ctx: int, high_ratio: float = SWA_HIGH_RATIO) -> int:
+    """SWA trim trigger in tokens, clamped strictly below budget(num_ctx) so 16k/8k contexts mask before compact()."""
+    return min(int(num_ctx * high_ratio), max(1, budget(num_ctx) - 1))
 
 
 def _mask_tool_msg(m: dict, fact_fn: Callable[[dict], str] | None = None,
@@ -426,17 +408,18 @@ def _mask_tool_msg(m: dict, fact_fn: Callable[[dict], str] | None = None,
 
 def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None,
                    cal: Calibration | None = None, *,
+                   high_ratio: float = SWA_HIGH_RATIO,
                    target_ratio: float = SWA_TARGET_RATIO,
                    keep_tools: int = SWA_KEEP_RECENT_TOOLS,
                    fact_fn: Callable[[dict], str] | None = None,
                    on_mask: Callable[[dict], None] | None = None) -> int:
     """Batch-mask old thinking and tool outputs once estimated prompt tokens exceed swa_high_tokens(num_ctx),
     dropping to target_ratio * num_ctx while keeping the last `keep_tools` tool outputs verbatim.
-    A second pass takes what pass 1 spared before the last 6 messages. It is a safety valve that starts above high, with
-    thinking first. With DEEP_DROP it goes on down to the target in a wide window and leaves thinking for last."""
+    If still above high after pass 1 (e.g. <5 huge stale tool outputs or long recent thinking),
+    drops remaining older thinking and masks older tools before the last 6 messages as a safety valve."""
     strip_dead_thinking(messages)
     est = estimate(messages, tools, cal)
-    high = swa_high_tokens(num_ctx)
+    high = swa_high_tokens(num_ctx, high_ratio)
     if est <= high:
         return 0
     target = min(int(num_ctx * target_ratio), high)
@@ -470,24 +453,34 @@ def swa_block_mask(messages: list[dict], num_ctx: int, tools: list | None = None
         if saved:
             est -= max(1, int(saved / cpt))
             masked += 1
-    # Second pass. DEEP_DROP goes on down to the target, so that the next drop is far away, with old tool outputs and
-    # long texts in old edit calls; what the model worked out goes only when the prompt is still above high.
-    deep, cutoff = wide(num_ctx, "DEEP_DROP"), max(1, len(messages) - 6)
-    thinking = (range(1, max(1, len(messages) - 1)), _pop_thinking, high)
-    old = [([i for i in tool_idxs if i < cutoff], lambda m: _mask_tool_msg(m, fact_fn=fact_fn, on_mask=on_mask)),
-           (range(1, cutoff), _trim_tool_call_args)]
-    rest = [(idxs, cut, target if deep else high) for idxs, cut in old]
-    for idxs, cut, above in [*rest, thinking] if deep else [thinking, *rest]:
-        est = estimate(messages, tools, cal)
-        if est <= above:
-            continue
-        for i in idxs:
+    est = estimate(messages, tools, cal)
+    if est > high:
+        for i in range(1, max(1, len(messages) - 1)):
             if est <= target:
                 break
-            saved = cut(messages[i])
+            saved = _pop_thinking(messages[i])
             if saved:
                 est -= max(1, int(saved / cpt))
                 masked += 1
+        est = estimate(messages, tools, cal)
+    if est > high:
+        cutoff = max(1, len(messages) - 6)
+        for i in tool_idxs:
+            if est <= target or i >= cutoff:
+                break
+            saved = _mask_tool_msg(messages[i], fact_fn=fact_fn, on_mask=on_mask)
+            if saved:
+                est -= max(1, int(saved / cpt))
+                masked += 1
+        est = estimate(messages, tools, cal)
+        if est > high:
+            for i in range(1, cutoff):
+                if est <= target:
+                    break
+                saved = _trim_tool_call_args(messages[i])
+                if saved:
+                    est -= max(1, int(saved / cpt))
+                    masked += 1
     return masked
 
 

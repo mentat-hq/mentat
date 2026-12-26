@@ -1,3 +1,5 @@
+# Windows checkouts turn line ends to CRLF, which bash can't read
+*.sh text eol=lf
 # Compiled by ui/build.mjs; CI compares them byte for byte
 vscode-extension/media/views.js text eol=lf linguist-generated
 vscode-extension/media/worker/views.js text eol=lf linguist-generated

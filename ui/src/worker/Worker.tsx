@@ -132,7 +132,8 @@ export function mountWorker(root: HTMLElement, opts: WorkerOptions = {}): Worker
           {/* Last in the log whatever is added after it (order: 1) */}
           <div class="wk-live"><Live on={s.live.on} act={s.live.act} detail={s.live.detail} time={s.live.time} play={s.live.play}
             button={s.meta?.status === "needs" && !!opts.onNeeds} onClick={() => { if (s.meta?.status === "needs") opts.onNeeds?.(); }} /></div>
-          <Transcript items={s.log.items} toggle={toggle} />
+          {/* Drawn afresh for another job: its rows count from 1 again, and nothing selected or scrolled may carry over */}
+          <Show when={s.meta?.id ?? "none"} keyed>{(_job) => <Transcript items={s.log.items} toggle={toggle} />}</Show>
           <Show when={s.empty}><div class="wk-empty">The worker is starting...</div></Show>
         </div>
         <Rail ref={(el) => { railEl = el; }} />

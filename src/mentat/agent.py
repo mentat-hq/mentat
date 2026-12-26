@@ -1003,7 +1003,7 @@ class Agent:
         return True
 
     def _safe_sid(self, session_id: str) -> bool:
-        return bool(session_id) and session_id.isdigit()
+        return chatrecord.is_id(session_id)
 
     def delete_sessions(self, session_ids: list[str]) -> int:
         """Delete chats from history by id. Returns how many were removed."""
@@ -1432,7 +1432,7 @@ class Agent:
                 g.masked(m)
 
     def trim(self) -> None:
-        """Chunked masking of old tool output (#85, #397): SWA batch-mask from swa_high_tokens -> 45% keeping last N=5 tools."""
+        """Chunked masking of old tool output (#85, #397): SWA batch-mask 75% -> 45% keeping last N=5 tools."""
         swa = ctxguard.swa_trim_enabled()
         tools = self.tools() if swa else None
         if not ctxguard.is_over_high(self.messages, self.context, tools, self.ctx_cal, swa):
@@ -1597,9 +1597,9 @@ class Agent:
         if profile not in PROFILES or profile == "coder":
             return f"error: unknown specialist {profile!r}; choose one of: ux, stats, sysops"
         msgs = [{"role": "system", "content": PROFILES[profile].strip()}, {"role": "user", "content": prompt}]
-        _, sent_chars, sent_est = ctxguard.prepare(msgs, self.context)
+        _, sent_chars, sent_est = ctxguard.prepare(msgs, self.context, cal=self.ctx_cal)
         data = llm.chat(llm.body(self.model, msgs, self.context), hardware.wait(300))
-        ctxguard.verify_reply(sent_chars, sent_est, data, self.context, None,  # its prose says nothing about our code
+        ctxguard.verify_reply(sent_chars, sent_est, data, self.context, self.ctx_cal,
                               lambda w: _log_overflow("specialist: " + w))
         return (data.get("message") or {}).get("content", "").strip() or "(empty specialist response)"
 
@@ -1800,20 +1800,24 @@ class Agent:
             "Summarize our work so far in 5-10 concise bullet points: files changed, decisions, remaining "
             "steps. Keep every exact fact needed to continue: hostnames and IPs, usernames, paths, "
             "commands that worked, and what failed and why (never secret values). Do not call any tools.")}
+        whole = [dict(m) for m in self.messages]  # what is cut to fit it in is cut in place
         self.messages.append(prompt)
         self.quiet, self.condensing = quiet, True
         try:
             reply = badcalls.summary(self)
-        except BaseException:
-            if self.messages and self.messages[-1] is prompt:
-                self.messages.pop()
-            raise
         finally:
             self.quiet = self.condensing = False
+            if self.messages and self.messages[-1] is prompt:
+                self.messages.pop()
         summary = reply.get("content", "").strip()
         task = dict(self.messages[self._task_idx]) if quiet and 0 < self._task_idx < len(self.messages) else None
         sent = [m for m in self.messages[self._task_idx + 1:] if m.get(corrections.STEER)]
-        guards.condense(self, mid_run=task is not None)
+        cut, self.messages = self.messages, whole  # the copy in the history is the chat as it was
+        try:
+            guards.condense(self, mid_run=task is not None)
+        except OSError:  # a full disk: the chat goes on
+            self.messages = cut
+            raise
         self.last_prompt_tokens = 0
         if task is not None:
             # Mid-run: keep the original task word for word, replacing any prior compaction/notes suffix.
@@ -1859,10 +1863,9 @@ class Agent:
     def top_chats(self, limit: int = 5) -> dict:
         """This workspace's chats (the open one and its history) by estimated tokens, biggest first."""
         msgs = self.messages[1:]
-        users = [m.get("content", "") for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)]
         chats: list[dict] = []
-        if users:
-            chats.append({"title": " ".join(users[0].split())[:80] or "This chat", "tokens": self._chat_tokens(msgs), "current": True})
+        if title := chatrecord.title(self.chat_record.data, msgs):
+            chats.append({"title": title, "tokens": self._chat_tokens(msgs), "current": True})
         chats += [{"title": c["title"], "tokens": c["tokens"], "current": False}
                   for c in chatrecord.filed(self._history_dir(), self._chat_tokens)
                   if c["tokens"] and c["id"] != self.chat_record.data["id"]]
@@ -2791,6 +2794,9 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
         elif kind == "load_session":
             chatswitch.open_chat(agent, orchestrator, str(msg.get("id") or "").strip())
         elif kind == "compact":
+            if rewind_mod.running(orchestrator):  # its request is part of this chat
+                chatswitch.refuse(agent)
+                continue
             try:
                 summary = agent.compact()
                 orchestrator is None or orchestrator.live or orchestrator.load_history(agent._visible_messages())

@@ -139,6 +139,10 @@ On top of the uicheck steps (`send`, `wait`, `assert`, `click`, `press`, `js`, `
   webviews (a view title action, a tab). `.mentat-part` is the side bar mentat is in, left or right.
   `{"workbenchAssert": "JS", "msg": "..."}` checks the workbench DOM, again and again until it holds or the step's
   `timeout` (15 s) ends.
+- Clicks on the workbench, keys, typed text, commands and window reloads come at least 400 ms apart, about a person's pace, because VS Code
+  drops faster ones (`scripts/uicheck/pace.mjs`). The first one never waits, so a slow start of mentat still shows.
+  A key right after a `click`, `js` or `host` step that moves the keyboard needs its own `sleep`.
+  `"pace": false` on a step, or on the whole recipe, is for checks of fast typing.
 - `{"onDisk": "words"}`: the words are in a file VS Code keeps (logs, state); with `"is": false` they must be in none.
 - `{"frame": "settings"}`: waits until the Settings page is open in the panel; `{"click": "#setBack"}` goes back to the chat.
   `{"frame": "worker"}`: later steps (`js`, `assert`, `wait`, `click`, `measure`, `shot` crops) run in the editor tab with a worker's transcript (read it with
