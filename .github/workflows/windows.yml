@@ -20,6 +20,22 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Setup dry run on native Windows
         run: uv run mentat setup --dry-run --yes
+      - name: Setup hands a picked model to the Linux side, and only a picked one
+        shell: pwsh
+        run: |
+          $picked = (uv run mentat setup --dry-run --yes --tier medium) -join "`n"
+          $picked
+          $auto = (uv run mentat setup --dry-run --yes) -join "`n"
+          $auto
+          if ($picked -notmatch 'setup --from-windows .*--model gemma4:12b' -or $auto -notmatch 'setup --from-windows' -or $auto -match '--model') { exit 1 }
+      - name: Doctor ends with an error here, where WSL has no Linux
+        shell: pwsh
+        run: |
+          $out = (uv run mentat doctor) -join "`n"
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 1 -or $out -notmatch 'WSL distro \S+: missing' -or $out -notmatch '-- ~/\.local/bin/mentat doctor') { exit 1 }
+          exit 0
       - name: Distro choice never waits when nobody can answer
         shell: pwsh
         run: |
