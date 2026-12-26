@@ -77,3 +77,28 @@ def test_a_file_that_is_still_unsaved_is_named():
       p._sendSaved({ type: "task" });
       await wait(100);
       show(out);""") == ["Not saved: a.py. mentat reads the copy on disk.", "task"]
+
+
+def test_every_undo_and_a_message_edit_wait_for_the_save_but_not_during_a_run():
+    """Under text you typed but didn't save, a restored file made your next save fail and left that text out of the undo."""
+    from test_agent_stderr import JS
+    head = JS[:JS.index("provider._ensureProcess();")]
+    got = subprocess.run(["node", "-e", head + """
+      const saved = [], sent = [], file = { isDirty: true, uri: { scheme: "file", fsPath: process.argv[1] }, save: async () => { saved.push(1); sent.push("saved"); file.isDirty = false; } };
+      Object.assign(vscode.workspace, { textDocuments: [file], notebookDocuments: [], getWorkspaceFolder: () => ({}), asRelativePath: String });
+      vscode.window.showQuickPick = async (rows) => rows.find((r) => r.action === "rollback");
+      provider._send = (m) => sent.push(m.type);
+      const page = (m) => () => provider._onWebviewMessage(m), ways = [() => provider.undoLast(), page({ type: "undo" }), page({ type: "rollback" }),
+        page({ type: "edit_message", text: "again", mid: "m1" }), page({ type: "restore_checkpoint", sha: "0123abc" }), () => provider._showServerMenu()];
+      (async () => {
+        const out = [];
+        for (const run of [false, true]) for (const go of ways) {
+          file.isDirty = true; sent.length = 0; provider._taskRunning = run;
+          await go(); await new Promise((r) => setTimeout(r, 30));
+          out.push(sent.join(" "));
+        }
+        console.log(JSON.stringify(out)); process.exit(0);
+      })().catch((e) => { console.error(e); process.exit(1); });""", str(EXT / "extension.js")], capture_output=True, text=True, timeout=30)
+    assert got.returncode == 0, got.stderr
+    sent = ["undo", "undo", "rollback", "edit_message", "restore_checkpoint", "rollback"]
+    assert json.loads(got.stdout) == [f"saved {m}" for m in sent] + sent
