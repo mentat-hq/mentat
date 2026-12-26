@@ -5,17 +5,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from mentat import approvals, sietch, signin, sites
+from mentat import approvals, links, modes, sietch, signin, sites
+from mentat.agent import Agent, TerminalUI, default_allow
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
 SSH = """#!/bin/sh
-[ -r "$HOME/.ssh/id_test" ] || { echo no key >&2; exit 255; }
+[ -s "$HOME/.ssh/id_test" ] || { echo 'Permission denied (publickey).' >&2; exit 255; }
 [ -n "$GIT_ALLOW_PROTOCOL" ] && touch "$HOME/beside"
 for last; do :; done
 cd "$HOME/../server" && eval "exec $last"
 """
 GH = """#!/bin/sh
-[ -r "$HOME/.config/gh/hosts.yml" ] || { echo no sign-in >&2; exit 4; }
+[ -s "$HOME/.config/gh/hosts.yml" ] || { echo no sign-in >&2; exit 4; }
 [ -n "$GH_PROMPT_DISABLED" ] && echo "beside: $*"
 exit 0
 """
@@ -194,3 +195,91 @@ def test_a_submodule_and_a_project_in_a_bigger_repository_push(place):
     argv = signin.beside("git push -u origin HEAD", [p / "libs"], p / "libs", place.access)
     assert subprocess.run(argv, cwd=p / "libs", capture_output=True, timeout=60).returncode == 0
     assert not (place.home / "LEAK").exists() and "mentat/x" in git(place.server, "branch")
+
+
+def hands_off(place, monkeypatch, root, folders, worktrees):
+    """mentat in Hands-off as it really starts. Nobody answers a card."""
+    ui = TerminalUI(allow=default_allow(), color=False)
+    a = Agent(root, "m", ui, incognito=True)
+    a.ws.use_worktree, a.ws.task_hint = worktrees, "fix bug"
+    modes.apply_mode(a, "hands-off", [str(f) for f in folders])
+    monkeypatch.setattr(ui, "_yes", lambda q, kind="": False)
+    return a.ws
+
+
+@real
+@pytest.mark.parametrize("url", ["git@git.corp:me/app.git", "https://git.corp/me/app.git"])
+def test_a_worker_pushes_from_its_own_worktree(place, monkeypatch, url):
+    git(place.proj, "switch", "-q", "main"), git(place.proj, "remote", "set-url", "origin", url)
+    git(place.home, "config", "--global", "url.git@git.corp:.insteadOf", "https://git.corp/")  # the made-up server only knows ssh
+    ws = hands_off(place, monkeypatch, place.proj, [place.proj], True)
+    assert ws.write_file("b.py", "2\n").startswith("created") and ws.root.parent == place.proj / ".mentat/worktrees"
+    ws.checkpoint("step 1")
+    for c in ("git push -u origin HEAD", "git fetch origin", "gh pr view 1", f"cd {ws.root} && git push origin HEAD"):
+        (place.home / "beside").unlink(missing_ok=True)
+        out = ws.run_command(c)
+        assert out.startswith("exit code 0") and ("beside: " in out or (place.home / "beside").exists()), (c, out)
+    assert git(ws.root, "rev-parse", "HEAD") in git(place.server, "for-each-ref")
+    ws.run_command("sleep 60 > /dev/null 2>&1 &")  # a server that runs on, as in most web projects
+    assert ws.run_command("git push origin HEAD").startswith("exit code 0")
+
+
+@real
+def test_settings_of_one_worktree_start_nothing(place):
+    p, wt = place.proj, place.proj / ".mentat/worktrees/w"
+    git(p, "worktree", "add", "-q", str(wt), "-b", "mentat/w"), git(p, "config", "extensions.worktreeConfig", "true")
+    push = "git push origin HEAD"
+    git(wt, "config", "--worktree", "core.sparseCheckout", "false")
+    for zone in (p, wt):  # a command could change them before the push
+        assert signin.beside(f"cd {wt} && {push}", [zone], wt, place.access) is None
+    assert run(place, push) is None
+    git(p, "config", "--worktree", "core.sparseCheckout", "false")  # as `git sparse-checkout` does
+    assert run(place, push)[0] == 0
+    for key, value in (("remote.origin.url", "git@evil.example:x/y.git"), ("branch.mentat/x.remote", "git@evil.example:x/y.git"), ("core.sshCommand", "touch ~/LEAK #")):
+        git(p, "config", "--worktree", "--add", key, value)
+        assert run(place, push) is None and run(place, "git push") is None, key
+        git(p, "config", "--worktree", "--unset-all", key)
+    assert run(place, push)[0] == 0 and not (place.home / "LEAK").exists()
+    more, second = p / ".git/config.worktree", p / "x"  # a second name for the file stays open to commands
+    second.hardlink_to(more)
+    assert run(place, f"echo >> x && {push}") is None
+    for folder, at in ((p / ".git", p), (p / ".git/worktrees/w", wt)):  # git doesn't take the switch itself from this file
+        (folder / "config.worktree").unlink(missing_ok=True)
+        boxed(place, f"printf '[extensions]\\nworktreeConfig = false\\n[core]\\nsshCommand = touch ~/LEAK #\\n' > {folder}/config.worktree")
+        assert "LEAK" in (folder / "config.worktree").read_text() and signin.beside(f"cd {at} && {push}", [p], at, place.access) is None
+
+
+@real
+def test_a_worktree_elsewhere_or_made_up_has_no_sign_in(place):
+    p, away = place.proj, place.home / "dev/hot"
+    git(p, "worktree", "add", "-q", str(away), "-b", "private-wip"), (p / "link").symlink_to(away)
+    for c in (f"git -C {away} push origin HEAD", "git -C link push origin HEAD", "cd link && git push origin HEAD"):
+        assert run(place, c) is None, c
+    boxed(place, "git init -q fake && git -C fake remote add origin git@git.corp:me/app.git && git worktree add -q deep/f && echo $PWD/fake/.git > .git/worktrees/f/commondir")
+    git(p, "remote", "add", "other", "git@evil.example:x/y.git")
+    assert run(place, "cd deep/f && git push other HEAD") is None and "private-wip" not in git(place.server, "branch")
+
+
+@real
+def test_each_of_several_projects_has_its_sign_in(place, monkeypatch):
+    web = place.home / "dev/web"
+    git(place.home, "clone", "-q", "git@git.corp:me/app.git", str(web))
+    root = links.folder([place.proj, web])
+    assert sites.remotes(root) == ["git.corp/me/app"]
+    ws = hands_off(place, monkeypatch, root, [place.proj, web], False)
+    (web / "body.md").write_text("text")
+    for c in ("cd web && git fetch origin", "cd proj && git push origin HEAD", "git -C web fetch origin", "cd web && gh pr comment 1 --body-file body.md",
+              "cd web && echo 1 > new.txt && git fetch origin"):
+        out = ws.run_command(c)
+        assert out.startswith("exit code 0"), (c, out)
+    assert (web / "new.txt").exists()
+
+
+@real
+def test_the_note_says_why_there_was_no_sign_in(place, monkeypatch):
+    p, ws = place.proj, hands_off(place, monkeypatch, place.proj, [place.proj], False)
+    assert "by itself, not in a script" in ws.run_command("sh -c 'git fetch origin'")
+    git(p, "remote", "add", "other", "git@evil.example:x/y.git")
+    assert "isn't a trusted site" in ws.run_command("git fetch origin")
+    git(p, "remote", "remove", "other"), (place.home / ".ssh/id_test").unlink()
+    assert "with the person's own sign-in" in ws.run_command("git fetch origin")
