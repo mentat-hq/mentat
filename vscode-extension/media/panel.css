@@ -1006,8 +1006,6 @@
   @media (min-width: 600px) {
     body.side-open { padding-right: 50%; }
     .worker-view, body.side-open .ov { left: 50%; border-left: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
-    /* Two inputs side by side: no line above either. Their tops differ (mode strip, stall bar, a growing input). */
-    body.wv-open .composer-wrap { border-top-color: transparent; }
     body.wv-open .worker-view { animation: none; }
   }
   /* "Replying to" line above a reply that lands after the person wrote again: curved connector + what it answers.
@@ -1208,10 +1206,6 @@
     }
     body:not(.side-open) #log {
       width: 100%;
-      padding-left: calc(var(--m-gutter) + 14px);
-      padding-right: var(--m-gutter);
-    }
-    body:not(.side-open) #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
@@ -1248,10 +1242,6 @@
     }
     body.side-open #log {
       width: 100%;
-      padding-left: calc(var(--m-gutter) + 14px);
-      padding-right: var(--m-gutter);
-    }
-    body.side-open #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
