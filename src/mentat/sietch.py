@@ -34,7 +34,9 @@ _PRIVATE = (".mozilla", ".cache/mozilla", ".thunderbird", ".cache/thumbnails", "
             ".vscode-server/data/User", ".claude", ".claude.json", ".codex", ".gemini", ".kiro", ".config/github-copilot", ".local/share/opencode",
             ".config/mentat", ".local/share/mentat", ".local/share/mentat-web", ".cache/mentat", ".cache/mentat-bench", ".bash_history", ".zsh_history", ".python_history",
             ".psql_history", ".node_repl_history", ".local/share/fish", ".local/share/atuin", ".claude.json.backup", ".cline", ".copilot", ".config/Antigravity", ".cache/microsoft-edge", ".ipython", ".config/zed", ".cache/tracker3", ".cache/ibus",
-            ".docker/run", ".docker/desktop", ".colima", ".rd", ".lima")
+            ".cache/google-chrome", ".cache/chromium", ".cache/BraveSoftware", ".config/vivaldi", ".cache/vivaldi", ".config/opera", ".cache/thunderbird", ".config/Element",
+            ".config/1Password", ".password-store", ".local/share/recently-used.xbel", ".config/code-server", ".docker/run", ".docker/desktop", ".colima", ".rd", ".lima")
+_PRIVATE_PREFIX = tuple(x + "/" for x in _PRIVATE)
 # mentat's tools in ~/.cache/mentat that commands use: the secret scan before a commit, and the GPU queue.
 _OWN_TOOLS = ("bin", "gpu-run.sh", "gpu-wait.sh", "gpu_queue.py", "gpu.lock")
 # What they share between runs: one full test run at a time.
@@ -75,7 +77,10 @@ def _in(p: Path, folder: Path) -> bool:
 
 
 def _private(p: Path, home: Path) -> bool:
-    return (any(_in(p, home / x) for x in _PRIVATE) or _in(p, home) and p != home and p.relative_to(home).parts[0].startswith(".claude")) and not any(_in(p, home / x) for x in _READABLE)
+    if not _in(p, home) or p == home:
+        return False
+    rel = str(p.relative_to(home)) + "/"  # asked for each part of the home folder before each command: comparing text is quick
+    return rel.startswith((".claude", *_PRIVATE_PREFIX)) and not rel.startswith(tuple(x + "/" for x in _READABLE))
 
 
 def _refused(p: Path, home: Path) -> bool:
@@ -99,7 +104,7 @@ def _tools(home: Path) -> list[tuple[Path, bool]]:
         if x.startswith("/") and len(x) < 1000 and os.path.exists(x):
             p = Path(x).resolve()
             top = p.parent if p.name in ("bin", "Scripts") else p
-            installed = top != home and not (top / ".git").exists() and any((top / y).exists() for y in ("lib", "pyvenv.cfg", "conda-meta"))
+            installed = top != home and not (top / ".git").exists() and any((top / y).exists() for y in ("lib", "pyvenv.cfg", "conda-meta")) and not any(map(secret_name, os.listdir(top)))
             out.append((top, False) if installed else (p, True))
     return [(p, look) for p, look in out if _in(p, home) or not any(_in(p, Path(b)) for b in _BASES)]
 
@@ -178,13 +183,19 @@ def _repository(folder: Path, home: Path) -> list[Path]:
 
 
 def named(command: str, cwd: Path, home: Path, secret=lambda p: False) -> list[Path]:
-    """The hidden paths this command names itself, never the whole home folder, a credential, or a socket."""
+    """The hidden paths this command names itself, never the whole home folder, a credential, or a socket. Nor what a link in
+    the project leads to: a command can make one, and the next command's words would open it."""
     out = []
-    for w in re.findall(r"[^\s'\"(){};|&<>,=`*?\[\]]+", command.replace("${HOME}", str(home)).replace("$HOME", str(home))):
+    text = re.sub(r"\$(?:HOME\b|\{HOME\})", lambda m: str(home), re.sub(r'"(\$HOME|\$\{HOME\})"(?=/)', r"\1", command))
+    quoted = [a or b for a, b in re.findall(r'"([^"\n]*/[^"\n]*)"|\'([^\'\n]*/[^\'\n]*)\'', text)]  # a name with a space
+    for w in [*re.findall(r"[^\s'\"(){};|&<>,=`*?\[\]]+", text), *quoted]:
         if "/" not in w and not w.startswith("~") and w != ".." or "$" in w or "://" in w:
             continue
         try:
-            p = (cwd / (str(home) + w[1:] if re.match(r"~(/|$)", w) else w)).resolve()
+            said = cwd / (str(home) + w[1:] if re.match(r"~(/|$)", w) else w)
+            p = said.resolve()
+            if _in(Path(os.path.normpath(said)), cwd) and not _in(p, cwd.resolve()):
+                continue
         except (OSError, RuntimeError, ValueError):
             continue
         if _hidden_at(p, home) and _exists(p) and not _refused(p, home) and not secret(p) and not is_env_file(p):
@@ -215,15 +226,18 @@ def _inside(folder: Path, but: list[Path] = ()) -> list[Path] | None:
         try:
             with os.scandir(at) as entries:
                 for e in entries:
-                    if e.is_symlink():  # what it leads to is hidden or not by its own place
+                    try:
+                        if e.is_symlink():  # what it leads to is hidden or not by its own place
+                            continue
+                        if e.is_dir():
+                            if e.name not in _BIG and not any(_in(Path(e.path), b) for b in but):
+                                todo.append(e.path)
+                            elif e.name in (".venv", "venv") and os.path.isfile(env := os.path.join(e.path, ".env")):
+                                out.append(Path(env))
+                        elif secret_name(e.name) or not e.is_file() and stat.S_ISSOCK(e.stat().st_mode) and not tmp_socket(Path(e.path)):
+                            out.append(Path(e.path))
+                    except OSError:  # gone since, or not to be looked at: the others still count
                         continue
-                    if e.is_dir():
-                        if e.name not in _BIG and not any(_in(Path(e.path), b) for b in but):
-                            todo.append(e.path)
-                        elif e.name in (".venv", "venv") and os.path.isfile(env := os.path.join(e.path, ".env")):
-                            out.append(Path(env))
-                    elif secret_name(e.name) or not e.is_file() and stat.S_ISSOCK(e.stat().st_mode) and not tmp_socket(Path(e.path)):
-                        out.append(Path(e.path))
         except OSError:
             continue
     return out
@@ -297,23 +311,29 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         p = home / x
         if not _exists(p) or p in own or "/" not in x and not whole and not any(_in(z, p) for z in own):  # not there at all
             continue
-        p = p.resolve()
-        if not p.is_dir():
-            back += ["--ro-bind", empty, str(p)]
-            continue
-        back += ["--tmpfs", str(p)]
-        if x == ".cache/mentat":
-            back += [w for n in _OWN_TOOLS for w in ("--ro-bind-try", str(p / n), str(p / n))]
-            back += [w for n in _OWN_SHARED for f in p.glob(n) for w in ("--bind-try", str(f), str(f))]
-            back += ["--bind", tmp, tmp] if tmp and _in(Path(tmp), p) else []
-            back += [w for z in own if _in(z, p) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
-        else:  # a mentat that a command starts, as in its own tests, has a cache that is gone afterwards
-            back += [w for y in _READABLE if y.startswith(x + "/") for w in ("--ro-bind-try", str(home / y), str(home / y))]
-            back += [w for z in own if _in(z, p) for w in ("--bind" if z in map(Path, zones) else "--ro-bind", str(z), str(z))]
-            back += ["--remount-ro", str(p)]
+        # ~/.config can be a link itself. In the sandbox it is a folder, so both places need the cover.
+        top, rest = home / Path(x).parts[0], Path(x).relative_to(Path(x).parts[0])
+        twice = [p] if top.is_symlink() and p.resolve() == top.resolve() / rest else []
+        for p in [*twice, p.resolve()]:
+            back += _cover(x, p, home, tmp, own, list(map(Path, zones)))
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*masks, *back]
+
+
+def _cover(x: str, p: Path, home: Path, tmp: str, own: list[Path], zones: list[Path]) -> list[str]:
+    """bwrap's options that put something empty over the private place x, which is at p."""
+    if not p.is_dir():
+        return ["--ro-bind", _empty(), str(p)]
+    back = ["--tmpfs", str(p)]
+    mine = [w for z in own if _in(z, p) for w in ("--bind" if z in zones else "--ro-bind", str(z), str(z))]
+    if x == ".cache/mentat":
+        back += [w for n in _OWN_TOOLS for w in ("--ro-bind-try", str(p / n), str(p / n))]
+        back += [w for n in _OWN_SHARED for f in p.glob(n) for w in ("--bind-try", str(f), str(f))]
+        return [*back, *(["--bind", tmp, tmp] if tmp and _in(Path(tmp), p) else []), *mine]
+    # a mentat that a command starts, as in its own tests, has a cache that is gone afterwards
+    back += [w for y in _READABLE if y.startswith(x + "/") for w in ("--ro-bind-try", str(home / y), str(home / y))]
+    return [*back, *mine, "--remount-ro", str(p)]
 
 
 def git_folders(folder: Path, home: Path) -> list[Path]:
@@ -336,37 +356,64 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
     return [repo] if back == dotgit.resolve() and (repo / "HEAD").is_file() and not _private(repo, home) and not _in(home, repo) else []
 
 
-def git_settings(zones: list[Path], repos: list[Path]) -> list[str]:
+def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None) -> list[str]:
     """bwrap's options that keep git's hooks and settings as they are: git starts programs from both, also when mentat or
     the person runs it later, outside the sandbox."""
+    from . import projects
     out: list[str] = []
-    for g in dict.fromkeys([*repos, *(Path(z) / ".git" for z in zones)]):
+    places = [p for z in map(Path, zones) for p in (z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()))]
+    for g in dict.fromkeys([*repos, *(p / ".git" for p in places)]):
         if not g.is_dir():
             out += ["--ro-bind-try", str(g), str(g)]  # a worktree's file, so it can't be swapped for a new repository
             continue
         out += ["--bind", str(g), str(g)]  # and nor can the folder: what is mounted can't be moved
         for at in [g, *_modules(g / "modules")]:
-            hooks = at / "hooks"
+            hooks, shared = at / "hooks", at / "commondir"
             try:
                 hooks.mkdir(exist_ok=True)  # so a command can't make one
+                if not shared.exists():  # nor this file, which can name another folder for the hooks and settings
+                    shared.write_text(".\n")  # the folder itself, as without the file
             except OSError:
                 continue
-            for p in (hooks, *_hooks_path(at, zones), at / "config", at / "config.worktree", *at.glob("worktrees/*/config.worktree")):
+            for p in (hooks, shared, *_settings_in(at, places), at / "config", at / "config.worktree",
+                      *(f for n in ("config.worktree", "commondir", "gitdir") for f in at.glob(f"worktrees/*/{n}"))):
+                if p.is_symlink():  # a link itself can't be held in place, only what it leads to in the project
+                    p = p.resolve()
+                    if not any(_in(p, z) for z in places):
+                        continue
                 out += ["--ro-bind-try", str(p), str(p)]
+    for z in zones if home else ():  # the hooks of the repository that the project is a part of can be in the project
+        out += [w for r in _repository(Path(z), home) if (r / ".git").is_dir() for p in _settings_in(r / ".git", [Path(z)], r) for w in ("--ro-bind-try", str(p), str(p))]
     return out
 
 
-def _hooks_path(git: Path, zones: list[Path]) -> list[Path]:
-    """The folder of hooks that the settings name, when it is in the project: .githooks. Made if it isn't there, as above."""
+def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list[Path]:
+    """What git's settings name in the project: the folder of hooks (.githooks, made if it isn't there, as above), and
+    files with more settings."""
     try:
-        r = subprocess.run(["git", f"--git-dir={git}", "config", "--type=path", "core.hooksPath"], capture_output=True, text=True, timeout=5, cwd=git)
-        name = r.stdout.strip()
-        found = [p for z in map(Path, zones) if name and _in(p := (z / name).resolve(), z) and p != z]
-        for p in found:
-            p.mkdir(parents=True, exist_ok=True)
-        return found
+        r = subprocess.run(["git", f"--git-dir={git}", "config", "--show-origin", "--includes", "-z", "--list"], capture_output=True, text=True, timeout=5, cwd=git)
+        parts, found = r.stdout.split("\0"), []
+        for origin, setting in zip(parts[::2], parts[1::2]):
+            key, _, value = setting.partition("\n")
+            files = [git / origin.removeprefix("file:")] if origin.startswith("file:") else []
+            hooks = [(top or z) / os.path.expanduser(value) for z in places] if key == "core.hookspath" and value else []
+            for p in (Path(os.path.normpath(x)).resolve() for x in (*files, *hooks)):
+                if not any(_in(p, z) and p != z for z in places) or _in(p, git):
+                    continue
+                if hooks:
+                    p = p.parent if p.name == "_" and p.parent not in places else p  # husky's start the ones in the folder above
+                if hooks and key == "core.hookspath" and p not in found and not p.is_file():
+                    p.mkdir(parents=True, exist_ok=True)
+                found.append(p)
+        return list(dict.fromkeys(found))
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return []
+
+
+def git_words(args: tuple) -> list[str]:
+    """`git status` and `git diff` as mentat runs them: they don't look into a repository inside the project, whose own
+    settings can start programs."""
+    return ["git", *args[:1], *(["--ignore-submodules=dirty"] if args[:1] in (("status",), ("diff",)) else []), *args[1:]]
 
 
 def _modules(folder: Path) -> list[Path]:
@@ -419,7 +466,9 @@ def opened(ui, command: str, cwd: Path) -> list[Path]:
 def note(out: str, home: Path | None = None) -> str:
     """For a failed command: the hidden file that it missed, so the model doesn't take it for gone."""
     home = (home or Path.home()).resolve()
-    if "could not write config file" in out:
+    if re.search(r"docker\.sock|docker daemon|Docker Desktop is", out):
+        return "\nnote: scripts here can't reach Docker. Run the docker command by itself, so the person can allow it."
+    if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
     for line in out.splitlines()[-200:]:

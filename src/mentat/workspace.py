@@ -703,7 +703,7 @@ class Workspace:
 
     def _git(self, *args: str, cwd: Path | None = None) -> tuple[int, str]:
         try:
-            r = subprocess.run(["git", *args], cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
+            r = subprocess.run(sietch.git_words(args), cwd=cwd or self.root, capture_output=True, text=True, timeout=10)
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
         return r.returncode, (r.stdout or r.stderr).strip()
@@ -1430,6 +1430,8 @@ class Workspace:
                         self.tests_ok_at = len(self.undo)
             out += warning_note(out)
             out += worktree_note + uv_note
+            if boxed and rc == 0 and "could not write config file" in out:  # `git checkout -b x origin/main` goes on without it
+                out += sietch.note(out)
             if rc != 0:
                 if boxed and isinstance(zones, ReadOnly):
                     out += ("\nnote: it ran in a read-only sandbox: only this project's files (no .env) and the "

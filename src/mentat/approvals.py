@@ -1172,7 +1172,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     from . import sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
-    argv = [*room, exe, *([] if room else ["--unshare-pid"]), "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
+    argv = [*room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
@@ -1186,7 +1186,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     for z in [*zones, *extra]:
         if Path(z).is_dir():
             argv += ["--bind", str(z), str(z)]
-    argv += [*back, *sietch.git_settings(zones, repos), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
+    argv += [*back, *sietch.git_settings(zones, repos, home), "--die-with-parent", "--chdir", str(cwd), "--", "/bin/sh", "-c"]
     return argv + [command] if not _guard_ready() else argv + ['PATH="$0:$PATH"; export PATH; exec /bin/sh -c "$1"', str(_GUARD), command]
 
 # A private /dev hides the graphics card, which training and model scripts need.
