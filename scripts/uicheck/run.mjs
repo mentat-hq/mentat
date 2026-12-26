@@ -145,18 +145,23 @@ const hasExited = (p) => p.exitCode !== null || p.signalCode !== null || p.pid =
 async function closeBrowser(b) {
   const { port, chromeProc, prof } = b;
   const exited = hasExited(chromeProc) ? Promise.resolve() : new Promise((r) => chromeProc.once("exit", r));
-  let ws;
+  let ws, step = "http";  // how far asking got, for the message below
+  const t0 = Date.now();
   const ask = async () => {
     await waitHttp(`http://127.0.0.1:${port}/json/version`, 2500);  // it may still be starting
     const v = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    step = "ws";
     ws = new WebSocket(v.webSocketDebuggerUrl);
-    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("websocket error")); });
+    ws.onmessage = (e) => { step = "answered " + e.data; };
     ws.send(JSON.stringify({ id: 1, method: "Browser.close" }));
+    step = "sent";
     await exited;
   };
-  if (!hasExited(chromeProc)) await Promise.race([ask().catch(() => {}), sleep(12000)]);  // a busy CI machine needed over 3 s
+  if (!hasExited(chromeProc)) await Promise.race([ask().catch((e) => { step += " failed: " + e.message; }), sleep(12000)]);  // a busy CI machine needed over 3 s
   try { ws?.close(); } catch {}
   if (!hasExited(chromeProc)) {
+    console.error(`browser not closed by asking: ${step} after ${Date.now() - t0} ms`);
     try { chromeProc.kill("SIGKILL"); } catch {}
     await Promise.race([exited, sleep(1000)]);
     if (!hasExited(chromeProc)) console.error(`WARNING: a headless browser is still running (pid ${chromeProc.pid}, debug port ${port})`);
