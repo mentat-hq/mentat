@@ -63,7 +63,8 @@ def cores(cpu=Path("/sys/devices/system/cpu"), limit=Path("/sys/fs/cgroup/cpu.ma
 
 
 def check():
-    env = {k: v for k, v in os.environ.items() if not k.startswith("MENTAT_")} | {"MENTAT_HW": "cpu", "CUDA_VISIBLE_DEVICES": ""}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MENTAT_")} | {
+        "MENTAT_HW": "cpu", "CUDA_VISIBLE_DEVICES": "", "PYTHONPATH": "src"}  # a card runs this with its own python, which has no mentat
     real, may = cores()
     if may < LEAST:
         raise ValueError(f"only {may} real cores for us, the test needs {LEAST}")
@@ -73,7 +74,9 @@ def check():
     write = min(10, may, real // max(1, len(sockets)))
     ways = {"today": [], "split": [f"threads = {write}", f"threads-batch = {may}"], "cores": [f"threads = {may}"]}  # the last one stays on
     for way, flags in ways.items():
-        subprocess.run([sys.executable, "-c", START, *flags], env=env, check=True)
+        up = subprocess.run([sys.executable, "-c", START, *flags], env=env, capture_output=True, text=True)
+        if up.returncode:
+            raise ValueError(f"the engine did not start: {up.stderr[-200:]}")
         got = subprocess.run([sys.executable, "-c", TIME, MODEL], env=env, capture_output=True, text=True)
         said[way] = json.loads(got.stdout) if not got.returncode else None  # over 8 minutes: too slow to time
     if said["cores"] is None:
