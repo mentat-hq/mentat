@@ -4,6 +4,7 @@ was never opened. The conductor and a real worker run; only the model's replies 
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -114,13 +115,74 @@ def test_real_test_results_and_reverted_edits_are_the_facts(tmp_path):
     assert "passed (1 passed" in out
 
 
-def test_a_short_why_never_ends_inside_code():
+SCRIPT_SAVED = {"files": [{"path": "worst.py", "added": 46, "removed": 0, "created": True, "deleted": False}], "reverted": [], "ran": 3,
+                "checks": {"python syntax": (True, "")}, "not_run": {},
+                "git": {**dict.fromkeys(["commits", "pushes", "unpushed"], 0), "prs": [], "auto_merge": False, "merged": False,
+                        "branch": "main", "upstream": False}}
+
+
+# What Qwen answered to questions about a CSV file or a database that also asked for a script (evals run 51896761996, Dec 26).
+# When the report kept only three sentences of a run that changed a file, three lost the answer and the others a table or a command.
+ANSWERS = dict(re.findall(r"^### (.+?)\n\n(.*?)(?=\n\n### |\Z)", (Path(__file__).parent / "fixtures/csv_answers.md").read_text().rstrip(), re.M | re.S))
+
+
+@pytest.mark.parametrize("answer", ANSWERS.values(), ids=ANSWERS)
+def test_an_answer_stays_whole_after_an_edit(answer):
+    from mentat import facts, replytext
+    said = facts.report(answer, SCRIPT_SAVED)
+    assert said == answer + "\n\n- Changed: `worst.py` new (+46 −0)\n- Checks: `python syntax` passed"
+    assert replytext.tidy(said) == said
+
+
+@pytest.mark.parametrize("claim", ["All tests pass.", "I verified that all tests pass.", "Tests: 23 passed", "The build passes.",
+                                   "`pytest tests/test_calc.py`: 23 passed", "I pushed the branch.",
+                                   "All 23 tests pass.", "Both tests pass.", "Every test passes.", "Ran pytest: 23 passed.",
+                                   "The full test suite passes.", "Result: all tests green."])
+def test_a_made_up_claim_goes_and_its_line_stays(claim):
     from mentat import facts
-    f = {"files": [{"path": "a.py"}], "reverted": [], "checks": {}, "not_run": {}, "git": dict.fromkeys(
-        ["commits", "pushes", "prs", "auto_merge", "unpushed"], 0)}
-    code = "`int(round(... * 100))`"
-    prose = f"Prices were off. The cart used {code} for cents. It rounds once now. This is a fourth sentence."
-    assert facts.why(prose, f)[0] == f"Prices were off. The cart used {code} for cents. It rounds once now."
+    text = f"CMP04 is the worst.\n\n  - {claim}\n  - 84.65% on average. {claim}\n\n{claim}"
+    said, removed = facts.why(text, SCRIPT_SAVED)
+    assert said == "CMP04 is the worst.\n\n  - 84.65% on average." and len(removed) == 3
+
+
+@pytest.mark.parametrize("text, left", [
+    ("CMP04 is worst at 84.65%, and all tests pass.", "CMP04 is worst at 84.65%."),
+    ("The script is saved and all tests pass.", "The script is saved."), ("23 tests passed.", ""), ("CMP04, and all tests pass.", "CMP04."),
+    ("All tests pass and no lot is missing.", "No lot is missing."), ("All tests pass, so you can merge it.", "You can merge it."),
+    ("You can commit and push it.", None), ("I haven't committed it and pushed it.", None), ("If CI is green and all tests pass, merge it.", None),
+    ("The test passed for 412 lots and failed for 9.", None), ("Tests passed: 412, failed: 9 (column `test_result`).", None),
+    ("Merged the two tables on `lot_id` (600 rows).", None)])
+def test_only_the_made_up_part_of_a_sentence_goes(text, left):
+    from mentat import facts
+    assert facts.why(text, SCRIPT_SAVED)[0] == (text if left is None else left)
+
+
+def test_what_went_wrong_stands_above_the_text():
+    from mentat import facts
+    f = {**SCRIPT_SAVED, "asked": "pr", "checks": {"pytest": (False, "1 failed")}}
+    said = facts.report("I fixed the crash. I verified the fix works. All tests pass.", f)
+    assert said.startswith("- Checks: `pytest` FAILED (1 failed)\n- PR: not opened, nothing pushed\n\nI fixed the crash.\n\n- Changed:")
+    assert said.count("Checks:") == 1 and "2 more" not in said
+    assert "- Removed claims: 2 more like these" in facts.report("Fixed it at last.\n" + "All tests pass.\n" * 5, f)
+    f = {**SCRIPT_SAVED, "checks": {}, "not_run": {"pytest": "NOT RUN: no pytest"}}
+    assert facts.why("I verified the change end to end.", f)[0] == ""
+
+
+def test_looking_around_verifies_nothing(tmp_path):
+    from mentat import facts
+    root = _repo(tmp_path)
+    assert facts.gather(root, [_did("ls -la && git status")])["ran"] == 0
+    assert facts.gather(root, [_did("cd data && awk '{s+=$4} END {print s}' lots.csv")])["ran"] == 1
+
+
+def test_verified_needs_a_command_and_a_table_or_code_is_no_claim():
+    from mentat import facts
+    looked = "I verified the average with a second script."
+    assert facts.why(looked, SCRIPT_SAVED) == (looked, [])
+    assert facts.why(looked, {**SCRIPT_SAVED, "ran": 0, "checks": {}})[0] == ""
+    for text in ["| Tests passed | 412 |", "```\nAll tests pass\n```", "The test pass rate is 84.65% on CMP04."]:
+        assert facts.why(text, SCRIPT_SAVED) == (text, [])
+    assert facts.report("Run it:\n```\npython3 worst.py", SCRIPT_SAVED).startswith("Run it:\n```\npython3 worst.py\n```\n\n- Changed")
 
 
 def test_answers_keep_their_text():
@@ -380,7 +442,7 @@ def test_a_missing_pull_request_is_said(tmp_path):
     def report(prose, actions, asked):
         return facts.report(prose, facts.gather(root, actions, [(root / "calc.py", "old\n")], asked=asked))
     out = report(REPORT_311, [], "pr")
-    assert out.startswith("The bug:") and "I did not commit, push or open the PR" in out.split("\n\n")[0]
+    assert out.startswith("- PR: not opened, nothing pushed\n\nThe bug:") and "I did not commit, push or open the PR" in out
     assert "- PR: not opened, nothing pushed" in out
     assert "Done" not in report("Done.", [], "pr")
     assert "not opened" not in report("Done.", SHIPPED, "pr")
@@ -391,7 +453,7 @@ def test_a_missing_pull_request_is_said(tmp_path):
     assert "- Git: nothing pushed" in report("Done.", [], "push")
     assert "- Git: the worker made no commit" in report("Done.", [], "commit")
     assert report("Done.", [], "").startswith("Done.") and "Git:" not in report("Done.", [], "")
-    assert report("Fixed: the parser closes fences.", [], "pr").startswith("Fixed: the parser")
+    assert "\n\nFixed: the parser" in report("Fixed: the parser closes fences.", [], "pr")
     there = agent.action_entry("run_command", {"command": "gh pr create --fill"}, "exit code 1\na pull request for branch "
                                "\"x\" already exists:\nhttps://github.com/o/r/pull/7")
     out = report("Done.", [*SHIPPED[:2], there], "pr")
@@ -405,7 +467,7 @@ def test_what_the_worker_left_undone_stays_in_its_place(tmp_path):
     text = "I did not touch the tests because they were right. That is why one line changed. It is small. Then more. " \
            "I couldn't push. I couldn't reproduce it but all tests pass now."
     assert facts.why(text, f)[0] == ("I did not touch the tests because they were right. That is why one line changed. "
-                                     "It is small. Then more. I couldn't push.")
+                                     "It is small. Then more. I couldn't push. I couldn't reproduce it.")
 
 
 def test_the_final_message_says_the_pull_request_is_missing(tmp_path, monkeypatch):
