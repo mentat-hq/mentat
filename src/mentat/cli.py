@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
+from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
 
@@ -576,6 +577,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         warn("VS Code command 'code' not found")
 
     print(f"  [info] offline mode: {'on' if offline.is_on() else 'off'}")
+    print(f"  [info] DuckDB, for data files: {duck.state()}")
     print("\nAll good." if problems == 0 else f"\n{problems} problem(s) found.")
     return 0 if problems == 0 else 1
 

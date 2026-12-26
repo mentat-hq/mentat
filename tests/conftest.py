@@ -64,6 +64,7 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
         presets,
         settings,
     )
+    from mentat.erg import duck
     monkeypatch.setattr(boxsetup, "install", lambda r, asked=True, question=True: "")
 
     def no_download(repo):
@@ -85,8 +86,22 @@ def _no_real_engine(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(newfolders, "STEP", 1e-6)  # no VS Code watches the tests' folders
     monkeypatch.setattr(dockerhub, "token", no_download)
     monkeypatch.setattr(enginebuild, "URL", "http://127.0.0.1:9/")
+    monkeypatch.setattr(duck, "URL", "http://127.0.0.1:9/")
     # The extension's activate() (node tests) and `mentat models ensure` never start a real download (#437)
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
+
+
+@pytest.fixture
+def duckdb(monkeypatch, tmp_path_factory):
+    """The real DuckDB, from the dev dependencies instead of the internet."""
+    import duckdb_cli
+
+    from mentat import engine
+    from mentat.erg import duck
+    monkeypatch.setattr(engine, "DIR", tmp_path_factory.mktemp("engine"))
+    duck.program().parent.mkdir(parents=True)
+    duck.program().symlink_to(Path(duckdb_cli.__file__).parent / "duckdb")
+    return duck.program()
 
 
 @pytest.fixture(autouse=True)

@@ -96,3 +96,6 @@ On WSL, `wsl --shutdown` from Windows stops everything.
 
 Setup needs these over HTTPS: `github.com` with its download hosts (`*.githubusercontent.com`) for llama.cpp, and
 Docker Hub (`registry-1.docker.io`, `auth.docker.io` and the storage hosts it redirects to) for the models.
+
+The first question about a data file also fetches [DuckDB](https://duckdb.org) once, about 25 MB from
+`files.pythonhosted.org`. Without internet, copy `~/.local/share/mentat/engine/duckdb` over from a computer that has it.
