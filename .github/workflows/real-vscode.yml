@@ -20,6 +20,10 @@ on:
   push:
     branches: [main]  # only to add the merged UI's fidelity scores to the fidelity-history branch
   workflow_dispatch:
+    inputs:
+      lanes:
+        description: Recipes each draw job runs side by side (trial)
+        default: "1"
 
 permissions:
   contents: write       # push one line to the fidelity-history branch (main pushes only)
@@ -164,6 +168,7 @@ jobs:
         env:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
+          MENTAT_REAL_LANES: ${{ inputs.lanes || 1 }}
           MENTAT_KEEP_SSH_HOSTS: "1"  # the mockup step below draws the same SSH recipes; the runner is thrown away
         run: |
           scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"
