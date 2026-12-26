@@ -1,6 +1,6 @@
 # Flake ledger
 
-Last 7 days, updated 2026-12-26 20:50 UTC: 2923 finished runs, 169 failed jobs, 21 flakes (a commit that failed and also passed).
+Last 7 days, updated 2026-12-26 20:53 UTC: 2924 finished runs, 169 failed jobs, 22 flakes (a commit that failed and also passed).
 
 **Bold** = flaked 3 or more times: worth an issue.
 
@@ -9,6 +9,7 @@ Last 7 days, updated 2026-12-26 20:50 UTC: 2923 finished runs, 169 failed jobs, 
 | 2 | `draw 5/12 ` | `Shard result ` | test-fail | `FAIL worker-chat (dark) ` | [51284157719](https://github.com/mentat-hq/mentat/actions/runs/51284157719) |
 | 2 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_uicheck_browser.py::test_ctrl_c_leaves_no_browser[during a run] - AssertionError: ` | [51921982914](https://github.com/mentat-hq/mentat/actions/runs/51921982914) |
 | 2 | `draw 12/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-start (light) ` | [51701725103](https://github.com/mentat-hq/mentat/actions/runs/51701725103) |
+| 2 | `draw 11/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (dark) ` | [52005374840](https://github.com/mentat-hq/mentat/actions/runs/52005374840) |
 | 1 | `uicheck (3) ` | `UI self-test (uicheck shard 3/4) ` | test-fail | `FAIL model-menu (dark) ` | [51193278117](https://github.com/mentat-hq/mentat/actions/runs/51193278117) |
 | 1 | `real-vscode ` | `UI fidelity vs approved mockups (gate 90) ` | fidelity | `UI fidelity vs approved mockups: 268/272 states at 90.0+ ` | [51219228882](https://github.com/mentat-hq/mentat/actions/runs/51219228882) |
 | 1 | `uicheck (4) ` | `UI self-test (uicheck shard 4/4) ` | test-fail | `FAIL worker-wide (light) ` | [51262107146](https://github.com/mentat-hq/mentat/actions/runs/51262107146) |
@@ -23,4 +24,3 @@ Last 7 days, updated 2026-12-26 20:50 UTC: 2923 finished runs, 169 failed jobs, 
 | 1 | `uicheck (3) ` | `UI self-test (uicheck shard 3/4) ` | test-fail | `FAIL loading-logo (dark) ` | [51934625393](https://github.com/mentat-hq/mentat/actions/runs/51934625393) |
 | 1 | `python-and-syntax ` | `Python tests ` | test-fail | `FAILED tests/test_sietch.py::test_repositories_without_end_do_not_keep_mentat - assert ((217.880845297 - 217.880458423) ` | [51968942350](https://github.com/mentat-hq/mentat/actions/runs/51968942350) |
 | 1 | `draw 8/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-narrow (light) ` | [51984244114](https://github.com/mentat-hq/mentat/actions/runs/51984244114) |
-| 1 | `draw 11/12 ` | `Shard result ` | test-fail | `FAIL editor-tab-restart (dark) ` | [52003726070](https://github.com/mentat-hq/mentat/actions/runs/52003726070) |
