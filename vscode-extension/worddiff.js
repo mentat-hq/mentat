@@ -9,10 +9,13 @@ const LONG = 160;    // a changed piece longer than this loses its middle
 const ALL = 600;     // characters of one line in all
 const WORDS = 400;   // words compared on each side
 const ROWS = 12;     // lines shown
+const AHEAD = 6;     // new lines looked through for an old line's new self
 
-const words = (s) => s.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) || [];
+const words = (s) => s.match(/[\p{L}\p{M}\p{N}_]+|\s+|[^\p{L}\p{M}\p{N}_\s]/gu) || [];
 
-/** Both lines as [[text, changed], ...], or null when they have too little in common to mark words. */
+const letters = (s) => s.replace(/[^\p{L}\p{M}\p{N}_]/gu, "").length;
+
+/** Both lines as [[text, changed], ...] and the share of letters they have in common, or null when that is too little to mark words. */
 function compare(old, now) {
   const a = words(old), b = words(now);
   let top = 0, end = 0;
@@ -29,9 +32,8 @@ function compare(old, now) {
   }
   const side = (all, same) => join([...all.slice(0, top).map((w) => [w, false]), ...all.slice(top, all.length - end).map((w, i) => [w, !same[i]]), ...all.slice(all.length - end).map((w) => [w, false])]);
   const left = side(a, sameX), right = side(b, sameY);
-  const kept = (parts) => parts.reduce((n, [t, changed]) => n + (changed ? 0 : t.replace(/[^\p{L}\p{N}_]/gu, "").length), 0);
-  const size = (s) => s.replace(/[^\p{L}\p{N}_]/gu, "").length;
-  return kept(left) * 5 >= Math.min(size(old), size(now)) * 2 ? [left, right] : null;
+  const kept = left.reduce((n, [t, changed]) => n + (changed ? 0 : letters(t)), 0), small = Math.min(letters(old), letters(now));
+  return small && kept * 5 >= small * 2 ? { old: left, now: right, share: kept / Math.max(letters(old), letters(now)) } : null;
 }
 
 /** Neighbors of one kind become one part, and so does a lone space or sign between two changed words. */
@@ -66,29 +68,40 @@ function shorten(parts) {
   return out;
 }
 
-/** The rows of a change, and how many lines are left out. text: its lines as git gives them, "-old" and "+new". */
+/** The whitespace that every line begins with. */
+function indent(lines) {
+  const [first = "", ...rest] = lines.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)[0]);
+  let n = first.length;
+  for (const r of rest) while (!r.startsWith(first.slice(0, n))) n--;
+  return n;
+}
+
+/** The rows of a change, and how many lines are left out. text: its lines as git gives them, "-old" and "+new". No rows: only
+ *  line endings change. */
 function rows(text) {
-  const old = [], now = [];
-  for (const l of text) (l[0] === "-" ? old : now).push(l.slice(1).replace(/\t/g, "    "));
-  const filled = [...old, ...now].filter((l) => l.trim());
-  const indent = filled.length ? Math.min(...filled.map((l) => l.length - l.trimStart().length)) : 0;
-  const whole = (sign, l) => ({ sign, parts: [[l, true]] });
-  const out = [], at = (list, i) => list[i].slice(indent);
-  let j = 0, wait = [];
-  const flush = () => { out.push(...wait); wait = []; };
-  for (let i = 0; i < old.length; i++) {
-    // The old line's new self is the next one that it shares words with, at most a few lines on.
-    let hit = -1, pair = null;
-    for (let k = j; k < Math.min(now.length, j + 6) && hit < 0; k++) if (old[i].trim() && (pair = compare(at(old, i), at(now, k)))) hit = k;
-    if (hit < 0) { out.push(whole("-", at(old, i))); continue; }
-    while (j < hit) wait.push(whole("+", at(now, j++)));
-    flush();
-    out.push({ sign: "-", parts: pair[0] }, { sign: "+", parts: pair[1] });
+  const side = (sign) => text.filter((l) => l[0] === sign).map((l) => l.slice(1));
+  const allOld = side("-"), allNow = side("+");
+  if (allOld.join("\n") === allNow.join("\n")) return { rows: [], more: 0 };
+  const old = allOld.slice(0, ROWS + AHEAD), now = allNow.slice(0, ROWS + 2 * AHEAD), cut = indent([...old, ...now]);
+  const known = new Map();
+  const pair = (i, k) => { const at = i * 1000 + k; if (!known.has(at)) known.set(at, i < old.length ? compare(old[i].slice(cut), now[k].slice(cut)) : null); return known.get(at); };
+  const share = (i, k) => (pair(i, k) || { share: 0 }).share;
+  const out = [], whole = (sign, l) => out.push({ sign, parts: [[l.slice(cut), true]] });
+  let j = 0;
+  old.forEach((l, i) => {
+    // The old line's new self: the one most like it among the next few, up to the first that the next old line is more like.
+    let hit = -1;
+    for (let k = j; k < Math.min(now.length, j + AHEAD) && share(i + 1, k) <= share(i, k); k++) if (share(i, k) > (hit < 0 ? 0 : share(i, hit))) hit = k;
+    if (hit < 0) { whole("-", l); return; }
+    while (j < hit) whole("+", now[j++]);
+    out.push({ sign: "-", parts: pair(i, hit).old, two: true }, { sign: "+", parts: pair(i, hit).now });
     j++;
-  }
-  while (j < now.length) out.push(whole("+", at(now, j++)));
-  const more = out.length > ROWS ? out.length - ROWS + 1 : 0;
-  return { rows: (more ? out.slice(0, ROWS - 1) : out).map(({ sign, parts }) => ({ sign, parts: shorten(parts) })), more };
+  });
+  while (j < now.length) whole("+", now[j++]);
+  const all = allOld.length + allNow.length;
+  if (all > ROWS) out.splice(out[ROWS - 2].two ? ROWS - 2 : ROWS - 1);  // an old line isn't shown without its new one
+  const wide = (t) => t.replace(/\t/g, "    ");
+  return { rows: out.map(({ sign, parts }) => ({ sign, parts: shorten(parts.map(([t, c]) => [wide(t), c])) })), more: all - out.length };
 }
 
 module.exports = { compare, rows };

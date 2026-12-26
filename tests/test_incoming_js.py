@@ -133,6 +133,11 @@ def words(*text):
     (["-The whole sentence.", "+Nothing stayed."], ["- [The whole sentence.]", "+ [Nothing stayed.]"]),
     (["-one two", "-red blue", "+one three", "+all new here", "+red green"],
      ["- one [two]", "+ one [three]", "+ [all new here]", "- red [blue]", "+ red [green]"]),  # each old line beside its new one
+    (["-  });", "-  return total(a, b);", "+  return total(a, b, c);"], ["- [});]", "- return total(a, b);", "+ return total(a, b[, c]);"]),
+    (["-import os", "-import subprocess", "+import subprocess  # nosec", "+import sys"],
+     ["- [import os]", "- import subprocess", "+ import subprocess[  # nosec]", "+ [import sys]"]),  # the most like it, not the first
+    (["-\tx = 1", "+    x = 1"], ["- [    ]x = 1", "+ [    ]x = 1"]),                    # a tab for spaces
+    (["-same", "+same"], []),                                                             # only the line ending
 ])
 def test_only_the_changed_words_are_marked(text, want):
     assert words(*text) == [want, 0]
@@ -150,6 +155,8 @@ def test_a_change_at_the_end_of_a_long_line_is_shown_and_the_cut_is_marked():
 def test_many_lines_end_with_how_many_are_left_out():
     got, more = words(*(f"+line {n}" for n in range(30)))
     assert len(got) == 11 and more == 19
+    got, more = words(*(f"-old line {n}" for n in range(500)), *(f"+new line {n}" for n in range(500)))
+    assert got[-1][0] == "+" and len(got) + more == 1000  # no old line without its new one
 
 
 def test_text_from_the_remote_is_never_read_as_html_or_a_link():

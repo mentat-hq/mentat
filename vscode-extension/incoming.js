@@ -49,6 +49,7 @@ function place(h, local) {
 function html(text) {
   const safe = (t) => t.replace(/[^\p{L}\p{N} ]/gu, (c) => `&#${c.codePointAt(0)};`).replace(/ (?= )|^ | $/g, "&nbsp;");
   const { rows: list, more } = rows(text);
+  if (!list.length) return "<div>Only line endings change</div>";
   const row = ({ sign, parts }) => {
     const [mark, kind, gutter] = sign === "-" ? ["&minus;", "removed", "deleted"] : ["+", "inserted", "added"];
     const line = parts.map(([t, changed]) => (changed ? `<span style="background-color:var(--vscode-diffEditor-${kind}TextBackground);">${safe(t)}</span>` : safe(t))).join("");
@@ -185,7 +186,7 @@ class Incoming {
       md.isTrusted = { enabledCommands: ["mentat.showIncoming"] };
       if (own) md.appendMarkdown("You changed this too.\n\n");
       md.supportHtml = true;
-      md.appendMarkdown(`${html(h.text)}\n\n`);
+      md.appendMarkdown(`${h.html ||= html(h.text)}\n\n`);
       md.appendMarkdown(`[Open full diff](${link})`);
       return md;
     };
