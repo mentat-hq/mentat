@@ -48,7 +48,7 @@ class Column:
         """What the model reads about it."""
         gaps = f", {self.empty:,} empty" if self.empty else ""
         if self.kind == "text":
-            return f"text, {self.different:,} different{gaps}"
+            return f"text, about {self.different:,} different{gaps}"
         if self.kind == "category":
             return f"category: {', '.join(self.values or []) or 'always empty'}{gaps}"
         return f"{'whole number' if self.whole else self.kind}, {self.low} to {self.high}{f' {self.zone}' if self.zone else ''}{gaps}"
