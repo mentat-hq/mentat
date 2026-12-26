@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, devchannel, windows
+from . import __version__, devchannel
 
 IDLE = object()
 
@@ -60,9 +60,21 @@ def _channel() -> str:
     return "prod"
 
 
+def _checkout() -> bool:
+    """A developer's checkout: an editable install, or not installed at all (PYTHONPATH=src)."""
+    import importlib.metadata
+    try:
+        raw = importlib.metadata.distribution("mentat").read_text("direct_url.json")
+        return bool(json.loads(raw or "{}").get("dir_info", {}).get("editable"))
+    except importlib.metadata.PackageNotFoundError:
+        return True
+    except Exception:
+        return False
+
+
 def current_build() -> dict[str, str]:
     commit = str(installed_commit() or "")
-    channel = _channel() if commit or windows.own_source() else "editable"  # a release wheel has no commit
+    channel = "editable" if _checkout() else _channel()  # a release or wheel file has no commit
     return {
         "version": str(__version__ or ""),
         "commit": commit,
