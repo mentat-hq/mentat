@@ -21,6 +21,8 @@ PAGE = """Describe the chart as one JSON object. mentat computes and draws it, s
   histogram  how the values of one number are distributed. Needs y. group splits it.
   bar        one bar per category. Needs x. Counts rows, or give y and stat. group splits the bars.
   line       a number over time, without boxes. Needs x and y. group gives one line each.
+  why        what is behind a number that goes bad, or what is related to it. Searches every step, tool and number of the
+             file. Needs y only, so don't name a suspect.
   wafer      a round map of one wafer. Needs y (a column) and style: heat, contour or bins.
 Fields: "chart", "y", "x", "group", "style" as above, always column names from the list, and if needed
   "stat": mean, median, min, max, sum or count (bar and line; mean if left out)
@@ -30,9 +32,9 @@ Leave out what isn't needed. "Why is y low on group A" compares A with the other
 If a column the request needs is missing, or two columns could be meant, reply {"ask": "a short question"} instead.
 Example: {"chart": "compare", "y": "width_um", "group": "line", "where": [["shift", "=", "night"]]}
 """
-NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "wafer": ("y", "style")}
-MAY = {"compare": ("x", "per", "unit", "points"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "wafer": ("x",)}
-WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "style": ("heat", "contour", "bins")}
+NEEDS = {"compare": ("y", "group"), "scatter": ("x", "y"), "histogram": ("y",), "bar": ("x",), "line": ("x", "y"), "wafer": ("y", "style"), "why": ()}
+MAY = {"why": ("y", "dates"), "compare": ("x", "per", "unit", "points"), "scatter": ("group",), "histogram": ("group",), "bar": ("y", "stat", "group", "per"), "line": ("group", "stat", "per"), "wafer": ("x",)}
+WORDS = {"stat": ("mean", "median", "min", "max", "sum", "count"), "per": ("hour", "day", "week", "month"), "style": ("heat", "contour", "bins"), "dates": ("step", "measurement", "neither")}
 OPS = ("=", "!=", "<", "<=", ">", ">=", "in")
 LISTED = 150
 Columns = dict[str, Column]

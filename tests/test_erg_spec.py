@@ -67,7 +67,7 @@ def test_a_wide_file_lists_some_columns():
 
 def test_the_page_names_every_field():
     for word in (*spec.NEEDS, *sum(spec.NEEDS.values(), ()), *sum(spec.MAY.values(), ()), *sum(spec.WORDS.values(), ()), *spec.OPS):
-        assert word in spec.PAGE or word == "unit"  # an answer names it where it helps, Qwen doesn't need it before
+        assert word in spec.PAGE or word in ("unit", "dates", *spec.WORDS["dates"])  # an answer names it where it helps, Qwen doesn't need it before
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="DuckDB comes for Linux and WSL")
