@@ -12,6 +12,14 @@ hidden test passes and mentat's own tests still do. main holds both fixes by now
 - $0.75 at most for both. A bug whose card broke before a try, or whose tries all
 ended in an engine error, has no result and may start again once within that money.
 These two bugs were used to improve mentat, so a pass opens the trial and says nothing about new bugs.
+
+ON THIS BRANCH ONLY (Dec 26 2026, asked for by the maintainer; rule written before the runs): the worker thinks at low, not at medium.
+At medium the last check (main a2843110) fixed neither bug: 0 of 4 tries, 3 of them out of time.
+- A first try that changed no file ends its bug at once.
+- No bug fixed: low is dropped for these bugs.
+- A bug fixed: the same bug once more at medium on the same main, since main also got three fixes (#1324) after the last check. Medium fixes
+  it too: low is dropped. Medium misses it: low goes on to a paired test on the benchmark's tasks, where it was slower on Dec 24 (53 against 38 minutes).
+- $0.80 at most for low, $0.40 for each medium run after it.
 """
 import json
 import re
@@ -44,7 +52,7 @@ def check():
 def step(rows, bug=BUG):
     if rows and rows[-1]["pass"]:
         return f"{bug} fixed on try {len(rows)}"
-    if len(rows) >= TRIES:
+    if len(rows) >= TRIES or rows and rows[-1].get("changed") == 0:
         return f"{bug} not fixed ({' '.join(str(r.get('category')) for r in rows)})"
     return "mentat", f"self-{bug}", len(rows) + 1
 
@@ -111,6 +119,8 @@ def run(arm, task, seed, env, folder):
     args = ["--limit", str(LIMIT), "--hang", "600", "--no-steer", "--note", note(folder, arm, task, seed)]
     (folder / "summary.json").write_text("{}")  # the card's watchdog reads it as progress; run.py replaces it
     row = bench_run(SimpleNamespace(MODEL=MODEL, ARGS=args), arm, task, seed, env, folder)
+    if results := json.loads((folder / "summary.json").read_text()).get("results"):
+        row["changed"] = len(results[0]["changed"])
     if looked_outside(folder / task / "events.jsonl"):
         row |= {"pass": False, "category": "looked_outside"}
     return {**row, "end": "done", "how": row["end"]} if row["end"] in ("hang", "crash", "error", "cancelled") else row

@@ -54,7 +54,7 @@
       "hf": "hf.co/unsloth/Qwen3.8-27B-GGUF:UD-Q3_K_XL",
       "drafter_built_in": true,
       "vision_cpu": true,
-      "worker_effort": "medium",
+      "worker_effort": "low",
       "think_tags": true,
       "modelfile": "qwen3.8"
     }
