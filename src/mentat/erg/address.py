@@ -25,8 +25,8 @@ _WRAPPED = r"""\{(?:[^}\n]|\}\})*(?:\}|$)|"(?:[^"\n]|"")*(?:"|$)|'(?:[^'\n]|'')*
 _PAIR = re.compile(rf"(?im)((?:^|(?<=;))[^\S\n]*{_SECRET}[^\S\n]*=[^\S\n]*)((?:{_WRAPPED})?[^\n;]*)")
 _IN_QUERY = re.compile(rf"(?i)([?&]{_SECRET}=)([^\s;&]+)")
 _SCHEME = r"(?<![\w+.-])(?:(?!https?:)[a-z][\w+.-]*)://[^\s/@:;]*"
-_IN_URL = re.compile(rf"(?i)({_SCHEME}):(\S*)@(?=[^\s@]*(?:\s|$))|(https?://[^\s/@:;]*):([^\s/@]*)@")
-_TYPING = re.compile(rf"(?i)({_SCHEME}):(?!\d{{1,5}}(?:[/;?,\\\s\"')>\]]|\.?(?:\s|$))|/)([^\s@]+)(?!\S*@)")  # no @ yet, and no port
+_IN_URL = re.compile(rf"(?i)({_SCHEME}):(\S*)@|(https?://[^\s/@:;]*):([^\s/@]*)@")
+_TYPING = re.compile(rf"(?i)({_SCHEME}):(?!\d{{1,5}}(?:[/;?,\\\s\"')>\]]|\.?(?:\s|$))|/)([^\s@]+)")  # no @ yet, and no port
 
 
 class AddressError(ValueError):
@@ -69,7 +69,12 @@ def without_password(text: str) -> tuple[str, list[str]]:
         if plain:
             taken.append(plain)
         return key + ("@" if m.re is _IN_URL else "") if plain or address else m[0]
-    for kind in (_IN_URL, _TYPING, _IN_QUERY, _PAIR):
+
+    def word(m: re.Match) -> str:  # looking for the last @ once per word keeps a long line quick
+        before, at, after = m[0].rpartition("@")
+        return _IN_URL.sub(cut, before + at) + _TYPING.sub(cut, after)
+    text = re.sub(r"\S+", word, text)
+    for kind in (_IN_QUERY, _PAIR):
         text = kind.sub(cut, text)
     return text, taken
 
@@ -96,7 +101,7 @@ def read(text: str) -> Found:
 
 def _pairs(text: str) -> dict[str, str]:
     """key=value;key=value, with the keys in lowercase."""
-    return {m[1].strip().lower(): _bare(m[2].strip()) for m in re.finditer(rf"(?m)([^;=&?]+)=\s*({_WRAPPED}|[^;&]*?)\s*(?=[;&]|$)", text)}
+    return {m[1].strip().lower(): _bare(m[2].strip()) for m in re.finditer(rf"(?m)(?<![^;=&?\n])([^;=&?\n]+)=[^\S\n]*((?:{_WRAPPED})?[^;&\n]*)", text)}
 
 
 def _first(pairs: dict[str, str], keys: tuple[str, ...]) -> str:

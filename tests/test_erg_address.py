@@ -82,6 +82,8 @@ def test_user_and_server_as_the_tools_take_them():
 
 def test_a_long_line_takes_no_time():
     start = time.monotonic()
-    for text in ("ab-" * 40_000, "a:b@" * 30_000, "mssql://" * 10_000, "Password=" * 5_000):
+    for text in ("ab-" * 40_000, "a:b@" * 30_000, "mssql://" * 10_000, "Password=" * 5_000, "a={;" * 30_000 + "}x", "a=" + " " * 100_000 + "x"):
         without_password(text)
+        with pytest.raises(AddressError):
+            read(text)
     assert time.monotonic() - start < 5
