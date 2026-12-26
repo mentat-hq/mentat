@@ -36,7 +36,7 @@ def run(place, command):  # noqa: F811
 def test_a_command_reaches_no_abstract_socket_outside(place, monkeypatch, room):  # noqa: F811
     monkeypatch.delenv("MENTAT_NETGATE", raising=False)
     if not room:
-        monkeypatch.setattr(sietch.ROOM, "failed", True)
+        monkeypatch.setattr(sietch.ROOM, "failed", True), monkeypatch.setattr(sietch.ROOM, "closed", False)
     name = f"mentat-test-{os.getpid()}-{room}"
     with socket.socket(socket.AF_UNIX) as s:
         s.bind("\0" + name)
