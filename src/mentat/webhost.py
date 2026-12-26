@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import demo, settings, tui, web
 from .webengine import Engine
+from .webfiles import Files
 from .webprojects import Projects
 from .websettings import Settings
 from .webstate import State
@@ -55,7 +56,7 @@ class Host:
         self._stop: threading.Timer | None = None
         self.closed = self.stale = False  # stale: the agent runs with older settings
         self._work_in(folders)
-        self.parts = [Projects(self), Settings(self), Engine(self)]
+        self.parts = [Projects(self), Settings(self), Engine(self), Files(self)]
         self._jobs = ThreadPoolExecutor(4, "mentat-page")
 
     def _work_in(self, folders: list[Path]) -> None:
@@ -269,6 +270,8 @@ class Host:
         kind = message.get("type")
         if not isinstance(kind, str):
             return
+        if kind == "context" and message.get("op") == "open":
+            kind = "context_open"  # shows a file: the agent has no part in it
         if part := next((p for p in self.parts if kind in p.KINDS), None):
             self._jobs.submit(self._answer, part, message)
             return

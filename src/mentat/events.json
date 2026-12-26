@@ -372,6 +372,7 @@
    "extension"
   ],
   "open_rules": [
+   "agent",
    "extension"
   ],
   "open_settings": [
@@ -474,6 +475,7 @@
    "panel"
   ],
   "repo_hints": [
+   "agent",
    "extension",
    "panel"
   ],
