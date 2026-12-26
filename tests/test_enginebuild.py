@@ -109,6 +109,6 @@ def test_system_libraries_are_installed_only_when_missing(monkeypatch, capsys):
 
 def test_missing_libraries_stop_the_install_before_the_download(monkeypatch, tmp_path):
     monkeypatch.setattr(enginebuild, "missing_libraries", lambda: "llama.cpp needs libgomp.so.1")
-    monkeypatch.setattr(enginebuild, "_fetch", lambda *a: pytest.fail("downloaded"))
+    monkeypatch.setattr(enginebuild, "fetch", lambda *a: pytest.fail("downloaded"))
     with pytest.raises(RuntimeError, match="libgomp"):
         enginebuild.install(tmp_path / "e", "cpu")
