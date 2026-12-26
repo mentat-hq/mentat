@@ -182,6 +182,17 @@ def extensions(code: str) -> list[str]:
     return [line.strip().lower() for line in out.stdout.splitlines() if line.strip()]
 
 
+def extension_versions(code: str) -> dict[str, str] | None:
+    """Installed extensions and their versions. None: VS Code's list couldn't be read."""
+    try:
+        out = subprocess.run(code_cmd(code, "--list-extensions", "--show-versions"), capture_output=True,
+                             text=True, check=True, timeout=60)  # the panel's Update button waits 180 s
+    except (OSError, subprocess.SubprocessError):
+        return None
+    pairs = (line.strip().lower().partition("@") for line in out.stdout.splitlines())
+    return {name: version for name, at, version in pairs if at}
+
+
 def install_extension(r: Runner, code: str, ext: str) -> None:
     r.run(code_cmd(code, "--install-extension", ext, "--force"))
 

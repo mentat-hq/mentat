@@ -15,6 +15,19 @@ from urllib.request import getproxies
 
 from .netgate import Gate, passing
 
+
+def _kinds() -> list[int]:
+    """The kinds of address this computer has: its kernel can be without IPv6, and then not even a socket for it can be made."""
+    found = []
+    for kind in (socket.AF_INET, socket.AF_INET6):
+        try:
+            socket.socket(kind).close()
+            found.append(kind)
+        except OSError:
+            pass
+    return found
+
+
 # Makes sockets in the room's network and hands them over: listening ones for the ports asked, and unconnected ones.
 _MAKE = """
 import array, json, socket, sys
@@ -74,7 +87,7 @@ class RoomNet:
         self.enter, self.proc, self.lock, self.over = enter, Path(f"/proc/{pid}"), threading.RLock(), threading.Event()
         self.inside: dict[int, list[socket.socket]] = {}   # this computer's servers, as the room sees them
         self.outside: dict[int, list[socket.socket]] = {}  # the room's servers, as this computer sees them
-        self.free: dict[int, list[socket.socket]] = {socket.AF_INET: [], socket.AF_INET6: []}
+        self.free: dict[int, list[socket.socket]] = {k: [] for k in _kinds()}
         self.slots, self.variables = threading.BoundedSemaphore(_CONNECTIONS), {}
         door = self._make([0], []).get(0)
         if not door:
@@ -119,7 +132,7 @@ class RoomNet:
             for port, some in (self._make(new, []) if new else {}).items():
                 self.inside[port] = some
                 for s in some:
-                    self._relay(s, lambda port=port: _dial([socket.socket(k) for k in (socket.AF_INET, socket.AF_INET6)], port))
+                    self._relay(s, lambda port=port: _dial([socket.socket(k) for k in self.free], port))
             for port in sorted(there - listening(Path("/proc/self")) - set(self.outside))[:max(0, _ROOM_PORTS - len(self.outside))]:
                 try:
                     s = socket.create_server(("127.0.0.1", port), backlog=64)

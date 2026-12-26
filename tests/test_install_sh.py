@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from mentat import cli
+
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the Linux installer")
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "mentat-0.2.9-py3-none-any.whl"
@@ -99,15 +101,29 @@ def test_uv_is_installed_only_when_missing(box):
     assert rc == 0 and "Installing uv" in out and "ran:" in out
 
 
-@pytest.mark.parametrize("have, kept", [("0.2.10", True), ("0.2.9", False), ("0.2.8", False)])
-def test_a_newer_mentat_is_kept(box, have, kept):
+OURS = "echo 'usage: mentat setup [--skip-vscode]'"
+OTHER = "echo 'usage: mentat [paths ...]'"
+
+
+@pytest.mark.parametrize("have, help_text, kept", [
+    ("0.2.10", OURS, True), ("0.2.9", OURS, False), ("0.2.8", OURS, False),
+    ("1.0.5", OTHER, False), ("1.0.5", OTHER + "; exit 2", False)])
+def test_only_a_newer_mentat_of_ours_is_kept(box, have, help_text, kept):
     home, text, env = box
     mentat = home / ".local" / "bin" / "mentat"
     mentat.parent.mkdir(parents=True)
-    mentat.write_text(f'#!/bin/sh\n[ "$1" = --version ] && echo {have} || echo "own: $*"\n')
+    mentat.write_text(f'#!/bin/sh\ncase "$*" in\n--version) echo {have} ;;\n"setup --help") {help_text} ;;\n*) echo "own: $*" ;;\nesac\n')
     mentat.chmod(0o755)
     rc, out = run(text, env, "--yes")
     assert rc == 0 and ("own: setup --yes" in out) == kept and ("ran:" in out) != kept
+    assert ("a different program" in out) == (help_text != OURS)
+
+
+def test_our_setup_has_the_option_the_installers_know_it_by(capsys):
+    """Installers already out there look for it: without it they would replace a newer mentat with their older one."""
+    with pytest.raises(SystemExit):
+        cli.main(["setup", "--help"])
+    assert "--skip-vscode" in capsys.readouterr().out
 
 
 def test_a_cut_off_download_runs_nothing(box):

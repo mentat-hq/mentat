@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
-from .system import Machine, Runner, detect
+from .system import Machine, Runner, detect, detect_os
 
 
 def ok(msg: str) -> None:
@@ -582,6 +582,13 @@ def _remote_commit() -> str | None:
         return None
 
 
+def _extension_behind() -> bool:
+    """VS Code is here, and its mentat extension is missing or not the bundled version."""
+    code = vscode.find_code(detect_os())
+    have = vscode.extension_versions(code) if code else None
+    return have is not None and have.get(vscode.MENTAT_EXT) != __version__
+
+
 def _models_after_update(r: Runner) -> None:
     """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
     _sandbox(r, asked=False)
@@ -605,14 +612,17 @@ def cmd_update(args: argparse.Namespace) -> int:
             return 1
         ok(f"dev profile now runs main ({st['sha'][:7]}). Reload the window.")
         return 0
-    if not args.ext_only:
-        if not r.dry_run:
-            cur, latest = _installed_commit(), _remote_commit()
-            if cur and latest and cur == latest:
-                ok("mentat is already up to date.")
-                _warn_stale_daemons(write_stamp=False)
+    ext_only = args.ext_only
+    if not ext_only and not r.dry_run:
+        cur, latest = _installed_commit(), _remote_commit()
+        if cur and latest and cur == latest:
+            if not _extension_behind():
+                ok("mentat is already up to date.")  # the panel's Update button reads this: no reload
+                _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
                 _models_after_update(r)
                 return 0
+            ext_only = True  # the CLI is the newest; only the extension isn't
+    if not ext_only:
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
             return 1
