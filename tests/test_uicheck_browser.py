@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(os.name != "posix" or not CHROME or not shutil.w
 
 
 def _start(tmp_path, steps, killable=False):
-    """Unless killable, the browser runs behind a script, so a kill never reaches it: like the snap on odin, only asking
+    """Unless killable, the browser runs behind a script, so a kill never reaches it: like Chromium as a snap, only asking
     closes it."""
     seen = tmp_path / "args"
     chrome = tmp_path / "chrome"
