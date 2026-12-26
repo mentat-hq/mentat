@@ -1,7 +1,10 @@
 """bench/ladder/chart-spec.py: its rule, its checker, and what counts as a right description."""
 import json
 import runpy
+import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -68,3 +71,16 @@ def test_the_rule():
     twice = [r | {"task": "spread"} for r in rows(0, 0, 2)]
     assert step(twice).startswith("Chart descriptions: No") and not P["talk"](lambda said: '{"ask": "Which?"}', "spread")["silent"]
     assert step(rows(3, 5)).startswith("Chart descriptions: No") and step(rows(3, 0, 3)).startswith("Chart descriptions: No")
+
+
+def test_the_whole_plan_runs_through_the_ladder(tmp_path, monkeypatch):
+    from mentat import engine, llm
+    ladder = runpy.run_path(str(Path(__file__).parent.parent / "bench/selfhost/ladder.py"))
+    replies = {request: json.dumps(one(answers[0])) for _, request, answers in P["ASKS"].values()}
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setenv("MENTAT_SEED", "0")
+    monkeypatch.setattr(engine, "start", lambda: "")
+    monkeypatch.setattr(llm, "body", lambda model, messages, ctx: messages)
+    monkeypatch.setattr(llm, "chat", lambda messages, limit: {"message": {"content": replies[messages[-1]["content"].split("Request: ")[1]]}})
+    verdict = ladder["climb"](SimpleNamespace(**P), tmp_path, P["run"], [], time.time() + 60, "")
+    assert verdict.startswith("Chart descriptions: Yes, 40 of 40 right, 40 at the first try")

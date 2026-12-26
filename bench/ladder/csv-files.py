@@ -12,6 +12,11 @@ The answer may stand in the last text that Qwen wrote or in mentat's report, whi
 A script is a .py or .sh file; for the database it may read .env or find PGPASSWORD set. mentat giving up by itself is a fail.
 Each run ends after 10 minutes, a database run after 15: a fail. pandas, matplotlib, duckdb and psycopg are there, which mentat doesn't bring itself yet.
 Whoever reads the verdict reads the answers in it too: a right answer that the grader missed takes the run out and the rest decides.
+
+First run, Dec 26 2026 (evals run 51896761996, $0.04): the verdict said "Not as it is", 5 of 9 file runs right, database 3 of 3. Read by hand, Qwen was
+right in 8 of 9. Three of the four fails (messy 42 and 43, lots 43) were right answers that mentat's report had cut short and that this test missed,
+because mentat's own check after the last text emptied it. Both are taken out, so the rule isn't settled: the file runs are repeated once the report
+keeps the whole answer, and no CSV description is built before that.
 """
 import contextlib
 import csv
@@ -198,7 +203,7 @@ def talk(work, env, seed, task, limit, log):
     p = subprocess.Popen(cmd, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, bufsize=1, env=env, start_new_session=True)
     lines = queue.Queue()
     threading.Thread(target=lambda: [lines.put(x) for x in p.stdout] + [lines.put(None)], daemon=True).start()
-    asked, end, final, said, until = [], "crash", "", "", time.monotonic() + limit
+    asked, end, final, said, fresh, until = [], "crash", "", "", True, time.monotonic() + limit
 
     def send(**msg):
         p.stdin.write(json.dumps(msg) + "\n")
@@ -218,7 +223,9 @@ def talk(work, env, seed, task, limit, log):
             log.write(x)
             e = event(x)
             kind = e.get("type")
-            said = "" if kind == "tool_start" else said + str(e.get("text") or "") if kind == "say" else said
+            if kind == "say":  # the last text, also when a command follows it: mentat runs its own checks after the answer
+                said, fresh = ("" if fresh else said) + str(e.get("text") or ""), False
+            fresh = fresh or kind == "tool_start"
             if time.monotonic() > until and end != "timeout":  # words that keep coming never leave the queue empty
                 until = 0
             if kind == "ready" and end == "crash":

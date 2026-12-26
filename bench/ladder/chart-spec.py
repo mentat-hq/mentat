@@ -200,7 +200,7 @@ def run(arm, task, seed, env, folder):
     os.environ["MENTAT_SEED"] = str(seed)
     began = time.monotonic()
     row = talk(lambda m: str(llm.chat(llm.body(MODEL, m, 8192), 300)["message"].get("content") or ""), task)
-    row["wall_s"] = round(time.monotonic() - began, 1)
+    row |= {"end": "done", "wall_s": round(time.monotonic() - began, 1)}  # the ladder reads "end" after every run
     (folder / "summary.json").write_text(json.dumps(row))
     return row
 
