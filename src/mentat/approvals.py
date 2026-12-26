@@ -17,7 +17,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from . import access as access_mod, links
+from . import access as access_mod, databases, links
 from .cmdrules import GIT, command_prefix, covers
 
 
@@ -450,6 +450,8 @@ def remember_options(ui, command: str) -> dict:
     why = always_ask_reason(cmd, acc)
     if why:
         return {"why": f"Asks every time: {why}"}
+    if _destroys(ui, cmd):
+        return {"why": hands_off_card_why(ui, cmd)}
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     if to := _uploads(ui, cmd):
@@ -595,6 +597,8 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
         return f"it starts another AI agent, {name}"
     if to := _uploads(ui, command):
         return f"it sends data to {to}"
+    if why := _destroys(ui, command, _here):
+        return why
     acc = getattr(ui, "access", None)
     _here = _here or (acc.root if acc is not None else Path.cwd())
     parts = _parts_and_folders(ui, command, _here)
@@ -1656,6 +1660,17 @@ def _uploads(ui, command: str) -> str:
     from . import uploads
     return uploads.sends_to(ui, command) if getattr(ui, "hands_off", None) else ""
 
+def _destroys(ui, command: str, here: Path | None = None) -> str:
+    """Why a command in Hands-off would delete data in a database, or "". No remembered rule but its exact text covers that."""
+    acc = getattr(ui, "access", None)
+    if not getattr(ui, "hands_off", None):
+        return ""
+    here = here or (acc.root if acc is not None else Path.cwd())
+    try:
+        return databases.destroys(command, list(dict.fromkeys([here, *(d for ds in _folders_after_cd(ui, command, here).values() for d in ds)])))
+    except Exception:  # a command this can't take apart gets a card, not a crash
+        return databases.UNSEEN
+
 def runs_unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
@@ -1667,7 +1682,7 @@ def runs_unasked(ui, command: str) -> str:
         acc = getattr(ui, "access", None)
         if getattr(ui, "hands_off", None) and acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
             return ""
-        if not _uploads(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
+        if not _uploads(ui, command) and not _destroys(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
             progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
             if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
