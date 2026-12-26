@@ -547,7 +547,8 @@ def action_entry(name: str, args: dict, result: str) -> dict | None:
         status = "ok" if ok else ("declined" if "rejected" in first else "failed")
         return {"kind": "edit", "what": str(args.get("path", "")), "status": status, "detail": first[:80]}
     if name == "chart" and (lines := chart_tool.lines(result)):
-        return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": first[:80], "lines": lines}
+        return {"kind": "chart", "what": str(args.get("path", "")), "status": "ok", "detail": first[:80], "lines": lines,
+                "why": '"why"' in json.dumps([args.get("what"), args.get("chart")]).replace("\\", "")}
     return None
 
 
@@ -1426,7 +1427,7 @@ class Agent:
     def _has_data(self, task: str) -> bool:
         """Looked up once a task, so the list of tools stays the same while it runs."""
         if self._data[0] != task:
-            self._data = task, chart_tool.wanted(self.ws.root, task)
+            self._data = task, any(chart_tool.wanted(r, task) for r in {self.ws.root, self.ws.home or self.ws.root})
         return self._data[1]
 
     def _on_reroot(self) -> None:

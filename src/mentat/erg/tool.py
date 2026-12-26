@@ -2,25 +2,31 @@
 passes through the model on its way there."""
 from __future__ import annotations
 
+import json
+import os
 import re
 from collections.abc import Callable
 from pathlib import Path
 
 from . import chart, duck, spec
 
+LIKE = '{"chart": "why", "y": "yield_pct"}'
 SCHEMA = {"type": "function", "function": {
     "name": "chart",
-    "description": "Answer a question about a data file (csv, tsv, txt or parquet) with tested statistics: why a number goes bad and which machine, step or "
-                   "number is behind it, what is related to it, whether groups differ, how it moves over time. Use it before any script of your own. "
-                   "Call it with only the path first: it lists the columns and says how to ask.",
+    "description": "Answer a question about a data file (csv, tsv or parquet) with tested statistics: why a measurement goes bad and which machine, step or "
+                   "other column is behind it, what is related to it, whether groups differ, how it moves over time. It answers with sentences and a table, "
+                   "not a picture. Use it instead of pandas, awk or a script of your own. Call it with only the path first: it lists the columns and says how to ask.",
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "description": "the data file"},
-        "what": {"type": "string", "description": 'the question as a JSON object, such as {"chart": "why", "y": "a column"}'}}, "required": ["path"]}}}
+        "what": {"type": "string", "description": 'leave out in the first call; then one JSON object, for example ' + LIKE + ", with column names from the first call"}}, "required": ["path"]}}}
 NAMED = re.compile(r"\.(?:csv|tsv|parquet)\b", re.I)
 SKIPPED = {"node_modules", "__pycache__", "venv", "site-packages"}
-LOOKED = 3_000  # files and folders at most, to see whether a project has data
+LOOKED = 20_000  # files and folders at most, to see whether a project has data
 ROOM = 7_000  # characters of an answer: a longer one would be cut on its way to the model
-SHOWN = "The person sees these lines as they are, above your reply. Add at most two sentences, without numbers: what they mean for the question."
+SHOWN = ("mentat shows the person the lines above, word for word. Don't repeat them. Reply in at most two sentences about what they mean for the question, "
+         "with no figures of your own (names such as P3 are fine). If they don't answer it, call chart again.")
+NEXT = """Now call chart again with the same path, and "what" set to one JSON object as described here. """
+LAST = """For "why is X going bad": {"chart": "why", "y": "X"}. A question for the person goes in "what" as {"ask": "..."}."""
 PASS_ON = "Give the person these lines as they are, and add at most two sentences without numbers."
 
 
@@ -31,27 +37,32 @@ def wanted(root: Path, said: str) -> bool:
     looked, folders = 0, [(root, 0)]
     for folder, deep in folders:
         try:
-            inside = sorted(folder.iterdir())
+            inside = list(os.scandir(folder))
         except OSError:
             continue
         for p in inside:
             if (looked := looked + 1) > LOOKED:
                 return False
-            if NAMED.search(p.suffix) and p.is_file():
+            if NAMED.search(p.name[-9:]) and p.is_file():
                 return True
             if deep < 2 and not p.name.startswith(".") and p.name not in SKIPPED and p.is_dir():
-                folders.append((p, deep + 1))
+                folders.append((Path(p.path), deep + 1))
     return False
 
 
 def reply(path: Path, what: str | dict | None, home: Path | None, stopped: Callable[[], bool], say: Callable[[str], None], shown: bool) -> str:
     """The text for the model. `shown`: the person gets the lines from mentat itself."""
+    if isinstance(what, str) and what.strip():
+        try:
+            what = json.loads(re.sub(r"^\s*```\w*|```\s*$", "", what))
+        except ValueError:
+            return f'error: [fix-arg] "what" has to be one JSON object such as {LIKE}'
     try:
-        found = chart.answer(path, what, home, stopped, say, room=ROOM - len(spec.PAGE))
+        found = chart.answer(path, what, home, stopped, say, room=ROOM - len(spec.PAGE) - len(NEXT + LAST))
     except duck.DataError as e:
         return f"error: [fix-arg] {e}"
     if not what:
-        return f"{found.text()}\n\nNow call chart again with the same path and what. {spec.PAGE}"
+        return f"{found.text()}\n\n{NEXT}{spec.PAGE}{LAST}"
     if found.head.startswith(chart.ASK):
         return found.text()
     return f"{found.text()}\n\n{SHOWN if shown else PASS_ON}"

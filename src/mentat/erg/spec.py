@@ -46,7 +46,7 @@ def listed(columns: Columns, room: int = 0) -> str:
         lines = [f"  {name}: {c.says()[:most]}" if most else f"  {name}" for name, c in list(columns.items())[:None if room else LISTED]]
         if not room or sum(map(len, lines)) + len(lines) <= room:
             break
-    while room and sum(map(len, lines)) + len(lines) > room:
+    while room and lines and sum(map(len, lines)) + len(lines) > room:
         del lines[len(lines) * 9 // 10:]
     return "\n".join(lines) + (f"\n  and {len(columns) - len(lines):,} more" if len(columns) > len(lines) else "")
 

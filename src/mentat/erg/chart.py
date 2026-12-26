@@ -46,8 +46,8 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
     table = data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
-        rest = (f"\n{tall.says(table.tall)}" if table.tall and table.tall.sure else "") + "".join(f"\n{n}" for n in notes)
-        return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns, room and room - len(rest) - 100)}{rest}")
+        rest = (f"\n{tall.says(table.tall)}" if table.tall and table.tall.sure else "") + "".join(f"\n{n[:300] if room else n}" for n in notes)
+        return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns, room and max(1, room - len(rest) - 100))}{rest}")
     try:
         d = json.loads(description) if isinstance(description, str) else description
     except ValueError as e:
@@ -64,6 +64,8 @@ def answer(path: str | Path, description: str | dict | None = None, home: Path |
     found.more += [f"Note: {n}." for n in table.notes if n.split(": ")[0] in used or ": " not in n]
     if table.tall and (odd := tall.note(d, table.tall, *spec.parameters(d.get("where") or [], table.tall, table.columns))):
         found.more.append(f"Note: {odd}")
+    if d["chart"] == "compare" and not d.get("x") and any(c.kind == "time" for c in table.columns.values()):
+        found.more.append('This compares whole groups, whenever their rows were made. "why" compares each row with those made around the same time.')
     if draw and d["chart"] != "compare":
         found.more.append("Only compare has a picture so far, this one is text.")
     elif draw:

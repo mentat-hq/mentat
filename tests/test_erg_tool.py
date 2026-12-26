@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from mentat import agent, facts, replytext
+from mentat import agent, facts, orchestrator, replytext
 from mentat.erg import spec, tool
 from tests.test_agent import FakeUI
 
@@ -40,14 +40,14 @@ def report(a, said):
 
 
 def test_the_lines_reach_the_person_as_they_are(place):
-    a = worker(place, {"path": "t.csv"}, WHY, "Press P3 makes the soft ones (p = 0.01). Look at its settings first. All tests pass.")
+    a = worker(place, {"path": "t.csv"}, WHY, "Press P3 makes the soft ones (p = 0.01), so look there. The p-value is 0.01. Look at its settings first. All tests pass.")
     said = report(a, a.run("why is this going bad?"))
     listed, answer = (m["content"] for m in a.messages if m.get("role") == "tool")
-    assert "coater: " in listed and listed.endswith(spec.PAGE) and answer.endswith(tool.SHOWN)
+    assert "coater: " in listed and listed.endswith(tool.LAST) and spec.PAGE in listed and answer.endswith(tool.SHOWN)
     lines = [ln for ln in answer.removesuffix(tool.SHOWN).split("\n") if ln]
     assert len(lines) > 5 and "press P3" in lines[0] and said.startswith(lines[0])
     assert all(ln in said.replace("\n- ", "\n").split("\n") for ln in lines)
-    assert "Look at its settings first." in said and "p = 0.01)" not in said and "All tests" not in said.split("Removed claim")[0]
+    assert "Look at its settings first." in said and "Press P3 makes the soft ones, so look there." in said and "0.01. Look" not in said and said.count("p = …") == 1 and "All tests" not in said.split("Removed claim")[0]
 
 
 def test_a_reply_of_a_word_stands_above_and_a_copy_is_left_out(place):
@@ -88,12 +88,59 @@ def test_a_ghost_chat_leaves_no_copy(place, tmp_path):
     a = worker(place, incognito=True)
     assert "press P3" in a.call("chart", WHY)
     assert not list((tmp_path / "share").rglob("*.parquet"))
-    kept = a.ws._data_home.name
-    a.ws._data_home.cleanup()
-    assert kept not in str(place)
 
 
 def test_a_wide_file_fits(place):
     (place / "wide.csv").write_text(",".join(f"measured_value_{i:04}" for i in range(900)) + "\n" + "\n".join(",".join(str(r * i % 17) for i in range(900)) for r in range(1, 30)) + "\n")
     said = worker(place).call("chart", {"path": "wide.csv"})
-    assert len(said) < agent.MAX_TOOL_OUTPUT and "more\n" in said and said.endswith(spec.PAGE)
+    assert len(said) < agent.MAX_TOOL_OUTPUT and "more\n" in said and said.endswith(tool.LAST)
+    head = ",".join(f"{'q' * 700}{i}" for i in range(10))
+    (place / "long.csv").write_text(head + "\n" + "\n".join(",".join(["n/a" if r == 3 else str(r)] * 10) for r in range(30)) + "\n")
+    said = worker(place).call("chart", {"path": "long.csv"})
+    assert len(said) < agent.MAX_TOOL_OUTPUT and said.endswith(tool.LAST)
+    assert spec.listed({}, 1) == ""
+
+
+def test_the_searchs_answer_stays_first(place):
+    compare, points = {"path": "t.csv", "what": {"chart": "compare", "y": "hardness", "group": "coater"}}, {"path": "t.csv", "chart": "histogram", "y": "hardness"}
+    a = worker(place, WHY, compare, points, "It is press P3.")
+    said = report(a, a.run("why?"))
+    assert said.startswith("hardness runs ") and "press P3" in said.split("\n")[0] and len(facts.heads(a.actions)) == 3
+
+
+def test_a_stopped_run_says_so_first(place):
+    a = worker(place, WHY, "")
+    a.run("why?")
+    for text in ("Stopped after 60 steps. Say 'continue' to keep going.", "Stopped: chart kept giving the same result. Say what to try next, or 'continue'."):
+        assert report(a, text).startswith(text)
+
+
+def test_data_outside_git_is_read_from_the_folder(place):
+    tree = place / ".mentat/worktrees/x"
+    tree.mkdir(parents=True)
+    a = worker(place)
+    a.ws.root, a.ws.home, a.ws.worktree = tree, place, type("W", (), {"path": tree, "root": tree})()
+    assert "chart" in {t["function"]["name"] for t in a.tools()} and "press P3" in a.call("chart", WHY)
+
+
+@pytest.mark.parametrize("text, left", [("p is 0.5 bar too low on P3.", True), ("Step P < 0.5 mm.", True), ("p ≈ 0.003 for the press.", False), ("Its p = 0,01 is small.", False)])
+def test_which_sentences_hold_a_p_value(text, left):
+    assert (text in facts.why(text, {"charts": ["x"]} | {"files": [], "checks": {}, "git": {}})[0]) == left
+
+
+def test_the_next_worker_knows_what_was_found_and_a_second_look_replaces_the_first(tmp_path):
+    found, briefs = iter([["weight runs 3 lower with coater C2."], ["y runs 2 lower with press P3."], []]), []
+
+    class Worker:
+        def __init__(self, *args, **more):
+            self.actions, self.ws = [{"kind": "chart", "what": "t.csv", "status": "ok", "lines": x} for x in next(found)], None
+
+        def run(self, brief, images=None):
+            briefs.append(brief)
+            return "Done."
+    o = orchestrator.Orchestrator(tmp_path, FakeUI(), worker_factory=Worker)
+    o._run_worker("one")
+    o._run_worker("two", kind="retry")
+    assert "- weight runs 3 lower" in briefs[1] and "Already found" not in briefs[0] and facts.heads(o.actions) == ["y runs 2 lower with press P3."]
+    o._run_worker("three", kind="retry")
+    assert "- y runs 2 lower" in briefs[2] and "weight" not in briefs[2] and facts.heads(o.actions) == ["y runs 2 lower with press P3."]

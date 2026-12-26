@@ -28,9 +28,13 @@ from .cmdrules import GIT
 from .replytext import sentences, split_keep
 
 FILES_SHOWN = 8
-CHARTS_SHOWN = 2  # answers about data, the last ones: those before them were steps on the way
+CHARTS_SHOWN = 2  # answers about data: the search's newest one and the newest other, those before them were steps on the way
+OWN_P = "only the p values of the chart tool count"
 SHORT = 3  # words of a reply that is the answer itself ("press P2"), so it stands above the data behind it
-_P_VALUE = re.compile(r"\bp\s*(?:-?values?)?\s*(?:is|of|was|[=<>≤≥:])\s*\**\s*(?:0?\.\d|<)", re.I)
+_P_VALUE = re.compile(r"\bp\s*[=<>≤≥≈]\s*\**[01]?[.,]?\d|\b[pP][- ]?values?\b[^.!?]*\d")
+_P_ASIDE = re.compile(r"\s*\([^()]*\bp\s*[=<>≤≥≈][^()]*\)")
+_STOP_LEAD = re.compile(r"^Stopped(?: after|:)[^\n]*")
+_SCRIPT = r"\b(?:python[\d.]*|Rscript|node|awk|duckdb|sqlite3|uv run)\b"
 
 _GIT_CLAIMS = [
     # (claim in the model's text, the record that must back it, why it's removed)
@@ -189,8 +193,11 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         git["unpushed"] = int(n) if code == 0 and n.isdigit() else 0
     ran = sum(1 for a in _ok(actions, r"\S") if not a["what"].startswith("check: ")
               and not all(_LOOKING.match(p) for p in re.split(r"&&|\|\|?|;", a["what"])))
-    charts = list(dict.fromkeys(a["lines"] for a in actions if a.get("kind") == "chart" and a.get("lines")))
-    return {"asked": asked, "ran": ran, "charts": charts[-CHARTS_SHOWN:], "files": files, "reverted": reverted, "checks": checks, "git": git,
+    said = {a["lines"]: a.get("why") for a in reversed(actions) if a.get("kind") == "chart" and a.get("lines")}   # the newest first
+    charts = sorted(said, key=lambda x: not said[x])   # the search's answer before a look at one group
+    if any(said.values()):
+        charts = charts[:1] + [x for x in charts if not said[x]]
+    return {"asked": asked, "ran": ran, "charts": charts[:CHARTS_SHOWN], "scripts": len(_ok(actions, _SCRIPT)), "files": files, "reverted": reverted, "checks": checks, "git": git,
             "not_run": {k: v for k, v in not_run.items() if k not in checks}}
 
 
@@ -282,11 +289,14 @@ def why(prose: str, facts: dict) -> tuple[str, list[tuple[str, str]]]:
             continue
         marker = _MARKER.match(line).group(0)
         parts = sentences(line[len(marker):])
-        if facts.get("charts") and not facts.get("ran"):   # no script of its own worked out another one
-            told, parts = parts, [p for p in parts if not _P_VALUE.search(p)]
+        if facts.get("charts") and not facts.get("scripts"):   # no script of its own worked out another one
+            told, parts = parts, [p for p in (_P_ASIDE.sub("", p) for p in parts) if not _P_VALUE.search(p)]
+            if parts != told:
+                line = marker + " ".join(parts)
+            if len(parts) < len(told) and ("p = …", OWN_P) not in removed:
+                removed.append(("p = …", OWN_P))
             if told and not parts:
                 continue
-            line = marker + " ".join(parts) if len(parts) < len(told) else line
         said = [_backed_part(p, facts) for p in parts]
         if claims := [c for _, cs in said for c in cs]:
             removed += claims
@@ -308,6 +318,17 @@ def data(facts: dict) -> str:
             rows = block.split("\n")
             out.append(block if block.startswith("|") or block == answer.split("\n\n")[0] else "\n".join(f"- {r}" for r in rows))
     return "\n\n".join(out)
+
+
+def _no_copy(text: str, facts: dict) -> str:
+    """The model's text without lines of the chart tool, which it repeats all the same."""
+    copied = {ln.strip() for answer in facts.get("charts") or [] for ln in answer.splitlines()}
+    return "\n".join(ln for ln in text.splitlines() if not ln.strip() or ln.strip(" -*") not in copied and ln.strip() not in copied)
+
+
+def heads(actions: list[dict]) -> list[str]:
+    """What the chart tool has found in this request, a sentence each, for the next worker."""
+    return list(dict.fromkeys(a["lines"].split("\n")[0] for a in actions if a.get("lines")))
 
 
 def _short(text: str, n: int = 90) -> str:
@@ -375,16 +396,15 @@ def report(prose: str, facts: dict) -> str:
         # A step-by-step run: the harness wrote the head and the step notes are each worker's own report. Facts go
         # right under the head; the notes stay (they say what each step did), minus claims nothing backs.
         head, _, rest = text.partition("\n\n")
-        notes, removed = why(rest, facts)
+        notes, removed = why(_no_copy(rest, facts), facts)
         fb = bullets(facts, removed)
         return "\n\n".join(x for x in (head.strip(), "\n".join(f"- {b}" for b in fb), data(facts), notes) if x)
-    m = _HARNESS_LEAD.match(text)
+    m = _HARNESS_LEAD.match(text) or facts.get("charts") and _STOP_LEAD.match(text)
     lead = m.group(0).strip() if m else ""
     text = text[m.end():] if m else text
     if missing(facts):
         text = _DONE_LEAD.sub("", text)
-    copied = {ln.strip() for answer in facts.get("charts") or [] for ln in answer.splitlines()}   # the model repeats them all the same
-    w, removed = why("\n".join(ln for ln in text.splitlines() if not ln.strip() or ln.strip(" -*") not in copied and ln.strip() not in copied), facts)
+    w, removed = why(_no_copy(text, facts), facts)
     fb, found = bullets(facts, removed), data(facts)
     if not fb and not removed and not found:
         return str(prose or "").strip()
@@ -393,7 +413,9 @@ def report(prose: str, facts: dict) -> str:
     first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED", b)]
     top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
     if found:
-        w = f"{w}\n\n{found}" if 0 < len(w.split()) <= SHORT else f"{found}\n\n{w}"
+        words = set(re.findall(r"\w+", w.lower()))
+        first = 0 < len(w.split()) <= SHORT and words & {"yes", "no", "none", *re.findall(r"\w+", " ".join(facts["charts"]).lower())}
+        w = f"{w}\n\n{found}" if first else f"{found}\n\n{w}"
     return "\n\n".join(x for x in (lead, top, w.strip() or ("" if lead else done), body) if x)
 
 

@@ -870,10 +870,18 @@ class Workspace:
                 body += f"\nThis is a big file: call outline(path='{path}') to find the part you need instead of paging."
         return body
 
-    def chart(self, path: str, what: str | dict | None = None) -> str:
-        """An answer about a data file (erg/tool.py). A ghost chat's copy of the file goes with the chat."""
+    def chart(self, path: str, what: str | dict | None = None, **flat) -> str:
+        """An answer about a data file (erg/tool.py). A ghost chat's copy of the file goes with the chat. flat: the question's fields beside the path."""
         p = self.path(path)
+        if self.worktree is not None and self.home is not None and not p.exists() and p.is_relative_to(self.root):
+            p = (self.home / p.relative_to(self.root)).resolve()   # data is rarely in git, so the worktree lacks it
+            if self.access is not None:
+                self.access.check(p, self.ui)
+        what = what or flat or None
         if self.ghost and self._data_home is None:
+            for old in Path(tempfile.gettempdir()).glob("mentat-data-*"):   # of a ghost chat that was killed
+                if old.stat().st_uid == os.getuid() and time.time() - old.stat().st_mtime > 86400:
+                    shutil.rmtree(old, ignore_errors=True)
             self._data_home = tempfile.TemporaryDirectory(prefix="mentat-data-")
         home = Path(self._data_home.name) if self._data_home else None
         text = chart_tool.reply(p, what, home, lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False))
