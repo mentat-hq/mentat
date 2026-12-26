@@ -104,7 +104,7 @@ Something not working? Run `mentat doctor`, or see [Install help and repair](doc
 A model can be wrong, and text it reads can try to trick it. Sietch, named after the hidden rock shelters in *Dune*, is the part of mentat that decides what a command may do and see. Its checks are ordinary code, not another model, so they can't be persuaded.
 
 **Today**
-- On Linux and WSL with `bwrap` (the `bubblewrap` package, which setup doesn't install), a command you haven't approved runs in a closed box. It can write only in your project, the folders you picked and a few cache folders.
+- It is on by default: a command you haven't approved runs in a closed box. Setup and update install the `bubblewrap` package that this needs, and ask for your password only if it is missing. The command can write only in your project, the folders you picked and a few cache folders.
 - In that box it can't see your other projects and folders in your home folder, unless the command itself names one. The common browsers, mail and chat apps, mentat's own files and Docker are out of its reach, and it can't see or stop your other running programs.
 - It can't use your GitHub sign-in or SSH keys. A plain `git push`, `git fetch` or `gh` command to a repository you trust still works, because mentat runs that one step outside the box.
 - It can't change git's hooks and settings, which could start a program later, outside the box.
@@ -117,7 +117,7 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 **Doesn't yet**
 - Limit the network. A command that runs can reach any site, and programs on this computer that listen on a port.
 - Hide what npm or a cloud tool signs in with.
-- Work on macOS, on Windows without WSL, or without `bwrap`. There is no box there, so mentat checks a command's text and asks more often.
+- Work on every Linux computer. Ubuntu 24.04 outside WSL blocks `bwrap`: setup asks before it adds Ubuntu's own rule that allows it. Where another system doesn't let it start, or where the package isn't installed, there is no box, so mentat checks a command's text and asks more often. `mentat sietch` says whether it is on, and `mentat sietch on` installs the package.
 
 It is a safety net, not a guarantee. For data that must never leave, use a computer without internet.
 
@@ -128,11 +128,11 @@ mentat has four modes. `Shift+Tab` cycles Ask, Edit and Auto. Hands-off has its 
 - **Ask**: reads and explains. Changes nothing.
 - **Edit** (the default): asks before it edits a file or runs a command. A built-in list runs without asking: test, lint and type-check commands (such as `pytest` or `npm test`), read-only git commands (such as `git status`) and read-only shell commands (such as `grep` and `ls`), and only inside your project. The list grows when you choose "always allow" for a command. Note that `npm test` and similar run whatever your project defines for them.
 - **Auto**: edits project files without asking and runs the same list; it asks before other commands. An optional preset, Aggressive, runs most commands inside the project and still asks for risky ones and before it starts another AI agent.
-- **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, before deleting a repository, a release or a branch on GitHub, and before `curl`, `wget` and similar tools send data to another computer. It doesn't start another AI agent, such as `claude`, because that sends your code out and uses your plan: the step is listed at the end. You can change that in Settings under Security, or with `--other-agents` (`reject`, `ask` or `allow`) in the terminal. A question that nobody answers within 15 seconds is skipped and listed at the end. On Linux with `bwrap` installed, commands run in a sandbox that blocks writes outside those folders. Without it, mentat also asks for any command it can't check.
+- **Hands-off**: works without asking inside folders you pick. Your home folder and system folders can't be picked, and it still asks before a write outside the picked folders. It also asks before a git push that overwrites or deletes something on the remote, such as `git push --force`, before deleting a repository, a release or a branch on GitHub, and before `curl`, `wget` and similar tools send data to another computer. It doesn't start another AI agent, such as `claude`, because that sends your code out and uses your plan: the step is listed at the end. You can change that in Settings under Security, or with `--other-agents` (`reject`, `ask` or `allow`) in the terminal. A question that nobody answers within 15 seconds is skipped and listed at the end. Where Sietch's box is on, commands can't write outside those folders. Without it, mentat also asks for any command it can't check.
 
 `docker` and `ssh` run outside Sietch if you allow them, and so does a command you approve on a card.
 
-On Linux with `bwrap`, a calculation on your project's files with `awk`, `bc` or a few lines of Python also runs without asking, in a stricter sandbox. It can read only your project (not its `.env`) and the system's programs. It can't write files and has no network.
+Where Sietch's box is on, a calculation on your project's files with `awk`, `bc` or a few lines of Python also runs without asking, in a stricter sandbox. It can read only your project (not its `.env`) and the system's programs. It can't write files and has no network.
 
 In VS Code a proposed edit opens as a side-by-side comparison, and you can undo the last change or roll back the last turn. This puts back the files mentat edited, not what a command did.
 
