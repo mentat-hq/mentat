@@ -4298,6 +4298,7 @@
     if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
     return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
   }
+  var clock2 = (at2) => new Date(at2).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   function shortDur(seconds) {
     const s3 = Math.max(0, Math.floor(seconds));
     return s3 < 60 ? s3 + "s" : s3 < 3600 ? Math.floor(s3 / 60) + "m" : s3 >= 86400 ? Math.floor(s3 / 86400) + "d" : Math.floor(s3 / 3600) + "h" + String(Math.floor(s3 % 3600 / 60)).padStart(2, "0");
@@ -5742,7 +5743,7 @@
         }
         const how = String(ev.how || "Done");
         const took = at2 && start ? fmtElapsed(Math.max(1, Math.round((at2 - start) / 1e3))) : "";
-        log2.items.push({ kind: "end", id: ++log2.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
+        log2.items.push({ kind: "end", id: ++log2.seq, text: [how, took, at2 && clock2(at2)].filter(Boolean).join(" · "), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
         log2.last = 0;
       }
     }
@@ -15495,7 +15496,7 @@
   function addFoot(how, start, acts) {
     add({
       k: "foot",
-      text: how + " · " + (start ? since2(start, Date.now()) + " · " : "") + (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+      text: how + " · " + (start ? since2(start, Date.now()) + " · " : "") + clock2(Date.now()),
       cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "",
       acts: actionsSummary(acts)
     });

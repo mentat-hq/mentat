@@ -4,6 +4,8 @@ export function fmtElapsed(sec: number): string {
   if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
   return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
 }
+/** The time of day under a finished answer: "3:42 PM". */
+export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 /** How long ago or how long so far, in at most 5 characters: "4s", "12m", "1h05", "2d". */
 export function shortDur(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
