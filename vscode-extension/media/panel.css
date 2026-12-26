@@ -1193,10 +1193,6 @@
     }
     body:not(.side-open) #log {
       width: 100%;
-      padding-left: calc(var(--m-gutter) + 14px);
-      padding-right: var(--m-gutter);
-    }
-    body:not(.side-open) #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }
@@ -1233,10 +1229,6 @@
     }
     body.side-open #log {
       width: 100%;
-      padding-left: calc(var(--m-gutter) + 14px);
-      padding-right: var(--m-gutter);
-    }
-    body.side-open #log:has(> .welcome) {
       padding-left: var(--m-gutter);
       padding-right: var(--m-gutter);
     }

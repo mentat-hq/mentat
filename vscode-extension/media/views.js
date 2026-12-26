@@ -5386,13 +5386,8 @@
         return;
       }
       rail.style.top = Math.round(lr.top + lr.height / 2) + "px";
-      if (log2.id === "log" && window.innerWidth >= 640 && lr.width >= 640) {
-        const padLeft = parseFloat(getComputedStyle(log2).paddingLeft) || 0;
-        const colLeft = lr.left + padLeft;
-        rail.style.left = Math.max(6, Math.round(colLeft - 18)) + "px";
-      } else {
-        rail.style.left = Math.round(lr.left + 5) + "px";
-      }
+      const pad = parseFloat(getComputedStyle(log2).paddingLeft) || 0;
+      rail.style.left = Math.round(lr.left + (lr.width >= 639 ? pad - 20 : 5)) + "px";
       const cls = document.body.classList, pitch = cls.contains("rail-dots") ? 10 : cls.contains("rail-stars") ? 12 : cls.contains("rail-resonance") ? 8 : 9;
       const maxDots = Math.max(2, Math.floor((lr.height * 0.85 - 28) / pitch));
       const per = Math.ceil(n / maxDots);

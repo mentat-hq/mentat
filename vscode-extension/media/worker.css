@@ -97,8 +97,8 @@
   /* Wide: the chat's own column, gutter and gaps (panel.css), from the same width: 640px less the split's border. */
   @container (min-width: 639px) {
     .wk-body { --wk-g: max(24px, calc((100cqw - 720px) / 2)); }
-    .wk-log { padding: 12px var(--wk-g) 12px calc(var(--wk-g) + 14px); }
-    .wk-check { margin: 12px var(--wk-g) 0 calc(var(--wk-g) + 14px); }
+    .wk-log { padding: 12px var(--wk-g); }
+    .wk-check { margin: 12px var(--wk-g) 0; }
     .wk-log .msg.user { max-width: min(78%, 520px); border-color: color-mix(in srgb, var(--mode-soft) 24%, var(--vscode-panel-border));
       background: color-mix(in srgb, var(--mode-soft) 7%, var(--vscode-input-background)); }
     .wk > .composer-wrap { width: 100%; max-width: 748px; margin: 0 auto; padding-inline: 12px; box-sizing: border-box; }
