@@ -169,7 +169,7 @@ class InputBox:
             if len(found) == 1 or len(common) > len(typed):
                 buf.delete_before_cursor(-start)
                 buf.insert_text(texts[0] if len(found) == 1 else common)
-            self.note = "" if len(found) == 1 else "  ".join(c.display_text for c in found)[:80]
+            self.note = "" if len(found) == 1 else "  ".join(c.display_text for c in found)
             event.app.invalidate()
 
         @kb.add("escape", "enter")  # not Ctrl-J: Enter typed ahead during a run arrives as Ctrl-J
@@ -341,17 +341,19 @@ class InputBox:
         return [("class:rule", "─" * w + "\n"), ("bold", "┃ ")]
 
     def _toolbar(self, keys: str = ""):
-        from .menu import COLORS
+        from .menu import COLORS, cut, wide
         w, mode = self._width(), self.switch.mode
         if self.menu:
             return [("class:rule", "─" * w + "\n"), *self.menu.status(w, self.note)]
         left = f" {self.switch.label()}"
         hint = f" · {self.note}" if self.note else f" ({keys})" if keys else f" (shift+tab {'leaves' if mode == 'hands-off' else 'to cycle'})"
         right = self.right + " "
-        if len(left) + len(hint) + len(right) >= w:  # too narrow: the mode and the note matter more than the model's name
+        if wide(left) + wide(hint) + wide(right) >= w:  # too narrow: the mode and the note matter more than the model's name
             right = ""
-        if len(left) + len(hint) > w and not (self.note or keys):
-            hint = " (shift+tab)" if len(left) + 12 <= w else ""
-        gap = max(1, w - len(left) - len(hint) - len(right))
+        if wide(left) + wide(hint) > w and not (self.note or keys):
+            hint = " (shift+tab)" if wide(left) + 12 <= w else ""
+        left = cut(left, max(w - wide(hint), w // 2))   # a long mode name leaves half to the note
+        hint = cut(hint, w - wide(left))
+        gap = w - wide(left) - wide(hint) - wide(right)
         return [("class:rule", "─" * w + "\n"), (f"fg:{COLORS[mode]}", left),
                 ("class:note" if self.note else "class:hint", hint), ("", " " * gap), ("class:right", right)]
