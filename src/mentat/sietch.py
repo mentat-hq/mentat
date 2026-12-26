@@ -681,10 +681,11 @@ def _plain(at: Path) -> list[str]:
         text = config.read_bytes()
         _away(config)
         config.write_bytes(text)
-    for key in _keys(config, at) if config.is_file() else ():
+    keys = _keys(config, at) if config.is_file() else []
+    for key in keys:
         subprocess.run(["git", "config", "-f", str(config), "--unset-all", key], capture_output=True, timeout=5)
         off.append(key)
-    if config.is_file() and _keys(config, at):  # a lock file or a read-only folder kept them
+    if keys and config.is_file() and _keys(config, at):  # a lock file or a read-only folder kept them
         _away(config)
         off.append("its settings")
     return off
@@ -723,9 +724,9 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     swapped, now, done, rounds, end = _swapped(before, off), _found(zones), set(), 0, time.monotonic() + 5
     while new := {*swapped, *(g for g, _ in now - before)} - done:
         rounds += 1
-        if time.monotonic() > end and ROOM.left():  # a program that ran on may never stop making them
-            ROOM.end()
         for g in sorted(new):
+            if time.monotonic() > end and ROOM.left():  # a program that ran on may never stop making them, and each is work here
+                ROOM.end()
             try:
                 if rounds > 10:  # each showed only when the one above it was dealt with: not by chance
                     raise ValueError
