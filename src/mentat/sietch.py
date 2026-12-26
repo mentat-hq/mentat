@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import blocked as blocked_sites, sites, switches
+from . import blocked as blocked_sites, scope, sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
@@ -859,6 +859,12 @@ def stopped_working() -> bool:
     return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and ROOM.closed
 
 
+def stopped_why() -> str:
+    """The same on the command's card."""
+    return f"the sandbox {OLD[0].lower() + OLD[1:]}" if scope.open_bus() else "mentat's sandbox stopped working"
+
+
+OLD = "Needs Linux 6.12 or later: saved passwords are in reach"
 PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"  # as Ubuntu names it
 
 
@@ -869,6 +875,8 @@ def missing() -> str:
         return ""
     if not sys.platform.startswith("linux"):
         return "Needs Linux or WSL"
+    if scope.open_bus():
+        return OLD
     if stopped_working():
         return "It stopped: commands ask first"
     if not shutil.which("bwrap"):

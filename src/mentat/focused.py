@@ -140,7 +140,9 @@ def pytest(root: Path, args: list[str], code_root: Path | None = None, *, skip_n
         # edittx's cache folder is in /tmp, read-only in there: 11 of mentat's own tests failed on that alone (#311).
         line = 'PYTHONPYCACHEPREFIX="$TMPDIR/mentat-tx-nocache" ' + shlex.join(cmd)
         cmd = approvals.sandbox_argv(line, type(zones)([*zones, *own]), code_root or root,
-                                     keep=[Path(root), *sietch.named(line, Path(root), Path.home().resolve())]) or cmd
+                                     keep=[Path(root), *sietch.named(line, Path(root), Path.home().resolve())]) or (cmd if not sietch.stopped_working() else [])
+        if not cmd:
+            return Run(ok=None)
     try:
         r = stopping.run(cmd, cwd=code_root or root, timeout=TIMEOUT, cancel=cancel, env=env)
     except (OSError, subprocess.SubprocessError):

@@ -1353,7 +1353,7 @@ class Workspace:
                         or sandbox_argv(command, zones, self.root, **box))
                 if zones and argv is None and not isinstance(zones, ReadOnly):
                     if sietch.stopped_working():
-                        return self.run_command(orig, timeout, _ask="mentat's sandbox stopped working")
+                        return self.run_command(orig, timeout, _ask=sietch.stopped_why())
                     from .skipped import unboxed
                     unboxed(self.ui)
                 had = sietch.repositories(zones) if argv and not isinstance(zones, ReadOnly) else None
