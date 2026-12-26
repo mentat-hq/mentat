@@ -1235,7 +1235,7 @@ class Workspace:
         leaks = self._secrets_in(command)
         if leaks:
             return leaks
-        if getattr(self.ui, "hands_off", None) and (why := private.stops(self.seen, self.access, command, self.stopped_sends)):
+        if getattr(self.ui, "hands_off", None) and (why := private.stops(self.seen, self.access, command, self.stopped_sends, self.root)):
             self.stopped_sends += 1
             self.ui.info("Not run: " + why.partition("NOT RUN: ")[2].partition(". ")[0] + ".")
             return why

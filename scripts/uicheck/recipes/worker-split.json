@@ -161,7 +161,7 @@
       "sleep": 400
     },
     {
-      "assert": "s.workerRect[0] === 0 && s.workerRect[1] === 300",
+      "assert": "s.workerRect[0] === 0 && s.workerRect[1] === innerWidth",
       "msg": "narrow: the transcript covers the sidebar as a drill-down page"
     },
     {

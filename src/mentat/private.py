@@ -1,4 +1,4 @@
-"""What must not go into a search or an address: figures and email addresses copied from the data a chat has
+"""What must not go into a search, an address or a public post: figures and email addresses copied from the data a chat has
 read, card numbers, and keys (secretscan.py).
 
 No rule can tell a revenue from a version number. So a number counts only when this chat has seen it in data, compared by its
@@ -34,6 +34,8 @@ _VERSION = re.compile(r"(?i)\b(python|node|npm|java|jdk|go|rust|ruby|php|perl|gc
 _CODE = re.compile(r"(?i)\b(error|errno|code|status|sqlstate|port|line|pid|exit)\b(\W{0,3})\d+\b")  # what a search is for
 _FETCH = {"curl", "wget", "http", "https", "xh", "xhs", "lynx", "w3m", "links", "aria2c"}
 _FINDS = {"ddgr", "googler", "surfraw"}  # search programs, with no address in the command
+_POSTS = {"issue": {"create", "comment", "edit", "close"}, "pr": {"create", "comment", "edit", "review", "close", "merge"}, "release": {"create", "edit", "upload"},
+          "discussion": {"create", "comment"}, "gist": {"create", "edit"}}
 _BEFORE_IT = {"env", "timeout", "nice", "time", "command", "do", "then", "else", "!", "sudo", "xargs", "nohup", "exec"}
 _KNOWN = re.compile("|".join(map(re.escape, sorted(_FETCH | _FINDS | set(_SHELL_PROGS) | {"gh"}))) + r"|(?:python|node|ruby|perl|php)[\d.]*|uv|Rscript|deno|bun")
 _CALLS = re.compile(r"urlopen|requests\.|httpx|fetch\(|http\.client|urllib")
@@ -41,6 +43,9 @@ _ADDRESS = re.compile(r"(?i)https?://[^\s'\"`<>|\\)]+")
 _LOCAL = re.compile(r"(?i)(?:https?://)?(?:localhost|[\w.-]+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])(?:[:/?]|$)")
 _BARE = re.compile(r"(?i)(?!-)(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?(?:[/?].*)?|\d+\.\d+\.\d+\.\d+(?::\d+)?(?:[/?].*)?")
 _NAMED_FILE = re.compile(r"(?i)[^/?]+\.(?:html?|txt|json|csv|tgz|gz|zip|png|pdf|md|py|sh|log|xml|whl|out|tmp)")
+_ISSUE = re.compile(r"(?<!\w)(?:[\w.-]{1,100}/[\w.-]{1,100})?#\d{1,6}\b|https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull|discussions)/\d+\b")
+_PRINTS = re.compile(r"\b(?:cat|tac|nl|head|tail|sed|awk|grep|cut|sort|uniq|jq)\s([^;&|]*)")  # commands whose output is part of a file
+DATA_FILE = "\0a data file"  # one that goes out whole
 _LEAST, _MOST = 3, 200_000  # digits that count, numbers kept
 _FULL = .2  # so many of all whole numbers with these many digits: then one of them says nothing
 
@@ -111,14 +116,14 @@ class Seen:
                 if not _NOBODY.match(m[0]):
                     self.emails.setdefault(m[0].lower(), source)
 
-    def found(self, text: str) -> str:
-        """Why this text must not go out, without the value, or ""."""
+    def found(self, text: str, post: bool = False) -> str:
+        """Why this text must not go out, without the value, or "". In a `post` the number of an issue isn't a figure."""
         for line in text.splitlines():
             if hit := secretscan.scan_line(line):
                 return f"it holds a key or password ({hit[0]})"
         if _card(text):
             return "it holds a card number"
-        text = _VERSION.sub(" ", text)
+        text = _VERSION.sub(" ", _ISSUE.sub(" ", text) if post else text)
         with self.lock:
             for d, point in _numbers(text, False):
                 if d in self.numbers and (point and d in self.points or self.sizes.get(len(d), 0) <= _FULL * 9 * 10 ** (len(d) - 1)):
@@ -141,14 +146,57 @@ def printed(seen: Seen, command: str, text: str) -> None:
         seen.add(_CODE.sub(r"\1\2", text), "this chat's data")
 
 
+def _values(words: list[str], short: str, *names: str) -> list[str]:
+    """What these options of a command were given: -b TEXT, --body TEXT, --body=TEXT."""
+    return [w.partition("=")[2] if w.startswith("--") and "=" in w else after for w, after in zip(words, [*words[1:], ""])
+            if w in names or w.partition("=")[0] in names and w.startswith("--") or short and re.fullmatch(f"-[{short}]", w)]
+
+
 def _given(command: str) -> list[str]:
     """What the command puts in its variables or prints: Q=...; curl "$SITE?q=$Q"."""
     found = re.findall(r"(?:^|[\s;&|(])[A-Za-z_]\w*=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)|\bfor\s+\w+\s+in\s+([^;\n]+)|\b(?:echo|printf)\s+([^;&|\n]+)", command)
     return [x.strip("'\"") for g in found for x in g if x]
 
 
-def _away(access, command: str, depth: int = 0) -> list[tuple[str, str]]:
-    """(the words that go out, the site) for each part of the command that goes to a site the person doesn't trust."""
+def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str] | None:
+    """(the text that a gh command would post, the repository) when the person doesn't trust it. A gist is on nobody's list."""
+    repo = next(iter(_values(words, "R", "--repo")), "")
+    rest = [w for w, before in zip(words[1:], words) if not w.startswith("-") and before not in ("-R", "--repo")]
+    api = rest[:1] == ["api"] and (_values(words, "fF", "--field", "--raw-field") or _values(words, "", "--input"))
+    if not api and (len(rest) < 2 or rest[1] not in _POSTS.get(rest[0], ())):
+        return None
+    if api:
+        repo = "/".join(m.groups()) if (m := re.search(r"repos/([\w.-]+)/([\w.-]+)", " ".join(rest))) else "the rest of GitHub"
+    repo = repo or next((w for w in rest[2:] if w.startswith("https://")), "")
+    where = [repo if "://" in repo else "https://" + (repo if repo.count("/") > 1 else "github.com/" + repo)] if repo else ["https://" + r for r in sites.remotes(access.root)]
+    if rest[0] == "gist":
+        where = ["https://" + "gist.github.com"]
+    site = next((re.sub(r"^\w+://", "", w)[:80] for w in where if " " in w or rest[0] == "gist" or not sites.trusts(access, w)), "")
+    if not site:
+        return None
+    text = _values(words, "tbncmdfF", "--title", "--body", "--notes", "--comment", "--message", "--desc", "--field", "--raw-field", "--subject")
+    text += [w for w in words[1:] if not re.fullmatch(r"\d+|https:/{2}\S+|/?repos/\S+", w)]  # not which issue it is
+    piped = any(w in ("-", "/dev/stdin") or w.endswith("=@-") for w in words)
+    text += [command.partition("<<")[2], *(_given(command) if "$" in "".join(text) or piped else [])]
+    files = _values(words, "F", "--field", "--body-file", "--notes-file", "--input") + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
+    files += rest[2:] if rest[0] in ("gist", "release") else []
+    if piped:
+        files += re.findall(r"(?<!<)<(?![<(])\s*([^\s;&|]+)", command) + " ".join(_PRINTS.findall(command)).split()
+    files = [f.strip("'\"").partition("#")[0].rpartition("=")[2].lstrip("@") for f in files]
+    if any(re.search(r"(?i)\.(csv|tsv|xlsx?|parquet|db|sqlite3?|duckdb)$", f) for f in files):
+        return DATA_FILE, site
+    folders = [root, *(root / d.strip("'\"") for d in re.findall(r"\bcd\s+([^\s;&|]+)", command))]
+    for name in files:
+        for f in {d / Path(name).expanduser() for d in folders}:
+            try:
+                text += [f.read_text(errors="replace")[:1_000_000]] if f.is_file() else []
+            except (OSError, ValueError, RuntimeError):
+                pass
+    return "\n".join(text), site
+
+
+def _away(access, command: str, depth: int = 0, root: Path | None = None) -> list[tuple[str, str, bool]]:
+    """(the words that go out, the site, whether it is a post) for each part of the command that goes to a site the person doesn't trust."""
     out = []
     for text, _ in each_command(command):
         try:
@@ -167,25 +215,28 @@ def _away(access, command: str, depth: int = 0) -> list[tuple[str, str]]:
                 words = [*words, *_given(command)]
             places = [w for i, w in enumerate(words[1:], 1) if _ADDRESS.match(w) or _BARE.fullmatch(w) and not (_NAMED_FILE.fullmatch(w) or words[i - 1] in ("-o", "-O", "-H", "-A", "-e"))]
         elif prog in _FINDS and len(words) > 1:
-            out.append((" ".join(words), "a search site"))
+            out.append((" ".join(words), "a search site", False))
+        elif prog == "gh" and access:
+            out += [(*p, True)] if (p := _post(access, words, command, root or access.root)) else []
         elif prog in _SHELL_PROGS and depth < 3 and (at := next((i for i, w in enumerate(words[:-1]) if re.fullmatch(r"-[A-Za-z]*c", w)), 0)):
-            out += _away(access, words[at + 1], depth + 1)
+            out += _away(access, words[at + 1], depth + 1, root)
         elif prog == "eval" and depth < 3:
-            out += _away(access, " ".join(words[1:]), depth + 1)
+            out += _away(access, " ".join(words[1:]), depth + 1, root)
         elif re.match(r"python|node|ruby|perl|php|uv$|Rscript|deno|bun", prog) and _CALLS.search(command):
             places = _ADDRESS.findall(command)
         for p in places:
             if not _LOCAL.match(p) and not (access and sites.trusts(access, p)):
-                out.append((" ".join(words), re.sub(r"^\w+://", "", p).split("/")[0].split("?")[0].rpartition("@")[2][:80]))
+                out.append((" ".join(words), re.sub(r"^\w+://", "", p).split("/")[0].split("?")[0].rpartition("@")[2][:80], False))
     return out
 
 
-def stops(seen: Seen, access, command: str, before: int = 0) -> str:
+def stops(seen: Seen, access, command: str, before: int = 0, root: Path | None = None) -> str:
     """Why this command must not run as it is, for the model: it would take something private to a site that the person
-    doesn't trust. "" when it is fine. `before`: how often this chat was stopped already."""
-    for text, site in _away(access, command):
-        if why := seen.found(text) or seen.found(unquote_plus(text)):
+    doesn't trust. "" when it is fine. `before`: how often this chat was stopped already. `root`: where the command runs."""
+    for text, site, post in _away(access, command, 0, root):
+        if why := "it posts a whole data file" if text == DATA_FILE else seen.found(text, post) or seen.found(unquote_plus(text), post):
             return (f"error: [fix-arg] NOT RUN: {why}, and {site} is not on the person's list of trusted sites. Nothing was sent. " + (
+                "Take it out of the text, or ask the person." if post else
                 "Leave every figure out, or use a made-up one." if before < 2 else
                 "Stop searching for this. Answer without it, or ask the person: they can run it themselves or trust the site."))
     return ""
