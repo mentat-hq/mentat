@@ -3,6 +3,7 @@
 One file per decision (date, decision, why, links), newest first. Add `YYYY-MM-DD-slug.md`, then run
 `python3 scripts/decisions_index.py`. Generated below; don't edit by hand.
 
+- 2026-12-26 [Bugs in a person's own words are harder for mentat, but the test ended without a verdict](2026-12-26-human-requests-no-verdict.md)
 - 2026-12-24 [Qwen's worker thinks at medium, chats stay at the model's own level](2026-12-24-worker-thinks-at-medium.md)
 - 2026-12-24 [Qwen4 35B-A3B is dropped, qwen3.8:27b-q3 stays the model for 16 GB cards](2026-12-24-qwen4-35b-dropped.md)
 - 2026-12-24 [Docs and rental scripts don't count toward the 3 open PRs](2026-12-24-pr-limit-docs-apart.md)
