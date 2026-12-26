@@ -511,7 +511,7 @@ class Workspace:
     use_worktree: bool = False
     asked: str = ""  # how far the person wants the work taken: "commit", "push" or "pr" (facts.asked)
     branch_hint: str = ""  # names the worktree's branch (the job title); else task_hint
-    ghost: bool = False  # ghost chat: branch names and commit messages don't quote the request
+    ghost: bool = False  # ghost chat: don't quote the request in git or save SSH users
     target_branch: str = ""  # existing branch to work on (e.g. a PR head branch)
     worktree: "worktree_mod.Worktree | worktrees.Trees | None" = None   # Trees: root is a folder of links (links.py)
     no_worktree: set = field(default_factory=set)  # projects there that can't have one: edited in the checkout, on a branch
@@ -1446,8 +1446,7 @@ class Workspace:
                     out = (out + "\n" + boundary).strip()
             if re.search(r"\bgh\s+(?:issue\b|api\s.*\bissues\b)", command):
                 self.issues_read.append(out[:8000])
-            uh = ssh_mod.extract_ssh_user_host(command)
-            if uh:
+            if not self.ghost and (uh := ssh_mod.extract_ssh_user_host(command)):  # a ghost chat leaves no host on disk
                 ssh_mod.remember_ssh_user(uh[1], uh[0])
             return f"exit code 0\n{out}"
         finally:
