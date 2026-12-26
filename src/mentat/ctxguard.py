@@ -45,12 +45,49 @@ class Calibration:
 
     def __init__(self, cpt: float = CHARS_PER_TOKEN):
         self.cpt = cpt
+        self.dense = 0.0  # tokens on top for each digit and each character beyond ASCII, while a refused request is fitted
+        self._usual: float | None = None
+
+    def refused(self, messages: list[dict], tools: list | None, tokens: int) -> None:
+        """The server refused these messages as too long and counted `tokens` (0: it didn't say). Until the next reply the
+        estimate adds up to that count. Digits and text that isn't ASCII get the difference: they are what plain text
+        doesn't tell, and hiding a table then counts for what it is, while the system prompt and the task stay cheap."""
+        usual = self.usual()
+        more = tokens * 1.02 - estimate(messages, tools, self)
+        if not tokens or more <= 0:
+            self.cpt = max(MIN_CHARS_PER_TOKEN, self.cpt * 0.8)
+            return
+        self._usual, dense = usual, sum(map(_dense, messages))
+        self.dense = min(MAX_DENSE, more / dense) if dense else 0.0
+        if (left := more - self.dense * dense) > 1:  # dense in another way, base64 for one: every character counts for more
+            plain = _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
+            self.cpt = plain / (plain / self.cpt + left)
+
+    def usual(self) -> float:
+        """Back to the estimate from before a refused request."""
+        if self._usual is not None:
+            self.cpt, self._usual, self.dense = self._usual, None, 0.0
+        return self.cpt
+
+    def cut_chars(self, text: str, tokens: int) -> int:
+        """How many characters of this text make so many tokens."""
+        return int(tokens * self.cpt) if not self.dense or not text else \
+            int(tokens * len(text) / (len(text) / self.cpt + self.dense * len(_DENSE.findall(text))))
 
     def observe(self, chars: int, tokens: int) -> None:
+        self.usual()
         if chars < 2000 or tokens <= 0 or chars / tokens > 8.0:
             return  # too small to say anything, or an incremental prefix-cache-hit delta
         seen = (chars / tokens) * 0.95
         self.cpt = max(MIN_CHARS_PER_TOKEN, min(3.8, 0.7 * self.cpt + 0.3 * seen))
+
+
+_DENSE = re.compile(r"[0-9]|[^\x00-\x7f]")
+MAX_DENSE = 3.0
+
+
+def _dense(m: dict) -> int:
+    return len(_DENSE.findall(json.dumps({k: v for k, v in m.items() if k != "images"}, ensure_ascii=False)))
 
 
 def message_chars(m: dict) -> int:
@@ -103,10 +140,10 @@ def _active_message_chars(messages: list[dict]) -> int:
 
 def estimate(messages: list[dict], tools: list | None = None, cal: Calibration | None = None) -> int:
     """Estimated prompt tokens for messages + tool schemas (the tool list is part of the prompt too)."""
-    cpt = (cal or Calibration()).cpt
+    cal = cal or Calibration()
     chars = _active_message_chars(messages) + (len(json.dumps(tools)) if tools else 0)
     images = sum(len(m.get("images") or []) for m in messages)
-    return int(chars / cpt) + images * IMAGE_TOKENS + 8 * len(messages)  # + per-message template tokens
+    return int(chars / cal.cpt + (cal.dense and cal.dense * sum(map(_dense, messages)))) + images * IMAGE_TOKENS + 8 * len(messages)  # + per-message template tokens
 
 
 def prompt_chars(messages: list[dict], tools: list | None = None) -> int:
@@ -122,7 +159,7 @@ def budget(num_ctx: int, reserve: int = RESERVE_OUTPUT) -> int:
     return int(num_ctx - reserve - num_ctx * MARGIN)
 
 
-def _cut(text: str, keep_chars: int) -> str:
+def shorten(text: str, keep_chars: int) -> str:
     """Head and tail of text, the middle replaced by a note: errors and results tend to be at the end."""
     if len(text) <= keep_chars + len(CUT_NOTE):
         return text
@@ -178,9 +215,9 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
         if m.get("role") != "tool":
             continue
         c = str(m.get("content") or "")
-        keep_chars = max(400, len(c) - int(excess * cal.cpt) - len(CUT_NOTE) - 64)
+        keep_chars = max(400, len(c) - cal.cut_chars(c, excess) - len(CUT_NOTE) - 64)
         if keep_chars < len(c):
-            m["content"] = _cut(c, keep_chars)
+            m["content"] = shorten(c, keep_chars)
             done.append(f"cut a {len(c)}-character tool output to {len(m['content'])}")
     # 3. Drop remaining old thinking and cut old chat text (assistant/user turns between the protected ones).
     cut = 0
@@ -198,7 +235,7 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
             continue
         c = m.get("content")
         if isinstance(c, str) and len(c) > 600:
-            m["content"] = _cut(c, 400)
+            m["content"] = shorten(c, 400)
             cut += 1
         if m.get("images"):
             m["images"] = []
@@ -220,7 +257,7 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
                 continue
             del messages[i]
             removed += 1
-            text = f"({removed} earlier messages were removed to fit the context window)"
+            text = f"(Automatic note from mentat, not the person.) {removed} earlier messages were removed to fit the context window."
             if note_msg is None:
                 note_msg = {"role": "user", "content": text}
                 messages.insert(i, note_msg)
@@ -237,7 +274,7 @@ def fit(messages: list[dict], num_ctx: int, tools: list | None = None, protect: 
         last = messages[-1]
         if last.get("role") == "tool":
             c = str(last.get("content") or "")
-            last["content"] = _cut(c, max(200, len(c) - int(excess * cal.cpt) - len(CUT_NOTE) - 64))
+            last["content"] = shorten(c, max(200, len(c) - cal.cut_chars(c, excess) - len(CUT_NOTE) - 64))
             done.append("cut the newest tool output")
     excess = over()
     if excess > 0:
