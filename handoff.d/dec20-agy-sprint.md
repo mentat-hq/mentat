@@ -5,7 +5,7 @@
 
 ## Rules & Budget
 - Model tiering: `~/.gemini/config/rules/model-tiering.md` (Helium recon, Hydrogen S/tests, Neon M/L/mockups, Carbon Low/High reviews only, fresh-chat handoff).
-- Vast budget: `$23.11` wk / `$37.96` total (`#345`); keep `odin` free for interactive `mentat`; ask user before any Vast rental `> $5` (`<= $5` auto via `vast.py plan --auto`).
+- Vast budget: `$23.11` wk / `$37.96` total (`#345`); keep the maintainer's PC free for interactive `mentat`; ask user before any Vast rental `> $5` (`<= $5` auto via `vast.py plan --auto`).
 
 ## Stage A1 & Freeze
 - Stage A1 (`abh-stageA2`, `$1.19`): `SLIM_TOOLS` (`5/8`, `62.5%`) is real signal; decouple from `TRIPWIRES`.

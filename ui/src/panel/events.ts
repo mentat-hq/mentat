@@ -1,3 +1,4 @@
+import type { Queued } from "./store";
 import type { OvSent } from "./views/Overview";
 import type names from "../../../src/mentat/events.json";
 import type { HostMsg } from "../settings/messages";
@@ -22,7 +23,7 @@ export interface SshHost { alias: string; hostname: string; user?: string; port?
 export interface HandsOffFolder { path: string; on?: boolean; why?: string; kind?: string }
 export interface AutoPreset { id: string; label: string; detail?: string; hot?: boolean }
 export interface Progress { phase: string; tok_s?: number; gpu?: number | null; silent: number }
-export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string }
+export interface Remember { chat?: boolean; project?: { kind: string; rule: string }; why?: string; site?: string }
 export interface ContextRule { label: string; sub: string; rules?: number; tokens: number }
 export interface ContextPin { path: string; kind: string; start?: number; end?: number; how: string; tokens: number }
 export interface ContextNote { text: string; by: string; at: number }
@@ -89,8 +90,8 @@ export interface Shapes {
   ready: { model?: string; orchestrator?: boolean; incognito?: boolean; mode?: Mode; plan?: boolean };
   reply: { text: string };
   repo_hints: { dirtyCount?: number };
-  /** The chat; with "run" also what its run said so far, each event as it came and when. */
-  restored: { messages?: OldMessage[]; chat?: ChatRecord; run?: (Msg & { at: number })[]; now?: number };
+  /** The chat; with "run" also what its run said so far, each event as it came and when, and the messages that wait. */
+  restored: { messages?: OldMessage[]; chat?: ChatRecord; run?: (Msg & { at: number })[]; now?: number; queue?: Queued[]; paused?: boolean };
   asked: { text: string; images: string[]; mid: string; at: number; steered?: boolean };
   rewound: { messages?: OldMessage[]; text?: string; images?: string[]; note?: string; chat?: ChatRecord };
   run_init: object;

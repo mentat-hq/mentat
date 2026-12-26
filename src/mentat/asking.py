@@ -63,6 +63,9 @@ class Ask:
                 self.options.append(Option("Always this" if exact else f"Always {words}",
                                            f"{'This exact command' if exact else f'{words} ...'} runs without asking {where}",
                                            {"approved": True, "remember": "project"}))
+            if site := plain(remember.get("site")):
+                self.text += "\n" + site
+                self.options.append(Option("Trust site", f"Always send to {site} in this project", {"approved": True, "remember": "site"}))
         elif kind == "approve_access":
             self.question = plain(ev.get("question"))
             self.text = coloured(YELLOW, self.question)

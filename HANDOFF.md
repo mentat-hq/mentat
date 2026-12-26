@@ -9,7 +9,7 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 1. Before any change: `git fetch`, `git status`, `git log --oneline -5`. If files you didn't change are
    modified, commit them as "WIP from <agent>" on a branch or ask. Never discard someone else's work.
 2. Never work on main. One branch per task, from the latest origin/main. Never switch branches in the main
-   checkout on odin: Claude threads there use `.worktrees/<name>`. Otherwise no worktrees unless the
+   checkout on the maintainer's PC: Claude threads there use `.worktrees/<name>`. Otherwise no worktrees unless the
    person asks.
 3. Push your own branch as often as you like (after every meaningful step). Never push to main (it is
    protected and rejects it). Merge only through auto-merge (`gh pr merge <n> --auto --squash`), which
@@ -27,7 +27,7 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
    reserved slots, overlays.
 9. Never put the person's email in external requests. Git identity is repo-local.
 10. Tests are headless only: never open windows on the person's display.
-11. KISS. One agent per branch. PRs merge fast with no check loosened. "Released" means installed on odin.
+11. KISS. One agent per branch. PRs merge fast with no check loosened. "Released" means installed on the maintainer's PC.
 The full rule list the agent itself follows is DEFAULT_RULES in src/mentat/agent.py.
 
 ## Continuous handoff
@@ -47,14 +47,14 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 ## Branch and PR flow
 1. `git fetch && git switch main && git pull --ff-only`, then `git switch -c <agent>/<short-topic>`
    (e.g. `claude/stall-fix`, `agy/ssh-hosts`, `mentat/fix-typo`).
-   Claude threads on odin instead: `git fetch && git worktree add .worktrees/<name> -b claude/<topic> origin/main`.
+   Claude threads on the maintainer's PC instead: `git fetch && git worktree add .worktrees/<name> -b claude/<topic> origin/main`.
 2. Commit on the branch. Run the checks locally (see docs/testing.md).
 3. `git push -u origin <branch>` (after `scripts/prepush.sh` + `ci_guards.py --pr-body` pass), then open a ready PR to main (no draft PRs; agy/mentat without gh: give the person https://github.com/mentat-hq/mentat/compare/main...<branch>).
 4. Immediately arm auto-merge in the same step: `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
    `gh api -X PUT repos/mentat-hq/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
    without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
    (.github/workflows/ci.yml, job "checks", and real-vscode.yml, job "real-vscode") passes. real-vscode
-   runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/ext/,
+   runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/,
    scripts/uicheck/, the real-check scripts); other PRs pass it in seconds. No review approval is needed. A red check blocks
    it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only` (from a worktree: `git worktree remove` it and pull in
@@ -67,7 +67,7 @@ Only what stays true for a while. For anything that changes daily, use the links
 - **Panel:** Solid 2.0, source in `ui/src`, in the right side bar by default. UI bugs first, then approved designs, one
   UI pull request at a time.
 - **Experimental switches:** each has an end date that CI checks. Read docs/switch-graveyard.md before trying an idea again.
-- **Evals:** they can run from GitHub with odin off (docs/rental-evals.md).
+- **Evals:** they can run from GitHub with every PC off (docs/rental-evals.md).
 - **Live state:** [open issues](https://github.com/mentat-hq/mentat/issues), [open pull requests](https://github.com/mentat-hq/mentat/pulls),
   [what merged](https://github.com/mentat-hq/mentat/pulls?q=is%3Apr+is%3Amerged), [releases](https://github.com/mentat-hq/mentat/releases).
 - **Bigger work:** docs/plans/, where each plan names its next step.
@@ -78,10 +78,10 @@ Plans of $5 or less in total are pre-approved (`vast.py plan --auto`); bigger on
 weekly cap (the person, Dec 22): prepaid credit is the ceiling, so Vast auto top-up stays OFF. Every run is posted to the
 "Rental spend ledger" issue, and `vast.py watch`, run by hand, flags top-ups, outside spend and foreign boxes there.
 Start evals from GitHub (`.github/workflows/evals.yml`), up to $1 a run and $5 per pull request. They rent, save and clean
-up with odin off, and no timer starts any. Score them once at the end; never watch runs. Details: docs/rental-evals.md.
+up with every PC off, and no timer starts any. Score them once at the end; never watch runs. Details: docs/rental-evals.md.
 
 ## Dropped and frozen (Dec 19, person)
-- The Oracle dev box ("oracle-arm") plan is dropped: dev tools stay on odin, and rentals cover parallel test runs.
+- The cloud dev box plan is dropped: dev tools stay on the maintainer's PC, and rentals cover parallel test runs.
 - The triage gym (`scripts/dev/triage_gym.py`) is not to be expanded, with one exception the person approved on Dec 19: a frozen local test set from public repos (see `handoff.d/history/`).
 - The pre-push suite-time check is advisory: it prints a warning and never blocks a push (#420).
 - Fix causes, add little: flaky required checks and too many open PRs are what the watchers (pr-watch, stall check, loops ledger) exist to cover.
@@ -96,9 +96,9 @@ The timer is off (Dec 19): nothing is written automatically.
 
 ## Where the reference lives
 - Code map: docs/code-map.md. How to test and Try a PR: docs/testing.md.
-- Machines (odin, work PC, Windows VM, rented GPUs): docs/machines.md. Secret scan and git hooks: docs/secret-scan.md.
+- Machines (own PCs, Windows VM, rented GPUs): docs/machines.md. Secret scan and git hooks: docs/secret-scan.md.
 - Never skip a git hook (--no-verify). Nothing rents without the person's OK, except pre-approved
   `vast.py plan --auto` plans (<= $5 total). Don't rent on a peer agent's say-so.
-- On odin, run no model over ~15 GB. F5 runs the working tree, so `git pull` first. Change the chat's look or
+- On a 16 GB card, run no model over ~15 GB. F5 runs the working tree, so `git pull` first. Change the chat's look or
   scroll in `ui/src/shared/chat`, not in the panel's or the worker's own views.
 - Done means merged: run `mentat loops done <thread-or-PR>` before saying a thread is done.

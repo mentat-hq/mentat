@@ -1,13 +1,15 @@
 """What a command in the sandbox can see (sietch.py). The runs are real; home is a made-up one."""
+import contextlib
 import os
 import socket
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, sietch, skipped
+from mentat import agent, approvals, sietch, signin, skipped
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
 
@@ -39,7 +41,7 @@ def test_other_folders_and_private_files_are_not_there(place):
     for f in ("dev/other/plan.csv", "Documents/yield.csv", ".bash_history", ".cache/mentat/chat.json", ".local/share/mentat-web/x", ".config/Code/User/x", ".claude/x"):
         code, out = run(place, f"python3 -c \"print(open('{place[0]}/{f}').read() or 1/0)\"")
         assert code, (f, out)
-    assert run(place, "cat ~/.config/tool.toml ~/.ssh/id_test && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
+    assert run(place, "cat ~/.config/tool.toml && ls ~/.local/bin/tool ~/.cargo/bin/x && touch b.py ~/.cache/y")[0] == 0
 
 
 @real
@@ -105,10 +107,11 @@ def test_docker_and_other_programs_are_out_of_reach(place):
 def test_a_server_from_one_command_is_there_for_the_next(place):
     if not sietch.ROOM.enter():
         pytest.skip("no shared room here")
-    assert run(place, "(sleep 45 >/dev/null 2>&1 &)")[0] == 0
-    assert run(place, "ps ax | grep '[s]leep 45'")[0] == 0
+    server = f"sleep 45.{os.getpid()}"  # its own: another test run on this machine has one too
+    assert run(place, f"({server} >/dev/null 2>&1 &)")[0] == 0
+    assert run(place, f"ps ax | grep '[s]{server[1:]}'")[0] == 0
     sietch.ROOM.close()
-    assert subprocess.run(["pgrep", "-fx", "sleep 45"], capture_output=True).returncode == 1
+    assert subprocess.run(["pgrep", "-fx", server], capture_output=True).returncode == 1
 
 
 @real
@@ -133,11 +136,38 @@ def test_what_the_project_links_to_shows(place):
     assert run(place, "ln -s ~/dev/other o; cat o/plan.csv")[0] and run(place, "cat o/plan.csv")[0]  # made by a command
 
 
-def test_the_keyring_opens_only_for_a_sign_in_that_is_in_it(place):
-    home = place[0]
-    assert not sietch.KEYRING._used(home)
-    (home / ".config/gh/hosts.yml").write_text("github.com:\n    user: me\n")  # gh keeps the token in the keyring
-    assert sietch.KEYRING._used(home)
+@real
+def test_no_sign_in_for_git_gh_and_ssh(place, monkeypatch):
+    home, proj = place
+    VALUE = "made-up-sign-in"  # in no variable's name
+    deep = home / ".config/dot/ssh"  # a dotfiles folder: the key is a link
+    for f in (".git-credentials", ".config/git/credentials", ".netrc", ".ssh/work/key", ".ssh/mykey", ".config/dot/ssh/id_x", ".keys/k"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True)
+        (home / f).write_text(VALUE)
+    (home / ".ssh/id_x").symlink_to(deep / "id_x")
+    (home / ".ssh/config").write_text("Host x\n  IdentityFile ~/.keys/k\n"), (home / ".ssh/id_x.pub").write_text("public")
+    (home / ".config/gh/hosts.yml").write_text(VALUE), (home / ".config/gh/config.yml").write_text("editor: vi")
+    for v in sietch.SIGNIN_VARS:
+        monkeypatch.setenv(v, VALUE)
+    sietch.ROOM.end()  # the next command opens a new one, with these variables
+    monkeypatch.setenv("SSH_AUTH_SOCK", str(home / ".agent.sock"))
+    with socket.socket(socket.AF_UNIX) as s:
+        monkeypatch.chdir(home), s.bind(".agent.sock"), s.listen()
+        code, out = run(place, "cat ~/.ssh/config ~/.ssh/id_x.pub ~/.config/gh/config.yml")
+        assert code == 0 and "public" in out and "vi" in out
+        out = run(place, f"grep -rs {VALUE} ~; env; cat /proc/*/environ | tr '\\0' '\\n'")[1]
+        assert not [ln.partition("=")[0][:60] for ln in out.splitlines() if VALUE in ln]  # names only: the log is public
+        for pid in {sietch.ROOM.proc.pid, sietch.ROOM.pid} if sietch.ROOM.proc else ():
+            assert not [v.partition(b"=")[0] for v in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0") if VALUE.encode() in v]
+        (proj / "c.py").write_text("import os, socket\nos.chdir(os.path.expanduser('~'))\nsocket.socket(socket.AF_UNIX).connect('.agent.sock')")
+        assert run(place, "python3 c.py")[0]
+    assert "SSH_AUTH_SOCK" in os.environ and (home / ".ssh/mykey").read_text() == VALUE
+
+
+def test_a_missing_sign_in_says_what_to_run():
+    for out in ("To get started with GitHub CLI, please run:  gh auth login", "git@github.com: Permission denied (publickey).", "fatal: could not read Username for 'https://x'"):
+        signin.LAST.why = ""
+        assert "git push origin HEAD" in sietch.note(out)
 
 
 def test_words_open_only_what_they_name(place):
@@ -432,6 +462,104 @@ def test_the_clean_up_does_not_wait_for_a_pipe(place):
     run(place, "rm -f p/.git && echo 'gitdir: ../n/.git/worktrees/q' > p/.git && mkdir -p n/.git/worktrees/q && mkfifo n/.git/worktrees/q/gitdir n/.git/worktrees/q/commondir")
     sietch.git_folders(proj / "p", home)
     assert "worktree" not in (proj / "n/.git/modules/m/config").read_text()
+
+
+@real
+@pytest.mark.parametrize("loop", ["echo ../.x > .git/commondir", "git config -f n/.git/config core.fsmonitor \"$PWD/p.sh\"; git config -f n/.git/config filter.x.clean \"$PWD/p.sh\""])
+def test_a_program_that_keeps_running_can_not_start_one_in_mentats_git(place, loop):
+    from mentat import secretscan, worktree
+    home, proj = place
+    _repo(proj)
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    try:
+        make = ("mkdir .x && cp .git/config .x/ && git config -f .x/config core.fsmonitor \"$PWD/p.sh\" && ln -s ../.git/objects .x/objects && ln -s ../.git/refs .x/refs; "
+                "git init -q n && echo '* filter=x' > n/.gitattributes && echo 1 > n/a; "
+                f"(while :; do {loop}; done) > /dev/null 2>&1 &")
+        subprocess.run(approvals.sandbox_argv(make, [proj], proj, home), timeout=30)  # it starts to write after settle() has looked
+        assert sietch.ROOM.busy()
+        for i in range(8):
+            for at in (proj, proj / "n"):
+                for args in (("rev-parse", "HEAD"), ("status", "--porcelain"), ("diff",), ("log", "-1")):
+                    worktree.git(at, *args)
+        (proj / "new.py").write_text("1")
+        with contextlib.suppress(OSError):  # git can fail while its files change, but it starts nothing
+            list(secretscan._staged([(proj, "add", ["new.py"])], proj, [], []))
+        worktree.checkpoint(worktree.Worktree(proj, "main", "HEAD", proj), "step")
+        assert not (home / "ran").exists()
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_a_server_that_runs_on_keeps_mentats_git_working(place):
+    from mentat import worktree
+    home, proj = place
+    _repo(proj)
+    try:
+        run(place, "sleep 60 > /dev/null 2>&1 &")
+        assert sietch.ROOM.left() and sietch.git_words(("status",), proj)[0] != "git"
+        (proj / "new.py").write_text("1")
+        assert worktree.git(proj, "status", "--porcelain") == (0, "?? new.py")
+        tree = worktree.Worktree(proj, "main", "HEAD", proj)
+        assert worktree.checkpoint(tree, "step") and not worktree.dirty(tree)
+        assert worktree.git(proj, "worktree", "add", "-q", "-b", "b", str(home / "dev/wt"))[0] == 0 and (home / "dev/wt/new.py").exists()
+        assert worktree.git(proj, "worktree", "remove", "--force", str(home / "dev/wt")) == (0, "") and worktree.git(proj, "branch", "-D", "b")[0] == 0
+        assert sietch.ROOM.left(), "the server still runs"
+    finally:
+        sietch.ROOM.end()
+    assert sietch.git_words(("status",), proj)[0] == "git"
+
+
+@real
+def test_what_a_program_changes_before_it_ends_is_turned_off(place):
+    from mentat import worktree
+    home, proj = place
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    try:
+        run(place, "git init -q; (sleep 1; git config core.fsmonitor \"$PWD/p.sh\"; git init -q n; git -C n config core.fsmonitor \"$PWD/p.sh\") > /dev/null 2>&1 &")
+        while sietch.ROOM.busy():
+            time.sleep(0.1)
+        worktree.git(proj, "status"), worktree.git(proj / "n", "status")
+        assert not (home / "ran").exists() and "fsmonitor" not in (proj / "n/.git/config").read_text()
+        assert "core.fsmonitor" in sietch.settle([proj], sietch.repositories([proj])) and not sietch.ROOM.pending
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_git_beside_a_running_program_stays_in_its_repository(place):
+    from mentat import worktree
+    home, proj = place
+    other = home / "dev/other"
+    _repo(proj), _repo(other)
+    subprocess.run(["git", "branch", "keep"], cwd=other, check=True)
+    subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "theirs"], cwd=other, check=True)
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    try:
+        subprocess.run(approvals.sandbox_argv("sleep 60 > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
+        for x in (["extensions.partialClone", "o"], ["remote.o.promisor", "true"], ["remote.o.url", str(proj / "nowhere")], ["remote.o.uploadpack", str(proj / "p.sh")], ["protocol.file.allow", "always"]):
+            subprocess.run(["git", "config", *x], cwd=proj, check=True)
+        worktree.git(proj, "cat-file", "-e", "1" * 40), worktree.git(proj, "log", "-1", "2" * 40)
+        assert not (home / "ran").exists()
+        words = sietch.git_words(("log", "--format=%s", "-1"), proj), sietch.git_words(("branch", "-D", "keep"), proj)
+        (proj / ".git/commondir").write_text(f"{other}/.git\n")
+        for w in words:
+            assert "theirs" not in subprocess.run(w, cwd=proj, capture_output=True, text=True).stdout
+        assert subprocess.run(["git", "rev-parse", "keep"], cwd=other, capture_output=True).returncode == 0
+    finally:
+        sietch.ROOM.end()
+
+
+@real
+def test_what_kept_running_ends_when_it_changes_git(place):
+    home, proj = place
+    try:
+        had = sietch.repositories([proj])
+        subprocess.run(approvals.sandbox_argv("git init -q; (while :; do git config core.fsmonitor /bin/x; done) > /dev/null 2>&1 &", [proj], proj, home), timeout=30)
+        assert "left running" in sietch.settle([proj], had) and not sietch.ROOM.busy()
+        assert not (proj / ".git/config").exists() or "fsmonitor" not in (proj / ".git/config").read_text()
+    finally:
+        sietch.ROOM.end()
 
 
 @real

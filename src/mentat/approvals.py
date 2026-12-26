@@ -293,10 +293,14 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
                 return True
     return False
 
+# mentat's saved settings hold for every later chat: only the person changes them (`mentat config NAME VALUE`).
+_OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+config(?:\s+>\s+\S+)*\s+[^\s;>]+(?:\s+>\s+\S+)*\s+[^\s;>]"), "changes mentat's own settings"),
+                 (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
+
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 
 def push_overwrites(command: str, depth: int = 0) -> str:
-    """Why this push (or gh command) loses something on the remote, or "". Reads the words as the shell does, so quotes,
+    """Why this push (or gh command) loses something on the remote, or a command changes mentat's settings, or "". Reads the words as the shell does, so quotes,
     `X=1 git` and `if ...; then git` hide nothing. Not seen: a git alias, a $VAR or a script that does it. In the write
     sandbox guard/git and guard/gh see those."""
     try:
@@ -307,7 +311,7 @@ def push_overwrites(command: str, depth: int = 0) -> str:
     words = [re.sub(r"[\s;&|'\"\\]|^$", "_", w) if not op else ";" if set(re.sub(r"[<>]&|&>", "", w)) & set(";&|()\n") else ">"
              for w, op in tokens]
     text = " ".join(words)
-    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES) if rx.search(text)), ""):
+    if why := next((why for rx, why in (*_PUSH_OVERWRITES, *_GITHUB_DELETES, *_OWN_SETTINGS) if rx.search(text)), ""):
         return why
     if depth < 2 and any(Path(w).name in _INLINE | {"eval", "foreach"} for w, op in tokens if not op):
         return next((why for w, op in tokens if not op and " " in w and (why := push_overwrites(w, depth + 1))), "")
@@ -448,6 +452,9 @@ def remember_options(ui, command: str) -> dict:
     if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     if _uploads(ui, cmd):
+        from . import sites
+        if site := sites.on_card(ui, cmd):
+            return {"why": "Sends data to a site you haven't trusted:", "site": site}
         return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
     prefix = command_prefix(cmd)
     if prefix and _auto_allowed(ui, cmd, [prefix]):
@@ -1172,11 +1179,16 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     from . import sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
-    argv = [*room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
+    if not room and sietch.ROOM.closed:
+        return None  # its network was closed before: not open all at once
+    # `env` first, so that no program in there starts with a sign-in that others could read from its environment
+    argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
     argv += ["--unsetenv", "LANGUAGE", "--setenv", "LC_ALL" if os.environ.get("LC_ALL") else "LC_MESSAGES", "C.UTF-8"]
+    if sietch.ROOM.net and room:
+        argv += ["--unsetenv", "all_proxy", "--unsetenv", "ALL_PROXY", *(w for k, v in sietch.ROOM.net.variables.items() for w in ("--setenv", k, v))]
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
@@ -1686,8 +1698,14 @@ def remembered(ui, command: str) -> bool:
         return all(_auto_allowed(ui, p) or _auto_allowed(ui, p, [x for x in prefixes if covers(x, p)]) for p in parts)
     return False
 
-def remember(ui, choice: str, rule: dict | None) -> str:
+def remember(ui, choice: str, rule: dict | None, site: str = "") -> str:
     """Store an approval the person chose on the card; returns a short confirmation."""
+    if choice == "site" and site and getattr(ui, "access", None) is not None:
+        from . import sites
+        try:
+            return f"Trusted in this project: {sites.change(ui.access, site, True)}"
+        except ValueError as e:
+            return f"{site} isn't trusted: {e}. The command runs this once."
     if not rule or choice not in ("chat", "project"):
         return ""
     parts = rule.get("parts") if rule["kind"] == "prefix" else None

@@ -136,7 +136,7 @@ export function on(ev: Msg): void {
     case "worktree": case "checkpoint": {
       // Undo points: each lands on the job that made it; an undo after the run lands on the last one.
       const id = s.curJob || v.cpJob;
-      if (id) { jobEvent(id, ev); v.cpJob = id; }
+      if (id) { jobEvent(id, ev); if (ev.type === "checkpoint" || ev.branch) v.cpJob = id; }
       break;
     }
     case "worker_reply": jobEvent(Number(ev.job), { type: "reply", text: ev.text || "" }); break;
@@ -221,12 +221,20 @@ function dropRuns(): void {
   put((x) => { x.queuedTasks = []; x.queuePaused = false; });
 }
 function onRestored(ev: Ev<"restored">): void {
+  // mentat starts (again, for a changed setting) with the saved chat, which lacks a message sent just before.
+  const at = !ev.run && s.busy ? s.log.findIndex((i) => i.id === v.runAsk) : -1, sent = at < 0 ? [] : s.log.slice(at);
+  if (at > 0 && s.log.slice(0, at).some((i) => i.k === "user")) return;  // the chat stands here already
   if (ev.run?.length) { dropRuns(); clearLog(); }  // this view just opened: what came before this answer is in the run too
   if (ev.run?.length || ev.messages?.length) dropFirst();
-  if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages); }
+  if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages, sent); }
   setPastJobs(ev.chat);
   const off = ev.now ? Date.now() - ev.now : 0;  // the agent's clock can differ (Remote-SSH)
   replay(() => { for (const e of ev.run ?? []) on(Object.assign({}, e, { at: e.at + off })); });
+  // With no run nothing takes them any more, so the person sends them.
+  if (ev.queue?.length) put((x) => {
+    x.queuedTasks = (ev.queue ?? []).map((t) => ({ ...t, sent: t.sent && s.busy }));
+    x.queuePaused = !!ev.paused || !s.busy;
+  });
 }
 /** The agent dropped the edited message and everything after it, and put the files back: redraw the chat as it now is,
  *  then send the edited text as a new message. */

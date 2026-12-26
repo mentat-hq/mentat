@@ -401,6 +401,10 @@
    "agent",
    "panel"
   ],
+  "queue": [
+   "extension",
+   "panel"
+  ],
   "ready": [
    "agent",
    "extension",
@@ -540,6 +544,11 @@
    "extension"
   ],
   "card_answered": [
+   "agent",
+   "extension",
+   "panel"
+  ],
+  "sites": [
    "agent",
    "extension",
    "panel"

@@ -12,7 +12,7 @@ Grade runs as they finish and stop once the rest can't change the decision. It e
 4. **Push:** CI runs everything once, so don't run the full real VS Code set by hand first. Start the fix at the first red
    job, push when the others have finished (one red UI run often holds several failures), and always within 10 minutes of the
    first red, or `pr_watch.py` closes the PR.
-5. **odin with `--my-profile`:** once, on the commit that is green.
+5. **Your own PC with `--my-profile`** (your settings and theme): once, on the commit that is green.
 
 ### A broken machine says nothing about the idea
 A part of a test that got no result because its machines broke has no score: not a fail, not a drop. It may be started again by hand while

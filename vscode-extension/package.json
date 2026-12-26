@@ -169,16 +169,19 @@
         },
         "mentat.model": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "description": "Blank uses default"
         },
         "mentat.autoEdit": {
           "type": "boolean",
+          "scope": "machine",
           "default": false,
           "description": "Skip diff prompts, user settings only"
         },
         "mentat.otherAgents": {
           "type": "string",
+          "scope": "machine",
           "enum": [
             "reject",
             "ask",
@@ -194,26 +197,31 @@
         },
         "mentat.autoChecks": {
           "type": "boolean",
+          "scope": "machine",
           "default": true,
           "description": "Test and fix edits"
         },
         "mentat.workerWorktrees": {
           "type": "boolean",
+          "scope": "machine",
           "default": true,
           "markdownDescription": "Workers edit in their own git worktree and branch, with an undoable checkpoint per step"
         },
         "mentat.orchestrator": {
           "type": "boolean",
+          "scope": "machine",
           "default": true,
           "description": "Router plus workers"
         },
         "mentat.attribution": {
           "type": "boolean",
+          "scope": "machine",
           "default": true,
           "description": "Credit mentat"
         },
         "mentat.allowCommands": {
           "type": "array",
+          "scope": "machine",
           "items": {
             "type": "string"
           },
@@ -222,6 +230,7 @@
         },
         "mentat.historyKeep": {
           "type": "string",
+          "scope": "machine",
           "enum": [
             "forever",
             "90 days",
@@ -239,11 +248,13 @@
         },
         "mentat.notify": {
           "type": "boolean",
+          "scope": "machine",
           "default": true,
           "description": "Silent desktop notification when mentat needs you or finishes, while you're in another app. VS Code on Windows can't show it yet."
         },
         "mentat.railStyle": {
           "type": "string",
+          "scope": "machine",
           "enum": [
             "line",
             "dots",

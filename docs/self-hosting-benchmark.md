@@ -79,7 +79,7 @@ origin/main), runs `bench/selfhost/run.py` and
 rsyncs `results/<run>` into `~/.cache/mentat-bench/results/<run>-vast-<tier>` every 5 min and at the end,
 with `vast.json` (offer, instance, cost). A finally/signal handler, a detached reaper process and the main
 loop each destroy the box at the dollar cap or the wall-clock limit. Remote cards need their own baseline:
-compare pass/fail with odin, never timings.
+compare pass/fail with a local run, never timings.
 
 Every box uses mentat's own engine: `mentat engine install` (the pinned llama.cpp build), `mentat engine get` for
 each model, `mentat engine models --json` saved as `models.txt` (every file's sha256), `mentat engine start`, then
@@ -176,7 +176,7 @@ harness change. Its results live next to mentat's in `results/`.
 ## Release gate (later)
 
 Once the suite is stable: a PR that touches `src/mentat/agent.py`, `orchestrator.py`, `plan.py`,
-`checks.py` or the tool prompts reruns the benchmark on odin, and the pass rate must not drop by more
+`checks.py` or the tool prompts reruns the benchmark on the baseline's kind of card, and the pass rate must not drop by more
 than one task. Target: 80% unattended pass on this suite (12 of 15).
 
 ## Status
@@ -187,9 +187,9 @@ than one task. Target: 80% unattended pass on this suite (12 of 15).
 - Runner additions (PR after 117): `steer_ends_run` category, `--no-steer`, `--summary DIR DIR` merges
   reruns, stops if the `--harness` folder disappears.
 
-## First baseline (Dec 17, odin, gemma4:12b, orchestrator on, harness = PR 116 / main aa3aa9b)
+## First baseline (Dec 17, local RTX 4060 Ti, gemma4:12b, orchestrator on, harness = PR 116 / main aa3aa9b)
 
-Results on odin: `~/.cache/mentat-bench/results/` (`mentat-gemma4-hangfix` = first 7 tasks,
+Results on that PC: `~/.cache/mentat-bench/results/` (`mentat-gemma4-hangfix` = first 7 tasks,
 `mentat-gemma4-main-rest` = last 8, rerun after the first harness folder was deleted mid-run; `claude`).
 
 | | mentat (gemma4:12b) | Claude (CLI default model) |
@@ -280,7 +280,7 @@ already covers it. Output: `RESULTS/proposed-rules.md`. `--apply` appends the ru
 while it stays under 3000 characters and lists the rest as over budget. Rules are reviewed in the PR before merge.
 
 
-### First run on the PR tasks (Dec 18, odin, gemma4:12b, harness 6c9cfec, review on)
+### First run on the PR tasks (Dec 18, local RTX 4060 Ti, gemma4:12b, harness 6c9cfec, review on)
 
 **0/6 passed.** Claude or agy solved each one in the merged PR. `~/.cache/mentat-bench/results/20261218-0041-prs-baseline`.
 
@@ -319,6 +319,32 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
+### `NETGATE`: the sandbox without a network of its own (ends Jan 9 2027)
+
+With `MENTAT_NETGATE=1`, commands in the sandbox reach the trusted sites, the package servers in `src/mentat/packagehosts.json`
+and this computer's own servers, except known proxies. A server here that fetches pages for others stays a way out. It is not a switch for the model, so no bench run decides it, and it has no
+count in the trace. The deciding test replays about 60 made-up commands with the switch off and on, against a fake server here:
+
+- **Dropped** when the median command takes over 50 ms longer, any command asks that didn't ask before, more than 5% of the
+  commands without network use end differently, or more than 10% of the package installs fail.
+- **On for good** otherwise, after one real read-only install per package manager on CI.
+- A computer where the shared sandbox can't start gives no verdict.
+
+Run it with `uv run --group dev python scripts/dev/netgate_replay.py`. mentat runs each command itself in Hands-off, twice off and twice
+on, in turns. A command that fails or changes its answer with the switch off means no verdict.
+
+First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
+
+- All 48 commands without network use ended the same, with no extra question and 13 to 21 ms more per command (median).
+- 2 of 24 installs and downloads failed: one that starts with an empty environment, and a program that doesn't look at the proxy
+  variables. Such programs lose the network under this switch.
+- With `--real`, uv, pip, npm, cargo, a git clone and a Hugging Face file each installed from the real servers, off and on.
+- Not tried: ssh, `git lfs`, Java, `dig`, and databases on another computer.
+
+The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
+account can still send to GitHub, npm or Hugging Face. A limit on bytes there was built and dropped: any password fits under it, and
+a long session could use it up.
+
 ### Edit checks and factual reports (on by default, Dec 18 review items 1 and 3)
 
 Not switches: they move checks out of the model into the harness, which is what helped so far.
@@ -330,10 +356,22 @@ Not switches: they move checks out of the model into the harness, which is what 
   it is a package module, and its nearest test file (`tests/test_<stem>.py`) runs before and after. An edit that
   breaks something that worked is undone and the model gets `REVERTED: ...` with the error. A new failing test in a
   test file is allowed (red step). About 3 s per edit of `agent.py`. A/B: `run.py --edit-check off`.
+- **Push to a first edit** (`src/mentat/editpush.py`, Dec 26): after 40,000 characters of thinking without an edit, a worker thinks no
+  further and gets only the reading, planning and editing tools, until its first edit, an answer in text or 5 replies. Not over SSH and
+  not in plan mode; a message from the person ends it. 16 runs with qwen3.8:27b-q3 on 4060 Ti cards, 30 minutes each, rule written
+  first (`bench/ladder/edit-push.py` in commit 597f4108; evals runs 51862937467, 51866331577, 51898183924, 51898212316; $0.89):
+  10 were pushed, 9 of them edited within 5 minutes and 2 ended with the right fix; the rule asked for two thirds and for 1. The
+  other 8 ran out of time. What that leaves open:
+  - It cures the missing first edit; it isn't shown to raise the score. Both right fixes were pr107, one after 1,785 s, and pr107 also
+    passed once without a push. The figure to compare with, 14 of 48 edited within 5 minutes, comes from timed-out runs only.
+  - Only bug fixes were tested. The ways out for SSH, tasks without an edit and messages from the person came after the test.
+  - Harm to a task that passes after long thought wasn't tested: none of the 4 runs of pr201 was pushed (all passed).
+  - The tool list changes twice, so the prompt is read again twice; what that costs without a graphics card is unmeasured. A model
+    that sends no separate thinking (gemma4:12b) is never pushed.
 - **Factual reports** (`src/mentat/facts.py`): the worker report the person reads lists files changed (+/- on
   disk), edits undone, checks and their real results, commits and push state from git, the PR link from `gh`'s
-  output. The model's text is cut to a short why, and a sentence claiming a push, commit, PR, merge or passing
-  tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
+  output. The model's text stands above them, tables and code included. Only a sentence claiming a push, commit,
+  PR, merge or passing tests that nothing backs is removed and named. PR text (`prtext.compose`) lists the diff's files with the model's
   bullets as notes under them.
 
 ### Fail-fast ladder: how an idea earns "on" (Dec 23)
@@ -358,7 +396,7 @@ named failure uses the after-score below. Every model run here and in the score 
 
 - An idea that only saves time or context skips steps 4 and 5. Keep it if step 6's runs show the saving written down first and
   no solid task is broken, else delete.
-- One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On odin every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
+- One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On a shared PC every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
 - A new detector that stops runs early needs a replay with no stop in any saved pass. Two have failed that.
 
 **Early readout** (the person, Dec 23: "in general this should be the normal way of logic"). Every model test, comparisons included:
@@ -486,7 +524,7 @@ sets `MENTAT_HW`, `MENTAT_VRAM_GB` and `MENTAT_NUM_GPU=0` for the CPU tier. Resu
 
 - **Pass rate does not move with model size on this set.** gemma4:31b and gemma4:12b both pass 5/6, and
   plan-checkbox fails everywhere (wrong_fix). A bigger card buys speed: the 5090 is about 2.5x and the 3090 about
-  1.5x a 3060 12 GB. There is no comparable odin (4060 Ti) run of this exact set and harness.
+  1.5x a 3060 12 GB. There is no comparable local (4060 Ti) run of this exact set and harness.
 - **Tier cut-offs hold.** 10 GB with qwen3.5:9b matches the full tier at 5/6. 8 GB with qwen3.5:4b drops to 3/6,
   so it stays usable but weak.
 - **CPU tier:** every task failed with `error talking to Ollama: timed out` at 180 s. That was the orchestrator's

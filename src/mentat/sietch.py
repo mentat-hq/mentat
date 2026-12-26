@@ -3,9 +3,9 @@
 A script, a test or an installed package gets the project, the system's programs, and the tools and settings in the home
 folder. It doesn't get the person's other folders, browsers, chats, other running programs, or Docker (the person, Dec 25
 2026). A folder the person opened to mentat is there, and one that the command names in its own words, which are checked
-before it runs. What git, gh, npm or a cloud tool signs in with is still there: hiding it by the command's name didn't hold.
-That includes the desktop's keyring when gh or git uses it, with everything in it that is unlocked. On WSL, Windows programs
-don't start in here (/run/WSL and /mnt/c are hidden), so neither does a Windows credential manager.
+before it runs. What git, gh and ssh sign in with is hidden too: a plain push or `gh` command runs beside the sandbox instead
+(signin.py). What npm or a cloud tool signs in with is still there. On WSL, Windows programs don't start in here (/run/WSL and
+/mnt/c are hidden), so neither does a Windows credential manager.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import hashlib
 import json
 import os
 import re
-import select
+import shlex
 import shutil
 import stat
 import subprocess
@@ -24,6 +24,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import sites, switches
 from .access import _SECRET_FILES, _SECRET_NAMES, is_env_file
 
 # In the home folder: browsers and mail, passwords, editors, other AI agents, mentat's own files, shell histories,
@@ -43,6 +44,11 @@ _OWN_TOOLS = ("bin", "gpu-run.sh", "gpu-wait.sh", "gpu_queue.py", "gpu.lock")
 _OWN_SHARED = ("prepush-*",)
 # Private folders' parts that a command may read: a local eval loads a model.
 _READABLE = (".local/share/mentat/models",)
+# What git, gh and ssh sign in with. The rest of these folders stays: a tool reads its settings there.
+_SIGNINS = (".config/gh/hosts.yml", ".git-credentials", ".config/git/credentials", ".netrc", ".cache/git/credential", ".git-credential-cache")
+_SSH_OPEN = re.compile(r"config|known_hosts.*|authorized_keys|.*\.(pub|conf|config)")
+SIGNIN_VARS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK",
+               "VSCODE_GIT_IPC_HANDLE", "VSCODE_GIT_ASKPASS_NODE", "VSCODE_GIT_ASKPASS_MAIN", "VSCODE_GIT_ASKPASS_EXTRA_ARGS", "VSCODE_IPC_HOOK_CLI")
 # Variables that say where a tool or a certificate is. Any other one opens nothing: NOTES=~/Documents is no tool.
 _TOOLS = ("PATH", "GOPATH", "GOROOT", "GOMODCACHE", "JAVA_HOME", "CONDA_PREFIX", "CONDA_EXE", "MAMBA_ROOT_PREFIX", "VIRTUAL_ENV", "PYTHONPATH",
           "PYTHONHOME", "NODE_PATH", "LD_LIBRARY_PATH", "LIBRARY_PATH", "CPATH", "PKG_CONFIG_PATH", "CMAKE_PREFIX_PATH", "CUDA_HOME", "CUDA_PATH",
@@ -62,6 +68,8 @@ _RUN = ("/run/systemd/resolve", "/run/NetworkManager/resolv.conf", "/run/resolvc
 _TMP = Path("/tmp")
 _DATABASE = re.compile(r"\.s\.PGSQL\.\d+|mysql.*\.sock|mongodb-.*\.sock|redis.*\.sock")
 _GONE = re.compile(r"no such file|not found|does not exist|doesn't exist|cannot find|can't open|cannot open|ENOENT", re.I)
+_NO_SIGNIN = re.compile(r"gh auth login|GH_TOKEN|could not read (Username|Password)|Permission denied \([a-z,-]*publickey|terminal prompts disabled|Could not read from remote repository")
+_NO_WAY = re.compile(r"Network is unreachable|name resolution|Could not resolve host|Name or service not known|ENETUNREACH|EAI_AGAIN|ENOTFOUND|dns error", re.I)
 _BIG = ("node_modules", ".git", ".venv", "venv", "__pycache__")
 
 
@@ -248,14 +256,33 @@ def masks_in(folder: Path, but: list[Path] = ()) -> list[str] | None:
     return None if found is None else [w for f in found for w in ("--ro-bind-try", empty, str(f))]
 
 
+def _signins(home: Path) -> list[Path]:
+    """The files and sockets that git, gh and ssh sign in with, where they really are."""
+    found, todo = [home / x for x in _SIGNINS], [home / ".ssh"]
+    while todo:
+        try:
+            entries = list(todo.pop().iterdir())
+        except OSError:
+            continue
+        todo += [p for p in entries if p.is_dir() and not p.is_symlink()]
+        found += [p for p in entries if not p.is_dir() and not _SSH_OPEN.fullmatch(p.name)]
+    try:
+        keys = re.findall(r"(?im)^\s*IdentityFile[\s=]+\"?([^\"\n%]+)", _small((home / ".ssh/config").resolve()))
+    except OSError:
+        keys = []
+    found += [home / k.strip().removeprefix("~/") for k in keys]
+    sockets = [Path(os.environ.get("SSH_AUTH_SOCK") or "/nope"), Path(f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh"), home / ".gnupg/S.gpg-agent.ssh"]
+    return [p for p in dict.fromkeys(p.resolve() for p in (*found, *sockets)) if _exists(p)]
+
+
 def _agent_sockets() -> list[str]:
-    """What git signs in and signs commits with."""
-    return [x for x in (os.environ.get("SSH_AUTH_SOCK", ""), os.environ.get("VSCODE_GIT_IPC_HANDLE", ""), f"/run/user/{os.getuid()}/gnupg") if x]
+    """What git signs commits with."""
+    return [f"/run/user/{os.getuid()}/gnupg"]
 
 
 def tmp_socket(p: Path) -> bool:
-    """Whether a command may reach this socket in /tmp: a local database's, or one that git needs."""
-    return str(p) in _agent_sockets() or bool(_DATABASE.fullmatch(p.name))
+    """Whether a command may reach this socket in /tmp: a local database's."""
+    return bool(_DATABASE.fullmatch(p.name))
 
 
 def _real_tmp(command: str) -> list[Path]:
@@ -303,8 +330,6 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
     for p in [*map(Path, _RUN), *map(Path, _agent_sockets()), *dict.fromkeys(opened)]:
         if _exists(p) and os.access(p, os.R_OK):
             front += ["--ro-bind-try", str(p), str(p)]
-    if bus := KEYRING.enter(home, tmp):
-        front += ["--ro-bind-try", bus, f"/run/user/{os.getuid()}/bus"]
     back: list[str] = []
     whole = any(_in(home, z) for z in own)  # the person works in the home folder itself
     for x in _PRIVATE:
@@ -316,6 +341,10 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         twice = [p] if top.is_symlink() and p.resolve() == top.resolve() / rest else []
         for p in [*twice, p.resolve()]:
             back += _cover(x, p, home, tmp, own, list(map(Path, zones)))
+    shown = [Path(front[i + 2]) for i, w in enumerate(front) if w == "--ro-bind-try"]
+    for p in _signins(home):
+        if any(_in(p, s) for s in (*shown, *own)):  # else it isn't there, and bwrap can't make a place for it
+            back += ["--tmpfs", str(p)] if p.is_dir() else ["--ro-bind", _empty(), str(p)]
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
     return front, [*masks, *back]
@@ -356,6 +385,8 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
         if at.parent.name == "worktrees":
             back, repo = Path(_small(at / "gitdir").strip()), at.parent.parent
             back = (at / back).resolve()  # git can write it relative
+            if (at / _small(at / "commondir").strip()).resolve() != repo:
+                return []
         else:
             w = re.search(r"(?m)^\s*worktree\s*=\s*(.+)$", _small(at / "config"))
             back, repo = (at / w.group(1).strip()).resolve() / ".git" if w else at, at
@@ -505,6 +536,26 @@ def _plain(at: Path) -> list[str]:
 def settle(zones: list[Path], before: set) -> str:
     """After a command in the sandbox: a repository that it made keeps no hooks or settings that start programs, since mentat,
     an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
+    key = tuple(map(str, zones))
+    before = ROOM.pending.get(key, before)  # a program that ran on can have made one since then
+    off = ROOM.found + _settle(zones, before)
+    ROOM.found = []
+    ended = bool(off) and ROOM.left()
+    if ended:  # what still runs could set it again
+        ROOM.end()
+        off += _settle(zones, before)
+    if ROOM.left():
+        ROOM.pending[key] = before
+    else:
+        ROOM.pending.pop(key, None)
+    if not off:
+        return ""
+    return ("mentat turned off what could start a program outside the sandbox, in a repository that this command made or changed: "
+            + ", ".join(dict.fromkeys(off))[:300] + ". The person can set it again."
+            + (" It also ended the programs that commands left running." if ended else ""))
+
+
+def _settle(zones: list[Path], before: set) -> list[str]:
     off: list[str] = []
     other = "a file that sends git to other settings"
     places = _places(zones)
@@ -530,20 +581,42 @@ def settle(zones: list[Path], before: set) -> str:
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
             _away(g)
             off.append("a .git that couldn't be read")
-    if not off:
-        return ""
-    return ("mentat turned off what could start a program outside the sandbox, in a repository that this command made or changed: "
-            + ", ".join(dict.fromkeys(off))[:300] + ". The person can set it again.")
+    return off
 
 
-def git_words(args: tuple, cwd: Path | str) -> list[str]:
+# With these, the commands below start no program, whatever the repository's settings say.
+_QUIET = [w for s in ("core.fsmonitor=false", "core.hooksPath=/dev/null", "log.showSignature=false") for w in ("-c", s)]
+_READS = {"rev-parse", "rev-list", "symbolic-ref", "merge-base", "cat-file", "remote", "config"}
+
+
+def git_words(args: tuple, cwd: Path | str, scratch: Path | None = None) -> list[str]:
     """git as mentat runs it itself, outside the sandbox: with the repository's own settings, and `git status` and `git diff`
-    don't look into a repository inside the project."""
+    don't look into a repository inside the project. While a program from the sandbox runs, it can change those settings at any
+    moment. Then git runs in the sandbox too, where it can write to the
+    project and `scratch`, or in a way that starts nothing."""
     at = Path(os.path.abspath(cwd))
     top = next((p for p in (at, *at.parents) if os.path.lexists(p / ".git")), at)
     for g in (top / ".git", *git_folders(top, Path.home())):
         _own_folder(g)
-    return ["git", *args[:1], *(["--ignore-submodules=dirty"] if args[:1] in (("status",), ("diff",)) else []), *args[1:]]
+    i = 0
+    while args[i:i + 1] == ("-c",):
+        i += 2
+    name = args[i] if i < len(args) else ""
+    words = [*args[:i + 1], *(["--ignore-submodules=dirty"] if name in ("status", "diff") else []), *args[i + 1:]]
+    if not ROOM.busy():
+        for key, before in list(ROOM.pending.items()):  # a program that ran on has ended: what did it leave?
+            ROOM.found += _settle([Path(z) for z in key], before)
+            ROOM.pending.pop(key, None)
+        return ["git", *words]
+    own = next(iter(git_folders(top, Path.home())), top / ".git")
+    quiet = ["env", "GIT_ALLOW_PROTOCOL=none", "GIT_NO_LAZY_FETCH=1", *([f"GIT_COMMON_DIR={own}", f"GIT_OBJECT_DIRECTORY={own / 'objects'}"] if own.is_dir() else []), "git", *_QUIET, *words]
+    removes = name == "worktree" and args[i + 1:i + 2] in (("remove",), ("prune",), ("list",))
+    if removes or name in _READS:
+        return quiet
+    from . import approvals
+    places = [top, *([scratch] if scratch else []), *(Path(a).parent for a in args[i + 1:] if name == "worktree" and os.path.isabs(a) and os.path.isdir(os.path.dirname(a)))]
+    plain = ["-c", "core.hooksPath=/dev/null"] if name == "switch" else []  # a hook that can't write outside would fail it
+    return approvals.sandbox_argv(shlex.join(["git", "-c", "commit.gpgsign=false", *plain, *words]), places, at) or quiet
 
 
 def _modules(folder: Path) -> list[Path]:
@@ -561,19 +634,32 @@ def _modules(folder: Path) -> list[Path]:
 def stopped_working() -> bool:
     """The sandbox worked before in this mentat and is gone now: then a command asks, instead of running without it."""
     from . import approvals
-    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready()
+    return any(approvals._BWRAP_OK.values()) and not approvals.sandbox_ready() or ROOM.failed and ROOM.closed
+
+
+PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"  # as Ubuntu names it
 
 
 def missing() -> str:
     """Why commands run without the sandbox, in a few words. "": they run in it."""
     from . import approvals
-    if approvals.sandbox_ready():
+    if approvals.sandbox_ready() and not stopped_working():
         return ""
     if not sys.platform.startswith("linux"):
         return "Needs Linux or WSL"
     if stopped_working():
         return "It stopped: commands ask first"
-    return "Bubblewrap can't start here" if shutil.which("bwrap") else "Install bubblewrap to turn it on"
+    if not shutil.which("bwrap"):
+        return "To turn it on, run: mentat sietch on"
+    return "Ubuntu blocks bubblewrap here. To allow it, run: mentat sietch on" if blocked() else "This system doesn't let bubblewrap start"
+
+
+def blocked() -> bool:
+    """Ubuntu lets only programs with an AppArmor profile make a sandbox, and 24.04 has none for bubblewrap. 26.04 has it."""
+    try:
+        return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1" and Path("/etc/apparmor.d").is_dir() and not Path(PROFILE).exists()
+    except OSError:
+        return False
 
 
 def _empty() -> str:
@@ -600,6 +686,9 @@ def note(out: str, home: Path | None = None) -> str:
     home = (home or Path.home()).resolve()
     if re.search(r"docker\.sock|docker daemon|Docker Desktop is", out):
         return "\nnote: scripts here can't reach Docker. Run the docker command by itself, so the person can allow it."
+    if _NO_SIGNIN.search(out):
+        from . import signin
+        return f"\nnote: {signin.why()}"
     if "could not write config file" in out or "could not lock config file" in out:
         return ("\nnote: git's settings and hooks can't change from here, because git starts programs from them. A commit or a push "
                 "doesn't need it: `git push origin HEAD:<branch>`. Else tell the person what to set.")
@@ -618,60 +707,35 @@ def note(out: str, home: Path | None = None) -> str:
     return ""
 
 
-class _Keyring:
-    """A door to the desktop's keyring, for a gh or git that keeps its sign-in there. The session bus itself could start
-    any program outside the sandbox."""
-
-    def __init__(self) -> None:
-        self.lock, self.proc, self.path = threading.Lock(), None, ""
-
-    def enter(self, home: Path, tmp: str) -> str:
-        with self.lock:
-            if self.proc is not None and self.proc.poll() is None:
-                return self.path
-            exe, bus = shutil.which("xdg-dbus-proxy"), f"/run/user/{os.getuid()}/bus"
-            if not exe or not tmp or not os.path.exists(bus) or not self._used(home):
-                return ""
-            path = str(Path(tmp).parent / f"keyring-{os.getpid()}")
-            for old in Path(tmp).parent.glob("keyring-*"):  # a killed mentat couldn't clean up
-                if not os.path.exists(f"/proc/{old.name[8:]}"):
-                    old.unlink(missing_ok=True)
-            if len(path) > 100:  # a socket's path can't be longer
-                return ""
-            r, w = os.pipe()
-            try:
-                self.proc = subprocess.Popen([exe, f"--fd={w}", f"unix:path={bus}", path, "--filter", "--talk=org.freedesktop.secrets"],
-                                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(w,))
-            except OSError:
-                os.close(r)
-                return ""
-            finally:
-                os.close(w)
-            self.path, self.fd = path, r  # it ends when nobody holds the other end
-            if not select.select([r], [], [], 3)[0]:
-                self.proc.kill()
-                return ""
-            os.read(r, 1)
-            atexit.register(lambda: Path(path).unlink(missing_ok=True))
-            return path
-
-    @staticmethod
-    def _used(home: Path) -> bool:
-        def text(x: str) -> str:
-            try:
-                return (home / x).read_text(errors="replace")
-            except OSError:
-                return ""
-        gh = text(".config/gh/hosts.yml")
-        return bool(gh) and "oauth_token" not in gh or bool(re.search("libsecret|secretservice", text(".gitconfig") + text(".config/git/config")))
-
-
-KEYRING = _Keyring()
+def network(ui, out: str, failed: bool) -> str:
+    """After a command: the sites that it didn't get to. The person hears of each once a chat, the model when the command failed."""
+    told = ui.__dict__.setdefault("sietch_told", set())
+    net = ROOM.net  # another thread can close it meanwhile
+    if not net:
+        if switches.on("NETGATE") and ROOM.failed and not ROOM.closed and "open" not in told:
+            told.add("open")
+            ui.info("Sietch can't limit the network here, so commands can reach any site.")
+        return ""
+    lines, new = [], net.gate.news(told)
+    for at in new:
+        name = at.removesuffix(":443")
+        try:
+            sites.check(name)
+            why = f"it is not a trusted site. The person can add it in Settings under Security, or with `mentat sietch sites add {name}`"
+        except ValueError as e:
+            why = str(e)
+        lines.append(f"\nnote: commands here can't reach {name}: {why}.")
+    if new:
+        ui.info("Blocked: " + ", ".join(x.removesuffix(":443") for x in new[:3]) + (f" and {len(new) - 3} more" if len(new) > 3 else ""))
+    if failed and not lines and _NO_WAY.search(out):
+        lines.append("\nnote: programs here reach other computers only through the proxy in HTTPS_PROXY, and only trusted sites and package servers. "
+                     "This one may not look at that variable.")
+    return "".join(lines[:5]) if failed else ""
 
 
 # The room's first program. Ignoring SIGCHLD clears away ended programs whose parent is gone; without it they stay
 # listed, and a script that waits for one to end waits forever. sh can't pass that on to cat.
-_FIRST = "import os, signal; signal.signal(signal.SIGCHLD, signal.SIG_IGN); os.write(1, b'ready\\n'); os.execlp('cat', 'cat')"
+_FIRST = "import os, signal; signal.signal(signal.SIGCHLD, signal.SIG_IGN); os.write(1, b'ready\\n'); os.environ['PATH'] = '/usr/bin:/bin:/run/current-system/sw/bin'; os.execlp('cat', 'cat')"
 
 
 class _Room:
@@ -679,6 +743,10 @@ class _Room:
 
     def __init__(self) -> None:
         self.lock, self.proc, self.pid, self.failed = threading.Lock(), None, 0, False
+        self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
+        self.found: list[str] = []  # turned off since, not said yet
+        self.net, self.closed = None, False  # roomnet.RoomNet, when the room has no network of its own; whether it ever had one
+        self.sites: dict[str, object] = {}  # project folder -> its trusted sites; what programs of one room reach is all of them
 
     def enter(self) -> list[str]:
         """The words before bwrap that put a command in the room. []: it can't be made here."""
@@ -686,26 +754,35 @@ class _Room:
             if self.failed:
                 return []
             if self.proc is None or self.proc.poll() is not None:
+                self.close()  # what is left of an ended one
                 try:
                     self._open()
                 except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                     self.close()
                     self.failed = True
                     return []
-            return [self.nsenter, "-t", str(self.pid), "-U", "-m", "-p", "--preserve-credentials", "--"]
+            if self.net:
+                try:
+                    self.net.sync()
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    pass  # a server of this computer may not answer yet
+            return [self.nsenter, "-t", str(self.pid), "-U", "-m", "-p", *(["-n"] if self.net else []), "--preserve-credentials", "--"]
 
     def _open(self) -> None:
         self.nsenter = shutil.which("nsenter") or ""
         if not self.nsenter:
             raise OSError("no nsenter")
+        env = {k: v for k, v in os.environ.items() if k not in SIGNIN_VARS}
+        cut = switches.on("NETGATE")
         r, w = os.pipe()
         try:
             # When this mentat ends, nobody holds cat's input: it ends too and, as the room's first program, takes the rest along.
             # Not --die-with-parent: that means the thread.
             self.proc = subprocess.Popen(
-                [shutil.which("bwrap") or "bwrap", "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-user", "--unshare-pid",
+                [shutil.which("bwrap") or "bwrap", "--dev-bind", "/", "/", "--proc", "/proc", "--unshare-user", "--unshare-pid", *(["--unshare-net"] if cut else []),
                  "--as-pid-1", "--info-fd", str(w), "--", sys.executable, "-ISc", _FIRST],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(w,), start_new_session=True)
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(w,), start_new_session=True,
+                env=env)
         finally:
             os.close(w)
         with os.fdopen(r) as info:
@@ -714,11 +791,47 @@ class _Room:
         if ready.strip() != b"ready":
             raise OSError("the sandbox didn't start")
         test = subprocess.run([self.nsenter, "-t", str(self.pid), "-U", "-m", "-p", "--preserve-credentials", "--", shutil.which("bwrap") or "bwrap",
-                               "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], capture_output=True, timeout=10)
+                               "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"], env=env, capture_output=True, timeout=10)
         if test.returncode:
             raise OSError("bwrap doesn't run in it")
+        if cut:
+            from .roomnet import RoomNet
+            self.closed, self.net = True, RoomNet(["/usr/bin/env", *(w for v in SIGNIN_VARS for w in ("-u", v)), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: [s for f in list(self.sites.values()) for s in f()])
+
+    def left(self) -> bool:
+        """Whether a program that a command left behind still runs: the room's first program took it over."""
+        try:
+            return self.proc is not None and self.proc.poll() is None and bool(Path(f"/proc/{self.pid}/task/{self.pid}/children").read_text().strip())
+        except OSError:
+            return True  # not to be seen here
+
+    def busy(self) -> bool:
+        """Whether anything runs in the room, also a command that hasn't ended."""
+        if self.proc is None or self.proc.poll() is not None:
+            return False
+        if self.left():
+            return True
+        try:
+            room = os.readlink(f"/proc/{self.pid}/ns/pid")
+            pids = [p for p in os.listdir("/proc") if p.isdigit() and int(p) != self.pid]
+        except OSError:
+            return True
+        for p in pids:
+            try:
+                if os.readlink(f"/proc/{p}/ns/pid") == room:
+                    return True
+            except OSError:
+                pass
+        return False
+
+    def end(self) -> None:
+        with self.lock:
+            self.close()
 
     def close(self) -> None:
+        if self.net:
+            self.net.close()
+            self.net = None
         if self.proc is not None:
             for f in (self.proc.stdin, self.proc.stdout):
                 if f:

@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect
 
@@ -98,9 +98,14 @@ def cmd_models(args: argparse.Namespace) -> int:
 # ---------- use ----------
 
 def cmd_use(args: argparse.Namespace) -> int:
-    """Download a model if needed and make it the mentat extension's model, keeping everything else."""
+    """Download a model if needed and save it as your model, for the terminal and VS Code."""
     r = Runner(dry_run=args.dry_run)
     model = args.model
+    try:
+        r.dry_run or settings.may_change()
+    except ValueError as e:
+        bad(str(e))
+        return 1
     if r.dry_run or not engine.complete(model):
         if not r.dry_run and offline.is_on() and model not in llm.local_models():
             bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
@@ -109,11 +114,14 @@ def cmd_use(args: argparse.Namespace) -> int:
         model = download_model(r, model)
         if model is None:
             return 1
-    args.model = model
-    settings = vscode.user_settings_path(detect().os)
-    if settings:
-        vscode.merge_json_file(settings, {"mentat.model": args.model}, r)
-        ok(f"mentat now uses {args.model}. If VS Code is open: Ctrl+Shift+P > Developer: Reload Window.")
+    if not r.dry_run:
+        settings.load()  # the first time it takes over what VS Code has
+        try:
+            settings.save({"model": model})
+        except (OSError, ValueError) as e:
+            bad(str(e))
+            return 1
+    ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and in VS Code.")
     return 0
 
 
@@ -141,16 +149,6 @@ def download_model(r: Runner, model: str) -> str | None:
     return model
 
 
-def _panel_model(os_name: str) -> str:
-    """mentat.model from VS Code's user settings ("" when unset or unreadable)."""
-    path = vscode.user_settings_path(os_name)
-    try:
-        data = json.loads(vscode.strip_jsonc(path.read_text(encoding="utf-8")) or "{}") if path and path.is_file() else {}
-    except (OSError, ValueError):
-        data = {}
-    return str((data if isinstance(data, dict) else {}).get("mentat.model") or "").strip()
-
-
 def mentat_defaults(m: Machine | None = None) -> set[str]:
     """mentat's own default for this machine: its tier's model.
     Only it installs without asking (#437). Anything else (another tier's 30B model, a name typed
@@ -160,10 +158,9 @@ def mentat_defaults(m: Machine | None = None) -> set[str]:
 
 
 def models_in_use(m: Machine | None = None, model: str | None = None) -> list[str]:
-    """The model this machine runs: the panel's (else the tier's). `model` comes from the extension (profiles, workspace,
-    Remote-WSL); None reads VS Code's user settings, so `mentat update` in a terminal follows the panel too."""
+    """The model this machine runs: the saved one (else the tier's). `model` comes from the extension."""
     m = m or detect()
-    return [(_panel_model(m.os) if model is None else model).strip() or pick_tier(m.vram_gb).model]
+    return [(settings.load()["model"] if model is None else model).strip() or pick_tier(m.vram_gb).model]
 
 
 def default_models(m: Machine | None = None, model: str | None = None) -> list[str]:
@@ -246,9 +243,19 @@ def ensure_defaults(r: Runner, check_only: bool = False, emit=None, model: str |
 
 # ---------- setup ----------
 
+def _sandbox(r: Runner, asked: bool = True, question: bool = True) -> int:
+    from . import boxsetup
+    if why := boxsetup.install(r, asked, question):
+        warn(f"Sandbox off. {why}")
+    elif not r.dry_run:
+        ok(boxsetup.ON)
+    return int(bool(why))
+
+
 def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> int:
     steps = 4 if args.skip_vscode else 5
     print(f"\n[1/{steps}] llama.cpp")
+    _sandbox(r, question=not getattr(args, "yes", False))  # first, so that one password does for both
     enginebuild.system_libraries(r)
     ok("would install it" if r.dry_run else engine.install())
     print(f"\n[2/{steps}] Settings: {hardware.detect().context // 1024}k context, this computer only")
@@ -524,6 +531,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         return 0
 
     problems += _doctor_engine(args)
+    from . import boxsetup, sietch
+    why = sietch.missing()
+    (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
+    if Path(new := f"{sietch.PROFILE}.dpkg-dist").exists():  # after an upgrade to a release that has its own
+        warn(f"Ubuntu has a newer rule for the sandbox. To take it: sudo mv {new} {sietch.PROFILE} && sudo apparmor_parser -r {sietch.PROFILE}")
 
     code = vscode.find_code(m.os)
     if code:
@@ -571,7 +583,8 @@ def _remote_commit() -> str | None:
 
 
 def _models_after_update(r: Runner) -> None:
-    """A release can change the default models or the engine. A failure here doesn't fail the update."""
+    """A release can change the default models, the engine or what the sandbox needs. A failure here doesn't fail the update."""
+    _sandbox(r, asked=False)
     if ensure_defaults(r) == 0 and sys.stdin.isatty() and ollama_removal.offered():
         remove_ollama(r, offer=True)
 
@@ -680,7 +693,23 @@ def cmd_try(args: argparse.Namespace) -> int:
 
 # ---------- agent ----------
 
+def cmd_config(args: argparse.Namespace) -> int:
+    if args.words[:1] in (["take-over"], ["save"]):
+        try:
+            print(settings.exchange(args.words))
+        except (OSError, ValueError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    done, said = settings.command(args.words)
+    print(said) if done else bad(said)
+    return 0 if done else 1
+
+
 def cmd_agent(args: argparse.Namespace) -> int:
+    settings.fill(args, settings.load() if args.saved or not args.json else None)
+    if args.json and args.saved:  # the panel has a conductor and worktrees unless they are off
+        args.orchestrator, args.worktrees = args.orchestrator is not False, args.worktrees is not False
     if getattr(args, "temperature", None) is not None:  # env, so workers get it too
         os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
     if getattr(args, "seed", None) is not None:
@@ -741,6 +770,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         if extra not in allow:
             allow.append(extra)
     sfile = agent.session_path(root)
+    history_days = max(0, int(args.history_days or 0))
     if args.json:
         ui = agent.JsonUI(allow=allow, auto_edit=args.auto_edit)
         ui.other_agents = getattr(args, "other_agents", None)
@@ -749,8 +779,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True))
         a.hardware = {**hw.to_dict(), "model": model}
-        ui.saved_allow = args.allow is None
-        a.history_days = max(0, int(getattr(args, "history_days", 0) or 0))
+        ui.saved_allow, a.history_days = args.allow is None, history_days
         a.prune_history()
         _start_mode(a, args)
         return agent.json_repl(a, orchestrator=_conductor(args, root, model, ui, plan, profile, sfile) if args.orchestrator else None)
@@ -759,7 +788,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
     if boxed:
         from .termchat import UI
     ui = (UI if boxed else agent.TerminalUI)(allow=allow, auto_edit=args.auto_edit)
-    ui.other_agents, ui.saved_allow = getattr(args, "other_agents", None), args.allow is None
+    ui.other_agents, ui.saved_allow = args.other_agents, args.allow is None
     if args.orchestrator and not boxed:
         intro.done()
         orch = _conductor(args, root, model, ui, plan, profile, sfile)
@@ -785,6 +814,8 @@ def cmd_agent(args: argparse.Namespace) -> int:
                         read_dirs=getattr(args, 'read_dir', None), incognito=getattr(args, "incognito", False),
                         attribution=getattr(args, "attribution", True),
                         auto_checks=getattr(args, "checks", True))
+        a.history_days = history_days
+        a.prune_history()
     finally:
         intro.done()
     said: list[str] = []    # the box clears the screen first
@@ -1057,6 +1088,13 @@ def build_parser() -> argparse.ArgumentParser:
     en.add_argument("--json", action="store_true", help="with models: print JSON")
     en.set_defaults(func=cmd_engine)
 
+    si = sub.add_parser("sietch", help="what protects you from a wrong command, and the sites that mentat may send to")
+    si.add_argument("part", nargs="?", choices=["on", "sites"], help="on: install what the sandbox needs; sites: the trusted sites")
+    si.add_argument("what", nargs="?", default="list", choices=["list", "add", "remove"])
+    si.add_argument("site", nargs="?", help="such as harbor.corp:8443 or github.com/owner/repo")
+    si.add_argument("--every", action="store_true", help="with add: for every project, not only the one in this folder")
+    si.set_defaults(func=cmd_sietch)
+
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
     lp.add_argument("what", nargs="*", metavar="done TARGET",
                     help="`done <thread-or-PR>`: exit 0 only if its PRs are merged and its loops are closed")
@@ -1068,6 +1106,11 @@ def build_parser() -> argparse.ArgumentParser:
     pw.add_argument("action", choices=["watch"])
     pw.add_argument("number", help="the pull request's number, in this folder's GitHub project")
     pw.set_defaults(func=cmd_pr)
+
+    co = sub.add_parser("config", help="show or save your settings, for the terminal and VS Code")
+    co.add_argument("words", nargs=argparse.REMAINDER, metavar="NAME [VALUE | --reset | --remove COMMAND]",
+                    help="one setting, its new value (for allowCommands: one more command), or --reset for the default")
+    co.set_defaults(func=cmd_config)
 
     us = sub.add_parser("use", help="download a model if needed")
     us.add_argument("model", help="model name, e.g. qwen3.5:9b (`mentat models` lists them)")
@@ -1118,28 +1161,28 @@ def build_parser() -> argparse.ArgumentParser:
                     help="specialist profile: coder, sysops, ux, stats (default: coder)")
     ag.add_argument("--sysops", action="store_true", help="shorthand for --profile sysops (PLAN mode + read-only Linux allowlist)")
     ag.add_argument("--incognito", action="store_true", help="do not save session or history")
-    ag.add_argument("--history-days", type=int, default=0, metavar="N",
+    ag.add_argument("--history-days", type=int, metavar="N",
                     help="auto-delete past chats older than N days (0 keeps them)")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--allow-add", metavar="PREFIXES",
                     help="comma-separated command prefixes added to the default allowlist (the panel's mentat.allowCommands)")
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
-    ag.add_argument("--auto-edit", action="store_true", help="apply file edits without asking")
+    ag.add_argument("--auto-edit", action=argparse.BooleanOptionalAction, help="apply file edits without asking")
     ag.add_argument("--hands-off", action="append", default=[], metavar="PATH",
                     help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
-    ag.add_argument("--other-agents", choices=other_agents.CHOICES, default=other_agents.CHOICES[0],
+    ag.add_argument("--other-agents", choices=other_agents.CHOICES,
                     help="what Hands-off does when mentat wants to start claude, codex or another AI agent (default: reject)")
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
-    ag.add_argument("--no-attribution", dest="attribution", action="store_false",
-                    help="don't add the mentat Co-Authored-By trailer to commits or the PR footer")
+    ag.add_argument("--attribution", action=argparse.BooleanOptionalAction,
+                    help="add the mentat Co-Authored-By trailer to commits and the PR footer (on unless saved otherwise)")
     ag.add_argument("--worktrees", action=argparse.BooleanOptionalAction, default=None,
                     help="workers change files in their own git worktree and branch, with a checkpoint per step (on in the terminal chat)")
-    ag.add_argument("--no-checks", dest="checks", action="store_false",
-                    help="don't run the project's checks (tests, syntax) after edits or repair failures")
-    ag.add_argument("--no-notify", dest="notify", action="store_false",
-                    help="no desktop notification when mentat needs you, or ends a run of 30 seconds or more, while you're in another app")
+    ag.add_argument("--checks", action=argparse.BooleanOptionalAction,
+                    help="run the project's checks (tests, syntax) after edits and repair failures (on unless saved otherwise)")
+    ag.add_argument("--notify", action=argparse.BooleanOptionalAction,
+                    help="a desktop notification when mentat needs you, or ends a run of 30 seconds or more, while you're in another app (on unless saved otherwise)")
     ag.add_argument("--once", action="store_true", help="exit after finishing the first task")
     ag.add_argument("--temperature", type=_sampling(float), metavar="T",
                     help="sampling temperature for every model call, e.g. 0 for repeatable scripted runs "
@@ -1155,6 +1198,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="hardware tier: model and limits for this machine (default: auto, from VRAM; "
                          "MENTAT_VRAM_GB=N simulates a smaller GPU)")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
+    ag.add_argument("--saved", action="store_true", help="with --json: start with your saved settings, as the terminal chat does")
     ag.set_defaults(func=cmd_agent)
 
     o = sub.add_parser("offline", help="download no models or engine (on/off/status)")
@@ -1171,6 +1215,38 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--json", action="store_true", help="with --ollama: only say whether removing it can be offered (for the VS Code panel)")
     u.set_defaults(func=cmd_uninstall)
     return p
+
+
+def cmd_sietch(args) -> int:
+    from . import boxsetup, sietch, sites
+    from .access import Access
+    if args.part == "on":
+        return _sandbox(Runner())
+    acc = Access(Path.cwd())
+    if args.what != "list":
+        if not args.site:
+            bad(f"name the site: mentat sietch sites {args.what} harbor.corp:8443")
+            return 2
+        if not sys.stdin.isatty():  # a command that mentat runs has no terminal: only the person changes this list
+            bad("run this yourself in a terminal")
+            return 1
+        try:
+            site = sites.change(acc, args.site, args.what == "add", not args.every)
+        except ValueError as e:
+            bad(f"{args.site}: {e}")
+            return 1
+        ok(f"{site} {'added' if args.what == 'add' else 'removed'}")
+        return 0
+    if not args.part:
+        why = sietch.missing()
+        (warn if why else ok)(f"Sandbox off. {why}" if why else boxsetup.ON)
+    mine = sites._names(acc._load().get("sites"))
+    print("Trusted sites, where a command may send without asking:")
+    for site in sites.trusted(acc):
+        print(f"  {site}" + ("" if site in mine else "  (this project)"))
+    if not sites.trusted(acc):
+        print("  none yet. Add one: mentat sietch sites add harbor.corp:8443")
+    return 0
 
 
 def cmd_loops(args) -> int:

@@ -1,7 +1,8 @@
 """Edit a sent message: stop the work, rewind the chat to before that message, roll the code back, rerun.
 
 Every message the person sends is stamped with an id from the panel (`mid`) and with the code state at that
-moment (`cp`): the worker worktree's HEAD, or "" when the chat had no worktree yet (the start). Editing message k
+moment (`cp`): the worker worktree's HEAD, or "" when the chat had no worktree yet (the start). One sent while a worker
+runs gets the state at that run's end: the run belongs to an earlier message, which stays. Editing message k
 then means: stop any running worker, drop message k and everything after it from the session and from the
 conductor's memory (so the wrong turn can't keep steering the model), and put the worktree's files back to `cp`
 with worktree.restore, which records the rollback as a new commit, so it can itself be undone. Then the panel
@@ -92,6 +93,7 @@ def plan(orchestrator, entry: dict) -> dict:
     if all(r is None for r in there.values()):
         return {"target": None, "risks": [], "note": ""}
     risks = [f"{n}: {r}" if n else r for n, found in there.items() for r in found or []]
+    risks += ["It was sent while mentat worked, so what that run changed after it goes too."] if entry.get("mid_run") else []
     risks += [] if one else [f"{n}'s files stay as they are: it has no worktree." for n in wt.plain]
     return {"target": heads[""] if one else cp, "risks": risks, "note": ""}
 
@@ -143,7 +145,9 @@ def rewind(agent, orchestrator, i: int, code: str = "rollback") -> tuple[bool, s
         note = "files kept"
     if hasattr(agent, "chat_record"):
         agent.chat_record.cut(agent.messages[i:])
-    agent.messages = agent.messages[:i]
+    # A message sent during a run stands before the report on it. That stays with its request, or the conductor would do it again.
+    asked = {m["mid"] for m in agent.messages[:i] if m.get("mid")}
+    agent.messages = agent.messages[:i] + [m for m in agent.messages[i:] if m.get("of") in asked]
     if hasattr(agent, "checkpoints"):
         agent.checkpoints = [c for c in agent.checkpoints if c[0] < i]
     if hasattr(agent, "clear_inflight"):

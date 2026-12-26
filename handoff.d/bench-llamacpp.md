@@ -11,7 +11,7 @@
   merges.
 
 ## Next
-1. #696 after score (run fix696, 1 box, $3 cap). Collect from odin `~/.cache/mentat-bench/results/fix696-*`, regrade its
+1. #696 after score (run fix696, 1 box, $3 cap). Collect from the maintainer's PC `~/.cache/mentat-bench/results/fix696-*`, regrade its
    pr410 runs with `regrade.py` (project files, issue-699), and compare to m1-rerun on pr204, pr206, pr326, pr342 and
    pr410. Then follow the decision rule on #696.
 2. First llama.cpp baseline: plan in project files `bench-llamacpp/baseline-plan.md` (A: baseline on 4060 Ti rentals,

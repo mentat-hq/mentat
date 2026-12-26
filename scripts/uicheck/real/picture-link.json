@@ -1,0 +1,30 @@
+{
+ "name": "picture-link",
+ "about": "Real VS Code only: a picture named in an answer is a link, and a click shows the picture. Links work in a worker's view too, beside the chat and in its own tab.",
+ "files": {"charts/yield.gif": "GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000,\u0000\u0000\u0000\u0000\u0001\u0000\u0001\u0000\u0000\u0002\u0000;", "a.py": "x = 1\n", "b.py": "y = 1\n"},
+ "orchestrator": true,
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^draw$", "steps": [{"say": "The chart is saved as `charts/yield.gif`, drawn by `plot.py` from `*.gif`."}]},
+  {"when": "^look$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "look-notes", "title": "Look"}}}]},
+  {"when": "look-notes", "steps": [{"say": "It is in a.py:1 and b.py:1."}]}
+ ]},
+ "steps": [
+  {"send": "draw"},
+  {"wait": "!s.busy && !!document.querySelector('#log .file-link')", "timeout": 15000},
+  {"assert": "document.querySelectorAll('#log .file-link').length === 1", "msg": "only the picture is a link"},
+  {"click": "#log .file-link"},
+  {"workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /yield\\.gif/.test(t.textContent))", "msg": "VS Code shows the picture"},
+  {"workbenchAssert": "[...document.querySelectorAll('.statusbar-item')].some((t) => /1x1/.test(t.textContent))", "msg": "in its picture viewer"},
+  {"send": "look"},
+  {"wait": "!s.busy && s.jobs.length === 1", "timeout": 20000},
+  {"click": ".wc-title"},
+  {"wait": "s.split === 1 && !!document.querySelector('.wk-log .file-link')", "timeout": 10000},
+  {"click": ".wk-log .file-link[data-path='a.py']"},
+  {"workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /a\\.py/.test(t.textContent))", "msg": "a link in the worker's view opens its file"},
+  {"click": ".wk-pop"},
+  {"frame": "worker", "timeout": 20000},
+  {"wait": "!!document.querySelector('.wk-log .file-link')", "timeout": 10000},
+  {"click": ".wk-log .file-link[data-path='b.py']"},
+  {"workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /b\\.py/.test(t.textContent))", "msg": "so does one in the worker's own tab"}
+ ]
+}

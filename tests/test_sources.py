@@ -57,14 +57,12 @@ def test_a_missing_model_that_is_not_a_default_is_asked_about_not_downloaded(mon
     assert "mentat use llama3.1:405b" in capsys.readouterr().out
 
 
-def test_terminal_update_follows_the_panel_settings(monkeypatch, tmp_path):
+def test_terminal_update_follows_your_settings(monkeypatch, tmp_path):
+    monkeypatch.delenv("MENTAT_SETTINGS")
     _machine(monkeypatch, tmp_path, 16)
-    path = tmp_path / "settings.json"
-    path.write_text('{\n  // comment\n  "mentat.model": "qwen3.5:9b",\n}\n')
-    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
+    cli.settings.save({"model": "qwen3.5:9b"})
     assert cli.models_in_use() == ["qwen3.5:9b"]
     _machine(monkeypatch, tmp_path, 10)
-    monkeypatch.setattr(cli.vscode, "user_settings_path", lambda os_name: path)
     assert cli.default_models() == ["qwen3.5:9b"]  # the default there
 
 

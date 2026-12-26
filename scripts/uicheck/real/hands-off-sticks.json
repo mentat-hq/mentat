@@ -1,6 +1,6 @@
 {
  "name": "hands-off-sticks",
- "about": "Issue #299: Hands-off picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here an allowed command), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the Hands-off button's tooltip names the folders) while the reply streams and after it ends. Then typing /act ends it like the Edit button: a delete in the same folder asks again (#900). The popover starts with only the git project ticked, opens during a run too, and then shows the last pick (#918).",
+ "about": "Issue #299: Hands-off picked on a fresh panel must stay on through the first send, even when the agent restarts first to pick up a changed setting (here the automatic checks), and through a second new chat. The saved mode is Auto, which is what the restart used to fall back to. Asserts the panel's mode and the agent's own mode event (the Hands-off button's tooltip names the folders) while the reply streams and after it ends. Then typing /act ends it like the Edit button: a delete in the same folder asks again (#900). The popover starts with only the git project ticked, opens during a run too, and then shows the last pick (#918).",
  "git": true,
  "model": {
   "model": "fake:1b",
@@ -77,12 +77,31 @@
    "timeout": 8000
   },
   {
+   "workbench": ".mentat-part .action-label.codicon-settings"
+  },
+  {
+   "frame": "settings",
+   "timeout": 15000
+  },
+  {
+   "sleep": 300
+  },
+  {
+   "click": "#set-autoChecks [role=switch], #set-autoChecks input, #set-autoChecks button"
+  },
+  {
+   "sleep": 1000
+  },
+  {
+   "click": "#setBack"
+  },
+  {
    "js": "document.getElementById('allowPop').classList.add('open'); document.getElementById('allowInput').value = 'echo mentat-sticks'; document.getElementById('allowAddBtn').click(); 1"
   },
   {
    "wait": "/applies next turn/.test(document.getElementById('allowStatus').textContent)",
    "timeout": 8000,
-   "msg": "the allowed command didn't mark an agent restart"
+   "msg": "the changed setting didn't mark an agent restart"
   },
   {
    "key": "Escape"

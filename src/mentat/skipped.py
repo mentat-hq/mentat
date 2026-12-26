@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 import select
-import shutil
 import sys
 import time
 
@@ -56,9 +55,8 @@ def unboxed(ui) -> None:
     if s.warned:
         return
     s.warned = True
-    s.unboxed = "Commands ran without the sandbox: " + (
-        "there is none for this system yet." if not sys.platform.startswith("linux")
-        else "bubblewrap can't start here." if shutil.which("bwrap") else "install bubblewrap to turn it on.")
+    from . import sietch
+    s.unboxed = f"Commands ran without the sandbox. {sietch.missing()}"  # no full stop: it can end in a command
     ui.info(s.unboxed)
 
 
@@ -234,7 +232,7 @@ def report(ui, answer: str) -> str:
         out.append("**Skipped, these need your yes**\n\n" + "\n".join(todo) + "\n\nTell me which ones to do.")
     if agents:
         out.append("**Not run, Hands-off doesn't start other AI agents**\n\n" + "\n".join(lines[x] for x in lines if x in agents)
-                   + "\n\nYou can change this in Settings under Access, or with `--other-agents` in the terminal.")
+                   + "\n\nYou can change this in Settings under Security, or with `--other-agents` in the terminal.")
     if s.unboxed:
         out.append(s.unboxed)
         s.unboxed = ""

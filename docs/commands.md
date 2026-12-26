@@ -16,6 +16,7 @@ mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download a model and switch mentat to it
+mentat config [NAME [VALUE]]   show or save your settings; --reset takes one back, `allowCommands --remove COMMAND` one command
 mentat doctor [--speed]    check everything
 mentat offline on|off|status   download no models and no engine
 mentat uninstall [--models|--ollama]   remove llama.cpp and its settings; --ollama: only Ollama and its models
@@ -26,6 +27,9 @@ This is not every option: `mentat --help` and `mentat COMMAND -h` print the curr
 
 `mentat uninstall` keeps the `mentat` command, your chats and rules, the VS Code extension and the downloaded models (`--models`
 deletes those too). To remove the command as well, run `uv tool uninstall mentat` afterwards.
+
+Your settings are in `~/.config/mentat/settings.json`. The first time, mentat takes over what VS Code has. An option such as
+`--model` or `--no-auto-edit` counts for that chat only. mentat always asks before it changes this folder itself.
 
 ## In a terminal chat
 

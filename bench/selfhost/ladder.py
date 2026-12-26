@@ -70,7 +70,7 @@ def valid(rows: list[dict]) -> list[dict]:
 
 
 def bench_run(plan, arm: str, task: str, seed: int, env: dict, folder: Path) -> dict:
-    """One task through run.py, on odin behind the GPU queue, with the speed probe in the same turn."""
+    """One task through run.py, on this PC behind the GPU queue, with the speed probe in the same turn."""
     args = plan.ARGS[arm] if isinstance(plan.ARGS, dict) else plan.ARGS
     run = [sys.executable, str(HERE / "run.py"), "--model", plan.MODEL, "--only", task, *args, "--out", str(folder)]
     probe = f"PYTHONPATH={shlex.quote(str(HERE.parent.parent / 'src'))} {shlex.join([sys.executable, str(PROBE), plan.MODEL])}"

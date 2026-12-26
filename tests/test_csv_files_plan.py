@@ -75,3 +75,15 @@ def test_the_sensor_named_as_the_answer_counts():
     true = {"sensor_07": 0.707}
     assert P["answers"]("wide", "sensor_07 has the strongest correlation: 0.71", true, "sensor_07")
     assert not P["answers"]("wide", "sensor_42 goes with yield the most (0.012).\n- sensor_07: 0.71", true, "sensor_07")
+
+
+def test_the_last_text_stays_when_mentat_runs_its_own_check_after_it(tmp_path):
+    events = [{"type": "ready"}, {"type": "say", "text": "I'll look."}, {"type": "tool_start"}, {"type": "say", "text": "ETCH02, "},
+              {"type": "say", "text": "84.4."}, {"type": "tool_start"}, {"type": "done", "text": "Cut."}]
+    fake = tmp_path / "mentat"
+    fake.mkdir()
+    (fake / "__init__.py").touch()
+    (fake / "__main__.py").write_text(f"import json\nfor e in {events!r}:\n    print(json.dumps(e), flush=True)\ninput()\n")
+    env = {"PATH": str(Path(sys.executable).parent), "PYTHONPATH": str(tmp_path)}
+    with (tmp_path / "log").open("w") as log:
+        assert P["talk"](tmp_path, env, 42, "lots", 30, log) == ("done", "Cut.", "ETCH02, 84.4.", [])

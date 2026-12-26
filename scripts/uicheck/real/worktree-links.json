@@ -1,0 +1,32 @@
+{
+ "name": "worktree-links",
+ "about": "Real VS Code only: a file that is only in mentat's worktree still opens from the chat after the window reloads and after a rollback (issue 1214).",
+ "files": {"a.py": "x = 1\n"},
+ "git": true,
+ "orchestrator": true,
+ "userSettings": {"mentat.autoEdit": true},
+ "model": {"model": "fake:1b", "default": "OK.", "turns": [
+  {"when": "^first$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "first-notes", "title": "Add it"}}}]},
+  {"when": "first-notes", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "added.py", "content": "y = 1\n"}}}]},
+  {"when": "first-notes", "steps": [{"say": "It is in added.py:1."}]},
+  {"when": "^second$", "steps": [{"tool": {"name": "dispatch_worker", "arguments": {"notes": "second-notes", "title": "Add more"}}}]},
+  {"when": "second-notes", "steps": [{"tool": {"name": "write_file", "arguments": {"path": "more.py", "content": "z = 1\n"}}}]},
+  {"when": "second-notes", "steps": [{"say": "Written."}]}
+ ]},
+ "steps": [
+  {"send": "first"},
+  {"wait": "!s.busy && !!document.querySelector('#log .file-link[data-path=\"added.py\"]')", "timeout": 30000},
+  {"reloadWindow": true},
+  {"frame": "panel", "timeout": 20000},
+  {"wait": "!!document.querySelector('#log .file-link[data-path=\"added.py\"]')", "timeout": 20000},
+  {"click": "#log .file-link[data-path='added.py']"},
+  {"workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /added\\.py/.test(t.textContent))", "msg": "it opens after a reload"},
+  {"command": "View: Close All Editors"},
+  {"send": "second"},
+  {"wait": "!s.busy && s.jobs.length >= 1 && document.querySelector('#log').innerText.includes('Written.')", "timeout": 30000},
+  {"send": "/rollback"},
+  {"wait": "!document.querySelector('#log').innerText.includes('Written.')", "timeout": 20000},
+  {"click": "#log .file-link[data-path='added.py']"},
+  {"workbenchAssert": "[...document.querySelectorAll('.tab.active')].some((t) => /added\\.py/.test(t.textContent))", "msg": "and after a rollback"}
+ ]
+}

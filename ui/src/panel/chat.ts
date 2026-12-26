@@ -38,6 +38,7 @@ export function ownText(i: ReplyItem): string {
 export function addUserMsg(text: string, images: string[] = [], mid = "", at = 0): number {
   clearWelcome();
   const id = add(userItem(text, images, mid, at));
+  if (!s.busy) v.runAsk = id;
   scroll();
   chat.sync();
   return id;
@@ -112,8 +113,8 @@ export function jumpToAsk(id: number): void {
 export function clearLog(): void { setLog([]); chat.release(); }
 
 const norm = (x: string) => x.replace(/[^\w]+/g, " ").trim().toLowerCase().slice(0, 40);  // markdown-proof
-/** Draws a saved chat, all of it in one go. */
-export function renderHistory(messages: OldMessage[]): void {
+/** Draws a saved chat, all of it in one go. sent: items of a run that began before the chat came, which stay under it. */
+export function renderHistory(messages: OldMessage[], sent: Item[] = []): void {
   clearWelcome();
   forgetPrompts();
   const log: Item[] = [], homes = new Map<string, { ask: number; home: number }>();
@@ -155,7 +156,8 @@ export function renderHistory(messages: OldMessage[]): void {
   homeJobs(ask);
   // Rough estimate (~4 chars/token) until the model reports real usage on the next turn
   const estimate = Math.round(messages.reduce((n, m) => n + String(m.content || "").length, 0) / 4);
-  setLog(log);
+  for (const i of sent) if (is(i, "user")) remember(i.text);
+  setLog([...log, ...sent]);
   chat.release();
   put((x) => {
     x.ctxEstimate = estimate;

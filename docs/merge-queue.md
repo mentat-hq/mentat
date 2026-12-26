@@ -17,7 +17,7 @@ closed within 25 seconds of theirs).
 - After the transfer: re-check that branch protection (required checks `checks`, `real-vscode`, auto-merge, delete on
   merge) survived, update clone URLs (GitHub redirects the old ones), `gh` calls using the old name
   (scripts, workflows read `GITHUB_REPOSITORY`; `OWNER` in scripts/pr_size.py and tools/pr-stall-check.sh name the
-  repo), the Vast/odin timers, and the Claude project's repo setting.
+  repo), the Vast timers on the maintainer's PC, and the Claude project's repo setting.
 - Done since: Settings, Branches (or Rulesets), main: tick "Require merge queue", method squash, build concurrency 1-3,
   and set the status check timeout above the real-vscode time (about 15 min).
 

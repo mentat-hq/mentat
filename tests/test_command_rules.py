@@ -7,8 +7,8 @@ import pytest
 from mentat import access as access_mod
 from mentat import agent, approvals, workspace
 
-SSH_HEREDOC = ("ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 reshdesu@192.168.50.243 "
-               "\"cat <<'EOF' > /home/reshdesu/homelab/stack/authelia/users_database.yml\nusers:\n  x: 1\nEOF\"")
+SSH_HEREDOC = ("ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 user@192.0.2.10 "
+               "\"cat <<'EOF' > /home/user/stack/authelia/users_database.yml\nusers:\n  x: 1\nEOF\"")
 
 
 def _ui(tmp_path: Path) -> agent.TerminalUI:
@@ -31,11 +31,11 @@ def test_multiline_ssh_offers_exact_rule_and_it_matches_next_time(tmp_path: Path
 
 def test_simple_command_saves_prefix(tmp_path: Path):
     ui = _ui(tmp_path)
-    opts = agent.remember_options(ui, "ssh odin uptime")
+    opts = agent.remember_options(ui, "ssh box uptime")
     assert opts["project"] == {"kind": "prefix", "rule": "ssh"}
     agent.remember(ui, "chat", opts["project"])
-    assert agent.remembered(ui, "ssh odin 'df -h'")
-    assert not agent.remembered(ui, "ssh odin uptime; reboot")
+    assert agent.remembered(ui, "ssh box 'df -h'")
+    assert not agent.remembered(ui, "ssh box uptime; reboot")
     assert agent.command_prefix("npm test -- --watch") == "npm test"
     assert agent.command_prefix("uv run pytest -q") == "uv run pytest"
 
@@ -104,7 +104,7 @@ def test_never_ssh_to_itself(tmp_path: Path, monkeypatch):
         out = ws.run_command(cmd)
         assert out.startswith("NOT RUN") and "this machine (boxy)" in out, cmd
     assert agent.ssh_target("ssh -i key -l bob other.host df -h") == ("other.host", "df -h")
-    assert not me.is_self("odin")
+    assert not me.is_self("otherbox")
     assert "hostname boxy" in me.describe() and "10.0.0.7" in me.describe()
 
 

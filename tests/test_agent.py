@@ -524,7 +524,7 @@ def test_extension_allow_commands_list_and_migration():
       await provider._saveAllowList(["uv  run pytest", "", "make test", "make test"]);
       assert.deepStrictEqual(store.allowCommands, ["uv run pytest", "make test"]);
       const last = posted[posted.length - 1];
-      assert.deepStrictEqual(last, {{ type: "allow_list", items: ["uv run pytest", "make test"], pending: true }});
+      assert.deepStrictEqual(last, {{ type: "allow_list", items: ["uv run pytest", "make test"], pending: false }});
     }})().catch((e) => {{ console.error(e); process.exit(1); }});
     """
     res = subprocess.run([node, "-e", script], capture_output=True, text=True)
@@ -1235,7 +1235,7 @@ def test_postmortem_harness_checks(tmp_path):
     assert agent._is_whitespace_only_diff(tmp_path) is False
     (tmp_path / "cfg.yml").write_text("session:\n    domain: loki.lab\n")
     assert agent._is_whitespace_only_diff(tmp_path) is True
-    (tmp_path / "cfg.yml").write_text("session:\n  domain: odin.local\n")
+    (tmp_path / "cfg.yml").write_text("session:\n  domain: other.local\n")
     assert agent._is_whitespace_only_diff(tmp_path) is False
 
 
@@ -1268,7 +1268,7 @@ def test_command_env_drops_mentats_own_src_from_pythonpath(tmp_path, monkeypatch
     assert "PYTHONPATH" not in agent.command_env()
     stripped = agent.command_env({"PYTHONPATH": "/x", "A": "1"})
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
-    assert stripped == {"PYTHONPATH": "/x", "A": "1"}
+    assert stripped == {"PYTHONPATH": "/x", "A": "1", "MENTAT_RUNS_THIS": "1"}
     ws_agent = agent.Agent(tmp_path, "fake:x", ui=agent.JsonUI(out=io.StringIO(), allow=["python3"]))
     monkeypatch.setattr(ws_agent.ws.ui, "approve_command", lambda c: True)  # without bwrap, inline code asks
     monkeypatch.setenv("PYTHONPATH", own)
@@ -1281,11 +1281,11 @@ def test_command_env_strips_mentat_runtime_vars(monkeypatch):
     monkeypatch.setenv("MENTAT_MAX_CTX", "8192")
     monkeypatch.setenv("KEEP_ME", "yes")
     env = agent.command_env()
-    assert not any(k.startswith("MENTAT_") for k in env)
+    assert [k for k in env if k.startswith("MENTAT_")] == ["MENTAT_RUNS_THIS"]
     assert env["KEEP_ME"] == "yes"
     stripped = agent.command_env({"MENTAT_SOME_SWITCH": "1", "A": "1"})
     stripped.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
-    assert stripped == {"A": "1"}
+    assert stripped == {"A": "1", "MENTAT_RUNS_THIS": "1"}
 
 
 def test_command_env_caps_xdist_workers_by_ram(monkeypatch):

@@ -2,6 +2,7 @@ import { render } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
 import { scroller } from "../../shared/chat";
 import { byId, closest } from "../../shared/dom";
+import { textClick } from "../../shared/textclick";
 import { post } from "../host";
 import type { Item } from "../store";
 import { is, jobOf, s } from "../store";
@@ -53,22 +54,8 @@ const TurnLive = () => (
 );
 
 function onClick(e: MouseEvent): void {
-  const link = closest(e, ".file-link");
-  if (link) {
-    e.preventDefault();
-    post({ type: "open_file", path: link.dataset.path, line: Number(link.dataset.line || 1) });
-    return;
-  }
   const full = closest(e, ".full-report"), job = full && jobOf(Number(full.dataset.job));
-  if (job) { openSplit(job.id); return; }
-  const btn = closest(e, ".copy-btn");
-  if (!btn) return;
-  const code = decodeURIComponent(btn.dataset.code || "");
-  if (btn.matches(".run-code-btn")) { if (code) post({ type: "run_in_terminal", command: code }); return; }
-  navigator.clipboard?.writeText(code).then(() => {
-    btn.innerHTML = window.mentatMd.CHECK_SVG;
-    setTimeout(() => { btn.innerHTML = window.mentatMd.COPY_SVG; }, 1200);
-  });
+  if (job) openSplit(job.id); else textClick(e, post);
 }
 
 export function mountLog(): void {
