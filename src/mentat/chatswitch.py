@@ -1,16 +1,20 @@
 """Leaving one chat for another: New chat, a ghost chat, opening a saved chat, and the terminal's /clear and /resume.
 
 What belongs to a chat goes with it: the conductor's memory, the worktree, and everything allowed "for this chat"
-(commands, ssh commands, files outside the project). A running worker is stopped first, so its report is filed in the
-chat that asked for it. The chat is filed with its worktree, and gets it back when it is opened again.
+(commands, ssh commands, files outside the project). While a worker runs, its chat stays open: nothing here stops it, so
+a click can't end a night's work, and its report is in the chat that asked for it. The chat is filed with its worktree,
+and gets it back when it is opened again.
 """
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from . import rewind
 from . import worktree as worktree_mod
+
+STAYS = f"{rewind.RUNS[0].upper()}{rewind.RUNS[1:]}."
 
 
 def forget(agent, orchestrator=None) -> None:
@@ -86,17 +90,23 @@ def rolled_back(agent, said: str) -> None:
     agent.ui.emit({"type": "info", "text": said})
 
 
-def _stop(agent, orchestrator) -> bool:
-    """Stop the running worker, before the chat is filed. If it won't stop, stay in its chat and show it again
-    (the panel has emptied itself)."""
-    if rewind.stop(orchestrator, agent):
+def _stays(agent, orchestrator, emptied: bool = False) -> bool:
+    """A chat isn't left while its worker runs: the person stops that first, as for /undo. `emptied`: the panel has drawn
+    an empty chat already, so it gets the run back as it stands. Otherwise the chat is ready to be filed."""
+    if orchestrator is not None:
+        orchestrator.wind_down(orchestrator.stops)  # after Stop, its report is filed first
+    if not rewind.running(orchestrator):
         if orchestrator is not None:
             agent.cancel.clear()
             mark(agent, orchestrator)
-        return True
-    _show(agent)
-    agent.ui.emit({"type": "error", "text": "Couldn't stop the running work, so this chat stays open. Try again."})
-    return False
+        return False
+    if emptied:
+        with agent.ui.run_log.lock:  # nothing of the run goes out in between
+            agent.ui.emit({"type": "cleared", "idle": True})  # idle: the run hasn't ended
+            agent.ui.run_log.heard({"type": "attach"}, agent.ui, agent)
+    # Not "info": during a run the panel puts that in the worker's own view. A new id: each try gets its answer.
+    agent.ui.emit({"type": "note", "id": f"stays{time.monotonic_ns()}", "text": STAYS})
+    return True
 
 
 def _ghost(agent, orchestrator, on: bool) -> None:
@@ -122,7 +132,7 @@ def leave_ghost(agent, orchestrator) -> bool:
 
 def new_chat(agent, orchestrator=None) -> None:
     """New chat is a normal chat; incognito is picked when a chat starts (New ghost chat)."""
-    if not _stop(agent, orchestrator):
+    if _stays(agent, orchestrator, emptied=True):
         return
     was_ghost = leave_ghost(agent, orchestrator)
     if not was_ghost:
@@ -145,8 +155,7 @@ def start_over(agent, orchestrator=None) -> str:
 
 def set_ghost(agent, orchestrator, on: bool) -> None:
     if on or agent.incognito:
-        if not _stop(agent, orchestrator):
-            agent.ui.emit({"type": "incognito", "on": agent.incognito})
+        if _stays(agent, orchestrator, emptied=on):
             return
         if not on:
             leave_ghost(agent, orchestrator)
@@ -163,7 +172,7 @@ def set_ghost(agent, orchestrator, on: bool) -> None:
 
 
 def open_chat(agent, orchestrator, sid: str) -> None:
-    if not _stop(agent, orchestrator):
+    if _stays(agent, orchestrator):
         return
     if leave_ghost(agent, orchestrator):  # the ghost chat is dropped, as on New chat
         forget(agent, orchestrator)
@@ -171,7 +180,7 @@ def open_chat(agent, orchestrator, sid: str) -> None:
     visible = agent.load_history_session(sid)
     if visible is None:
         if orchestrator is not None and getattr(orchestrator, "worktrees", False):
-            orchestrator._save_worktree()  # as it was before _stop noted it for filing
+            orchestrator._save_worktree()  # as it was before _stays noted it for filing
         agent.ui.emit({"type": "error", "text": "Could not load selected session."})
         return
     info = agent.chat_record.data["worktree"]  # forget() clears it
