@@ -1,4 +1,4 @@
-import { fmtElapsed } from "../shared/format";
+import { clock, fmtElapsed } from "../shared/format";
 import type { Action, OldMessage } from "./events";
 import type { ActsSummary, Item, ReplyItem, UserItem } from "./store";
 import { add, all, is, itemEl, newId, put, putItem, s, setLog, v } from "./store";
@@ -81,7 +81,7 @@ export function actionsSummary(acts: Action[] | undefined): ActsSummary | null {
 /** The line under a finished answer. `start` is when the run began, moved on by the time it waited
  *  for the person; what a worker did stands on its own line. */
 export function addFoot(how: "Done" | "Stopped" | "Not finished", start: number, acts: Action[] | undefined): void {
-  add({ k: "foot", text: how + " · " + (start ? since(start, Date.now()) + " · " : "") + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+  add({ k: "foot", text: how + " · " + (start ? since(start, Date.now()) + " · " : "") + clock(Date.now()),
     cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "", acts: actionsSummary(acts) });
   scroll();
 }

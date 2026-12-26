@@ -4298,6 +4298,7 @@
     if (sec < 3600) return Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
     return Math.floor(sec / 3600) + "h " + String(Math.floor(sec / 60) % 60).padStart(2, "0") + "m";
   }
+  var clock2 = (at2) => new Date(at2).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   function shortDur(seconds) {
     const s3 = Math.max(0, Math.floor(seconds));
     return s3 < 60 ? s3 + "s" : s3 < 3600 ? Math.floor(s3 / 60) + "m" : s3 >= 86400 ? Math.floor(s3 / 86400) + "d" : Math.floor(s3 / 3600) + "h" + String(Math.floor(s3 % 3600 / 60)).padStart(2, "0");
@@ -5742,7 +5743,7 @@
         }
         const how = String(ev.how || "Done");
         const took = at2 && start ? fmtElapsed(Math.max(1, Math.round((at2 - start) / 1e3))) : "";
-        log2.items.push({ kind: "end", id: ++log2.seq, text: how + (took ? " · " + took : ""), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
+        log2.items.push({ kind: "end", id: ++log2.seq, text: [how, took, at2 && clock2(at2)].filter(Boolean).join(" · "), look: how === "Done" ? "done" : how === "Stopped" ? "stopped" : "bad" });
         log2.last = 0;
       }
     }
@@ -6623,6 +6624,7 @@
   }
 
   // src/panel/quotes.ts
+  var TAGLINE = "I compute. You command.";
   var MENTAT_QUOTES = [
     "It is by will alone I set my mind in motion.",
     "Walk without rhythm.",
@@ -7272,7 +7274,6 @@
   var _tmpl$36 = /* @__PURE__ */ template(`<div class=welcome><span class=w-sigil-slot><!><!></span><div class=welcome-title>mentat</div><div class=welcome-sub>`);
   var _tmpl$46 = /* @__PURE__ */ template(`<span>`);
   var [w, setW] = createStore2({
-    quote: "",
     ghost: false,
     note: null,
     height: "",
@@ -7284,7 +7285,7 @@
     });
     flush();
   }
-  var line = () => w.ghost ? "Nothing in this chat is saved." : w.quote;
+  var line = () => w.ghost ? "Nothing in this chat is saved." : TAGLINE;
   var box;
   var sub;
   var logo;
@@ -7398,7 +7399,6 @@
       for (const a of wrap2.getAnimations()) a.cancel();
       for (const e of document.querySelectorAll(".welcome.leaving")) e.remove();
       set2((x) => {
-        x.quote = pickQuote();
         x.ghost = s.incognito;
         x.note = null;
         x.height = x.width = "";
@@ -7480,7 +7480,6 @@
   }
   function pinWelcome() {
     set2((x) => {
-      x.quote = MENTAT_QUOTES[0] ?? "";
       if (!x.note) x.height = x.width = "";
     });
   }
@@ -15760,7 +15759,7 @@
   function addFoot(how, start, acts) {
     add({
       k: "foot",
-      text: how + " · " + (start ? since2(start, Date.now()) + " · " : "") + (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+      text: how + " · " + (start ? since2(start, Date.now()) + " · " : "") + clock2(Date.now()),
       cls: how === "Stopped" ? "stopped" : how === "Not finished" ? "unfinished" : "",
       acts: actionsSummary(acts)
     });
