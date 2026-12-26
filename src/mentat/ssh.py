@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import stopping
-from .cmdrules import command_prefix, stays_with_more_words
+from .cmdrules import command_prefix, covers, names_no_action, stays_with_more_words
 
 DEFAULT_SSH_USERS_PATH = Path.home() / ".config" / "mentat" / "ssh_users.json"
 _SSH_USER_HOST_RE = re.compile(r"\bssh\b[^\n;|&]*?\b([A-Za-z0-9._-]+)@([A-Za-z0-9._-]+)")
@@ -141,10 +142,11 @@ def parse_ssh_config(path: Path | None = None) -> list[HostEntry]:
 # ask:       every read, write and command asks, and nothing is remembered
 
 DEFAULT_HOST_RULES_PATH = Path.home() / ".config" / "mentat" / "hosts.json"
-MODES = ("normal", "read-only", "ask")
+MODES = ("normal", "ask", "read-only")  # the strictest last
 
 
-def load_host_rules(path: Path | None = None) -> dict[str, dict]:
+def load_host_rules(path: Path | None = None, spell=str) -> dict[str, dict]:
+    """The rules by alias. Entries that `spell` gives one name become one: the strictest mode and every rule."""
     p = path or DEFAULT_HOST_RULES_PATH
     try:
         raw = json.loads(p.read_text())
@@ -159,8 +161,10 @@ def load_host_rules(path: Path | None = None) -> dict[str, dict]:
             continue
         clean = lambda xs: [" ".join(str(x).split()) for x in (xs or []) if isinstance(x, str) and x.strip()]  # noqa: E731
         mode = r.get("mode") if r.get("mode") in MODES else "normal"
-        out[str(alias)] = {"mode": mode, "allow": clean(r.get("allow")), "ask": clean(r.get("ask")),
-                           "exact": clean(r.get("exact"))}
+        new = {"mode": mode, "allow": clean(r.get("allow")), "ask": clean(r.get("ask")), "exact": clean(r.get("exact"))}
+        old = out.get(spell(str(alias)))
+        out[spell(str(alias))] = new if old is None else {
+            "mode": max(old["mode"], mode, key=MODES.index), **{k: list(dict.fromkeys(old[k] + new[k])) for k in ("allow", "ask", "exact")}}
     return out
 
 
@@ -386,7 +390,8 @@ def remote_prefix(command: str) -> str:
     w = cmds[0]
     if not w or "=" in w[0] or w[0] == "sudo":
         return ""
-    return command_prefix(command) if stays_with_more_words(command) else ""   # a host's rules match by their start alone
+    prefix = command_prefix(command) if stays_with_more_words(command) else ""
+    return "" if names_no_action(prefix) else prefix   # no sandbox there: `bash` would allow any script
 
 
 def _rule_covers(rule: dict, command: str) -> bool:
@@ -395,7 +400,17 @@ def _rule_covers(rule: dict, command: str) -> bool:
         return " ".join(str(rule.get("rule", "")).split()) == cmd
     pre = " ".join(str(rule.get("rule", "")).split())
     cmds = _split_commands(command)
-    return bool(pre) and bool(cmds) and len(cmds) == 1 and (cmd == pre or cmd.startswith(pre + " "))
+    return bool(cmds) and len(cmds) == 1 and (cmd == pre or cmd.startswith(pre + " ")) and \
+        covers(pre, command) and not names_no_action(pre)
+
+
+def _address(name: str):
+    """A host name or IP address in one form, to compare two."""
+    name = name.strip("[]").rstrip(".").lower()
+    try:
+        return ipaddress.ip_address(name)
+    except ValueError:
+        return name
 
 
 def hosts_named_in(text: str, aliases: list[str]) -> list[str]:
@@ -564,19 +579,46 @@ class SSHManager:
         return parse_ssh_config(self.config_path)
 
     def host(self, alias: str) -> HostEntry | None:
-        a = alias.strip().lower()
-        return next((h for h in self.list_hosts() if h.alias.lower() == a), None)
+        name = self._spell()(alias)
+        return next((h for h in self.list_hosts() if h.alias == name), None)
+
+    def _spell(self):
+        """Turns an alias into the spelling ~/.ssh/config has: `NAS` is `nas`, unless both are configured."""
+        names = [h.alias for h in self.list_hosts()]
+        return lambda a: a if a in names else next((n for n in names if n.lower() == a.strip().lower()), a)
+
+    def host_at(self, target: str, port: int = 22) -> HostEntry | None:
+        """The configured host a plain `ssh target` reaches: by its alias, else by HostName. Of several with that HostName,
+        those on this port count, and of these the one with the strictest rules."""
+        if h := self.host(target):
+            return h
+        found = [h for h in self.list_hosts() if _address(h.hostname.replace("%h", h.alias)) == _address(target)]
+        found = [h for h in found if h.port == port] or found
+
+        def strictness(h: HostEntry) -> tuple:
+            r = self.rules(h.alias)
+            return MODES.index(r["mode"]), len(r["ask"]), -len(r["allow"] + r["exact"])
+        return max(found, key=strictness, default=None)
 
     # ----- rules -----
 
     def rules(self, alias: str) -> dict:
-        return load_host_rules(self.rules_path).get(alias, {"mode": "normal", "allow": [], "ask": [], "exact": []})
+        spell = self._spell()
+        return load_host_rules(self.rules_path, spell).get(spell(alias), {"mode": "normal", "allow": [], "ask": [], "exact": []})
 
     def mode(self, alias: str) -> str:
         return self.rules(alias)["mode"]
 
     def set_mode(self, alias: str, mode: str) -> None:
-        set_host_mode(alias, mode, path=self.rules_path)
+        set_host_mode(self._saved_as(alias), mode, path=self.rules_path)
+
+    def _saved_as(self, alias: str) -> str:
+        """The name to save a rule under. What was saved under another spelling moves there first."""
+        spell = self._spell()
+        rules = load_host_rules(self.rules_path, spell)
+        if rules.keys() != load_host_rules(self.rules_path).keys():
+            _save_host_rules(rules, self.rules_path)
+        return spell(alias)
 
     def clear_session(self) -> None:
         self.session_rules.clear()
@@ -585,6 +627,7 @@ class SSHManager:
         """Store a Session / Always choice from the card; returns a short confirmation."""
         if not rule or scope not in ("chat", "project"):
             return ""
+        alias = self._saved_as(alias) if scope == "project" else self._spell()(alias)
         shown = rule["rule"] + (" ..." if rule.get("kind") == "prefix" else "")
         if scope == "chat":
             r = {"host": alias, "kind": rule.get("kind", "exact"), "rule": rule["rule"]}
@@ -607,9 +650,10 @@ class SSHManager:
     def decide(self, alias: str, action: str, text: str) -> dict:
         """What to do with a remote read / write / exec: {"action": "run" | "ask" | "refuse", "why",
         "remember": card options}. Dangerous commands and credentials ask every time on every host."""
-        if self.host(alias) is None:
+        if (h := self.host(alias)) is None:
             return {"action": "refuse", "why": f"{alias!r} isn't a host in ~/.ssh/config. Use one of: "
                     + (", ".join(h.alias for h in self.list_hosts()) or "(none)") + "."}
+        alias = h.alias
         mode = self.mode(alias)
         r = self.rules(alias)
         if action == "read":
@@ -747,7 +791,7 @@ class SSHManager:
 
     def hosts_snapshot(self) -> list[dict]:
         """For the Hosts view: every concrete host in ~/.ssh/config with its rule and live connection."""
-        rules = load_host_rules(self.rules_path)
+        rules = load_host_rules(self.rules_path, self._spell())
         out = []
         for h in self.list_hosts():
             if self._is_self(h.alias):

@@ -217,6 +217,43 @@ def test_agent_routes_plain_ssh_to_configured_host_through_rules(tmp_path, mgr):
     assert "remote_exec" in out and out.startswith("error: [fix-arg]")
 
 
+@pytest.mark.parametrize("target, alias", [
+    ("192.168.50.20", "nas"), ("me@192.168.50.20", "nas"), ("-l me 192.168.50.20", "nas"), ("-Tp 22 192.168.50.20", "nas"),
+    ("ssh://me@192.168.50.20:22", "nas"), ("me@Web.Example.lan", "web"), ("ssh://me@[FD00:0::5]:22/", "v6"), ("web.example.lan.", "web"), ("box.lan", "box"),
+    ("10.0.0.9", "shared-ro"), ("shared", "shared"), ("10.0.0.8", "asks"), ("10.0.0.7", None)])
+def test_plain_ssh_finds_the_configured_host_by_its_hostname(tmp_path, mgr, monkeypatch, target, alias):
+    (tmp_path / "ssh_config").write_text(
+        "Host nas\n  HostName 192.168.50.20\nHost web\n  HostName web.example.LAN\nHost v6\n  HostName fd00::5\n"
+        "Host box\n  HostName %h.lan\nHost shared shared-ask shared-ro\n  HostName 10.0.0.9\n"
+        "Host open asks\n  HostName 10.0.0.8\n")
+    (tmp_path / "hosts.json").write_text(json.dumps({"hosts": {
+        "nas": {"mode": "read-only"}, "shared-ask": {"mode": "ask"}, "shared-ro": {"mode": "read-only"},
+        "open": {"allow": ["docker restart"]}}}))
+    monkeypatch.setenv("MENTAT_SSH_DIR", str(tmp_path))
+    a, _ = _agent(tmp_path, mgr, [])
+    monkeypatch.setattr(a.ui, "approve_command", lambda *_: False)
+    out = a.ws.run_command(f"ssh {target} touch /tmp/x")
+    assert (f'remote_exec(host="{alias}", command="touch /tmp/x")' in out) if alias else "remote_exec" not in out, out
+
+
+@pytest.mark.parametrize("command, alias", [
+    ("ssh nas", "nas"), ("ssh NAS", "NAS"), ("ssh Nas", "nas"), ("ssh Backup", "backup"), ("/usr/bin/ssh nas", "nas"),
+    ("ssh -p 2222 deploy@gw.example.com", "staging"), ("ssh -p2222 gw.example.com", "staging"), ("ssh -o Port=2222 gw.example.com", "staging"),
+    ("ssh ssh://deploy@gw.example.com:2222", "staging"), ("ssh deploy@gw.example.com", "prod"), ("ssh -p 22 gw.example.com", "prod"),
+    ("ssh -p 2200 gw.example.com", "staging"), ("ssh -p 2222 prod", "prod"),
+    ("ssh gw.example.com -p 2222", "staging"), ("ssh -p 2222 -p 22 -- gw.example.com", "staging")])
+def test_plain_ssh_names_the_host_that_ssh_reaches(tmp_path, mgr, monkeypatch, command, alias):
+    (tmp_path / "ssh_config").write_text(
+        "Host backup\n  HostName nas\nHost nas\n  HostName 10.0.0.1\nHost NAS\n  HostName 10.0.0.2\n"
+        "Host prod\n  HostName gw.example.com\nHost staging\n  HostName gw.example.com\n  Port 2222\n")
+    (tmp_path / "hosts.json").write_text(json.dumps({"hosts": {
+        "backup": {"mode": "read-only"}, "prod": {"allow": ["git pull"]}, "staging": {"mode": "read-only"}}}))
+    monkeypatch.setenv("MENTAT_SSH_DIR", str(tmp_path))
+    a, _ = _agent(tmp_path, mgr, [])
+    assert f'remote_exec(host="{alias}", command="git pull")' in a.ws.run_command(command + " git pull")
+    assert f'remote_exec(host="{alias}", command="git pull")' in a.ws.run_command(command.replace("ssh ", "ssh -o RemoteCommand='git pull' ", 1))
+
+
 def test_ask_mode_offers_remote_exec_for_read_only_commands(tmp_path, mgr):
     a, cards = _agent(tmp_path, mgr, [])
     a.plan = True
@@ -333,3 +370,56 @@ def test_host_terminal_message(tmp_path, mgr):
                                            ("systemctl --user restart x", ""), ("timeout 5 docker ps", "timeout 5 docker ps"), ("sudo ls", "")])
 def test_always_keeps_the_words_that_say_what_a_remote_command_does(command, rule):
     assert ssh.remote_prefix(command) == rule
+
+
+@pytest.mark.parametrize("command", ["bash deploy.sh", "/bin/sh x.sh", "python3 -u x.py", "timeout 60 bash x.sh", "ssh web2 make", "env make"])
+def test_always_remembers_only_the_exact_text_for_an_interpreter_or_wrapper(mgr, command):
+    rule = mgr.decide("loki", "exec", command)["remember"]["project"]
+    assert rule == {"kind": "exact", "rule": command, "host": "loki"}
+    mgr.remember_rule("loki", "project", rule)
+    assert mgr.decide("loki", "exec", command)["action"] == "run"
+    assert mgr.decide("loki", "exec", command + " more")["action"] == "ask"
+
+
+@pytest.mark.parametrize("rule, command, action", [
+    ("bash", "bash x.sh", "ask"), ("python3 -m", "python3 -m x", "ask"), ("timeout 60 sh", "timeout 60 sh x.sh", "ask"),
+    ("npm run", "npm run deploy", "ask"), ("npm run build", "npm run build", "run"), ("make", "make deploy", "ask"),
+    ("docker", "docker pull x", "ask"), ("docker pull", "docker pull x", "run"), ("systemctl reload", "systemctl reload nginx", "run"),
+    ("python3 manage.py", "python3 manage.py check", "run")])
+def test_a_saved_host_rule_covers_no_more_than_a_local_one(mgr, rule, command, action):
+    ssh.add_host_allow("loki", rule, path=mgr.rules_path)
+    assert mgr.decide("loki", "exec", command)["action"] == action
+    mgr.remember_rule("web2", "chat", {"kind": "prefix", "rule": rule})
+    assert mgr.decide("web2", "exec", command)["action"] == action
+
+
+def test_an_alias_in_another_case_is_the_same_host(tmp_path, mgr):
+    assert mgr.decide("NAS", "exec", "touch /tmp/x")["action"] == mgr.decide("NAS", "write", "/x")["action"] == "refuse"
+    pull = {"kind": "prefix", "rule": "docker pull"}
+    for scope, saved, asked in (("chat", "LOKI", "loki"), ("project", "Web2", "WEB2")):
+        mgr.remember_rule(saved, scope, pull)
+        assert mgr.decide(asked, "exec", "docker pull x")["action"] == "run"
+    assert set(ssh.load_host_rules(mgr.rules_path)) == {"nas", "vault", "web2"}
+    a, _ = _agent(tmp_path, mgr, [])
+    with patch.object(mgr, "remote_exec", return_value="ok") as ran:
+        a.call("remote_exec", {"host": "LOKI", "command": "uptime"})
+    assert ran.call_args.args[0] == "loki"
+
+
+def test_saving_keeps_what_another_spelling_had(mgr):
+    mgr.rules_path.write_text(json.dumps({"hosts": {
+        "LOKI": {"mode": "ask", "ask": ["make"], "exact": ["make x"]}, "loki": {"allow": ["docker pull"]}, "gone": {"mode": "ask"}}}))
+    with patch.object(mgr, "connected", return_value=False):
+        assert mgr.mode("loki") == next(h["mode"] for h in mgr.hosts_snapshot() if h["alias"] == "loki") == "ask"
+    mgr.remember_rule("Loki", "project", {"kind": "exact", "rule": "make y"})
+    assert ssh.load_host_rules(mgr.rules_path) == {
+        "loki": {"mode": "ask", "allow": ["docker pull"], "ask": ["make"], "exact": ["make x", "make y"]},
+        "gone": {"mode": "ask", "allow": [], "ask": [], "exact": []}}
+    mgr.set_mode("LOKI", "normal")
+    assert mgr.mode("loki") == "normal"
+
+
+def test_aliases_that_differ_only_in_case_keep_their_own_rules(mgr):
+    mgr.config_path.write_text("Host nas\n  HostName 10.0.0.1\nHost NAS\n  HostName 10.0.0.2\n")
+    mgr.set_mode("NAS", "ask")
+    assert (mgr.mode("nas"), mgr.mode("NAS"), mgr.host("NAS").hostname) == ("read-only", "ask", "10.0.0.2")

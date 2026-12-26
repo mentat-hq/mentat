@@ -359,32 +359,44 @@ _SSH_OPTS_WITH_VALUE = set("BbcDEeFIiJLlmOoPpQRSWw")
 
 def ssh_target(command: str) -> tuple[str, str] | None:
     """(host, remote command) of a plain `ssh ... [user@]host [cmd]` command, else None."""
+    call = ssh_call(command)
+    return call and (call[0], call[2])
+
+def ssh_call(command: str) -> tuple[str, int, str] | None:
+    """The same with the port it names, 22 when it names none."""
     try:
         w = shlex.split(command)
     except ValueError:
         return None
-    if not w or w[0] != "ssh":
+    if not w or w[0].rsplit("/", 1)[-1] != "ssh":
         return None
-    i = 1
+    i, host, port, runs = 1, "", "", ""
     while i < len(w):
         a = w[i]
         if a == "--":
             i += 1
             break
         if a.startswith("-") and len(a) > 1:
-            if a[-1] in _SSH_OPTS_WITH_VALUE and len(a) == 2:
-                i += 2
-            else:
-                i += 1
+            opt = next((k for k, c in enumerate(a) if c in _SSH_OPTS_WITH_VALUE), 0)   # -p 22, -p22, -Tp 22
+            value = a[opt + 1:] or " ".join(w[i + 1:i + 2])
+            if opt and (a[opt] == "p" or a[opt] == "o" and re.match(r"(?i)\s*port\b", value)):
+                port = port or re.sub(r"\D", "", value)   # ssh keeps the first
+            if opt and a[opt] == "o" and (m := re.match(r"(?i)\s*remotecommand[\s=]+(.+)", value)):
+                runs = runs or m[1]
+            i += 2 if opt == len(a) - 1 else 1
             continue
-        break
-    if i >= len(w):
+        if host:
+            break
+        host, i = a, i + 1   # options may follow the host too
+    if not host and i < len(w):   # after --
+        host, i = w[i], i + 1
+    if not host:
         return None
-    host = w[i].split("@")[-1]
-    if host.startswith("ssh://"):
-        host = host[6:]
-    host = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-    return host, " ".join(w[i + 1:])
+    host = host.split("@")[-1].removeprefix("ssh://").rstrip("/")
+    if host.count(":") == 1 or "]:" in host:
+        host, _, at = host.rpartition(":")
+        port = port or at
+    return host.strip("[]"), int(port) if port.isdecimal() else 22, " ".join(w[i:]) or runs
 
 def ssh_batch_mode(command: str) -> str:
     """ssh can't answer password prompts here; BatchMode makes it fail fast and clearly instead."""
@@ -1150,10 +1162,10 @@ class Workspace:
                 me = local_identity()
                 return (f"NOT RUN: {tgt[0]} is this machine ({me.hostname}), so ssh isn't needed. Run the command "
                         f"directly here instead" + (f": {tgt[1]}" if tgt[1] else ".") + rest)
-            if (tgt[1] or piped) and any(h.alias.lower() == tgt[0].lower() for h in ssh_mod.parse_ssh_config()):
+            if (tgt[1] or piped) and (h := ssh_mod.SSHManager().host_at(tgt[0], ssh_call(part)[1])):
                 # A configured host has rules (read-only, ask, always-ask for credentials) that a plain ssh would skip.
                 return (f"error: [fix-arg] NOT RUN: {tgt[0]} is a host in ~/.ssh/config. Use remote_exec(host="
-                        f"{json.dumps(tgt[0])}, command={json.dumps(tgt[1] or '...')}) so its rules and approvals apply." + rest)
+                        f"{json.dumps(h.alias)}, command={json.dumps(tgt[1] or '...')}) so its rules and approvals apply." + rest)
         bare = self._bare_file(command)
         if bare is not None:
             # Small models sometimes "run" a file path to look at it. That only fails (or, unlisted, waits for
