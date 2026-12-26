@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Nothing gets out of or into this page: no address is allowed, and only the code below may run. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; script-src 'sha256-{{hash}}'">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<title>{{title}}</title>
+<style>
+:root { color-scheme: dark; --bg: #1f1f1f; --ink: #ddd; --quiet: #9a9a9a; --grid: #ffffff17; --g1: #d97a1f; --g2: #4a8cff; --g3: #2fae95; --g4: #b07cc6; }
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --bg: #faf7f1; --ink: #35291a; --quiet: #6f6350; --grid: #00000017; --g1: #b85a10; --g2: #2250c8; --g3: #088a6e; --g4: #8a3d8f; }
+}
+body { margin: 0; min-height: 100vh; box-sizing: border-box; padding: 20px 24px 12px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--bg); color: var(--ink); font: 13px system-ui, sans-serif; }
+header { display: flex; gap: 12px; align-items: flex-start; }
+h1 { font-size: 17px; font-weight: 600; margin: 0 0 4px; overflow-wrap: anywhere; }
+#about { color: var(--quiet); margin: 0; line-height: 1.45; max-width: 90ch; overflow-wrap: anywhere; }
+#points { margin-left: auto; flex: none; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--quiet); cursor: pointer; }
+#points[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 12%, transparent); }
+#chart { position: relative; flex: 1 0 280px; }
+canvas, svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#points svg { position: static; fill: currentColor; }
+text { font-size: 11px; }
+.ink { fill: var(--ink); }
+.quiet { fill: var(--quiet); }
+.bold { font-weight: 600; }
+.key { cursor: pointer; }
+.box { fill-opacity: 0.12; stroke-width: 1.3; }
+.trend, .halo { fill: none; stroke-linejoin: round; }
+.halo { stroke: var(--bg); stroke-width: 5; }
+.cross { stroke: var(--quiet); stroke-dasharray: 2 3; }
+.tip { fill: var(--bg); stroke: var(--quiet); }
+</style>
+</head>
+<body>
+<header>
+<div><h1 id="title"></h1><p id="about"></p></div>
+<button id="points" aria-label="Readings"><svg viewBox="0 0 16 16"><circle cx="4" cy="11" r="1.6"/><circle cx="7" cy="5" r="1.6"/><circle cx="11.5" cy="9.5" r="1.6"/><circle cx="12.5" cy="3.5" r="1.3"/></svg></button>
+</header>
+<div id="chart"></div>
+<script id="picture" type="application/json">{{picture}}</script>
+<script>{{code}}</script>
+</body>
+</html>

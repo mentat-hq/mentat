@@ -2,6 +2,7 @@
 //   src/panel/*.tsx       -> vscode-extension/media/views.js         (the chat)
 //   src/worker-page/*.tsx -> vscode-extension/media/worker/views.js  (a worker's own editor tab)
 //   src/chats/*.tsx       -> vscode-extension/media/chats/views.js   (mentat's section in the Explorer)
+//   src/chart/page.ts     -> src/mentat/erg/page.js                  (the page that `mentat chart` opens, without Solid)
 // Each file x.tsx there becomes window.mentatViews.x, so adding a view needs no list. Shared parts go in src/shared/.
 //   npm ci --ignore-scripts --prefix ui     once
 //   node ui/build.mjs                       after every change in ui/src
@@ -20,6 +21,7 @@ import { build } from "esbuild";
 const UI = path.dirname(fileURLToPath(import.meta.url));
 const EXT = path.join(UI, "..", "vscode-extension");
 const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), chats: path.join(EXT, "media", "chats", "views.js") };
+const CHART = path.join(UI, "..", "src", "mentat", "erg", "page.js");
 const at = process.argv.indexOf("--dev"), dev = at > 0 ? process.argv[at + 1] : "", check = process.argv.includes("--check");
 
 const jsx = { name: "solid-tsx", setup(b) {
@@ -57,6 +59,12 @@ async function bundle(page) {
   return r.outputFiles[0].text;
 }
 
+async function plain(page) {
+  const r = await build({ entryPoints: [path.join(UI, "src", page)], absWorkingDir: UI, bundle: true, write: false, format: "iife", charset: "utf8",
+    banner: { js: "/* Built by ui/build.mjs from ui/src/chart: change the source, not this file. */" } });
+  return r.outputFiles[0].text;
+}
+
 async function run() {
   if (dev) {
     fs.mkdirSync(path.join(dev, "worker"), { recursive: true });
@@ -65,8 +73,8 @@ async function run() {
     return;
   }
   const bad = check ? escapes() : [];
-  for (const [page, file] of Object.entries(PAGES)) {
-    const text = await bundle(page);
+  for (const [page, file] of [...Object.entries(PAGES), ["chart/page.ts", CHART]]) {
+    const text = await (page.endsWith(".ts") ? plain : bundle)(page);
     if (!check) fs.writeFileSync(file, text);
     else if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== text)
       bad.push(`${path.relative(path.join(UI, ".."), file)} isn't what ui/src gives. Run: npm ci --ignore-scripts --prefix ui && node ui/build.mjs`);

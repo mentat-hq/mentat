@@ -29,7 +29,8 @@ EXEMPT, LOOK = "size-exempt", "needs-maintainer-look"
 EXCLUDE = ("*.lock", "uv.lock", "package-lock.json", "*.png", "*.jpg", "*.gif", "*.svg", "*.vsix", "*.snap",
            "*/__snapshots__/*", "tests/fixtures/*", "scripts/mockups/approved.json", "*.min.js",
            # compiled from ui/src by ui/build.mjs; CI fails when they differ from their source (npm run check)
-           "vscode-extension/media/views.js", "vscode-extension/media/worker/views.js", "vscode-extension/media/chats/views.js")
+           "vscode-extension/media/views.js", "vscode-extension/media/worker/views.js", "vscode-extension/media/chats/views.js",
+           "src/mentat/erg/page.js")
 
 
 def counted(path: str) -> bool:
