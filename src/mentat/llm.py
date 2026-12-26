@@ -89,6 +89,11 @@ def loaded(model: str) -> bool | None:
     while it works, so neither is ever called silent (#429). None when the server can't say."""
     if os.environ.get("MENTAT_NUM_GPU", "").strip() == "0":
         return False
+    return in_memory(model)
+
+
+def in_memory(model: str) -> bool | None:
+    """Has the server loaded the model? None when it can't say."""
     try:
         return any(m["name"] == model and m["loaded"] for m in llamacpp.models(2))
     except (OSError, ValueError):

@@ -423,3 +423,33 @@ def test_aliases_that_differ_only_in_case_keep_their_own_rules(mgr):
     mgr.config_path.write_text("Host nas\n  HostName 10.0.0.1\nHost NAS\n  HostName 10.0.0.2\n")
     mgr.set_mode("NAS", "ask")
     assert (mgr.mode("nas"), mgr.mode("NAS"), mgr.host("NAS").hostname) == ("read-only", "ask", "10.0.0.2")
+
+
+def test_ssh_chat_rule_holds_across_workers_and_clears_on_chat_switch(tmp_path, monkeypatch):
+    from mentat import agent as agent_mod, chatswitch, guards
+    from mentat.orchestrator import Orchestrator
+    (tmp_path / "ssh_config").write_text("Host loki\n  HostName 192.0.2.1\n")
+    monkeypatch.setenv("MENTAT_SSH_DIR", str(tmp_path))
+    ui, cards = agent_mod.TerminalUI(), []
+    ui.approve_remote = lambda h, t, r: (cards.append((h, t)), (True, "chat"))[1]
+    main, orch = agent_mod.Agent(tmp_path, "m", ui=ui, attribution=False), Orchestrator(tmp_path, "m", ui=ui)
+
+    def spawn(o=orch):
+        w = o._spawn_worker()
+        w.messages.append({"role": "user", "content": "on loki"})
+        w._task_idx = 1
+        return w
+
+    ok = subprocess.CompletedProcess(["ssh"], 0, stdout="ok\n", stderr="")
+    with patch("mentat.ssh.stopping.run", return_value=ok):
+        assert spawn().call("remote_exec", {"host": "loki", "command": "docker restart web"}) == "ok"
+        assert spawn().call("remote_exec", {"host": "loki", "command": "docker restart db"}) == "ok"
+        assert len(cards) == 1
+        guards.condense(main, False)
+        assert spawn().ssh.decide("loki", "exec", "docker restart web")["action"] == "run"
+        for mode, want in (("ask", "ask"), ("read-only", "refuse")):
+            main.ssh.set_mode("loki", mode)
+            assert spawn().ssh.decide("loki", "exec", "docker restart web")["action"] == want
+        main.ssh.set_mode("loki", "normal")
+        chatswitch.forget(main, orch)
+        assert spawn().call("remote_exec", {"host": "loki", "command": "docker restart web"}) == "ok" and len(cards) == 2

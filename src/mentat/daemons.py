@@ -259,7 +259,7 @@ def should_exit_for_update(my_build: dict[str, str], agent, ui, orchestrator=Non
         return False
     if (getattr(agent, "steer", None) or getattr(agent, "runs_pending", 0)
             or getattr(ui, "waiting", None) or getattr(ui, "edit_pending", False)
-            or getattr(ui, "chat_rules", None)):
+            or getattr(ui, "chat_rules", None) or getattr(ui, "ssh_rules", None)):
         return False
     q = getattr(ui, "_q", None)
     if q is not None and not q.empty():

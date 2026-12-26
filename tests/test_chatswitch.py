@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli, plain, rewind, worktree
+from mentat import agent, cli, plain, rewind, ssh, worktree
 from mentat.orchestrator import Orchestrator
 from test_edit_message import Harness, repo  # noqa: F401 (fixture)
 
@@ -286,6 +286,43 @@ def test_a_ghost_chats_worker_saves_no_notes_or_traces(tmp_path, monkeypatch, sl
     w.trace = agent.trace_mod.Trace("m", "worker", context=1000)
     w._finish_trace("done")
     assert saved == [True] and not list(tmp_path.rglob("*zanzibar*"))
+
+
+@pytest.mark.parametrize("how", ["single agent", "started as a ghost", "worker"])
+def test_a_ghost_chat_does_not_save_ssh_users(tmp_path, monkeypatch, how):
+    store = tmp_path / "ssh_users.json"
+    monkeypatch.setattr(ssh, "DEFAULT_SSH_USERS_PATH", store)
+    monkeypatch.setattr(ssh, "parse_ssh_config", lambda *a: [])
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_ssh = bindir / "ssh"
+    fake_ssh.write_text("#!/bin/sh\nexit 0\n")
+    fake_ssh.chmod(0o755)
+    ui = agent.JsonUI(out=io.StringIO())
+    ui.approve_command = lambda cmd: True
+    if how == "worker":
+        orch = Orchestrator(tmp_path, "m", ui=ui)
+        orch.ghost = True
+        a = orch._spawn_worker()
+    else:
+        a = agent.Agent(tmp_path, "m", ui=ui, incognito=how == "started as a ghost")
+        if how == "single agent":
+            a.set_incognito(True)
+    a.ws.check_env["PATH"] = str(bindir)
+    assert a.ws.run_command("ssh ghostuser@secret-box.lan uptime").startswith("exit code 0")
+    assert not store.exists()
+    later = agent.Agent(tmp_path, "m", ui=ui)
+    assert "ghostuser" not in later.messages[0]["content"] and "secret-box.lan" not in later.messages[0]["content"]
+    # A normal chat still remembers SSH users for later chats.
+    later.ws.check_env["PATH"] = str(bindir)
+    assert later.ws.run_command("ssh realuser@normal-box.lan uptime").startswith("exit code 0")
+    assert ssh.load_ssh_users(store) == {"normal-box.lan": ["realuser"]}
+    after = agent.Agent(tmp_path, "m", ui=ui)
+    assert "normal-box.lan=realuser" in after.messages[0]["content"]
+    if how != "worker":  # out of the ghost chat, the same agent remembers again
+        a.set_incognito(False)
+        assert a.ws.run_command("ssh backuser@back-box.lan uptime").startswith("exit code 0")
+        assert ssh.load_ssh_users(store)["back-box.lan"] == ["backuser"]
 
 
 @pytest.mark.parametrize("flags", [["--json"], ["--json", "--incognito"], ["--once", "hi"], ["--once", "--incognito", "hi"]])
