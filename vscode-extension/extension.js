@@ -125,9 +125,7 @@ function resolveMentatCommand(configured) {
 
 /* The CLI that belongs to this panel, as [program, first arguments, environment]: a dev checkout, a channel's, or prod's. */
 function mentatCli() {
-  const env = { ...process.env };
-  const localBinDir = path.join(os.homedir(), ".local", "bin");
-  if (env.PATH && !env.PATH.includes(localBinDir)) env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
+  const env = engine.mentatEnv();
   const dev = devAgent();
   if (dev) env.PYTHONPATH = dev.src + (env.PYTHONPATH ? path.delimiter + env.PYTHONPATH : "");
   const cmd = setting("command", "mentat");
@@ -633,11 +631,7 @@ class MentatViewProvider {
     if (!setting("autoEdit", false)) args.push("--no-auto-edit");
     if (setting("otherAgents", "reject") === "reject") args.push("--other-agents", "reject");
 
-    const env = { ...process.env, MENTAT_EXT_VERSION: this._extVersion() };
-    const localBinDir = path.join(os.homedir(), ".local", "bin");
-    if (env.PATH && !env.PATH.includes(localBinDir)) {
-      env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
-    }
+    const env = engine.mentatEnv({ MENTAT_EXT_VERSION: this._extVersion() });
 
     if (root === NO_FOLDER) fs.mkdirSync(root, { recursive: true });
     this._buf = "";
@@ -936,11 +930,7 @@ class MentatViewProvider {
   /** A model of the person's own that isn't on this machine: `mentat use` downloads it, with a progress notification. */
   _downloadModel(target) {
     const cmd = resolveMentatCommand(setting("command", "mentat"));
-    const env = { ...process.env };
-    const localBinDir = path.join(os.homedir(), ".local", "bin");
-    if (env.PATH && !env.PATH.includes(localBinDir)) {
-      env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
-    }
+    const env = engine.mentatEnv();
     vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Downloading ${target}`, cancellable: true },
       (progress, token) => new Promise((resolve) => {
@@ -1094,7 +1084,7 @@ class MentatViewProvider {
      notification while it runs; without one it runs quietly (the Settings page shows its own state). */
   _mentatTry(args, title, timeout = 600000) {
     const run = () => new Promise((resolve) => {
-      const child = cp.execFile(prodMentat(), ["try", ...args, "--json"], { timeout, windowsHide: true }, (err, stdout, stderr) => {
+      const child = cp.execFile(prodMentat(), ["try", ...args, "--json"], { env: engine.mentatEnv(), timeout, windowsHide: true }, (err, stdout, stderr) => {
         let res = null;
         try { res = JSON.parse(String(stdout || "").trim().split("\n").pop()); } catch (_) { res = null; }
         if (!res) {
@@ -1147,16 +1137,12 @@ class MentatViewProvider {
       return;
     }
     const cmd = resolveMentatCommand(setting("command", "mentat"));
-    const env = { ...process.env };
-    const localBinDir = path.join(os.homedir(), ".local", "bin");
-    if (env.PATH && !env.PATH.includes(localBinDir)) {
-      env.PATH = `${localBinDir}${path.delimiter}${env.PATH}`;
-    }
+    const env = engine.mentatEnv({ MENTAT_MODEL_ENSURE: "off" });
     await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Updating mentat..." },
       () => new Promise((resolve) => {
         // Models are left to the reloaded window (ensureDefaultModels shows their progress, no 180 s limit)
-        cp.execFile(cmd, ["update"], { env: { ...env, MENTAT_MODEL_ENSURE: "off" }, timeout: 180000 }, async (err, stdout, stderr) => {
+        cp.execFile(cmd, ["update"], { env, timeout: 180000 }, async (err, stdout, stderr) => {
           resolve();
           if (err) {
             const detail = (stderr || stdout || err.message || "").trim().slice(-300);
