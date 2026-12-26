@@ -4517,7 +4517,6 @@
       news2(text, false);
     });
     for (const type of ["focus", "blur", "load"]) window.addEventListener(type, look);
-    document.addEventListener("visibilitychange", look);
   }
 
   // src/app/menus.ts

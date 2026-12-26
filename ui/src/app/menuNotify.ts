@@ -66,5 +66,5 @@ export function mountNotify(): void {
     news(text, false);
   });
   for (const type of ["focus", "blur", "load"]) window.addEventListener(type, look);
-  document.addEventListener("visibilitychange", look);
+  // Not "visibilitychange": it also fires while the page unloads, and host.js then gives up the tab's key, so a reload ends the chat.
 }
