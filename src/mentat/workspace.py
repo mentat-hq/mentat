@@ -12,6 +12,7 @@ import shlex
 import shutil
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -25,6 +26,7 @@ from . import worktree as worktree_mod, worktrees
 from . import sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
 from . import private, secretscan
 from . import themecheck
+from .erg import tool as chart_tool
 from .toolfmt import CALL_TAGS
 
 if TYPE_CHECKING:
@@ -527,6 +529,7 @@ class Workspace:
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
     seen: private.Seen = field(default_factory=private.Seen)  # figures from read files, which no search may hold
+    _data_home: "tempfile.TemporaryDirectory | None" = None
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
@@ -866,6 +869,16 @@ class Workspace:
             if len(lines) > outline_mod.BIG_FILE:
                 body += f"\nThis is a big file: call outline(path='{path}') to find the part you need instead of paging."
         return body
+
+    def chart(self, path: str, what: str | dict | None = None) -> str:
+        """An answer about a data file (erg/tool.py). A ghost chat's copy of the file goes with the chat."""
+        p = self.path(path)
+        if self.ghost and self._data_home is None:
+            self._data_home = tempfile.TemporaryDirectory(prefix="mentat-data-")
+        home = Path(self._data_home.name) if self._data_home else None
+        text = chart_tool.reply(p, what, home, lambda: self.cancel is not None and self.cancel.is_set(), self.ui.info, getattr(self, "in_worker", False))
+        private.read(self.seen, p, text)
+        return text
 
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)

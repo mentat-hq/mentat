@@ -8,6 +8,7 @@ harness now writes what happened from its own records, below the model's text:
 - edits mentat undid because they broke something (edittx),
 - checks: each test/lint command the task ran and its real result,
 - git: commits, push state from git itself (`@{u}..HEAD`), the PR link from `gh pr create`'s output, auto-merge,
+- answers about data: the lines of the chart tool as they are (erg/tool.py), and no p value that the model retells beside them,
 - removed claims: a sentence claiming a push, commit, PR, merge or passing tests that no record backs is dropped
   and named, so the person sees it was taken out.
 
@@ -27,6 +28,9 @@ from .cmdrules import GIT
 from .replytext import sentences, split_keep
 
 FILES_SHOWN = 8
+CHARTS_SHOWN = 2  # answers about data, the last ones: those before them were steps on the way
+SHORT = 3  # words of a reply that is the answer itself ("press P2"), so it stands above the data behind it
+_P_VALUE = re.compile(r"\bp\s*(?:-?values?)?\s*(?:is|of|was|[=<>≤≥:])\s*\**\s*(?:0?\.\d|<)", re.I)
 
 _GIT_CLAIMS = [
     # (claim in the model's text, the record that must back it, why it's removed)
@@ -185,7 +189,8 @@ def gather(root: Path, actions: list[dict], undo: list[tuple[Path, str | None]] 
         git["unpushed"] = int(n) if code == 0 and n.isdigit() else 0
     ran = sum(1 for a in _ok(actions, r"\S") if not a["what"].startswith("check: ")
               and not all(_LOOKING.match(p) for p in re.split(r"&&|\|\|?|;", a["what"])))
-    return {"asked": asked, "ran": ran, "files": files, "reverted": reverted, "checks": checks, "git": git,
+    charts = list(dict.fromkeys(a["lines"] for a in actions if a.get("kind") == "chart" and a.get("lines")))
+    return {"asked": asked, "ran": ran, "charts": charts[-CHARTS_SHOWN:], "files": files, "reverted": reverted, "checks": checks, "git": git,
             "not_run": {k: v for k, v in not_run.items() if k not in checks}}
 
 
@@ -276,7 +281,13 @@ def why(prose: str, facts: dict) -> tuple[str, list[tuple[str, str]]]:
             kept_lines.append(line)
             continue
         marker = _MARKER.match(line).group(0)
-        said = [_backed_part(p, facts) for p in sentences(line[len(marker):])]
+        parts = sentences(line[len(marker):])
+        if facts.get("charts") and not facts.get("ran"):   # no script of its own worked out another one
+            told, parts = parts, [p for p in parts if not _P_VALUE.search(p)]
+            if told and not parts:
+                continue
+            line = marker + " ".join(parts) if len(parts) < len(told) else line
+        said = [_backed_part(p, facts) for p in parts]
         if claims := [c for _, cs in said for c in cs]:
             removed += claims
             line = " ".join(p for p, _ in said if p)
@@ -287,6 +298,16 @@ def why(prose: str, facts: dict) -> tuple[str, list[tuple[str, str]]]:
     if fence:
         kept_lines.append(fence)  # or the facts below would stand inside the code
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip(), removed
+
+
+def data(facts: dict) -> str:
+    """The answers of the chart tool, word for word. What stood in one block of lines becomes bullets, which replytext.tidy leaves alone."""
+    out = []
+    for answer in facts.get("charts") or []:
+        for block in answer.split("\n\n"):
+            rows = block.split("\n")
+            out.append(block if block.startswith("|") or block == answer.split("\n\n")[0] else "\n".join(f"- {r}" for r in rows))
+    return "\n\n".join(out)
 
 
 def _short(text: str, n: int = 90) -> str:
@@ -356,21 +377,24 @@ def report(prose: str, facts: dict) -> str:
         head, _, rest = text.partition("\n\n")
         notes, removed = why(rest, facts)
         fb = bullets(facts, removed)
-        return "\n\n".join(x for x in (head.strip(), "\n".join(f"- {b}" for b in fb), notes) if x)
+        return "\n\n".join(x for x in (head.strip(), "\n".join(f"- {b}" for b in fb), data(facts), notes) if x)
     m = _HARNESS_LEAD.match(text)
     lead = m.group(0).strip() if m else ""
     text = text[m.end():] if m else text
     if missing(facts):
         text = _DONE_LEAD.sub("", text)
-    w, removed = why(text, facts)
-    fb = bullets(facts, removed)
-    if not fb and not removed:
+    copied = {ln.strip() for answer in facts.get("charts") or [] for ln in answer.splitlines()}   # the model repeats them all the same
+    w, removed = why("\n".join(ln for ln in text.splitlines() if not ln.strip() or ln.strip(" -*") not in copied and ln.strip() not in copied), facts)
+    fb, found = bullets(facts, removed), data(facts)
+    if not fb and not removed and not found:
         return str(prose or "").strip()
     done = "Done." if did_work(facts) and not missing(facts) else ""
     # The panel shows only the start of a long text: what went wrong stands above it, the rest of the facts below.
     first = [b for b in fb if b == missing(facts) or b.startswith("Checks: ") and re.search(r"FAILED|NOT RUN|NOT FINISHED", b)]
     top, body = ("\n".join(f"- {b}" for b in fb if (b in first) == up) for up in (True, False))
-    return "\n\n".join(x for x in (lead, top, w or ("" if lead else done), body) if x)
+    if found:
+        w = f"{w}\n\n{found}" if 0 < len(w.split()) <= SHORT else f"{found}\n\n{w}"
+    return "\n\n".join(x for x in (lead, top, w.strip() or ("" if lead else done), body) if x)
 
 
 def pr_url(result: str) -> str:

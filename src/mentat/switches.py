@@ -13,7 +13,10 @@ import re
 
 # Every experiment ends: name -> the last day for its deciding test, "YYYY-MM-DD" (UTC), at most two weeks after it is added.
 # Past that day scripts/ci_guards.py and the tests fail until the switch is on for good or deleted.
-ENDS: dict[str, str] = {"NETGATE": "2027-01-09"}
+ENDS: dict[str, str] = {
+    "NETGATE": "2027-01-09",
+    "CHART_TOOL": "2027-01-09",  # the search and the charts as a tool; test: "why is this going bad" on seven files of bench/ladder/data-demo.py, 6 right
+}
 NAMES = list(ENDS)
 DEFAULT_ON = ["SLIM_TOOLS", "SWA_TRIM", "EDITTX_RUFF", "ERROR_REWIND"]  # graduated: MENTAT_<NAME>=0 (run.py --switch NO_<NAME>) turns one off for an A/B
 

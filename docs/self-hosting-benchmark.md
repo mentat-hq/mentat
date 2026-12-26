@@ -319,6 +319,12 @@ a date at most two weeks out. The date goes in `switches.ENDS`; past it, `script
 **Did it fire?** Every switch above counts itself in the trace's `guards`
 (names: docs/trace-schema.md). A switch that never fired in a run gets no credit or blame for that run.
 
+### `CHART_TOOL`: the search and the charts as a tool (ends Jan 9 2027)
+
+With `MENTAT_CHART_TOOL=1`, a worker gets the tool `chart` when the person names a csv, tsv or parquet file or the project has one in its first two
+levels. It answers what `mentat chart` answers. The report to the person holds its lines word for word, and leaves out a p value that the model retells.
+The test is `bench/ladder/data-why.py`: "why is this going bad?" on seven made-up files, pass at 6 right. No pass by Jan 9: the switch and the tool go.
+
 ### `NETGATE`: the sandbox without a network of its own (ends Jan 9 2027)
 
 With `MENTAT_NETGATE=1`, commands in the sandbox reach the trusted sites, the package servers in `src/mentat/packagehosts.json`

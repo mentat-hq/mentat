@@ -14,6 +14,7 @@ from pathlib import Path
 from . import columns, data, duck, picture, points, spec, stats, tall
 
 SHOWN = 20  # rows of a table in the text
+ASK = "Ask the user: "  # how an answer starts that is a question
 CELLS = 200_000  # groups times shared times
 
 
@@ -40,18 +41,19 @@ class Answer:
 
 
 def answer(path: str | Path, description: str | dict | None = None, home: Path | None = None, stopped: Callable[[], bool] = lambda: False,
-           say: Callable[[str], None] = lambda text: None, draw: bool = False) -> Answer:
-    """The text for one chart, and with `draw` its picture, or what is in the file if there is no description. Raises DataError with a sentence that says how to fix it."""
+           say: Callable[[str], None] = lambda text: None, draw: bool = False, room: int = 0) -> Answer:
+    """The text for one chart, and with `draw` its picture, or what is in the file if there is no description, in about `room` characters. Raises DataError with a sentence that says how to fix it."""
     table = data.table(path, home, stopped, say)
     notes = [f"Note: {n}." for n in table.notes[:8]] + ([f"Note: {len(table.notes) - 8} more columns were changed like these."] if len(table.notes) > 8 else [])
     if not description:
-        return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns)}" + (f"\n{tall.says(table.tall)}" if table.tall and table.tall.sure else "") + "".join(f"\n{n}" for n in notes))
+        rest = (f"\n{tall.says(table.tall)}" if table.tall and table.tall.sure else "") + "".join(f"\n{n}" for n in notes)
+        return Answer(f"{Path(path).name}: {table.rows:,} rows, {len(table.columns):,} columns\n{spec.listed(table.columns, room and room - len(rest) - 100)}{rest}")
     try:
         d = json.loads(description) if isinstance(description, str) else description
     except ValueError as e:
         raise duck.DataError(f"The description is one JSON object, and this isn't valid JSON: {e}.") from None
     if isinstance(d, dict) and isinstance(d.get("ask"), str):
-        return Answer(f"Ask the user: {d['ask']}")
+        return Answer(ASK + d["ask"])
     if wrong := spec.problem(d, table.columns, table.tall):
         raise duck.DataError(wrong)
     used = {d.get(f) for f in ("x", "y", "group")} | {w[0] for w in d.get("where") or []}

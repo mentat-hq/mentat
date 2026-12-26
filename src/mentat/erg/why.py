@@ -14,7 +14,7 @@ def answer(d: dict, table: data.Table, ask: Callable) -> chart.Answer:
     if not y:
         able = [n for n in about.numbers if len(set(table.columns[n].values or "ab")) > 1]
         if len(able) != 1:
-            return chart.Answer(f"Ask the user: which measurement do you mean? {_list(able, 8)}." if able else "The file has no column of measurements.")
+            return chart.Answer(f"{chart.ASK}which measurement do you mean? {_list(able, 8)}." if able else "The file has no column of measurements.")
         y = able[0]
         if wrong := spec.problem(d | {"y": y}, table.columns, table.tall):
             raise duck.DataError(wrong)

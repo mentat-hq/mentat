@@ -40,10 +40,15 @@ LISTED = 150
 Columns = dict[str, Column]
 
 
-def listed(columns: Columns) -> str:
-    """The columns, as the model reads them: the first LISTED of a very wide file."""
-    more = f"\n  and {len(columns) - LISTED:,} more" if len(columns) > LISTED else ""
-    return "\n".join(f"  {name}: {c.says()[:300]}" for name, c in list(columns.items())[:LISTED]) + more
+def listed(columns: Columns, room: int = 0) -> str:
+    """The columns, as the model reads them: the first LISTED of a very wide file, or as many as fit in `room` characters, told more briefly to get more in."""
+    for most in (300, 100, 50, 0):
+        lines = [f"  {name}: {c.says()[:most]}" if most else f"  {name}" for name, c in list(columns.items())[:None if room else LISTED]]
+        if not room or sum(map(len, lines)) + len(lines) <= room:
+            break
+    while room and sum(map(len, lines)) + len(lines) > room:
+        del lines[len(lines) * 9 // 10:]
+    return "\n".join(lines) + (f"\n  and {len(columns) - len(lines):,} more" if len(columns) > len(lines) else "")
 
 
 def problem(d: object, columns: Columns, long: tall.Tall | None = None) -> str:
