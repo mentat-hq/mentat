@@ -1,8 +1,11 @@
-"""The statistics behind a chart: which groups differ, and by how much. Plain Python on small tables that DuckDB has counted.
+"""The statistics behind a chart: which groups differ, by how much, and what moves with what. Plain Python on small tables that DuckDB has counted.
 
 - blocks():  groups measured at the same times or batches. ANOVA with the time as block, then Tukey.
+- inside():  groups measured in the same few categories, such as shifts. Two-way ANOVA with the spread inside each cell, then Tukey.
 - welch():   groups without shared times. Welch's ANOVA, which needs no equal spread, then Games-Howell.
 - pooled():  the same for a handful of values per group, too few to know each group's own spread. One-way ANOVA, then Tukey.
+- changes(): does the difference between groups depend on the batch?
+- line():    does one number move with another?
 tests/test_erg_stats.py checks each against results from R, SciPy and statsmodels.
 """
 from __future__ import annotations
@@ -256,6 +259,54 @@ def blocks(cells: dict[str, list[float]]) -> Groups:
     return _pairs(found, lambda a, c: (error, df))
 
 
+def inside(cells: dict[tuple[str, str], tuple[int, float, float]]) -> Groups | None:
+    """Each group's count, mean and variance in each category. None if a cell is missing or none has two values."""
+    groups, places = list(dict.fromkeys(g for g, _ in cells)), list(dict.fromkeys(p for _, p in cells))
+    k, df = len(groups), sum(n for n, _, _ in cells.values()) - len(cells)
+    if k < 2 or len(places) < 2 or len(cells) != k * len(places) or df < 1:
+        return None
+    noise = math.fsum((n - 1) * max(v, _rounding(n, m)) for n, m, v in cells.values()) / df
+    every = {p: sum(cells[g, p][0] for g in groups) for p in places}
+    at = {p: math.fsum(cells[g, p][0] * cells[g, p][1] for g in groups) / every[p] for p in places}
+    # each group against the last one, with the categories' own differences taken out
+    free = groups[:-1]
+    left = [[(sum(cells[g, p][0] for p in places) if g == h else 0) - math.fsum(cells[g, p][0] * cells[h, p][0] / every[p] for p in places) for h in free] for g in free]
+    right = [math.fsum(cells[g, p][0] * (cells[g, p][1] - at[p]) for p in places) for g in free]
+    back = _inverse(left)
+    gaps = dict(zip(groups, [math.fsum(a * b for a, b in zip(row, right)) for row in back] + [0.0]))
+    f = math.fsum(gaps[g] * b for g, b in zip(free, right)) / (k - 1) / noise
+    base = math.fsum(at[p] - math.fsum(cells[g, p][0] * gaps[g] for g in groups) / every[p] for p in places) / len(places)
+    number = {g: i for i, g in enumerate(free)}
+
+    def error(a, c):
+        i, j = number.get(a), number.get(c)
+        both = (back[i][i] if i is not None else 0) + (back[j][j] if j is not None else 0) - (2 * back[i][j] if i is not None and j is not None else 0)
+        return math.sqrt(both * noise), df
+    # each mean is taken over the categories in equal parts, so where a group has few readings in one of them it is known less well
+    weight = [math.fsum(cells[g, p][0] / every[p] for p in places) / len(places) for g in free]
+    base_error = math.fsum(1 / n for n in every.values()) / len(places) ** 2
+
+    def own(g):
+        c = [(g == h) - w for h, w in zip(free, weight)]
+        return base_error + math.fsum(a * b * v for a, row in zip(c, back) for b, v in zip(c, row))
+    errors = {g: (math.sqrt(own(g) * noise), df) for g in groups}
+    found = Groups("Two-way ANOVA", f, (k - 1, df), f_tail(f, k - 1, df), None, {g: base + gaps[g] for g in groups}, errors=errors)
+    return _pairs(found, error)
+
+
+def _inverse(m: list[list[float]]) -> list[list[float]]:
+    n = len(m)
+    rows = [[*row, *(float(i == j) for j in range(n))] for i, row in enumerate(m)]
+    for i in range(n):
+        best = max(range(i, n), key=lambda r: abs(rows[r][i]))
+        rows[i], rows[best] = rows[best], rows[i]
+        rows[i] = [x / rows[i][i] for x in rows[i]]
+        for r in range(n):
+            if r != i and rows[r][i]:
+                rows[r] = [x - rows[r][i] * y for x, y in zip(rows[r], rows[i])]
+    return [row[n:] for row in rows]
+
+
 def _rounding(n: int, mean: float) -> float:
     """The least variance a group can have: its mean, added up from n values, is only this exact."""
     return max(n ** 3 * (2.3e-16 * mean) ** 2, 1e-100)
@@ -312,3 +363,46 @@ def _pairs(found: Groups, error) -> Groups:
             q = abs(gap) / e * math.sqrt(2) if e else math.inf if gap else 0.0
             found.pairs[a, c] = Pair(gap, e, df, 0.0 if math.isinf(q) else range_tail(q, len(names), df))
     return found
+
+
+def changes(cells: dict[tuple[str, str], tuple[int, float, float]]) -> tuple[float, tuple[float, float], float] | None:
+    """Each group's count, mean and variance in each batch: F, its degrees of freedom and p for gaps that differ by batch. None if a cell is missing."""
+    groups, places = list(dict.fromkeys(g for g, _ in cells)), list(dict.fromkeys(p for _, p in cells))
+    k, b = len(groups), len(places)
+    dfe = sum(n for n, _, _ in cells.values()) - k * b
+    if k < 2 or b < 2 or len(cells) != k * b or dfe < 1:
+        return None
+    row, col = dict.fromkeys(groups, 0.0), dict.fromkeys(places, 0.0)
+    for _ in range(10_000):  # each group's and each batch's own share, weighted by the counts, which may be very unequal
+        new = {g: math.fsum(cells[g, p][0] * (cells[g, p][1] - col[p]) for p in places) / sum(cells[g, p][0] for p in places) for g in groups}
+        col = {p: math.fsum(cells[g, p][0] * (cells[g, p][1] - new[g]) for g in groups) / sum(cells[g, p][0] for g in groups) for p in places}
+        moved, row = max(abs(new[g] - row[g]) for g in groups), new
+        if moved <= 1e-13 * max(map(abs, row.values())):
+            break
+    left = math.fsum(n * (m - row[g] - col[p]) ** 2 for (g, p), (n, m, _) in cells.items())
+    noise = math.fsum((n - 1) * max(v, _rounding(n, m)) for n, m, v in cells.values()) / dfe
+    df = (k - 1) * (b - 1)
+    f = left / df / noise
+    return f, (df, dfe), f_tail(f, df, dfe)
+
+
+@dataclass
+class Line:
+    r: float
+    p: float
+    slope: float
+    low: float  # 95% range of the slope
+    high: float
+
+
+def line(n: int, sx: float, sy: float, r: float) -> Line:
+    """From the count, both standard deviations and the correlation."""
+    if n < 3 or not sx or not sy or math.isnan(r):
+        raise ValueError("needs three values or more that aren't all the same")
+    r, slope = max(-1.0, min(1.0, r)), r * sy / sx
+    rest = 1 - r * r
+    if rest <= 1e-15:
+        return Line(r, 0.0, slope, slope, slope)
+    error = abs(sy / sx) * math.sqrt(rest / (n - 2))
+    side = _solve(lambda t: t_tail(t, n - 2), LIMIT) * error
+    return Line(r, t_tail(slope / error, n - 2), slope, slope - side, slope + side)
