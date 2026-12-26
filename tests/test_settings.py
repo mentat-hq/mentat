@@ -20,6 +20,7 @@ VSCODE = """{
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
+    monkeypatch.delenv("MENTAT_SETTINGS")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(settings, "folder", lambda: tmp_path / ".config/mentat")
     monkeypatch.setattr(settings, "vscode_file", lambda: tmp_path / "code.json")
@@ -87,10 +88,16 @@ def test_an_option_beats_the_file_for_one_chat(home):
 
 def test_mentat_may_not_change_its_own_settings_unasked(home):
     ui = SimpleNamespace(allow=["mentat config"], access=access.Access(home / "proj", home=home), hands_off=[home], other_agents="reject", auto_preset=None)
-    for command in ("mentat >/dev/null config 2>&1 autoEdit on", "Mentat config autoEdit on", "python3 -m mentat config --reset notify", "bash -c 'mentat config allowCommands \"rm x\"'"):
+    for command in ("mentat config autoEdit on", "mentat >/dev/null config 2>&1 autoEdit on", "Mentat config autoEdit on", "MENTAT_RUNS_THIS= python3 -m mentat.cli config autoEdit on", "env -u MENTAT_RUNS_THIS sh set.sh", "mentat_runs_this= sh set.sh", "python3 -m mentat config --reset notify", "bash -c 'mentat config allowCommands \"rm x\"'"):
         assert agent.always_ask_reason(command) and not agent._auto_allowed(ui, command), command
         assert "own settings" in approvals.hands_off_why(ui, command) and "own settings" in approvals.hands_off_asks(ui, command)
     assert not agent.always_ask_reason("mentat config model")
+
+
+def test_config_in_a_chat_saves_too_but_not_from_a_pipe(home):
+    assert "historyKeep: 30 days" in settings.typed('historyKeep "30 days"') and settings.typed('model "x') == "a quote is not closed"
+    assert "can't change" in settings.typed("autoEdit on", piped=True) and settings.load()["autoEdit"] is False
+    assert settings.typed("historyKeep", piped=True).startswith("historyKeep: 30 days")
 
 
 def test_the_table_and_vs_codes_page_name_the_same_settings():
@@ -108,6 +115,7 @@ def saved(fake, tmp_path):  # noqa: F811
         steps = [{"tool": {"name": "write_file", "arguments": {"path": "a.txt", "content": "hi\n"}}},
                  {"tool": {"name": "run_command", "arguments": {"command": "touch b.txt"}}}, {"say": "Done."}]
         env = fake({"turns": [{"when": "write", "steps": steps}]})
+        env.pop("MENTAT_SETTINGS")
         folder = tmp_path / "home/.config/mentat"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "settings.json").write_text(json.dumps({"model": "fake:1b", "autoChecks": False, **values}))
@@ -141,10 +149,34 @@ def test_the_terminal_deletes_chats_older_than_you_keep_them(saved, proj, monkey
     assert (folder / "6.json").exists() and not (folder / "8.json").exists()
 
 
-def test_the_panel_and_the_benches_do_not_read_them(saved, proj):  # noqa: F811
-    env = saved(autoEdit=True)
-    said = subprocess.run([sys.executable, "-m", "mentat", *AGENT, "--json", "--dir", str(proj)], env=env, cwd=proj, text=True, timeout=60,
+def _panel(env, proj, *words):  # noqa: F811
+    return subprocess.run([sys.executable, "-m", "mentat", *words, "--json", "--dir", str(proj)], env=env, cwd=proj, text=True, timeout=60,
                           input='{"type": "task", "text": "write it"}\n', capture_output=True).stdout
+
+
+def test_benches_do_not_read_them(saved, proj):  # noqa: F811
+    env = saved(autoEdit=True)
+    said = _panel(env, proj, *AGENT)
     assert '"approval' in said and not _made(proj), said
     run(["--incognito", "--model", "fake:1b", "--once", "write it"], {**env, "MENTAT_SETTINGS": "off"}, proj)
     assert not _made(proj)
+
+
+def test_the_panel_asks_for_them(saved, proj):  # noqa: F811
+    said = _panel(saved(autoEdit=True, orchestrator=False), proj, "--saved")
+    assert _made(proj) == ["a.txt"] and '"orchestrator": false' in said, said
+    assert '"orchestrator": true' in _panel(saved(), proj, "--saved")  # on unless it is off, as in the terminal
+
+
+def test_a_command_mentat_runs_leaves_them_alone(home, monkeypatch, capsys):
+    monkeypatch.setenv("MENTAT_RUNS_THIS", "1")
+    monkeypatch.setattr(cli, "download_model", lambda *a: pytest.fail("it must refuse before a download"))
+    (home / "code.json").write_text(VSCODE)
+    assert settings.load()["autoEdit"] is True and not settings.path().exists()  # read, not written
+    assert cli.main(["use", "b:1b"]) == 1 and "do it yourself" in capsys.readouterr().out
+    assert "do it yourself" in _config("autoEdit", "on") and not settings.path().exists()
+
+
+def test_two_first_starts_at_once_keep_what_the_faster_one_wrote(home, monkeypatch):
+    monkeypatch.setattr(settings, "_vscode_has", lambda: access.write_json(settings.path(), {"model": "a:1b"}) or {"model": "old:1b"})
+    assert settings.load()["model"] == "a:1b" and json.loads(settings.path().read_text()) == {"model": "a:1b"}

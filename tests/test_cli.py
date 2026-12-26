@@ -176,7 +176,7 @@ SMOKE = {
     "gpu": (["gpu", "--json"], '"engine"'),
     "loops": (["loops"], "No open loops."),
     "pr": None,  # asks GitHub; covered by test_prwatch.py
-    "use": (["use", "fake:1b", "--dry-run"], "mentat now uses fake:1b"),
+    "use": (["use", "fake:1b", "--dry-run"], "mentat would use fake:1b"),
     "config": (["config", "model"], "model: "),
     "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),

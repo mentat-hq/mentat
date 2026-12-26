@@ -292,7 +292,8 @@ def _checkout_puts_files_back(command: str, depth: int = 0) -> bool:
     return False
 
 # mentat's saved settings hold for every later chat: only the person changes them (`mentat config NAME VALUE`).
-_OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+config(?:\s+>\s+\S+)*\s+[^\s;>]+(?:\s+>\s+\S+)*\s+[^\s;>]"), "changes mentat's own settings")]
+_OWN_SETTINGS = [(re.compile(r"(?i)(?<![\w.-])mentat(?:\.exe|\.cli|\.__main__)?(?:\s+>\s+\S+)*\s+config(?:\s+>\s+\S+)*\s+[^\s;>]+(?:\s+>\s+\S+)*\s+[^\s;>]"), "changes mentat's own settings"),
+                 (re.compile("(?i)MENTAT_RUNS_THIS"), "changes mentat's own settings")]
 
 _INTEROP_EXES = frozenset({"wsl.exe", "wslg.exe", "bash.exe", "powershell.exe", "pwsh.exe", "cmd.exe"})
 

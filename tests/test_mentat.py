@@ -189,14 +189,11 @@ def test_setup_dry_run_linux_without_a_gpu(monkeypatch, capsys):
     assert "TypeError" not in capsys.readouterr().out
 
 
-def test_use_sets_the_extensions_model(monkeypatch, tmp_path):
-    settings = tmp_path / "settings.json"
-    settings.write_text('{"editor.fontSize": 14}')
+def test_use_saves_the_model_for_both(monkeypatch):
+    monkeypatch.delenv("MENTAT_SETTINGS")
     monkeypatch.setattr(cli, "detect", lambda: fake_machine())
     monkeypatch.setattr(cli.engine, "complete", lambda m: True)
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: settings)
-    assert cli.main(["use", "qwen3:4b"]) == 0
-    assert json.loads(settings.read_text()) == {"editor.fontSize": 14, "mentat.model": "qwen3:4b"}
+    assert cli.main(["use", "qwen3:4b"]) == 0 and cli.settings.load()["model"] == "qwen3:4b"
 
 
 def test_setup_tier_override(monkeypatch, capsys):

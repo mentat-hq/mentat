@@ -399,7 +399,8 @@
    "cli": [
     "chat --dir",
     "chat --once",
-    "chat --json"
+    "chat --json",
+    "chat --saved"
    ],
    "ui": [],
    "exempt": "cli-only",
@@ -598,7 +599,8 @@
   {
    "id": "settings-page",
    "cli": [
-    "config"
+    "config",
+    "/config"
    ],
    "ui": [
     "command:mentat.openSettings",

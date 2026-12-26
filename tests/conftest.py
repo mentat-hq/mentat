@@ -51,6 +51,7 @@ def _same_hardware_tier_everywhere(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("MENTAT_MODELS_DIR", str(tmp_path_factory.getbasetemp() / "no-engine" / "models"))
     monkeypatch.setenv("MENTAT_MODEL_ENSURE", "off")
     monkeypatch.setenv("MENTAT_TRACE", "0")
+    monkeypatch.setenv("MENTAT_SETTINGS", "off")  # the extension (node tests) must not write this person's settings
     yield
     for k in list(os.environ):
         if (k.startswith(("MENTAT_", "OLLAMA_", "GIT_"))) and k not in keep:

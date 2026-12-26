@@ -98,9 +98,14 @@ def cmd_models(args: argparse.Namespace) -> int:
 # ---------- use ----------
 
 def cmd_use(args: argparse.Namespace) -> int:
-    """Download a model if needed and make it the mentat extension's model, keeping everything else."""
+    """Download a model if needed and save it as your model, for the terminal and VS Code."""
     r = Runner(dry_run=args.dry_run)
     model = args.model
+    try:
+        r.dry_run or settings.may_change()
+    except ValueError as e:
+        bad(str(e))
+        return 1
     if r.dry_run or not engine.complete(model):
         if not r.dry_run and offline.is_on() and model not in llm.local_models():
             bad("offline mode is on; run 'mentat offline off' to download, then turn it back on")
@@ -109,11 +114,14 @@ def cmd_use(args: argparse.Namespace) -> int:
         model = download_model(r, model)
         if model is None:
             return 1
-    args.model = model
-    settings = vscode.user_settings_path(detect().os)
-    if settings:
-        vscode.merge_json_file(settings, {"mentat.model": args.model}, r)
-        ok(f"mentat now uses {args.model}. If VS Code is open: Ctrl+Shift+P > Developer: Reload Window.")
+    if not r.dry_run:
+        settings.load()  # the first time it takes over what VS Code has
+        try:
+            settings.save({"model": model})
+        except (OSError, ValueError) as e:
+            bad(str(e))
+            return 1
+    ok(f"mentat {'would use' if r.dry_run else 'now uses'} {model}, in the terminal and in VS Code.")
     return 0
 
 
@@ -141,16 +149,6 @@ def download_model(r: Runner, model: str) -> str | None:
     return model
 
 
-def _panel_model(os_name: str) -> str:
-    """mentat.model from VS Code's user settings ("" when unset or unreadable)."""
-    path = vscode.user_settings_path(os_name)
-    try:
-        data = json.loads(vscode.strip_jsonc(path.read_text(encoding="utf-8")) or "{}") if path and path.is_file() else {}
-    except (OSError, ValueError):
-        data = {}
-    return str((data if isinstance(data, dict) else {}).get("mentat.model") or "").strip()
-
-
 def mentat_defaults(m: Machine | None = None) -> set[str]:
     """mentat's own default for this machine: its tier's model.
     Only it installs without asking (#437). Anything else (another tier's 30B model, a name typed
@@ -160,10 +158,9 @@ def mentat_defaults(m: Machine | None = None) -> set[str]:
 
 
 def models_in_use(m: Machine | None = None, model: str | None = None) -> list[str]:
-    """The model this machine runs: the panel's (else the tier's). `model` comes from the extension (profiles, workspace,
-    Remote-WSL); None reads VS Code's user settings, so `mentat update` in a terminal follows the panel too."""
+    """The model this machine runs: the saved one (else the tier's). `model` comes from the extension."""
     m = m or detect()
-    return [(_panel_model(m.os) if model is None else model).strip() or pick_tier(m.vram_gb).model]
+    return [(settings.load()["model"] if model is None else model).strip() or pick_tier(m.vram_gb).model]
 
 
 def default_models(m: Machine | None = None, model: str | None = None) -> list[str]:
@@ -681,13 +678,22 @@ def cmd_try(args: argparse.Namespace) -> int:
 # ---------- agent ----------
 
 def cmd_config(args: argparse.Namespace) -> int:
+    if args.words[:1] in (["take-over"], ["save"]):
+        try:
+            print(settings.exchange(args.words))
+        except (OSError, ValueError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     done, said = settings.command(args.words)
     print(said) if done else bad(said)
     return 0 if done else 1
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
-    settings.fill(args, None if args.json else settings.load())  # the panel gives its own with each start
+    settings.fill(args, settings.load() if args.saved or not args.json else None)
+    if args.json and args.saved:  # the panel has a conductor and worktrees unless they are off
+        args.orchestrator, args.worktrees = args.orchestrator is not False, args.worktrees is not False
     if getattr(args, "temperature", None) is not None:  # env, so workers get it too
         os.environ["MENTAT_TEMPERATURE"] = str(args.temperature)
     if getattr(args, "seed", None) is not None:
@@ -1169,6 +1175,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="hardware tier: model and limits for this machine (default: auto, from VRAM; "
                          "MENTAT_VRAM_GB=N simulates a smaller GPU)")
     ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
+    ag.add_argument("--saved", action="store_true", help="with --json: start with your saved settings, as the terminal chat does")
     ag.set_defaults(func=cmd_agent)
 
     o = sub.add_parser("offline", help="download no models or engine (on/off/status)")
