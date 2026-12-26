@@ -73,7 +73,7 @@ def test_steer_message_joins_at_next_step(tmp_path: Path):
     assert ids == [7]
     assert seen[2][-1]["content"] == agent.STEER_CONTINUE
     second = seen[1]
-    assert second[-1] == {"role": "user", "content": "use tabs not spaces"}
+    assert second[-1] == {"role": "user", "content": "use tabs not spaces", "steer": True}   # kept when the chat is shortened
     assert second[-2]["role"] == "tool"
 
 

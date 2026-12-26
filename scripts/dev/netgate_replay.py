@@ -4,6 +4,7 @@ twice with the switch off and twice on, in turns. Nothing leaves this computer: 
 
     uv run python scripts/dev/netgate_replay.py [--json FILE] [--only TEXT]
     ... --real    # installs from the real package servers instead, into a folder that is deleted. Needs the network
+    ... --more    # the same with Maven, Gradle, Go and git lfs, which GitHub's computers have (.github/workflows/netgate.yml)
 """
 from __future__ import annotations
 
@@ -140,12 +141,16 @@ def replay(shapes: dict, on: bool, folder: Path, ports: dict[str, int], pem: Pat
             text = text.replace(x, y)
         text = re.sub(r"duration_ms [\d.]+|\d+(\.\d+)?m?s\b|\d{1,2}:\d\d(?:[AP]M)?\b|\b[0-9a-f]{7,40}\b|[A-Z][a-z]{2} +\d+", "#", text)
         out[shape] = (code, text, took, len(cards))
+    gate = sietch.ROOM.net is not None
     sietch.ROOM.end()
+    if on and not gate:
+        print("no verdict: the gate isn't in use here")
+        raise SystemExit(2)
     return out
 
 
-def verdict(shapes: dict, off: list[dict], on: list[dict]) -> dict:
-    """From the runs with the switch off and on. A command that fails or changes its answer without the switch tells nothing: no verdict."""
+def verdict(shapes: dict, off: list[dict], on: list[dict], real: bool = False, any_speed: bool = False) -> dict:
+    """From the runs with the switch off and on. Of the `real` installs none may be lost: each stands for a whole package manager. A command that fails or changes its answer without the switch tells nothing: no verdict."""
     work = [*shapes["plain"], *shapes["install"]]
     unsure = [s for s in work if any(r[s][0] or r[s][1] != off[0][s][1] for r in off)]
     lost = {g: [s for s in shapes[g] if any(r[s][:2] != off[0][s][:2] for r in on)] for g in ("plain", "install")}
@@ -154,15 +159,21 @@ def verdict(shapes: dict, off: list[dict], on: list[dict]) -> dict:
     open_still = [s for s in shapes["closed"] if any(r[s][0] for r in off) or not all(r[s][0] for r in on)]
     cards = [s for s in off[0] if max(r[s][3] for r in on) > min(r[s][3] for r in off)]
     return {"shapes": len(off[0]), "lost": lost, "slower_ms": round(slower, 1), "cards": cards, "open_still": open_still, "unsure": unsure,
-            "keep": None if unsure else slower <= 50 and not cards and share["plain"] <= .05 and share["install"] <= .10 and not open_still}
+            "keep": None if unsure else (any_speed or slower <= 50) and not cards and share["plain"] <= .05 and share["install"] <= (0 if real else .10) and not open_still}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--json"), ap.add_argument("--only", default=""), ap.add_argument("--real", action="store_true")
+    ap.add_argument("--json"), ap.add_argument("--only", default=""), ap.add_argument("--real", action="store_true"), ap.add_argument("--more", action="store_true")
+    ap.add_argument("--any-speed", action="store_true", help="the time counts for nothing: on a shared computer it says little")
     args = ap.parse_args()
     shapes = json.loads((ROOT / "tests/fixtures/net_shapes.json").read_text())
-    shapes = {g: [s for s in shapes["real" if args.real else g] if args.only in s and (not args.real or g == "install")] for g in GROUPS}
+    if args.real or args.more:
+        shapes = {"install": [*shapes["real"], *(shapes["more"] if args.more else [])]}
+    shapes = {g: [s for s in shapes.get(g, []) if args.only in s] for g in GROUPS}
+    if not any(shapes.values()):
+        print("no verdict: no such command")
+        return 2
     if not approvals.sandbox_ready() or not sietch.ROOM.enter():
         print("no verdict: the shared sandbox can't start here")
         return 2
@@ -170,6 +181,7 @@ def main() -> int:
         os.environ.pop(v, None), os.environ.pop(v.upper(), None)
     look = socket.getaddrinfo
     netgate.socket.getaddrinfo = lambda h, *a, **k: look("127.0.0.1" if h == "pkg.corp" else h, *a, **k)
+    (Path.home() / ".cache").mkdir(exist_ok=True)  # a new computer has none
     with tempfile.TemporaryDirectory(dir=Path.home() / ".cache") as d:
         site(Path(d) / "site")
         pem, key = Path(d) / "ca.pem", Path(d) / "key.pem"
@@ -190,7 +202,7 @@ def main() -> int:
         sites.trusted = lambda access: [f"pkg.corp:{ports['web']}", f"pkg.corp:{ports['tls']}"]
         runs = [(x, replay(shapes, x, Path(d), ports, pem)) for x in (False, True, True, False)]
     off, on = ([r for y, r in runs if y is x] for x in (False, True))
-    result = verdict(shapes, off, on)
+    result = verdict(shapes, off, on, args.real or args.more, args.any_speed)
     for s in off[0]:
         if len({r[s][:2] for r in (*off, *on)}) > 1:
             print(f"--- {s}", *(f"  {x} {r[s][0]}: {r[s][1][-250:]!r}" for x, rs in (("off", off), ("on ", on)) for r in rs), sep="\n")

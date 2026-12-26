@@ -5,8 +5,8 @@ name: real-vscode
 # A PR that changes no UI file passes in a few seconds, so only UI PRs wait for it. All of src/mentat counts as UI: the
 # pictures show what the agent answers, and #1276 changed that unseen (issue 1280).
 # A UI run draws ALL recipes and scores ALL states, split across 12 parallel "draw i/12" jobs (each runs its
-# share of the recipes in real VS Code, dealt out by measured time, then draws those states' approved mockups). The job named "real-vscode" (the
-# required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
+# share of the recipes in real VS Code, two side by side and dealt out by measured time, then draws those states'
+# approved mockups). The job named "real-vscode" (the required check) merges their folders, scores every state against its mockup (gate 90) and checks coverage,
 # exactly as one job would, and fails if any shard failed or did not finish.
 # The merge queue doesn't draw again what the PR already passed: if the queue commit has exactly the inputs of a run
 # that passed for that PR (scripts/ui_pass.py), that pass counts. If main changed any input since, it draws everything,
@@ -164,6 +164,7 @@ jobs:
         env:
           MENTAT_VSCODE: /usr/share/code/code
           MENTAT_REAL_NO_GUARD: "1"
+          MENTAT_REAL_LANES: "2"  # recipes side by side: they mostly wait, and a runner has 4 cores
           MENTAT_KEEP_SSH_HOSTS: "1"  # the mockup step below draws the same SSH recipes; the runner is thrown away
         run: |
           scripts/real-vscode-ci.sh --shard ${{ matrix.shard }}/12 --regions --out "$RUNNER_TEMP/real-vscode"

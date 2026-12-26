@@ -23,7 +23,7 @@ from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
 from . import sietch, signin, sites, difftext, edittx, lineends, links, main_guard, newfolders
-from . import secretscan
+from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
 
@@ -521,10 +521,12 @@ class Workspace:
     on_worktree: object = None  # called with the new Worktree as soon as it exists (the chat remembers it at once)
     # Checks run in this task ({command: (passed, result line)}), for the PR's "How it was tested" (prtext).
     checks_seen: dict = field(default_factory=dict)
+    stopped_sends: int = 0  # searches and posts that private.py refused
     checks_epoch: dict = field(default_factory=dict)  # {command: len(undo)} so PR body shows final-epoch checks only
     pushed: set = field(default_factory=set)  # HEAD at each `git push` that worked: a shallow clone has no other trace of it
     tests_ok_at: int | None = None  # len(undo) when a test run last passed: PR create/merge waits for one after edits
     issues_read: list = field(default_factory=list)  # messages and `gh issue ...` output: issue numbers a PR may name
+    seen: private.Seen = field(default_factory=private.Seen)  # figures from read files, which no search may hold
     prepush_failed_at: int | None = None  # len(undo) when scripts/prepush.sh failed: blocks PR create/merge until fixed
     pr_rejects: int = 0  # PR texts sent back as walls; after one, the harness cleans the next one up itself
     # Edit transactions (edittx): each edit is compiled/imported/tested on save and undone if it broke what worked.
@@ -857,6 +859,7 @@ class Workspace:
         default_end = min(len(lines), s + 299) if end is None else min(len(lines), int(end))
         if s == 1 and default_end == len(lines):
             self.unread.discard(p)
+        private.read(self.seen, p, "\n".join(lines[s - 1:default_end]))
         body = "\n".join(f"{i:5} {lines[i - 1]}" for i in range(s, default_end + 1))
         if end is None and default_end < len(lines):
             body += f"\n...(showing lines {s}-{default_end} of {len(lines)}; pass start/end for more)"
@@ -1232,6 +1235,10 @@ class Workspace:
         leaks = self._secrets_in(command)
         if leaks:
             return leaks
+        if getattr(self.ui, "hands_off", None) and (why := private.stops(self.seen, self.access, command, self.stopped_sends, self.root)):
+            self.stopped_sends += 1
+            self.ui.info("Not run: " + why.partition("NOT RUN: ")[2].partition(". ")[0] + ".")
+            return why
         if self.use_worktree:
             why = worktree_mod.branch_switch_blocked(command)
             # a plain folder of projects has no worktree
@@ -1446,6 +1453,7 @@ class Workspace:
                         f"It may not have finished. {why_hint} Don't rerun it unchanged."
                         + (f"\nLast output:\n{tail}" if tail else "\nIt printed nothing."))
             out = "".join(chunks).strip()
+            private.printed(self.seen, command, out[-9000:])  # the model sees the last 8000
             if held := read_guard_log(stopped):  # guard/git or guard/gh: a push or delete the words didn't show
                 self.ui.info(f"mentat stopped part of this command: {held}. Asking before running it again.")
                 again = self.run_command(orig, timeout, _ask=held[:1].upper() + held[1:])

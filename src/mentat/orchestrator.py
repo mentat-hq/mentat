@@ -24,6 +24,7 @@ from . import hardware
 from . import version as version_mod
 from . import agent as agent_mod, replytext, silence
 from . import facts as facts_mod
+from . import private
 from .cmdrules import GIT
 from . import prtext as pr_mod
 from . import worktree as worktree_mod
@@ -454,6 +455,7 @@ class Orchestrator:
         self.pending_steer: list[dict] = []  # steer typed before a worker exists; handed to the next worker
         self.lock = threading.Lock()
         self.issues_read: list[str] = []
+        self.seen = private.Seen()
         self._restart_note: str | None = None
         self.restarts = 0
         self.restart_counts: dict[str, int] = {}  # restarts per kind for this request (#314: one budget each)
@@ -477,6 +479,7 @@ class Orchestrator:
         self.target_branch = ""
         self._save_worktree()
         self.messages = self.messages[:1]
+        self.seen = private.Seen()
         self.worker_runs = 0
         self.was_cancelled = False
         self.actions = []
@@ -526,6 +529,7 @@ class Orchestrator:
             self.issues_read += [str(m.get("content")) for m in self.messages if m.get("role") == "user"
                                  and str(m.get("content")) not in self.issues_read]
             ws.issues_read = self.issues_read
+            ws.seen = self.seen  # figures that an earlier worker read
             ws.in_worker = True  # no bench or nested mentat from a worker (#315)
         if self.worktrees and ws is not None and hasattr(ws, "use_worktree"):
             ws.use_worktree = True
