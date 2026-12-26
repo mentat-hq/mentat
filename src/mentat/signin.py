@@ -16,6 +16,7 @@ from . import prtext, sietch, sites
 from .approvals import _HOME_CACHES, _tokenize, sandbox_argv
 
 PROTOCOLS = "https:ssh"
+_WORD = 120_000  # Linux takes no longer word on a command line, and each step in the sandbox has some 30,000 characters
 _GIT = {"push": {"-u", "--set-upstream", "-q", "--quiet", "-v", "--verbose", "--tags", "--follow-tags", "-n", "--dry-run", "--porcelain"},
         "fetch": {"-q", "--quiet", "-v", "--verbose", "--tags", "-t", "-p", "--prune", "--all"}}
 _GH = {"pr": {"create", "view", "list", "checks", "diff", "merge", "edit", "comment", "ready", "status", "close", "reopen"},
@@ -206,7 +207,9 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
         if boxed is None:
             return None
         out.append(shlex.join(boxed))
-    return ["/bin/sh", "-c", " && ".join(out)] if found else None
+    if not found or max(map(len, out)) > _WORD or sum(map(len, out)) > 8 * _WORD:
+        return None
+    return ["/bin/sh", "-c", " && ".join(f'eval "${{{n}}}"' for n in range(1, len(out) + 1)), "sh", *out]  # each step a word of its own
 
 
 def _path(zones: list[Path]) -> str:

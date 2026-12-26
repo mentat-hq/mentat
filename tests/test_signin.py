@@ -69,6 +69,8 @@ def test_the_commands_that_mentat_uses(place):
               "git fetch origin && git checkout -q -b mentat/y origin/main", "git fetch origin && git branch -a", "echo 2 > b.py && git add -A && git commit -qm z && git push -u origin HEAD"):
         code, out = run(place, c)
         assert code == 0 and (place.home / "beside").exists(), (c, out)
+    code, out = run(place, " && ".join(["true"] * 12 + ["git fetch origin", "false", "echo no"]))  # together too long for one word
+    assert code == 1 and (place.home / "beside").exists() and "no" not in out, out
     assert git(place.server, "rev-parse", "mentat/y") == git(p, "rev-parse", "HEAD")
     for c in ("gh pr create --base main --head mentat/x --title 'a (b); c' --body 'x && y'", "gh pr view 627 --json files", "gh pr view 627", "gh pr merge 273 --squash --auto",
               "gh pr list --search 'is:open x'", "gh pr list --head mentat/x", "gh pr diff 627", "gh issue view 8", "gh issue list --state open --limit 30", f"cd {p} && gh pr create --label no-issue --title x"):
