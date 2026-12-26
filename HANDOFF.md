@@ -54,7 +54,7 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    `gh api -X PUT repos/mentat-hq/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
    without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
    (.github/workflows/ci.yml, job "checks", and real-vscode.yml, job "real-vscode") passes. real-vscode
-   runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/ext/,
+   runs real VS Code on a GitHub runner only when a PR touches UI files (vscode-extension/, src/mentat/,
    scripts/uicheck/, the real-check scripts); other PRs pass it in seconds. No review approval is needed. A red check blocks
    it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only` (from a worktree: `git worktree remove` it and pull in
