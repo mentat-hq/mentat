@@ -309,8 +309,8 @@ def _env(top: Path, zones: list[Path], env: dict[str, str] | None) -> list[str] 
     git, own = top / ".git", next(iter(sietch.git_folders(top, Path.home())), top / ".git")
     if git.is_file():
         try:
-            git = (top / sietch._small(git).partition("gitdir:")[2].strip()).resolve()
-        except OSError:
+            git = sietch.leads_to(git)
+        except (OSError, RuntimeError, ValueError):
             return None
     if not own.is_dir() or not (git / "HEAD").exists() or git != own.resolve() and not git.is_relative_to(own.resolve()):
         return None

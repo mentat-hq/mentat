@@ -422,19 +422,32 @@ def _small(p: Path) -> str:
         return f.read(100_000).decode(errors="replace")
 
 
+def _path_in(p: Path, before: str = "", ends: str = "\r\n") -> str:
+    """The path in one of git's small files, as git itself reads it: every blank counts, but for line ends at the very end.
+    ValueError for what git doesn't take, or what could mean another path to it than to Python."""
+    text = _small(p).rstrip(ends)
+    if not text.startswith(before) or not 0 < len(text) - len(before) < 4096 or "\0" in text or "\ufffd" in text:
+        raise ValueError("not a path")
+    return text[len(before):]
+
+
+def leads_to(dotgit: Path) -> Path:
+    """The folder that a .git file sends git to."""
+    return (dotgit.parent / _path_in(dotgit, "gitdir: ")).resolve()
+
+
 def git_folders(folder: Path, home: Path) -> list[Path]:
     """Where a worktree or a submodule keeps its git files: the main checkout's .git. Only when that place points back
     here, since a command can write any path into the .git file."""
     dotgit = folder / ".git"
     try:
-        m = re.match(r"gitdir:\s*(.+)", _small(dotgit).strip()) if dotgit.is_file() else None
-        if not m:
+        if not dotgit.is_file():
             return []
-        at = (folder / m.group(1)).resolve()
+        at = leads_to(dotgit)
         if at.parent.name == "worktrees":
-            back, repo = Path(_small(at / "gitdir").strip()), at.parent.parent
+            back, repo = Path(_path_in(at / "gitdir", ends=" \t\r\n")), at.parent.parent
             back = (at / back).resolve()  # git can write it relative
-            if (at / _small(at / "commondir").strip()).resolve() != repo:
+            if (at / _path_in(at / "commondir")).resolve() != repo:
                 return []
         else:
             w = re.search(r"(?m)^\s*worktree\s*=\s*(.+)$", _small(at / "config"))
@@ -479,7 +492,7 @@ def _trees(git: Path, zones: list[Path]) -> list[Path]:
     out = []
     for f in git.glob("worktrees/*/gitdir"):
         try:
-            top = (f.parent / _small(f).strip()).resolve().parent
+            top = (f.parent / _path_in(f, ends=" \t\r\n")).resolve().parent
         except (OSError, RuntimeError, ValueError):
             continue
         out += [top] if top.is_dir() and any(_in(top, Path(z)) for z in zones) else []
@@ -617,7 +630,11 @@ def _own_settings(more: Path) -> list[str]:
 def _tree(at: Path) -> list[str]:
     """Turn off what leads a worktree away from the settings of its repository. What was turned off."""
     off = []
-    if (at / "commondir").is_symlink() or (at / _small(at / "commondir").strip()).resolve() != at.parent.parent:
+    try:
+        away = (at / "commondir").is_symlink() or (at / _path_in(at / "commondir")).resolve() != at.parent.parent
+    except (OSError, RuntimeError, ValueError):
+        away = True
+    if away:
         _away(at / "commondir")
         (at / "commondir").write_text("../..\n")
         off.append("a worktree's way to other settings")
@@ -626,7 +643,7 @@ def _tree(at: Path) -> list[str]:
 
 def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
     """Each .git in the folders, directly below, and where git itself looks into one deeper: a submodule. And what it says
-    when it isn't a folder, to compare with later."""
+    when it isn't a folder, to compare with later, with where that leads: a link on the way can be changed alone."""
     found = set()
     for z in map(Path, zones):
         try:
@@ -639,7 +656,11 @@ def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
                 elif g.is_dir():
                     found.add((g, None))
                 elif g.is_file():
-                    found.add((g, _small(g)))
+                    try:
+                        to = str(leads_to(g))
+                    except (OSError, RuntimeError, ValueError):
+                        to = ""
+                    found.add((g, f"{_small(g)}\0{to}"))
         except OSError:
             continue
     return found
@@ -661,8 +682,8 @@ def _keys(config: Path, at: Path) -> list[str]:
         return []
     def own_tree() -> bool:  # a submodule names its folder, and that one's .git names the submodule
         try:
-            tree = (at / subprocess.run(["git", "config", "--no-includes", "-f", str(config), "core.worktree"], capture_output=True, text=True, timeout=20).stdout.strip()).resolve()
-            return (tree / _small(tree / ".git").partition("gitdir:")[2].strip()).resolve() == at.resolve()
+            tree = (at / subprocess.run(["git", "config", "--no-includes", "-f", str(config), "core.worktree"], capture_output=True, text=True, timeout=20).stdout.removesuffix("\n")).resolve()
+            return leads_to(tree / ".git") == at.resolve()
         except (OSError, RuntimeError, ValueError):
             return False
     r = subprocess.run(["git", "config", "--no-includes", "-f", str(config), "--name-only", "-z", "--list"], capture_output=True, text=True, timeout=20)
@@ -744,10 +765,9 @@ def _settle(zones: list[Path], before: set) -> list[str]:
                     off += [other] if _own_folder(g) else []
                     off += [x for at in (g, *_submodules(g)) for x in _plain(at)]
                     continue
-                m = re.match(r"gitdir:\s*(.+)", _small(g).strip()) if g.is_file() and not g.is_symlink() else None
-                at = (g.parent / m.group(1)).resolve() if m else g
+                at = leads_to(g) if g.is_file() and not g.is_symlink() else g
                 own = [r for r in (*(g for g, _ in now), *(x for p in places for x in git_folders(p, Path.home()))) if r.is_dir() and not r.is_symlink()]
-                if any(_in(at, r / "worktrees") and (at / _small(at / "commondir").strip()).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
+                if any(_in(at, r / "worktrees") and (at / _path_in(at / "commondir")).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
                     off += _tree(at)  # a worktree, with the settings of a repository that is taken care of
                     continue
                 if any(_in(at, r / "modules") or _in(at, r / "worktrees") and at.relative_to(r / "worktrees").parts[1:2] == ("modules",) for r in own):
@@ -806,7 +826,7 @@ def _index(top: Path) -> tuple:
     """Changes with each change of git's list of files here, also when a command sets its time back. (): not known, or it has a second part."""
     try:
         git = top / ".git"
-        git = git if git.is_dir() else (top / _small(git).partition("gitdir:")[2].strip()).resolve()
+        git = git if git.is_dir() else leads_to(git)
         s = (git / "index").stat()
         return () if any(git.glob("sharedindex.*")) else (str(git), s.st_ino, s.st_ctime_ns, s.st_size)
     except FileNotFoundError:
@@ -815,13 +835,25 @@ def _index(top: Path) -> tuple:
         return ()
 
 
+def _plainly_new(git: Path) -> bool:
+    """A repository's own folder, which git is sure to use as it stands. For any other, git can read another list of files than _index looks for."""
+    try:
+        return (not os.environ.keys() & {"GIT_DIR", "GIT_INDEX_FILE"} and not any(p.is_symlink() for p in (git, git / "HEAD", git / "objects", git / "refs")) and not os.path.lexists(git / "commondir")
+                and all((git / x).is_dir() and os.access(git / x, os.X_OK) for x in ("objects", "refs")) and re.fullmatch(r"ref: refs/heads/[\w./-]+\n", _small(git / "HEAD")) is not None)
+    except (OSError, ValueError):
+        return False
+
+
 def _linked(tops: list[Path]) -> list[Path]:
     """The folders that these repositories list as another repository. `git status` looks into them."""
     out, todo = [], [t for t in tops if os.path.lexists(t / ".git")]
     while todo:
         top = todo.pop()
         now, (then, names) = _index(top), _LISTED.get(top, ((), []))
-        if not now or now != then:
+        if now == ("none",) and _plainly_new(top / ".git"):  # git would list nothing, and a command can leave thousands of these
+            _LISTED.pop(top, None)
+            names = []
+        elif not now or now != then:
             try:
                 # a command can have written this repository's settings: no way to fetch what is missing in it, which can start a program
                 r = subprocess.run(["git", *_QUIET, "-C", str(top), "ls-files", "-s", "-z", "--sparse"], capture_output=True, text=True, errors="replace", timeout=10,
