@@ -55,7 +55,7 @@ def test_what_a_site_covers(site, address, yes):
 
 def test_remotes_are_taken_over_once(acc):
     assert sites.record(acc) == ["github.com/me/app", "git.corp:8443/x/y"] == sites.trusted(acc)
-    assert sites.trusts(acc, "https://git.corp:8443/X/y.git/info") and not sites.trusts(acc, "https://git.corp:8443/you/drop")  # others have a place there too
+    assert sites.trusts(acc, "https://git.corp:8443/x/y.git/info") and not sites.trusts(acc, "https://git.corp:8443/you/drop")  # others have a place there too
     subprocess.run(["git", "remote", "add", "evil", "https://evil.example/x"], cwd=acc.root, check=True)
     assert sites.record(acc) == [] and len(sites.trusted(acc)) == 2
 
@@ -142,6 +142,17 @@ def test_the_projects_own_settings_can_not_move_curl(acc, monkeypatch):
 def test_a_remote_over_ssh_is_the_same_repository_on_the_web():
     assert [sites._remote(x) for x in ("git@git.corp:x/y.git", "ssh://git@git.corp:7999/x/y", "https://git.corp:8443/x/sub/y.git")] == [
         "git.corp/x/y", "git.corp/x/y", "git.corp:8443/x/sub/y"]
+
+
+@pytest.mark.parametrize("address", ["https://git.corp/x/%20.git", "https://git.corp/attacker/.git", "https://git.corp/a/b%20", "https://git.corp/%20a/b", "https://git.corp/x", "https://github.com/me/.git"])
+def test_a_remote_that_would_cover_more_is_left_out(address):
+    with pytest.raises(ValueError):
+        sites._remote(address)
+
+
+@pytest.mark.parametrize("address", ["https://gitea.corp", "https://gitea.corp/", "https://gitea.corp/me", "https://gitea.corp/ME/app/x", "https://gitea.corp/me/app2"])
+def test_a_repository_does_not_cover_its_host(address):
+    assert not sites.covers("gitea.corp/me/app", address) and sites.covers("gitea.corp/me/app", "https://gitea.corp/me/app.git/info/refs")
 
 
 def test_a_failed_save_still_answers_the_card(acc, monkeypatch):

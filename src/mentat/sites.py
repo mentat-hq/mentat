@@ -72,7 +72,7 @@ def check(text: str) -> str:
     if _OPEN.fullmatch(host):
         raise ValueError(f"anyone can receive data at {host}, so it asks each time")
     if n := SHARED.get(host):
-        if len(names) < n or not all(map(_NAME.fullmatch, names[:n])):
+        if len(names) < n or not all(_NAME.fullmatch(x) and x == x.strip() for x in _repo(names[:n])):
             raise ValueError(f"many people use {host}: name the repository, such as {host}/owner/repo")
         if names[0].lower() in _NO_OWNER or names[1].startswith("_"):
             raise ValueError(f"{host}/{names[0]}/{names[1]} is no repository")
@@ -99,8 +99,7 @@ def covers(site: str, address: str) -> bool:
             return check(address) == site
         except ValueError:
             return False
-    names = _repo([x.lower() for x in names[:len(within)]]) if within else []
-    return names == [x.lower() for x in within]
+    return len(names) >= len(within) and (not within or _repo(names[:len(within)]) == within)  # other servers can tell X from x
 
 
 def _remote(address: str) -> str:
@@ -110,9 +109,10 @@ def _remote(address: str) -> str:
     site = check((f"[{host}]" if ":" in host else host) if ssh and host not in SHARED else address)
     if host in SHARED:
         return site
-    if len(names) < 2 or not all(map(_NAME.fullmatch, names)):
+    names = _repo(names) if len(names) > 1 else []
+    if not names or not all(_NAME.fullmatch(x) and x == x.strip() for x in names):
         raise ValueError("it names no repository")
-    return "/".join([site, *(x.lower() for x in _repo(names))])
+    return "/".join([site, *names])
 
 
 def remotes(root: Path) -> list[str]:
