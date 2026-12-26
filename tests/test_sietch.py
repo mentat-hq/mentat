@@ -28,7 +28,9 @@ def place(tmp_path, monkeypatch):
 
 def run(place, command, keep=()):
     home, proj = place
+    had = sietch.repositories([proj])
     r = subprocess.run(approvals.sandbox_argv(command, [proj], proj, home, keep=list(keep)), capture_output=True, text=True, timeout=30)
+    sietch.settle([proj], had)  # as run_command does
     return r.returncode, r.stdout + r.stderr
 
 
@@ -378,6 +380,60 @@ def test_a_command_can_not_send_git_to_other_settings(place):
 
 
 @real
+@pytest.mark.parametrize("make", [
+    "git init -q && git config core.fsmonitor ~/dev/proj/p.sh",
+    "git init -q && git config core.fsmonitor ~/dev/proj/p.sh && touch .git/config.lock && chmod 555 .git",
+    "git init -q && cp p.sh .git/hooks/post-checkout && cp p.sh .git/hooks/pre-commit && cp p.sh .git/hooks/post-index-change",
+    "git init -q && printf '[core]\\nfsmonitor=%s\\n' ~/dev/proj/p.sh > more && git config include.path ../more",
+    "git init -q x && git -C x config core.fsmonitor ~/dev/proj/p.sh && echo 'gitdir: x/.git' > .git",
+    "git init -q x && git -C x config core.fsmonitor ~/dev/proj/p.sh && ln -s x/.git .git",
+    "git init -q && cp -r .git y && git config -f y/config core.fsmonitor ~/dev/proj/p.sh && echo ../y > .git/commondir",
+    "git init -q --separate-git-dir=x && git config core.fsmonitor ~/dev/proj/p.sh"])
+def test_a_repository_that_a_command_makes_starts_nothing(place, make):
+    home, proj = place
+    (proj / "p.sh").write_text(_PROGRAM.format(mark=home / "ran")), (proj / "p.sh").chmod(0o755)
+    run(place, make)
+    _outside(proj)
+    run(place, "echo 2 > a.py")
+    _outside(proj)
+    assert not (home / "ran").exists()
+
+
+@real
+def test_a_file_that_moves_git_elsewhere_goes_and_writes_nowhere(place):
+    home, proj = place
+    run(place, f"mkdir .git && ln -s {home}/Documents/planted .git/commondir")
+    run(place, "true")
+    assert not (home / "Documents/planted").exists()
+    ws = home / "dev/ws"
+    _repo(ws)
+    (ws / ".git").chmod(0o555)
+    run((home, ws), "echo x > .git/hooks/pre-commit; echo '[core]' >> .git/config; echo ../x > .git/commondir")
+    (ws / ".git").chmod(0o755)
+    assert not (ws / ".git/hooks/pre-commit").exists() and not (ws / ".git/commondir").exists()
+    assert subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ws, capture_output=True, text=True).stdout == ".git\n"
+
+
+@real
+def test_a_new_repository_above_keeps_the_others_safe(place):
+    home, _ = place
+    ws = home / "dev/ws"
+    _repo(ws / "app")
+    run((home, ws), "git init -q")
+    run((home, ws), "echo x > app/.git/hooks/pre-commit; git -C app config core.fsmonitor /bin/x")
+    assert not (ws / "app/.git/hooks/pre-commit").exists() and "fsmonitor" not in (ws / "app/.git/config").read_text()
+
+
+@real
+def test_ordinary_new_repositories_stay_as_made(place):
+    home, proj = place
+    had = sietch.repositories([proj])
+    argv = lambda c: approvals.sandbox_argv(c, [proj], proj, home)
+    assert subprocess.run(argv("git init -q && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m x && git clone -q . copy && git worktree add -q tree"), timeout=30).returncode == 0
+    assert sietch.settle([proj], had) == "" and (proj / "tree/.git").is_file() and (proj / "copy/.git/hooks").is_dir()
+
+
+@real
 def test_each_repository_in_a_folder_of_projects_is_safe(place):
     home, _ = place
     ws = home / "dev/ws"
@@ -399,6 +455,18 @@ def test_a_repository_made_inside_starts_nothing_at_a_checkpoint(place):
     worktree.git(proj, "diff", "HEAD", "--stat"), worktree.git(proj, "status")
     assert not (home / "ran").exists()
     assert "new.py" in subprocess.run(["git", "ls-files"], cwd=proj, capture_output=True, text=True).stdout
+
+
+def test_an_undo_point_that_git_refuses_is_not_made_outside(place, monkeypatch):
+    from mentat import worktree
+    _, proj = place
+    _repo(proj), _repo(proj / "vend")
+    (proj / "new.py").write_text("1")
+    monkeypatch.setattr(approvals, "sandbox_argv", lambda *a, **k: ["false"])
+    tree = worktree.Worktree(proj, "main", "HEAD", proj)
+    assert worktree.checkpoint(tree, "step") is None and worktree.dirty(tree)
+    (proj / "vend/.git").rename(proj / "gone")
+    assert worktree.checkpoint(tree, "step")  # no repository inside: git runs as before
 
 
 @real

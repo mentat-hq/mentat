@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import edittx, projects, stopping, worktree
+from . import edittx, projects, sietch, stopping, worktree
 
 MAX_FILES = 8       # focused test files per run
 TIMEOUT = 240       # seconds per test run (under the bench's 300 s silence limit)
@@ -70,9 +70,9 @@ def test_files(root: Path, changed: list[str]) -> list[str]:
 def diff_files(root: Path, base: str = "") -> list[str]:
     """Files that differ from HEAD (tracked and untracked) or were committed since base, from git, not the action log."""
     try:
-        r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=dirty"], cwd=root,
+        r = subprocess.run(sietch.git_words(("status", "--porcelain", "--untracked-files=all"), root), cwd=root,
                            capture_output=True, text=True, timeout=30)
-        since = subprocess.run(["git", "diff", "--name-only", "--ignore-submodules=dirty", base, "HEAD"], cwd=root, capture_output=True, text=True,
+        since = subprocess.run(sietch.git_words(("diff", "--name-only", base, "HEAD"), root), cwd=root, capture_output=True, text=True,
                                timeout=30).stdout.splitlines() if base else []
     except (OSError, subprocess.SubprocessError):
         return []

@@ -359,23 +359,21 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
 def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None) -> list[str]:
     """bwrap's options that keep git's hooks and settings as they are: git starts programs from both, also when mentat or
     the person runs it later, outside the sandbox."""
-    from . import projects
     out: list[str] = []
-    places = [p for z in map(Path, zones) for p in (z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()))]
+    places = _places(zones)
     for g in dict.fromkeys([*repos, *(p / ".git" for p in places)]):
         if not g.is_dir():
             out += ["--ro-bind-try", str(g), str(g)]  # a worktree's file, so it can't be swapped for a new repository
             continue
         out += ["--bind", str(g), str(g)]  # and nor can the folder: what is mounted can't be moved
+        _own_folder(g)
         for at in [g, *_modules(g / "modules")]:
-            hooks, shared = at / "hooks", at / "commondir"
+            hooks = at / "hooks"
             try:
                 hooks.mkdir(exist_ok=True)  # so a command can't make one
-                if not shared.exists():  # nor this file, which can name another folder for the hooks and settings
-                    shared.write_text(".\n")  # the folder itself, as without the file
             except OSError:
-                continue
-            for p in (hooks, shared, *_settings_in(at, places), at / "config", at / "config.worktree",
+                pass
+            for p in (hooks, *_settings_in(at, places), at / "config", at / "config.worktree",
                       *(f for n in ("config.worktree", "commondir", "gitdir") for f in at.glob(f"worktrees/*/{n}"))):
                 if p.is_symlink():  # a link itself can't be held in place, only what it leads to in the project
                     p = p.resolve()
@@ -410,9 +408,127 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list
         return []
 
 
-def git_words(args: tuple) -> list[str]:
-    """`git status` and `git diff` as mentat runs them: they don't look into a repository inside the project, whose own
-    settings can start programs."""
+def _places(zones: list[Path]) -> list[Path]:
+    """The folders that can be a project of their own: each zone and the repositories directly in it."""
+    from . import projects
+    out = []
+    for z in map(Path, zones):
+        # A worktree inside keeps its .git file free, so it can be removed. settle() sees when it changes.
+        out += [z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()), *(g.parent for g, text in repositories([z]) if text is None)]
+    return list(dict.fromkeys(out))
+
+
+def _own_folder(git: Path) -> bool:
+    """Take away a file that sends git to other hooks and settings than the ones that stay as they are. A repository's own
+    .git never has one, only a worktree's folder does. Whether there was one."""
+    at = [g for g in (git, *_modules(git / "modules")) if os.path.lexists(g / "commondir")] if git.is_dir() and not git.is_symlink() else []
+    for g in at:
+        _away(g / "commondir")
+    return bool(at)
+
+
+def _away(p: Path) -> None:
+    """Out of git's way, also when a command took the right to change the folder. The content stays beside it."""
+    try:
+        p.parent.chmod(p.parent.stat().st_mode | 0o700)
+        os.replace(p, p.with_name(f"{p.name}.off-{time.time_ns()}"))
+    except OSError:
+        pass
+
+
+def repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
+    """Each .git in the folders and directly below, and what it says when it isn't a folder, to compare with later."""
+    found = set()
+    for z in map(Path, zones):
+        try:
+            for g in (z / ".git", *(x / ".git" for x in z.iterdir() if x.is_dir() and not x.is_symlink())):
+                if g.is_symlink():
+                    found.add((g, os.readlink(g)))
+                elif g.is_dir():
+                    found.add((g, None))
+                elif g.is_file():
+                    found.add((g, g.read_text(errors="replace")[:5000]))
+        except OSError:
+            continue
+    return found
+
+
+# What a new repository's settings may say. Any other one can start a program, or read more settings.
+_PLAIN = re.compile(r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|sparsecheckout|sparsecheckoutcone)|"
+                    r"user\.(name|email)|remote\..*\.(url|fetch|promisor|partialclonefilter)|branch\..*\.(remote|merge|rebase)|lfs\.repositoryformatversion|"
+                    r"extensions\.(objectformat|refstorage|partialclone)|submodule\.(.*\.(url|active)|active)", re.I | re.S)
+
+
+def _keys(config: Path) -> list[str]:
+    """The settings in this file that aren't plain."""
+    r = subprocess.run(["git", "config", "--no-includes", "-f", str(config), "--name-only", "-z", "--list"], capture_output=True, text=True, timeout=5)
+    return list(dict.fromkeys(k for k in r.stdout.split("\0") if k and not _PLAIN.fullmatch(k)))
+
+
+def _plain(at: Path) -> list[str]:
+    """Turn off the hooks and settings of a git folder that a command made. What was turned off."""
+    off, hooks, config = [], at / "hooks", at / "config"
+    if hooks.is_symlink():
+        _away(hooks)
+        off.append("its hooks")
+    for h in list(hooks.iterdir()) if hooks.is_dir() else ():
+        if h.suffix != ".sample" and ".off-" not in h.name:
+            _away(h)
+            off.append(f"the hook {h.name}")
+    for p in (at / "config.worktree", *([config] if config.is_symlink() else [])):
+        if os.path.lexists(p):
+            _away(p)
+            off.append("its settings")
+    for key in _keys(config) if config.is_file() else ():
+        subprocess.run(["git", "config", "-f", str(config), "--unset-all", key], capture_output=True, timeout=5)
+        off.append(key)
+    if config.is_file() and _keys(config):  # a lock file or a read-only folder kept them
+        _away(config)
+        off.append("its settings")
+    return off
+
+
+def settle(zones: list[Path], before: set) -> str:
+    """After a command in the sandbox: a repository that it made keeps no hooks or settings that start programs, since mentat,
+    an editor or the person runs git there next, outside the sandbox. What was turned off, in a sentence."""
+    off: list[str] = []
+    other = "a file that sends git to other settings"
+    places = _places(zones)
+    for g in (*(p / ".git" for p in places), *(g for p in places for g in git_folders(p, Path.home()))):
+        off += [other] if _own_folder(g) else []
+    now = repositories(zones)
+    for g in sorted({g for g, _ in now - before}):
+        try:
+            if g.is_dir() and not g.is_symlink():
+                off += [other] if _own_folder(g) else []
+                off += [x for at in (g, *_modules(g / "modules")) for x in _plain(at)]
+                continue
+            m = re.match(r"gitdir:\s*(.+)", g.read_text(errors="replace").strip()) if g.is_file() and not g.is_symlink() else None
+            at = (g.parent / m.group(1)).resolve() if m else g
+            own = [r for r in (*(g for g, _ in now), *(x for p in places for x in git_folders(p, Path.home()))) if r.is_dir() and not r.is_symlink()]
+            if any(_in(at, r / "worktrees") and (at / (at / "commondir").read_text().strip()).resolve() == r.resolve() for r in own if (at / "commondir").is_file()):
+                continue  # a worktree, with the settings of a repository that is taken care of
+            if any(_in(at, r / "modules") for r in own):
+                off += _plain(at)
+                continue
+            _away(g)
+            off.append("a .git that leads to another folder")
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+            _away(g)
+            off.append("a .git that couldn't be read")
+    if not off:
+        return ""
+    return ("mentat turned off what could start a program outside the sandbox, in a repository that this command made or changed: "
+            + ", ".join(dict.fromkeys(off))[:300] + ". The person can set it again.")
+
+
+def git_words(args: tuple, cwd: Path | str) -> list[str]:
+    """git as mentat runs it itself, outside the sandbox: with the repository's own settings, and `git status` and `git diff`
+    don't look into a repository inside the project."""
+    at = Path(os.path.abspath(cwd))
+    top = next((p for p in (at, *at.parents) if os.path.lexists(p / ".git")), at)
+    for g in (top / ".git", *git_folders(top, Path.home())):
+        _own_folder(g)
     return ["git", *args[:1], *(["--ignore-submodules=dirty"] if args[:1] in (("status",), ("diff",)) else []), *args[1:]]
 
 
