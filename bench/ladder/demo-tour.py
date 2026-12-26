@@ -3,7 +3,7 @@
     python3 bench/remote/vast.py run --tier 4060ti ... --ladder bench/ladder/demo-tour.py
 
 Each run is `mentat demo --test`: a fresh copy of the shop, three reported bugs, one retry about what is still wrong.
-Up to 20 runs, seeds 1 to 20, one arm, on odin's kind of card. A run passes with 3 of 3 fixed after at most one retry.
+Up to 20 runs, seeds 1 to 20, one arm, on an RTX 4060 Ti 16 GB. A run passes with 3 of 3 fixed after at most one retry.
 - Stop, the tour isn't built on this model: under 10 of 20 pass, or the first message takes over 5 minutes (median), or
   any run breaks the shop's own tests, also if the retry repairs them, or a run has to be killed because it never ends.
 - Build it: 16 or more pass and that median is under 3 minutes. Only this verdict needs all 20 runs.
