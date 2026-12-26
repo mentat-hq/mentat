@@ -315,8 +315,15 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
 
 
 def _agent_sockets() -> list[str]:
-    """What git signs commits with."""
-    return [f"/run/user/{os.getuid()}/gnupg"]
+    """What git signs commits with: gpg's agent and its list of keys. Not the program beside them, which fetches keys from any address."""
+    at = f"/run/user/{os.getuid()}/gnupg"
+    return [f"{d}/{n}" for d in (at, *glob.glob(f"{at}/d.*")) for n in ("S.gpg-agent", "S.keyboxd")]
+
+
+def without_lookups() -> list[str]:
+    """bwrap's options for a room without a network: no socket of a service that looks names up, only the files beside it."""
+    return [w for d in ("/run/systemd/resolve", "/run/nscd") if os.path.isdir(d)
+            for w in ("--tmpfs", d, *(x for f in glob.glob(f"{d}/*") if os.path.isfile(f) for x in ("--ro-bind-try", f, f)), "--remount-ro", d)]
 
 
 def tmp_socket(p: Path) -> bool:
