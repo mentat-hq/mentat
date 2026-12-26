@@ -554,7 +554,7 @@ class SSHManager:
 
     def __init__(self, *, config_path: Path | None = None, local_hosts: set[str] | None = None,
                  control_dir: Path | None = None, rules_path: Path | None = None,
-                 known_hosts_path: Path | None = None):
+                 known_hosts_path: Path | None = None, session_rules: list[dict] | None = None):
         # MENTAT_SSH_DIR: a folder of throwaway test hosts (scripts/ssh-test-hosts.sh) used instead of
         # ~/.ssh/config and ~/.config/mentat, so an end-to-end run never sees the person's real hosts.
         test_dir = os.environ.get("MENTAT_SSH_DIR")
@@ -573,7 +573,7 @@ class SSHManager:
         self.rules_path = rules_path or DEFAULT_HOST_RULES_PATH
         self.local_hosts = {h.lower() for h in (local_hosts or set())}
         self.control_dir = control_dir or (Path.home() / ".cache" / "mentat" / "ssh")
-        self.session_rules: list[dict] = []  # "Session" approvals: {"host", "kind", "rule"}
+        self.session_rules: list[dict] = [] if session_rules is None else session_rules  # "Session" approvals: {"host", "kind", "rule"}
 
     def list_hosts(self) -> list[HostEntry]:
         return parse_ssh_config(self.config_path)

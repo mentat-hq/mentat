@@ -583,6 +583,7 @@ class TerminalUI:
 
     def __init__(self, allow: list[str] | None = None, auto_edit: bool = False, color: bool | None = None):
         self.chat_rules: list[dict] = []  # approvals remembered until the chat is cleared
+        self.ssh_rules: list[dict] = []   # ssh approvals remembered until the chat is cleared
         self.allow, self.saved_allow = allow or [], True  # saved_allow: the saved allowed commands count too (not with --allow)
         self.auto_edit, self.edit_outside = auto_edit, False
         self.hands_off: list[Path] = []  # Hands-off mode: folders where nothing asks (empty = mode off)
@@ -913,7 +914,10 @@ class Agent:
         self.sysops = self.profile == "sysops"
         self.session_file = session_file
         ident = local_identity()
-        self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs)
+        if getattr(ui, "ssh_rules", None) is None:
+            ui.ssh_rules = []
+        # Shared on ui so every worker in the chat keeps ssh rules allowed "for this chat".
+        self.ssh = ssh_mod.SSHManager(local_hosts=ident.names | ident.addrs, session_rules=ui.ssh_rules)
         if callable(getattr(ui, "emit", None)) and not getattr(ui, "_ssh_activity_on", False):
             # The Hosts view shows what runs over ssh right now, and a notice when a long job ends.
             ui._ssh_activity_on = True
