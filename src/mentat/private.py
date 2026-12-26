@@ -168,14 +168,14 @@ def _post(access, words: list[str], command: str, root: Path) -> tuple[str, str]
     if api:
         repo = "/".join(m.groups()) if (m := re.search(r"repos/([\w.-]+)/([\w.-]+)", " ".join(rest))) else "the rest of GitHub"
     repo = repo or next((w for w in rest[2:] if w.startswith("https://")), "")
-    where = [repo if "://" in repo else f"https://{repo if repo.count('/') > 1 else 'github.com/' + repo}"] if repo else ["https://" + r for r in sites.remotes(access.root)]
+    where = [repo if "://" in repo else "https://" + (repo if repo.count("/") > 1 else "github.com/" + repo)] if repo else ["https://" + r for r in sites.remotes(access.root)]
     if rest[0] == "gist":
-        where = ["https://gist.github.com"]
+        where = ["https://" + "gist.github.com"]
     site = next((re.sub(r"^\w+://", "", w)[:80] for w in where if " " in w or rest[0] == "gist" or not sites.trusts(access, w)), "")
     if not site:
         return None
     text = _values(words, "tbncmdfF", "--title", "--body", "--notes", "--comment", "--message", "--desc", "--field", "--raw-field", "--subject")
-    text += [w for w in words[1:] if not re.fullmatch(r"\d+|https://\S+|/?repos/\S+", w)]  # not which issue it is
+    text += [w for w in words[1:] if not re.fullmatch(r"\d+|https:/{2}\S+|/?repos/\S+", w)]  # not which issue it is
     piped = any(w in ("-", "/dev/stdin") or w.endswith("=@-") for w in words)
     text += [command.partition("<<")[2], *(_given(command) if "$" in "".join(text) or piped else [])]
     files = _values(words, "F", "--field", "--body-file", "--notes-file", "--input") + re.findall(r"[\w./~-]+", " ".join(re.findall(r"\$\(([^()]*)\)", " ".join(text))))
