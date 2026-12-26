@@ -190,6 +190,52 @@ def test_a_file_that_cannot_be_read_is_not_overwritten(tmp_path, text):
     assert "only this once" in said and "is damaged" in said and p.read_text() == text
 
 
+READS_WRITES_COMMANDS = [("read", "/etc/hostname"), ("write", "/tmp/a"), ("exec", "uptime"), ("exec", "docker ps"), ("exec", "sudo reboot")]
+
+
+def _hosts(tmp_path, text):
+    (tmp_path / "config").write_text("Host nas\n  HostName 10.0.0.2\nHost web1\n  HostName 10.0.0.3\n")
+    p = tmp_path / "hosts.json"
+    if text is not None:
+        p.write_bytes(text)
+    return ssh.SSHManager(config_path=tmp_path / "config", rules_path=p, local_hosts=set()), p
+
+
+DAMAGED = [b"not json", b"[]", b"3", b'{"hosts": 3}', b"", b"\xff\xfe", b'{"hosts": {"nas": {"mode": "read-only"}', b"[" * 200_000,
+           b'{"hosts": {}, "Hosts": {"nas": {"mode": "read-only"}}}',
+           b'{"nas": {"mode": "read-only"}}', b'{"hosts": {"nas": {"mode": "read-only"}, "nas": {}}}',
+           b'{"hosts": {"nas": {"mode": "read-only"}}, "hosts": {}}',
+           *(f'{{"hosts": {{"web1": {{}}, "nas": {entry}}}}}'.encode() for entry in (
+               '{"mode": "readonly"}', '{"mode": null}', '{"mode": ["ask"]}', '"read-only"', "null", '{"Mode": "read-only"}',
+               '{"ask": "docker ps"}', '{"ask": [["docker ps"]]}', '{"ask": 3}', '{"allow": true}', '{"exact": null}'))]
+
+
+@pytest.mark.parametrize("text", DAMAGED)
+def test_with_damaged_rules_every_host_asks_for_everything(tmp_path, text):
+    m, p = _hosts(tmp_path, text)
+    for scope in ("chat", "project"):
+        m.remember_rule("web1", scope, {"kind": "prefix", "rule": "docker ps"})     # doesn't count either
+    for host in ("nas", "web1"):
+        for action, what in READS_WRITES_COMMANDS:
+            d = m.decide(host, action, what)
+            assert d["action"] == "ask" and set(d["remember"]) == {"why"}, (host, what)
+            assert f"has to be repaired: {p} is damaged" in d["remember"]["why"]
+    assert "runs as root" in d["remember"]["why"], "the reason of its own stays"
+    assert {h["mode"] for h in m.hosts_snapshot()} == {"ask"} and p.read_bytes() == text
+    p.write_text('{"hosts": {"nas": {"mode": "read-only"}}}')      # repaired: at once as before
+    assert m.decide("nas", "write", "/tmp/a")["action"] == "refuse" and m.decide("web1", "exec", "uptime")["action"] == "run"
+
+
+def test_a_folder_or_a_broken_link_counts_as_damaged_and_no_file_does_not(tmp_path):
+    m, p = _hosts(tmp_path, None)
+    assert m.decide("nas", "exec", "uptime")["action"] == "run"
+    p.symlink_to(tmp_path / "gone.json")        # it was there once
+    assert m.decide("nas", "exec", "uptime")["action"] == "ask"
+    p.unlink()
+    p.mkdir()
+    assert m.decide("nas", "exec", "uptime")["action"] == "ask"
+
+
 def test_saving_keeps_the_host_modes_as_they_are_on_disk(tmp_path):
     p = tmp_path / "hosts.json"
     m = ssh.SSHManager(config_path=tmp_path / "none", rules_path=p)

@@ -41,7 +41,8 @@ def test_rules_load_save_and_unknown_mode(tmp_path):
     with pytest.raises(ValueError):
         ssh.set_host_mode("nas", "yolo", path=p)
     p.write_text("not json")
-    assert ssh.load_host_rules(p) == {}
+    with pytest.raises(ValueError, match="is damaged"):
+        ssh.load_host_rules(p)
 
 
 def test_host_mode_defaults_to_normal(mgr):
