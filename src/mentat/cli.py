@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, settings, vscode, windows
+from . import __version__, agent, banner, daemons, demo, devchannel, engine, enginebuild, gpuqueue, hardware, links, llamacpp, llm, offline, ollama, ollama_removal, other_agents, plain, release, settings, vscode, windows
 from .erg import duck
 from .models import ORDER, TIERS, Tier, get_tier, pick_tier
 from .system import Machine, Runner, detect, detect_os
@@ -584,10 +584,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 # ---------- update ----------
 
-def _installed_commit() -> str | None:
-    return daemons.installed_commit()
-
-
 def _warn_stale_daemons(*, write_stamp: bool) -> None:
     build = daemons.current_build()
     if write_stamp:
@@ -595,17 +591,6 @@ def _warn_stale_daemons(*, write_stamp: bool) -> None:
     stale = daemons.stale_daemons(build)
     if stale:
         warn(daemons.format_stale_warning(stale))
-
-
-def _remote_commit() -> str | None:
-    try:
-        out = subprocess.run(
-            ["git", "ls-remote", "https://github.com/mentat-hq/mentat.git", "HEAD"],
-            capture_output=True, text=True, timeout=8,
-        ).stdout.strip()
-        return out.split()[0] if out else None
-    except (OSError, subprocess.TimeoutExpired):
-        return None
 
 
 def _extension_behind() -> bool:
@@ -623,7 +608,7 @@ def _models_after_update(r: Runner) -> None:
 
 
 def cmd_update(args: argparse.Namespace) -> int:
-    """Update the mentat CLI from GitHub and reinstall the bundled VS Code extension."""
+    """Update the mentat CLI to the newest release and reinstall the bundled VS Code extension."""
     import shutil
     r = Runner(dry_run=args.dry_run)
     if Path(sys.prefix).resolve().is_relative_to(devchannel.dev_dir().resolve()):
@@ -640,10 +625,15 @@ def cmd_update(args: argparse.Namespace) -> int:
         return 0
     ext_only = args.ext_only
     if not ext_only and not r.dry_run:
-        cur, latest = _installed_commit(), _remote_commit()
-        if cur and latest and cur == latest:
+        try:
+            latest, sha256 = release.newest()
+        except RuntimeError as e:
+            bad(f"{e}. Nothing was changed; try again later.")
+            return 1
+        if not release.newer(latest, __version__):
             if not _extension_behind():
-                ok("mentat is already up to date.")  # the panel's Update button reads this: no reload
+                kept = f" This one, {__version__}, is newer than the last release, {latest}." if release.newer(__version__, latest) else ""
+                ok(f"mentat is already up to date.{kept}")  # the panel's Update button reads this: no reload
                 _warn_stale_daemons(write_stamp=True)  # idle backends of an older build restart
                 _models_after_update(r)
                 return 0
@@ -652,7 +642,16 @@ def cmd_update(args: argparse.Namespace) -> int:
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
             return 1
-        r.run(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy", demo.SOURCE])
+        install = ["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
+        if r.dry_run:
+            r.run([*install, "mentat-NEWEST-py3-none-any.whl"])
+        else:
+            try:
+                r.run([*install, str(release.wheel(latest, sha256))])
+            except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+                why = "uv could not install the new mentat (see above)" if isinstance(e, subprocess.CalledProcessError) else e
+                bad(f"Stopped: {why}. mentat {__version__} stays. Run this again; if it stops again, report it: https://github.com/mentat-hq/mentat/issues")
+                return 1
         # Re-exec the newly installed mentat binary so it installs the newly bundled .vsix
         if not r.dry_run:
             mentat_bin = shutil.which("mentat") or "mentat"
@@ -1167,7 +1166,7 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--fix", action="store_true", help="reinstall the mentat extension if it is missing")
     d.set_defaults(func=cmd_doctor)
 
-    up = sub.add_parser("update", help="update mentat CLI and reinstall the bundled VS Code extension")
+    up = sub.add_parser("update", help="update mentat to the newest release, with its VS Code extension")
     up.add_argument("--ext-only", action="store_true", help="only reinstall the bundled VS Code extension")
     up.add_argument("--dry-run", action="store_true")
     up.set_defaults(func=cmd_update)

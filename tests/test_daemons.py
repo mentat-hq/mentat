@@ -311,8 +311,8 @@ def test_only_a_checkout_counts_as_editable(monkeypatch, direct_url, channel):
     assert daemons.current_build()["channel"] == channel
 
 
-def _update_on_newest_commit(tmp_path, monkeypatch, listed, code="code", dry_run=False):
-    """`mentat update` with main's commit installed. listed: what VS Code's extension list gives."""
+def _update_on_newest(tmp_path, monkeypatch, listed, code="code", dry_run=False, newest="0.2.9"):
+    """`mentat update` with the newest release installed. listed: what VS Code's extension list gives."""
     monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path))
     vsix = tmp_path / "mentat.vsix"
     vsix.write_text("dummy", encoding="utf-8")
@@ -329,8 +329,7 @@ def _update_on_newest_commit(tmp_path, monkeypatch, listed, code="code", dry_run
     monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
     monkeypatch.setattr(cli, "detect_os", lambda: "linux")
     monkeypatch.setattr("shutil.which", lambda name: name)
-    monkeypatch.setattr(cli, "_installed_commit", lambda: "abc")
-    monkeypatch.setattr(cli, "_remote_commit", lambda: "abc")
+    monkeypatch.setattr(cli.release, "newest", lambda: (newest, "0" * 64))
     monkeypatch.setattr(cli, "_models_after_update", lambda r: None)
     monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: ran.append(cmd))
     monkeypatch.setattr(daemons, "current_build", lambda: {"version": "0.2.9", "commit": "abc", "channel": "prod"})
@@ -350,7 +349,7 @@ def _update_on_newest_commit(tmp_path, monkeypatch, listed, code="code", dry_run
     "some.other@1.0.0\nmentat.mentat-agent-dev@0.2.9\n",
 ])
 def test_update_installs_an_extension_that_is_behind_or_missing(tmp_path, monkeypatch, capsys, listed):
-    installed, _ = _update_on_newest_commit(tmp_path, monkeypatch, listed)
+    installed, _ = _update_on_newest(tmp_path, monkeypatch, listed)
     assert installed == [str(tmp_path / "mentat.vsix")]
     assert "already up to date" not in capsys.readouterr().out.lower()  # the panel reloads
     assert daemons.read_installed_stamp()["commit"] == "abc"
@@ -364,16 +363,21 @@ def test_update_installs_an_extension_that_is_behind_or_missing(tmp_path, monkey
     ("", None),
 ])
 def test_update_says_up_to_date_and_stamps(tmp_path, monkeypatch, capsys, listed, code):
-    installed, _ = _update_on_newest_commit(tmp_path, monkeypatch, listed, code=code)
+    installed, _ = _update_on_newest(tmp_path, monkeypatch, listed, code=code)
     assert installed == []
     assert "already up to date" in capsys.readouterr().out
     assert daemons.read_installed_stamp()["commit"] == "abc"  # idle older backends restart
 
 
-def test_update_dry_run_on_the_newest_commit_changes_nothing(tmp_path, monkeypatch):
-    _, ran = _update_on_newest_commit(tmp_path, monkeypatch, OSError("not asked"), dry_run=True)
+def test_a_build_newer_than_the_release_is_kept(tmp_path, monkeypatch, capsys):
+    installed, _ = _update_on_newest(tmp_path, monkeypatch, "mentat.mentat-agent@0.2.9\n", newest="0.2.8")
+    assert installed == [] and "already up to date. This one, 0.2.9, is newer than the last release, 0.2.8." in capsys.readouterr().out
+
+
+def test_update_dry_run_changes_nothing(tmp_path, monkeypatch):
+    _, ran = _update_on_newest(tmp_path, monkeypatch, OSError("not asked"), dry_run=True)
     assert not daemons.stamp_path().exists()
-    assert ran[0][:3] == ["uv", "tool", "install"]  # as before: a dry run never asks for the newest commit
+    assert ran[0][:3] == ["uv", "tool", "install"]  # as before: a dry run never asks for the newest release
 
 
 def test_a_stamp_from_before_the_start_restarts_nobody(tmp_path, monkeypatch):

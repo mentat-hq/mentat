@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import vscode
+from . import release, vscode
 from .system import Runner
 
 DISTRO = "Ubuntu"
@@ -29,6 +29,8 @@ def own_source() -> str | None:
         return None
     if str(info.get("url")).startswith(RELEASES) and info["url"].endswith(".whl"):
         return info["url"]
+    if url := release.own_url(str(info.get("url"))):
+        return url
     vcs = info.get("vcs_info") or {}
     if vcs.get("vcs") != "git" or not info.get("url"):
         return None
@@ -728,7 +730,7 @@ def inner_source(source: str) -> str:
 
 
 def setup_command(src: str, forward: list[str]) -> str:
-    """Run setup from `src` with uvx. A release can be older than what `mentat update` installed from main, so when
+    """Run setup from `src` with uvx. A release can be older than a mentat installed from main, so when
     `src` is a release wheel and the mentat in Linux is newer, that one runs setup and is kept."""
     args = "".join(" " + shlex.quote(a) for a in forward)
     fetch = f"uvx --refresh --from {shlex.quote(src)} mentat setup --from-windows{args} --source {shlex.quote(src)}"

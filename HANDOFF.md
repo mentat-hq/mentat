@@ -58,8 +58,8 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
    scripts/uicheck/, the real-check scripts); other PRs pass it in seconds. No review approval is needed. A red check blocks
    it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only` (from a worktree: `git worktree remove` it and pull in
-   the main checkout). Only then run Update / `mentat update`
-   (it installs from GitHub main, so unmerged local work is overwritten by it).
+   the main checkout). `mentat try main` runs it in the "mentat dev" profile; Update / `mentat update` installs
+   only the newest release.
 
 ## Where things stand (Dec 24)
 Only what stays true for a while. For anything that changes daily, use the links.
