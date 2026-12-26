@@ -748,7 +748,7 @@ def test_every_key_is_hidden_beside_large_folders(place, tmp_path):
     (home / ".ssh/vault").symlink_to(vault)
     for name, to in (("keys", keys), ("many", many), ("p", proj)):
         (home / ".ssh" / name).symlink_to(to)
-    code, out = run(place, f"cat ~/.ssh/k*/id ~/.ssh/vault/*/work ~/.ssh/old/7 {keys}/work {many}/n0 {many}/id_rsa id_ed25519; cat {many}/n7 && cat a.py")
+    code, out = run(place, f"cat ~/.ssh/k*/id {vault}/*/work ~/.ssh/old/7 {keys}/work {many}/n0 {many}/id_rsa id_ed25519; cat {many}/n7 && cat a.py")
     assert code == 0 and "k3y" not in out and out.startswith("open") and out == "open" + (proj / "a.py").read_text(), out
 
 
