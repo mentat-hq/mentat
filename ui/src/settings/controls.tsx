@@ -125,7 +125,7 @@ const low = matchMedia("(max-height: 519px)"), LINES = () => (low.matches ? 2 : 
 interface Chip { text: string; tip?: string; mark?: string }
 /** A box of names with a field above it that adds one. `add` gets what was typed, in pieces, without what is there already;
  *  its answer is whether the field can be emptied. */
-const ChipBox = (p: { items: Chip[]; what: string; label: string; placeholder?: string; turned?: string; add: (names: string[]) => boolean; remove: (at: number) => void; ref?: (el: HTMLInputElement) => void }) => {
+const ChipBox = (p: { items: Chip[]; what: string; label: string; placeholder?: string; turned?: string; add: (names: string[]) => boolean; remove: (at: number) => void; ref?: (el: HTMLInputElement) => void; off?: string }) => {
   let input!: HTMLInputElement, box!: HTMLElement;
   const items = () => p.items.map((x) => x.text);
   // The box never grows: it shows LINES() lines of the commands, and two arrows turn to the next ones.
@@ -168,13 +168,13 @@ const ChipBox = (p: { items: Chip[]; what: string; label: string; placeholder?: 
   };
   return <div>
     <Show when={last() > 0}><span class="chips-turn"><Arrow by={-1} label={p.what + " before"} /><span>{range()}</span><Arrow by={1} label={"More " + p.what.toLowerCase()} /></span></Show>
-    <div class="chips-add">
-      <input type="text" spellcheck="false" autocomplete="off" placeholder={p.placeholder || ""} aria-label={"Add to " + p.label}
+    <div class={["chips-add", { off: Boolean(p.off) }]} data-tip={p.off || undefined}>
+      <input type="text" disabled={Boolean(p.off)} spellcheck="false" autocomplete="off" placeholder={p.placeholder || ""} aria-label={"Add to " + p.label}
         ref={(el) => { input = el; p.ref?.(el); }} onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); add(); }
           else if (e.key === "Escape" && input.value) { e.preventDefault(); input.value = ""; }
         }} />
-      <button onClick={add}>Add</button>
+      <button disabled={Boolean(p.off)} onClick={add}>Add</button>
     </div>
     <div class="chips" aria-live="polite" style={{ "--up": page() * -LINES() * LINE + "px" }} ref={(el) => { box = el; }}>
       <For each={items()}>{(name, i) => <span class={["chip", { away: pages()[i()] !== page() }]} data-tip={p.items[i()]?.tip || name}><Show when={p.items[i()]?.mark}>{(m) => <i class="mark"><Icon name={m()} /></i>}</Show><span>{name}</span>
@@ -190,6 +190,26 @@ const Chips: Control = (p) => <ChipBox items={list(p.spec.value).map((text) => (
 const State: Control = (p) => {
   const why = () => sitesOf(p.spec)?.sandbox;
   return <><span class={["state", { off: Boolean(why()) }]}>{why() === undefined ? "…" : why() ? "Off" : "On"}</span><p class="why">{why()}</p></>;
+};
+
+// Whether sites can be added, and for how many more minutes. The agent ends it, this only counts along.
+const [minutes, setMinutes] = createSignal(0);
+let end = 0, seen = "", tick: number | undefined;
+const count = () => {
+  clearTimeout(tick);
+  const left = Math.max(0, end - Date.now());
+  setMinutes(Math.ceil(left / 60000));
+  if (left) tick = window.setTimeout(() => { count(); flush(); }, left % 60000 + 50);
+};
+const Trust: Control = (p) => {
+  let asked = 0;
+  createEffect(() => { const now = sitesOf(p.spec); return [now?.open || 0, now?.id] as const; }, ([open, id]) => {
+    const news = `${id} ${open}`;  // the same one again when this part is shown again: it counts from when it came
+    if (news !== seen) { seen = news; end = Date.now() + open * 1000; }
+    count();
+  });
+  return <span class="trust"><Show when={minutes()}><span class="left">{minutes()} min</span></Show>
+    <button class="toggle" role="switch" aria-label={p.spec.label} aria-checked={tf(minutes() > 0)} onClick={() => send({ type: "sites", act: "allow", on: !minutes(), id: "allow" + ++asked })} /></span>;
 };
 
 // The trusted sites. The agent keeps both lists and checks each name, so a chip shows once it has answered.
@@ -216,7 +236,7 @@ const TrustedSites: Control = (p) => {
         {(w === "project" ? "This project " : "Every project ") + (all()?.[w].length ?? "")}</button>}</For>
     </div>
     <ChipBox items={(all()?.[where()] || []).map((x) => ({ text: x.site, ...(x.remote ? { tip: "This project's git remote", mark: "build" } : {}) }))} what="Sites" label={p.spec.label}
-      placeholder={p.spec.placeholder} turned={where()} ref={(el) => { input = el; el.addEventListener("input", () => { setError(""); flush(); }); }}
+      placeholder={p.spec.placeholder} off={minutes() ? "" : "Allow trusting new sites first"} turned={where()} ref={(el) => { input = el; el.addEventListener("input", () => { setError(""); flush(); }); }}
       add={(names) => { change("add", names); return false; }} remove={(at) => change("remove", [all()?.[where()][at]?.site || ""])} />
     <Show when={error()}><p class="sites-no" role="alert">{error()}</p></Show>
   </div>;
@@ -265,4 +285,4 @@ const Version: Control = (p) => {
   </div>;
 };
 
-export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, slide: Slide, chips: Chips, state: State, sites: TrustedSites, action: Action, version: Version, service: Service, unload: Unload, prs: Prs };
+export const CONTROLS: Record<string, Control> = { toggle: Toggle, text: Text, segmented: Segmented, slide: Slide, chips: Chips, state: State, trust: Trust, sites: TrustedSites, action: Action, version: Version, service: Service, unload: Unload, prs: Prs };

@@ -604,7 +604,8 @@
    ],
    "ui": [
     "settings:sandbox",
-    "settings:sites"
+    "settings:sites",
+    "settings:trust"
    ]
   },
   {

@@ -2,7 +2,7 @@
 import pytest
 from test_hands_off import _ui
 
-from mentat import approvals, uploads
+from mentat import approvals, sites, uploads
 
 U = "https://example.com/x"
 
@@ -58,6 +58,8 @@ def test_a_remembered_curl_does_not_cover_an_upload(tmp_path, monkeypatch):
     ui, send = _ui(tmp_path), f"curl -d @a {U}"
     ui.chat_rules = [{"kind": "prefix", "rule": "curl"}]
     assert approvals.runs_unasked(ui, f"curl {U}") == "list" and approvals.runs_unasked(ui, send) == ""
+    assert approvals.remember_options(ui, send).keys() == {"why"}
+    sites.allow(ui.access, True)
     assert approvals.remember_options(ui, send)["project"] == {"kind": "exact", "rule": send}
     ui.chat_rules = [{"kind": "exact", "rule": send}]
     assert approvals.runs_unasked(ui, send) == "list"
