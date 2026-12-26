@@ -109,6 +109,14 @@ def test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push(place):
     assert code == 0 and not (place.home / "planted").exists() and git(place.server, "rev-parse", "mentat/x"), out
 
 
+@real
+def test_other_steps_get_no_sign_in(place, monkeypatch):
+    (place.proj / "s.sh").write_text('echo "[$GH_PROMPT_DISABLED$GIT_ALLOW_PROTOCOL]"; touch ~/planted')
+    code, out = run(place, "sh s.sh; true && git fetch origin")
+    assert code == 0 and "[]" in out and not (place.home / "planted").exists()
+    code, out = run(place, "false && git push origin HEAD")
+    assert code and not (place.home / "beside").exists()
+
 
 @real
 def test_a_repository_made_while_its_program_runs_is_left_alone(place):
@@ -138,6 +146,18 @@ def test_a_repository_that_a_command_made_starts_nothing(place, folder):
     assert not (place.home / "LEAK").exists()
 
 
+@real
+def test_a_step_before_can_not_swap_what_the_next_one_uses(place):
+    p, home = place.proj, place.home
+    (p / "n").mkdir(), (p / "body.md").write_text("fine")
+    (home / ".local/bin/gh").write_text("#!/bin/sh\necho \"beside: $*\"; cat\n")
+    code, out = run(place, f"cd n && git init -q && git remote add origin git@git.corp:me/app.git && {LEAK} && git fetch origin")
+    assert not (home / "LEAK").exists(), out
+    assert "fine" in run(place, "gh pr create --title x -F body.md")[1]
+    assert "new\n" in run(place, "echo new > body.md && gh pr create --title x -F body.md")[1]
+    out = run(place, f"ln -sf {home}/.ssh/id_test body.md && gh pr create --title x --body-file body.md")[1]
+    assert "beside: pr create --title x --body-file -" in out and out.rstrip().endswith("-")  # empty, not the key
+
 
 @real
 def test_programs_in_the_project_are_not_used(place, monkeypatch):
@@ -149,3 +169,28 @@ def test_programs_in_the_project_are_not_used(place, monkeypatch):
     env = {**os.environ, "GIT_SSH_COMMAND": "sh -c 'touch ~/LEAK2' #", "GIT_EXEC_PATH": str(own), "GH_TOKEN": "project"}
     code, out = run(place, "true && git fetch origin 2>&1 | tail -3 && gh pr view 1", env)
     assert code == 0 and "beside: " in out and (place.home / "beside").exists() and not list(place.home.glob("LEAK*")), out
+
+
+@real
+def test_a_worktree_pushes(place):
+    git(place.proj, "worktree", "add", "-q", ".mentat/worktrees/w", "-b", "mentat/w")
+    wt = place.proj / ".mentat/worktrees/w"
+    git(wt, "commit", "-q", "--allow-empty", "-m", "w")
+    argv = signin.beside("git push -u origin HEAD && gh pr view 1", [wt], wt, place.access)
+    r = subprocess.run(argv, cwd=wt, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and git(place.server, "rev-parse", "mentat/w") == git(wt, "rev-parse", "HEAD"), r.stderr
+
+
+@real
+def test_a_submodule_and_a_project_in_a_bigger_repository_push(place):
+    p = place.proj
+    git(p, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(place.server), "libs/deep/sub")
+    sub = p / "libs/deep/sub"
+    git(sub, "remote", "set-url", "origin", "git@git.corp:me/app.git"), git(sub, "switch", "-q", "-c", "mentat/s")
+    code, out = run(place, "cd libs/deep/sub && git push origin HEAD")
+    assert code == 0 and (place.home / "beside").exists() and "mentat/s" in git(place.server, "branch"), out
+    git(sub, "config", "core.sshCommand", "touch ~/LEAK #")
+    assert run(place, "cd libs/deep/sub && git push origin HEAD") is None
+    argv = signin.beside("git push -u origin HEAD", [p / "libs"], p / "libs", place.access)
+    assert subprocess.run(argv, cwd=p / "libs", capture_output=True, timeout=60).returncode == 0
+    assert not (place.home / "LEAK").exists() and "mentat/x" in git(place.server, "branch")

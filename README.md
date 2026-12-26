@@ -106,6 +106,7 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 **Today**
 - On Linux and WSL with `bwrap` (the `bubblewrap` package, which setup doesn't install), a command you haven't approved runs in a closed box. It can write only in your project, the folders you picked and a few cache folders.
 - In that box it can't see your other projects and folders in your home folder, unless the command itself names one. The common browsers, mail and chat apps, mentat's own files and Docker are out of its reach, and it can't see or stop your other running programs.
+- It can't use your GitHub sign-in or SSH keys. A plain `git push`, `git fetch` or `gh` command to a repository you trust still works, because mentat runs that one step outside the box.
 - It can't change git's hooks and settings, which could start a program later, outside the box.
 - A force push, and deleting a repository, release or branch on GitHub, ask every time in every mode that runs commands, where mentat can see them in the command. "Always allow" doesn't skip them.
 - Values from your project's `.env` files are masked in what the model reads. mentat asks before it opens a credentials file itself, such as an SSH key.
@@ -114,7 +115,7 @@ A model can be wrong, and text it reads can try to trick it. Sietch, named after
 
 **Doesn't yet**
 - Limit the network. A command that runs can reach any site, and programs on this computer that listen on a port.
-- Hide your keys and logins from commands, because git and `gh` still need them.
+- Hide what npm or a cloud tool signs in with.
 - Work on macOS, on Windows without WSL, or without `bwrap`. There is no box there, so mentat checks a command's text and asks more often.
 
 It is a safety net, not a guarantee. For data that must never leave, use a computer without internet.
