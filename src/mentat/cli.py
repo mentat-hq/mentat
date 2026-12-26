@@ -6,6 +6,7 @@ import argparse
 import functools
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -1066,6 +1067,11 @@ def build_parser() -> argparse.ArgumentParser:
     si.add_argument("--every", action="store_true", help="with add: for every project, not only the one in this folder")
     si.set_defaults(func=cmd_sietch)
 
+    ch = sub.add_parser("chart", help="numbers and tests from a data file (CSV, TSV, Parquet), for people and agents")
+    ch.add_argument("file", help="CSV, TSV or Parquet")
+    ch.add_argument("what", nargs="?", metavar="DESCRIPTION", help="what to show, as one JSON object; without it you get the file's columns and how to write one")
+    ch.set_defaults(func=cmd_chart)
+
     lp = sub.add_parser("loops", help="show open loops: launched jobs and promises not yet collected")
     lp.add_argument("what", nargs="*", metavar="done TARGET",
                     help="`done <thread-or-PR>`: exit 0 only if its PRs are merged and its loops are closed")
@@ -1228,6 +1234,18 @@ def cmd_loops(args) -> int:
             return 1
     loops.poll(root)
     print(loops.block(root) or "No open loops.")
+    return 0
+
+
+def cmd_chart(args) -> int:
+    from .erg import chart, duck, spec
+    try:
+        print(chart.answer(args.file, args.what, say=lambda text: print(text, file=sys.stderr)))
+    except duck.DataError as e:
+        print(e, file=sys.stderr)
+        return 2
+    if not args.what:
+        print(f"\nNext: mentat chart {shlex.quote(args.file)} '{{...}}'\n{spec.PAGE}", end="")
     return 0
 
 

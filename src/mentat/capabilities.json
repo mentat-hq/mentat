@@ -349,6 +349,15 @@
    "reason": "no UI entry (issue 415)"
   },
   {
+   "id": "chart",
+   "cli": [
+    "chart"
+   ],
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "in the chat mentat asks for the same numbers itself"
+  },
+  {
    "id": "loops",
    "cli": [
     "loops",

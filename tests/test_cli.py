@@ -173,6 +173,7 @@ SMOKE = {
     "models": (["models"], "Downloaded:"),
     "engine": (["engine", "status"], "engine: "),
     "gpu": (["gpu", "--json"], '"engine"'),
+    "chart": None,  # fetches DuckDB; covered by test_erg_chart.py
     "loops": (["loops"], "No open loops."),
     "sietch": (["sietch"], "Trusted sites"),
     "pr": None,  # asks GitHub; covered by test_prwatch.py
