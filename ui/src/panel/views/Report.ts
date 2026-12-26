@@ -16,9 +16,15 @@ function whole(text: string): string[] {
   }
   return out;
 }
-/** At a word, or in a code block after a whole line, with the block closed. */
-function cut(text: string): string {
-  const start = text.slice(0, 400).replace(/\s+\S*$/, "");
+/** At a word; in a code block or a table after a whole line, with the block closed and the table's first row kept. */
+function cut(text: string, at: number): string {
+  const lines = text.split("\n"), row = text.slice(0, at).split("\n").length - 1;
+  if (lines[row]?.startsWith("|") && !inCode(text.slice(0, at))) {
+    let first = row;
+    while (lines[first - 1]?.startsWith("|")) first--;
+    return lines.slice(0, Math.max(row, first + 3)).join("\n") + "\n\n…";
+  }
+  const start = text.slice(0, at).replace(/\s+\S*$/, "");
   if (!inCode(start)) return start + "…";
   const line = start.lastIndexOf("\n");
   return (line > start.lastIndexOf("```") ? start.slice(0, line) : start) + "\n…\n```";
@@ -29,10 +35,16 @@ export function reportHtml(text: string, job: Job | undefined): string {
   if (!job || t.length <= REPORT_SHOW) return renderMarkdown(t, false);
   const blocks = whole(t);
   let head = blocks[0] ?? "", i = 1;
-  // "... as follows:" says nothing on its own: show the list it introduces too (cut below if long).
-  if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
-  for (let b = blocks[i]; b !== undefined && !/^```/.test(b) && head.length + b.length <= REPORT_SHOW; b = blocks[++i]) head += "\n\n" + b;
+  if (head.length > 500) head = cut(head, 400);
+  else for (let b = blocks[i]; b !== undefined; b = blocks[++i]) {
+    // "... as follows:" says nothing on its own: show what it introduces too, cut if long.
+    if (/:\s*$/.test(head)) {
+      const long = head.length + b.length > 500;
+      head += "\n" + (long ? cut(b, Math.max(400 - head.length, 100)) : b);
+      if (long) { i++; break; }
+    } else if (/^```/.test(b) || head.length + b.length > REPORT_SHOW) break;
+    else head += "\n\n" + b;
+  }
   if (i >= blocks.length) return renderMarkdown(t, false);
-  if (head.length > 500) head = cut(head);
   return renderMarkdown(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
 }

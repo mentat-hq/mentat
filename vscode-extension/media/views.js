@@ -16074,8 +16074,14 @@
     }
     return out;
   }
-  function cut(text2) {
-    const start = text2.slice(0, 400).replace(/\s+\S*$/, "");
+  function cut(text2, at2) {
+    const lines = text2.split("\n"), row2 = text2.slice(0, at2).split("\n").length - 1;
+    if (lines[row2]?.startsWith("|") && !inCode(text2.slice(0, at2))) {
+      let first2 = row2;
+      while (lines[first2 - 1]?.startsWith("|")) first2--;
+      return lines.slice(0, Math.max(row2, first2 + 3)).join("\n") + "\n\n…";
+    }
+    const start = text2.slice(0, at2).replace(/\s+\S*$/, "");
     if (!inCode(start)) return start + "…";
     const line2 = start.lastIndexOf("\n");
     return (line2 > start.lastIndexOf("```") ? start.slice(0, line2) : start) + "\n…\n```";
@@ -16085,10 +16091,19 @@
     if (!job || t.length <= REPORT_SHOW) return renderMarkdown6(t, false);
     const blocks = whole(t);
     let head = blocks[0] ?? "", i = 1;
-    if (/:\s*$/.test(head) && blocks[1]) head += "\n" + blocks[i++];
-    for (let b = blocks[i]; b !== void 0 && !/^```/.test(b) && head.length + b.length <= REPORT_SHOW; b = blocks[++i]) head += "\n\n" + b;
+    if (head.length > 500) head = cut(head, 400);
+    else for (let b = blocks[i]; b !== void 0; b = blocks[++i]) {
+      if (/:\s*$/.test(head)) {
+        const long = head.length + b.length > 500;
+        head += "\n" + (long ? cut(b, Math.max(400 - head.length, 100)) : b);
+        if (long) {
+          i++;
+          break;
+        }
+      } else if (/^```/.test(b) || head.length + b.length > REPORT_SHOW) break;
+      else head += "\n\n" + b;
+    }
     if (i >= blocks.length) return renderMarkdown6(t, false);
-    if (head.length > 500) head = cut(head);
     return renderMarkdown6(head, false) + '<button class="full-report" data-job="' + job.id + '">Full report</button>';
   }
 
