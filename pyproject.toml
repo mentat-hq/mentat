@@ -14,7 +14,7 @@ dependencies = [
 mentat = "mentat.cli:main"
 
 [dependency-groups]
-dev = ["duckdb-cli==2.0.1", "pillow>=11", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.9"]
+dev = ["duckdb-cli==2.0.1", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.9"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

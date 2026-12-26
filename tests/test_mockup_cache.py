@@ -44,9 +44,10 @@ class Repo:
         self.tmp = tmp
         for d in ("scripts/mockups", "scripts/uicheck/recipes", "scripts/uicheck/real", "vscode-extension/media"):
             (self.dir / d).mkdir(parents=True)
-        for f in ("fidelity.mjs", "views.mjs", "fidelity.py", "regions.mjs"):
+        for f in ("fidelity.mjs", "views.mjs", "fidelity.py", "regions.mjs", "sidebyside.mjs"):
             shutil.copy(ROOT / "scripts/mockups" / f, self.dir / "scripts/mockups" / f)
-        shutil.copy(ROOT / "scripts/uicheck/pngdiff.py", self.dir / "scripts/uicheck/pngdiff.py")
+        for f in ("pngdiff.py", "png.mjs"):
+            shutil.copy(ROOT / "scripts/uicheck" / f, self.dir / "scripts/uicheck" / f)
         (self.dir / "scripts/mockups/catalog.json").write_text('{"exempt": {}}')
         (self.dir / "scripts/vscode-real-check.mjs").write_text(DRIVER)
         (self.dir / "scripts/png.py").write_text(PNG)

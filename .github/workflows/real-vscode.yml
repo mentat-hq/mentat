@@ -139,7 +139,7 @@ jobs:
           path: ~/vscode-deb
           key: vscode-deb-${{ needs.changes.outputs.vscode }}
           restore-keys: vscode-deb-
-      - name: Install VS Code and Pillow
+      - name: Install VS Code
         run: |
           mkdir -p ~/vscode-deb; deb=~/vscode-deb/code.deb; v="${{ needs.changes.outputs.vscode }}"
           if [ "$v" != unknown ] && [ "$(cat ~/vscode-deb/version 2>/dev/null)" != "$v" ]; then
@@ -151,10 +151,10 @@ jobs:
           fi
           [ -f "$deb" ] || { echo "No VS Code .deb (download failed and nothing cached)"; exit 1; }
           echo "Installing VS Code $(cat ~/vscode-deb/version)"
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil || {
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" || {
             sudo apt-get update -q || true
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb" python3-pil
-          }  # Pillow: the -x8.png zoom copies
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$deb"
+          }
           /usr/share/code/code --version || true
       - name: Real VS Code check (dark and light), this shard's recipes
         id: real
@@ -263,7 +263,6 @@ jobs:
       - name: Merge the shards
         if: needs.changes.outputs.score == 'true'
         run: |
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-pil > /dev/null  # Pillow: side-by-side pictures
           node scripts/mockups/merge-shards.mjs "$RUNNER_TEMP/real-vscode" "$RUNNER_TEMP"/shards/shard-*
       # Every state the real check drew is scored 0-100 against its approved mockup (docs/mockups.md); under 90
       # fails. The per-state table goes to the job summary on the PR.
