@@ -275,6 +275,11 @@ def boot(on: bool | None = None) -> bool:
     return True
 
 
+def declined() -> bool:
+    """The person turned the start with the computer off: setup and updates leave it off."""
+    return _ours(_unit()) and not boot()
+
+
 def screen() -> dict[str, str]:
     """The environment for a program with a window. A service that started before the login has no screen in its own."""
     names = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKTOP", "DBUS_SESSION_BUS_ADDRESS")
@@ -301,7 +306,7 @@ def ask() -> str | None:
 
 def running() -> int | None:
     """The port of the page that runs."""
-    found = re.match(r"http://[^/]*:(\d+)/", ask() or "")
+    found = re.match(r"\w+://[^/]*:(\d+)/", ask() or "")
     return int(found[1]) if found else None
 
 

@@ -165,14 +165,14 @@ def test_the_windows_shortcut_is_made_shown_and_removed(pc, monkeypatch):
 
 def test_boot_makes_a_service_and_off_keeps_it_for_the_icon(pc, monkeypatch, capsys):
     monkeypatch.setenv("PATH", f"{pc.bin}:/home/x/.cache/uv/archive-v0/1/bin:/opt/node:{pc.bin}")
-    assert starter.boot() is False and starter.boot(False) is False and pc.log("systemctl") == []
+    assert starter.boot() is False and starter.boot(False) is False and pc.log("systemctl") == [] and not starter.declined()
     assert starter.boot(True) is True is starter.boot()
     unit = (pc.home / ".config/systemd/user/mentat.service").read_text()
     assert f'ExecStart="{pc.mentat}" web --serve' in unit and f'Environment="PATH={pc.bin}:/opt/node"' in unit
     assert "Restart=on-failure" in unit and "StartLimitBurst=" in unit
     assert pc.log("systemctl") == [["--user", "daemon-reload"], ["--user", "enable", "mentat.service"]]
     assert pc.log("loginctl")[0][:2] == ["--no-ask-password", "enable-linger"] and capsys.readouterr().out == ""
-    assert starter.boot(False) is False is starter.boot()
+    assert not starter.declined() and starter.boot(False) is False is starter.boot() and starter.declined()
     assert pc.log("systemctl")[-1] == ["--user", "disable", "mentat.service"]  # what runs now goes on
     assert (pc.home / ".config/systemd/user/mentat.service").exists()
     starter.boot(True)
