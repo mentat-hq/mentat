@@ -343,6 +343,8 @@ First result, Dec 26 2026, Linux, the same in two runs of 74 commands:
 - A command that sets `MAVEN_OPTS` or `GRADLE_OPTS` itself loses the network. The project's own values stay in front of the gate's.
 - Not working under this switch: ssh, `dig`, databases on another computer, `fetch()` in Node before version 24, and Java programs
   other than Maven and Gradle. A note says so.
+- On GitHub's Linux, a server started by a command didn't answer under the computer's own name, only under `localhost` and
+  `127.0.0.1`: there that name leads to its address in the network. 1 of 48.
 - Not tried: `git lfs` files on GitHub itself.
 
 The 10% depends on which installs are in the list, so the list stays as it is until the end date. A script that brings its own
