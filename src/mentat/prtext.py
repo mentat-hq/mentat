@@ -131,7 +131,7 @@ def wall_problems(title: str, parts: dict) -> list[str]:
 
 def _git(root: Path, *args: str) -> str:
     try:
-        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.strip() if r.returncode == 0 else ""

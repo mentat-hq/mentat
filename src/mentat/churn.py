@@ -395,10 +395,10 @@ def whitespace_only_diff(root: Path) -> bool:
     if not (root / ".git").exists():
         return False
     try:
-        raw = subprocess.run(["git", "diff"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        raw = subprocess.run(["git", "diff"], cwd=root, capture_output=True, timeout=5).stdout.strip()
         if not raw:
             return False
-        nowsp = subprocess.run(["git", "diff", "-w"], cwd=root, capture_output=True, text=True, timeout=5).stdout.strip()
+        nowsp = subprocess.run(["git", "diff", "-w"], cwd=root, capture_output=True, timeout=5).stdout.strip()
         return not nowsp
     except (OSError, subprocess.TimeoutExpired):
         return False

@@ -462,7 +462,7 @@ def diff_from_undo(root: Path, undo: list[tuple[Path, str | None]], max_chars: i
     parts = []
     for p, old in first.items():
         try:
-            new = p.read_text(errors="replace") if p.exists() else ""
+            new = lineends.shown(p) if p.exists() else ""
         except OSError:
             continue
         try:
@@ -484,7 +484,7 @@ class Workspace:
     ui: TerminalUI
     undo: list[tuple[Path, str | None]] = field(default_factory=list)
     # undo's index -> the text before and after that edit, as on disk (None: no file)
-    undo_raw: dict[int, tuple[str | None, bytes | None]] = field(default_factory=dict)
+    undo_raw: dict[int, tuple[bytes | None, bytes | None]] = field(default_factory=dict)
     branch_note: str = ""  # the news of a worktree or branch, until an edit's result has told the model
     unread: set[Path] = field(default_factory=set)  # changed under an edit: no write_file over it before a read of all of it
     access: "access_mod.Access | None" = None
@@ -804,7 +804,7 @@ class Workspace:
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
-        lines = p.read_text(errors="replace").splitlines()
+        lines = lineends.shown(p).splitlines()
         if not lines:
             self.unread.discard(p)
             return "(empty file)"
@@ -821,7 +821,7 @@ class Workspace:
 
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
-        return outline_mod.outline(self.rel(p), p.read_text(errors="replace"), start, end)
+        return outline_mod.outline(self.rel(p), lineends.shown(p), start, end)
 
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
         start = self.path(path)
@@ -830,7 +830,7 @@ class Workspace:
             cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
+            out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
             out = "".join(ln for ln in out.splitlines(True) if start.is_file() or not self._env_elsewhere(ln.split(":", 1)[0]))
             return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
         rx, hits = re.compile(pattern), []
@@ -911,10 +911,15 @@ class Workspace:
 
     def _write(self, p: Path, new: str) -> str:
         started = self.root
-        raw = lineends.read(p) if p.exists() else None
+        data = p.read_bytes() if p.exists() else None
+        raw, form = (None, lineends.UTF8) if data is None else lineends.decode(data)
         old = None if raw is None else lineends.plain(raw)
         if raw is not None:
             new = lineends.plain(new)   # an existing file keeps its own endings, whatever the model sends
+        try:
+            lineends.encode(new, form)   # before the card: nobody approves what can't be written
+        except ValueError as e:
+            return f"error: [fix-arg] nothing written. {self.rel(p)}: {e}. Use characters it has, or tell the person."
         linked = links.of(self.root)
         if linked and self.root in p.parents and (p.parent == self.root or p.relative_to(self.root).parts[0] not in linked):
             return (f"error: [fix-arg] nothing written. This folder only links the projects {', '.join(linked)}: "
@@ -948,7 +953,8 @@ class Workspace:
             return "STOPPED by the person, nothing was written."
         # Look again: the person may have saved the file while the card waited, and git may have checked it out into the
         # worktree with other line endings. An untracked file stays behind in the person's folder, so there it is missing.
-        now = lineends.read(p) if p.exists() else None
+        data = p.read_bytes() if p.exists() else None
+        now, form = (None, form) if data is None else lineends.decode(data)
         there = None if now is None else lineends.plain(now)
         if there != old and not (there is None and p.resolve() != was):
             self.unread.add(p)
@@ -956,17 +962,17 @@ class Workspace:
                     "this branch has another version of it. Read it again with read_file and make the edit on that text.")
         if old is not None:
             raw = raw if now is None else now
-        written = new if old is None else lineends.keep(raw, new)
-        before = None if old is None else lineends.keep(raw, old)
+        written = lineends.encode(new if old is None else lineends.keep(raw, new), form)
+        before = lineends.encode(raw, form) if data is None and old is not None else data
         self.undo.append((p, old))
-        lineends.write(p, written)
+        p.write_bytes(written)
         self.undo_raw[len(self.undo) - 1] = (before, _on_disk(p))
         if old is None:
             self.unread.discard(p)
         changed = ""
         if tx is not None:
             broke = tx.after(p, new, state)
-            if not (p.exists() and lineends.read(p) == written):
+            if _on_disk(p) != written:
                 self.unread.add(p)
                 changed = (f"\nwarning: {self.rel(p)} was changed during the check of this edit and may not hold it any more. "
                            "Read it again with read_file." + (f" The edit was not undone, but {broke}" if broke else ""))
@@ -1003,7 +1009,7 @@ class Workspace:
         p = self.path(path, write=True)
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
-        text = p.read_text()
+        text = lineends.text(p)
         new, note = drop_line_numbers(new, text)
         n = text.count(old)
         if n == 1:
@@ -1044,7 +1050,7 @@ class Workspace:
 
     def replace_lines(self, path: str, start: int, end: int, first_line: str, new: str) -> str:
         p = self.path(path, write=True)
-        text = p.read_text()
+        text = lineends.text(p)
         lines = text.splitlines(keepends=True)
         try:
             start, end = int(start), int(end)
@@ -1121,14 +1127,14 @@ class Workspace:
                         "Use replace_in_file or replace_lines to edit it (or append_file to add tests at the end).")
         content, note = self._content(content)
         if p.is_file():
-            content, dropped = drop_line_numbers(content, p.read_text(errors="replace"))
+            content, dropped = drop_line_numbers(content, lineends.shown(p))
             note += dropped
         return self._write(p, content) + note
 
     def append_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
         content, note = self._content(content)
-        old = p.read_text() if p.exists() else ""
+        old = lineends.text(p) if p.exists() else ""
         sep = "" if not old or old.endswith("\n") else "\n"
         return self._write(p, old + sep + content) + note
 
@@ -1296,7 +1302,7 @@ class Workspace:
                 mine = self._as_mentat_left()
                 proc = subprocess.Popen(
                     argv or command, shell=argv is None, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
+                    text=True, errors="replace", stdin=subprocess.DEVNULL, bufsize=1, env=env, start_new_session=(os.name != "nt"),
                 )
             except OSError as e:
                 return f"error: [retry] could not start the command: {e}"
@@ -1550,7 +1556,7 @@ class Workspace:
         """Take the last edit back: its file, and False when that was left alone, since someone changed it after the edit."""
         p, old = self.undo.pop()
         self._forget_checks_of_undone_code()
-        before, after = self.undo_raw.pop(len(self.undo), (old, ...))
+        before, after = self.undo_raw.pop(len(self.undo), (None if old is None else old.encode(), ...))
         if after is not ... and _on_disk(p) != after:
             self.tests_ok_at = None   # the edit is still in the file, so a check from before it says nothing
             self.tests_ok_in.clear()
@@ -1560,7 +1566,7 @@ class Workspace:
         if before is None:
             p.unlink(missing_ok=True)
         else:
-            lineends.write(p, before)
+            p.write_bytes(before)
         return self.rel(p), True
 
     def undo_last(self) -> str | None:
