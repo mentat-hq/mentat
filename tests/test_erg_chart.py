@@ -38,14 +38,14 @@ def test_without_a_description_it_lists_the_columns(ask):
 
 def test_the_group_that_stands_apart_is_the_headline(ask):
     said = ask(chart="compare", y="hardness_N", group="press")
-    assert said.startswith("P3 runs 5.32 or more below every other press in hardness_N") and "(p < 0.001*)" in said.split("\n")[0]
+    assert said.startswith("P3 runs 5.32 or more below P1, P2 and P4 in hardness_N") and "(P9 left out, p < 0.001*)" in said.split("\n")[0]
     assert "| P3 | 90 |" in said and "| B |" in said and "Welch's ANOVA: p < 0.001 is below 0.05, so this is significant*." in said
     assert "each p already allows for all 6 pairs" in said and "Only one reading, too few to test: P9." in said
 
 
 def test_shared_days_are_compared_day_by_day(ask):
     said = ask(chart="compare", y="hardness_N", group="press", x="day")  # P9 with its one reading doesn't stand in the way
-    assert said.startswith("P3 runs 5.32 or more below every other press in hardness_N within the same day (")
+    assert said.startswith("P3 runs 5.32 or more below P1, P2 and P4 in hardness_N within the same day (P9 left out, ")
     assert "ANOVA within each day: p < 0.001" in said and "within each of the 30 values of day they share" in said
     said = ask(chart="compare", y="hardness_N", group="press", x="batch", where=[["press", "!=", "P9"], ["batch", "in", [f"B0{d}P{p}{i}" for d in range(3) for p in (1, 3) for i in range(3)]]])
     assert "No batch is shared by the groups" in said
@@ -311,4 +311,41 @@ def test_one_value_per_lot_copied_to_every_wafer(of):
 def test_operators_too_few_to_compare_leave_it_to_their_lots(of):
     rows = [(t, "O2" if t == "B" and i > 2 else "O1", f"L{t}{i}", 10 + 20 * (t == "B") + i / 5 + j / 10) for t in "AB" for i in range(6) for j in range(2)]
     said = of(["tool,operator,lot,y", *(",".join(map(str, r)) for r in rows)]).text()
-    assert said.startswith("B runs 20 above A") and "one mean per lot and tool" in said and "Too few operators" in said
+    assert said.startswith("B runs 20 above A") and "one mean per lot and tool" in said and "No tool" not in said and "operator alone" in said
+
+
+def _crews(operators=2, habit=0.0, gap=5.0, one=False, few=4):
+    """Every operator works on both tools and has 4 lots on each, on tool B `few`."""
+    r = random.Random(8)
+    return [(t, f"O{o}", f"L{t}{o}{k}", round(20 + 3 * o + habit * (o == 1) * (t == "B") + gap * (t == "B") + (k - 1.5) + r.gauss(0, .2), 2))
+            for t in "AB" for o in range(operators) for k in range(few if t == "B" else 4) for _ in range(1 if one else 4)]
+
+
+@pytest.mark.parametrize("one", [False, True])
+def test_lots_of_the_same_operators_count_once_each(of, one):
+    said = of(_made("tool,operator,lot,y", _crews(one=one))).text()
+    assert said.startswith("B runs ") and "within the same operator" in said and "p < 0.001*" in said and f"so every {'reading' if one else 'point'} counts" in said
+    assert ("one mean per lot and tool" in said) != one
+
+
+def test_gaps_that_change_with_the_operator_or_uneven_lots_leave_one_mean_per_operator(of):
+    said = of(_made("tool,operator,lot,y", _crews(habit=2.0))).text()
+    assert "each operator counts once. If every operator works the same in each tool: B runs" in said and "can't be told apart" in said
+    assert "aren't the same at every operator" in of(_made("tool,operator,lot,y", _crews(habit=9.0))).text()
+    assert "far fewer points" in of(_made("tool,operator,lot,y", [(*r[:3], r[3]) for r in _crews(few=1)] + _crews(few=1))).text()
+    numbered = [(t, o[1:].replace("0", "2"), lot, y) for t, o, lot, y in _crews()]
+    assert "operator 1 may be someone else" in of(_made("tool,operator,lot,y", numbered)).text()
+
+
+def test_a_tool_with_one_operator_is_compared_by_its_lots_with_a_word_on_it(of):
+    rows = [(t, o, f"L{t}{k}", 10 + 15 * (t == "C") + k / 5 + i / 10) for t, who in (("A", "PQ"), ("B", "R"), ("C", "S")) for k in range(6) for o in who[k % len(who)] for i in range(2)]
+    said = of(_made("tool,operator,lot,y", rows)).text()
+    assert said.startswith("C runs 15 or more above") and "Only one tool had more than one operator, so a difference can come from the operator alone." in said
+
+
+def test_the_headline_names_what_was_left_out(of):
+    rows = [(t, b, i, 50 + 10 * (t == "C") + b + i / 5) for t in "ABC" for b in range(6) for i in range(2)] + [("D", 1, i, 75 + i / 5) for i in range(5)]
+    assert of(_made("tool,batch,n,y", rows), x="batch").head.startswith("C runs 10 or more above A and B in y within the same batch (D left out, p")
+    days = [(t, f"2026-01-0{b + 1}", f"L{t}{b}", 50 + 10 * (t == "C") + b + i / 5 + (t == "A") * b % 2 / 9) for t in "ABC" for b in range(5) for i in range(2)] + [("D", f"2026-01-0{b + 1}", "LD", 75 + b + i / 5) for b in range(5) for i in range(2)]
+    said = of(_made("tool,day,lot,y", days), x="day").text()
+    assert "(D left out, p" in said.split("\n")[0] and "Only one lot, too few to test: D." in said

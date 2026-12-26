@@ -11,9 +11,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import duck
-from .columns import UNIT, Column
+from .columns import MANY, UNIT, Column
 from .points import words
 
+_SPELLED = ((r"\s", ""), ("^(deg|°)([CFK])$", r"\2"), ("^([munkMµμ]?)([Oo]hms?|Ω)$", r"\1Ω"), ("^[uμ](.)", r"µ\1"), ("^[Vv]olts?$", "V"), ("^[Aa]mps?$", "A"), ("^(percent|pct)$", "%"), ("^sec$", "s"), ("^hr$", "h"))  # C and degC
 MOST = 100_000  # parameters
 KEPT = 500  # of them with their size and unit
 APART = 10  # times the spread of another: more than the groups of one measurement usually differ
@@ -35,7 +36,7 @@ class Tall:
     named: list[str | int]  # a few parameters, the most frequent first
     many: int
     sure: bool  # else the readings only look as if they were of several things
-    sizes: dict[str, list]  # each parameter's spread, unit and how many units it has; empty if there are too many
+    sizes: dict[str, list]  # each parameter's spread, unit, how many units it has and its middle; empty if there are too many
     also: list[str]  # columns that say it too, as a number beside a name
     by: list[str]  # the columns that together tell the readings of one parameter apart, if any do
 
@@ -51,12 +52,22 @@ def _unit(name: str, about: Column) -> bool:
     return about.kind == "category" and len(values) > 1 and bool(_IS_UNIT.fullmatch(re.sub(r"[\W_]", "", name).lower())) and 2 * sum(bool(UNIT.fullmatch(v)) for v in values) >= len(values)
 
 
+def _spelled(unit: str) -> str:
+    """SQL for a unit in one spelling."""
+    sql = f"CAST({duck.name(unit)} AS VARCHAR)"
+    for old, new in _SPELLED:
+        sql = f"regexp_replace({sql}, {duck.text(old)}, {duck.text(new)}, 'g')"
+    return sql
+
+
 def find(source: str, columns: dict[str, Column], rows: int, ask: Callable) -> Tall | None:
     said = {c: _said(c) for c in columns}
     unit = next((c for c, about in columns.items() if _unit(c, about)), "")
     numbers = [c for c, about in columns.items() if about.kind == "number"]
     told = [c for c in numbers if said[c] & VALUE and said[c] <= VALUE | PARAMETER | {"test", "numeric"}]
     decimal = [c for c in numbers if not columns[c].whole and c not in told][:8]
+    if len(told) > 1:  # reading 1 and 2 of the same thing only count
+        told = [c for c in told if not (columns[c].whole and columns[c].low in ("0", "1") and columns[c].different <= MANY and columns[c].high == str(int(columns[c].low) + columns[c].different - 1))]
     if len(told) > 1 or not told and not decimal:
         return None
     able = {}
@@ -76,25 +87,26 @@ def find(source: str, columns: dict[str, Column], rows: int, ask: Callable) -> T
             size = _sizes(source, c, of, unit, ask)
             far = [v for v, s in zip(of, size) if s["scale"] >= (FAR if kind == "sure" else 100 * FAR)] if not told else of
             s = size[0]
-            sure = bool(far) and (bool(s["units"]) or kind == "sure" and (s["scale"] >= APART or not coded) or kind == "maybe" and s["scale"] >= FAR) if told else bool(far)
-            doubt = bool(kind) and not coded and any(x["scale"] >= APART or x["gap"] for x in size)
+            named = not coded and (said[c] & PARAMETER or "type" not in said[c])  # a test_type may be a way of testing the same thing
+            sure = bool(far) and (bool(s["units"]) or kind == "sure" and (s["scale"] >= APART or s["level"] or bool(named)) or kind == "maybe" and s["scale"] >= FAR) if told else bool(far)
+            doubt = bool(kind) and not coded and (bool(told) and kind == "sure" or any(x["scale"] >= APART or x["gap"] for x in size))
             if sure or doubt:
-                values = far if sure else [v for v, x in zip(of, size) if x["scale"] >= APART or x["gap"]]
+                values = far if sure else [v for v, x in zip(of, size) if x["scale"] >= APART or x["gap"]] or of
                 seen.append((sure, no[kind], columns[c].kind != "number", columns[c].different, c, values, kind))
     if not seen:
         return None
     sure, _, _, _, parameter, value, kind = max(seen, key=lambda s: s[:4])
     sure = sure and (bool(kind) or len(seen) == 1)  # with a unit alone to go by, a station that measures one thing looks the same
     p, v = f"CAST({duck.name(parameter)} AS VARCHAR)", duck.name(value[0])
-    u = f"any_value({duck.name(unit)}), count(DISTINCT {duck.name(unit)})" if unit else "'', 0"
-    of = ask(f"""SELECT p, s, k, many FROM (SELECT {p} p, [(quantile_cont({v}, 0.75) - quantile_cont({v}, 0.25))::DOUBLE] s, [{u.split(', ')[0]}, {u.split(', ', 1)[1]}::VARCHAR] k, count(*) n, count(*) OVER () many
+    u = f"min({_spelled(unit)}), count(DISTINCT {_spelled(unit)})::VARCHAR" if unit else "'', '0'"
+    of = ask(f"""SELECT p, s, k, many FROM (SELECT {p} p, [(quantile_cont({v}, 0.75) - quantile_cont({v}, 0.25))::DOUBLE, median({v})::DOUBLE] s, [{u}] k, count(*) n, count(*) OVER () many
       FROM {source} WHERE {v} IS NOT NULL AND {p} IS NOT NULL GROUP BY 1) ORDER BY n DESC, p LIMIT {KEPT}""")[0]
     if len(of) < 2:
         return None
     others = [c for c in able if c != parameter and able[c]]
     same = ask(f"SELECT {', '.join(f'count(DISTINCT hash({duck.name(c)}, {duck.name(parameter)})) = count(DISTINCT {duck.name(c)}) AS {duck.name(c)}' for c in others)} FROM {source} WHERE {duck.name(parameter)} IS NOT NULL")[0][0] if others else {}
     named = [int(r["p"]) if columns[parameter].kind == "number" else r["p"] for r in of[:12]]
-    sizes = {r["p"]: [r["s"][0], r["k"][0], int(r["k"][1])] for r in of} if of[0]["many"] <= KEPT else {}
+    sizes = {r["p"]: [r["s"][0], r["k"][0], int(r["k"][1]), r["s"][1]] for r in of} if of[0]["many"] <= KEPT else {}
     return Tall(parameter, value, named, of[0]["many"], sure, sizes, [c for c, yes in same.items() if yes], _by(source, columns, rows, parameter, value[0], of[0]["p"], ask))
 
 
@@ -104,11 +116,11 @@ def _sizes(source: str, parameter: str, values: list[str], unit: str, ask: Calla
     for i, c in enumerate(values):
         v = f"{duck.name(c)}::DOUBLE"
         parts.append(f"median({v}) m{i}, quantile_cont({v}, 0.75) - quantile_cont({v}, 0.25) s{i}")
-    units = f"count(DISTINCT {duck.name(unit)}) u, max({duck.name(unit)}) named" if unit else "0 u, '' named"
+    units = f"count(DISTINCT {_spelled(unit)}) u, max({_spelled(unit)}) named" if unit else "0 u, '' named"
     r = ask(f"""SELECT avg((u = 1)::INT) >= 0.9 AND count(DISTINCT named) > 1 units,
-      {', '.join(f'coalesce(max(s{i}) / nullif(min(s{i}) FILTER (s{i} > 0), 0), 0) scale{i}, coalesce(max(m{i}) - min(m{i}) > {APART} * median(s{i}) AND median(s{i}) > 0, false) gap{i}' for i in range(len(values)))}
+      {', '.join(f'coalesce(max(s{i}) / nullif(min(s{i}) FILTER (s{i} > 0), 0), 0) scale{i}, coalesce(max(m{i}) - min(m{i}) > {APART} * median(s{i}) AND median(s{i}) > 0, false) gap{i}, coalesce(max(abs(m{i})) >= {APART} * min(abs(m{i})), false) level{i}' for i in range(len(values)))}
       FROM (SELECT {', '.join(parts)}, {units} FROM {source} WHERE {p} IS NOT NULL GROUP BY {p})""")[0][0]
-    return [{"scale": r[f"scale{i}"], "gap": r[f"gap{i}"], "units": r["units"]} for i in range(len(values))]
+    return [{"scale": r[f"scale{i}"], "gap": r[f"gap{i}"], "level": r[f"gap{i}"] and r[f"level{i}"], "units": r["units"]} for i in range(len(values))]
 
 
 def _by(source: str, columns: dict[str, Column], rows: int, parameter: str, value: str, one: str, ask: Callable) -> list[str]:
@@ -136,8 +148,10 @@ def _mixes(d: dict, tall: Tall, left: int, kept: list[str] | None) -> bool:
     if tall.parameter not in (d.get("group"), d.get("x")):
         return True
     mine = [tall.sizes[p] for p in kept or tall.sizes if p in tall.sizes]
-    spread = [s for s, _, _ in mine if s]
-    return not mine or len({u for _, u, _ in mine}) > 1 or bool(spread) and max(spread) >= APART * min(spread)
+    spread, middle = sorted(s for s, *_ in mine if s), sorted(abs(m) for *_, m in mine)
+    if not mine or len({u for _, u, *_ in mine}) > 1 or spread and spread[-1] >= APART * spread[0]:
+        return True  # and a voltage of 0.5 beside 450 nm, where nothing says that both have one unit
+    return not any(u for _, u, *_ in mine) and bool(spread) and middle[-1] >= APART * middle[0] and middle[-1] - middle[0] > APART * spread[len(spread) // 2]
 
 
 def _list(tall: Tall) -> str:
@@ -161,8 +175,8 @@ def note(d: dict, tall: Tall, left: int, kept: list[str] | None) -> str:
     if not {d.get("x"), d.get("y")} & set(tall.value):
         return ""
     if not tall.sure:
-        return f'The numbers differ a lot between the {tall.many:,} values of "{tall.parameter}": {_list(tall)}. If those are different things, keep one, for example {_keep(tall)}.' if tall.parameter not in (d.get("group"), d.get("x")) and left > 1 else ""
-    two = [p for p in kept or [] if tall.sizes.get(p, [0, "", 0])[2] > 1]
+        return f'"{tall.parameter}" may say what was measured: {_list(tall)}. If those are different things, keep one, for example {_keep(tall)}.' if tall.parameter not in (d.get("group"), d.get("x")) and left > 1 else ""
+    two = [p for p in kept or [] if tall.sizes.get(p, [0, "", 0, 0])[2] > 1]
     return f"The readings of {two[0]} come in {tall.sizes[two[0]][2]} units, and nothing converts them." if two else ""
 
 

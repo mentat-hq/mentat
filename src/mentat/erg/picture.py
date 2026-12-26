@@ -140,7 +140,7 @@ def _stretch(span: dict) -> tuple[str, int]:
 
 def _words(d: dict, found: Answer, span: dict, stretch: str) -> tuple[str, str]:
     from .chart import news
-    title = news(d, found.test, found.same, found.moves) if found.test else found.head.rstrip(".")
+    title = news(d, found.test, found.same, found.moves, found.out) if found.test else found.head.rstrip(".")
     kept = "".join(f"{c} {op} {', '.join(map(str, v)) if isinstance(v, list) else v}, " for c, op, v in d.get("where") or [])
     about = f"{kept}{found.count}" + (f" ({DOTS:,} drawn)" if d.get("x") and span["placed"] > DOTS else "") + (f", a line's point is the mean of {stretch}." if stretch else ".")
     if d.get("x") and (lost := span["readings"] - span["placed"]):

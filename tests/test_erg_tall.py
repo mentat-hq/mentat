@@ -111,3 +111,32 @@ def test_many_parameters(table):
 def test_other_tables_are_left_alone(table, head, cells):
     r = random.Random(2)
     assert data.table(table(head, [cells(r, i) for i in range(240)])).tall is None
+
+
+def test_a_repeat_number_is_no_second_value(table):
+    f = table("lot,tool,parameter,reading,value", [[r[0], r[3], r[4], 1 + i // 4 % 2, r[5]] for i, r in enumerate(readings())])
+    with pytest.raises(duck.DataError, match="can't share"):
+        chart.answer(f, {"chart": "compare", "y": "value", "group": "tool"})
+
+
+def test_parameters_on_other_levels_are_not_compared(table):
+    sizes = {"Voltage_V": (0.5, 0.1, "V"), "Thickness_nm": (450, 0.2, "nm")}
+    f = table("lot,wafer,die,tool,parameter,value", readings(sizes, unit=False))
+    with pytest.raises(duck.DataError, match="can't share"):
+        chart.answer(f, {"chart": "compare", "y": "value", "group": "parameter"})
+
+
+def test_two_tests_of_like_size_never_share_one(table):
+    r = random.Random(6)
+    f = table("lot,tool,test_name,result", [[f"L{i // 8}", f"T{i % 2}", ["probe_yield", "final_yield"][i // 2 % 2], f"{r.gauss(92 + 3 * (i // 2 % 2), 1):.2f}"] for i in range(80)])
+    with pytest.raises(duck.DataError, match="can't share"):
+        chart.answer(f, {"chart": "compare", "y": "result", "group": "tool"})
+
+
+def test_a_way_of_testing_and_two_spellings_of_a_unit_only_get_a_note(table):
+    r = random.Random(6)
+    f = table("lot,tool,test_type,result", [[f"L{i // 8}", f"T{i % 2}", ["standard", "accelerated"][i // 2 % 2], f"{r.gauss(50 + 4 * (i % 2), 1):.2f}"] for i in range(80)])
+    said = chart.answer(f, {"chart": "compare", "y": "result", "group": "tool", "unit": "reading"}).text()
+    assert said.startswith("T1 runs ") and '"test_type" may say what was measured' in said
+    f = table("lot,site,value,unit", [[f"L{i // 4}", ["North", "South"][i % 2], f"{r.gauss(350 + 5 * (i % 2), 1):.2f}", ["C", "degC"][i % 2]] for i in range(80)])
+    assert chart.answer(f, {"chart": "compare", "y": "value", "group": "site", "unit": "reading"}).text().startswith("South runs ")

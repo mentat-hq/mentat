@@ -19,7 +19,7 @@ from pathlib import Path
 from . import columns, duck, tall
 from .columns import MANY, Column
 
-FORMAT = 3  # of the copy: a higher one makes all copies again
+FORMAT = 4  # of the copy: a higher one makes all copies again
 KEEP = 30
 ROOM = 8_000  # letters of the SQL that mends columns while a chart reads them, since one statement can't name thousands of them
 TIMEOUT = 3600  # seconds to read a file, once
@@ -127,7 +127,7 @@ def _text(path: Path, tmp: Path, to: Path, ask: Callable) -> dict:
         rows = ask(f"SELECT count(*) n FROM {duck.file(raw)}", [raw])[0][0]["n"]
         if not rows:
             raise duck.DataError("it has no rows")
-        if above >= rows and above > 5 or len(names) == 1 and re.search(r"[,;\t|]", names[0]):
+        if above >= rows and above > 5 and not head.startswith(b"#") or len(names) == 1 and re.search(r"[,;\t|]", names[0]):
             raise duck.DataError(_UNEVEN)
     except duck.DataError as e:
         line = re.search(r"Line: (\d+).*Expected Number of Columns: (\d+) Found: (\d+)", str(e))
@@ -151,20 +151,32 @@ def _dialect(path: Path, ask: Callable) -> tuple[str, int]:
     """How the cells are separated, and how many lines stand above the table."""
     with path.open("rb") as f:
         head = f.read(1_000_000)
-    how, first = "", head.split(b"\n", 1)[0]
+    how, notes, first = "", 0, head.split(b"\n", 1)[0]
     if named := re.fullmatch(rb"\W*sep=(.)\s*", first):  # a line that Excel writes
         how = f", delim={duck.text(named[1].decode('latin-1'))}, skip=1"
-    elif apart := _between(head):
-        how = f", delim={duck.text(apart)}"
-    seen = ask(f"SELECT HasHeader h, SkipRows::INT s, Columns::VARCHAR c FROM sniff_csv({duck.file(path)}, comment=''{how})", [path])[0][0]
-    header, above = seen["h"] or not re.search("'type': (?!VARCHAR)", seen["c"]), 0 if "skip=" in how else seen["s"]
+    else:
+        apart, lines = _between(head), head.splitlines()
+        how = f", delim={duck.text(apart)}" if apart else ""
+        notes, sign = next((i for i, line in enumerate(lines) if not line.startswith(b"#")), 0), (apart or ",").encode()
+        if all(line.count(sign) == lines[notes].count(sign) for line in lines[:notes]):  # a column is called #
+            notes = 0
+
+    def sniff(how):
+        return ask(f"SELECT HasHeader h, SkipRows::INT s, Columns::VARCHAR c FROM sniff_csv({duck.file(path)}, comment=''{how})", [path])[0][0]
+    seen = sniff(how)
+    if seen["s"] < notes:  # it took lines with notes for the names or for rows
+        how += f", skip={notes}"
+        seen = sniff(how)
+    header, above = seen["h"] or not re.search("'type': (?!VARCHAR)", seen["c"]), seen["s"]
+    if "skip=" in how:
+        return f"{how}, header={'true' if header else 'false'}", 0 if named else notes
     return how + (f", skip={above}" if above else "") + f", header={'true' if header else 'false'}", above
 
 
 def _between(head: bytes) -> str:
     """; tab or | if one of them separates the cells, because DuckDB takes 0,5;1,25 apart at the commas. Told by the names, which may stand
-    under a title: they hold as many of them as most lines do, and no more commas than that."""
-    lines = [line for line in re.sub(rb'"[^"]*"', b"", head).splitlines()[:50] if line.strip()]
+    under a title: they hold as many of them as most lines do, and no more commas than that. A sign that only comes further down is part of a cell."""
+    lines, found = [line for line in re.sub(rb'"[^"]*"', b"", head).splitlines() if line.strip() and not line.startswith(b"#")][:50], {}
     for sign in (b";", b"\t", b"|"):
         counts = [line.count(sign) for line in lines]
         most = max(set(counts) - {0}, key=counts.count, default=0)
@@ -172,8 +184,8 @@ def _between(head: bytes) -> str:
             continue
         at = counts.index(most)
         if lines[at].count(b",") <= most and not (at and lines[at].count(b",") and lines[at - 1].count(b",") == lines[at].count(b",")):
-            return sign.decode()
-    return ""
+            found.setdefault(at, sign.decode())
+    return found[min(found)] if found else ""
 
 
 def _is_utf8(head: bytes) -> bool:

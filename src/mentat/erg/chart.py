@@ -26,6 +26,7 @@ class Answer:
     said: list[str] = field(default_factory=list)  # those of `more` that explain the test
     count: str = ""  # how many readings there are, and how many of them the test used
     same: str = ""  # " within the same day", if so
+    out: list[str] = field(default_factory=list)  # groups that are in the table but not in the test
     moves: bool = False  # the gaps between the groups depend on x, which matters more than their average
     page: Path | None = None  # the picture, to open in a browser
 
@@ -115,7 +116,7 @@ def _rows(d: dict, table: data.Table, x: str = "{x}", y: str = "{y}", h: str = "
 def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
     group, held = d["group"], points.find(d, table.columns, table.rows, lambda h: _rows(d, table, h=h), ask)
     if held.within:
-        found = _compare(d | {"x": held.within, "unit": "reading"}, table, ask)
+        found = _compare(d | {"x": held.within, "unit": held.by or "reading"}, table, ask)
         if not found.same:
             return _compare(d | {"unit": held.within}, table, ask)
         if found.test:
@@ -133,9 +134,9 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
     if not rows:
         return Answer(f"No row has both {d['y']} and {group}" + (" under these filters." if d.get("where") else "."))
     readings, counted, few = sum(r["n"] for r in rows), sum(r["k"] for r in rows), [r["g"] for r in rows if r["k"] < 2]
-    by = by if counted < readings else ""
+    each, by = by or "reading", by if counted < readings else ""
     groups = {r["g"]: (r["k"], r["m"], r["v"]) for r in rows if r["k"] > 1}
-    found = Answer("", count=f"{readings:,} reading{'s' * (readings > 1)}" + (f", {counted:,} points" if by else ""))
+    found = Answer("", out=few, count=f"{readings:,} reading{'s' * (readings > 1)}" + (f", {counted:,} points" if by else ""))
     notes = [f"Rows without {c} left out: {left[0][f]:,}." for f, c in (("y", d["y"]), ("g", group)) if left[0][f]]
     means = {r["g"]: r["m"] for r in rows}
     if held.alone:
@@ -157,14 +158,14 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
             by, held.said, found.count = "", [], found.count.replace(f", {counted:,} points", "")
         test.of, means = "points" if by else "readings", means | test.means
         rows.sort(key=lambda r: (-means[r["g"]], r["g"]))
-        found.head = _headline(d, test, found.same, found.moves)
+        found.head = _headline(d, test, found)
         equal, small = [g for g, (_, _, v) in groups.items() if not v], [g for g, n in test.counts.items() if n < stats.FEW and g not in test.solid()]
         one = test.of[:-1]
-        found.said = [verdict(group, test)] + [how] * bool(how) + (
+        found.said = [verdict(group, test)] + [held.first] * bool(held.first) + [how] * bool(how) + (
             [f"{readings:,} readings count as {counted:,} points: one mean per {', '.join(held.by)} and {group}, because readings of the same {by} resemble each other." + (f" {left[0]['h']:,} without {by} count one by one." if left[0]["h"] else "")] if by else []) + held.said + (
             [f"Under {stats.FEW} {one}s, so the headline doesn't rest on them: {call(group, *small[:10])}."] if small else []) + (
             [f"All {one}s are the same in {call(group, *equal[:10])}, so chance looks smaller there than it may be."] if equal else []) + (
-            [f"Only one {one}, too few to test: {call(group, *few[:10])}."] if few else [])
+            [f"Only one {each}, too few to test: {call(group, *few[:10])}."] if few else [])
     letters = found.test.letters() if found.test else None
     found.table = [[group, "readings", *(["points"] if by else []), "mean", "median", "middle half", "spread (SD)", *(["same letter = can't be told apart"] if letters else [])]] + [
         [r["g"], f"{r['n']:,}", *([f"{r['k']:,}"] if by else []), num(means[r["g"]]), num(r["mid"]), f"{num(r['low'])} to {num(r['high'])}", num(math.sqrt(r["v"])) if r["k"] > 1 else "", *([letters.get(r["g"], "")] if letters else [])] for r in rows]
@@ -173,6 +174,7 @@ def _compare(d: dict, table: data.Table, ask: Callable) -> Answer:
     return found
 
 
+SAME = 0.25  # the usual level for treating gaps as the same everywhere: a real change is easily missed with few lots
 GRAINS = ("", "hour", "day", "week", "month")
 
 
@@ -190,9 +192,11 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
     if grain is None and len(names) > 2:  # a tool that ran one batch must not stop the others from being compared within theirs
         lone = [one["g"] for one in ask(f"SELECT g FROM {mine} GROUP BY g HAVING count(DISTINCT x) = 1 ORDER BY g")[0]]
         if lone and len(names) - len(lone) > 1:
+            found.out = found.out + lone
             test, how, same = _over(d, table, ask, source, held, {g: v for g, v in groups.items() if g not in lone}, found)
             if test:
                 return test, f"{how} Only one value of {x}, so left out of the test: {call(d['group'], *lone[:10])}.", same
+            found.out = found.out[:-len(lone)]
     if grain is None or shared[grain]["places"] * len(names) > CELLS:
         most = max(shared.values(), key=lambda r: r["n"])
         some = f"Only {most['n']:,} of {every:,} readings have a value of {x} that all groups share" if grain is None and most["n"] else f"The groups don't share values of {x}" if grain is None else f"They share too many values of {x}"
@@ -210,14 +214,31 @@ def _over(d: dict, table: data.Table, ask: Callable, source: str, held: bool, gr
     if shared[grain]["n"] < every:
         found.count += f", {shared[grain]['n']:,} compared"
     how = f"The groups were compared within each of the {len(places):,} {word} they share, with {used}."
-    test = None if level else stats.inside(by)
+    each = stats.changes(by) if len(cells) <= 20_000 else None
+    # A person works much the same on every tool, so the lots each one ran are compared, unless the gaps seem to change from one to the next
+    test, crew = None if level else stats.inside(by), points.person(x) and d.get("unit", "reading") != "reading"
+    if crew and ask(f"SELECT count(*) n FROM (SELECT 1 FROM {mine} GROUP BY g, h HAVING count(DISTINCT x) > 1)")[0][0]["n"]:
+        crew = False  # a lot that several operators measured
+    if crew and each and (pooled := stats.inside(by)):
+        lots = [sum(n for (g, _), (n, _, _) in by.items() if g == name) for name in names]
+        if table.columns[x].kind == "number" and table.columns[x].low == "1":
+            crew = False
+            how += f" {x} 1 may be someone else in each {d['group']}, so each {x} counts once."
+        elif max(lots) >= 2 * min(lots):  # one shared spread would mislead
+            how += f" One {d['group']} has far fewer {'points' if held else 'readings'} than another, so each {x} counts once."
+        elif each[2] >= SAME:
+            test = pooled
+            how += f" The gaps look the same for each {x} ({chance(each[2])}), so every {'point' if held else 'reading'} counts."
+        elif each[2] >= stats.LIMIT:
+            how += f" The gaps may change with {x}, which so few {'points' if held else 'readings'} can't rule out ({chance(each[2])}), so each {x} counts once."
+            if pooled.p < stats.LIMIT:
+                how += f" If every {x} works the same in each {d['group']}: {news(d, pooled)} ({chance(pooled.p)})."
     if not test:
         test = stats.blocks({g: [by[g, p][1] for p in places] for g in names})
         test.of = "means"
     test.test = f"ANOVA within each {grain or x}"
-    each = stats.changes(by) if len(cells) <= 20_000 else None
     if each and each[2] < stats.LIMIT:
-        found.moves = not level
+        found.moves = crew or not level
         how += f" The gaps between the groups aren't the same at every {grain or x} ({chance(each[2])}*), so look at them there too."
     return test, how, f" within the same {grain or x}"
 
@@ -233,16 +254,18 @@ def call(group: str, *names: str) -> str:
     return f"{group} {said}"
 
 
-def news(d: dict, test: stats.Groups, more: str = "", moves: bool = False) -> str:
+def news(d: dict, test: stats.Groups, more: str = "", moves: bool = False, out: list[str] | tuple = ()) -> str:
     """What the comparison found, in a few words, `more` right after them. It rests on groups with enough readings, and claims only what the pairs support."""
     group, solid, clear = d["group"], test.solid(), test.clear()
+    gone = f" ({call(group, *out) if len(out) < 4 else f'{len(out)} groups'} left out)" if out else ""
     if test.p >= stats.LIMIT:
-        return f"The gaps in {d['y']} between the groups of {group} change with {d['x']}, on average none stands out" if moves else f"The groups of {group} can't be told apart in {d['y']}{more}"
+        return f"The gaps in {d['y']} between the groups of {group} change with {d['x']}, on average none stands out" if moves else f"The groups of {group} can't be told apart in {d['y']}{more}{gone}"
     more += f" on average, but the gaps change with {d['x']}" if moves else ""
     thin = any(test.counts.get(g, stats.FEW) < stats.FEW for g in solid)
     but = f" (some have under {stats.FEW} {test.of})" if thin else ""
     if split := test.split():
-        rest = f"every other {group}"
+        others = [g for g in solid if g not in split[0].groups]
+        rest = f"every other {group}" if not out else call(group, *others) if len(others) < 4 else "the rest"
         if len(solid) < len(test.means):
             rest, but = "the rest", f" (groups with under {stats.FEW} {test.of} left out)"
 
@@ -251,20 +274,20 @@ def news(d: dict, test: stats.Groups, more: str = "", moves: bool = False) -> st
             if one.gap is None:
                 return f"{who} {'is' if len(one.groups) == 1 else 'are each'} clearly {one.side} most others"
             return f"{who} {'runs' if len(one.groups) == 1 else 'run'} {short(one.gap)} or more {one.side}"
-        said = f"{told(split[0])} {rest} in {d['y']}{more}" + "".join(f", {told(one)}" for one in split[1:]) + but
+        said = f"{told(split[0])} {rest} in {d['y']}{more}" + "".join(f", {told(one)}" for one in split[1:]) + but + gone
         return said[0].upper() + said[1:] if group.isalpha() and re.match(rf"{group}(e?s)? |{group[:-1]}ies ", said) else said
     if pair := next((p for p in clear if set(p) <= set(solid)), None):
-        return f"{call(group, pair[0])} runs {short(test.pair(*pair).gap)} above {call(group, pair[1])} in {d['y']}{more}{but}"
-    return f"{d['y']} differs between the groups of {group}{more}, but no single pair {f'with enough {test.of} ' if clear else ''}is clear"
+        return f"{call(group, pair[0])} runs {short(test.pair(*pair).gap)} above {call(group, pair[1])} in {d['y']}{more}{but}{gone}"
+    return f"{d['y']} differs between the groups of {group}{more}, but no single pair {f'with enough {test.of} ' if clear else ''}is clear{gone}"
 
 
-def _headline(d: dict, test: stats.Groups, same: str, moves: bool) -> str:
-    solid = set(test.solid())
+def _headline(d: dict, test: stats.Groups, found: Answer) -> str:
+    same, solid = found.same, set(test.solid())
     if not test.split() and (pair := next((p for p in test.clear() if set(p) <= solid), None)):
         low, high = test.span(*pair)
         same += f", 95% range {num(low)} to {num(high)}"
-    said, p = news(d, test, same, moves), chance(test.p) + "*" * (test.p < stats.LIMIT)
-    return f"{said[:-1]}, {p})." if re.search(r"(readings|points)( left out)?\)$", said) else f"{said} ({p})."
+    said, p = news(d, test, same, found.moves, found.out), chance(test.p) + "*" * (test.p < stats.LIMIT)
+    return f"{said[:-1]}, {p})." if re.search(r"((readings|points)|left out)\)$", said) else f"{said} ({p})."
 
 
 def verdict(group: str, test: stats.Groups) -> str:

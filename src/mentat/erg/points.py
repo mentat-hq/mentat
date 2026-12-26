@@ -26,8 +26,9 @@ RESEMBLE = 0.1  # of the spread that a column has to explain before it is worth 
 
 @dataclass
 class Points:
-    by: list[str] = field(default_factory=list)  # the columns that name a holder. None: each reading is a point
+    by: list[str] = field(default_factory=list)  # the columns that name a holder. None: each reading is a point, or with `within` each of those per group
     said: list[str] = field(default_factory=list)
+    first: str = ""  # what has to stand right below the test
     within: str = ""  # every group has all of its holders, so the groups are compared within each
     alone: bool = False  # each group has a single holder, so nothing tells the two apart
 
@@ -51,6 +52,10 @@ def level(name: str) -> bool:
     return holds(name) or bool(words(name) & DAYS)
 
 
+def person(name: str) -> bool:
+    return "operator" in words(name)
+
+
 def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str], str], ask: Callable) -> Points:
     """`rows` gives the chart's x, y and g beside h, an SQL expression for the holder."""
     if unit := d.get("unit"):
@@ -70,7 +75,7 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
         """Whether what these columns name together has several of the other, inside one group."""
         return ask(f"""SELECT count(DISTINCT (g, h)) < count(DISTINCT (g, h, b)) crossed
           FROM (SELECT g, h[:-2] h, h[-1] b FROM {rows(f'[{", ".join(map(_name, [*some, other]))}]')} WHERE y IS NOT NULL)""")[0][0]["crossed"]
-    numbered = [c for c in tried if words(c) & OUTER and "operator" not in words(c) and columns[c].kind == "number" and columns[c].low == "1" and everywhere(c)]
+    numbered = [c for c in tried if words(c) & OUTER and not person(c) and columns[c].kind == "number" and columns[c].low == "1" and everywhere(c)]
     if d.get("x") and numbered:  # batch 1, 2 and 3 of every group are other batches at each x, and on each shift
         tried = {c: t for c, t in tried.items() if c not in numbered}
         if not any(holds(c) and words(c) & OUTER for c in tried) and not (columns[d["x"]].kind == "time" or level(d["x"])):
@@ -92,9 +97,9 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
     if plain:
         every = outer or plain
         best = min(every, key=lambda c: tried[c]["k"])  # the coarsest covers the finer ones inside it
-        if tried[best]["many"] < 2 and tried[best]["different"] < tried[best]["k"] and (finer := [c for c in every if tried[c]["many"] > 1]):
+        if tried[best]["many"] < 2 and (tried[best]["many"] or tried[best]["different"] < tried[best]["k"]) and (finer := [c for c in every if tried[c]["many"] > 1]):
             # one operator ran all of tool A and half of B: operators leave nothing to compare, their lots do
-            found.said.append(f"Too few {best}s to count each one once, so part of a difference can come from the {best}.")
+            found.first = f"{'Only one' if tried[best]['many'] else 'No'} {d['group']} had more than one {best}, so a difference can come from the {best} alone."
             outer, plain = [c for c in outer if c in finer], finer
             best = min(finer, key=lambda c: tried[c]["k"])
         crossed = [c for c in outer if c != best and tried[best]["many"] and across([c], best)]
@@ -107,7 +112,11 @@ def find(d: dict, columns: dict[str, Column], readings: int, rows: Callable[[str
             if (share := _share(tried[best])) >= 0.005:
                 found.said.insert(0, f"{best} explains {share:.0%} of the spread inside a {d['group']}.")
             if not d.get("x") and everywhere(best):
-                return Points(within=best)
+                if not person(best):
+                    return Points(within=best)
+                lots = [c for c in columns if c not in used and c != best and holds(c) and words(c) & OUTER and columns[c].kind != "time"]  # also those with one row each
+                ran = {c: t for c, t in zip(lots, _nested([rows(_name(c)) for c in lots], ask)) if t and t["different"] == t["k"] > tried[best]["k"] and not across([c], best)}
+                return Points(sorted(ran, key=lambda c: ran[c]["k"])[:1], within=best)  # the lots that each operator ran
         return found
     for c in sorted(tried, key=lambda c: -_share(tried[c])):
         t = tried[c]

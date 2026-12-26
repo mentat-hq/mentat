@@ -145,3 +145,15 @@ def test_a_file_that_changes_meanwhile_is_no_copy(read, tmp_path):
     with pytest.raises(duck.DataError, match="changed while"):
         read("a\n1\n", say=say)
     assert not list((tmp_path / "home").glob("*/about.json"))
+
+
+def test_signs_inside_the_cells_and_lines_with_notes(read):
+    assert values(read("tool\tsteps\tyield\n" + "A\tpre;etch;clean\t94.5\nB\ta|b|c;d;e\t97\n" * 4, "tabs.tsv"), "yield") == [94.5, 97] * 4
+    notes = "".join(f"# header {i}: line A\n" for i in range(10))
+    for n, sign in enumerate(";,\t"):
+        t = read(f"{notes}tool{sign}y\nA{sign}4.5\nB{sign}5.5\n", f"notes{n}.csv")
+        assert values(t, "y") == [4.5, 5.5] and t.notes == ["the first 10 lines aren't part of the table and were left out"]
+    t = read("# a\n# b\nMeasurement export\nlot;y\nL1;4,5\nL2;5,5\nL3;5,6\n", "title.csv")
+    assert values(t, "y") == [4.5, 5.5, 5.6] and "first 3 lines" in t.notes[0]
+    assert read("#id,x\n#1,5.5\n#2,6.5\n3,7.5\n4,8.5\n", "hash.csv").rows == 4
+    assert list(read("#;y\n1;4,5\n2;5,5\n", "number.csv").columns) == ["#", "y"]

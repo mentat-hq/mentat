@@ -113,6 +113,19 @@ def numbered_operators(r: random.Random, gap: float) -> Iterator[dict]:
                 yield {"tool": f"T{t}", "operator": o + 1, "y": level + r.gauss(0, 1)}
 
 
+def own_lots(r: random.Random, gap: float, many: int = 2, tools: int = 2, per: int = 4, person: float = 2.0, habit: float = 0.0) -> Iterator[dict]:
+    """The same operators work on every tool, each with lots of their own. `habit`: how much their way of working differs from tool to tool."""
+    who = [r.gauss(0, person) for _ in range(many)]
+    for t in range(tools):
+        for o in range(many):
+            ways = r.gauss(0, habit)
+            for k in range(per):
+                level = who[o] + ways + r.gauss(gap * (t == 0), 2)
+                for _ in range(4):
+                    yield {"tool": f"T{t}", "operator": f"O{o}", "lot": f"L{t}{o}{k}", "y": level + r.gauss(0, 0.5)}
+
+
+# With 2 operators a quarter of the files look as if the gaps change by chance, whatever the gap, and those are seldom clear
 KINDS = {  # rows, a gap to plant, and how often it has to be seen
     "6 lots a tool": (lots, 2.5, 0.85),
     "3 lots a tool": (lambda r, gap: lots(r, gap, 3), 4, 0.7),
@@ -125,6 +138,10 @@ KINDS = {  # rows, a gap to plant, and how often it has to be seen
     "lots inside batches": (lots_in_batches, 4, 0.8),
     "every operator, all tools": (every_operator, 1.2, 0.8),
     "numbered operators": (numbered_operators, 3, 0.8),
+    "2 operators' own lots": (own_lots, 5, 0.6),
+    "own lots, operators alike": (lambda r, gap: own_lots(r, gap, person=0), 5, 0.6),
+    "own lots, 3 operators": (lambda r, gap: own_lots(r, gap, 3, 3, 3), 5, 0.8),
+    "own lots, small habits": (lambda r, gap: own_lots(r, gap, 4, 2, 2, habit=1), 5, 0.65),
     "center and edge": (center_and_edge, 2.5, 0.8),
 }
 
