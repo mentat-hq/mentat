@@ -81,4 +81,6 @@ def keep(raw: str, new: str) -> str:
     for i, line in enumerate(lines[:-1]):
         at = stay.get(i, max(min(at + 1, until[i] - 1), 0))
         out.append(line + ends[min(at, len(ends) - 1)])
-    return "".join(out) + lines[-1]
+    got = "".join(out) + lines[-1]
+    # An empty line that ends in \\n after one that ends in \\r would read as one \\r\\n: then all lines get the commonest.
+    return got if plain(got) == "\n".join(lines) else max(sorted(set(ends)), key=ends.count).join(lines)

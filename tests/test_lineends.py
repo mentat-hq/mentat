@@ -120,6 +120,7 @@ def test_only_the_changed_lines_can_get_another_ending():
 
 def test_two_edits_at_once_leave_the_lines_between_them_alone():
     assert lineends.keep("a\r\nb\nc\r\nd\ne\r\n", "a\nnew\nb\nc\nd\nE\n") == "a\r\nnew\r\nb\nc\r\nd\nE\r\n"
+    assert lineends.plain(lineends.keep("\rb\n\n\r", "\n\n\n")) == "\n\n\n"   # no \r and \n that become one
     rnd = random.Random(8)
     for _ in range(2000):
         pieces = [f"line {n}" + rnd.choice(["\r\n", "\n", "\r"]) for n in range(rnd.randint(4, 12))]
