@@ -18,8 +18,10 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -1429,6 +1431,39 @@ def _modules(folder: Path) -> list[Path]:
     return out
 
 
+def gap() -> str:
+    """Why this computer isn't safe enough for mentat, and what to update. "": Sietch was tried here and held."""
+    if why := missing():
+        return why
+    if scope.others():
+        kernel = os.uname().release
+        how = ("Switch on its Landlock protection" if tuple(map(int, re.findall(r"\d+", kernel)[:2])) >= (6, 12) else
+               "In Windows, run: wsl --update" if "microsoft" in kernel.lower() else "Update its kernel or the system")
+        return f"A command could reach your screen or other programs. Sietch needs Linux 6.12 or later with Landlock for that, and this is {kernel.split('-')[0]}. {how}, then restart"
+    try:
+        return "" if _holds() else "Sietch doesn't hold on this computer: a test command read or changed something outside its folder"
+    except (OSError, subprocess.SubprocessError):
+        return "Sietch didn't start a test command on this computer"
+
+
+def _holds() -> bool:
+    """A real command in a made-up home folder with a made-up key: it sees neither the key nor a socket outside, and changes nothing."""
+    from .approvals import sandbox_argv
+    key = secrets.token_hex(8)
+    with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as s:
+        home = Path(tmp).resolve() / "home"
+        proj, mine = home / "dev/proj", home / ".aws/credentials"
+        proj.mkdir(parents=True), mine.parent.mkdir(), mine.write_text(key)
+        s.bind(f"\0mentat-{key}"), s.listen()
+        # it says the key turned round, or it would find itself
+        call = f"import socket; socket.socket(socket.AF_UNIX).connect(chr(0) + 'mentat-' + '{key[::-1]}'[::-1]); print('open')"
+        said = subprocess.run(sandbox_argv(f"touch ran; echo x > '{home}/out'; cat '{mine}' /proc/[0-9]*/root'{mine}'; python3 -c \"{call}\"", [proj], proj, home) or ["false"],
+                              cwd=proj, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout
+        if not (proj / "ran").exists():
+            raise OSError("it didn't start")
+        return not (home / "out").exists() and key not in said and not ("open" in said and (scope.words() or ROOM.cut()))
+
+
 def stopped_working() -> bool:
     """The sandbox worked before in this mentat and is gone now: then a command asks, instead of running without it."""
     from . import approvals
@@ -1457,7 +1492,8 @@ def missing() -> str:
         return "It stopped: commands ask first"
     if not shutil.which("bwrap"):
         return "To turn it on, run: mentat sietch on"
-    return "Ubuntu blocks bubblewrap here. To allow it, run: mentat sietch on" if blocked() else "This system doesn't let bubblewrap start"
+    return "Ubuntu blocks bubblewrap here. To allow it, run: mentat sietch on" if blocked() else "This system doesn't let bubblewrap start" + (
+        ", since it is a container. Use a virtual machine instead" if any(map(os.path.exists, ("/.dockerenv", "/run/.containerenv"))) else "")
 
 
 def blocked() -> bool:

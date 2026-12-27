@@ -11,7 +11,7 @@ from mentat.boxsetup import install
 @pytest.fixture
 def pc(monkeypatch, tmp_path):
     """A Linux computer without bubblewrap. `works`: whether it starts once it is there."""
-    it = types.SimpleNamespace(ran=[], has={"apt-get"}, works=True, tty=True, offline=False, stop=None, dry_run=False, root=False)
+    it = types.SimpleNamespace(ran=[], has={"apt-get"}, works=True, tty=True, offline=False, stop=None, dry_run=False, root=False, gap="")
 
     def run(cmd, check=True):
         it.ran.append(" ".join(cmd))
@@ -27,6 +27,7 @@ def pc(monkeypatch, tmp_path):
     monkeypatch.setattr(boxsetup.sys, "stdin", types.SimpleNamespace(isatty=lambda: it.tty))
     monkeypatch.setattr(boxsetup, "sudo_prefix", lambda non_interactive=False: [] if it.root else ["sudo", "-n"] if non_interactive else ["sudo"])
     monkeypatch.setattr(offline, "is_on", lambda: it.offline)
+    monkeypatch.setattr(sietch, "gap", lambda: sietch.missing() or it.gap)
     monkeypatch.setenv("HOME", str(tmp_path))
     return it
 
@@ -181,3 +182,19 @@ def test_the_same_words_everywhere(pc, monkeypatch, capsys):
     assert cli.main(["sietch", "on"]) == 1 and "Sandbox off. The package" in capsys.readouterr().out
     pc.stop = None
     assert cli.main(["sietch", "on"]) == 0 and boxsetup.ON in capsys.readouterr().out
+
+
+def test_setup_stops_where_sietch_does_not_protect(pc, monkeypatch, capsys):
+    monkeypatch.setattr(boxsetup, "install", install)
+    monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: 1 / 0)
+    pc.gap, args = "A command could reach your screen. Run: wsl --update", types.SimpleNamespace(yes=True)
+    assert cli.setup_linux(pc, None, None, args) == 1
+    out = capsys.readouterr().out
+    assert "wsl --update" in out and "Setup stopped" in out and "Sandbox off" not in out
+    cli._sandbox(pc, asked=False)  # an update says it and goes on
+    assert "wsl --update" in capsys.readouterr().out
+    pc.gap, pc.works = "", False
+    assert cli.setup_linux(pc, None, None, args) == 1
+    pc.works = True
+    with pytest.raises(ZeroDivisionError):
+        cli.setup_linux(pc, None, None, args)
