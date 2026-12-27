@@ -241,8 +241,9 @@ export function stopRun(): void {
 // ---- keys and paste ----
 
 const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "hands-off": "ask" };
+export const nextMode = (): void => setMode(NEXT[s.curMode]);
 function onKey(e: KeyboardEvent): void {
-  if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(NEXT[s.curMode]); return; }
+  if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); nextMode(); return; }
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTask(); }
   if (e.key === "Escape") {
     if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit(); else stopRun();

@@ -61,6 +61,8 @@ function go(next: Partial<At> & { view: View }): void {
 }
 const focusView = (): void => { if (body()?.file) editing()?.focus(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
 /** back: false when the panel has put something else here, which has the keyboard then. */
+export const focusFile = (): void => focusView();
+export const closeFile = (): void => close();
 function close(back = true): void {
   if (!at()) return;
   if (at()?.card) tell({ type: "diff_shown", id: "" });
@@ -146,6 +148,16 @@ function marksOf(rows: readonly DiffRow[]): Map<number, Mark> {
 
 // ---- The page ----
 
+/** Large: the chat beside it is only as wide as it needs (left.css). It lasts for a reload, as the sides do (Left.tsx). */
+const LARGE = "mentat-large";
+const [large, setLarge] = createSignal(false);
+function setSize(on: boolean): void {
+  setLarge(on); flush();
+  page.toggle("fv-large", on);
+  sessionStorage.setItem(LARGE, on ? "1" : "0");
+  window.dispatchEvent(new Event("resize"));  // the rail beside the chat goes along
+}
+
 const nameOf = (path: string): string => path.split(/[\\/]/).pop() || path;
 const folderOf = (path: string): string => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
 const Stats = (p: { added: number; removed: number }): JSX.Element =>
@@ -174,6 +186,7 @@ const Page = (): JSX.Element => <Show when={at()}>{(now) => <>
   <div class="fv-head">
     <Button icon="list" tip="All changes" press={() => tell({ type: "tree", mode: "changes" })} />
     <FileHead at={now()} />
+    <Button icon="large" tip="More room for the file" on={large()} cls="fv-big" press={() => setSize(!large())} />
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
   </div>
   <div class="fv-body" tabindex="-1">
@@ -214,6 +227,7 @@ export function mountFiles(): void {
   document.body.append(root);
   render(Page, root);
   document.addEventListener("keydown", key, true);
+  if (sessionStorage.getItem(LARGE) === "1") setSize(true);
   // Whatever the panel opens in the column takes it over (Side.ts, showRight).
   new MutationObserver(() => { if (at() && !page.contains("fv-open")) close(false); }).observe(document.body, { attributeFilter: ["class"] });
   window.addEventListener("focus", again);  // back from the editor, where the file may have changed

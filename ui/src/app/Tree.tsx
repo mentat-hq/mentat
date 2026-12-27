@@ -103,6 +103,7 @@ function type(text: string): void {
 
 // ---------- what a click or a key does ----------
 
+export const focusTree = (): void => find?.focus();
 export function showTree(to: Mode | ""): void {
   setMode(to); setTyped(""); if (late) setListing(late); late = null; over = want = ""; flush();
   setFrom(0); flush(); keep();
@@ -239,7 +240,7 @@ export const Tree = (p: { go: () => void }): JSX.Element => {
 };
 
 export function mountTree(): void {
-  const k = kept(), mac = navigator.platform.startsWith("Mac");  // there Ctrl+P is a line up
+  const k = kept();
   if (k?.mode) { setTurned(new Map(k.folders)); start = k.from; showTree(k.mode); } else busy = load();
   for (const type of ["done", "cancelled", "error", "restored", "cleared", "worktree"]) hear(type, again);
   for (const type of ["edit", "file_saved"]) hear(type, () => { if (mode()) again(); });
@@ -247,7 +248,4 @@ export function mountTree(): void {
   hear("project", () => { ++turnNo; clearTimeout(soon); soon = 0; busy = Promise.resolve(); late = null; over = want = ""; start = 0; setListing(null); setStates(new Map()); setTurned(new Map()); setTyped(""); setAt(""); setFrom(0); flush(); keep(); again(); });
   hear("tree", (m) => { showTree(m.mode === "changes" ? "changes" : "files"); tell({ type: "left_open" }); });
   hear("file_shown", (m) => { if (typeof m.path === "string") reveal(m.path); });
-  window.addEventListener("keydown", (e) => {  // the browser would print
-    if ((mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) post({ type: "open_file_pick" }); }
-  }, true);
 }
