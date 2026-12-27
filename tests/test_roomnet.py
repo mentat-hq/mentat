@@ -324,7 +324,7 @@ def test_a_closed_site_asks_and_opens_for_that_command_only(room, server, monkey
         assert "or a program left running tries to reach old.corp:80" in seen[-1]["why"] and "end before that" in out and not [x for x in got if "OLD" in str(x)], out
         monkeypatch.setattr(netgate, "_connect", lambda host, at: socket.create_connection(("127.0.0.1", port)))
         n = len(got)
-        assert "it is this computer" in a.ws.run_command("curl -sS -m 5 http://mine.corp:80/x") and len(got) == n
+        assert "it is this computer" in a.ws.run_command("curl -sS -m 5 http://mine.corp:80/x") and not any(got[n:])  # it connects to see where it is, and says nothing
         assert "asked the person" not in a.ws.run_command("curl -sS -m 5 -x $HTTP_PROXY http://127.0.0.1:1/x")
     finally:
         sietch.ROOM.set_alone("")
