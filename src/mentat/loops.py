@@ -17,6 +17,7 @@ Anything past its deadline, or that cannot be probed, becomes stale and is shown
 import json
 import os
 import secrets
+import stat
 import time
 from pathlib import Path
 
@@ -29,27 +30,50 @@ def path_for(root: Path) -> Path:
     return Path(root) / ".mentat" / "loops.jsonl"
 
 
-def _append(root: Path, rec: dict) -> None:
+def _open(root: Path, mode: str):
+    """The list itself, never through a link: a command can put one in its place, or in the place of its folder."""
     p = path_for(root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "a", encoding="utf-8") as f:
+    if os.open not in os.supports_dir_fd:  # Windows
+        return open(p, mode, encoding="utf-8", errors="replace")
+    folder = os.open(p.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        f = open(p.name, mode, encoding="utf-8", errors="replace",
+                 opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o666, dir_fd=folder))
+    finally:
+        os.close(folder)
+    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+        f.close()
+        raise OSError(f"{p} is not a file")
+    return f
+
+
+def _append(root: Path, rec: dict) -> None:
+    path_for(root).parent.mkdir(parents=True, exist_ok=True)
+    with _open(root, "a") as f:
         f.write(json.dumps(rec, sort_keys=True) + "\n")
+
+
+def _whole(rec: dict) -> bool:
+    return (all(isinstance(rec.get(k), str) for k in ("id", "state", "kind", "why")) and isinstance(rec.get("probe") or {}, dict)
+            and all(type(rec.get(k, 0)) in (int, float) for k in ("deadline", "opened_at")))
 
 
 def load(root: Path) -> dict[str, dict]:
     """Replay the file: id -> latest record. Unreadable lines are skipped, not fatal."""
     out: dict[str, dict] = {}
-    p = path_for(root)
-    if not p.is_file() or p.resolve() != path_for(Path(root).resolve()):  # a link isn't mentat's own file
+    try:
+        with _open(root, "r") as f:
+            lines = f.read().splitlines()
+    except OSError:
         return out
-    for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in lines:
         try:
             rec = json.loads(line)
         except ValueError:
             continue
-        if isinstance(rec, dict) and rec.get("id"):
+        if isinstance(rec, dict) and isinstance(rec.get("id"), str):
             out[rec["id"]] = {**out.get(rec["id"], {}), **rec}
-    return out
+    return {k: r for k, r in out.items() if _whole(r)}
 
 
 def open_loop(root: Path, kind: str, why: str, deadline: float, probe: dict | None = None,
@@ -84,7 +108,8 @@ def run_probe(probe: dict | None) -> str:
             p = Path(probe["path"])
             if not p.is_file():
                 return "open"
-            txt = p.read_text(errors="replace").strip()
+            with open(p, errors="replace") as f:
+                txt = f.read(100).strip()
             return "failed" if txt.lstrip("-").isdigit() and int(txt) != 0 else "done"
         if t == "pid":
             try:
@@ -152,7 +177,7 @@ def block(root: Path, now: float | None = None) -> str:
         return ""
     if len(rows) > BLOCK_LINES:
         rows = rows[:BLOCK_LINES - 1] + [f"- ... and {len(rows) - BLOCK_LINES + 1} more (mentat loops)"]
-    return "Open loops / uncollected:\n" + "\n".join(rows)
+    return "Open loops / uncollected:\n" + "\n".join("".join(c if c.isprintable() else " " for c in row) for row in rows)
 
 
 def _ago(secs: float) -> str:

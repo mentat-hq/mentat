@@ -38,12 +38,28 @@ def test_pid_probe(tmp_path):
     assert loops.poll(tmp_path) == []
 
 
-def test_a_link_is_not_the_ledger(tmp_path):
-    lid = loops.open_loop(tmp_path, "promise", "x", time.time() + 60)
-    f = tmp_path / ".mentat/loops.jsonl"
-    f.rename(tmp_path / "other"), f.symlink_to(tmp_path / "other")
-    was = (tmp_path / "other").read_text()
-    assert loops.load(tmp_path) == {} and not loops.dismiss(tmp_path, lid) and (tmp_path / "other").read_text() == was
+@pytest.mark.skipif(os.open not in os.supports_dir_fd, reason="needs links")
+@pytest.mark.parametrize("what", [".mentat", ".mentat/loops.jsonl"])
+def test_a_link_is_not_the_ledger(tmp_path, what):
+    root, other = tmp_path / "p", tmp_path / "other"
+    root.mkdir()
+    loops.open_loop(root, "promise", "x", time.time() + 60)
+    (root / what).rename(other)
+    (root / what).symlink_to(other)
+    file = other if other.is_file() else other / "loops.jsonl"
+    was = file.read_text()
+    assert loops.load(root) == {}
+    with pytest.raises(OSError):
+        loops._append(root, {"id": "x"})
+    assert file.read_text() == was
+
+
+def test_lines_that_say_too_little_or_carry_control_characters(tmp_path):
+    loops.open_loop(tmp_path, "promise", "red \x1b[31mtext", time.time() + 60)
+    with loops.path_for(tmp_path).open("a") as f:
+        f.write('{"id": "a"}\n{"id": ["b"], "state": "open"}\n{"id": "c", "state": "open", "kind": "ci", "why": "y", "deadline": "soon"}\n')
+    assert len(loops.load(tmp_path)) == 1 and loops.poll(tmp_path) == []
+    assert "red  [31mtext" in loops.block(tmp_path) and "\x1b" not in loops.block(tmp_path)
 
 
 def test_deadline_makes_stale_and_unprobeable_promise_surfaces(tmp_path):
