@@ -1,0 +1,54 @@
+// mentat's shortcuts, one table for the whole page. Where mentat does the same as VS Code, it has VS Code's key: `code` is
+// the name of that action there. Keys inside the file editor are in editor/editor.ts.
+export interface Key {
+  act: string;
+  keys: string;  // as VS Code writes them; ctrl is Cmd on a Mac
+  code: string;
+  box?: true;  // only while the message box has the keyboard: elsewhere the key means something else
+}
+export const KEYS: readonly Key[] = [
+  { act: "find", keys: "ctrl+p", code: "workbench.action.quickOpen" },
+  { act: "files", keys: "ctrl+shift+e", code: "workbench.view.explorer" },
+  { act: "changes", keys: "ctrl+shift+g", code: "workbench.view.scm" },
+  { act: "settings", keys: "ctrl+,", code: "workbench.action.openSettings" },
+  { act: "new", keys: "ctrl+l", code: "workbench.action.chat.newChat", box: true },
+  { act: "box", keys: "ctrl+alt+i", code: "workbench.action.chat.open" },
+  { act: "mode", keys: "ctrl+.", code: "workbench.action.chat.openModePicker", box: true },
+  { act: "models", keys: "ctrl+alt+.", code: "workbench.action.chat.openModelPicker", box: true },
+  { act: "stop", keys: "ctrl+escape", code: "workbench.action.chat.cancel" },
+  { act: "last", keys: "ctrl+alt+up", code: "workbench.action.chat.previousUserPrompt" },
+  { act: "next", keys: "ctrl+alt+down", code: "workbench.action.chat.nextUserPrompt" },
+  { act: "close", keys: "ctrl+w", code: "workbench.action.closeActiveEditor" },  // a browser tab keeps this one for itself
+  { act: "tab-last", keys: "ctrl+pageup", code: "workbench.action.previousEditor" },
+  { act: "tab-next", keys: "ctrl+pagedown", code: "workbench.action.nextEditor" },
+  { act: "tab-used", keys: "ctrl+tab", code: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup" },
+  { act: "tab-back", keys: "ctrl+shift+t", code: "workbench.action.reopenClosedEditor" },
+  ...Array.from({ length: 9 }, (_, i): Key => ({ act: `tab-${i + 1}`, keys: `alt+${i + 1}`, code: `workbench.action.openEditorAtIndex${i + 1}` })),
+  { act: "column", keys: "ctrl+alt+b", code: "workbench.action.toggleAuxiliaryBar" },
+  { act: "part", keys: "f6", code: "workbench.action.focusNextPart" },
+];
+
+interface Press { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; getModifierState(name: string): boolean }
+
+/** The action of a key press. */
+export function actOf(e: Press, box: boolean, mac: boolean): string {
+  if (e.getModifierState("AltGraph")) return "";  // with it people type letters, and Windows calls that Ctrl+Alt
+  const [main, other] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+  if (other) return "";
+  // With Alt or Shift the key can be another letter: then where it stands counts.
+  const names = [e.key.toLowerCase().replace(/^arrow/, ""), e.code.toLowerCase().replace(/^key/, "").replace("period", ".").replace("comma", ",")];
+  return KEYS.find((k) => {
+    const parts = k.keys.split("+"), key = parts.at(-1) ?? "";
+    return (names[0] === key || ((e.altKey || e.shiftKey) && names[1] === key)) && (box || !k.box)
+      && main === parts.includes("ctrl") && e.altKey === parts.includes("alt") && e.shiftKey === parts.includes("shift");
+  })?.act ?? "";
+}
+
+/** For a tip: "All files (Ctrl+Shift+E)". */
+export function withKey(tip: string, act: string, mac: boolean): string {
+  const k = KEYS.find((x) => x.act === act);
+  if (!k) return tip;
+  const parts = k.keys.split("+").map((p) => p.charAt(0).toUpperCase() + p.slice(1));
+  const signs: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
+  return `${tip} (${mac ? parts.map((p) => signs[p] ?? p).join("") : parts.join("+")})`;
+}

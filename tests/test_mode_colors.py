@@ -9,7 +9,7 @@ CSS = (MEDIA / "panel.css").read_text()
 PALETTE = (MEDIA / "palette.css").read_text()  # the --m-* tokens
 MIN_DELTA_E = 35  # CIE76 between any two mode accents
 MIN_CONTRAST = 4.5  # against the chat background
-BACKGROUNDS = {"dark": ["#181818", "#191a1b", "#1e1e1e"], "light": ["#f8f8f8", "#ffffff", "#f3f3f3", "#f7f2ea", "#fcf9f2"]}  # Dark/Light Modern, Dark 2026, classic, linen chat/card
+BACKGROUNDS = {"dark": ["#181818", "#191a1b", "#1e1e1e"], "light": ["#ebe5da", "#e2dcd0", "#f2ede3", "#ece9df", "#dfd7c8"]}  # Dark Modern, Dark 2026, classic; pearl: chat, left side, card, input box, well
 
 
 def tokens(selector: str) -> dict:

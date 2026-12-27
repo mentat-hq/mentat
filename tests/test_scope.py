@@ -4,6 +4,7 @@ import re
 import socket
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 from test_hands_off import _ui
@@ -96,6 +97,32 @@ def test_an_older_linux_asks_and_never_runs_it_open(place, old, monkeypatch):  #
 def test_an_older_linux_with_a_bus_in_a_file_goes_on(place, old, monkeypatch):  # noqa: F811
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
     assert run(place, "echo hi") == (0, "hi\n")
+
+
+@real
+def test_setup_tries_the_sandbox_for_real(monkeypatch):
+    """A computer is safe enough when a test command stays inside, and reaches no other program's socket on an older Linux."""
+    monkeypatch.delenv("MENTAT_NETGATE", raising=False)
+    monkeypatch.setattr(sietch.ROOM, "closed", False)  # and back afterwards: a room of this test's own network sets it
+    argv = approvals.sandbox_argv
+    assert not scope.words() or sietch.gap() == ""
+    monkeypatch.setattr(approvals, "sandbox_argv", lambda command, *a: ["/bin/sh", "-c", command])
+    assert "outside its folder" in sietch.gap() or not scope.words()
+    monkeypatch.setattr(approvals, "sandbox_argv", argv), monkeypatch.setattr(scope, "_known", lambda: False)
+    with socket.socket(socket.AF_UNIX) as s:
+        s.bind(f"\0mentat-screen-{os.getpid()}"), s.listen()
+        assert "6.12" in sietch.gap()
+        with monkeypatch.context() as m:
+            m.setattr(scope.os, "getuid", lambda: 1 << 20)
+            assert not scope.others()  # a service of somebody else
+            with socket.socket(socket.AF_UNIX) as x:
+                x.bind(f"\0/tmp/.X11-unix/X{os.getpid()}"), x.listen()
+                assert scope.others()  # but a screen counts, whoever started it
+                m.setattr(scope.os, "uname", lambda: SimpleNamespace(release="6.6.87.2-microsoft-standard-WSL2"))
+                assert not scope.others()
+        monkeypatch.setenv("MENTAT_NETGATE", "1"), sietch.ROOM.end()
+        assert "6.12" not in sietch.gap()  # apart by its own network
+        sietch.ROOM.end()
 
 
 @real

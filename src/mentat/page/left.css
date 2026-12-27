@@ -3,30 +3,32 @@
    rest is split in half, by three widths that every part may use:
    --left    the left side's width, 0 below 900px
    --half    half of what is left of the window
+   --chat-w, --col-w  the chat's width and the column's: half each, or 380px and the rest while a file is large (Files.tsx)
    --chat-x  where the chat begins;  --col-x, --col-r  the column's place, as left and right */
-body { --left: 0px; --half: round(down, calc((100vw - var(--left)) / 2), 1px); --chat-x: var(--left); --col-x: calc(100vw - var(--half)); --col-r: 0px; }
+body { --left: 0px; --half: round(down, calc((100vw - var(--left)) / 2), 1px); --chat-w: var(--half); --col-w: var(--half); --chat-x: var(--left); --col-x: calc(100vw - var(--col-w)); --col-r: 0px; }
+@media (min-width: 1280px) { body.fv-large.fv-open { --chat-w: 380px; --col-w: calc(100vw - var(--left) - var(--chat-w)); } }
 #leftRoot { display: contents; }
 @media (min-width: 900px) {
   body:has(> #leftRoot) { --left: 250px; }
   body:has(> #leftRoot) :is(.ghost-bar, #ovBtn) { display: none !important; }  /* both stand on the left */
 }
-@media (min-width: 600px) { body.swapped.side-open { --chat-x: calc(100vw - var(--half)); --col-x: var(--left); --col-r: var(--half); } }
+@media (min-width: 600px) { body.swapped.side-open { --chat-x: calc(100vw - var(--chat-w)); --col-x: var(--left); --col-r: var(--chat-w); } }
 body { padding-left: var(--chat-x); }
 
 /* The column beside the chat (panel.css .side-open, from 600px). */
 @media (min-width: 600px) {
-  body.side-open { padding-right: var(--half); }
+  body.side-open { padding-right: var(--col-w); }
   body.side-open.swapped { padding-right: 0; }
   .worker-view, body.side-open .ov { left: var(--col-x); right: var(--col-r); }
   body.swapped :is(.worker-view, .ov) { border-left: 0; border-right: 1px solid color-mix(in srgb, var(--mode-soft) 28%, var(--vscode-panel-border)); }
-  body.side-open .ghost-bar.ghost-bar { right: calc(100vw - var(--chat-x) - var(--half)); }  /* in the chat's corner, not under the column */
+  body.side-open .ghost-bar.ghost-bar { right: calc(100vw - var(--chat-x) - var(--chat-w)); }  /* in the chat's corner, not under the column */
 }
 body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #settingsPage .wrap { left: var(--cx); top: var(--cy); }  /* this window is ours: its middle is the page's middle */
 
 /* Swaps the two: in the chat's corner at the column, over the log's empty edge, so it covers no text. */
 @media (min-width: 600px) {
-  body.side-open #swapSides { display: grid; top: 7px; right: calc(100vw - var(--chat-x) - var(--half) + 1px); }
+  body.side-open #swapSides { display: grid; top: 7px; right: calc(100vw - var(--chat-x) - var(--chat-w) + 1px); }
   body.side-open.swapped #swapSides { right: auto; left: calc(var(--chat-x) + 1px); }
   body.side-open:not(.swapped) .ghost-bar { padding-right: 26px; }
 }
@@ -36,9 +38,9 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #left { position: fixed; inset: 0 auto 0 0; z-index: 48; display: flex; flex-direction: column; box-sizing: border-box; width: 250px; padding: 8px; user-select: none;
   border-right: 1px solid var(--vscode-panel-border); background: color-mix(in srgb, var(--mode-soft) 6%, var(--vscode-sideBar-background)); color: var(--vscode-foreground); font-size: 13px; line-height: 1; }
 #left button { margin: 0; border: 0; background: none; color: inherit; font: inherit; opacity: 1; transition: none; }
-#left .row { position: relative; display: flex; align-items: center; gap: 10px; flex-shrink: 0; box-sizing: border-box; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; text-align: left; cursor: pointer; }
+#left .row { position: relative; display: flex; align-items: center; gap: 10px; flex-shrink: 0; box-sizing: border-box; width: 100%; height: var(--m-row); padding: 0 8px; border-radius: var(--m-r); text-align: left; cursor: pointer; }
 #left .row > span { min-width: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-#left .row svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .8; }
+#left .row svg { width: var(--m-icon); height: var(--m-icon); flex-shrink: 0; opacity: .8; }
 #left .row:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
 #left .row:is(.on, .open, [aria-current]) { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 #left :is(button, .row):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
@@ -55,8 +57,8 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 @keyframes l-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #left .state .work { animation: none; } }
 #left .state i { width: 7px; height: 7px; border-radius: 50%; background: var(--mode-accent); }
-#left .l-x { position: absolute; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 4px; visibility: hidden; }
-#left .l-x svg { width: 11px; height: 11px; }
+#left .l-x { position: absolute; right: 6px; display: grid; place-items: center; width: var(--m-btn-xs); height: var(--m-btn-xs); padding: 0; border-radius: var(--m-r-s); visibility: hidden; }
+#left .l-x svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); }
 #left .row:not([aria-disabled]):is(:hover, :focus-within) .l-x { visibility: visible; }
 #left .chat:not(.on) > span { margin-right: 20px; }  /* the room of its x, always: nothing moves on hover */
 #left .l-x:is(:hover, :focus-visible) { color: var(--m-danger); }
@@ -90,7 +92,3 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 .l-box p { margin: 10px 0 0; }
 .l-box .l-path { margin-top: 6px; font: 12px/1.5 var(--vscode-editor-font-family); color: var(--vscode-descriptionForeground); overflow-wrap: anywhere; }
 .l-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.l-btns button { height: 30px; padding: 0 14px; border: 1px solid var(--vscode-panel-border); border-radius: 7px; font-size: 13px; opacity: 1; }
-.l-btns .l-yes { color: var(--mode-ink); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); background: color-mix(in srgb, var(--mode-accent) 18%, transparent); font-weight: 600; }
-.l-btns .l-yes:hover { background: color-mix(in srgb, var(--mode-accent) 30%, transparent); }
-.l-btns button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }

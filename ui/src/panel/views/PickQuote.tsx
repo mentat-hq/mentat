@@ -8,7 +8,7 @@ import { log } from "./Log";
 // the keyboard, so Ctrl+C still copies, and it sits inside the message, so it scrolls with the text and moves nothing.
 
 export const QUOTE = { tip: "Quote in your message", svg: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.8 7.2l3.7 3.7M3 7.2h6.2a4 4 0 0 1 4 4v1"/></svg>' };
-const W = 25, H = 24;  // its size in panel.css
+const W = 28, H = 28;  // its size in panel.css
 
 /** Does the range end inside this box? A triple click ends at the start of the next block, which counts as inside, also
  *  when the "New" line is between them. */

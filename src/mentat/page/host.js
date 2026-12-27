@@ -28,10 +28,16 @@
     over = true;
     sessionStorage.removeItem(KEY);
     if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));  // the panel starts on a whole page
+    const typed = window.mentatPage?.unsaved?.() ?? [];  // files with typing that isn't on the disk (ui/src/app/Editor.tsx)
     const p = document.createElement("p");
     p.className = "page-over";
     p.textContent = "mentat stopped or went on in another tab. Open it again to use it here.";
-    document.body.replaceChildren(p);
+    document.body.replaceChildren(p, ...typed.flatMap(({ path, text }) => {
+      const say = document.createElement("p"), area = document.createElement("textarea");
+      say.className = "page-over"; say.textContent = `${path} isn't saved. This is what you typed, to copy:`;
+      area.className = "page-typed"; area.readOnly = true; area.value = text; area.ariaLabel = path;
+      return [say, area];
+    }));
   };
   const ask = async (path, body, key) => {
     const r = await fetch(path, { method: "POST", body, headers: key ? { "X-Mentat-Key": key } : {} });
@@ -88,11 +94,13 @@
   });
 
   // Links open beside mentat, and the site behind one learns nothing about this page.
-  document.addEventListener("click", (e) => {
+  for (const kind of ["click", "auxclick"]) document.addEventListener(kind, (e) => {  // the second: the middle button
     const a = e.target instanceof Element && e.target.closest("a[href]");
-    if (!a) return;
+    if (!a || e.button === 2) return;
     e.preventDefault();
-    if (/^https?:$/.test(a.protocol)) window.open(a.href, "_blank", "noopener,noreferrer");
+    if (/^https?:$/.test(a.protocol)) window.mentatLink(a.href);
   });
+  // In WSL this window is an Edge of mentat's own, without your sign-ins (starter.py): Windows opens links in your browser.
+  window.mentatLink = (url) => { if (document.body.dataset.links) post(JSON.stringify({ type: "open_link", url })); else window.open(url, "_blank", "noopener,noreferrer"); };
   for (const kind of ["dragover", "drop"]) window.addEventListener(kind, (e) => e.preventDefault());  // a dropped file would replace the page
 })();

@@ -525,7 +525,9 @@ def in_hands_off(ui, path: str | Path, zones: list[Path] | None = None) -> bool:
         p = (root / Path(str(path)).expanduser()).resolve()
     except (OSError, RuntimeError):
         return False
-    return any(p == z or z in p.parents for z in zones) or (
+    from . import sietch
+    home = acc.home if acc is not None else Path.home().resolve()
+    return any(p == z or z in p.parents for z in zones) and not sietch.sets_up(p, zones, home) or (
         zones == getattr(ui, "hands_off", None) and _in_scratch(ui, scratch_path(ui, p)))
 
 def _text_ok(ui, text: str, zones: list[Path], depth: int, runs: bool = True) -> bool:
@@ -616,7 +618,7 @@ def hands_off_asks(ui, command: str, _depth: int = 0, _here: Path | None = None)
     if why := push_overwrites(command):
         return f"it {why}"
     from . import other_agents
-    if other_agents.choice(ui) != "allow" and (name := other_agents.started(command)):
+    if name := other_agents.held(ui, command)[0]:
         return f"it starts another AI agent, {name}"
     if to := _uploads(ui, command):
         return f"it sends data to {to}"
@@ -786,14 +788,21 @@ def _folders_after_cd(ui, command: str, here: Path) -> dict[tuple, dict[Path, No
 
 def free_read(ui, path: str, kind: str) -> bool:
     """Hands-off shows no card to read this: it is in the folders, or it is a plain file elsewhere and commands could
-    read it too (they run in the write sandbox). Credentials always ask, and a .env outside the folders."""
+    read it too (they run in the write sandbox). Credentials always ask, a .env outside the folders, and a hidden folder that
+    is private or that mentat doesn't know."""
+    from . import sietch
+    acc = getattr(ui, "access", None)
+    if not in_hands_off(ui, path) and any(sietch.asks(x, acc.home if acc else Path.home()) for x in (Path(os.path.normpath(path)), Path(path).resolve())):
+        return False
     return kind != "credentials" and (in_hands_off(ui, path) or (
         kind == "outside" and not access_mod.is_env_file(Path(path)) and bool(getattr(ui, "hands_off", None)) and sandbox_ready()))
 
 def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres: list[Path]) -> str:
     """Why these words of a command ask although it runs in the sandbox: they name credentials, a .env outside the
     folders (not for `ls` or `test`, which don't open it), or (unless it only `reads`) a folder the sandbox leaves writable for
-    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`. A .env counts from `heres`, where the command runs."""
+    npm, uv and pip, or one that holds such a folder, like `rm -rf ~`, or a hidden folder that mentat doesn't know.
+    A .env counts from `heres`, where the command runs."""
+    from . import sietch
     acc = getattr(ui, "access", None)
     if acc is None:
         return ""
@@ -828,13 +837,16 @@ def _reaches_private(ui, words: list[str], zones: list[Path], reads: bool, heres
             if not ("/" in bare or bare.startswith(("~", ".."))) or (code and not shell and not bare.strip("/~") and piece not in whole):
                 continue  # a lone / or ~ in code is an operator
             try:
-                p = (acc.root / Path(bare).expanduser()).resolve()
+                said = acc.root / Path(bare).expanduser()
+                p = said.resolve()
             except (OSError, RuntimeError, ValueError):
                 continue
             if in_hands_off(ui, p, zones):
                 continue
             if acc.is_secret(p):
                 return f"{piece} holds credentials"
+            if any(sietch.unlisted(x, acc.home) for x in (p, Path(os.path.normpath(said)))) and os.path.lexists(p) and not any(sietch.opens(x, p, acc.home) for x in (*acc.read_folders(), *acc.folders, *acc.session_ok)):
+                return f"{piece} may hold a sign-in"
             if not reads and not (at == 0 and "/.cache/" in str(p)) and any(p == c or p in c.parents or c in p.parents for c in open_to_all):
                 return f"{piece} is outside your folders"
     return ""
@@ -1178,8 +1190,10 @@ _HOME_CACHES = (".cache", ".npm")
 _GUARD = Path(__file__).parent / "guard"
 
 def _guard_ready() -> bool:
-    """False when the install lost the files' execute bit: then Hands-off asks for what it can't read."""
-    return all(os.access(_GUARD / x, os.X_OK) for x in ("git", "gh"))
+    """False when the install lost the files' execute bit, or when mentat runs as root from another person's closed folder, which
+    a command can't enter (sietch.powerless): then Hands-off asks for what it can't read."""
+    closed = getattr(os, "getuid", lambda: 1)() == 0 and any(p.stat().st_uid and not p.stat().st_mode & 1 for p in _GUARD.parents)
+    return not closed and all(os.access(_GUARD / x, os.X_OK) for x in ("git", "gh"))
 
 def guard_log() -> str:
     """A new file name in the sandbox's own folder, for $MENTAT_GUARD_LOG: the guard writes there what it stopped."""
@@ -1195,11 +1209,12 @@ def read_guard_log(path: str) -> str:
         return ""
 
 def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None = None, scratch: bool = False,
-                 keep: list[Path] = ()) -> list[str] | None:
+                 keep: list[Path] = (), env: dict[str, str] | None = None, own: frozenset[str] = frozenset()) -> list[str] | None:
     """Run a command that nobody approved inside bubblewrap: the whole disk read-only except the picked
     folders, a private TMPDIR and the home caches (npm, uv, pip). Catches what a word check can't see, like a
     script the model just wrote. It doesn't see the person's other folders or programs (sietch.py), except the
-    folders in `keep`. None when bwrap isn't installed or can't make namespaces here."""
+    folders in `keep`. `env`: what it starts with, and `own`
+    the names that the project sets in it. None when bwrap isn't installed or can't make namespaces here."""
     if isinstance(zones, ReadOnly):
         return _read_only_argv(command, zones, cwd)
     if not sandbox_ready():
@@ -1215,7 +1230,8 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
-    argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]
+    argv = [*sietch.without_signins(env, own), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", *sietch.powerless(), "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc",
+            "--ro-bind", "/proc/sys", "/proc/sys"]
     for dev in sorted(d for pat in _GPU_DEVICES for d in glob.glob(pat)):
         argv += ["--dev-bind-try", dev, dev]
     # English errors, so run_command recognises a blocked write; the text encoding stays UTF-8.
@@ -1228,7 +1244,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
-    extra = [home / c for c in _HOME_CACHES]
+    extra = [home / ".npm"]  # ~/.cache is sietch.view's
     extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *extra]:
         if Path(z).is_dir():
@@ -1251,13 +1267,21 @@ def sandbox_ready() -> bool:
 _BWRAP_OK: dict[str, bool] = {}
 
 _SANDBOX_TMP: list[str] = []
+_SANDBOX_CACHE: list[str] = []
 
 def _sandbox_tmp() -> str:
     """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
     because /tmp is memory on many machines and filled up. It goes when mentat ends."""
-    if _SANDBOX_TMP and not os.path.isdir(_SANDBOX_TMP[0]):
-        _SANDBOX_TMP.clear()
-    if not _SANDBOX_TMP:
+    return _own_folder(_SANDBOX_TMP)
+
+def _sandbox_cache() -> str:
+    """The same for ~/.cache. Never inside a folder that a command can write: it could put a link in its place."""
+    return _own_folder(_SANDBOX_CACHE)
+
+def _own_folder(kept: list[str]) -> str:
+    if kept and not os.path.isdir(kept[0]):
+        kept.clear()
+    if not kept:
         try:
             home = Path.home() / ".cache" / "mentat" / "scratch"
             home.mkdir(parents=True, exist_ok=True)
@@ -1271,9 +1295,9 @@ def _sandbox_tmp() -> str:
                 path = tempfile.mkdtemp(prefix="mentat-sandbox-")
             except OSError:
                 return ""
-        _SANDBOX_TMP.append(path)
+        kept.append(path)
         atexit.register(shutil.rmtree, path, True)
-    return _SANDBOX_TMP[0]
+    return kept[0]
 
 def _hold(folder: str | Path, keep: bool = True) -> bool:
     """Lock the folder for as long as this process lives, or (not `keep`) only see whether nobody else holds it."""
@@ -1346,9 +1370,10 @@ def approved_argv(command: str, cwd: Path) -> list[str] | None:
             "--chdir", str(cwd), "--", "/bin/sh", "-c", command]
 
 def _bwrap_works(exe: str) -> bool:
+    from . import sietch
     if exe not in _BWRAP_OK:
         try:
-            _BWRAP_OK[exe] = subprocess.run([exe, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
+            _BWRAP_OK[exe] = subprocess.run([exe, *sietch.powerless(), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--",
                                             "/bin/true"],
                                             capture_output=True, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
@@ -1365,15 +1390,17 @@ _CALC_SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/alternatives", 
 
 def _read_only_argv(command: str, folders: list[Path], cwd: Path) -> list[str]:
     """A calculation sees the system's programs and `folders`, nothing else: no network, no other files (home,
-    /run and its sockets), no .env, no environment, and every write fails. Never None, so it can't run outside."""
+    /run and its sockets), no .env and no key file, no environment, and every write fails. Never None, so it can't run outside."""
+    from . import sietch
     argv = ["/usr/bin/env", "-i", f"PATH={_CALC_PATH}", "LC_ALL=C.UTF-8", shutil.which("bwrap") or "bwrap",
             "--unshare-all", "--cap-drop", "ALL", "--die-with-parent", "--dev", "/dev", "--proc", "/proc",
             "--tmpfs", "/tmp"]
     folders = list(dict.fromkeys(map(str, [*folders, cwd])))
     for d in [*_CALC_SYSTEM, *folders]:
         argv += ["--ro-bind-try", d, d]
-    for f in sorted(f for d in folders for f in Path(d).glob(".env*") if f.is_file() and access_mod.is_env_file(f)):
-        argv += ["--ro-bind", "/dev/null", str(f)]  # code could respell the values, which masking can't catch
+    for d in folders:  # code could respell the values, which masking can't catch
+        secrets = sietch.secrets_in(Path(d))
+        argv += ["--tmpfs", d, "--dir", str(cwd)] if secrets is None else [w for f in sorted(secrets) for w in ("--ro-bind", "/dev/null", str(f))]
     # As root /proc/sys would be writable; /dev and /tmp are memory, where a write would seem to work.
     for d in ("/proc", "/dev", "/tmp", "/"):
         argv += ["--remount-ro", d]
@@ -1387,15 +1414,19 @@ _QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", re.S)
 def is_calculation(ui, command: str) -> bool:
     """awk, bc or inline python on files in the project, that can run in the read-only sandbox. These words only
     decide what skips the card; what the code can reach is up to the sandbox."""
+    from . import sietch
     acc = getattr(ui, "access", None)
     # A newline inside quotes is part of the code; anywhere else it starts another command.
     parts = split_chain(_QUOTED.sub(lambda m: m.group(0).replace("\n", "\v"), command.strip()))
     if acc is None or acc.home.is_relative_to(acc.root):
         return False  # a project that holds the home folder would show its credentials
+    if any(p.is_relative_to(acc.home) and p.relative_to(acc.home).parts[0].startswith(".") for p in links.projects(acc.root) if p != acc.home):
+        return False  # so would one in a hidden folder there, such as ~/.config
     if not parts or any(_names_other_folder(acc, p) for p in parts) or not any(_auto_allowed(ui, p, list(_CALC)) for p in parts):
         return False
     return (all(_auto_allowed(ui, p, [*_CALC, *_CALC_HELPERS]) and shutil.which(p.split(None, 1)[0], path=_CALC_PATH)
-                and _stdlib_only(p) for p in parts) and _read_only_works())
+                and _stdlib_only(p) for p in parts) and _read_only_works()
+            and all(sietch.secrets_in(f) is not None for f in dict.fromkeys((acc.root, *acc.folders))))  # else too big to look through
 
 def _names_other_folder(acc, part: str) -> bool:
     """Names an existing path outside the project, like a folder the person allowed: this sandbox can't see it."""
@@ -1662,9 +1693,9 @@ def preset_runs(ui, command: str) -> bool:
     if always_ask_reason(cmd, acc):
         return False
     from . import other_agents
-    ai = other_agents.started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
+    ai = other_agents.every_started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
     if p.get("allow") and all(_auto_allowed(ui, x) or _auto_allowed(ui, x, p["allow"]) for x in parts):
-        if not ai or any(other_agents.started(a) == ai for a in p["allow"]):
+        if set(ai) <= {other_agents.started(a) for a in p["allow"]}:
             return True
     if p.get("aggressive") and acc is not None and not ai:
         return hands_off_ok(ui, cmd, acc.folders)

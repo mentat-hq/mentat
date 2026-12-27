@@ -13,9 +13,9 @@ The pictures the person looks at are kept in [one place](#the-one-place-for-pict
 ## Workflow & Roles
 
 1. **Core tier (`Opus` / `Neon High`)** builds the proposal mockup (`scripts/mockups/proposals/<name>.{json,css,js}`).
-2. **Frontier (`Fable` / `Carbon`)** reviews the mockup. The built UI is checked by its recipes and the fidelity gate.
+2. **Frontier (`Fable` / `Carbon`)** reviews the mockup. The built UI is checked by its recipes, and by the fidelity gate once it runs again.
 3. **User** approves the rendered proposal before `ui/` or `src/mentat/page/` edits.
-4. **`mentat` (local 12B)** fixes bugs inside existing approved mockups or submits proposal-only PRs (`needs-review`, auto-merge not armed), and is blocked by CI from editing `scripts/mockups/approved.json`.
+4. **`mentat`** fixes bugs inside existing approved mockups or submits proposal-only PRs (`needs-review`, auto-merge not armed), and is blocked by CI from editing `scripts/mockups/approved.json`.
 
 ## A state
 

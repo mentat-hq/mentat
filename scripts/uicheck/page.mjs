@@ -36,7 +36,7 @@ async function main() {
   ok(!(await page.run("location.href")).includes("#") && !past.some((u) => u.includes("#")), "the one-time code is gone from the address and from history");
   look = log;
   const type = (t) => page.run(`(() => { const i = document.getElementById("input"); i.value = ${JSON.stringify(t)}; i.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("sendBtn").click(); })()`);
-  const press = (label) => until(`a button "${label}"`, () => page.run(`(() => { const x = [...document.querySelectorAll(".card button")].find((e) => !e.disabled && e.innerText.trim().startsWith(${JSON.stringify(label)})); x?.click(); return !!x; })()`));
+  const press = (label) => until(`a button "${label}"`, () => page.run(`(() => { const x = [...document.querySelectorAll(".card button")].find((e) => !e.disabled && (e.ariaLabel || e.innerText.trim()).startsWith(${JSON.stringify(label)})); x?.click(); return !!x; })()`));
 
   await type("make it");
   await press("Once");
@@ -57,7 +57,7 @@ async function main() {
   await page.run(`document.head.append(Object.assign(document.createElement("script"), { textContent: "window.pwned=1" }))`);
   ok(await page.run("(() => { try { Function('window.pwned=1')(); } catch {} return true; })()") && !(await sleep(300)) && !(await page.run("window.pwned")), "text from the model doesn't run as code");
 
-  await page.cdp("Page.reload");
+  await page.reload();
   await until("the chat after a reload", async () => (await log()).includes("Here you are"));
   ok(true, "a reload shows the same chat");
 

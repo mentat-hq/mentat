@@ -22,7 +22,7 @@ from . import outline as outline_mod
 from . import plan as plan_mod
 from . import prtext as pr_mod
 from . import worktree as worktree_mod, worktrees
-from . import outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
+from . import bigfile, outside, sietch, signin, sites, difftext, edittx, lineends, links, main_guard
 from . import private, secretscan
 from . import themecheck
 from .toolfmt import CALL_TAGS
@@ -600,7 +600,10 @@ class Workspace:
         """Work in an existing worktree (an earlier worker's) from the start."""
         self.home = self.home or self.root
         self.worktree = wt
-        self.root = wt.root
+        was, self.root = self.root, wt.root
+        if was != self.root:   # a folder of links comes here once for each project, and its names stay
+            # What the person saved just before is in the copy too, by its new name. A save can come in meanwhile: list() first.
+            self.unread.update([links.back(self.root, self._from_home(p)) for p in list(self.unread)])
         if getattr(wt, "asked", "") == self.target_branch:
             self.target_branch = ""   # there is no such branch: what the worker pushes is the new one
         if isinstance(wt, worktrees.Trees):
@@ -837,13 +840,18 @@ class Workspace:
             for f in sorted(files):
                 yield Path(dirpath) / f
 
+    def person_saved(self, path: str) -> None:
+        """The person changed this file in mentat's page: it has to be read again before all of it may be written over."""
+        if os.path.isabs(path):
+            self.unread.add(links.back(self.root, Path(path)))
+
     def list_files(self, path: str = ".") -> str:
         start = self.path(path)
         if start.is_file():
             return self.rel(start)
         out, tops = [], [start, *self._linked(start)]
         for top in tops:
-            found, most = [self.rel(p) for p in self._walk(top)], 400 // max(1, len(tops) - 1)
+            found, most = [self.rel(p) for p in self._walk(top) if not self._closed_elsewhere(p, start)], 400 // max(1, len(tops) - 1)
             out += found[:most]
             if len(found) > most:
                 out.append(f"... and {len(found) - most} more files" + (f" in {top.name}" if len(tops) > 1 else "") + " (list a subfolder)")
@@ -851,6 +859,10 @@ class Workspace:
 
     def read_file(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
+        if bigfile.size(p) > bigfile.LIMIT:
+            shown, text = bigfile.read(p, path, max(1, int(start or 1)), None if end is None else int(end), self._stopped)
+            private.read(self.seen, p, text)
+            return shown
         lines = lineends.shown(p).splitlines()
         if not lines:
             self.unread.discard(p)
@@ -869,23 +881,31 @@ class Workspace:
 
     def outline(self, path: str, start: int | None = None, end: int | None = None) -> str:
         p = self.path(path)
+        if bigfile.size(p) > bigfile.LIMIT:
+            return bigfile.outline(p, path)
         return outline_mod.outline(self.rel(p), lineends.shown(p), start, end)
 
     def search(self, pattern: str, path: str = ".", glob: str | None = None) -> str:
         start = self.path(path)
         rg = shutil.which("rg")
         if rg:
-            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "-e", pattern, *map(str, (start, *self._linked(start)))]
+            # A line longer than the whole answer is cut by rg: one line can be a file of gigabytes.
+            cmd = [rg, "-n", "--no-heading", "--max-count", "50", "--max-columns", str(MAX_TOOL_OUTPUT), "--max-columns-preview", "-e", pattern, *map(str, (start, *self._linked(start)))]
             if glob:
                 cmd[1:1] = ["-g", glob]
-            out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
-            out = "".join(ln for ln in out.splitlines(True) if start.is_file() or not self._env_elsewhere(ln.split(":", 1)[0]))
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60).stdout
+            except subprocess.TimeoutExpired:
+                return "error: [fix-arg] the search took over 60 seconds and was stopped. Search one file or a smaller folder."
+            lines = out.splitlines(True)
+            closed = {f for f in {ln.split(":", 1)[0] for ln in lines} if not start.is_file() and self._closed_elsewhere(f, start)}
+            out = "".join(ln for ln in lines if ln.split(":", 1)[0] not in closed)
             return out.replace(str(self.root) + os.sep, "")[:MAX_TOOL_OUTPUT] or "(no matches)"
         rx, hits = re.compile(pattern), []
         glob_match = _compile_glob(glob) if glob else None
         files = [start] if start.is_file() else self.walk(start)
         for f in files:
-            if f != start and self._env_elsewhere(f):
+            if f != start and self._closed_elsewhere(f, start):
                 continue
             if glob_match is not None:
                 rel_root = self.rel(f).replace(os.sep, "/")
@@ -898,19 +918,30 @@ class Workspace:
                     rel_start = f.name
                 if not glob_match(f.name, rel_start, rel_root):
                     continue
+            if self.access is not None and access_mod.is_env_file(f):
+                self.access.saw_env(f.resolve())  # its values are masked in the answer
             try:
-                for n, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
-                    if rx.search(line):
-                        hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
+                with f.open("rb") as fh:   # line by line, and a very long line in parts: the file may be gigabytes
+                    n, found = 1, 0
+                    while found < 50 and (part := fh.readline(1 << 20)) and not self._stopped():
+                        line = part.decode(errors="ignore").rstrip("\r\n")
+                        if rx.search(line):
+                            hits.append(f"{self.rel(f)}:{n}: {line.strip()[:200]}")
+                            found += 1
+                        n += part.endswith(b"\n")
             except OSError:
                 continue
             if len(hits) >= 200:
                 break
         return "\n".join(hits) or "(no matches)"
 
-    def _env_elsewhere(self, f: str | Path) -> bool:
-        """A .env outside the project: searching its folder doesn't show it, only naming the file, which asks."""
-        return access_mod.is_env_file(Path(f)) and self.access.where(Path(f).resolve()) != "project" and not in_hands_off(self.ui, f)
+    def _closed_elsewhere(self, f: str | Path, start: Path) -> bool:
+        """Outside the project, a .env, a credentials file, or a private or unknown hidden place: searching or listing the
+        folder above doesn't show it, only naming it, which asks."""
+        p = Path(f).resolve()
+        if self.access is None or self.access.where(p) == "project" or in_hands_off(self.ui, f):
+            return False
+        return access_mod.is_env_file(Path(f)) or self.access.is_secret(p) and not self.access.is_secret(start) or not sietch.opens(start, p, self.access.home) and sietch.asks(p, self.access.home)
 
     def _syntax_note(self, p: Path, content: str) -> str:
         """Instant stdlib syntax check after edits so local models fix typos immediately."""
@@ -975,7 +1006,7 @@ class Workspace:
         diff = difftext.unified(old or "", new, self.rel(p))
         outside = not (p == self.root or self.root in p.parents)
         was = p.resolve()
-        self.ui.edit_outside = outside  # always asks, even in Auto; not by changing the mode, which may change while it waits
+        self.ui.edit_outside = outside or sietch.sets_up(p, [self.root], Path.home().resolve())  # always asks, even in Auto; not by changing the mode, which may change while it waits
         try:
             ok = self.ui.approve_edit(self.rel(p), diff or "(no change)", old=old, new=new)
         finally:
@@ -1055,6 +1086,8 @@ class Workspace:
 
     def replace_in_file(self, path: str, old: str, new: str) -> str:
         p = self.path(path, write=True)
+        if why := bigfile.no_edit(p, path):
+            return why
         old, _ = strip_line_numbers(old)
         new, _ = strip_line_numbers(new)
         text = lineends.text(p)
@@ -1098,6 +1131,8 @@ class Workspace:
 
     def replace_lines(self, path: str, start: int, end: int, first_line: str, new: str) -> str:
         p = self.path(path, write=True)
+        if why := bigfile.no_edit(p, path):
+            return why
         text = lineends.text(p)
         lines = text.splitlines(keepends=True)
         try:
@@ -1160,6 +1195,9 @@ class Workspace:
 
     def write_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True, new=True)
+        if why := bigfile.no_edit(p, path):
+            self.stash = None
+            return why
         if p in self.unread and p.is_file():
             return f"error: nothing written. {self.rel(p)} was changed by someone else. Read it with read_file first."
         created_here = any(up == p and old is None for up, old in self.undo)
@@ -1181,6 +1219,9 @@ class Workspace:
 
     def append_file(self, path: str, content: str | None = None) -> str:
         p = self.path(path, write=True)
+        if why := bigfile.no_edit(p, path):
+            self.stash = None
+            return why
         content, note = self._content(content)
         old = lineends.text(p) if p.exists() else ""
         sep = "" if not old or old.endswith("\n") else "\n"
@@ -1350,11 +1391,11 @@ class Workspace:
                 if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
-                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
+                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root), "own": self.access.own_vars() if self.access else frozenset()} if zones else {}
                 signin.LAST.why = ""
                 had = sietch.repositories(zones) if zones and not isinstance(zones, ReadOnly) else None  # first: it can end the room
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
-                        or sandbox_argv(command, zones, self.root, **box))
+                        or sandbox_argv(command, zones, self.root, env=env, **box))
                 if zones and argv is None and sietch.ROOM.alone:
                     return self.run_command(orig, timeout, _ask=outside.with_network())
                 if zones and argv is None and not isinstance(zones, ReadOnly):
@@ -1473,9 +1514,14 @@ class Workspace:
             if boxed and rc != 0 and not _reach and "read-only file system" in out.lower():
                 # Outside the allowed folders always asks, even when the words of the command looked inside.
                 self.ui.info("This command tried to write where it may not without asking. Asking before running it again.")
-                again = self.run_command(orig, timeout, _ask="It tried to write outside your folders")
+                again = self.run_command(orig, timeout, _ask="It writes in your home folder or outside it" if self.root == Path.home().resolve() else "It tried to write outside your folders")
                 return (f"The command tried to write where it may not without asking, so the sandbox stopped that write "
                         f"(exit code {rc}) and mentat asked the person before running it again.\n"
+                        f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
+            if boxed and rc != 0 and not _reach and not isinstance(zones, ReadOnly) and (tool := sietch.misses_account(command, out)):
+                self.ui.info(f"{tool} has no sign-in in the sandbox. Asking before running it again with yours.")
+                again = self.run_command(orig, timeout, _ask=f"It needs your sign-in for {tool}")
+                return (f"{tool} has no sign-in in the sandbox (exit code {rc}), so mentat asked the person before running it again with theirs.\n"
                         f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
             if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
                 out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]

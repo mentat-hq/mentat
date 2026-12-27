@@ -1,0 +1,45 @@
+/* The editor (ui/src/editor) in the column beside the chat. CodeMirror brings its own rules, some of them stronger: hence .ed twice. */
+.ed { position: absolute; inset: 0; }
+.ed .cm-editor { height: 100%; background: var(--back); color: var(--vscode-foreground); }
+.ed.ed .cm-editor.cm-focused { outline: none; }
+.ed.ed .cm-scroller { font: 12.5px/19px var(--vscode-editor-font-family); font-variant-ligatures: none; scrollbar-width: none; }
+.ed .cm-scroller::-webkit-scrollbar { display: none; }
+.ed.ed .cm-content { padding: 0; caret-color: var(--vscode-foreground); }
+.ed.ed .cm-line { padding: 0 20px 0 0; }
+.ed.ed .cm-cursor { border-left: 1.5px solid var(--vscode-foreground); }
+.ed.ed.ed .cm-editor .cm-selectionBackground { background: color-mix(in srgb, var(--vscode-foreground) 18%, transparent); }
+.ed.ed .cm-activeLine, .ed.ed .cm-activeLineGutter { background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
+.ed.ed .ed-asked { background: color-mix(in srgb, var(--vscode-foreground) 11%, transparent); }
+.ed.ed .cm-editor .cm-matchingBracket { background: none; outline: 1px solid color-mix(in srgb, var(--vscode-foreground) 40%, transparent); }
+.ed.ed .cm-editor .cm-nonmatchingBracket { background: none; color: var(--m-danger); }
+.ed .h { font-weight: 600; }
+.ed .k { color: var(--m-code-key); }
+.ed .f { color: var(--m-code-fn); }
+.ed .n { color: var(--m-code-num); }
+.ed .s { color: var(--m-code-str); }
+.ed .c { color: var(--dim); }
+
+/* Numbers and marks: as wide as the lines of a change have them (files.css). */
+.ed.ed .cm-gutters { border: 0; background: var(--back); color: var(--vscode-descriptionForeground); }
+.ed.ed .cm-lineNumbers .cm-gutterElement { min-width: 0; padding: 0 16px 0 0; }
+.ed .ed-marks { width: 10px; }
+.ed .ed-mark { position: relative; display: block; height: 19px; cursor: pointer; }
+.ed .ed-mark::before { content: ""; position: absolute; left: 2px; top: 0; width: 3px; height: 19px; background: var(--m-teal); }
+.ed .ed-mark.gone::before { top: -1px; width: 8px; height: 3px; border-radius: 1px; background: var(--m-danger); }
+.ed .ed-mark:hover::before { box-shadow: 0 0 0 1px var(--vscode-foreground); }
+
+/* The suggestions: always as wide, so that nothing moves while they get fewer. */
+.ed.ed .cm-tooltip { border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border)); border-radius: 8px; background: var(--vscode-menu-background); color: var(--vscode-foreground); box-shadow: 0 6px 20px var(--m-shadow); }
+.ed.ed .cm-tooltip.cm-tooltip-autocomplete > ul { box-sizing: border-box; width: 260px; min-width: 0; max-width: none; max-height: 200px; padding: 4px; font: 12.5px/24px var(--vscode-editor-font-family); scrollbar-width: none; }
+.ed.ed .cm-tooltip.cm-tooltip-autocomplete > ul > li { display: flex; justify-content: space-between; gap: 24px; height: 24px; padding: 0 8px; border-radius: 5px; line-height: 24px; }
+.ed.ed .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: color-mix(in srgb, var(--vscode-foreground) 13%, transparent); color: var(--vscode-foreground); }
+.ed.ed .cm-completionLabel { overflow: hidden; text-overflow: ellipsis; }
+.ed.ed .cm-completionMatchedText { font-weight: 700; text-decoration: none; }
+.ed.ed .cm-completionDetail { margin: 0; font: 12px/24px var(--vscode-font-family); color: var(--vscode-descriptionForeground); }
+
+/* The find line lies over the text, so opening it moves nothing. */
+.ed.ed .cm-panels { position: absolute; inset: 0 0 auto; z-index: 2; border: 0; background: none; color: inherit; }
+.ed.ed .cm-panel.ed-find { width: min(400px, calc(100% - 16px)); font: 13px/1.4 var(--vscode-font-family); }
+.ed.ed .cm-panel.ed-find span { width: 74px; margin-right: 10px; }
+.ed.ed .cm-searchMatch { border-radius: 2px; background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
+.ed.ed .cm-searchMatch.cm-searchMatch-selected { outline: 1px solid var(--mode-accent); background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }

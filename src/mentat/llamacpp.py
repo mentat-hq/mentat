@@ -42,11 +42,24 @@ def api() -> str:
         local = parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1") and parts.port
     except ValueError:
         local = False
-    return url if local else API
+    return url if local else _own() or API
+
+
+def _own() -> str:
+    """Where this mentat's own server was last put. engine.start() moves on when another mentat (a second Linux in WSL,
+    a second account) or program has the port."""
+    try:
+        port = int(KEY_FILE.with_name("port").read_text())
+    except (OSError, ValueError):
+        return ""
+    return f"http://127.0.0.1:{port}" if 1024 <= port < 65536 else ""
 
 
 def headers() -> dict[str, str]:
+    from . import engine
     out = {"Content-Type": "application/json"}
+    if not engine.ours():  # the key is for no one else
+        return out
     try:
         key = Path(os.environ.get("MENTAT_LLAMACPP_KEY_FILE") or KEY_FILE).read_text().strip()
     except OSError:

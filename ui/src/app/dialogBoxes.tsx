@@ -1,9 +1,11 @@
 // What stands inside the box: a list to pick from, a yes or no, a line of text, the folder browser.
 import { createMemo, createSignal, flush, For, Show, untrack } from "solid-js";
 import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
+import { isChord } from "../shared/Keycap";
 import { Icon } from "./dialogIcons";
 import { Filter, inside, List, More, room, useRows } from "./dialogList";
 import { ask } from "./host";
+import { keySays, No, Yes, YesNo } from "./YesNo";
 
 type Done<T> = (v: T | null) => void;
 const inButton = (e: Event): boolean => e.target instanceof HTMLButtonElement;
@@ -26,7 +28,7 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
   const key = (e: KeyboardEvent) => {
     if (rows.key(e) || e.key !== "Enter" || inButton(e)) return;
     e.preventDefault();
-    if (o.many && (e.ctrlKey || e.metaKey)) takeAll(); else take(rows.now());
+    if (o.many && isChord(e)) takeAll(); else take(rows.now());
   };
   return <div class="dl-box dl-pick" role="dialog" aria-modal="true" aria-label={o.title} ref={(el) => { box = el; }} onKeyDown={key}>
     <div class="dl-head"><span class="dl-title">{o.title}</span>
@@ -36,17 +38,20 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
       pressed={() => { setTurn((n) => n + 1); flush(); box?.querySelector("input")?.focus(); }} />
     <Show when={o.many || o.tools?.length || most() > slots()} fallback={<div class="dl-end" />}>
       <div class="dl-foot"><More rows={rows} />
-        <Show when={o.many}>{(verb) => <button class={["dl-btn main", { danger: o.danger === true }]} disabled={!ticked().length} onClick={takeAll}>{verb()}<span class="dl-n">{ticked().length || ""}</span></button>}</Show></div>
+        <Show when={o.many}>{(verb) => <Yes tip={`${verb()} ${ticked().length || "nothing"}`} icon={o.danger ? "trash" : "tick"} word={String(ticked().length)} danger={o.danger} chord disabled={!ticked().length} press={takeAll} />}</Show></div>
     </Show>
   </div>;
 }
 
-export const ConfirmBox = (p: { o: Confirm; done: Done<true> }) =>
-  <div class="dl-box dl-ask" role="alertdialog" aria-modal="true" aria-label={p.o.yes} aria-describedby="dlText">
+/** Something is lost after the yes. */
+export const ConfirmBox = (p: { o: Confirm; done: Done<true> }) => {
+  const since = performance.now();
+  return <div class="dl-box dl-ask" role="alertdialog" aria-modal="true" aria-label={p.o.yes} aria-describedby="dlText" tabindex="-1" autofocus
+    onKeyDown={(e) => { if (keySays(e, e.currentTarget, since)) p.done(true); }}>
     <p id="dlText">{p.o.text}</p>
-    <div class="dl-foot"><span class="dl-more" /><button class="dl-btn" autofocus={p.o.danger} onClick={() => p.done(null)}>Cancel</button>
-      <button class={["dl-btn main", { danger: p.o.danger }]} autofocus={!p.o.danger} onClick={() => p.done(true)}>{p.o.yes}</button></div>
+    <div class="dl-foot"><span class="dl-more" /><YesNo yes={p.o.yes} icon={p.o.icon} danger answer={(yes) => p.done(yes || null)} /></div>
   </div>;
+};
 
 export function AskBox(p: { o: Ask; done: Done<string> }) {
   const [why, setWhy] = createSignal("");
@@ -60,8 +65,8 @@ export function AskBox(p: { o: Ask; done: Done<string> }) {
     <div class="dl-head"><span class="dl-title">{p.o.title}</span></div>
     <div class="dl-find"><input type="text" ref={(el) => { input = el; }} aria-label={p.o.title} aria-invalid={why() ? "true" : undefined} aria-describedby="dlWhy" placeholder={p.o.hint} spellcheck="false" autocomplete="off"
       onInput={(e) => { setWhy(e.currentTarget.value.trim() ? p.o.check?.(e.currentTarget.value.trim()) ?? "" : ""); flush(); }}
-      onKeyDown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } }} /></div>
-    <div class="dl-foot"><span class="dl-more why" id="dlWhy" role="status">{why()}</span><button class="dl-btn" onClick={() => p.done(null)}>Cancel</button><button class="dl-btn main" onClick={send}>{p.o.yes || "OK"}</button></div>
+      onKeyDown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!e.repeat) send(); } }} /></div>
+    <div class="dl-foot"><span class="dl-more why" id="dlWhy" role="status">{why()}</span><YesNo yes={p.o.yes || "OK"} answer={(yes) => { if (yes) send(); else p.done(null); }} /></div>
   </div>;
 }
 
@@ -101,7 +106,7 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
   const key = (e: KeyboardEvent) => {
     if (rows.key(e) || inButton(e)) return;
     if (e.key === "Backspace" && !rows.find()) { e.preventDefault(); up(); }
-    else if (e.key === "Enter") { e.preventDefault(); if (e.ctrlKey || e.metaKey) p.done(at().path || null); else into(rows.now()); }
+    else if (e.key === "Enter") { e.preventDefault(); if (isChord(e)) p.done(at().path || null); else into(rows.now()); }
   };
   void open(p.o.from);
   return <div class="dl-box dl-pick" role="dialog" aria-modal="true" aria-label={p.o.title} ref={(el) => { box = el; }} onKeyDown={key}>
@@ -110,6 +115,6 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
         <button class="dl-crumb" aria-label={c().path} onClick={() => { void open(c().path); }}>{c().name}</button></>}</For></div>
     <Filter rows={rows} name="Find a folder" hint="Type to find a folder" />
     <List rows={rows} slots={slots()} name="Folders" none={!at().path ? "" : at().names.length ? "Nothing found" : "No folders in here"} take={into} />
-    <div class="dl-foot"><More rows={rows} why={why()} /><button class="dl-btn" onClick={() => p.done(null)}>Cancel</button><button class="dl-btn main" disabled={!at().path} onClick={() => p.done(at().path)}>{yes()}</button></div>
+    <div class="dl-foot"><More rows={rows} why={why()} /><No press={() => p.done(null)} /><Yes tip={yes()} icon="project" word={p.o.yes.includes(" ") ? p.o.yes : at().path.split(/[\\/]/).pop()} chord disabled={!at().path} press={() => p.done(at().path)} /></div>
   </div>;
 }

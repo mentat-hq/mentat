@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import plan as plan_mod
 from . import modes as modes_mod
+from . import worktree as worktree_mod
 from . import checks as checks_mod
 from . import chatdates, chatrecord, chatswitch, churn, demo, editpush, focused, runlog
 from . import steer as steer_mod
@@ -1188,6 +1189,8 @@ class Agent:
                     entry["images"] = m["images"]
                 if m.get("reaction"):
                     entry["reaction"] = m["reaction"]
+                if m.get("undone"):
+                    entry["undone"] = True  # for the model only: the page leaves it out
                 if m.get("mid"):
                     entry["mid"] = m["mid"]  # the panel's id for the bubble, so it can be edited later
                 for k in ("re", "re_ask"):
@@ -2409,6 +2412,8 @@ class JsonUI(TerminalUI):
                     blocked.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
                     threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
+                elif kind == "person_saved":  # at once: the run may be about to write the same file
+                    worktree_mod.tell_saved(agent, orchestrator, str(msg.get("path") or ""))
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)
@@ -2733,7 +2738,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             edit_message(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
             if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
-                ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
+                ui.emit({"type": "error", "text": "Undo to a step needs workers: turn on the setting orchestrator."})
             else:
                 ok, text = orchestrator.restore_checkpoint(str(msg.get("sha") or ""))
                 ui.emit({"type": "info" if ok else "error", "text": f"Undo to step: {text}"})

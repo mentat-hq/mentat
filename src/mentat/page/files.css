@@ -1,5 +1,5 @@
 /* A file or a change beside the chat (ui/src/app/Files.tsx): the column's frame is panel.css's .ov, over whatever is open there.
-   ROW, GAP: the sizes that FileText.tsx and FileList.tsx count with. */
+   ROW, GAP: the sizes that FileText.tsx counts with. */
 body.fv-open #fileView { display: flex; z-index: 46; }
 #fileView {
   --back: var(--vscode-sideBar-background); --line: color-mix(in srgb, var(--mode-soft) 18%, var(--vscode-panel-border));
@@ -9,22 +9,47 @@ body.fv-open #fileView { display: flex; z-index: 46; }
   & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 }
 
-/* The head: what is open, and what can be done with it. */
-.fv-head { container-type: inline-size; display: flex; align-items: center; gap: 8px; height: 36px; flex: none; padding: 0 8px; border-bottom: 1px solid var(--line); }
-#fileView .fv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-width: 26px; height: 26px; border-radius: 6px;
-  background: none; color: var(--vscode-descriptionForeground); font-size: 12px; }
-#fileView .fv-btn svg { width: 16px; height: 16px; flex: none; }
+/* The head: a tab for each open file (Tabs.tsx). Those without room are out of sight. */
+.fv-head { container-type: inline-size; display: flex; align-items: center; gap: 2px; height: 36px; box-sizing: border-box; flex: none; padding-right: 8px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--mode-soft) 6%, var(--back)); }
+.fv-tabs { position: relative; display: flex; flex: 1; min-width: 0; height: 36px; overflow: hidden; margin-right: 4px; }
+.fv-tab { display: flex; align-items: center; gap: 7px; box-sizing: border-box; flex: none; height: 36px; max-width: min(180px, 100%); padding: 0 6px 0 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  color: var(--dim); font-size: 12.5px; white-space: nowrap; cursor: pointer; outline: none; }
+.fv-tab > span { overflow: hidden; text-overflow: ellipsis; }
+.fv-tab svg.ft { width: var(--m-icon); height: var(--m-icon); flex: none; }
+.fv-tab:hover, .fv-tab[aria-selected="true"] { color: var(--vscode-foreground); }
+.fv-tab[aria-selected="true"] { background: var(--back); border-bottom-color: var(--back); }
+.fv-tab.look bdi { font-style: italic; }
+.fv-tab > span::before, .fv-tab > span::after { content: attr(data-name); display: block; height: 0; overflow: hidden; }  /* leaning or not, the same width */
+.fv-tab > span::after { font-style: italic; }
+.fv-tab.gone, .fv-tab.gone:hover { color: var(--m-danger); }
+.fv-tab:focus-visible { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
+/* One place for the dot and the x, so nothing moves. */
+#fileView .fv-tab button { position: relative; display: grid; place-items: center; flex: none; width: var(--m-btn-xs); height: var(--m-btn-xs); border-radius: var(--m-r-s); background: none; color: inherit; }
+#fileView .fv-tab button:hover { background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent); }
+.fv-tab button svg { width: var(--m-icon-s); height: var(--m-icon-s); stroke-width: var(--m-line-s); visibility: hidden; }
+.fv-tab:is(:hover, [aria-selected="true"]:not(.typed)) button svg { visibility: visible; }
+.fv-tab .ed-dot { position: absolute; }
+.fv-tab:hover .ed-dot { display: none; }
+#fileView .fv-more { font-variant-numeric: tabular-nums; }
+#fileView .fv-more.none, .fv-turn.none { visibility: hidden; }
+.fv-path { container-type: inline-size; display: flex; align-items: center; gap: 8px; height: 26px; flex: none; padding: 0 8px 0 12px; }
+#fileView .fv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-width: var(--m-btn); height: var(--m-btn); border-radius: var(--m-r);
+  background: none; color: var(--vscode-descriptionForeground); font-size: var(--m-text); }
+#fileView .fv-btn svg { width: var(--m-icon); height: var(--m-icon); flex: none; }
 #fileView .fv-btn:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
 #fileView .fv-edit { padding: 0 9px; color: var(--vscode-foreground); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-soft) 45%, transparent); }
 @container (max-width: 519px) { #fileView .fv-edit { padding: 0; } .fv-edit span { display: none; } }
-.fv-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; flex: 1; min-width: 0; height: 18px; line-height: 18px; overflow: hidden; white-space: nowrap; }  /* a folder without 60 px goes to a second line, which is out of sight */
+@media (max-width: 1279px) { #fileView .fv-big { display: none; } }  /* no room for it beside a chat */
+.fv-title { display: flex; gap: 5px; flex: 1; min-width: 0; font-size: 12px; line-height: 18px; white-space: nowrap; }
 .fv-title > * { overflow: hidden; text-overflow: ellipsis; }
-.fv-title b { flex: 0 1 auto; max-width: 100%; font-weight: 600; }
-.fv-title span { flex: 1 1 60px; font-size: 12px; color: var(--vscode-descriptionForeground); }
-.fv-turn { display: inline-flex; flex: none; gap: 2px; }
-#fileView .fv-turn .fv-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
+.fv-title b { flex: 0 1 auto; min-width: 60px; font-weight: normal; }
+.fv-title span { flex: 0 1000 auto; direction: rtl; color: var(--vscode-descriptionForeground); }  /* what is near the file stays to read */
+/* The change or the whole file: a choice of one, in the frame that Settings has for it. */
+.fv-turn { box-sizing: border-box; display: inline-flex; flex: none; gap: 2px; height: var(--m-btn); margin-right: 6px; padding: 2px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 26%, transparent); border-radius: var(--m-r-pill); background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
+#fileView .fv-turn .fv-btn { width: var(--m-cell); height: var(--m-btn-s); border-radius: var(--m-r-pill); }
+#fileView .fv-turn .fv-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 75%, var(--vscode-editor-background)); color: var(--vscode-editor-background); }
+#fileView .fv-big[aria-pressed="true"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-foreground); }
 .fv-stats { display: inline-flex; gap: 6px; flex: none; font: 12px var(--vscode-editor-font-family); }
-.fv-where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--vscode-descriptionForeground); }
 
 .fv-body { position: relative; flex: 1; min-height: 0; outline: none; }
 .fv-body:has(> .fv-text:focus-visible)::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 1px solid var(--vscode-focusBorder); pointer-events: none; }  /* over the lines, which have a colour of their own */
@@ -35,16 +60,15 @@ body.fv-open #fileView { display: flex; z-index: 46; }
 .fv-all { position: relative; min-width: 100%; }
 .fv-in { position: absolute; left: 0; width: 100%; }
 .fv-zeros { position: absolute; visibility: hidden; }
+.fv-text { --line-tint: 8%; --old-tint: 16%; --now-tint: 26%; }
+body.vscode-light .fv-text { --line-tint: 7%; --old-tint: 14%; --now-tint: 18%; }
 .fv-l { --row: var(--back); display: flex; height: 19px; white-space: pre; background: var(--row); }
-.fv-l.add { --row: color-mix(in srgb, var(--m-teal) 12%, var(--back)); --sign: var(--m-teal); }
-.fv-l.del { --row: color-mix(in srgb, var(--m-danger) 12%, var(--back)); --sign: var(--m-danger); }
-.fv-l.asked { --row: color-mix(in srgb, var(--vscode-foreground) 11%, var(--back)); }
+.fv-l.add { --row: color-mix(in srgb, var(--m-added) var(--line-tint), var(--back)); --sign: var(--m-teal); }
+.fv-l.del { --row: color-mix(in srgb, var(--m-danger) var(--line-tint), var(--back)); --sign: var(--m-danger); }
 .fv-l.gap { --row: color-mix(in srgb, var(--mode-soft) 7%, var(--back)); }
-.fv-g { position: sticky; left: 0; z-index: 1; display: flex; flex: none; width: calc(var(--digits) + 26px); background: var(--row); user-select: none; }
-.fv-text.diff .fv-g { width: calc(var(--digits) * 2 + 40px); }
-.fv-g b { width: var(--digits); flex: none; font-weight: normal; text-align: right; color: var(--vscode-descriptionForeground); }
-.fv-l:is(.add, .del, .asked) b { color: var(--dim); }
-.fv-text.diff .fv-g b { margin-left: 7px; }
+.fv-g { position: sticky; left: 0; z-index: 1; display: flex; flex: none; width: calc(var(--digits) * 2 + 40px); background: var(--row); user-select: none; }
+.fv-g b { width: var(--digits); flex: none; font-weight: normal; margin-left: 7px; text-align: right; color: var(--vscode-descriptionForeground); }
+.fv-l:is(.add, .del) b { color: var(--dim); }
 .fv-t { flex: none; padding-right: 20px; }
 /* + and −, drawn: lines of one thickness, like the icons. */
 .fv-s { position: relative; flex: none; width: 26px; }
@@ -52,17 +76,21 @@ body.fv-open #fileView { display: flex; z-index: 46; }
   background: linear-gradient(var(--sign) 0 0) 50% 50% / 8px 1.4px no-repeat, linear-gradient(var(--sign) 0 0) 50% 50% / 0 0 no-repeat; }
 .fv-l.add .fv-s::before { background-size: 8px 1.4px, 1.4px 8px; }
 .fv-l.gap .fv-s::before { content: ""; position: absolute; left: 8px; top: 9px; width: 10px; height: 2px; background: radial-gradient(circle closest-side, var(--vscode-descriptionForeground) 90%, transparent) 0 0 / 4px 2px repeat-x; }  /* lines left out */
+.fv-l.edit .fv-s::before { content: ""; position: absolute; left: 10px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--dim); }
 /* In the whole file: a bar where lines are new, a short one on the edge where lines went. */
-.fv-m { flex: none; width: 10px; height: 19px; }
-#fileView button.fv-m { position: relative; background: none; border-radius: 0; }
-#fileView button.fv-m::before { content: ""; position: absolute; left: 2px; top: 0; width: 3px; height: 19px; background: var(--m-teal); }
-#fileView button.fv-m.gone::before { top: -1px; width: 8px; height: 3px; border-radius: 1px; background: var(--m-danger); }
-#fileView button.fv-m:hover::before { box-shadow: 0 0 0 1px var(--vscode-foreground); }
-.fv-text:not(.diff) .fv-s { width: 16px; }
 .fv-t .c { color: var(--dim); }
 .fv-t .s { color: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }  /* theme-ok: strings in code keep one colour in every mode */
 .fv-t .k { font-weight: 600; }
 .fv-t .w { background: color-mix(in srgb, var(--sign) 24%, transparent); border-radius: 2px; color: var(--vscode-foreground); }
+/* A small edit in one line: the old piece struck behind its letters, the new one beside it (filesheet.ts leaves room for the gaps). */
+.fv-t del, .fv-t ins { border-radius: 2px; text-decoration: none; }
+.fv-t del { background: linear-gradient(color-mix(in srgb, var(--m-danger) 60%, transparent) 0 0) 0 54% / 100% 1px no-repeat, color-mix(in srgb, var(--m-danger) var(--old-tint), transparent); user-select: none; }
+.fv-t del, .fv-t del :is(.c, .s, .k) { color: var(--dim); font-weight: normal; }
+.fv-t del.sign, .fv-t del.sign :is(.c, .s, .k) { color: var(--vscode-foreground); font-weight: 600; }
+.fv-t del.sign { padding: 0 4px; }
+.fv-t del.cut { display: inline-block; width: 2px; height: 15px; margin-right: -2px; vertical-align: middle; background: var(--m-danger); }
+.fv-t ins { background: color-mix(in srgb, var(--m-added) var(--now-tint), transparent); text-decoration: underline 1px var(--m-added); text-underline-offset: 3px; }
+.fv-t del + ins { margin-left: 3px; }
 .fv-t .f { background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: 2px; }
 .fv-t .f-now { outline: 1px solid var(--mode-accent); }
 
@@ -70,26 +98,9 @@ body.fv-open #fileView { display: flex; z-index: 46; }
   background: var(--vscode-menu-background); border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border)); box-shadow: 0 4px 14px var(--m-shadow); }
 .fv-find:focus-within { border-color: var(--vscode-focusBorder); }
 .fv-stats > :empty { display: none; }
-.fv-row .fv-stats > * { display: block; min-width: 4ch; text-align: right; }
 #fileView input { flex: 1; min-width: 0; height: 26px; padding: 0; border: 0; outline: none; background: none; color: var(--vscode-input-foreground); font: inherit; }
 #fileView input::placeholder { color: var(--vscode-descriptionForeground); opacity: 1; }
-#fileView .fv-filter { padding: 0 9px; border-radius: 6px; background: var(--vscode-input-background); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode-soft) 30%, transparent); }
-#fileView .fv-filter:focus { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder); }
 .fv-find span { flex: none; width: 92px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
-
-/* The changed files: whole rows only. */
-.fv-list { position: absolute; inset: 6px 8px; overflow: hidden; }
-.fv-row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; box-sizing: border-box; border-radius: 7px; white-space: nowrap; cursor: pointer; }
-.fv-row:hover { background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
-.fv-row[aria-selected="true"] { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
-.fv-state { display: inline-flex; flex: none; color: var(--mode-soft); }
-.fv-state.new { color: var(--m-teal); }
-.fv-state.deleted { color: var(--m-danger); }
-.fv-state svg { width: 16px; height: 16px; }
-.fv-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fv-dir { flex: 1 1000 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--vscode-descriptionForeground); }
-.fv-more { height: 30px; padding: 0 8px; line-height: 30px; font-size: 12px; color: var(--vscode-descriptionForeground); }
-.fv-none { margin: 0; padding: 0 8px; line-height: 30px; color: var(--vscode-descriptionForeground); }
 
 .fv-picture { position: absolute; inset: 16px; display: flex; align-items: center; justify-content: center; }
 .fv-picture img { max-width: 100%; max-height: 100%; }
@@ -98,3 +109,10 @@ body.fv-open #fileView { display: flex; z-index: 46; }
 @container (max-width: 519px) { .fv-why .fv-edit { padding: 0 9px; } }
 .fv-foot { position: absolute; right: 8px; bottom: 6px; z-index: 2; margin: 0; padding: 0 10px; line-height: 26px; border-radius: 7px; font-size: 12px; color: var(--vscode-descriptionForeground);
   background: var(--vscode-menu-background); border: 1px solid var(--line); }
+
+/* The editor (editor.css). */
+.ed-dot { width: 6px; height: 6px; border-radius: 50%; }
+.ed-dot.on { background: var(--vscode-foreground); }
+.fv-clash { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; line-height: 24px; color: var(--vscode-foreground); }
+#fileView .fv-clash button { height: var(--m-btn-s); padding: 0 8px; border-radius: var(--m-r-s); background: none; color: inherit; font-size: var(--m-text-s); }
+#fileView .fv-clash button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }

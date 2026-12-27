@@ -7,6 +7,7 @@
 // Recipe "page": true may not {"sleep"}: it waits for a state the page reports.
 // Recipe "mute": ["hosts"] keeps these messages of the panel from mentat, for a recipe that plays the answer itself with
 // {"host"}: mentat's own answer would replace it.
+// Recipe "settings": {"autoEdit": true} are saved before mentat starts.
 // Recipe "sizes": ["1440x900", "700x800"] runs it in a window of each size.
 //
 // Recipe: { "name", "model": {fake_ollama script}, "steps": [...], "fixed": ["#composerCard"] }
@@ -404,7 +405,7 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
   if (recipe.prefill) writePrefill(home, work, recipe.prefill);
   const name = (recipe.model && recipe.model.model) || "fake:1b";
   fs.mkdirSync(workData, { recursive: true });
-  const env = pageHome(root, home, work, { model: name, orchestrator: !!recipe.orchestrator, workerWorktrees: !!recipe.worktrees }, modelUrl, recipe.real);
+  const env = pageHome(root, home, work, { model: name, orchestrator: !!recipe.orchestrator, workerWorktrees: !!recipe.worktrees, ...recipe.settings }, modelUrl, recipe.real);
   // not started in the workspace: a recipe's files must not be read as Python modules
   // recipes count on a Hands-off menu that offers the workspace alone
   fs.rmSync(path.join(home, "Downloads"), { recursive: true, force: true });
@@ -482,7 +483,7 @@ async function runOne(recipe, theme, browser, { w: width, h }) {
       }
       else if ("js" in step) await evaluate(step.js);
       else if ("press" in step) {
-        const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && x.textContent.trim().startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
+        const js = `(() => { const b = Array.from(document.querySelectorAll("button")).find((x) => !x.disabled && x.getClientRects().length && (x.textContent.trim() || x.getAttribute("aria-label") || "").startsWith(${JSON.stringify(step.press)})); if (b) b.click(); return !!b; })()`;
         if (!(await waitFor(js, ms))) failures.push(`${label}: no visible button "${step.press}"`);
       }
       else if ("settle" in step) { if (!(await waitFor(SETTLED, ms))) failures.push(`${label}: the panel did not come to rest in ${ms} ms`); }

@@ -180,14 +180,17 @@ def call(ui, tool, name: str, args: dict, said: str = "") -> str:
 
 def _other_agent(ui, command: str) -> str:
     """What the model hears when Hands-off rejects this command, without a card, because it starts another AI agent."""
-    if limit(ui) is None or other_agents.choice(ui) != "reject" or not (name := other_agents.started(command)):
+    if limit(ui) is None:
+        return ""
+    name, what = other_agents.held(ui, command)
+    if what != "reject":
         return ""
     s, text = of(ui), " ".join(command.split())
     if (step := s.keys.get(("agent", name))) is None:
         step = {"text": text, "why": "", "ask": False, "agent": name, "also": [], "again": 0}
         s.keys["agent", name] = step
         s.steps.append(step)
-        ui.info(f"Hands-off doesn't start another AI agent, so mentat goes on without: {text[:200]}")
+        ui.info(f"Hands-off doesn't start {name}, so mentat goes on without: {text[:200]}")
     else:
         step["again"] += 1
         if text not in (step["text"], *step["also"]):
@@ -231,8 +234,8 @@ def report(ui, answer: str) -> str:
     if todo := [line for text, line in lines.items() if text not in agents]:
         out.append("**Skipped, these need your yes**\n\n" + "\n".join(todo) + "\n\nTell me which ones to do.")
     if agents:
-        out.append("**Not run, Hands-off doesn't start other AI agents**\n\n" + "\n".join(lines[x] for x in lines if x in agents)
-                   + "\n\nYou can change this in Settings under Security, or with `--other-agents` in the terminal.")
+        out.append("**Not run, you haven't allowed these AI agents in Hands-off**\n\n" + "\n".join(lines[x] for x in lines if x in agents)
+                   + "\n\nYou can change this in Settings under Security, or with `mentat config otherAgents NAME=ask` in the terminal.")
     if s.unboxed:
         out.append(s.unboxed)
         s.unboxed = ""

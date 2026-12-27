@@ -1,8 +1,7 @@
 """Your saved settings: one file for the terminal and the page, ~/.config/mentat/settings.json.
 
 TABLE names each setting once, by the name that the page and `mentat config` use. A chat option such as --model beats the
-file for that chat. Allowed commands are kept with the other approvals, in access.json. What
-mentat's old VS Code extension had is taken over once (take_over); after that this file is what counts.
+file for that chat. Allowed commands are kept with the other approvals, in access.json.
 """
 from __future__ import annotations
 
@@ -14,11 +13,8 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from . import access, other_agents, vscode
-from .system import detect_os
+from . import access, other_agents
 
-SEEDED = "_fromVSCode"  # in the file: whether it took over VS Code's values
-ALLOW_SEEDED = "_allowedFromVSCode"  # and the commands allowed there
 ALLOW = "allowCommands"
 
 
@@ -38,7 +34,7 @@ TABLE = {s.key: s for s in (
     Setting("autoChecks", True, "run tests after edits, fix failures", "checks"),
     Setting("attribution", True, "add mentat as co-author", "attribution"),
     Setting("notify", True, "desktop notification when mentat needs you or finishes", "notify"),
-    Setting("otherAgents", other_agents.CHOICES[0], "when Hands-off wants to start another AI agent", "other_agents", tuple(other_agents.CHOICES)),
+    Setting("otherAgents", {}, "AI agents that Hands-off may start: AGENT=reject, ask or allow", "other_agents"),
     Setting("historyKeep", "forever", "delete older chats", "history_days", ("forever", "90 days", "30 days", "7 days")),
     Setting("theme", "dark", "how the page looks, computer follows your desktop", "", ("dark", "light", "computer")),
     Setting("railStyle", "line", "the turn rail beside the chat", "", ("line", "dots", "stars", "resonance", "stitch")),
@@ -56,10 +52,6 @@ def path() -> Path:
     return folder() / "settings.json"
 
 
-def vscode_file() -> Path | None:
-    return vscode.user_settings_path(detect_os())
-
-
 def _read(file: Path) -> dict:
     """{} when it isn't there. ValueError when it can't be read: writing would then lose what is in it."""
     try:
@@ -74,6 +66,8 @@ def _read(file: Path) -> dict:
 
 
 def _valid(s: Setting, value) -> bool:
+    if s.key == "otherAgents":
+        return other_agents.valid(value)
     if isinstance(s.default, list):
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
     if s.key == "webPort" and type(value) is int and value and not 1024 <= value < 65536:
@@ -85,7 +79,7 @@ def load() -> dict:
     """Every setting. A value that makes no sense counts as not set. MENTAT_SETTINGS=off (benches): the defaults."""
     data: dict = {}
     if os.environ.get("MENTAT_SETTINGS") != "off":
-        for read in (lambda: _read(path()) if path().exists() else _seed(),
+        for read in (lambda: _read(path()),
                      lambda: {ALLOW: _read(folder() / "access.json").get("allowed_commands")}):
             try:
                 data = {**data, **read()}
@@ -119,48 +113,6 @@ def _write(changes: dict) -> None:
         access.write_json(path(), {k: v for k, v in data.items() if v is not None})
 
 
-def take_over(seen: dict) -> None:
-    """What VS Code has, {name: value}, from takeout.py. It counts once, where this file has nothing; then the file does.
-    A remote window (WSL, SSH) doesn't see the values of the computer it runs on: those come from VS Code's file."""
-    if not path().exists() or not _read(path()).get(ALLOW_SEEDED):
-        seen = {**(_vscode_has() or {}), **seen}
-    with _lock():
-        data = _read(path())
-        new = {k: v for k, v in seen.items() if k in TABLE and k != ALLOW and k not in data and _valid(TABLE[k], v)} if not data.get(SEEDED) else {}
-        if not data.get(ALLOW_SEEDED):
-            now = _read(folder() / "access.json").get("allowed_commands") or []
-            theirs = seen.get(ALLOW)
-            if isinstance(theirs, str):  # how VS Code had them before 0.1.173
-                theirs = [c.strip() for c in re.split(r"[\n,]", theirs) if c.strip()]
-            theirs = theirs if _valid(TABLE[ALLOW], theirs) else []
-            new[ALLOW] = list(dict.fromkeys([*now, *theirs]))
-        if new or not data.get(SEEDED):
-            _write({**new, SEEDED: True, ALLOW_SEEDED: True})
-
-
-def _vscode_has() -> dict | None:
-    """mentat's settings in VS Code's user settings, by name. None when they can't be read."""
-    try:
-        file = vscode_file()
-        found = json.loads(vscode.strip_jsonc(file.read_text(encoding="utf-8")) or "{}") if file else None
-    except (OSError, ValueError, KeyError):  # KeyError: Windows without APPDATA
-        return None
-    return {k.removeprefix("mentat."): v for k, v in found.items() if k.startswith("mentat.")} if isinstance(found, dict) else None
-
-
-def _seed() -> dict:
-    """The first time: what VS Code has in its user settings. It keeps its own copy."""
-    found = _vscode_has()
-    with _lock():
-        if path().exists():  # VS Code was faster
-            return _read(path())
-        # Not the allowed commands: until VS Code writes them here too, one removed there would stay allowed.
-        data = {SEEDED: found is not None} | {k: v for k, v in (found or {}).items() if k in TABLE and k != ALLOW and _valid(TABLE[k], v)}
-        if not os.environ.get("MENTAT_RUNS_THIS"):  # such a command could name another file as VS Code's
-            access.write_json(path(), data)
-    return data
-
-
 def fill(args, saved: dict | None) -> None:
     """Give each chat option that wasn't typed its saved value (None: nothing is read). --orchestrator and --worktrees stay
     None unless they are turned off here: what is on by itself depends on the kind of chat."""
@@ -176,6 +128,8 @@ def fill(args, saved: dict | None) -> None:
 
 
 def _text(value) -> str:
+    if isinstance(value, dict):
+        return ", ".join(f"{k}={v}" for k, v in value.items()) or "none"
     return ", ".join(value) or "none" if isinstance(value, list) else {True: "on", False: "off", "": "automatic"}.get(value, str(value))
 
 
@@ -215,6 +169,8 @@ def command(words: list[str]) -> tuple[bool, str]:
             if not value or gone and value not in now[key]:
                 return False, f"{value or 'nothing'} isn't one of your allowed commands"
             save({key: [c for c in now[key] if c != value] + ([] if gone else [value])})
+        elif key == "otherAgents" and rest[0] != "--remove":
+            save({key: {**now[key], **other_agents.parse(value)}})  # the others stay
         elif rest[0] == "--remove":
             return False, f"--remove is for {ALLOW}; --reset takes {key} back to its default"
         else:

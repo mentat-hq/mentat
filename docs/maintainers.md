@@ -50,7 +50,7 @@ Aim for under 400 changed lines and 15 files. [CONTRIBUTING.md](../CONTRIBUTING.
 
 | You want to | Read | Extra setup |
 |---|---|---|
-| Change the panel | [testing.md](testing.md), [mockups.md](mockups.md) | the check's **UI changes** group |
+| Change the page | [testing.md](testing.md), [mockups.md](mockups.md) | the check's **UI changes** group |
 | Work with AI agents | [AGENTS.md](../AGENTS.md), [HANDOFF.md](../HANDOFF.md), [CLAUDE.md](../CLAUDE.md) | Claude Code reads these and `.claude/agents/` by itself |
 | Run mentat with a real model | [install.md](install.md) | a GPU with 12 GB or more is best |
 | Measure mentat on a rented GPU | [rental-evals.md](rental-evals.md#from-github) | write access; the owner approves each run, so starting one needs no Vast or storage keys. Reading the full result needs the owner's key |

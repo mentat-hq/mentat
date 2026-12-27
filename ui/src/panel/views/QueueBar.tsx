@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
 import { For, Show } from "solid-js";
+import { LineIcon, UP } from "../../shared/chat/icons";
 import { byId, watch } from "../../shared/dom";
 import { addUserMsg, newMid } from "../chat";
 import { post } from "../host";
@@ -70,8 +71,8 @@ const Head = () => {
   return <div class="queue-head"><ClockIcon /><span>{s.queuePaused ? "Paused · " + n() + " queued" : n() === 1 ? "Queued" : n() + " queued"}</span>
     <Show when={s.queuePaused && !s.busy}>
       <span class="q-spacer" />
-      <button class="q-ctl" data-tip="Send the next queued message" onClick={() => { sentByHand(); sendNextQueued(true); }}>Send next</button>
-      <button class="q-ctl" data-tip="Resume the queue" onClick={() => { put((x) => { x.queuePaused = false; }); sentByHand(); sendNextQueued(true); }}>Resume</button>
+      <button class="q-ctl" data-tip="Send next" aria-label="Send next" onClick={() => { sentByHand(); sendNextQueued(true); }}><LineIcon d={UP} w={1.4} /></button>
+      <button class="q-ctl" data-tip="Resume" aria-label="Resume" onClick={() => { put((x) => { x.queuePaused = false; }); sentByHand(); sendNextQueued(true); }}><LineIcon d="M5.2 3.4v9.2L12.6 8z" w={1.4} /></button>
     </Show>
   </div>;
 };

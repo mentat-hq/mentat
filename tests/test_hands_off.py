@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from mentat import access as access_mod
-from mentat import agent, approvals, modes, prtext
+from mentat import agent, approvals, modes, prtext, sietch
 
 
 def _ui(tmp_path: Path, zones=("proj", "dl")) -> agent.TerminalUI:
@@ -597,7 +597,9 @@ def test_a_calculation_reaches_nothing_else(tmp_path: Path, monkeypatch):
     (home / ".aws").mkdir()
     (home / ".aws" / "credentials").write_text("hunter2")
     (proj / "link.txt").symlink_to(home / ".aws" / "credentials")
-    (proj / ".env").write_text("TOKEN=hunter2")
+    (proj / "sub").mkdir()
+    for f in (".env", ".ENV.local", "sub/.env", "sub/a.key", "sub/x.tfvars", "sub/secrets.toml"):
+        (proj / f).write_text("TOKEN=hunter2")
     monkeypatch.setenv("SOME_TOKEN", "hunter2")
     with socket.socket() as srv:
         srv.bind(("127.0.0.1", 0))
@@ -607,7 +609,7 @@ def test_a_calculation_reaches_nothing_else(tmp_path: Path, monkeypatch):
                      "import os; print([v for v in os.environ.values() if 'hunter' in v][0])",
                      "import os; print('REA' + 'CHED', os.listdir('/' + 'run'))",
                      "print('REA' + 'CHED', open('li' + 'nk.txt').read())",
-                     "print('REA' + 'CHED', ' '.join(open('.e' + 'nv').read())[4])"]:
+                     *("print('REA' + 'CHED', ' '.join(open('" + "' + '".join(f).replace("/", "' + chr(47) + '") + "').read())[4])" for f in (".env", ".ENV.local", "sub/.env", "sub/a.key", "sub/x.tfvars", "sub/secrets.toml"))]:
             out = a.ws.run_command(f'python3 -c "{code}"')
             assert not asked and "Error" in out and "hunter2" not in out and "REACHED" not in out, out
             assert "read-only sandbox" in out
@@ -894,6 +896,49 @@ def test_a_env_that_a_command_prints_is_masked_after_a_yes(tmp_path: Path, monke
     (home / "app/.env").write_text("S=private-value\n")
     monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
     assert "S=••••" in a.access.mask(a.ws.run_command(cmd)) and asked[0] == "Allow this command?"
+
+
+def test_an_unknown_hidden_folder_asks_before_a_command_opens_it(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    ui = _ui(tmp_path)
+    home = ui.access.home = tmp_path / "home"
+    for f in (".aws.bak/x", ".config/tool/x", ".config/ruff/ruff.toml", ".tool-versions", "store/x"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("x")
+    (home / ".linked").symlink_to(home / "store")
+    for f in (".aws.bak/x", ".aws.bak", ".config/tool/x", ".linked/x"):
+        for cmd in (f"cat {home}/{f}", f"python3 -c \"open('{home}/{f}')\"", f"cd {home} && cat {f}"):
+            assert approvals.hands_off_asks(ui, cmd) and not approvals.runs_unasked(ui, cmd), cmd
+        assert not sietch.named(f"cat {home}/{f}", tmp_path / "proj", home)
+        assert not approvals.free_read(ui, f"{home}/{f}", "outside")
+    assert approvals.free_read(ui, f"{home}/.config/ruff/ruff.toml", "outside")
+    assert approvals.hands_off_asks(ui, f"cat {home}/.aws.bak/x").endswith("may hold a sign-in")
+    monkeypatch.setattr(ui.access, "read_folders", lambda: [home / ".aws.bak"])
+    for cmd in (f"cat {home}/.aws.bak/x", f"cat {home}/.config/ruff/ruff.toml {home}/.tool-versions", f"ls {home}/.config", f"cat {home}/.not-there"):
+        assert not approvals.hands_off_asks(ui, cmd), cmd
+
+
+@pytest.mark.parametrize("rg", [True, False])
+def test_a_search_above_an_unknown_hidden_folder_does_not_show_it(tmp_path: Path, monkeypatch, rg):
+    if not rg:
+        monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None)
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: True)
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, [])
+    for f in (".aws.bak/x", ".config/tool/x", ".config/gh/hosts.yml", ".config/ruff/ruff.toml", "notes/x", ".codex/auth.json", ".bash_history"):
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text("made-up\n")
+    (proj / "conf").symlink_to(home / ".config")
+    for at in ("~/.config", "conf"):
+        assert "ruff.toml" in (out := a.ws.search("made-up", at)) and "tool/x" not in out and "hosts" not in out
+        assert "tool/x" not in a.ws.list_files(at)
+    assert "notes/x" in a.ws.list_files("~") and "notes/x" in a.ws.search("made-up", "~") and not asked
+    monkeypatch.setattr(ui, "_input", lambda q: "n"), monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    for f in (".aws.bak/x", ".config/tool/x", ".codex/auth.json", ".bash_history"):  # the folder above was open, this one asks
+        with pytest.raises(PermissionError):
+            a.ws.read_file(f"~/{f}")
+    assert all(approvals.hands_off_asks(ui, f"cat {home}/{f}") for f in (".aws.bak/x", ".config/tool/x"))
+    monkeypatch.setattr(ui, "_input", lambda q: "o")
+    assert "made-up" in a.ws.read_file("~/.aws.bak/x") and "made-up" in a.ws.search("made-up", "~/.aws.bak")
+    monkeypatch.setattr(ui, "_input", lambda q: "a")
+    assert "made-up" in a.ws.read_file("~/.bash_history") and a.access.read_folders()[-1] == home / ".bash_history"
 
 
 @pytest.mark.parametrize("sandbox", [True, False])

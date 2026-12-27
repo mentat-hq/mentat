@@ -30,7 +30,7 @@ from . import demo, devchannel, engine, settings, starter, tui, web, webnotify
 from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
-from .webprojects import Projects
+from .webprojects import ASKS, Projects
 from .websettings import Settings
 from .webstate import State
 
@@ -58,7 +58,8 @@ class Host:
         self.failed = False  # the agent ended before it was ready
         self._work_in(folders)
         self.engine = Engine(self)
-        self.parts = [Projects(self), Settings(self), self.engine, Files(self)]
+        self.projects = Projects(self)
+        self.parts = [self.projects, Settings(self), self.engine, Files(self)]
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
@@ -102,6 +103,12 @@ class Host:
     def notice(self, name: str, level: str, text: str, **more) -> None:
         """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
         self.publish({"type": "notice", "notice": name, "level": level, "text": text, **more})
+
+    def _link(self, url: object) -> None:
+        try:
+            starter.open_link(url)
+        except ValueError as e:
+            self.notice("link", "warn", f"Windows didn't open {str(url)[:200]}: {e}")
 
     def open(self, folders: list[Path], then: Callable[[], None] = lambda: None) -> str:
         """Work in these, which the person trusts. `then` runs before the page hears more. Gives back why it can't."""
@@ -157,6 +164,12 @@ class Host:
                 return  # the page asks by itself, and gets the chats when mentat is ready
             self.start()
             self._out.put(json.dumps(message) + "\n")
+
+    def tell(self, message: dict) -> None:
+        """For an agent that runs: one that starts later reads the files as they are then."""
+        with self.lock:
+            if self.up:
+                self._out.put(json.dumps(message) + "\n")
 
     @staticmethod
     def _write(proc: subprocess.Popen, out: queue.SimpleQueue[str | None]) -> None:
@@ -225,7 +238,7 @@ class Host:
         if isinstance(tree.get("trees"), dict):
             self.began_at = {n: str(t.get("base") or "") for n, t in tree["trees"].items() if isinstance(t, dict)}
         elif at != self.work or not tree.get("adopted"):  # adopted: "base" is where the next worker goes on, not where the copy began
-            self.began_at = {"": str(tree.get("base") or "")}
+            self.began_at = {"": str(tree.get("began") or tree.get("base") or "")}
         self.work = at
 
     def _kill(self) -> None:
@@ -269,6 +282,8 @@ class Host:
         for part in self.parts:
             if (hear := getattr(part, "hear", None)) and hear(event):
                 return
+        if event.get("messages"):  # a chat opened again. What the model was told of an undo isn't mentat's answer
+            event = {**event, "messages": [m for m in event["messages"] if not m.get("undone")]}
         more = self.sent or not self.queue["paused"] and self.queue["items"]  # another message follows: nothing is over
         news = "mentat is waiting for your answer." if kind in WAITS else ""
         if self.running and not (kind == "cancelled" and event.get("by") != "mentat") and time.monotonic() - self.began >= LONG:
@@ -341,10 +356,15 @@ class Host:
                     self.publish(self.ready)
                     self.send({"type": "attach"})  # the chat, and its run as it stands
                 self.start()
+                if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
+                    self.on_message({"type": "project_leave", "say": "yes"})
                 if self.draft:
                     self.publish({"type": "insert_input", "text": self.draft})
             elif kind == "seen":
                 self.seen = message.get("on") is True
+            elif kind == "open_link":
+                if detect_os() == "wsl":
+                    self._jobs.submit(self._link, message.get("url"))
             elif kind == "draft":
                 self.draft = _text(message)
             elif kind == "queue":
@@ -522,7 +542,7 @@ def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str],
     html = (media / "panel.html").read_text(encoding="utf-8")
     html = html.replace("<head>", f'<head>\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
-    html = re.sub(r"<body[^>]*>", lambda m: m.group(0)[:-1] + ' data-theme="{{theme}}">' + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
+    html = re.sub(r"<body[^>]*>", lambda m: m.group(0)[:-1] + ' data-theme="{{theme}}"' + (' data-links="windows">' if detect_os() == "wsl" else ">") + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
 
     def page(nonce: str, policy: str) -> str:
@@ -553,11 +573,13 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
     person (starter.py), so no address is made or printed until somebody rings the bell."""
     bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat")
     if not bell.held:
-        address, _, where = (bell.ask(folders) or "").partition("\n")
+        address, where, waits = web.told(bell.ask(folders))
         if not address:
             print("  [fail] another `mentat web` is just starting or stopping. Try again in a moment.")
             return 1
-        if not quiet:
+        if waits:
+            print(f"  {waits}")
+        if not quiet and waits != ASKS:  # a new window would end the page with the question
             print(f"  mentat's page already runs, for {where}." if where else "  mentat's page already runs.")
             show(address, wsl, browser)
         return 0
@@ -578,8 +600,10 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
 
         def address(wanted: list[str]) -> str:
             if folders := [Path(f) for f in wanted if isinstance(f, str) and Path(f).is_dir() and tui.is_trusted(Path(f))]:
-                host.open(folders)
-            return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}"
+                waits = host.projects.want(folders)
+            else:
+                waits = ""
+            return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}\n{waits}"
         bell.answer(address)
         if not quiet:
             show(door.address(), wsl, browser)
@@ -587,7 +611,8 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         done = threading.Event()
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, lambda *_: done.set())
-        done.wait()
+        while not done.wait(1):
+            pass  # a signal can reach another thread, and Python handles it only once this one wakes
         return 0
     finally:
         bell.close()

@@ -1,12 +1,15 @@
 """An edit keeps the file's own line endings: a one-line edit used to turn a whole Windows file into LF."""
 
+import io
+import json
 import random
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from mentat import agent, lineends
+from mentat import agent, lineends, links, rewind, worktree
 
 CRLF = b"x = 1\r\ny = 5\r\nz = 6\r\n"
 
@@ -117,6 +120,20 @@ def test_only_the_changed_lines_can_get_another_ending():
         assert lineends.plain(got) == new and got.startswith(top) and got.endswith(tail)
 
 
+def test_two_edits_at_once_leave_the_lines_between_them_alone():
+    assert lineends.keep("a\r\nb\nc\r\nd\ne\r\n", "a\nnew\nb\nc\nd\nE\n") == "a\r\nnew\r\nb\nc\r\nd\nE\r\n"
+    assert lineends.plain(lineends.keep("\rb\n\n\r", "\n\n\n")) == "\n\n\n"   # no \r and \n that become one
+    rnd = random.Random(8)
+    for _ in range(2000):
+        pieces = [f"line {n}" + rnd.choice(["\r\n", "\n", "\r"]) for n in range(rnd.randint(4, 12))]
+        i, j = sorted(rnd.sample(range(len(pieces)), 2))
+        new = [p for n, p in enumerate(pieces) for p in (["new\n"] * rnd.randint(0, 3) if n in (i, j) else [p])]
+        got = lineends.keep("".join(pieces), lineends.plain("".join(new)))
+        assert lineends.plain(got) == lineends.plain("".join(new))
+        there = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)", got)
+        assert all(p in there for n, p in enumerate(pieces) if n not in (i, j)), (pieces, new, got)
+
+
 FORMS = {   # how a file is saved -> its bytes for this text
     "cp1252": lambda t: t.encode("cp1252"), "utf-8 with a mark": lambda t: t.encode("utf-8-sig"),
     "utf-32": lambda t: b"\xff\xfe\0\0" + t.encode("utf-32-le"), "utf-16": lambda t: b"\xff\xfe" + t.encode("utf-16-le"), "utf-16 big": lambda t: b"\xfe\xff" + t.encode("utf-16-be"),
@@ -192,3 +209,70 @@ def test_search_and_git_diffs_take_a_file_that_is_not_utf8(tmp_path: Path):
     ws.replace_in_file("a.txt", "café", "thé")
     assert "name = 'th" in ws.search("name") and "y = 5" in ws.run_command("cat a.txt")
     assert not churn.whitespace_only_diff(tmp_path) and "+name" in prtext._git(tmp_path, "diff")
+
+
+def test_a_file_the_person_saved_is_read_before_it_is_written_over(tmp_path: Path):
+    f = tmp_path / "a.txt"
+    f.write_text("one\n")
+    a = agent.Agent(tmp_path, "m", ui=_UI())
+    a.ws.read_file("a.txt")
+    f.write_text("mine\n")
+    ui = agent.JsonUI(out=io.StringIO(), inp=io.StringIO(json.dumps({"type": "person_saved", "path": str(f)}) + "\n"))
+    ui.start_reader(a)
+    assert ui.next_message(timeout=10) is None   # taken at once, not after the run
+    assert "Read it with read_file first" in a.ws.write_file("a.txt", "two\n") and f.read_text() == "mine\n"
+    a.ws.read_file("a.txt")
+    assert a.ws.write_file("a.txt", "two\n").startswith("updated")
+
+
+def test_a_saved_file_of_a_linked_project_is_read_again_too(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (a := tmp_path / "etl").mkdir()
+    (b := tmp_path / "front").mkdir()
+    (a / "a.txt").write_text("one\n")
+    ws = agent.Workspace(links.folder([a, b]), _UI())
+    ws.read_file("etl/a.txt")
+    (a / "a.txt").write_text("mine\n")
+    ws.person_saved(str((a / "a.txt").resolve()))
+    assert "Read it with read_file first" in ws.write_file("etl/a.txt", "two\n")
+
+
+@pytest.mark.parametrize("kind", ["repo", "subfolder", "links"])
+def test_a_file_saved_before_the_worktree_is_made_is_read_again_in_it(tmp_path: Path, monkeypatch, kind):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for name in ("etl", "front"):
+        (at := tmp_path / name / ("sub" if kind == "subfolder" else "")).mkdir(parents=True)
+        (at / "a.txt").write_text("one\n")
+        (at / "b.txt").write_text("b\n")
+        for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "x"]):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *args], cwd=tmp_path / name, check=True, capture_output=True)
+    etl, front = (tmp_path / "etl").resolve(), (tmp_path / "front").resolve()
+    root, pre = {"repo": (etl, ""), "subfolder": (etl / "sub", ""), "links": (links.folder([etl, front]), "etl/")}[kind]
+    f = root / pre / "a.txt"
+    ws = agent.Workspace(root, _UI(), use_worktree=True)
+    ws.read_file(pre + "a.txt")
+    f.write_text("mine\n")
+    ws.person_saved(str(f.resolve()))
+    assert ws.write_file(pre + "b.txt", "c\n").startswith("updated") and ws.worktree is not None
+    assert "Read it with read_file first" in ws.write_file(pre + "a.txt", "two\n")
+    assert "mine" in ws.read_file(pre + "a.txt")
+    assert ws.write_file(pre + "a.txt", "two\n").startswith("updated") and f.read_text() == "mine\n"
+    if kind == "links":   # another project moves later: what mentat wrote itself isn't somebody else's by that
+        assert ws.write_file("front/b.txt", "c\n").startswith("updated") and set(ws.worktree.trees) == {"etl", "front"}
+        assert ws.write_file("etl/a.txt", "three\n").startswith("updated")
+
+
+def test_going_back_says_that_the_persons_own_change_goes_too(tmp_path: Path):
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *a], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+    git("init", "-q", "-b", "main")
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("one\n")
+    git("add", ".")
+    git("commit", "-qm", "x")
+    wt = worktree.Worktree(tmp_path, "main", start := git("rev-parse", "HEAD"), tmp_path)
+    (tmp_path / "b.txt").write_text("mentat\n")
+    (tmp_path / "a.txt").write_text("mine\n")
+    worktree.person_saved(wt, str(tmp_path / "a.txt"))
+    worktree.person_saved(wt, "/elsewhere/c.txt")
+    worktree.checkpoint(wt, "step 1")
+    assert rewind._risks(wt, start) == ["What you changed yourself in a.txt goes too."] and rewind._risks(wt, git("rev-parse", "HEAD")) is None

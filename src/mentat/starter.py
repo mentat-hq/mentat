@@ -30,7 +30,7 @@ from collections.abc import Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import tui, web
+from . import settings, tui, web
 from .system import detect_os
 
 ICONS = Path(__file__).resolve().parent / "page" / "icons"
@@ -97,29 +97,36 @@ def _browser() -> str | None:
     return next((b for b in BROWSERS if shutil.which(b)), None)
 
 
-def _window() -> str:
-    """What the browser names the window that `open_window` makes: the dock finds mentat's icon by it."""
+def _windows() -> tuple[str, str]:
+    """What the browser names the window that `open_window` makes, by which the dock finds mentat's icon: on this desktop, and
+    the other name, since a browser can be set to run under X11 on a Wayland desktop."""
+    x11, wayland = "127.0.0.1__mentat", ("msedge" if "edge" in (_browser() or "") else "chrome") + "-127.0.0.1__mentat-Default"
     env = screen()
-    if env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
-        return "127.0.0.1__mentat"
-    return ("msedge" if "edge" in (_browser() or "") else "chrome") + "-127.0.0.1__mentat-Default"
+    return (x11, wayland) if env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY") else (wayland, x11)
+
+
+def _hidden() -> list[Path]:
+    return [_desktop().with_name(f"mentat-window{n}.desktop") for n in ("", "-2")]
 
 
 def _entries(mentat: Path) -> dict[Path, str]:
-    """The entry in the app menu. With Chromium as a snap also a hidden one: for that window Ubuntu's dock only takes the
-    icon of an entry that starts the snap itself, and a visible entry with the same name would come first."""
-    hidden, main = _desktop().with_name("mentat-window.desktop"), _entry(mentat)
-    if not (SNAP.exists() and (_browser() or "").startswith("chromium")):
-        return {_desktop(): main + f"StartupWMClass={_window()}\n"}
-    return {_desktop(): main, hidden: f"""{MARK}
+    """The entry in the app menu, and hidden ones for the names of the window that it can't hold. With Chromium as a snap that
+    is both: for that window Ubuntu's dock only takes the icon of an entry that starts the snap itself, and a visible entry
+    with the same name would come first."""
+    main, names, start = _entry(mentat), _windows(), f'"{_plain(mentat)}" web --app'
+    if SNAP.exists() and (_browser() or "").startswith("chromium"):
+        start = str(SNAP)
+    else:
+        main, names = main + f"StartupWMClass={names[0]}\n", names[1:]
+    return {_desktop(): main} | {file: f"""{MARK}
 [Desktop Entry]
 Type=Application
 Name=mentat
-Exec={SNAP}
+Exec={start}
 Icon={_plain(_icon())}
 NoDisplay=true
-StartupWMClass={_window()}
-"""}
+StartupWMClass={name}
+""" for file, name in zip(_hidden(), names)}
 
 
 def _entry(mentat: Path) -> str:
@@ -178,7 +185,7 @@ def remove(wsl: bool) -> list[str]:
             said.append("Your own services may still start before you log in. To end that: loginctl disable-linger")
     if (pid := _page()) and _stop(pid):
         said.append("mentat's page is stopped")
-    if _ours(hidden := _desktop().with_name("mentat-window.desktop")):
+    for hidden in filter(_ours, _hidden()):
         hidden.unlink()
     if _ours(_desktop()):
         _desktop().unlink()
@@ -186,8 +193,10 @@ def remove(wsl: bool) -> list[str]:
         said.append("mentat is out of your app menu")
     if wsl:
         try:
-            if _shortcut("remove"):
+            did = _shortcut("remove").splitlines()
+            if "removed" in did:
                 said.append("mentat is out of the Windows Start menu")
+            said += [f"A folder of mentat's window is still there, since the window is open: {x[5:]}" for x in did if x.startswith("left ")]
         except (OSError, ValueError) as e:
             said.append(f"The entry in the Windows Start menu is still there: {e}")
     return said
@@ -195,22 +204,35 @@ def remove(wsl: bool) -> list[str]:
 
 # ---------- Windows, from inside WSL ----------
 
+# One Linux's entry is "mentat". With mentat in two, each carries its Linux's name, and keeps it when the other goes.
 # What it needs comes in on stdin as JSON: other accounts can read a command line. No double quotes in here, they get lost on the way.
 # Each Linux has its own entry: ours is the one whose arguments start with this Linux. The first is called mentat, the next mentat (Debian).
 SHORTCUT = r"""
 $ErrorActionPreference = 'Stop'; $v = [Console]::In.ReadLine() | ConvertFrom-Json;
 $menu = [Environment]::GetFolderPath('Programs'); $dir = Join-Path $env:LOCALAPPDATA 'mentat'; $icon = Join-Path $dir ($v.distro + '.ico');
-$start = '-d ' + $v.distro + ' '; $shell = New-Object -ComObject WScript.Shell; $s = $null; $free = $null;
-foreach ($name in 'mentat.lnk', ('mentat (' + $v.distro + ').lnk')) {
-  $at = Join-Path $menu $name;
-  if (-not (Test-Path -LiteralPath $at)) { if (-not $free) { $free = $at }; continue };
-  $one = $shell.CreateShortcut($at);
-  if (-not $s -and $one.Arguments.StartsWith($start) -and $one.Arguments.Contains(' web --app')) { $s = $one }
+$shell = New-Object -ComObject WScript.Shell; $plain = Join-Path $menu 'mentat.lnk'; $s = $null; $others = @(); $rename = @{};
+function Named($distro) { Join-Path $menu ('mentat (' + $distro + ').lnk') };
+foreach ($file in @(Get-ChildItem -LiteralPath $menu -Filter 'mentat*.lnk')) {
+  if ($file.FullName -ne $plain -and $file.Name -notlike 'mentat (*).lnk') { continue };
+  $one = $shell.CreateShortcut($file.FullName);
+  if ($one.Arguments -notmatch '^-d ([\w.-]+) -u ' -or -not $one.Arguments.Contains(' web --app')) { continue };
+  $to = Named $Matches[1]; if ($file.FullName -eq $plain -and -not (Test-Path -LiteralPath $to)) { $rename[$plain] = $to };
+  if ($Matches[1] -ne $v.distro) { $others += $one } elseif (-not $s) { $s = $one }
 };
-if ($v.do -eq 'same' -and $s -and $s.Arguments -eq $v.arguments -and (Test-Path -LiteralPath $icon)) { 'yes' };
+if (-not $others) { $rename = @{} };
+if ($v.do -eq 'same' -and $s -and -not $rename.Count -and $s.Arguments -eq $v.arguments -and (Test-Path -LiteralPath $icon)) { 'yes' };
 if ($v.do -eq 'remove' -and $s) { Remove-Item -LiteralPath $s.FullName; Remove-Item -LiteralPath $icon -ErrorAction SilentlyContinue; 'removed' };
+if ($v.do -eq 'remove' -and -not $others) {
+  $window = Join-Path $dir 'window'; Remove-Item -LiteralPath $window -Recurse -Force -ErrorAction SilentlyContinue;
+  if (Test-Path -LiteralPath $window) { 'left ' + $window }
+};
 if ($v.do -eq 'put') {
-  if (-not $s) { if (-not $free) { throw 'another mentat.lnk is in the Start menu' }; $s = $shell.CreateShortcut($free) };
+  if ($rename.Count) { Move-Item -LiteralPath $plain -Destination $rename[$plain]; if ($s -and $s.FullName -eq $plain) { $s = $shell.CreateShortcut($rename[$plain]) } };
+  if (-not $s) {
+    $names = @($plain, (Named $v.distro)); if ($others) { [array]::Reverse($names) };
+    $free = $names | Where-Object { -not (Test-Path -LiteralPath $_) } | Select-Object -First 1;
+    if (-not $free) { throw 'another mentat.lnk is in the Start menu' }; $s = $shell.CreateShortcut($free)
+  };
   New-Item -ItemType Directory -Force -Path $dir | Out-Null; [IO.File]::WriteAllBytes($icon, [Convert]::FromBase64String($v.icon));
   $quiet = @((Join-Path $env:ProgramFiles 'WSL\wslg.exe'), (Join-Path $env:SystemRoot 'System32\wslg.exe')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1;
   if ($quiet) { $s.TargetPath = $quiet } else { $s.TargetPath = Join-Path $env:SystemRoot 'System32\wsl.exe'; $s.WindowStyle = 7 };
@@ -218,8 +240,32 @@ if ($v.do -eq 'put') {
 }
 """
 # Edge comes with Windows. Its command line holds the address, which only this Windows account and administrators can read.
-WINDOW = """
-$a = [Console]::In.ReadLine(); try { Start-Process msedge -ArgumentList ('--app=' + $a) -ErrorAction Stop } catch { Start-Process $a -ErrorAction Stop }
+# The window's title bar follows Edge's own setting, not the page (tried: theme-color, a manifest). So mentat's window has a folder
+# of its own for Edge, with mentat's theme in it, and the person's Edge stays as it is. Edge reads it when its first window opens:
+# a change of theme shows in the bar once all of mentat's windows, also another Linux's, were closed.
+WINDOW = r"""
+$v = [Console]::In.ReadLine() | ConvertFrom-Json; $dir = Join-Path $env:LOCALAPPDATA 'mentat\window'; $file = Join-Path $dir 'Default\Preferences';
+try {
+  New-Item -ItemType Directory -Force -Path (Join-Path $dir 'Default') | Out-Null; $old = '';
+  if (Test-Path -LiteralPath $file) { $old = [IO.File]::ReadAllText($file) };
+  $new = $old -replace '(\x22color_scheme2?\x22:)\d', ('${1}' + $v.scheme); if ($new -notmatch '\x22color_scheme2?\x22:\d') { $new = $v.fresh };
+  if ($new -cne $old) { [IO.File]::WriteAllText($file, $new) }
+} catch { };
+$q = [string][char]34;
+try { Start-Process msedge -ArgumentList ('--app=' + $v.address), ('--user-data-dir=' + $q + $dir + $q), '--no-first-run', '--no-default-browser-check' -ErrorAction Stop }
+catch { Start-Process $v.address -ErrorAction Stop }
+"""
+SCHEMES = {"computer": 0, "light": 1, "dark": 2}  # as Edge numbers them
+# Windows lets a program take the front only if it had the last input: hence an empty mouse event, which moves and clicks nothing.
+# Without it the browser stayed behind mentat's window in 8 of 12 tries, with it in 0 of 15.
+LINK = r"""
+$a = [Console]::In.ReadLine();
+try {
+  $c = '[DllImport(~user32.dll~)] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e); [DllImport(~user32.dll~)] public static extern bool AllowSetForegroundWindow(int id);' -replace '~', [string][char]34;
+  $u = Add-Type -PassThru -Name Front -Namespace Mentat -MemberDefinition $c;
+  $u::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); [void]$u::AllowSetForegroundWindow(-1)
+} catch { };
+Start-Process $a -ErrorAction Stop
 """
 LISTENS = """
 Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 |
@@ -561,7 +607,9 @@ def open_window(address: str, wsl: bool) -> bool:
     fetched it (on Windows: once one was started)."""
     if wsl:
         try:
-            _powershell(WINDOW, address)
+            scheme = SCHEMES.get(settings.load()["theme"], 2)
+            fresh = {"browser": {"theme": {"color_scheme": scheme, "color_scheme2": scheme}}}
+            _powershell(WINDOW, json.dumps({"address": address, "scheme": scheme, "fresh": json.dumps(fresh, separators=(",", ":"))}))
         except ValueError:
             return False
         return True
@@ -581,6 +629,13 @@ def open_window(address: str, wsl: bool) -> bool:
         finally:
             once.shutdown()
     return False
+
+
+def open_link(url: object) -> None:
+    """A link of the page in Windows' own browser: mentat's window has none of the person's sign-ins."""
+    if not isinstance(url, str) or len(url) >= 8000 or not re.fullmatch(r"(?i)https?://[!#-;=?-~]+", url):
+        raise ValueError("that is no web address")
+    _powershell(LINK, url)
 
 
 def _fetched(cmd: list[str], env: dict[str, str], once: _Once) -> bool:

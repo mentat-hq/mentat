@@ -61,6 +61,8 @@ def test_aggressive_asks_before_another_ai_agent(tmp_path: Path):
     # what the person allowed by name still runs: in their own preset, or with "always" on a card
     own = _ui(tmp_path, {"name": "mine", "base": "aggressive", "allow": ["claude -p"]})
     assert agent.preset_runs(own, "claude -p 'review this'") and not agent.preset_runs(own, "codex exec fix")
+    both = _ui(tmp_path, {"name": "both", "base": "default", "allow": ["claude -p", "npx"]})  # each agent must be named, not only the first
+    assert not agent.preset_runs(both, "claude -p x && npx @openai/codex exec y") and agent.preset_runs(both, "claude -p x && npx prettier .")
     for base in ("default", "aggressive"):  # a program that starts others doesn't name one
         runner = _ui(tmp_path, {"name": "run", "base": base, "allow": ["uv run", "npx"]})
         assert agent.preset_runs(runner, "uv run ruff check") and agent.preset_runs(runner, "npx prettier --check a.ts")

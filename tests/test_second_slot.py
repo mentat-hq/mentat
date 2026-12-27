@@ -37,7 +37,7 @@ def test_the_conductor_moves_over_only_beside_a_worker(two, monkeypatch):
     monkeypatch.setattr(llm, "chat_streamed", reply)
     long = [{"role": "user", "content": "Fix it."}, *[{"role": "assistant", "content": "word " * 400}, {"role": "user", "content": "go on"}] * 15]
     boss = types.SimpleNamespace(_chat_fn=orchestrator._default_chat, front_model="m", active_worker=None,
-                                 _wait_reading=lambda th, n: th.join(), _stop_seen=lambda: False)
+                                 _wait_reading=lambda th, *_: th.join(), _stop_seen=lambda: False)
     orchestrator.Orchestrator._front_call(boss, long)
     boss.active_worker = object()
     orchestrator.Orchestrator._front_call(boss, long)

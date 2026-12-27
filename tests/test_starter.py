@@ -132,20 +132,22 @@ def test_the_dock_can_tell_mentats_window(pc, monkeypatch):
     def named(file="mentat.desktop"):
         return [x.partition("=")[2] for x in (apps / file).read_text().splitlines() if x.startswith("StartupWMClass=")]
     starter.install(False)
-    assert named() == ["127.0.0.1__mentat"]
+    assert named() == ["127.0.0.1__mentat"] and named("mentat-window.desktop") == ["chrome-127.0.0.1__mentat-Default"]
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     assert not starter.installed(False)
     starter.install(False)
     assert named() == ["chrome-127.0.0.1__mentat-Default"]
     pc.fake("microsoft-edge", BROWSER)
     starter.install(False)
-    assert named() == ["msedge-127.0.0.1__mentat-Default"] and [f.name for f in apps.iterdir()] == ["mentat.desktop"]
+    assert named() == ["msedge-127.0.0.1__mentat-Default"] and named("mentat-window.desktop") == ["127.0.0.1__mentat"]  # its setting may say X11
     pc.fake("chromium", BROWSER)
     starter.SNAP.touch()
     assert starter.open_window(ADDRESS, False) and starter.installed(False)  # opening repairs the entry
     assert named() == [] and named("mentat-window.desktop") == ["chrome-127.0.0.1__mentat-Default"]
-    hidden = (apps / "mentat-window.desktop").read_text().splitlines()
-    assert "NoDisplay=true" in hidden and f"Exec={starter.SNAP}" in hidden
+    assert named("mentat-window-2.desktop") == ["127.0.0.1__mentat"]
+    for file in ("mentat-window.desktop", "mentat-window-2.desktop"):
+        hidden = (apps / file).read_text().splitlines()
+        assert "NoDisplay=true" in hidden and f"Exec={starter.SNAP}" in hidden
     starter.remove(False)
     assert not list(apps.iterdir())
 
@@ -412,7 +414,19 @@ def test_windows_gets_the_address_on_stdin(pc):
     assert starter.open_window(ADDRESS, True) is False  # no PowerShell
     pc.fake("powershell.exe", POWERSHELL)
     assert starter.open_window(ADDRESS, True)
-    assert "the-code" not in str(pc.log("powershell.exe")) and (pc.bin / "powershell.exe.stdin").read_text() == ADDRESS + "\n"
+    said = json.loads((pc.bin / "powershell.exe.stdin").read_text())
+    assert "the-code" not in str(pc.log("powershell.exe")) and said["address"] == ADDRESS
+    assert said["scheme"] == 2 and json.loads(said["fresh"]) == {"browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}}}  # mentat's theme
+
+
+def test_windows_opens_only_web_links(pc):
+    pc.fake("powershell.exe", POWERSHELL)
+    for bad in ("file:///C:/x.exe", "calc.exe", "https://x.example/ calc", "https://x.example/\ncalc.exe", 'https://x.example/"', "ms-settings:", "", None, ["https://x.example"], "https://" + "x" * 9000):
+        with pytest.raises(ValueError):
+            starter.open_link(bad)
+    assert not pc.log("powershell.exe")
+    starter.open_link("https://x.example/Conway's?b=1&c=2#d")
+    assert (pc.bin / "powershell.exe.stdin").read_text() == "https://x.example/Conway's?b=1&c=2#d\n" and "x.example" not in str(pc.log("powershell.exe"))
 
 
 # ---------- the port ----------

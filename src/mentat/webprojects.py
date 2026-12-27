@@ -5,6 +5,9 @@ is the terminal's (tui.py), so one yes counts in both."""
 
 from __future__ import annotations
 
+import contextlib
+import queue
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,14 +18,19 @@ if TYPE_CHECKING:
 
 RULES = (".mentat", "AGENTS.md", "CLAUDE.md", ".claude", ".github/copilot-instructions.md")
 HOME = "That is your home folder, with everything you have in it. Open a folder inside it."
+ASKS = "mentat's page asks you first: something you typed there isn't saved."
+SILENT = "mentat's page didn't answer. Your project opens once it does, or in a new window."
+PATIENCE = 4  # seconds for the page's answer: it waits 2 for a save, and the terminal 10 for ours
 
 
 class Projects:
-    KINDS = frozenset({"projects", "project_open", "project_trust", "project_forget"})
+    KINDS = frozenset({"projects", "project_open", "project_trust", "project_forget", "project_leave"})
 
     def __init__(self, host: Host):
         self.host = host
         self.asked: Path | None = None  # the folder that the last question was about
+        self.wanted: list[Path] = []  # what a terminal asked for, until the page lets go of what is typed there
+        self.said: queue.SimpleQueue[object] = queue.SimpleQueue()  # the page's answers to that
 
     @staticmethod
     def saves(m: dict) -> bool:
@@ -33,6 +41,9 @@ class Projects:
         kind, answer = m["type"], {"id": m.get("id")}
         if kind == "projects":
             self.list(answer)
+            return
+        if kind == "project_leave":
+            self._leave(m.get("say"))
             return
         path = Path(str(m.get("path") or "")).expanduser()
         if kind == "project_forget":
@@ -61,6 +72,42 @@ class Projects:
             why = self.host.open([path], lambda: self.host.publish(said))
         if why:
             self.host.publish({**said, "why": why})
+
+    def want(self, folders: Sequence[Path]) -> str:
+        """`mentat web --dir` in a terminal wants these, which the person trusts. An open page saves what is typed there first,
+        and asks the person about what it can't save. "": open, or a run is on. Else ASKS or SILENT, and nothing has changed yet."""
+        host, folders = self.host, [*folders]
+        if host.busy() or folders == host.folders and not host.empty:
+            return ""
+        if host.shown():
+            self.said, self.wanted = queue.SimpleQueue(), folders
+            host.publish({"type": "project_leave"})
+            for _ in range(int(PATIENCE / 0.2)):
+                with contextlib.suppress(queue.Empty):
+                    return "" if self.said.get(timeout=0.2) == "yes" else ASKS
+                host.publish({"type": "project_leave", "again": True})  # to a window that was just closed only a second line fails
+                if not host.shown():
+                    break  # nobody is left to ask
+            else:
+                if self.wanted:
+                    return SILENT
+                with contextlib.suppress(queue.Empty):
+                    self.said.get(timeout=PATIENCE)  # the yes is here, and they are just opening
+                return ""
+        self.wanted = []
+        host.open(folders)
+        return ""
+
+    def _leave(self, say) -> None:
+        """The page's answer: yes, no, or that it asks the person."""
+        folders, said = self.wanted, self.said  # opening takes a moment, and the next one to ask has its own queue
+        if say in ("yes", "no"):
+            self.wanted = []
+        if say == "yes" and folders:
+            why = "" if all(f.is_dir() for f in folders) else "That folder isn't there any more."
+            if why := why or self.host.open(folders, lambda: self.host.publish({"type": "project", "path": str(folders[0]), "name": folders[0].name})):
+                self.host.notice("project_leave", "warn", why)
+        said.put(say)
 
     def list(self, answer: dict) -> None:
         rows = self.host.state.projects()

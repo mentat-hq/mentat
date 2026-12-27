@@ -1,4 +1,4 @@
-/* The colors and fonts that VS Code gave mentat's screens: its Dark Modern and Light Modern (scripts/uicheck/themes). */
+/* The colors and fonts that VS Code gave mentat's screens: its Dark Modern, and mentat's own light one. */
 :root {
   color-scheme: dark;
   --vscode-button-background: #297aa0;
@@ -29,28 +29,30 @@
   --vscode-textLink-foreground: #48a0c7;
   --vscode-toolbar-hoverBackground: rgba(90, 93, 94, 0.31);
 }
-:root:has(> body.vscode-light) {  /* host.js decides which */
+:root:has(> body.vscode-light) {  /* host.js decides which. mentat's own warm pearl, on the names that VS Code's screens use */
   color-scheme: light;
   --vscode-button-background: #0069cc;
   --vscode-button-hoverBackground: #0063c1;
-  --vscode-descriptionForeground: #606060;
-  --vscode-editor-background: #ffffff;
-  --vscode-editorWidget-background: #fafafd;
-  --vscode-editorWidget-foreground: #202020;
-  --vscode-focusBorder: #767676;
-  --vscode-foreground: #202020;
-  --vscode-gitDecoration-addedResourceForeground: #587c0c;
-  --vscode-gitDecoration-deletedResourceForeground: #ad0707;
-  --vscode-input-background: #ffffff;
-  --vscode-input-foreground: #202020;
-  --vscode-inputValidation-errorBackground: #fdeded;
-  --vscode-inputValidation-errorBorder: #ad0707;
-  --vscode-menu-background: #fafafd;
-  --vscode-panel-border: #f0f1f2;
-  --vscode-sideBar-background: #fafafd;
-  --vscode-textCodeBlock-background: #ececec;
-  --vscode-textLink-foreground: #0069cc;
-  --vscode-toolbar-hoverBackground: rgba(0, 0, 0, 0.12);
+  --vscode-descriptionForeground: #57514a;
+  --vscode-editor-background: #f2ede3;
+  --vscode-editorWidget-background: #f4f0e7;
+  --vscode-editorWidget-foreground: #262220;
+  --vscode-focusBorder: #7a7064;
+  --vscode-foreground: #262220;
+  --vscode-gitDecoration-addedResourceForeground: #48660a;
+  --vscode-gitDecoration-deletedResourceForeground: #9a211a;
+  --vscode-input-background: #f3efe7;
+  --vscode-input-foreground: #262220;
+  --vscode-inputValidation-errorBackground: #efd8cf;
+  --vscode-inputValidation-errorBorder: #9a211a;
+  --vscode-menu-background: #f4f0e7;
+  --vscode-panel-border: #d6cdbd;
+  --vscode-sideBar-background: #ebe5da;
+  --vscode-textCodeBlock-background: #e0d9cc;
+  --vscode-textLink-foreground: #005cb4;
+  --vscode-toolbar-hoverBackground: rgba(140, 101, 38, 0.13);
 }
 body { background: var(--vscode-sideBar-background); height: 100vh; margin: 0; }
 .page-over { padding: 24px; font: 13px/1.5 var(--vscode-font-family); color: var(--vscode-foreground); }
+body:has(> .page-over) { padding: 0; }
+.page-typed { display: block; box-sizing: border-box; width: calc(100% - 48px); height: 50vh; max-height: none; margin: 0 24px; padding: 8px 10px; border: 1px solid var(--vscode-panel-border); border-radius: 7px; background: none; color: inherit; font: 12.5px/19px var(--vscode-editor-font-family); resize: none; }

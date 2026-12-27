@@ -1,7 +1,9 @@
 """What stands behind the page (src/mentat/webhost.py): which of its messages reach the agent, and `mentat web`."""
+import contextlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -11,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import approvals, cli, devchannel, roomnet, sietch, tui, web, webhost
+from mentat import approvals, cli, devchannel, roomnet, sietch, starter, tui, web, webhost, webprojects
 from mentat.webstate import State
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="mentat's page runs on Linux and WSL")
@@ -150,6 +152,13 @@ def test_messages_that_wait_without_a_run_come_back_with_the_page(host):
     assert host.page[-1]["queue"] == [{"id": 1, "text": "later"}] and host.page[-1]["paused"]
 
 
+@pytest.mark.parametrize("kind", ["restored", "rewound"])
+def test_what_the_model_is_told_of_an_undo_is_not_drawn_as_an_answer(host, kind):
+    asked = {"role": "user", "content": "hello"}
+    host._from_agent({"type": kind, "messages": [asked, {"role": "assistant", "content": "(the person undid the last edit)", "undone": True}]})
+    assert host.page[-1]["messages"] == [asked]
+
+
 def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
     host.on_message({"type": "task", "text": ""})
     assert not host.busy()  # the agent wouldn't answer that
@@ -205,6 +214,15 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
+def test_a_stop_that_reaches_another_thread_ends_the_page_too(home):
+    tui.remember_trust(home / "project")
+    code = ("import signal, sys, threading, time\nfrom mentat import web, webhost\nweb.PORTS = (0,)\n"
+            "def stop():\n    time.sleep(1)\n    signal.pthread_kill(threading.get_ident(), signal.SIGTERM)\n    time.sleep(60)\n"
+            "threading.Thread(target=stop, daemon=True).start()\n"
+            "sys.exit(webhost.run([], False, browser=False))")
+    assert subprocess.run([sys.executable, "-c", code], cwd=home, env={**os.environ, "HOME": str(home / "home")}, capture_output=True, timeout=20).returncode == 0
+
+
 def test_a_folder_nobody_trusted_starts_nothing(home, capsys, monkeypatch):
     monkeypatch.setattr(webhost, "Host", lambda *a: pytest.fail("started"))
     assert cli.main(["web", "--no-open", "--dir", str(home / "project")]) == 1
@@ -233,11 +251,23 @@ def test_a_second_start_shows_the_page_that_runs(home, capsys):
     assert asked == [str(home / "project")] and "already runs, for /work" in out and "http://m1.localhost:6767/#code" in out
 
 
+@pytest.mark.parametrize("wsl", [True, False])
+def test_only_in_wsl_windows_opens_the_links(host, monkeypatch, wsl):
+    opened = []
+    monkeypatch.setattr(webhost, "detect_os", lambda: "wsl" if wsl else "linux")
+    monkeypatch.setattr(webhost.starter, "open_link", opened.append)
+    host.on_message({"type": "open_link", "url": "https://x.example/"})
+    host._jobs.submit(int).result()
+    host._jobs.shutdown()
+    assert opened == ["https://x.example/"] * wsl
+    assert ('data-links="windows"' in webhost.page_and_files()[0]("n", "p")) == wsl
+
+
 def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     page, files = webhost.page_and_files()
     html = page("N0", "default-src 'none'")
     names = webhost.re.findall(r'(?:src|href)="/media/([^"]+)"', html)
-    assert set(names) == set(files) and "{{" not in html
+    assert {*names, "editor.min.js"} == set(files) and "{{" not in html  # the editor comes with the first file
     scripts = webhost.re.findall(r"<script[^>]*>", html)
     assert ' data-theme="dark">' in html  # the first drawing has it already: no flash
     assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
@@ -393,6 +423,114 @@ def test_no_project_changes_during_a_run(host, store, tmp_path):
     (tmp_path / "b").mkdir()
     host.on_message({"type": "task", "text": "work"})
     assert "Stop the run" in answer(host, "project", {"type": "project_open", "path": str(tmp_path / "b")})["why"]
+
+
+def says(host, say, after=0.0):
+    """The page's answer: at once, or `after` seconds after the question, however late that comes on a busy machine."""
+    asked = host.kinds().count("project_leave")
+
+    def answer():
+        if after:
+            until(lambda: host.kinds().count("project_leave") > asked)
+            time.sleep(after)
+        host.on_message({"type": "project_leave", "say": say})
+
+    threading.Thread(target=answer, daemon=True).start()
+
+
+def test_a_terminals_project_opens_only_once_the_page_lets_go_of_what_is_typed(host, tmp_path):
+    (other := tmp_path / "b").mkdir()
+    says(host, "asks", 0.3)   # the page can't save it, so it asks the person
+    assert host.projects.want([other]) == webprojects.ASKS and host.folders == [tmp_path]
+    says(host, "yes")
+    until(lambda: "cleared" in host.kinds())
+    assert host.folders == [other] and [k for k in host.kinds() if k in ("project", "cleared")] == ["project", "cleared"]
+    says(host, "yes", 0.3)   # nothing is typed there
+    assert host.projects.want([tmp_path]) == "" and host.folders == [tmp_path]
+    host.shown = lambda: False
+    assert host.projects.want([other]) == "" and host.folders == [other]
+
+
+def test_a_late_yes_does_not_answer_the_next_one_who_asks(host, tmp_path, monkeypatch):
+    (other := tmp_path / "b").mkdir()
+    real, asked = host.open, threading.Event()
+    monkeypatch.setattr(host, "open", lambda folders, then=lambda: None: (real(folders, then), asked.wait(5))[0] if folders == [other] else real(folders, then))
+    says(host, "asks", 0.1)
+    assert host.projects.want([other]) == webprojects.ASKS
+    says(host, "yes")
+    until(lambda: host.folders == [other] and "cleared" in host.kinds())
+    threading.Timer(0.2, asked.set).start()   # only now that opening ends, and somebody waits already
+    says(host, "yes", 1)
+    assert host.projects.want([tmp_path]) == "" and host.folders == [tmp_path]
+
+
+def test_after_a_no_or_a_folder_that_went_nothing_opens(host, tmp_path):
+    (other := tmp_path / "b").mkdir()
+    says(host, "asks", 0.3)
+    assert host.projects.want([other]) == webprojects.ASKS
+    host.projects.handle({"type": "project_leave", "say": "no"})
+    host.projects.handle({"type": "project_leave", "say": "yes"})   # nobody asked for that one
+    assert host.folders == [tmp_path] and "cleared" not in host.kinds()
+    says(host, "asks", 0.3)
+    host.projects.want([other])
+    other.rmdir()
+    host.projects.handle({"type": "project_leave", "say": "yes"})
+    assert host.folders == [tmp_path] and any("isn't there" in m.get("text", "") for m in host.page if m["type"] == "notice")
+
+
+def test_a_page_that_does_not_answer_keeps_its_project_until_one_loads(host, tmp_path, monkeypatch):
+    monkeypatch.setattr(webprojects, "PATIENCE", 0.4)
+    (other := tmp_path / "b").mkdir()
+    assert host.projects.want([other]) == webprojects.SILENT and host.folders == [tmp_path]
+    host.on_message({"type": "webview_ready"})
+    until(lambda: "cleared" in host.kinds())
+    assert host.folders == [other]
+
+
+def test_no_project_is_asked_for_during_a_run(host, tmp_path):
+    (tmp_path / "b").mkdir()
+    host.on_message({"type": "task", "text": "work"})
+    assert host.projects.want([tmp_path / "b"]) == "" and host.folders == [tmp_path] and "project_leave" not in host.kinds()
+
+
+def test_a_window_closed_a_moment_ago_holds_nothing_up(host, tmp_path):
+    """The computer takes one more line for it, so only the next one shows that nobody reads."""
+    (other := tmp_path / "b").mkdir()
+    door = web.Door(lambda nonce, policy: "", {}, lambda m: None, False, (0,))
+    ours, theirs = socket.socketpair()
+
+    def stream():
+        with contextlib.suppress(OSError):
+            first = iter([lambda line: None, lambda line: None])   # the empty line at the start, and the one that is lost
+            door.stream(lambda line: next(first, ours.sendall)(line))
+    threading.Thread(target=stream, daemon=True).start()
+    try:
+        until(lambda: door._tab is not None)
+        theirs.close()
+        host.publish, host.shown = door.publish, lambda: door._tab is not None
+        assert host.projects.want([other]) == "" and host.folders == [other]
+    finally:
+        door.close()
+
+
+@pytest.mark.parametrize("waits", [webprojects.ASKS, webprojects.SILENT])
+def test_no_new_window_ends_the_page_that_asks(home, capsys, monkeypatch, waits):
+    tui.remember_trust(home / "project")
+    said, opened = "http://m1.localhost:6767/#code\n/work\n" + waits, []
+    bell = web.Bell(home / "home" / ".local" / "share" / "mentat")
+    bell.answer(lambda wanted: said)
+    try:
+        assert cli.main(["web", "--no-open", "--dir", str(home / "project")]) == 0
+    finally:
+        bell.close()
+    out = capsys.readouterr().out
+    assert waits in out and ("#code" in out) == (waits == webprojects.SILENT)
+    for name, does in {"has_screen": lambda env: True, "start": lambda: True, "ask": lambda folders: said,
+                       "open_window": lambda address, wsl: opened.append(address) or True}.items():
+        monkeypatch.setattr(starter, name, does)
+    monkeypatch.setattr(cli, "detect_os", lambda: "linux")
+    assert cli._open_page([home / "project"]) and len(opened) == (waits == webprojects.SILENT)
+    assert waits in capsys.readouterr().out
 
 
 def test_a_mode_comes_back_with_its_project_but_hands_off_never(tmp_path):
