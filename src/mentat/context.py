@@ -17,6 +17,7 @@ by name only; the model reads one with read_saved when it needs it.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -25,6 +26,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import bigfile
 from . import links
 from . import outline as outline_mod
 from . import worktree as worktree_mod
@@ -62,6 +64,15 @@ def store_dir(root: Path) -> Path:
 
 def _now() -> int:
     return int(time.time())
+
+
+@functools.lru_cache(maxsize=32)   # each prompt asks again, and lines far down take seconds to find
+def _big_pin(p: Path, size: int, changed: int, start: int | None, end: int | None) -> tuple[str, str]:
+    if not start:
+        return "outline", f"{bigfile.says(size)}, too big to load whole: search it, or read_file a range."
+    got, _, cut = bigfile.lines(p, int(start), int(end or start), room=RANGE_MAX * 4)
+    more = cut or len(got) < int(end or start) - int(start) + 1
+    return "lines", "\n".join(f"{i}: {line}" for i, line in enumerate(got, int(start))) + ("\n..." if got and more else "")
 
 
 class Store:
@@ -227,6 +238,9 @@ class Store:
                         files.append("...")
                         break
                 return "list", ", ".join(files)
+            st = full.stat()
+            if st.st_size > bigfile.LIMIT:
+                return _big_pin(full, st.st_size, st.st_mtime_ns, pin.get("start"), pin.get("end"))
             text = full.read_text(errors="replace")
         except OSError:
             return "missing", "(missing)"

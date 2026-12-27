@@ -18,7 +18,8 @@
 - **The page:** [mockups](mockups.md), [Settings](settings-box.md)
 - **Pull requests and issues:** [merge queue](merge-queue.md), [why a PR went red](pr-watch.md), [filing issues](issue-triage.md#filing)
 - **Measuring mentat:** [benchmark](self-hosting-benchmark.md), [rented GPUs](rental-evals.md), [run traces](trace-schema.md),
-  [ideas tried and deleted](switch-graveyard.md), [mentat and OpenCode compared](studies/opencode-comparison/README.md)
+  [ideas tried and deleted](switch-graveyard.md), [mentat and OpenCode compared](studies/opencode-comparison/README.md),
+  [does mentat need a native editor](studies/editor-speed/README.md)
 - **Plans:** [beat Haiku](plans/beat-haiku.md), [long chats](plans/long-chats.md), [a chat that talks](plans/conversation.md),
   [reactions](plans/reactions.md), [the demo on the page](plans/demo-tour.md), [pull request watch](plans/pr-watch.md),
   [move to llama.cpp](plans/llama-server.md) (done)

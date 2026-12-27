@@ -5,7 +5,7 @@ import { createSignal, flush, onCleanup, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Editor } from "../editor/editor";
 import { confirm, notice } from "./Dialogs";
-import { ask, local, post, tell } from "./host";
+import { ask, hear, local, post, tell } from "./host";
 import type { Msg } from "./host";
 
 export type Mark = "new" | "gone";  // on a line: it is new or changed, or lines before it are gone
@@ -81,11 +81,13 @@ function closed(d: Doc): void {
   const name = d.path.split(/[\\/]/).pop() ?? d.path;
   notice({ notice: "unsaved " + d.path, level: "warn", text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why || d.locked}`, act: { label: "Open it", press: () => tell({ type: "open_path", path: d.path }) } });
 }
-/** Before another project opens: false when the person would rather look after what can't be saved. */
-export async function mayLeave(): Promise<boolean> {
+/** Before another project opens: false when the person would rather look after what can't be saved. asks: before the question. */
+export async function mayLeave(asks = (): void => {}): Promise<boolean> {
   await Promise.race([saveAll(), late()]);
   const left = unsaved().map((d) => d.path.split(/[\\/]/).pop());
-  return !left.length || await confirm(`${left.slice(0, 3).join(", ")}${left.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
+  if (!left.length) return true;
+  asks();
+  return confirm(`${left.slice(0, 3).join(", ")}${left.length > 3 ? " and more" : ""} can't be saved. Open the other project and lose what you typed there?`, "Lose it and open", "trash");
 }
 const late = (): Promise<void> => new Promise((done) => { window.setTimeout(done, PATIENCE); });
 /** Everything typed, now. */
@@ -194,12 +196,21 @@ export function mountEditor(): void {
   const held = new WeakSet<Msg>();
   if (window.mentatPage) window.mentatPage.unsaved = () => unsaved().map((d) => ({ path: d.path, text: d.ed?.text() ?? "" }));  // when mentat has stopped (page/host.js)
   let before: Promise<void> | null = null;  // what waits for a save goes out in its order
-  for (const type of ["task", "steer", "answer", "approval", "retry", "project_open", "project_trust"]) local(type, (m) => {
+  // After the second row the chat's own copy of the project is another one, or none: the same path is another file then.
+  for (const type of ["task", "steer", "answer", "approval", "retry", "edit_message", "project_open", "project_trust",
+    "load_session", "clear", "set_incognito", "delete_sessions", "clear_history"]) local(type, (m) => {
     if (held.has(m) || (!before && !unsaved().some((d) => !d.clash && !d.locked && !d.why))) return false;
     held.add(m);
     const mine: Promise<void> = Promise.race([Promise.all([before, saveAll()]), late()]).then(() => { if (before === mine) before = null; post(m); });
     before = mine;
     return true;
+  });
+  let asking = false;
+  const says = (say: "yes" | "no" | "asks"): void => post({ type: "project_leave", say });
+  hear("project_leave", (m) => {  // `mentat web --dir` in a terminal wants another project here
+    if (m.again) return;  // only to see whether anybody is here
+    if (asking) { says("asks"); return; }  // one question is enough: its yes opens what was wanted last
+    void mayLeave(() => { asking = true; says("asks"); }).then((yes) => { asking = false; says(yes ? "yes" : "no"); });
   });
   for (const type of ["blur", "pagehide"]) window.addEventListener(type, () => void saveAll());
   document.addEventListener("visibilitychange", () => { if (document.hidden) void saveAll(); });

@@ -739,7 +739,7 @@ def cmd_config(args: argparse.Namespace) -> int:
 
 def _open_page(folders: list[Path]) -> bool:
     """The page in a window of its own, for these folders, which the person trusts. It asks nothing: there may be no terminal."""
-    from . import starter
+    from . import starter, web, webprojects
     wsl = detect_os() == "wsl"
     if not wsl and not starter.has_screen(starter.screen()):
         bad("There is no screen for a window here")
@@ -747,8 +747,12 @@ def _open_page(folders: list[Path]) -> bool:
     if not starter.start():
         bad("mentat's page doesn't start. This says why: mentat web")
         return False
-    address, _, where = (starter.ask(folders) or "").partition("\n")
-    if folders and where != ", ".join(map(str, folders)):
+    address, where, waits = web.told(starter.ask(folders))
+    if waits:
+        warn(waits)
+        if waits == webprojects.ASKS:
+            return True  # a new window would end the page with the question
+    elif folders and where != ", ".join(map(str, folders)):
         warn(f"mentat is busy in {where}. Stop that run, then try again")
     if not address or not starter.open_window(address, wsl):
         bad("No browser opened mentat's page. This prints its address: mentat web")

@@ -13,4 +13,4 @@ For a PC with one GPU, shared by mentat, coding agents and benchmarks. Jobs take
 
 mentat takes the lock itself for each call to llama.cpp (`src/mentat/gputurn.py`): it waits while a job holds it, and
 passes when it runs inside that job. Once `gpu-run.sh` holds the lock, it unloads llama.cpp's models, so the job gets the
-whole GPU. A chat in mentat's panel waits while a benchmark holds the GPU. Run `scripts/gpu-wait.sh --install` after updating.
+whole GPU. A chat on mentat's page waits while a benchmark holds the GPU. Run `scripts/gpu-wait.sh --install` after updating.

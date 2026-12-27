@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/header/icon-dark.svg">
-    <img src="docs/header/icon-light.svg" width="96" alt="mentat logo">
-  </picture>
+  <img src="docs/header/icon.svg" width="96" alt="mentat logo">
 </p>
 
 <h1 align="center">

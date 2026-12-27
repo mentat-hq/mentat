@@ -23,7 +23,7 @@ The terminal chat runs the same session in its own process. `--no-orchestrator` 
 | Page | `ui/src/`, compiled into `src/mentat/page/` | What the person sees: messages, approval and diff cards, queue, Stop/Steer. |
 | Page host | `src/mentat/webhost.py` and the `web*.py` beside it | Starts `mentat --json`, passes on only the messages the page may send, answers for files, projects and settings. |
 | Page door | `src/mentat/web.py`, `src/mentat/starter.py` | Serves the page on this computer to this account only: a one-time code, then a key. Its icon in your apps, its start with the computer. |
-| orchestrator | `src/mentat/orchestrator.py` | Front chat. Answers directly or dispatches a worker job; relays steering. On by default (`mentat.orchestrator`). |
+| orchestrator | `src/mentat/orchestrator.py` | Front chat. Answers directly or dispatches a worker job; relays steering. On by default (setting `orchestrator`). |
 | worker (Agent loop) | `src/mentat/agent.py` | Talks to the model, runs tools, emits progress, handles steer/cancel. Fresh context per job, discarded after. |
 | SSH | `src/mentat/ssh.py` | `remote_read`/`remote_write`/`remote_exec` on hosts from ~/.ssh/config; never ssh to itself. |
 | System prompt | `SYSTEM`, `DEFAULT_RULES`, `project_context()` | Base instructions, the rules list, mode/profile, project notes and git status. |
@@ -43,7 +43,7 @@ the end. The dotted line is your next message: after any end but done, "continue
 
 ## Decisions
 
-- **100% local, almost no dependencies:** Python's standard library plus `prompt-toolkit` for the terminal chat and `python-tds` (pure Python) for data in a SQL Server; the page is served by Python's own web server. Model requests go only to its own llama.cpp server (`127.0.0.1`). A database is asked only when the person names it and signs in.
+- **100% local, almost no dependencies:** Python's standard library plus `prompt-toolkit` for the terminal chat and `python-tds` (pure Python) for SQL Server; the page is served by Python's own web server. Model requests go only to its own llama.cpp server (`127.0.0.1`). The code that reads data files and databases (`src/mentat/erg/`) isn't connected to the chat yet.
 - **Single-model `orchestrator` + disposable `worker` (depth=1 flat):** same loaded model serves both roles via two contexts — avoids VRAM swapping and beats mixed `4b`/`12b` pairings on routing (`6/6`) and total latency (measured with gemma4:12b). Workers cannot spawn sub-workers.
 - **Verbatim user request passthrough:** when `orchestrator` dispatches a `worker`, Python always includes the user's original message verbatim alongside orchestrator notes so edge-case requirements are never lost to paraphrasing.
 - **Compact repo map:** `repo_map()` in `src/mentat/repomap.py` injects file paths and top symbols into `project_context()` up front (~500 tokens) to save exploratory turns.

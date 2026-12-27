@@ -30,7 +30,7 @@ from . import demo, devchannel, engine, settings, starter, tui, web, webnotify
 from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
-from .webprojects import Projects
+from .webprojects import ASKS, Projects
 from .websettings import Settings
 from .webstate import State
 
@@ -58,7 +58,8 @@ class Host:
         self.failed = False  # the agent ended before it was ready
         self._work_in(folders)
         self.engine = Engine(self)
-        self.parts = [Projects(self), Settings(self), self.engine, Files(self)]
+        self.projects = Projects(self)
+        self.parts = [self.projects, Settings(self), self.engine, Files(self)]
         self._jobs, self._turn = ThreadPoolExecutor(4, "mentat-page"), ThreadPoolExecutor(1, "mentat-in-turn")
         self.port = 0  # the page's
         self.seen, self.shown = False, lambda: True  # you look at the page, as it said last; a browser still shows it
@@ -349,6 +350,8 @@ class Host:
                     self.publish(self.ready)
                     self.send({"type": "attach"})  # the chat, and its run as it stands
                 self.start()
+                if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
+                    self.on_message({"type": "project_leave", "say": "yes"})
                 if self.draft:
                     self.publish({"type": "insert_input", "text": self.draft})
             elif kind == "seen":
@@ -561,11 +564,13 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
     person (starter.py), so no address is made or printed until somebody rings the bell."""
     bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat")
     if not bell.held:
-        address, _, where = (bell.ask(folders) or "").partition("\n")
+        address, where, waits = web.told(bell.ask(folders))
         if not address:
             print("  [fail] another `mentat web` is just starting or stopping. Try again in a moment.")
             return 1
-        if not quiet:
+        if waits:
+            print(f"  {waits}")
+        if not quiet and waits != ASKS:  # a new window would end the page with the question
             print(f"  mentat's page already runs, for {where}." if where else "  mentat's page already runs.")
             show(address, wsl, browser)
         return 0
@@ -586,8 +591,10 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
 
         def address(wanted: list[str]) -> str:
             if folders := [Path(f) for f in wanted if isinstance(f, str) and Path(f).is_dir() and tui.is_trusted(Path(f))]:
-                host.open(folders)
-            return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}"
+                waits = host.projects.want(folders)
+            else:
+                waits = ""
+            return f"{door.address()}\n{'' if host.empty else ', '.join(map(str, host.folders))}\n{waits}"
         bell.answer(address)
         if not quiet:
             show(door.address(), wsl, browser)
@@ -595,7 +602,8 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         done = threading.Event()
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, lambda *_: done.set())
-        done.wait()
+        while not done.wait(1):
+            pass  # a signal can reach another thread, and Python handles it only once this one wakes
         return 0
     finally:
         bell.close()

@@ -1,7 +1,7 @@
 # Open-Source and Research References
 
 External projects, protocols, and papers that informed `mentat`'s architecture, plus ideas we evaluated and deliberately skipped.
-Clean-room rule: study architectural patterns and paper ideas only — never copy external code or add runtime dependencies, and re-implement in Python stdlib / vanilla JS for local 12B constraints.
+Clean-room rule: study architectural patterns and paper ideas only — never copy external code, and re-implement it in mentat's own Python and TypeScript. A new runtime dependency needs its own reason; the few there are stand in `pyproject.toml` and `ui/package.json`.
 
 | Project / Paper | License | Adopted pattern (where in `mentat`) | Explicitly skipped (why) | Decisions / Refs |
 |---|---|---|---|---|
