@@ -143,6 +143,8 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .seg button {
   height: 26px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; opacity: 0.8;
 }
+.seg button:has(svg) { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; }
+.seg button svg { width: 16px; height: 16px; }
 .seg button:hover { opacity: 1; background: color-mix(in srgb, var(--mode-soft) 12%, transparent); }
 .seg button[aria-pressed="true"] {
   opacity: 1; color: var(--vscode-foreground);  /* never bold: that would move its neighbours */
@@ -158,7 +160,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   border: 1px solid var(--vscode-input-border, color-mix(in srgb, var(--vscode-foreground) 22%, transparent));
 }
 .chips-add button {
-  height: 28px; padding: 0 16px; border-radius: 6px; font-weight: 600; color: var(--vscode-foreground);
+  display: grid; place-items: center; height: 28px; width: 34px; padding: 0; border-radius: 6px; color: var(--vscode-foreground);
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); background: transparent;
 }
 .chips-add button:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
@@ -249,13 +251,13 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 
 /* action rows */
 .acts { display: inline-flex; gap: 6px; }
-/* Neutral row buttons (icon + short word); the accent only on hover. Fixed width, so "Sure?" never moves anything. */
+/* Neutral row buttons, an icon each; the accent only on hover. "Sure?" grows to the left, where nothing is. */
 .act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 28px; min-width: 84px; padding: 0 8px; border-radius: 6px; font-weight: 500; color: var(--vscode-foreground);
+  height: 28px; min-width: 34px; padding: 0 8px; border-radius: 6px; font-weight: 500; color: var(--vscode-foreground);
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); background: transparent;
 }
-.act svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.8; }
+.act svg, .chips-add button svg, .pr-retry svg { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.8; }
 .act:hover { color: var(--vscode-foreground); border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
 .act:focus-visible { outline: 1px solid var(--mode-accent); outline-offset: 1px; }
 .act:disabled { opacity: 0.45; cursor: default; }
@@ -331,7 +333,7 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
   background: linear-gradient(90deg, transparent, var(--vscode-foreground) 40%, transparent 70%); background-size: 200% 100%; animation: pr-run 1.4s linear infinite; }
 .pr-opt ~ .pr-note[data-tip] { position: absolute; right: 8px; top: -20px; padding: 0; }  /* "+2 more", at the end of the line above */
 .pr-note { padding: 10px 8px; font-size: 12px; color: var(--vscode-descriptionForeground); }
-.pr-retry { align-self: flex-start; margin: 0 8px 8px; height: 24px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer;
+.pr-retry { align-self: flex-start; margin: 0 8px 8px; display: grid; place-items: center; height: 28px; width: 34px; padding: 0; border-radius: 6px; cursor: pointer;
   background: transparent; color: var(--vscode-foreground); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
 .pr-retry:hover { border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent); }
 

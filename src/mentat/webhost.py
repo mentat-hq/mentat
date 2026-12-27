@@ -231,7 +231,7 @@ class Host:
         if isinstance(tree.get("trees"), dict):
             self.began_at = {n: str(t.get("base") or "") for n, t in tree["trees"].items() if isinstance(t, dict)}
         elif at != self.work or not tree.get("adopted"):  # adopted: "base" is where the next worker goes on, not where the copy began
-            self.began_at = {"": str(tree.get("base") or "")}
+            self.began_at = {"": str(tree.get("began") or tree.get("base") or "")}
         self.work = at
 
     def _kill(self) -> None:
@@ -275,6 +275,8 @@ class Host:
         for part in self.parts:
             if (hear := getattr(part, "hear", None)) and hear(event):
                 return
+        if event.get("messages"):  # a chat opened again. What the model was told of an undo isn't mentat's answer
+            event = {**event, "messages": [m for m in event["messages"] if not m.get("undone")]}
         more = self.sent or not self.queue["paused"] and self.queue["items"]  # another message follows: nothing is over
         news = "mentat is waiting for your answer." if kind in WAITS else ""
         if self.running and not (kind == "cancelled" and event.get("by") != "mentat") and time.monotonic() - self.began >= LONG:

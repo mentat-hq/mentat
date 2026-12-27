@@ -150,6 +150,13 @@ def test_messages_that_wait_without_a_run_come_back_with_the_page(host):
     assert host.page[-1]["queue"] == [{"id": 1, "text": "later"}] and host.page[-1]["paused"]
 
 
+@pytest.mark.parametrize("kind", ["restored", "rewound"])
+def test_what_the_model_is_told_of_an_undo_is_not_drawn_as_an_answer(host, kind):
+    asked = {"role": "user", "content": "hello"}
+    host._from_agent({"type": kind, "messages": [asked, {"role": "assistant", "content": "(the person undid the last edit)", "undone": True}]})
+    assert host.page[-1]["messages"] == [asked]
+
+
 def test_the_next_message_runs_on_after_the_answer_to_the_first(host):
     host.on_message({"type": "task", "text": ""})
     assert not host.busy()  # the agent wouldn't answer that

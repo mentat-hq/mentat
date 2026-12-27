@@ -266,6 +266,7 @@ def test_orchestrator_keeps_one_worktree_per_chat(repo, tmp_path):
     wt = o.worktree
     # A second worker says which worktree it goes on in: after a reload the window doesn't know it (#801).
     assert [(e["path"], e.get("adopted", False)) for e in told] == [(str(wt.path), False), (str(wt.path), True)]
+    assert told[1]["began"] == told[0]["base"] != told[1]["base"]
     assert wt is not None and (wt.path / "f0.txt").exists() and (wt.path / "f1.txt").exists()
     assert len(worktree.list_checkpoints(wt)) == 2
     assert wt.branch in out1 and "2 checkpoints, each one can be undone" in out2

@@ -64,15 +64,19 @@ const Combo: Control = (p) => {
 };
 const Text: Control = (p) => <Show when={p.spec.suggest === "models"} fallback={<Input spec={p.spec} />}><Combo spec={p.spec} /></Show>;
 
+// What a choice shows instead of its name, which is then its hover word: a drawing of icons.tsx, or fewer letters.
+const SHORT: Record<string, string> = { "90 days": "90d", "30 days": "30d", "7 days": "7d" };
+const drawn = (spec: Spec, v: string) => (spec.preview === "rail" ? "rail-" + v : v === "forever" ? v : "");
 const Segmented: Control = (p) => {
+  const tip = (o: Option) => (drawn(p.spec, o.value) || SHORT[o.value] ? [o.value[0]?.toUpperCase() + o.value.slice(1), o.about].filter(Boolean).join(" · ") : o.about || undefined);
   const [hover, setHover] = createSignal<string | null>(() => { rev(); return null; });  // looked at, not chosen
   const look = (v: string | null) => { setHover(v); flush(); };
   const now = () => hover() ?? text(p.spec.value);
   const Choices = () => <>
     <div class="seg" role="group" aria-label={p.spec.label}>
       <For each={p.spec.options} keyed={(o: Option) => o.value}>{(o) =>
-        <button aria-pressed={tf(o().value === p.spec.value)} data-tip={o().about || undefined} onMouseEnter={() => look(o().value)} onFocus={() => look(o().value)} onMouseLeave={() => look(null)}
-          onClick={() => { if (p.spec.value !== o().value) { setValue(p.spec, o().value); look(null); } }}>{o().value}</button>}</For>
+        <button aria-pressed={tf(o().value === p.spec.value)} aria-label={o().value} data-tip={tip(o())} onMouseEnter={() => look(o().value)} onFocus={() => look(o().value)} onMouseLeave={() => look(null)}
+          onClick={() => { if (p.spec.value !== o().value) { setValue(p.spec, o().value); look(null); } }}><Show when={drawn(p.spec, o().value)} fallback={SHORT[o().value] || o().value}>{(name) => <Icon name={name()} />}</Show></button>}</For>
     </div>
   </>;
   return <Show when={p.spec.preview === "rail"} fallback={<div><Choices /></div>}>
@@ -174,7 +178,7 @@ const ChipBox = (p: { items: Chip[]; what: string; label: string; placeholder?: 
           if (e.key === "Enter") { e.preventDefault(); add(); }
           else if (e.key === "Escape" && input.value) { e.preventDefault(); input.value = ""; }
         }} />
-      <button disabled={Boolean(p.off)} onClick={add}>Add</button>
+      <button disabled={Boolean(p.off)} aria-label="Add" data-tip="Add" onClick={add}><Icon name="plus" /></button>
     </div>
     <div class="chips" aria-live="polite" style={{ "--up": page() * -LINES() * LINE + "px" }} ref={(el) => { box = el; }}>
       <For each={items()}>{(name, i) => <span class={["chip", { away: pages()[i()] !== page() }]} data-tip={p.items[i()]?.tip || name}><Show when={p.items[i()]?.mark}>{(m) => <i class="mark"><Icon name={m()} /></i>}</Show><span>{name}</span>
@@ -243,37 +247,39 @@ const TrustedSites: Control = (p) => {
 };
 
 // One-shot actions (pickers, Ollama service): a button, no stored value.
-// Row buttons are neutral with an icon; the accent is kept for what is on or chosen (toggles, segments, Add).
+// Row buttons are neutral, an icon with its word on hover; the accent is kept for what is on or chosen (toggles, segments, Add).
 // A destructive one is in the danger tone and asks once in place before it acts (issue 323).
-function ActBtn(p: { label: string; icon: string; danger?: boolean; disabled?: boolean; hidden?: boolean; tip?: string; onGo: () => void }) {
-  const [width, setWidth] = createSignal("");  // set while it asks: keeps the button's width, so the row doesn't shift
+function ActBtn(p: { tip: string; icon: string; danger?: boolean; disabled?: boolean; hidden?: boolean; onGo: () => void }) {
+  const [asks, setAsks] = createSignal(false);
   let timer: number | undefined;
-  const arm = (w: string) => { clearTimeout(timer); setWidth(w); flush(); };
-  return <button class={["act", { danger: Boolean(p.danger), armed: Boolean(width()) }]} style={{ "min-width": width() || undefined }} disabled={p.disabled} hidden={p.hidden} data-tip={p.tip}
-    onClick={(e) => {
-      if (p.danger && !width()) {
-        arm(e.currentTarget.getBoundingClientRect().width + "px");
-        timer = window.setTimeout(() => arm(""), 3000);
+  const arm = (on: boolean) => { clearTimeout(timer); setAsks(on); flush(); };
+  return <button class={["act", { danger: Boolean(p.danger), armed: asks() }]} disabled={p.disabled} hidden={p.hidden} aria-label={asks() ? undefined : p.tip} data-tip={p.tip}
+    onClick={() => {
+      if (p.danger && !asks()) {
+        arm(true);
+        timer = window.setTimeout(() => arm(false), 3000);
         return;
       }
-      if (width()) arm("");
+      if (asks()) arm(false);
       p.onGo();
-    }}><Icon name={p.icon} /><span>{width() ? "Sure?" : p.label}</span></button>;
+    }}><Show when={asks()} fallback={<Icon name={p.icon} />}>Sure?</Show></button>;
 }
 const act = (action: string) => () => send({ type: "action", action });
 
-const Action: Control = (p) => <div class="acts"><ActBtn label={p.spec.button || "Open"} icon={p.spec.icon || "edit"} danger={p.spec.danger} tip={p.spec.icon === "out" ? "Opens in the editor" : undefined} onGo={() => send({ type: "action", action: p.spec.action || "" })} /></div>;
+// The hover word: "Edit agent rules". A row that already starts with the button's word is its own.
+const verb = ({ button = "Open", label }: Spec) => (label.startsWith(button) ? label : `${button} ${label[0]?.toLowerCase()}${label.slice(1)}`);
+const Action: Control = (p) => <div class="acts"><ActBtn tip={verb(p.spec)} icon={p.spec.icon || "edit"} danger={p.spec.danger} onGo={() => send({ type: "action", action: p.spec.action || "" })} /></div>;
 
 // Ollama: one button for what can be done now (Start when it is down, Stop when it is up).
 const Service: Control = (p) => <div class="acts">
-  <Show when={p.spec.ollama?.running} fallback={<ActBtn label="Start" icon="play" onGo={act("start")} />}><ActBtn label="Stop" icon="stop" danger onGo={act("stop")} /></Show>
+  <Show when={p.spec.ollama?.running} fallback={<ActBtn tip="Start" icon="play" onGo={act("start")} />}><ActBtn tip="Stop" icon="stop" danger onGo={act("stop")} /></Show>
 </div>;
 
 // Unload: names the model it frees, and is off when nothing is in memory.
 const Unload: Control = (p) => {
   const loaded = () => p.spec.ollama?.loaded || [];
   const off = () => Boolean(p.spec.ollama?.known) && !loaded().length;
-  return <div class="acts"><ActBtn label="Free" icon="eject" onGo={act("unload")} disabled={off()} tip={off() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model")} /></div>;
+  return <div class="acts"><ActBtn icon="eject" onGo={act("unload")} disabled={off()} tip={off() ? "The GPU is free" : "Unload " + (loaded().join(", ") || "the model")} /></div>;
 };
 
 // Version (read-only): one mono chip; when the running agent lags the extension, both and an Update button.
@@ -281,7 +287,7 @@ const Version: Control = (p) => {
   const differs = () => Boolean(p.spec.agentVersion && p.spec.agentVersion !== p.spec.value);
   return <div class="acts">
     <span class={["ver", { off: differs() }]}>{differs() ? `ext ${text(p.spec.value)} · agent ${p.spec.agentVersion}` : text(p.spec.value)}</span>
-    <ActBtn label="Update" icon="download" hidden={!differs()} onGo={act("update")} />
+    <ActBtn tip="Update" icon="download" hidden={!differs()} onGo={act("update")} />
   </div>;
 };
 
