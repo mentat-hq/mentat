@@ -1,10 +1,13 @@
 """What stands behind the page (src/mentat/webhost.py): which of its messages reach the agent, and `mentat web`."""
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -103,6 +106,31 @@ def test_an_agent_that_dies_in_a_run_starts_again_in_the_same_mode(host):
     assert said["gone"] and "exit code 3: out of memory" in said["text"]
     until(lambda: {"type": "set_mode", "mode": "ask", "quiet": True} in host.got())
     assert next(m for m in host.page if m["type"] == "ready")["mode"] == "ask"
+
+
+def test_a_ghost_chat_stays_one_when_its_agent_starts_again(host):
+    host._from_agent({"type": "incognito", "on": True})
+    host.on_message({"type": "task", "text": "die"})
+    until(lambda: host.up and host.proc and "--incognito" in host.proc.args)
+    host._from_agent({"type": "incognito", "on": False})
+    host.on_message({"type": "task", "text": "die"})
+    until(lambda: host.up and host.proc and "--incognito" not in host.proc.args)
+
+
+def test_messages_that_wait_without_a_run_come_back_with_the_page(host):
+    host.on_message({"type": "queue", "items": [{"id": 1, "text": "later"}], "paused": True})
+    host._from_agent({"type": "restored", "run": []})
+    assert host.page[-1]["queue"] == [{"id": 1, "text": "later"}] and host.page[-1]["paused"]
+
+
+def test_the_address_is_on_no_command_line_in_wsl(tmp_path, monkeypatch):
+    exe = tmp_path / "powershell.exe"
+    exe.write_text(f"#!/bin/sh\necho \"$@\" > {tmp_path}/args\ncat > {tmp_path}/in.new\nmv {tmp_path}/in.new {tmp_path}/in\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    assert webhost.open_browser("http://m1.localhost:6767/#code", wsl=True)
+    until((tmp_path / "in").exists)
+    assert (tmp_path / "in").read_text() == "http://m1.localhost:6767/#code\n" and "code" not in (tmp_path / "args").read_text()
 
 
 def test_stop_ends_an_agent_that_does_not_answer(host, monkeypatch):
@@ -225,9 +253,11 @@ time.sleep(60)
 
 
 @pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
-def test_a_sandboxed_command_cannot_ask_for_an_address(tmp_path, monkeypatch):
+def test_a_sandboxed_command_cannot_ask_for_an_address(request, monkeypatch):
     """Else a command that Qwen runs could say yes to its own next card."""
-    home, project = tmp_path / "h", tmp_path / "h" / "p"
+    home = Path(tempfile.mkdtemp())  # Linux takes no more than 107 characters for the socket's path
+    request.addfinalizer(lambda: shutil.rmtree(home))
+    project = home / "p"
     project.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
     bell = web.Bell(home / ".local" / "share" / "mentat")
