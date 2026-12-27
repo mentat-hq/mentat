@@ -112,3 +112,15 @@ export function over(pieces: Piece[], spans: readonly Span[], look: string): Pie
   }
   return out;
 }
+
+/** The pieces of a part of the line. */
+export function part(pieces: readonly Piece[], from: number, to: number): Piece[] {
+  const out: Piece[] = [];
+  let at = 0;
+  for (const [text, look] of pieces) {
+    const its = text.slice(Math.max(0, from - at), Math.max(0, to - at));
+    if (its) out.push([its, look]);
+    at += text.length;
+  }
+  return out;
+}

@@ -41,6 +41,9 @@ async function main() {
   const say = async (t) => { await click("#input"); await write(t); await key("Enter"); };
   const shot = async (name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); fs.writeFileSync(path.join(shots, name + ".png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64")); } };
 
+  /** The change as one line: the old sign struck, the new one beside it. */
+  const changed = () => until("the edited line", () => run(`[...document.querySelectorAll("#fileView .fv-l.edit")].some((l) => l.querySelector("del").innerText === ">" && l.querySelector("ins").innerText === ">=")`));
+
   last = () => shot("failed");
   await until("the project's name", async () => (await text("#left .l-project .row")) === "shop");
   await until("the keyboard in the message box", async () => (await focus()) === "input");
@@ -53,11 +56,11 @@ async function main() {
   await until("an empty chat", async () => !(await text("#log")).includes("Hello there."));
   await say("ship free please");
   await click(".card button", "Open diff");
-  await shows("#fileView", "amount >= FREE");
+  await changed();
   await shot("card");
   ok(read("checkout.py").includes("amount > FREE"), "a change shows beside the chat before the yes");
   await page.reload();
-  await shows("#fileView", "amount >= FREE");
+  await changed();
   ok(true, "also after a reload while it waits");
   await click(".card button", "Accept");
   await until("the second card", () => read("checkout.py").includes(">= FREE") && spot(".card button", "Accept"));
@@ -70,7 +73,9 @@ async function main() {
   await shows("#left .t-rows .row", evil);
   await shot("changes");
   await click("#left .t-rows .row", "checkout.py");
-  await shows("#fileView", "amount >= FREE");
+  await changed();
+  const copied = await run(`(() => { const all = document.querySelector("#fileView .edit .fv-t"); getSelection().selectAllChildren(all); const t = String(getSelection()); getSelection().removeAllRanges(); return t.trim(); })()`);
+  ok(copied === "return 0 if amount >= FREE else 499", "a line with a small edit is copied as it is now");
   ok(await spot("#left .t-rows .row", evil), "Changes lists both files on the left, shows one beside the chat and stays");
   await key("Escape"); await gone("#fileView");
   const tree = () => run(`[...document.querySelectorAll("#left .t-rows .row")].map((e) => e.innerText.trim())`), rows = () => run(`[...document.querySelectorAll("#dialogs .dl-label")].map((e) => e.innerText)`);
