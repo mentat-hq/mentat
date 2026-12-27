@@ -10,6 +10,7 @@ before it runs. What git, gh and ssh sign in with is hidden too: a plain push or
 from __future__ import annotations
 
 import atexit
+import contextlib
 import functools
 import glob
 import hashlib
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from . import blocked as blocked_sites, scope, sites, switches
@@ -443,6 +445,19 @@ def leads_to(dotgit: Path) -> Path:
     return (dotgit.parent / _path_in(dotgit, "gitdir: ")).resolve()
 
 
+@functools.lru_cache(256)
+def _worktree(config: str) -> str:
+    """The folder that a submodule's settings name, as git reads them."""
+    if "worktree" not in config.lower():
+        return ""
+    if len(config) >= 100_000:  # _small stopped there
+        raise ValueError("too long")
+    try:
+        return subprocess.run(["git", "config", "--no-includes", "-f", "-", "core.worktree"], input=config, capture_output=True, text=True, timeout=5, cwd="/").stdout.removesuffix("\n")
+    except subprocess.SubprocessError as e:
+        raise ValueError("git gave no answer") from e
+
+
 def git_folders(folder: Path, home: Path) -> list[Path]:
     """Where a worktree or a submodule keeps its git files: the main checkout's .git. Only when that place points back
     here, since a command can write any path into the .git file."""
@@ -457,8 +472,8 @@ def git_folders(folder: Path, home: Path) -> list[Path]:
             if (at / _path_in(at / "commondir")).resolve() != repo:
                 return []
         else:
-            w = re.search(r"(?m)^\s*worktree\s*=\s*(.+)$", _small(at / "config"))
-            back, repo = (at / w.group(1).strip()).resolve() / ".git" if w else at, at
+            w = _worktree(_small(at / "config"))
+            back, repo = (at / w).resolve() / ".git" if w else at, at
     except (OSError, RuntimeError, ValueError):
         return []
     return [repo] if back == dotgit.resolve() and (repo / "HEAD").is_file() and not _private(repo, home) and not _in(home, repo) else []
@@ -482,6 +497,11 @@ def git_settings(zones: list[Path], repos: list[Path], home: Path | None = None)
                 hooks.mkdir(exist_ok=True)  # so a command can't make one
             except OSError:
                 pass
+            if not os.path.lexists(at / "config"):  # nor this one. Git reads an empty one as none
+                try:
+                    (at / "config").touch()
+                except OSError:
+                    pass
             for p in (hooks, *_settings_in(at, [*places, *trees] if at == g else places), at / "config", at / "config.worktree",
                       *(f for n in ("config.worktree", "commondir", "gitdir") for f in at.glob(f"worktrees/*/{n}") if _in(f.parent.resolve(), at.resolve()))):
                 if p.is_symlink():  # a link itself can't be held in place, only what it leads to in the project
@@ -521,7 +541,7 @@ def _everywhere(second: int) -> list[Path] | None:
     return list(dict.fromkeys(out))
 
 
-def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list[Path]:
+def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: bool = True) -> list[Path]:
     """What git's settings name in the project: the folder of hooks (.githooks, made if it isn't there, as above), and
     files with more settings."""
     try:
@@ -539,11 +559,11 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None) -> list
             files = [git / origin.removeprefix("file:")] if origin.startswith("file:") else []
             hooks = [(top or z) / os.path.expanduser(value) for z in places] if key == "core.hookspath" and value else []
             for p in (Path(os.path.normpath(x)).resolve() for x in (*files, *hooks)):
-                if not any(_in(p, z) and p != z for z in places) or _in(p, git):
+                if not any(_in(p, z) and p != z for z in places) or _in(git, p) or p in (git / "config", git / "config.worktree"):
                     continue
                 if hooks:
                     p = p.parent if p.name == "_" and p.parent not in places else p  # husky's start the ones in the folder above
-                if hooks and key == "core.hookspath" and p not in found and not p.is_file():
+                if hooks and key == "core.hookspath" and make and p not in found and not p.is_file():
                     p.mkdir(parents=True, exist_ok=True)
                 found.append(p)
         return list(dict.fromkeys(found))
@@ -557,7 +577,7 @@ def _places(zones: list[Path]) -> list[Path]:
     out = []
     for z in map(Path, zones):
         # A worktree inside keeps its .git file free, so it can be removed. settle() sees when it changes.
-        out += [z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()), *(g.parent for g, text in _found([z]) if text is None and g.name == ".git")]
+        out += [z, *(z / n for n in projects.inside(z) if not (z / n).is_symlink()), *(g.parent for g, text in _near([z]) if text is None and g.name == ".git")]
     return list(dict.fromkeys(out))
 
 
@@ -583,8 +603,9 @@ def repositories(zones: list[Path]) -> set[tuple[Path, str | None]]:
     """The repositories in the folders, to compare with after a command. With the number of each folder that stays as it is in
     the sandbox: a command can't change what is in it, but can move the folder above and put another one there."""
     found = _found(zones)
-    places, marks = _places(zones), set()
-    gits = {g for g, text in found if text is None}
+    near = _near(zones)
+    places, marks = _places(zones), {(g, _state(g, zones)) for g, text in found - near if text is None}
+    gits = {g for g, text in near if text is None}
     for g in {*gits, *(r for z in zones for r in git_folders(Path(z), Path.home()))}:
         marks |= {(g, f"git {_number(g)}"), *((t, f"tree {_number(t)}") for t in g.glob("worktrees/*") if t.is_dir() and not t.is_symlink())}
         for p in _settings_in(g, [*places, *_trees(g, zones)]):
@@ -648,7 +669,7 @@ def _tree(at: Path) -> list[str]:
     return off + (_own_settings(at / "config.worktree") if os.path.lexists(at / "config.worktree") else [])
 
 
-def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
+def _near(zones: list[Path]) -> set[tuple[Path, str | None]]:
     """Each .git in the folders, directly below, and where git itself looks into one deeper: a submodule. And what it says
     when it isn't a folder, to compare with later, with where that leads: a link on the way can be changed alone."""
     found = set()
@@ -658,19 +679,168 @@ def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
             tops += [w for t in tops for w in _trees(t / ".git", [z])]
             found |= {(m, None) for t in tops for g in (t / ".git", *git_folders(t, Path.home())) if g.is_dir() and not g.is_symlink() for m in _submodules(g)}
             for g in (t / ".git" for t in dict.fromkeys([*tops, *_linked(tops)])):
-                if g.is_symlink():
-                    found.add((g, os.readlink(g)))
-                elif g.is_dir():
-                    found.add((g, None))
-                elif g.is_file():
-                    try:
-                        to = str(leads_to(g))
-                    except (OSError, RuntimeError, ValueError):
-                        to = ""
-                    found.add((g, f"{_small(g)}\0{to}"))
+                found |= _says(g)
         except OSError:
             continue
     return found
+
+
+def _says(g: Path) -> set[tuple[Path, str | None]]:
+    if g.is_symlink():
+        return {(g, os.readlink(g))}
+    if g.is_dir():
+        return {(g, None)}
+    if not g.is_file():
+        return set()
+    try:
+        to = str(leads_to(g))
+    except (OSError, RuntimeError, ValueError):
+        to = ""
+    return {(g, f"{_small(g)}\0{to}")}
+
+
+_SEEN: dict[str, tuple[tuple, list[str], bool, bool]] = {}
+
+
+@contextlib.contextmanager
+def _listable(d: str, st: os.stat_result) -> Iterator[str]:
+    """git can work in a folder that can't be listed: such a one is opened for a moment."""
+    if st.st_uid != os.getuid() or st.st_mode & 0o500 != 0o100:
+        yield d
+        return
+    fd = os.open(d, os.O_PATH | os.O_NOFOLLOW | os.O_DIRECTORY)  # this very folder, whatever is put in its place
+    at, mode = f"/proc/self/fd/{fd}", stat.S_IMODE(os.fstat(fd).st_mode)
+    try:
+        os.chmod(at, mode | 0o400)
+        yield at
+    finally:
+        os.chmod(at, mode)
+        os.close(fd)
+
+
+def _walk(zone: Path) -> tuple[list[Path], list[Path]]:
+    """The folders at any depth with a .git, and the ones that git takes for a git folder as they are. A folder is read
+    again only when it changed, which its time shows: a command can't set that one."""
+    tops, bare, todo = [], [], [str(zone)]
+    while todo:
+        d = todo.pop()
+        try:
+            st, now = os.lstat(d), time.time_ns()
+            mark = (st.st_dev, st.st_ino, st.st_ctime_ns)
+            if (known := _SEEN.get(d)) is None or known[0] != mark:
+                with _listable(d, st) as at, os.scandir(at) as entries:
+                    names = {e.name: e.is_dir(follow_symlinks=False) for e in entries}
+                known = (mark, [n for n, folder in names.items() if folder and n != ".git"], ".git" in names,
+                         "HEAD" in names and ("commondir" in names or {"objects", "refs"} <= names.keys()))
+                if now - st.st_ctime_ns > 100_000_000:  # else it could change again within the same tick of the clock
+                    _SEEN[d] = known
+        except OSError:
+            continue
+        tops += [Path(d)] if known[2] else []
+        bare += [Path(d)] if known[3] else []
+        todo += [f"{d}/{n}" for n in known[1]]
+    if len(_SEEN) > 500_000:
+        _SEEN.clear()
+    return tops, bare
+
+
+def _found(zones: list[Path]) -> set[tuple[Path, str | None]]:
+    """The same at any depth, and each folder that git takes for a git folder as it is."""
+    found = _near(zones)
+    known = {g for g, _ in found}
+    for z in map(Path, zones):
+        tops, bare = _walk(z)
+        for g in [g for g in (*(t / ".git" for t in tops), *bare) if g not in known]:
+            try:
+                found |= {(g, None)} if g.name != ".git" else _says(g)
+                found |= {(m, None) for m in _submodules(g)} if g.is_dir() and not g.is_symlink() else set()
+            except OSError:
+                continue
+    return found
+
+
+# What git starts in a folder of hooks, and husky's own two. Other files there can be the project's.
+_HOOK = re.compile(r"(pre|post|p4)-[a-z-]+|(applypatch|prepare-commit|commit)-msg|update|proc-receive|reference-transaction|push-to-checkout|sendemail-validate|fsmonitor-watchman|h|husky\.sh")
+
+
+def _state(git: Path, zones: list[Path]) -> str:
+    """What git starts programs from here. A repository deeper down isn't held as it is during a command, since each takes
+    the sandbox time and couldn't be deleted. What a command changed in one is turned off after it."""
+    def look(p: Path) -> list | None:
+        try:
+            s = p.lstat()
+            return [s.st_ino, s.st_ctime_ns, s.st_size]
+        except OSError:
+            return None
+    def text(p: Path) -> list | None:  # not its time: tools write their hooks again as they were
+        try:
+            if p.is_symlink():
+                return [os.readlink(p), None if p.is_dir() else text(p.resolve())]
+            s = p.stat()
+            return look(p) if not p.is_file() or s.st_size > 1_000_000 or len(names) > 1000 else [s.st_mode, hashlib.sha256(p.read_bytes()).hexdigest()]
+        except (OSError, RuntimeError):
+            return look(p)
+    inside = lambda p: any(_in(p, Path(z)) for z in zones)
+    names: dict[str, list | None] = {}
+    try:
+        config = _small(git / "config") if (git / "config").is_file() and not (git / "config").is_symlink() else ""
+        named = _worktree(config) if git.name != ".git" else ""
+        top = (git / named).resolve() if named else git.parent if git.name == ".git" else git
+    except (OSError, RuntimeError, ValueError):
+        config, top = "", git
+    for p in dict.fromkeys([git / "hooks", *(p for t in (top, *_trees(git, zones)) for p in _settings_in(git, list(map(Path, zones)), t, make=False))]):
+        for d in (p, p / "_"):  # husky's are one deeper
+            if d.is_symlink() or d.is_file():
+                names[str(d)] = text(d)
+            real = Path(os.path.realpath(d))
+            for f in d.iterdir() if d.is_dir() and inside(real) and os.access(d, os.R_OK) else ():
+                if (_in(real, git) or _HOOK.fullmatch(f.name)) and f.suffix != ".sample" and ".off-" not in f.name:
+                    names[str(f)] = text(f)
+    trees = {str(f): look(f) for n in ("commondir", "config.worktree") for f in git.glob(f"worktrees/*/{n}") if not (git / "worktrees").is_symlink()}
+    own = {str(f): look(f) for f in (git / "commondir", git / "config.worktree", git / "config") if os.path.lexists(f)}
+    return "state " + json.dumps([config, names, trees, own], sort_keys=True)
+
+
+def _values(config: str) -> set[str]:
+    """Each setting in this text that isn't plain, with its value."""
+    r = subprocess.run(["git", "config", "--no-includes", "-f", "-", "-z", "--list"], input=config, capture_output=True, text=True, timeout=20, cwd="/")
+    return {x for x in r.stdout.split("\0") if x and not _PLAIN.fullmatch(x.partition("\n")[0])} | ({"\0"} if r.returncode else set())
+
+
+def _moved(state: str) -> str:
+    """The same for a repository whose folder was only moved. "": its settings lead to other files from there."""
+    config, *rest = json.loads(state[6:])
+    return "" if re.search(r"include|hookspath|\.\./", config, re.I) else json.dumps([config, *(sorted(map(str, x.values())) for x in rest)])
+
+
+def _undo(git: Path, state: str, zones: list[Path]) -> list[str]:
+    """Turn off what a command changed in a repository deeper down. What was turned off."""
+    if any(p.is_symlink() for z in zones if _in(git, Path(z)) for p in (git, *git.parents) if p != Path(z) and _in(p, Path(z))):
+        return []  # behind a link is another one, which can be the person's
+    if state == (after := _state(git, zones)):
+        return []
+    config, names, trees, own = json.loads(state[6:])
+    config2, names2, trees2, own2 = json.loads(after[6:])
+    more, at = git / "config.worktree", git / "config"
+    other = own2.get(str(more)) != own.get(str(more)) and os.path.lexists(more)
+    changed = own2.get(str(at)) != own.get(str(at)) and os.path.lexists(at) and (
+        at.is_symlink() or not at.is_file() or at.stat().st_nlink > 1 or at.stat().st_size > 99_999 or not _values(config2) <= _values(config))
+    if (names2 != names or trees2 != trees or other or changed or os.path.lexists(git / "commondir")) and ROOM.left():
+        ROOM.end()  # what still runs could put a link in the place of a folder while mentat works in it
+        return _undo(git, state, zones)
+    off = ["a file that sends git to other settings"] if _own_folder(git) else []
+    off += _own_settings(more) if other else []
+    if changed:
+        _away(at)
+        at.write_text(config)
+        off.append("its settings, which are as before")
+    _, names2, trees2, _ = json.loads(_state(git, zones)[6:])  # with the settings from before: not what only the command calls a hook
+    for f in [Path(f) for f, now in names2.items() if now != names.get(f)]:
+        _away(f)
+        off.append(f"the hook {f.name}")
+    for t in {Path(f).parent for f in {*trees, *trees2} if trees.get(f) != trees2.get(f)}:
+        off += _tree(t) if t.is_dir() and not t.is_symlink() else []
+    return off
 
 
 # What a new repository's settings may say. Any other one can start a program, or read more settings.
@@ -759,6 +929,14 @@ def _settle(zones: list[Path], before: set) -> list[str]:
     places = _places(zones)
     for g in (*(p / ".git" for p in places), *(g for p in places for g in git_folders(p, Path.home()))):
         off += [other] if _own_folder(g) else []
+    for g, state in before:
+        if state and state.startswith("state ") and g.is_dir() and not g.is_symlink():
+            try:
+                off += _undo(g, state, zones)
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                _away(g)
+                off.append("a .git that couldn't be read")
+    moved = {_moved(state) for _, state in before if state and state.startswith("state ")} - {""}
     swapped, now, done, rounds, end = _swapped(before, off), _found(zones), set(), 0, time.monotonic() + _PATIENCE
     while new := {*swapped, *(g for g, _ in now - before)} - done:
         rounds += 1
@@ -769,6 +947,8 @@ def _settle(zones: list[Path], before: set) -> list[str]:
                 if rounds > 10:  # each showed only when the one above it was dealt with: not by chance
                     raise ValueError
                 if g.is_dir() and not g.is_symlink():
+                    if moved and g not in swapped and _moved(_state(g, zones)) in moved:
+                        continue
                     off += [other] if _own_folder(g) else []
                     off += [x for at in (g, *_submodules(g)) for x in _plain(at)]
                     continue
@@ -877,7 +1057,7 @@ def _linked(tops: list[Path]) -> list[Path]:
 
 def _submodules(git: Path) -> list[Path]:
     """The git folders of a repository's submodules, also of those in its worktrees."""
-    return [m for at in (git, *git.glob("worktrees/*")) if not at.is_symlink() for m in _modules(at / "modules")]
+    return [m for at in (git, *(() if (git / "worktrees").is_symlink() else git.glob("worktrees/*"))) if not at.is_symlink() for m in _modules(at / "modules")]
 
 
 def _modules(folder: Path) -> list[Path]:

@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { sideBySide } from "./sidebyside.mjs";
 import { idsIn } from "./views.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -104,7 +105,7 @@ const score = (out, ...more) => spawnSync("python3", [path.join(HERE, "fidelity.
 // draws it. The panel and the agent both come from the approved commit, so this checkout's src doesn't matter.
 const cacheParts = [".png", ".regions.json"];
 const drawCode = createHash("sha256").update(process.env.ImageVersion || "");  // GitHub's runner image: its fonts
-if (cacheDir) for (const f of git("ls-files", "--", "scripts/vscode-real-check.mjs", "scripts/mockups/regions.mjs", "scripts/uicheck/fake_ollama.py", "scripts/uicheck/run.mjs", "scripts/uicheck/mouse.mjs", "scripts/uicheck/pace.mjs", "scripts/uicheck/engine_env.mjs",
+if (cacheDir) for (const f of git("ls-files", "--", "scripts/vscode-real-check.mjs", "scripts/mockups/regions.mjs", "scripts/uicheck/fake_ollama.py", "scripts/uicheck/run.mjs", "scripts/uicheck/mouse.mjs", "scripts/uicheck/pace.mjs", "scripts/uicheck/png.mjs", "scripts/uicheck/engine_env.mjs",
   "scripts/uicheck/serve.py", "scripts/uicheck/real/stubs", "scripts/ssh-test-hosts.sh", "tests/ssh_hosts").split("\n").filter(Boolean)) drawCode.update(f).update(fs.readFileSync(path.join(ROOT, f)));
 const drawnBy = drawCode.digest("hex");
 const cacheName = (s) => path.join(cacheDir, `${s.state}.` + createHash("sha256")
@@ -243,7 +244,7 @@ if (fs.existsSync(scoresPath)) {
     const m = path.join(mockAll, r.state + ".png"), a = path.join(realDir, r.state + ".panel.png");
     if (!fs.existsSync(m) || !fs.existsSync(a)) continue;
     fs.mkdirSync(sbs, { recursive: true });
-    spawnSync("python3", [path.join(HERE, "sidebyside.py"), m, a, path.join(sbs, r.state + ".png")], { stdio: "inherit" });
+    try { sideBySide(m, a, path.join(sbs, r.state + ".png")); } catch (e) { console.error(`no side-by-side picture for ${r.state}: ${e.message}`); }
   }
   const run = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : "";
   const worst = (r) => (r.worst && r.worst[0] ? `\`${r.worst[0].name}\` ${r.worst[0].off_px}px dE ${r.worst[0].dE}` : r.error || "");

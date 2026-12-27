@@ -92,7 +92,7 @@ async function main() {
   if (serve) { console.log(first); await new Promise((r) => mentat.on("exit", r)); return; }
 
   const b = await browser(), page = await b.open(first);
-  const text = () => page.run("document.body.innerText"), log = () => page.run("document.getElementById('log')?.innerText || ''");
+  const text = () => page.run("document.body?.innerText || ''"), log = () => page.run("document.getElementById('log')?.innerText || ''");
   await until("the chat", () => page.run("!!document.getElementById('input') && !document.body.classList.contains('boot')"));
   const past = (await page.cdp("Page.getNavigationHistory")).result.entries.map((e) => e.url);
   ok(!(await page.run("location.href")).includes("#") && !past.some((u) => u.includes("#")), "the one-time code is gone from the address and from history");
@@ -151,7 +151,7 @@ async function main() {
   ok(await log() === seen, "nothing from another website reached the chat");
 
   const again = await b.open(first);
-  await until("the used address", async () => (await again.run("document.body.innerText")).includes("mentat stopped"));
+  await until("the used address", async () => (await again.run("document.body?.innerText || ''")).includes("mentat stopped"));
   ok(!(await again.run("!!sessionStorage.getItem('mentat-key')")), "the same address doesn't work a second time");
 
   if (given) { ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : "")); server.closeAllConnections(); return b.close(); }
@@ -163,7 +163,7 @@ async function main() {
   ok(true, "a second `mentat web` opens the running chat, and the first tab says so");
 
   mentat.kill("SIGTERM");
-  await until("the page's end", async () => (await next.run("document.body.innerText")).includes("mentat stopped"));
+  await until("the page's end", async () => (await next.run("document.body?.innerText || ''")).includes("mentat stopped"));
   ok(!(await next.run("sessionStorage.getItem('mentat-key')")), "when mentat stops, the page forgets its key and doesn't come back by itself");
   await until("mentat's end", () => mentat.exitCode !== null);
   const third = await address(web());

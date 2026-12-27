@@ -31,7 +31,8 @@ import struct
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -54,25 +55,31 @@ def policy(nonce: str) -> str:
             f"script-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'")
 
 
+NOBODY = -1  # no account has this number
+
+
 def owner(peer: tuple[str, int], here: tuple[str, int], proc: Path = Path("/proc/net")) -> int | None:
-    """The account that owns the other end of a connection on this computer, or None when the kernel doesn't list it
-    as open. (One that its owner has closed is listed as root's.)"""
+    """The account that owns the other end of a connection on this computer: None when the kernel doesn't list it, NOBODY
+    when it is closed already, also one way only. (One that its owner has closed is listed as root's.)"""
     def spell(address: tuple[str, int], six: bool) -> str:
         raw = bytes(int(n) for n in address[0].split("."))
         words = [b"\0" * 4, b"\0" * 4, b"\0\0\xff\xff", raw] if six else [raw]  # tcp6 lists it as ::ffff:127.0.0.1
         return "".join(f"{int.from_bytes(w, sys.byteorder):08X}" for w in words) + f":{address[1]:04X}"
 
+    closed = None
     for name, six in (("tcp", False), ("tcp6", True)):
-        want = [spell(peer, six), spell(here, six), "01"]
+        want = [spell(peer, six), spell(here, six)]
         try:
             rows = (proc / name).read_text().splitlines()[1:]
         except OSError:
             continue
         for row in rows:
             cells = row.split()
-            if cells[1:4] == want:
-                return int(cells[7])
-    return None
+            if cells[1:3] == want:
+                if cells[3] == "01":
+                    return int(cells[7])
+                closed = NOBODY  # an older one can stand before the open one
+    return closed
 
 
 class PortsTaken(OSError):
@@ -148,7 +155,8 @@ class Door(ThreadingHTTPServer):
         uid = owner(client_address, self.server_address[:2])
         if uid == os.getuid() or (self.wsl and uid in (None, 0)):
             return True
-        request.sendall(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+        with suppress(OSError):  # it may be gone, and an error here would end the server
+            request.sendall(b"HTTP/1.0 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
         return False
 
     def process_request(self, request, client_address) -> None:
@@ -360,10 +368,20 @@ class Bell:
             self.held = False
         self._listener: socket.socket | None = None
 
+    @contextmanager
+    def _short(self) -> Iterator[str]:
+        """The socket's path by way of this process's open files: Linux takes no more than 107 characters."""
+        folder = os.open(self.path.parent, os.O_PATH)
+        try:
+            yield f"/proc/self/fd/{folder}/{self.path.name}"
+        finally:
+            os.close(folder)
+
     def answer(self, address: Callable[[], str]) -> None:
         self.path.unlink(missing_ok=True)  # left by a mentat that was killed; we hold the lock
         self._listener = socket.socket(socket.AF_UNIX)
-        self._listener.bind(str(self.path))
+        with self._short() as path:
+            self._listener.bind(path)
         os.chmod(self.path, 0o600)
         self._listener.listen(8)
         threading.Thread(target=self._serve, args=(self._listener, address), name="mentat-bell", daemon=True).start()
@@ -385,9 +403,9 @@ class Bell:
 
     def ask(self) -> str | None:
         try:
-            with socket.socket(socket.AF_UNIX) as s:
+            with socket.socket(socket.AF_UNIX) as s, self._short() as path:
                 s.settimeout(5)
-                s.connect(str(self.path))
+                s.connect(path)
                 return s.makefile().read() or None
         except OSError:
             return None
