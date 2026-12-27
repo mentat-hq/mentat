@@ -24,12 +24,12 @@ interface Doc {
 const PAUSE = 1000, PATIENCE = 2000;  // ms after the last key; ms that a message to mentat waits for a save at most
 
 const docs = new Map<string, Doc>();
-const [seen, setSeen] = createSignal({ path: "", typed: "", clash: false, foot: "", away: false });  // away: to be changed only in the person's own editor; of the open one
+const [seen, setSeen] = createSignal({ path: "", typed: "", clash: "" as "" | "changed" | "copy", foot: "", away: false });  // away: to be changed only in the person's own editor; of the open one
 let now: Doc | null = null, loading: Promise<void> | null = null;
 
 function show(): void {
   const d = now;
-  setSeen({ path: d?.path ?? "", typed: unsaved().map((x) => x.path).join("\n"), clash: Boolean(d?.clash), foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "", away: Boolean(d?.locked && !d.clash && !d.why) });
+  setSeen({ path: d?.path ?? "", typed: unsaved().map((x) => x.path).join("\n"), clash: d?.clash ? other(d, d.clash) ? "copy" : "changed" : "", foot: d ? d.clash ? "" : d.why || d.locked || (d.asks ? "mentat asks to change this file, so it waits for your answer." : "") : "", away: Boolean(d?.locked && !d.clash && !d.why) });
   flush();
 }
 const locks = (d: Doc): void => d.ed?.lock(Boolean(d.locked) || d.asks);
@@ -49,6 +49,8 @@ function code(): Promise<void> {
 // ---------- saving ----------
 
 const waits = (d: Doc): boolean => Boolean(d.ed?.unsaved());
+/** The same path is another file by now, as after a chat change: what was typed is about the one before. A rev names its file first (webfiles.py). */
+const other = (d: Doc, got: Partial<Got>): boolean => Boolean(d.rev && got.rev) && d.rev.split("-")[0] !== got.rev?.split("-")[0];
 /** Files with typing that isn't on the disk. */
 const unsaved = (): Doc[] => [...docs.values()].filter(waits);
 
@@ -104,7 +106,7 @@ export function give(path: string, got: Got): void {
   d.locked = got.locked ?? "";
   const { ed } = d, rev = got.rev ?? "";
   if (d.locked && waits(d)) { /* what was typed stays as it is until the file can be written again */ }
-  else if (ed && ed.text() !== got.text && waits(d)) {
+  else if (ed && waits(d) && (ed.text() !== got.text || other(d, got))) {
     if (rev !== d.rev) d.clash = got;
     else if (d.clash) { d.clash = null; d.timer = window.setTimeout(() => void save(d), PAUSE); }  // it is again what the typing began on
   } else {
@@ -136,8 +138,9 @@ async function pick(mine: boolean): Promise<void> {
   if (!d?.clash) return;
   const is = await ask<Partial<Got>>({ type: "file", path: d.path }), theirs = d.clash && is.text !== undefined ? { ...is, text: is.text } : d.clash;  // it may have changed again
   if (!d.ed || !theirs || docs.get(d.path) !== d) return;
+  if (mine && other(d, theirs) && seen().clash !== "copy") { give(d.path, theirs); return; }  // the button said nothing of another file yet
   d.locked = theirs.locked ?? ""; locks(d);
-  d.clash = null; d.rev = theirs.rev ?? "";
+  d.clash = null; d.rev = theirs.rev ?? d.rev;
   if (mine) { d.ed.saved(theirs.text); void save(d); } else { d.ed.setText(theirs.text, true); hush(d); tell({ type: "file_saved", path: d.path }); }
   show(); if (now === d) d.ed.focus();
 }
@@ -180,7 +183,7 @@ export const Text = (p: { path: string; got: Got; line: number; near: number; mo
   return <><div class="ed" ref={(el) => { box = el; }} />
     <Show when={seen().clash} fallback={<Show when={seen().foot || (p.more ? "Only the first part is shown: this file is too big." : "")}>{(foot) => <Show when={seen().away} fallback={<p class="fv-foot">{foot()}</p>}>
       <div class="fv-foot fv-clash"><span>{foot()}</span><button type="button" onClick={() => post({ type: "editor_open", path: seen().path })}>Open in my editor</button></div></Show>}</Show>}>
-      <div class="fv-foot fv-clash" role="alert"><span>This file changed while you typed.</span><button type="button" onClick={() => void pick(true)}>Keep mine</button><button type="button" onClick={() => void pick(false)}>Take theirs</button></div>
+      <div class="fv-foot fv-clash" role="alert"><span>{seen().clash === "copy" ? "You typed this in another copy of this file." : "This file changed while you typed."}</span><button type="button" onClick={() => void pick(true)}>{seen().clash === "copy" ? "Save mine here" : "Keep mine"}</button><button type="button" onClick={() => void pick(false)}>Take theirs</button></div>
     </Show></>;
 };
 export function mark(path: string, lines: ReadonlyMap<number, Mark>): void { docs.get(path)?.ed?.mark(lines); }

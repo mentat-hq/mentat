@@ -161,7 +161,7 @@ async function copies() {
   const web = start(python(ROOT), anyPort(shop), pageHome(ROOT, home, shop, { theme: undefined, orchestrator: true, workerWorktrees: true, autoEdit: true, autoChecks: false }, url));
   const b = await browser(), page = await b.open(await address(web)), { run, cdp } = page, { click, key, write, shows, spot } = hands(page);
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  last = async () => { if (shots) fs.writeFileSync(path.join(shots, "failed.png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64")); };
+  last = async (name = "failed") => { if (shots) fs.writeFileSync(path.join(shots, name + ".png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64")); };
   const code = () => run(`document.querySelector("#fileView .cm-content")?.innerText.trim() || ""`), rest = () => until("mentat at rest", () => run(`!document.querySelector("#left .work")`));
   const say = async (text) => { await run(`document.getElementById("input").focus()`); await write(text); await key("Enter"); await shows("#log", "All done."); await rest(); };
   await until("the page", () => spot("#left button", "New chat"));  // the box is in the page before its keys work
@@ -177,6 +177,17 @@ async function copies() {
   await until("the older chat", () => run(`document.querySelector("#log")?.innerText.includes("hello there")`));
   await until("the save", () => fs.readFileSync(copy(), "utf8") === "items = []\n"); await sleep(1500);
   ok(!(await spot(".fv-clash")) && fs.readFileSync(path.join(shop, "cart.py"), "utf8") === "items = []\n", "what is typed in a worker's copy is saved there before another chat opens");
+  // What can't be saved there says so in the other chat, and waits for its own file.
+  const own = () => fs.readFileSync(path.join(shop, "cart.py"), "utf8"), chat = async (name) => { await click("#left .row", name); await until(name, () => run(`document.querySelector("#log")?.innerText.includes(${JSON.stringify(name)})`)); };
+  await chat("raise it"); await until("the copy again", async () => (await code()) === "items = []" && await run(`!document.querySelector(".fv-clash")`));
+  await sleep(500); await click(".cm-line", ""); await key("a", CTRL); await write("mine = 1\n"); fs.writeFileSync(copy(), "theirs = 1\n");
+  await until("the question", () => spot(".fv-clash button", "Keep mine"));
+  await chat("hello there");
+  await until("the word about the copy", () => spot(".fv-clash button", "Save mine here")); await last("copy");
+  ok(!(await spot(".fv-clash button", "Keep mine")) && own() === "items = []\n" && (await code()) === "mine = 1", "after a chat change the question says that the file is another copy");
+  await chat("raise it"); await until("the first question", () => spot(".fv-clash button", "Keep mine")); await click(".fv-clash button", "Keep mine");
+  await until("mine in the copy", () => fs.readFileSync(copy(), "utf8") === "mine = 1\n");
+  ok(own() === "items = []\n", "back in its chat it is saved where it was typed, and the other file stays as it is");
   ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : ""));
   b.close(); web.kill();
 }
