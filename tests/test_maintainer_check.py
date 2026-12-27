@@ -48,8 +48,7 @@ def test_hooks_are_read_from_the_clone(tmp_path, monkeypatch):
 
 
 def test_it_looks_where_the_check_scripts_look():
-    real, ui = ((ROOT / "scripts" / f).read_text() for f in ("vscode-real-check.mjs", "uicheck/run.mjs"))
-    assert all(f'"{p}"' in real for p in mc.VSCODE) and "MENTAT_VSCODE" in real
+    ui = (ROOT / "scripts/uicheck/run.mjs").read_text()
     assert all(f'"{p}"' in ui for p in mc.CHROME) and "MENTAT_UICHECK_CHROME" in ui
 
 

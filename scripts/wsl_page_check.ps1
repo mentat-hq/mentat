@@ -29,13 +29,15 @@ Check ($said -eq "403") "a Windows program without the key gets 403"
 # Another computer would come in over one of these addresses. A server that is open to all does answer there.
 $open = Start-Process node -PassThru -NoNewWindow -ArgumentList "-e", "require('http').createServer((q,r)=>r.end()).listen(8098,'0.0.0.0')"
 wsl -d $distro -u other -- bash -c "nohup python3 -m http.server 8099 > /dev/null 2>&1 & sleep 1"
-Start-Sleep -Seconds 1
+foreach ($i in 1..60) { if ((Status "http://127.0.0.1:8098/" @()) -eq "200") { break }; Start-Sleep -Milliseconds 500 }  # Node can be slow to start
 $own = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike "127.*" } | ForEach-Object IPAddress)
 $own += (wsl -d $distro -- hostname -I).Trim().Split(" ") | Where-Object { $_ -match "^\d+\.\d+\.\d+\.\d+$" }
 Check ($own.Count -ge 2) "there are addresses to try"
 foreach ($ip in $own | Select-Object -Unique) {
   $others = @((Status "http://${ip}:8098/" @()), (Status "http://${ip}:8099/" @()))
-  Check ((Status "http://${ip}:$port/" @("Host: $name")) -eq "none" -and $others -contains "200") "at $ip an open server answers, mentat doesn't"
+  $said = Status "http://${ip}:$port/" @("Host: $name")
+  Check ($said -eq "none") "at $ip mentat doesn't answer ($said)"
+  Check ($others -contains "200") "at $ip an open server does ($others)"
 }
 Stop-Process $open.Id
 Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { "     Windows listens at $($_.LocalAddress)" }

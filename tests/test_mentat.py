@@ -2,8 +2,8 @@ import io
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -68,85 +68,7 @@ def test_strip_jsonc_keeps_urls_in_strings():
     assert json.loads(vscode.strip_jsonc(text)) == {"a": "http://x//y", "b": [1, 2]}
 
 
-def test_merge_json_file_creates_and_merges(tmp_path):
-    p = tmp_path / "settings.json"
-    r = Runner()
-    assert vscode.merge_json_file(p, {"x": 1}, r)
-    p.write_text('// mine\n{"keep": true, "x": 0,}')
-    assert vscode.merge_json_file(p, {"x": 1}, r)
-    assert json.loads(p.read_text()) == {"keep": True, "x": 1}
-    assert (tmp_path / "settings.json.bak").exists()
-
-
-def test_merge_json_file_leaves_unparseable_alone(tmp_path):
-    p = tmp_path / "settings.json"
-    p.write_text("{ not json")
-    assert not vscode.merge_json_file(p, {"x": 1}, Runner())
-    assert p.read_text() == "{ not json"
-
-
-def test_a_setting_that_is_off_already_is_left_alone(tmp_path):
-    p = tmp_path / "settings.json"
-    mine = '// mine\n{"extensions.autoUpdate": "off", "update.mode": "none"}'
-    p.write_text(mine)
-    want = {"extensions.autoUpdate": False, "update.mode": "none"}
-    assert vscode.merge_json_file(p, want, Runner()) and p.read_text() == mine
-    p.write_text('{"extensions.autoUpdate": "off", "update.mode": "start"}')
-    vscode.merge_json_file(p, want, Runner())
-    assert json.loads(p.read_text()) == {"extensions.autoUpdate": "off", "update.mode": "none"}
-    p.write_text('{"extensions.autoUpdate": true}')
-    vscode.merge_json_file(p, want, Runner())
-    assert json.loads(p.read_text())["extensions.autoUpdate"] is False
-    p.write_text('{"telemetry.feedback.enabled": "off"}')  # a yes/no setting: the text "off" isn't off
-    vscode.merge_json_file(p, {"telemetry.feedback.enabled": False}, Runner())
-    assert json.loads(p.read_text())["telemetry.feedback.enabled"] is False
-
-
-def test_update_reaches_the_phone_copy(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
-    monkeypatch.setattr(vscode, "find_code", lambda _os: "/usr/bin/code")
-    monkeypatch.setattr(vscode, "bundled_vsix", lambda: Path(__file__))
-    monkeypatch.setattr(vscode, "install_extension", lambda *a: None)
-    monkeypatch.setattr(vscode, "user_settings_path", lambda _os: None)
-    for f in ("_warn_stale_daemons", "_models_after_update"):
-        monkeypatch.setattr(cli, f, lambda *a, **k: None)
-
-    def update():
-        assert cli.main(["update", "--ext-only"]) == 0  # the phone's copy never fails the update
-        return capsys.readouterr().out
-
-    assert "phone" not in update()  # not set up here
-    unit = tmp_path / ".config/systemd/user/mentat-web.service"
-    unit.parent.mkdir(parents=True)
-    unit.touch()
-    assert "phone's copy wasn't updated" in update()  # its page was never opened, so there is no server yet
-    for i, name in enumerate(("old", "new")):
-        server = tmp_path / ".vscode/cli/serve-web" / name / "bin/code-server"
-        server.parent.mkdir(parents=True)
-        server.write_text(f'#!/bin/sh\necho {name} "$@" > "{tmp_path}/ran"\n')
-        server.chmod(0o755)
-        os.utime(server, (i + 1, i + 1))
-    assert "phone's copy is updated too" in update()
-    data = tmp_path / ".local/share/mentat-web/server"
-    assert (tmp_path / "ran").read_text().split() == ["new", "--server-data-dir", str(data), "--extensions-dir",
-                                                      str(data / "extensions"), "--install-extension", __file__, "--force"]
-    server.write_text("#!/bin/sh\nexit 1\n")
-    assert "phone's copy wasn't updated" in update()
-
-
-def test_merge_dry_run_writes_nothing(tmp_path):
-    p = tmp_path / "s.json"
-    vscode.merge_json_file(p, {"x": 1}, Runner(dry_run=True))
-    assert not p.exists()
-
-
 # ---------- VS Code config ----------
-
-def test_code_cmd_windows_shim():
-    assert vscode.code_cmd("C:/x/code.cmd", "--list-extensions")[:2] == ["cmd", "/c"]
-    assert vscode.code_cmd("/usr/bin/code", "-v") == ["/usr/bin/code", "-v"]
-
 
 # ---------- Windows helpers ----------
 
@@ -165,8 +87,6 @@ def fake_machine(os_name="linux", vram=16.0):
 def test_setup_dry_run_linux(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine())
     monkeypatch.setattr(ollama, "installed", lambda: False)
-    monkeypatch.setattr(vscode, "find_code", lambda *a: "/usr/bin/code")
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "Model qwen3.8:27b-q3" in out and out.count("would download it for llama.cpp") == 1
@@ -175,16 +95,13 @@ def test_setup_dry_run_linux(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Model gemma4:12b" in out and "eviewer" not in out
     assert "qwen3.5:4b" not in out  # the swap is downloaded only when someone switches to it
-    assert "mentat-agent.vsix" in out
-    assert "would install the Mentat extension" in out and "extension installed" not in out
+    assert "would add mentat to your apps" in out and "VS Code" not in out
 
 
 def test_setup_dry_run_linux_without_a_gpu(monkeypatch, capsys):
     """A laptop with no GPU has vram None; setup must not compare it with a number (TypeError on a real laptop)."""
     monkeypatch.setattr(cli, "detect", lambda: fake_machine("linux", None))
     monkeypatch.setattr(ollama, "installed", lambda: False)
-    monkeypatch.setattr(vscode, "find_code", lambda *a: "/usr/bin/code")
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run"]) == 0
     assert "TypeError" not in capsys.readouterr().out
 
@@ -199,7 +116,7 @@ def test_use_saves_the_model_for_both(monkeypatch):
 def test_setup_tier_override(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine(vram=8.0))
     monkeypatch.setattr(ollama, "installed", lambda: True)
-    assert cli.main(["setup", "--dry-run", "--tier", "large", "--skip-vscode"]) == 0
+    assert cli.main(["setup", "--dry-run", "--tier", "large"]) == 0
     out = capsys.readouterr().out
     assert "qwen3.8:27b-q3" in out and "partly on the CPU" in out
 
@@ -207,8 +124,6 @@ def test_setup_tier_override(monkeypatch, capsys):
 def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
     monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
-    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "command -v git" in out and "apt-get install" in out
@@ -218,60 +133,10 @@ def test_wsl_script_installs_git_when_missing(monkeypatch, capsys):
 def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
     monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
-    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
-    assert "ms-vscode-remote.remote-wsl" in out
+    assert "VS Code" not in out
     assert "mentat setup --from-windows --tier small --yes" in out
-
-
-def test_ensure_vscode_skips_wsl_extension_when_installed(monkeypatch, capsys):
-    install_calls = []
-    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
-    monkeypatch.setattr(vscode, "check_version", lambda *a: None)
-    monkeypatch.setattr(vscode, "extensions", lambda code: [vscode.REMOTE_WSL])
-    monkeypatch.setattr(vscode, "install_extension", lambda *a: install_calls.append(a))
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
-    assert windows.ensure_vscode(Runner(), lambda q: True) == "C:/code.cmd"
-    assert install_calls == []
-    assert "WSL extension already installed" in capsys.readouterr().out
-
-
-def test_ensure_vscode_installs_wsl_extension_when_missing(monkeypatch):
-    install_calls = []
-    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
-    monkeypatch.setattr(vscode, "check_version", lambda *a: None)
-    monkeypatch.setattr(vscode, "extensions", lambda code: [])
-    monkeypatch.setattr(vscode, "install_extension", lambda *a: install_calls.append(a))
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
-    r = Runner()
-    assert windows.ensure_vscode(r, lambda q: True) == "C:/code.cmd"
-    assert install_calls == [(r, "C:/code.cmd", vscode.REMOTE_WSL)]
-
-
-def test_vscode_extensions_parses_mixed_case_and_handles_errors(monkeypatch):
-    import subprocess
-    from types import SimpleNamespace
-
-    monkeypatch.setattr(
-        vscode.subprocess,
-        "run",
-        lambda *a, **kw: SimpleNamespace(stdout="MS-VSCode-Remote.Remote-WSL\n\n  Some.Other  \n"),
-    )
-    assert vscode.extensions("code") == ["ms-vscode-remote.remote-wsl", "some.other"]
-
-    def raise_oserror(*a, **kw):
-        raise OSError("missing")
-
-    monkeypatch.setattr(vscode.subprocess, "run", raise_oserror)
-    assert vscode.extensions("code") == []
-
-    def raise_timeout(*a, **kw):
-        raise subprocess.TimeoutExpired(["code"], 180)
-
-    monkeypatch.setattr(vscode.subprocess, "run", raise_timeout)
-    assert vscode.extensions("code") == []
 
 
 def test_setup_rejects_macos(monkeypatch):
@@ -288,84 +153,8 @@ def test_models_command(monkeypatch, capsys):
 
 # ---------- VS Code version check and WSL fallback ----------
 
-def test_parse_version():
-    assert vscode.parse_version("1.151.0\nabc123\nx64\n") == (1, 151, 0)
-    assert vscode.parse_version("") is None
-    assert vscode.parse_version("garbage") is None
-
-
-def _check(monkeypatch, version, os_name, answer):
-    calls, asked = [], []
-    monkeypatch.setattr(vscode, "code_version", lambda code: version)
-    monkeypatch.setattr(vscode, "install_linux", lambda r: calls.append("install_linux"))
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    vscode.check_version(r, "code", os_name, lambda q: asked.append(q) or answer)
-    return calls, asked
-
-
-def test_check_version_new_enough_does_nothing(monkeypatch):
-    calls, asked = _check(monkeypatch, (1, 151, 0), "windows", True)
-    assert calls == [] and asked == []
-
-
-def test_check_version_old_asks_and_respects_no(monkeypatch):
-    calls, asked = _check(monkeypatch, (1, 90, 0), "windows", False)
-    assert len(asked) == 1 and calls == []
-
-
-def test_check_version_old_windows_yes_runs_winget(monkeypatch):
-    calls, _ = _check(monkeypatch, (1, 90, 0), "windows", True)
-    assert calls == [vscode.WINGET_UPGRADE]
-
-
-def test_check_version_old_linux_yes_reinstalls(monkeypatch):
-    calls, _ = _check(monkeypatch, (1, 90, 0), "linux", True)
-    assert calls == ["install_linux"]
-
-
-def test_check_version_old_wsl_only_advises(monkeypatch, capsys):
-    calls, asked = _check(monkeypatch, (1, 90, 0), "wsl", True)
-    assert calls == [] and asked == []
-    assert "winget upgrade" in capsys.readouterr().out
-
-
-def test_wsl_code_candidates(tmp_path):
-    mnt = tmp_path / "c"
-    alice = mnt / "Users/alice/AppData/Local/Programs/Microsoft VS Code/bin"
-    alice.mkdir(parents=True)
-    (alice / "code").write_text("#!/bin/sh\n")
-    local = mnt / "Users/alice/AppData/Local"
-    cands = vscode.wsl_code_candidates(local, mnt)
-    assert cands[0] == alice / "code"
-    assert cands.count(alice / "code") == 1  # no duplicates
-    assert cands[-1] == mnt / "Program Files/Microsoft VS Code/bin/code"
-    assert vscode.wsl_code_candidates(None, mnt)[0] == alice / "code"
-
-
-def test_find_code_wsl_fallback(monkeypatch, tmp_path):
-    target = tmp_path / "code"
-    target.write_text("#!/bin/sh\n")
-    monkeypatch.setattr(vscode.shutil, "which", lambda name: None)
-    monkeypatch.setattr(vscode, "_windows_localappdata_from_wsl", lambda: None)
-    monkeypatch.setattr(vscode, "wsl_code_candidates", lambda local: [tmp_path / "missing", target])
-    monkeypatch.setattr(vscode.os, "name", "posix")
-    assert vscode.find_code("wsl") == str(target)
-
-
-def test_ask_needs_flag_without_terminal(monkeypatch):
-    import argparse
-    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
-    assert cli.make_ask(argparse.Namespace(update_vscode=False))("q") is False
-    assert cli.make_ask(argparse.Namespace(update_vscode=True))("q") is True
-
-
 # ---------- CLI ----------
 
-
-
-def test_privacy_hides_copilot():
-    assert vscode.COPILOT_DISABLE_SETTINGS["chat.disableAIFeatures"] is True
 
 
 from mentat import demo  # its own tests: tests/test_demo.py
@@ -391,7 +180,7 @@ def test_install_self(monkeypatch, tmp_path):
 
 
 def test_install_self_ignores_ephemeral_uvx_and_verifies_version(monkeypatch, tmp_path):
-    import os, shutil, subprocess
+    import shutil, subprocess
     calls = []
     update_envs = []
     verified = []
@@ -476,21 +265,12 @@ def test_install_self_failure_stops_setup_linux(monkeypatch, tmp_path, capsys):
         monkeypatch.setattr(cli.engine, name, lambda *a, reply=reply: reply)
     monkeypatch.setattr(cli.enginebuild, "system_libraries", lambda r: None)
     monkeypatch.setattr(cli, "download_model", lambda r, m, *a: m)
-    args = argparse.Namespace(skip_vscode=True, from_windows=True, source="git+x", tier="auto", model=None)
+    args = argparse.Namespace(from_windows=True, source="git+x", tier="auto", model=None)
     capsys.readouterr()
     rc = cli.setup_linux(r, cli.TIERS["small"], fake_machine("wsl", 8.0), args)
     out = capsys.readouterr().out
     assert rc == 1
     assert "Done. Try it:" not in out
-
-
-def test_setup_waits_when_vscode_open(monkeypatch):
-    import argparse
-    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: True)
-    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
-    assert cli.wait_for_vscode_closed(Runner(), "linux", argparse.Namespace(yes=True)) is False
-    monkeypatch.setattr(vscode, "vscode_running", lambda os_name: False)
-    assert cli.wait_for_vscode_closed(Runner(), "linux", argparse.Namespace(yes=True)) is True
 
 
 def test_cli_imports_without_unix_only_os_calls():
@@ -546,7 +326,7 @@ def test_vpn_adapter_dns_ranks_above_wifi():
 
 def _probe(tmp_path, getent_ok=True, curl="ok"):
     """Run NET_PROBE with fake getent and curl on PATH. curl: ok, fail, missing."""
-    import os, subprocess
+    import subprocess
     bin_ = tmp_path / "bin"
     bin_.mkdir(exist_ok=True)
     (bin_ / "getent").write_text(f"#!/bin/sh\nexit {0 if getent_ok else 2}\n")
@@ -575,19 +355,6 @@ def test_only_dns_failures_trigger_the_dns_fix(monkeypatch, capsys):
     monkeypatch.setattr(windows, "wslconfig_path", lambda: (_ for _ in ()).throw(AssertionError("must not touch .wslconfig")))
     windows.ensure_network(Runner())
     assert not called and "Setup continues" in capsys.readouterr().out
-
-
-def test_vscode_install_gives_up_after_the_timeout(monkeypatch, capsys):
-    monkeypatch.setattr(windows, "run_with_progress", lambda *a, **k: None)
-    windows.install_vscode(Runner())
-    assert "code.visualstudio.com/download" in capsys.readouterr().out
-
-
-def test_run_with_progress_ticks_and_kills(capsys):
-    import sys
-    assert windows.run_with_progress([sys.executable, "-c", "import time; time.sleep(30)"], "waiting", timeout=2, tick=1) is None
-    assert "still waiting... 0m01s" in capsys.readouterr().out
-    assert windows.run_with_progress([sys.executable, "-c", "pass"], "waiting", timeout=5, tick=1) == 0
 
 
 def test_root_steps_go_through_wsl_root_when_started_from_windows(monkeypatch):
@@ -624,8 +391,6 @@ def test_root_steps_in_windows_mode_never_shells_out_to_sudo(monkeypatch, tmp_pa
 def test_wsl_script_probes_root_route_before_switching_to_it(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine("windows", 8.0))
     monkeypatch.setattr(windows, "distros", lambda: ["Ubuntu"])
-    monkeypatch.setattr(vscode, "find_code", lambda *a: "C:/code.cmd")
-    monkeypatch.setattr(vscode, "user_settings_path", lambda os_name: None)
     assert cli.main(["setup", "--dry-run", "--source", "git+https://example.invalid/x"]) == 0
     out = capsys.readouterr().out
     assert "-u root -- true" in out and "else ROOT=sudo" in out  # falls back to sudo when interop doesn't work
@@ -822,7 +587,7 @@ def _no_real_wsl(monkeypatch):
 def _fresh_args(**kw):
     import argparse
     base = dict(tier="auto", model=None, yes=True, dry_run=False, 
-                skip_vscode=True, keep_copilot=False, update_vscode=False, source=None, from_windows=False, fresh=True)
+                source=None, from_windows=False, fresh=True)
     return argparse.Namespace(**{**base, **kw})
 
 
@@ -863,7 +628,7 @@ def test_fresh_restores_offline_mode_and_reports_a_failed_setup(monkeypatch, cap
 def test_windows_side_only_forwards_fresh(monkeypatch):
     cli, log = _fresh_env(monkeypatch, os_name="windows")
     got = []
-    monkeypatch.setattr(cli.windows, "setup", lambda r, source, forward, ask, **kw: got.append(forward) or 0)
+    monkeypatch.setattr(cli.windows, "setup", lambda r, source, forward, **kw: got.append(forward) or 0)
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setattr("builtins.input", lambda *_: "y")
     assert cli.cmd_setup(_fresh_args()) == 0
@@ -1019,6 +784,60 @@ def test_alma_install_updates_wsl_once_and_retries_only_when_wsl_works(monkeypat
     assert "Could not install AlmaLinux-10" in out and "company policy" not in out
 
 
+def test_before_a_restart_setup_shows_the_line_to_paste_with_your_choice_in_it(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "wsl_supports_name", lambda: True)
+    monkeypatch.setattr(windows, "wsl_list", lambda: [])
+    monkeypatch.setattr(windows, "read_line", lambda p: "2")
+    for name in ("MENTAT_DISTRO", "MENTAT_YES", "MENTAT_REF"):
+        monkeypatch.delenv(name, raising=False)
+    r, _ = _fake_wsl(monkeypatch, [[]], [""], rc=0)
+    assert windows.ensure_wsl(r) is False
+    out = capsys.readouterr().out
+    assert "is installed" not in out and "needs a restart before it can install almalinux10-rhel" in out
+    assert "\n    $env:MENTAT_DISTRO='AlmaLinux-10'; irm https://github.com/mentat-hq/mentat/releases/latest/download/install.ps1 | iex\n" in out
+    monkeypatch.setenv("MENTAT_DISTRO", "AlmaLinux-10")  # what the line sets: no question the second time
+    monkeypatch.setattr(windows, "read_line", lambda p: (_ for _ in ()).throw(AssertionError("must not ask")))
+    assert windows.choose_install(False) == "AlmaLinux-10"
+    monkeypatch.setenv("MENTAT_REF", "it's")
+    assert "$env:MENTAT_REF='it''s'; irm " in windows.paste_again()
+
+
+def test_a_linux_that_does_not_start_is_said_in_wsls_own_words_and_never_taken_for_a_user(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "almalinux10-rhel")
+    monkeypatch.setattr(windows, "choose_distro", lambda *a: ("almalinux10-rhel", False))
+    r, calls = _fake_wsl(monkeypatch, [["almalinux10-rhel"]], [""])
+    says = "Catastrophic failure\nError code: Wsl/Service/E_UNEXPECTED\n"
+    monkeypatch.setattr(windows, "_wsl", lambda *a, **k: subprocess.CompletedProcess(a, 1, says, ""))
+    monkeypatch.setattr(windows, "ensure_network", lambda r: pytest.fail("the network isn't the reason"))
+    assert windows.setup(r, None, []) == 0
+    out = capsys.readouterr().out
+    assert "almalinux10-rhel doesn't start. WSL says:\n\n    Catastrophic failure\n    Error code: Wsl/Service/E_UNEXPECTED\n" in out
+    assert "needs a processor with AVX2" in out and "proxy" not in out and not calls
+    assert windows.whoami() == ""
+    for name, user in (("alice", "alice"), ("-u", ""), ("two words", ""), ("root", "root")):
+        monkeypatch.setattr(windows, "_wsl", lambda *a, name=name, **k: subprocess.CompletedProcess(a, 0, name + "\n", ""))
+        assert windows.whoami() == user
+
+
+def test_an_old_processor_gets_no_almalinux_10(monkeypatch, capsys):
+    monkeypatch.setattr(windows, "DISTRO", "Ubuntu")
+    monkeypatch.setattr(windows, "choose_install", lambda *a: "AlmaLinux-10")
+    monkeypatch.setattr(windows, "has_avx2", lambda: False)
+    r, calls = _fake_wsl(monkeypatch, [[]], [""])
+    assert windows.ensure_wsl(r) is False and not calls
+    out = capsys.readouterr().out
+    assert "too old for AlmaLinux 10, take Ubuntu" in out and "$env:MENTAT_DISTRO='Ubuntu'; irm " in out
+
+
+def test_a_processor_that_cannot_run_the_engine_is_said_plainly(tmp_path):
+    from mentat import enginebuild
+    server = tmp_path / "llama-server"
+    server.write_text("#!/bin/sh\nkill -ILL $$\n")
+    server.chmod(0o755)
+    assert enginebuild._runs(server, "cpu") == "this computer's processor can't run the model engine"
+
+
 def test_menu_reprompts_on_unknown_answers_and_env_accepts_aliases(monkeypatch, capsys):
     monkeypatch.delenv("MENTAT_DISTRO", raising=False)
     answers = iter(["q", "alma"])
@@ -1085,7 +904,6 @@ def test_pick_distro_and_setup_note_for_almalinux10_rhel(monkeypatch, capsys):
     monkeypatch.setattr(windows, "select_distro", lambda: "almalinux10-rhel")
     monkeypatch.setattr(windows, "ensure_wsl", lambda *a: True)
     monkeypatch.setattr(windows, "ensure_network", lambda *a: None)
-    monkeypatch.setattr(windows, "ensure_vscode", lambda *a: None)
     monkeypatch.setattr(windows, "run_inside", lambda *a: 0)
     assert windows.setup(Runner(dry_run=True), None, []) == 0
     lines = capsys.readouterr().out.strip().splitlines()

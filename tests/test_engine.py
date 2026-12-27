@@ -72,7 +72,7 @@ def test_start_is_private_and_stop_ends_it(home, monkeypatch):
     assert len(key) > 30 and key not in " ".join(args) and llamacpp.headers()["Authorization"] == f"Bearer {key}"
     assert all(stat.S_IMODE((home / f).stat().st_mode) == 0o600 for f in ("key", "models.ini", "server.log"))
     assert "already runs" in engine.start() and "  gemma4:12b  (loaded)" in engine.status()
-    assert "\nllama.cpp: running on http" in engine.status()  # the panel reads both lines (vscode-extension/engine.js)
+    assert "\nllama.cpp: running on http" in engine.status()  # the page reads both lines (webengine.py)
     assert engine.stop() == "llama.cpp stopped" and not llamacpp.running()
     assert engine.stop() == "llama.cpp is not running"
 
@@ -327,8 +327,8 @@ def test_setup_on_llamacpp_never_touches_ollama(home, monkeypatch, capsys):
     monkeypatch.setenv("MENTAT_ENGINE", "llamacpp")
     for name in ("api", "installed"):
         monkeypatch.setattr(cli.ollama, name, lambda *a, **k: pytest.fail("Ollama isn't needed"))
-    assert cli.main(["setup", "--dry-run", "--tier", "medium", "--skip-vscode"]) == 0
-    assert "[1/4] llama.cpp" in capsys.readouterr().out
+    assert cli.main(["setup", "--dry-run", "--tier", "medium"]) == 0
+    assert "[1/5] llama.cpp" in capsys.readouterr().out
 
 
 def test_callers_find_models_and_restart_a_dead_server(home, monkeypatch):
@@ -375,6 +375,27 @@ def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path,
     assert cli.main(["uninstall", "--yes"]) == 0 and not llamacpp.running()
     assert not home.exists() and not llamacpp.CONFIG.exists()
     assert (tmp_path / "models" / "gemma4-12b").exists()  # only `--models` deletes those
+
+
+def test_uninstall_takes_the_program_and_asks_before_chats_and_models(home, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli.ollama, "installed", lambda: False)
+    monkeypatch.setattr(offline, "turn_off", lambda r: None)
+    share, tool, asked = home.parent, tmp_path / "tools" / "mentat", []
+    (share / "sessions").mkdir(parents=True, exist_ok=True)
+    (share / "sessions" / "a.json").write_text("{}")
+    tool.mkdir(parents=True)
+    (tool / "uv-receipt.toml").write_text("")
+    monkeypatch.setattr(cli.sys, "prefix", str(tool))
+    ran, real = [], subprocess.run
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: ran.append(cmd[1:]) or subprocess.CompletedProcess(cmd, 0, "", "")
+                        if cmd[1:3] == ["tool", "uninstall"] else real(cmd, **kw))
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda q: asked.append(q) or ("y" if len(asked) == 1 else ""))
+    assert cli.main(["uninstall"]) == 0 and ran == [["tool", "uninstall", "mentat"]]
+    assert len(asked) == 3 and (share / "sessions" / "a.json").exists() and (tmp_path / "models" / "gemma4-12b").exists()
+    assert "your chats" in capsys.readouterr().out
+    assert cli.main(["uninstall", "--yes", "--chats", "--models"]) == 0  # a second time does no harm
+    assert not (share / "sessions").exists() and not (tmp_path / "models" / "gemma4-12b").exists()
 
 
 def test_offline_mode_from_ollama_survives_the_move(monkeypatch, tmp_path):

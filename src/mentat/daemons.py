@@ -4,8 +4,8 @@ Tracks running `mentat --json` backends under `~/.cache/mentat/daemons/<pid>.jso
 the installed build in `~/.cache/mentat/installed-version.json` on `mentat update`.
 `mentat update` warns about live daemons running an older build (never killing them), and
 `json_repl` exits cleanly with code 0 only when completely idle (no active turn, queued steer,
-open approval/edit-confirm card, chat-scoped approvals, or incognito chat) so the VS Code
-extension respawns on the new code. Dev-channel (`mentat try`) and editable/F5 checkouts are
+open approval/edit-confirm card, chat-scoped approvals, or incognito chat) so the page
+starts it again on the new code. Dev-channel (`mentat try`) and editable checkouts are
 scoped separately so they never collide with prod updates.
 """
 
@@ -15,7 +15,6 @@ import contextlib
 import json
 import math
 import os
-import sys
 import time
 from pathlib import Path
 
@@ -51,10 +50,8 @@ def installed_commit() -> str | None:
 
 
 def _channel() -> str:
-    if os.environ.get("MENTAT_DEV_ROOT", "").strip():
-        return "dev"
     try:
-        if Path(sys.prefix).resolve().is_relative_to(devchannel.dev_dir().resolve()):
+        if devchannel.is_me():
             return "dev"
     except OSError:
         pass
@@ -235,7 +232,7 @@ def format_stale_warning(stale: list[dict]) -> str:
     joined = ", ".join(parts)
     return (
         f"{len(stale)} running mentat --json backend(s) are still on an older version ({joined}). "
-        "Idle backends will restart automatically; reload VS Code once active turns finish."
+        "Idle backends will restart automatically; the others do once their turn ends."
     )
 
 

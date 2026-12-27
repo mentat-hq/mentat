@@ -1,9 +1,9 @@
 name: Release
 
-# A tag v<version> publishes the wheel, the vsix, the offline bundle, install.ps1, install.sh and their SHA256SUMS as a
-# GitHub Release. Those installers install exactly that wheel: its URL and SHA256 are filled in here. Run it by hand to try
-# the build: nothing is published, the files are kept on the run, and its summary names the tag that would release
-# that commit.
+# A tag v<version> publishes the wheel, the offline bundle, install.ps1, install.sh and their SHA256SUMS as a
+# GitHub Release. mentat's page is in the wheel. Those installers install exactly that wheel: its URL and SHA256 are filled
+# in here. Run it by hand to try the build: nothing is published, the files are kept on the run, and its summary names the
+# tag that would release that commit.
 
 on:
   push:
@@ -20,14 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # the version is the commit count (src/mentat/vsix.py)
+          fetch-depth: 0  # the version is the commit count (src/mentat/version.py)
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - name: The tag names the version being built
         run: |
-          v="v$(python3 -c 'import sys; sys.path.insert(0, "src"); from pathlib import Path; from mentat.vsix import build_version; print(build_version(Path(".")))')"
+          v="v$(python3 -c 'import sys; sys.path.insert(0, "src"); from pathlib import Path; from mentat.version import build_version; print(build_version(Path(".")))')"
           echo "Tag for this commit: \`$v\`" >>"$GITHUB_STEP_SUMMARY"
           echo "TAG=$v" >>"$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$v" ]; then
@@ -42,7 +42,7 @@ jobs:
         run: |
           uv lock --check  # the bundle's Python packages are the ones uv.lock names
           python3 scripts/build_offline_bundle.py
-          cd dist && sha256sum mentat-*.whl mentat-agent.vsix mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
+          cd dist && sha256sum mentat-*.whl mentat-offline.tar.gz install.ps1 install.sh | tee SHA256SUMS
       - name: The offline bundle installs with an empty cache and no network
         run: scripts/check_offline_bundle.sh
       - name: Write the release notes
@@ -62,7 +62,6 @@ jobs:
           name: release-files
           path: |
             dist/mentat-*.whl
-            dist/mentat-agent.vsix
             dist/mentat-offline.tar.gz
             dist/install.ps1
             dist/install.sh
@@ -77,7 +76,6 @@ jobs:
           body_path: notes.md
           files: |
             dist/mentat-*.whl
-            dist/mentat-agent.vsix
             dist/mentat-offline.tar.gz
             dist/install.ps1
             dist/install.sh

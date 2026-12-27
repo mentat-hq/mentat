@@ -10,14 +10,17 @@ mentat --no-notify         no desktop notification (else a silent one while you'
 mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
 mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
 mentat setup [--tier auto|cpu|small|small+|medium|large] [--model NAME] [--dry-run] [--yes]
-                 [--fresh] [--keep-copilot] [--update-vscode] [--skip-vscode]
-mentat update [--ext-only] update to the newest release, with its VS Code extension (`mentat try main` runs the newest code beside it)
+                 [--fresh] [--app-only]   --app-only: the entry in your apps, the page's port, the start with the computer
+mentat web [--dir PATH] [--no-open]   the chat as a page in your browser, for this folder
+mentat web --app           the page in a window of its own, as mentat's icon opens it
+mentat web --boot on|off   start the page with the computer, or no longer
+mentat update              update to the newest release (`mentat try main` runs the newest code beside it)
 mentat models              tiers, what fits, what's downloaded
 mentat demo [--reset|--check]   open a small shop with three bugs to try the agent on; --check: which are fixed
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download a model and switch mentat to it
 mentat config [NAME [VALUE]]   show or save your settings; --reset takes one back, `allowCommands --remove COMMAND` one command
-mentat doctor [--speed]    check everything
+mentat doctor [--speed] [--fix]   check everything; --fix puts mentat back in your apps
 mentat offline on|off|status   download no models and no engine
 mentat uninstall [--models|--ollama]   remove llama.cpp and its settings; --ollama: only Ollama and its models
 mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server; unload --force: also mid-reply
@@ -25,10 +28,10 @@ mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the 
 
 This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.
 
-`mentat uninstall` keeps the `mentat` command, your chats and rules, the VS Code extension and the downloaded models (`--models`
-deletes those too). To remove the command as well, run `uv tool uninstall mentat` afterwards.
+`mentat uninstall` takes mentat out of your apps and ends its start with the computer. It keeps the `mentat` command, your
+chats and rules, and the downloaded models (`--models` deletes those too). To remove the command as well, run `uv tool uninstall mentat` afterwards.
 
-Your settings are in `~/.config/mentat/settings.json`. The first time, mentat takes over what VS Code has. An option such as
+Your settings are in `~/.config/mentat/settings.json`. An option such as
 `--model` or `--no-auto-edit` counts for that chat only. mentat always asks before it changes this folder itself.
 
 ## In a terminal chat
@@ -41,7 +44,7 @@ edits at once, like `/rollback`, and puts your message back in the input to chan
 
 You can ask mentat things while it works. An orchestrator answers at once, and its worker goes on in the background. A change
 to the task reaches the worker at its next step. In a git repository the worker changes files in its own worktree and branch, so
-your files stay as they are, as in VS Code. `mentat --no-worktrees` lets it work in the folder itself. With
+your files stay as they are, as on the page. `mentat --no-worktrees` lets it work in the folder itself. With
 `mentat --no-orchestrator` one agent does everything: a message then waits as "queued" until its next step, and Up takes it back.
 
 `/mode`, `/status`, `/help` and `/thoughts` also work during a run, the other commands after it. Ctrl-C stops the run.

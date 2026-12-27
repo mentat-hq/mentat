@@ -1,5 +1,4 @@
-// Named regions of the mentat panel, dumped at every screenshot by scripts/uicheck/run.mjs (the mockup) and
-// scripts/vscode-real-check.mjs (real VS Code), then paired by name in scripts/mockups/fidelity.py.
+// Named regions of mentat's page, dumped at every screenshot by scripts/uicheck/run.mjs --regions, then paired by name in scripts/mockups/fidelity.py.
 // A region is every visible element with an id, plus every visible match of the class selectors below.
 // To score a new part of the UI, give it an id or add its selector here (docs/mockups.md).
 

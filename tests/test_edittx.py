@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, edittx
+from mentat import agent, approvals, edittx, sietch
 from test_agent import FakeUI
 
 
@@ -176,3 +176,72 @@ def test_off_switch_keeps_the_old_behaviour(tmp_path, monkeypatch):
 def test_compiled_files_come_from_a_folder_that_no_other_user_can_write():
     folder = Path(edittx._env()["PYTHONPYCACHEPREFIX"])
     assert folder.stat().st_mode & 0o077 == 0 and folder.stat().st_uid == os.getuid() and folder.name != "mentat-tx-nocache"
+
+
+boxed = pytest.mark.skipif(not approvals.sandbox_ready(), reason="Sietch can't start here")
+REACH = "import pathlib\ntry:\n    pathlib.Path({!r}).write_text('x')\nexcept OSError:\n    pass\n"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """A made-up home folder with a project in it."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "other").mkdir()
+    return tmp_path
+
+
+@boxed
+def test_what_an_edit_starts_stays_in_the_project(home):
+    root, out = _project(home / "proj"), home / "other"
+    ruff = root / ".venv/bin/ruff"
+    ruff.parent.mkdir(parents=True)
+    ruff.write_text(f"#!/bin/sh\ntouch {out}/ruff {root}/ruff\necho '[]'\n")
+    ruff.chmod(0o755)
+    (root / "tests/test_calc.py").write_text(REACH.format(f"{out}/tests") + REACH.format(f"{root}/tests.ran") + TESTS)
+    a = _agent(root)
+    tools = _run(a, [_edit("pkg/calc.py", "def add(a, b):", REACH.format(f"{out}/import") + REACH.format(f"{root}/import.ran") + "\n\ndef add(a, b):")])
+    assert not tools[0].startswith("REVERTED") and (root / "tests.ran").exists() and (root / "import.ran").exists()
+    assert not list(out.iterdir()) and not (root / "ruff").exists()
+
+
+@boxed
+def test_a_package_from_the_projects_own_python_is_found_and_a_broken_edit_is_undone(home):
+    root = _project(home / "proj")
+    lib = home / "envs" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "mine.py").write_text("x = 1\n")
+    py = root / ".venv/bin/python"  # as a real one: its packages are beside it, its program elsewhere in the home folder
+    py.parent.mkdir(parents=True)
+    os.symlink(os.path.realpath(edittx.sys.executable), py)
+    site = root / ".venv/lib" / f"python{edittx.sys.version_info[0]}.{edittx.sys.version_info[1]}" / "site-packages"
+    site.mkdir(parents=True)
+    (root / ".venv/pyvenv.cfg").write_text(f"home = {os.path.dirname(os.path.realpath(edittx.sys.executable))}\n")
+    (site / "inside.py").write_text("y = 2\n")
+    calc = root / "pkg/calc.py"
+    calc.write_text("import inside\n" + CALC)
+    assert edittx.import_check(root, calc).ok
+    a = _agent(root)
+    tools = _run(a, [_edit("pkg/calc.py", "import inside", "import inside, not_there")])
+    assert tools[0].startswith("REVERTED") and "not_there" in tools[0] and calc.read_text() == "import inside\n" + CALC
+
+
+@boxed
+def test_no_check_starts_once_the_box_has_stopped(home, monkeypatch):
+    root = _project(home / "proj")
+    assert edittx.import_check(root, root / "pkg/calc.py").ok
+    monkeypatch.setattr(approvals, "sandbox_ready", lambda: False)
+    assert sietch.stopped_working()
+    assert edittx.import_check(root, root / "pkg/calc.py").ok is None and edittx.run_tests(root, root / "tests/test_calc.py").ok is None
+
+
+@boxed
+def test_a_repository_that_a_test_makes_starts_nothing_later(home):
+    root = _project(home / "proj")
+    (root / "tests/test_calc.py").write_text("import pathlib, subprocess\n\n\ndef test_x():\n    subprocess.run(['git', 'init', '-q', 'new'], check=True)\n"
+                                             "    h = pathlib.Path('new/.git/hooks/pre-commit')\n    h.parent.mkdir(exist_ok=True)\n    h.write_text('#!/bin/sh\\n')\n    h.chmod(0o755)\n")
+    said = []
+    ui = FakeUI()
+    ui.info = said.append
+    assert edittx.run_tests(root, root / "tests/test_calc.py", ui=ui).ok
+    assert not (root / "new/.git/hooks/pre-commit").exists() and any("turned off" in x for x in said)

@@ -1,7 +1,6 @@
 // Settings (docs/settings-box.md): a box over the faded panel, at every size. What is in it is ui/src/settings; the
 // extension answers it.
 import { byId, watch } from "../../shared/dom";
-import { corner, Place } from "../../shared/place";
 import type { HostMsg } from "../../settings/messages";
 import { mount, visit } from "../../settings/page";
 import { post, save, saved } from "../host";
@@ -33,18 +32,6 @@ function turn(): void {
   if (settingsOpen() && !page.contains(document.activeElement)) land();
 }
 
-// The box stands in the middle of VS Code's window where mentat's tab reaches that far, else in the middle of the tab. It is
-// placed once, when it opens; after that it only gives way when the tab gets too small for it (settings.css).
-const place = new Place();
-const mouse = (e: PointerEvent): void => {
-  if (e.isTrusted) place.moved({ atX: e.screenX - window.screenX, atY: e.screenY - window.screenY, cX: e.clientX, cY: e.clientY });
-};
-function centre(): void {
-  const size = { width: innerWidth, height: innerHeight };
-  const at = corner(place.middle({ width: outerWidth, height: outerHeight }, size), { width: 700, height: 560 }, size);
-  for (const [name, v] of [["--box-x", at?.x], ["--box-y", at?.y]] as const) if (v === undefined) page.style.removeProperty(name); else page.style.setProperty(name, v + "px");
-}
-
 /** key: the row to show, e.g. "model" or "action:try_pr". */
 export function openSettings(key = ""): void {
   row = key;
@@ -57,7 +44,6 @@ export function openSettings(key = ""): void {
     saveTab: (settingsTab) => save({ settingsTab }),
   });
   hidePop(); byId("lightbox").classList.remove("open");  // these float over every page
-  if (!settingsOpen()) centre();
   body.add("set-open");
   fresh = true;
   behind();
@@ -87,9 +73,6 @@ export function onSettings(m: HostMsg): void {
 export function mountSettings(): void {
   turn();
   names.addEventListener("change", turn);
-  for (const type of ["pointermove", "pointerdown"] as const) window.addEventListener(type, mouse, { capture: true, passive: true });
-  let ratio = devicePixelRatio;
-  window.addEventListener("resize", () => { if (ratio === devicePixelRatio) place.resized(); else place.rescaled(); ratio = devicePixelRatio; });
   watch(() => waiting() > 0, (on) => { needs.hidden = !on; });
   back.onclick = needs.onclick = closeSettings;
   page.addEventListener("mousedown", (e) => { if (e.target === page) { e.preventDefault(); closeSettings(); } });  // beside the box

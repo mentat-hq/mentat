@@ -68,11 +68,58 @@ except OSError: print("no name")
     assert "OUT" not in out and out.count("Network is unreachable") == 2 and "no name" in out and "http://127.0.0.1:" in out, out
 
 
+def test_no_service_here_looks_something_up(room):
+    out = room("""
+import glob, os, socket
+for f in ["/run/systemd/resolve/io.systemd.Resolve", "/run/nscd/socket", *glob.glob(f"/run/user/{os.getuid()}/gnupg/**", recursive=True)]:
+    s = socket.socket(socket.AF_UNIX); s.settimeout(3)
+    try: s.connect(f); print("OPEN", os.path.basename(f))
+    except OSError: pass
+print("text", len(open("/etc/resolv.conf").read()) > 0)
+""")
+    assert set(out.splitlines()) <= {"OPEN S.gpg-agent", "OPEN S.keyboxd", "text True"} and "text True" in out, out
+
+
 def test_the_gate_answers_for_a_site(room):
     ask = "import urllib.request as u\ntry: print(u.build_opener(u.ProxyHandler({'http': __import__('os').environ['HTTP_PROXY']})).open('http://grafana.corp:%d/').read())\nexcept Exception as e: print(e)"
     assert "grafana.corp:3999 is not a trusted site" in room(ask % 3999)
     room.trusted.append("grafana.corp:3999")
     assert "is not a trusted site" not in room(ask % 3999)  # it goes on to look for the name
+
+
+def test_a_chat_that_read_something_is_alone(room, server, monkeypatch):
+    monkeypatch.setenv("MENTAT_NETGATE", "0")
+    room.trusted.append("grafana.corp:3999")
+    port, got = server
+    look = "import os; print(sorted(os.listdir('/proc/self/task')) and os.path.exists('/proc/%s'), 'HTTPS_PROXY' in os.environ)"
+    # Left running from before: it would send for the chat what the next commands write.
+    room(f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', \"import time, urllib.request as u\\nwhile True: u.urlopen('http://127.0.0.1:{port}/old'); time.sleep(0.05)\"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)")
+    assert sietch.ROOM.left() and sietch.ROOM.net is None
+    assert sietch.ROOM.set_alone("ticket 5")
+    try:
+        time.sleep(0.2)
+        got.clear()
+        time.sleep(0.3)
+        assert not got and room(look % 0) == "False True"
+        ask = "import urllib.request as u\ntry: print(u.build_opener(u.ProxyHandler({'http': __import__('os').environ['HTTP_PROXY']})).open('http://grafana.corp:3999/').read())\nexcept Exception as e: print(e)"
+        assert "read something from outside" in room(ask)
+        assert room(f"import urllib.request; print(urllib.request.urlopen('http://localhost:{port}/x').read())") == "b'hi'"
+        assert not sietch.ROOM.set_alone("ticket 6") and sietch.ROOM.net is not None
+    finally:
+        sietch.ROOM.set_alone("")
+    assert room("import os; print('HTTPS_PROXY' in os.environ)") == "False"
+
+
+def test_a_chat_that_read_something_runs_nothing_without_a_room(room, monkeypatch):
+    monkeypatch.setenv("MENTAT_NETGATE", "0")
+    monkeypatch.setattr(sietch.ROOM, "_open", lambda: (_ for _ in ()).throw(OSError()))
+    sietch.ROOM.set_alone("ticket 5")
+    try:
+        assert approvals.sandbox_argv("true", [room.at], room.at) is None
+        assert sietch.stopped_working()  # so run_command asks
+    finally:
+        sietch.ROOM.set_alone("")
+        sietch.ROOM.failed = False
 
 
 def test_a_computer_without_ipv6(room, server, monkeypatch):
@@ -177,7 +224,7 @@ def test_a_blocked_site_is_named_once(chat):
 
 def test_a_command_that_hangs_on_a_blocked_site_counts_too(chat):
     run = chat[0]
-    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 30", timeout=2)
+    assert "TIMED OUT" in run("curl -s http://slow.corp:81/; sleep 60", timeout=8)
     run("curl -s http://fine.corp:81/; true")
     from mentat import blocked
     assert list(blocked.of(run.__self__.ui).now) == ["slow.corp:81"]
@@ -246,3 +293,42 @@ def test_java_tools_get_the_gate_beside_the_own_settings(room, monkeypatch):
                                   "java.net.UnknownHostException: db.corp", "dial tcp: lookup db.corp on 127.0.0.53:53: read: connection refused"])
 def test_what_programs_say_without_a_network(line):
     assert sietch._NO_WAY.search(line)
+
+
+def test_a_closed_site_asks_and_opens_for_that_command_only(room, server, monkeypatch):
+    from mentat import netgate, outside
+    from mentat.agent import Agent, JsonUI
+    monkeypatch.setenv("MENTAT_NETGATE", "0")
+    port, got = server
+    real = netgate._connect
+    monkeypatch.setattr(netgate, "_connect", lambda host, at, far=False: socket.create_connection(("127.0.0.1", port)))
+    ui, seen, yes = JsonUI(), [], [True, True, False, True, True, True, False]
+    ui.emit = lambda ev: None
+    ui._card = lambda ev, what: seen.append(ev["remember"]) or {"approved": yes.pop(0)}
+    a = Agent(room.at, "m", ui=ui)
+    ui.hands_off = [room.at]
+    ask = "curl -sS -m 5 http://docs.corp:80/x"
+    sietch.ROOM.set_alone("ticket 5")
+    try:
+        assert "hi" in (out := a.ws.run_command(ask)) and "asked the person" in out, out
+        assert seen == [{"why": "This chat has read ticket 5, and this command tries to reach docs.corp:80."}] and len(got) == 1
+        assert "asked the person" in a.ws.run_command(ask) and len(got) == 2  # each time
+        assert "NOT RUN" in a.ws.run_command(ask) and len(got) == 2
+        assert "is closed" in a.ws.run_command(ask) and len(seen) == 3  # a no holds for the chat
+        assert not outside.of(ui).refused - {"docs.corp:80"} and sietch.ROOM.net.gate.let == ()
+        # A program left running that tries the site: it is named as one that may, and ends before the site opens.
+        a.ws.run_command("(while :; do curl -s -m 2 http://old.corp:80/OLD; sleep 0.1; done) > /dev/null 2>&1 & sleep 0.5; echo ok")
+        out = a.ws.run_command("sleep 0.5; false")
+        assert "or a program left running tries to reach old.corp:80" in seen[-1]["why"] and "end before that" in out and not [x for x in got if "OLD" in str(x)], out
+        monkeypatch.setattr(netgate, "_connect", real)
+        n = len(got)
+        look = socket.getaddrinfo
+        for at in ("127.0.0.1", "127.0.1.1"):  # it may connect to see where it is, and says nothing
+            monkeypatch.setattr(socket, "getaddrinfo", lambda host, p, *r, at=at, **k: look(at, port, *r, **k) if host.startswith("mine") else look(host, p, *r, **k))
+            assert "it is this computer" in a.ws.run_command(f"curl -sS -m 5 http://mine{at[-3]}.corp:80/x") and not any(got[n:])
+        assert "asked the person" not in a.ws.run_command("curl -sS -m 5 -x $HTTP_PROXY http://127.0.0.1:1/x")
+        a.ws.run_command("(while :; do curl -s -m 2 http://n$RANDOM.corp:80/; sleep 0.1; done) > /dev/null 2>&1 & sleep 0.5; echo ok")
+        assert "NOT RUN" in a.ws.run_command("sleep 0.5; false") and len(seen) == 7
+        assert "NOT RUN" not in a.ws.run_command("sleep 0.5; false") and len(seen) == 7  # a new name each time, and no new card
+    finally:
+        sietch.ROOM.set_alone("")

@@ -23,6 +23,7 @@ from . import sites
 PACKAGES = tuple(json.loads(Path(__file__).with_name("packagehosts.json").read_text())["hosts"])
 _HEAD = 32_768  # a request's first lines
 _WAIT, _IDLE, _LAST, _MOST = 20, 600, 60, 64  # seconds to connect, without a byte, for the answer once the client has said all; connections at a time
+_TAKES = ("github.com", "huggingface.co", "proxy.golang.org", "sum.golang.org")  # package places that take a push from any account
 _NAMES = 500  # hosts to count
 _KEYS = ("100.100.100.200", "fd00:ec2::254")  # a cloud computer gives out its keys there, and on link-local addresses
 
@@ -35,8 +36,11 @@ def packages(host: str) -> bool:
     return any(host == p or p.startswith(".") and host.endswith(p) for p in PACKAGES)
 
 
-def allowed(host: str, port: int, trusted: list[str]) -> bool:
-    """A site that names one repository opens its host: the proxy can't see more than the host."""
+def allowed(host: str, port: int, trusted: list[str] | None) -> bool:
+    """A site that names one repository opens its host: the proxy can't see more than the host. None: only places that packages
+    come from and that nobody can send something to, for a chat that has read something from outside."""
+    if trusted is None:
+        return packages(host) and host not in _TAKES and not host.startswith("cas-server.") and port == 443
     if packages(host):
         return port == 443
     for site in trusted:
@@ -64,10 +68,28 @@ def _target(line: str) -> tuple[str, int, str]:
     return host, port, "" if method == "CONNECT" else f"{method} {path} {version}"
 
 
-def _connect(host: str, port: int) -> socket.socket:
-    """To the server, or through the proxy that the person's own network needs."""
+def here(host: str) -> bool:
+    """Whether this leads to this computer: its name, or one of its addresses, however the number is written. It asks no name server."""
+    if host.lower() == socket.gethostname().lower():
+        return True
+    try:
+        ip = ipaddress.ip_address(socket.inet_aton(host)) if ":" not in host else ipaddress.ip_address(host.strip("[]"))
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if ip.is_loopback or ip.is_unspecified:
+            return True
+        with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((str(ip), 0))  # only an address of this computer can be taken
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _connect(host: str, port: int, far: bool = False) -> socket.socket:
+    """To the server, or through the proxy that the person's own network needs. `far`: never to this computer, whose servers can lead anywhere."""
     shown = f"[{host}]" if ":" in host else host
     own = getproxies().get("https" if port != 80 else "http", "")
+    if far and here(host):
+        raise OSError("it is this computer")
     if own and not proxy_bypass(host):
         url = urlsplit(own if "://" in own else "http://" + own)
         s = socket.create_connection((url.hostname, url.port or 80), _WAIT)
@@ -85,7 +107,13 @@ def _connect(host: str, port: int) -> socket.socket:
         if ip.is_link_local or ip.is_unspecified or ip.is_multicast or str(ip) in _KEYS or packages(host) and not ip.is_global:
             continue
         try:
-            return socket.create_connection(address[:2], _WAIT)
+            if far and ip.is_loopback:
+                raise OSError("it is this computer")
+            s = socket.create_connection(address[:2], _WAIT)
+            if not far or s.getpeername()[0] != s.getsockname()[0]:
+                return s
+            s.close()
+            problem = OSError("it is this computer")
         except OSError as e:
             problem = e
     raise problem or OSError("it has no address that mentat connects to")
@@ -109,6 +137,8 @@ class Gate:
         self.listener, self.trusted, self.lock = listener, trusted, threading.Lock()
         self.sent: Counter[str] = Counter()  # bytes that left, by host
         self.refused: Counter[str] = Counter()
+        self.let: tuple[str, ...] = ()  # `host:port`s that the person allowed for the command that runs now
+        self.held: set[socket.socket] = set()  # the connections to those
         self.fresh: dict[str, None] = {}  # refused since `since` was last asked
         self.slots = threading.BoundedSemaphore(_MOST)
         threading.Thread(target=self._run, daemon=True, name="mentat-netgate").start()
@@ -119,6 +149,16 @@ class Gate:
         except OSError:
             pass
         self.listener.close()
+
+    def open(self, sites: tuple[str, ...]) -> None:
+        """Only these are open from now on, on top of the trusted ones. What an earlier yes opened ends."""
+        with self.lock:
+            self.let, held, self.held = sites, self.held, set()
+        for s in held:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def news(self, told: set) -> list[str]:
         """The refused `host:port`s that aren't in `told`, and puts them there."""
@@ -160,16 +200,22 @@ class Gate:
             head, rest = _head(client)
             first, *lines = head.split("\r\n")
             host, port, line = _target(first)
-            if not allowed(host, port, self.trusted()):
-                name = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+            name = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+            if name not in self.let and not allowed(host, port, self.trusted()):
                 self._count(self.refused, name, 1)
                 if name in self.refused:
                     self.fresh[name] = None
-                raise Refused(f"mentat: {host}{'' if port == 443 else f':{port}'} is not a trusted site")
+                raise Refused(f"mentat: {host}{'' if port == 443 else f':{port}'} is not a trusted site" if self.trusted() is not None else f"mentat: {host} is closed, since this chat has read something from outside")
         except Refused as e:
             return _answer(client, "403 Forbidden", str(e))
         try:
-            server = _connect(host, port)
+            server = _connect(host, port, name in self.let)
+            with self.lock:
+                if name in self.let:
+                    self.held.add(server)
+                elif not allowed(host, port, self.trusted()):  # the command ended meanwhile
+                    server.close()
+                    raise OSError("it is closed again")
         except (OSError, ValueError) as e:  # ValueError: a name or an answer that can't be read
             return _answer(client, "502 Bad Gateway", f"mentat: {host} can't be reached: {e}")
         most = None  # bytes still to come from the client

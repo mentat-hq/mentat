@@ -3,88 +3,26 @@
 //   node scripts/uicheck/page.mjs [--shot FILE.png]
 // From Windows into WSL (.github/workflows/wsl-page.yml): --serve in WSL starts mentat and prints its address, and
 // --open ADDRESS runs the browser's part against it.
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
-import { engineEnv, homeEnv } from "./engine_env.mjs";
+import { address, browser, children, end, fakeModel, ok, sleep, start, temp, until } from "./page_browser.mjs";
+import { MENTAT_WEB, pageHome, python } from "./page_start.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), ROOT = path.join(HERE, "..", "..");
 const word = (name) => process.argv[process.argv.indexOf(name) + 1 || Infinity];
 const shot = word("--shot"), given = word("--open"), serve = process.argv.includes("--serve");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-page-"));
-const children = [];
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const start = (cmd, args, env) => {
-  const p = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], cwd: temp });
-  p.said = "";
-  for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { p.said += d; });
-  children.push(p);
-  return p;
-};
-const until = async (what, ready, ms = 20000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) { const v = await ready(); if (v) return v; }
-  throw new Error("waited for " + what);
-};
-const ok = (yes, what) => { if (!yes) throw new Error(what); console.log("ok   " + what); };
-
-async function browser() {
-  const exe = [process.env.MENTAT_UICHECK_CHROME, "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/opt/pw-browsers/chromium"]
-    .find((c) => c && fs.existsSync(c));
-  if (!exe) throw new Error("no Chromium/Chrome found; set MENTAT_UICHECK_CHROME");
-  const p = start(exe, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0",
-    "--user-data-dir=" + path.join(temp, "profile"), "--no-first-run", "about:blank"], {});
-  const url = (await until("Chrome", () => p.said.match(/listening on (ws:\S+)/), 60000))[1];
-  const ws = new WebSocket(url);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-  let n = 0;
-  const waiting = new Map(), errors = [];
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) { waiting.get(m.id)(m); waiting.delete(m.id); }
-    else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const call = (method, params = {}, sessionId) => new Promise((r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
-  const open = async (address) => {
-    const { targetId } = (await call("Target.createTarget", { url: "about:blank" })).result;
-    const { sessionId } = (await call("Target.attachToTarget", { targetId, flatten: true })).result;
-    const cdp = (method, params) => call(method, params, sessionId);
-    const run = async (expression) => {
-      const r = (await cdp("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, allowUnsafeEvalBlockedByCSP: false })).result;
-      if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || "evaluate failed");
-      return r?.result?.value;
-    };
-    await cdp("Page.enable"); await cdp("Runtime.enable");
-    await cdp("Page.navigate", { url: address });
-    return { cdp, run, targetId };
-  };
-  return { open, errors, close: () => call("Browser.close") };
-}
-
 let look = async () => "", failed = 0;  // look: what the chat says, for a failure
 const evil = "<img src=x onerror='window.pwned=1'><script>window.pwned=1</script>", project = path.join(temp, "project");
-const address = async (p) => (await until("mentat's address", () => { if (p.exitCode) throw new Error(p.said); return p.said.match(/http:\S+#\S+/); }))[0];
 
 // Starts the fake model. Gives back what starts `mentat web`.
 async function setup() {
-  const home = path.join(temp, "home");
   fs.mkdirSync(project);
-  const env = { ...homeEnv(home, false), PYTHONPATH: path.join(ROOT, "src"), MENTAT_NO_GPU_PROBE: "1", MENTAT_HW: "full" };
-  fs.mkdirSync(path.join(home, ".config", "mentat"), { recursive: true });
-  fs.writeFileSync(path.join(home, ".config", "mentat", "access.json"), JSON.stringify({ trusted_folders: [fs.realpathSync(project)] }));
-  fs.writeFileSync(path.join(home, ".config", "mentat", "settings.json"), JSON.stringify({ orchestrator: false, workerWorktrees: false }));
-  fs.writeFileSync(path.join(temp, "model.json"), JSON.stringify({ model: "fake:1b", turns: [
+  const modelUrl = await fakeModel({ model: "fake:1b", turns: [
     { when: "make it", steps: [{ tool: { name: "run_command", arguments: { command: "python3 -c \"open('made.txt','w').write('yes')\"" } } }] },
-    { when: "say it", steps: [{ say: "Here you are: " + evil + " [link](javascript:window.pwned=1) and `code`" }] }], default: "All done." }));
-  const probe = http.createServer().listen(0, "127.0.0.1");
-  const modelPort = await until("a free port", () => probe.address()?.port);
-  probe.close();
-  const model = start("python3", [path.join(HERE, "fake_ollama.py"), path.join(temp, "model.json"), "--port", String(modelPort)], {});
-  await until("the fake model", () => model.said.includes("fake model on"));
-  Object.assign(env, engineEnv(ROOT, `http://127.0.0.1:${modelPort}`, false));
-  const python = fs.existsSync(path.join(ROOT, ".venv", "bin", "python")) ? path.join(ROOT, ".venv", "bin", "python") : "python3";
-  return () => start(python, ["-m", "mentat", "web", "--no-open", "--dir", project], env);
+    { when: "say it", steps: [{ say: "Here you are: " + evil + " [link](javascript:window.pwned=1) and `code`" }] }], default: "All done." });
+  const env = pageHome(ROOT, path.join(temp, "home"), project, { orchestrator: false, workerWorktrees: false }, modelUrl);
+  return () => start(python(ROOT), [...MENTAT_WEB, "--no-open", "--dir", project], env);
 }
 
 async function main() {
@@ -92,7 +30,7 @@ async function main() {
   if (serve) { console.log(first); await new Promise((r) => mentat.on("exit", r)); return; }
 
   const b = await browser(), page = await b.open(first);
-  const text = () => page.run("document.body.innerText"), log = () => page.run("document.getElementById('log')?.innerText || ''");
+  const text = () => page.run("document.body?.innerText || ''"), log = () => page.run("document.getElementById('log')?.innerText || ''");
   await until("the chat", () => page.run("!!document.getElementById('input') && !document.body.classList.contains('boot')"));
   const past = (await page.cdp("Page.getNavigationHistory")).result.entries.map((e) => e.url);
   ok(!(await page.run("location.href")).includes("#") && !past.some((u) => u.includes("#")), "the one-time code is gone from the address and from history");
@@ -104,6 +42,10 @@ async function main() {
   await press("Once");
   await until("the answer", async () => (await log()).includes("All done."));
   ok(given || fs.readFileSync(path.join(project, "made.txt"), "utf8") === "yes", "a message, a yes on the command's card, and the answer");
+  await page.run(`(() => { const real = fetch; window.posted = []; window.fetch = (at, o) => { posted.push(o.body); return real(at, o); };
+    Object.defineProperty(document, "hasFocus", { value: () => false, configurable: true }); dispatchEvent(new Event("blur")); delete document.hasFocus; })()`);
+  await until("word that you left", () => page.run(`posted.some((b) => b === '{"type":"seen","on":false}')`));
+  ok(true, "mentat hears when you leave the page, so it can notify you");
   if (shot) {
     await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 760, deviceScaleFactor: 1, mobile: false });
     fs.writeFileSync(shot, Buffer.from((await page.cdp("Page.captureScreenshot")).result.data, "base64"));
@@ -151,7 +93,7 @@ async function main() {
   ok(await log() === seen, "nothing from another website reached the chat");
 
   const again = await b.open(first);
-  await until("the used address", async () => (await again.run("document.body.innerText")).includes("mentat stopped"));
+  await until("the used address", async () => (await again.run("document.body?.innerText || ''")).includes("mentat stopped"));
   ok(!(await again.run("!!sessionStorage.getItem('mentat-key')")), "the same address doesn't work a second time");
 
   if (given) { ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : "")); server.closeAllConnections(); return b.close(); }
@@ -161,9 +103,17 @@ async function main() {
   await until("the chat in the next tab", () => next.run("(document.getElementById('log')?.innerText || '').includes('Here you are')"));
   await until("the first tab", async () => (await text()).includes("mentat stopped or went on in another tab"));
   ok(true, "a second `mentat web` opens the running chat, and the first tab says so");
+  await page.run(`(() => { window.posted = []; window.fetch = async (at) => { posted.push(at); return new Response("{}"); };
+    for (const kind of ["focus", "blur"]) dispatchEvent(new Event(kind)); })()`);
+  await sleep(300);
+  ok(await page.run("posted.length === 0"), "a tab that is over sends nothing more");
 
+  await next.run("dispatchEvent(new Event('beforeunload'))");  // Firefox: a reload breaks the stream between this and "pagehide"
   mentat.kill("SIGTERM");
-  await until("the page's end", async () => (await next.run("document.body.innerText")).includes("mentat stopped"));
+  await until("mentat's end", () => mentat.exitCode !== null);
+  await sleep(300);
+  ok(await next.run("!!sessionStorage.getItem('mentat-key') && !document.querySelector('.page-over')"), "a page that is being left keeps its key for the reload");
+  await until("the page's end", async () => (await next.run("document.body?.innerText || ''")).includes("mentat stopped"));
   ok(!(await next.run("sessionStorage.getItem('mentat-key')")), "when mentat stops, the page forgets its key and doesn't come back by itself");
   await until("mentat's end", () => mentat.exitCode !== null);
   const third = await address(web());
@@ -177,10 +127,5 @@ try { await main(); } catch (e) {
   failed = 1;
   console.error("FAIL " + e.message + "\nThe chat: " + (await Promise.race([look().catch(() => ""), sleep(2000)])));
   for (const c of children) if (c.exitCode) console.error(c.said.slice(-1500));
-} finally {
-  for (const c of children) c.kill("SIGTERM");
-  await sleep(1000);
-  for (const c of children) if (c.exitCode === null) c.kill("SIGKILL");
-  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
-}
+} finally { await end(); }
 process.exit(failed);

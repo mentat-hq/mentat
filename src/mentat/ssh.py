@@ -335,6 +335,9 @@ def _simple_read_only(words: list[str]) -> bool:
     return False
 
 
+_ASKS_OTHERS = re.compile(r"\b(?:dig|host|nslookup|getent|ping|whois|traceroute)\b|\bsort\b[^|;&]*\s--co")  # a name they look up can carry text
+
+
 def is_read_only(command: str) -> bool:
     """True when every part of the command only looks (status, logs, listing files): safe to run on a host
     without a card. Anything mentat can't see through (redirects to files, $(...), background) is not."""
@@ -666,7 +669,8 @@ class SSHManager:
                     + (", ".join(h.alias for h in self.list_hosts()) or "(none)") + "."}
         alias = h.alias
         r = self.rules(alias)
-        d = self._decide(alias, action, text, r)
+        from . import outside
+        d = outside.remote(self._decide(alias, action, text, r), action == "read" or action == "exec" and is_read_only(text) and not _ASKS_OTHERS.search(text))
         if r.get("damaged"):
             d["remember"]["why"] += f". The file with your host rules has to be repaired: {r['damaged']}"
         return d
@@ -766,31 +770,6 @@ class SSHManager:
             host,
             remote_cmd,
         ]
-
-    # The person's terminal runs inside one tmux session per host where the host has tmux, so closing the tab (or a
-    # dropped connection) only detaches it: the next click on the terminal button is back in the same shell, with
-    # its scrollback and whatever was running. `exit` in that shell ends it for good. Without tmux: a plain login shell.
-    TERMINAL_SESSION = "mentat-term"
-    # tmux is not exec'd: if it can't start (the host doesn't know this terminal type), the plain shell still opens.
-    # Only this session's options are set (never the person's global tmux config): no status bar, so it looks like a
-    # plain terminal, and the mouse wheel scrolls its history.
-    TERMINAL_REMOTE = ("sh -c 'command -v tmux >/dev/null 2>&1 && tmux new-session -A -s " + TERMINAL_SESSION
-                       + ' \\; set-option status off \\; set-option mouse on || exec "${SHELL:-/bin/sh}" -l\'')
-
-    def terminal_argv(self, alias: str, resume: bool = True) -> list[str]:
-        """An interactive ssh for the person (the Hosts view's terminal button): same config, same ControlMaster
-        socket (so a session mentat already opened, even a password one, is reused) and the keys trusted on a card.
-        With resume it attaches to (or starts) the host's tmux session TERMINAL_SESSION; the alias stays the last
-        argument (the extension checks that), so the remote command rides in ssh options."""
-        h = self.host(alias)
-        if h is None:
-            raise ValueError(f"{alias!r} isn't a host in ~/.ssh/config")
-        if self._is_self(h.alias):
-            raise ValueError(f"{alias} is this machine; open a local terminal instead")
-        base = self._base(h.alias)
-        keep = ["-o", "RequestTTY=yes", "-o", f"RemoteCommand={self.TERMINAL_REMOTE}"] if resume else []
-        return base[:1] + ["-o", "ControlMaster=auto"] + base[1:] + self._known_hosts_opt(h.alias) + \
-            ["-o", "ControlPersist=10m"] + keep + [h.alias]
 
     def connected(self, host: str) -> bool:
         try:

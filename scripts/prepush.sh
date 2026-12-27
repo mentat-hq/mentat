@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Local gate before a push, run by .githooks/pre-push. Same checks as CI's "checks" job, plus the runtime of the
 # suite against this machine's baseline, so a slow PR shows up here as a number instead of a CI timeout.
-#   MENTAT_PREPUSH_REAL=1|0   force the real VS Code run on or off (default: on where `git config mentat.realCheck true` was set)
 #   MENTAT_PREPUSH_MAIN_S=N   baseline suite time in seconds, instead of the saved one
 # Never bypass with --no-verify: fix the failure. The suite-time comparison is advisory (a warning, never a failure).
 set -uo pipefail
@@ -21,7 +20,7 @@ if [ -z "${MENTAT_PREPUSH_SCOPE:-}" ] && command -v systemd-run >/dev/null; then
   echo "prepush: no systemd scope here, so no memory cap" >&2
 fi
 for d in /tmp "${TMPDIR:-/tmp}" "$HOME/snap/chromium/common"; do
-  [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' -o -name 'mentat-vsix-*' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
+  [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -user "$(id -u)" \( -name 'mentat-sandbox-*' -o -name 'mentat-uicheck-*' -o -name 'mentat-pr-*.md' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
 done
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mentat"; mkdir -p "$CACHE"
 TIMEOUT_S=900  # ci.yml "checks" timeout-minutes: 15
@@ -38,13 +37,11 @@ fi
 python3 -m compileall -q -f src tests scripts >/dev/null || fail "python compile"
 uv run --group dev ruff check --select F,E9,B006,B011,B018,B023 src tests scripts || fail "ruff lint"
 python3 scripts/ci_guards.py || fail "ci_guards"
-node --check vscode-extension/extension.js || fail "extension syntax"
-node scripts/webcheck.mjs vscode-extension/extension.js || fail "webview script syntax"
-if grep -qE '^(ui|vscode-extension)/|^scripts/(uicheck|mockups)/|^src/mentat/events\.json$' <<<"$files"; then
+node scripts/webcheck.mjs || fail "the page's scripts and controls"
+if grep -qE '^(ui|src/mentat/page|scripts/(uicheck|mockups))/|^src/mentat/events\.json$' <<<"$files"; then
   [ ui/node_modules/.package-lock.json -nt ui/package-lock.json ] || npm ci --ignore-scripts --no-audit --no-fund --prefix ui >/dev/null || fail "npm ci in ui"
   npm run --silent check --prefix ui || fail "Solid views"
 fi
-node --check scripts/vscode-real-check.mjs || fail "real-check script syntax"
 
 # The baseline is this machine's own suite time, so the delta compares like with like (CI's "checks" job runs
 # on other hardware and includes setup). It is seeded by the first run, kept for 7 days (so slow creep shows),
@@ -86,34 +83,13 @@ echo "prepush: $line"
 [ "$st" = warn ] && echo "prepush: WARNING (advisory, push not blocked): $line"
 
 if python3 -I -c 'import sys; sys.path.insert(0,"scripts"); import prepush_lib as p; sys.exit(0 if p.ui_changed(sys.stdin.read().split()) else 1)' <<<"$files"; then
-  real="${MENTAT_PREPUSH_REAL:-}"
-  if [ -z "$real" ]; then
-    want=$(git config --type=bool --get mentat.realCheck 2>/dev/null); rc=$?  # 1: not set, 128: not a yes or no
-    [ $rc -le 1 ] || echo "prepush: WARNING: mentat.realCheck is not true or false, so the real VS Code check is off" >&2
-    [ "$want" = true ] && real=1 || real=0
-  fi
   if command -v google-chrome chromium chromium-browser >/dev/null 2>&1; then
     # They mostly wait: on 4 cores 166 recipes took 167 s with 8 at a time, 320 s with 4. A bigger PC keeps run.mjs's 6.
     pages=$(python3 -c 'import os; n = os.cpu_count() or 1; print(6 if n >= 6 else min(8, 2 * n))')
     MENTAT_UICHECK_SOLID_DEV=1 node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --jobs "${pages:-4}" || fail "uicheck"
+    node scripts/uicheck/page.mjs && node scripts/uicheck/page_use.mjs || fail "the page"
   else
     echo "prepush: no Chromium here, skipped uicheck"
-  fi
-  if [ "$real" = 1 ]; then
-    mapfile -t real_list < <(python3 -I scripts/prepush_lib.py real-recipes scripts/uicheck/real/*.json)
-    if [ ${#real_list[@]} -gt 0 ]; then
-      mapfile -t sshdirs < <(python3 -I scripts/prepush_lib.py ssh-hosts "${real_list[@]}")
-      started=()
-      for d in ${sshdirs[@]+"${sshdirs[@]}"}; do
-        if [ ! -f "$d/ssh_config" ]; then scripts/ssh-test-hosts.sh up "$d" || fail "ssh test hosts"; started+=("$d"); fi
-      done
-      real_rc=0
-      node scripts/vscode-real-check.mjs --regions "${real_list[@]}" || real_rc=$?
-      for d in ${started[@]+"${started[@]}"}; do scripts/ssh-test-hosts.sh down "$d" || true; done
-      [ $real_rc -eq 0 ] || fail "real VS Code check"
-    fi
-  else
-    echo "prepush: real VS Code check skipped (MENTAT_PREPUSH_REAL=1 runs it once, 'git config mentat.realCheck true' always). CI doesn't run it for a PR."
   fi
 fi
 echo "prepush: ok"

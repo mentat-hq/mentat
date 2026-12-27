@@ -1,703 +1,658 @@
 {
  "_doc": "Every message type between the agent, extension.js and the panel scripts, and which sides use it. Edit this first when you add or rename a type; tests/test_events.py checks it. Type names only, not payloads.",
  "events": {
-  "access": [
-   "agent"
-  ],
   "action": [
-   "extension",
-   "panel"
+   "page"
   ],
   "add_read_folder": [
-   "extension"
+   "page"
   ],
   "allow_list": [
-   "extension",
-   "panel"
+   "mentat",
+   "page"
   ],
   "answer": [
-   "extension",
-   "panel"
+   "mentat",
+   "page"
   ],
   "answered": [
-   "agent"
+   "mentat"
   ],
   "approval": [
-   "extension",
-   "panel"
+   "mentat",
+   "page"
   ],
   "approve_access": [
-   "agent",
-   "extension",
-   "panel"
+   "mentat",
+   "page"
   ],
   "approve_command": [
-   "agent",
-   "extension",
-   "panel"
+   "mentat",
+   "page"
   ],
   "approve_edit": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "array": [
-   "extension"
+   "mentat",
+   "page"
   ],
   "ask": [
-   "agent",
-   "extension",
-   "panel"
+   "mentat",
+   "page"
   ],
   "asked": [
-   "agent",
-   "panel"
+   "mentat",
+   "page"
   ],
   "attach": [
-   "extension"
+   "mentat"
   ],
   "attach_context": [
-   "extension",
-   "panel"
+   "page"
   ],
   "attach_diff": [
-   "extension",
-   "panel"
+   "page"
   ],
   "attach_image": [
-   "extension",
-   "panel"
+   "page"
   ],
   "auto_menu": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "boolean": [
-   "extension"
-  ],
-  "cancel": [
-   "extension"
-  ],
-  "cancelled": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "chats": [
-   "extension",
-   "panel"
-  ],
-  "chats_act": [
-   "extension",
-   "panel"
-  ],
-  "chats_shown": [
-   "extension",
-   "panel"
-  ],
-  "check_diagnostics": [
-   "agent",
-   "extension"
-  ],
-  "checklist": [
-   "agent",
-   "panel"
-  ],
-  "checkpoint": [
-   "agent",
-   "panel"
-  ],
-  "clear": [
-   "extension"
-  ],
-  "clear_history": [
-   "extension"
-  ],
-  "cleared": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "close_settings": [
-   "extension",
-   "panel"
-  ],
-  "compact": [
-   "extension",
-   "panel"
-  ],
-  "context": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "context_changed": [
-   "agent",
-   "panel"
-  ],
-  "delete_sessions": [
-   "extension"
-  ],
-  "details": [
-   "extension",
-   "panel"
-  ],
-  "details_act": [
-   "extension",
-   "panel"
-  ],
-  "details_show": [
-   "extension",
-   "panel"
-  ],
-  "diagnostics": [
-   "extension"
-  ],
-  "diff_shown": [
-   "extension",
-   "panel"
-  ],
-  "done": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "draft": [
-   "extension",
-   "panel"
-  ],
-  "edit": [
-   "agent",
-   "extension"
-  ],
-  "edit_confirm": [
-   "agent",
-   "panel"
-  ],
-  "edit_message": [
-   "extension",
-   "panel"
-  ],
-  "edit_presets": [
-   "extension"
-  ],
-  "end": [
-   "panel"
-  ],
-  "error": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "event": [
-   "extension",
-   "panel"
-  ],
-  "focus": [
-   "panel"
-  ],
-  "follow": [
-   "extension",
-   "panel"
-  ],
-  "get_allow": [
-   "extension"
-  ],
-  "get_starters": [
-   "extension",
-   "panel"
-  ],
-  "heartbeat": [
-   "agent",
-   "panel"
-  ],
-  "here": [
-   "extension",
-   "panel"
-  ],
-  "hide_starter": [
-   "extension",
-   "panel"
-  ],
-  "host_disconnect": [
-   "extension",
-   "panel"
-  ],
-  "host_rule": [
-   "extension",
-   "panel"
-  ],
-  "host_stop": [
-   "extension",
-   "panel"
-  ],
-  "host_terminal": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "hosts": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "incognito": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "info": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "insert_input": [
-   "extension",
-   "panel"
-  ],
-  "interrupted": [
-   "agent"
-  ],
-  "job_start": [
-   "agent",
-   "panel"
-  ],
-  "keyboard": [
-   "extension",
-   "panel"
-  ],
-  "list_rules": [
-   "extension"
-  ],
-  "list_sessions": [
-   "extension",
-   "panel"
-  ],
-  "load": [
-   "extension",
-   "panel"
-  ],
-  "load_session": [
-   "extension",
-   "panel"
-  ],
-  "looking": [
-   "extension",
-   "panel"
-  ],
-  "mode": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "mode_note": [
-   "agent",
-   "panel"
-  ],
-  "models": [
-   "extension",
-   "panel"
-  ],
-  "open_allow": [
-   "extension",
-   "panel"
-  ],
-  "open_file": [
-   "extension",
-   "panel"
-  ],
-  "open_json": [
-   "extension",
-   "panel"
-  ],
-  "open_output": [
-   "extension"
-  ],
-  "open_path": [
-   "agent",
-   "extension"
-  ],
-  "open_preview": [
-   "agent",
-   "extension"
-  ],
-  "open_rules": [
-   "extension"
-  ],
-  "open_settings": [
-   "extension",
-   "panel"
-  ],
-  "open_worker": [
-   "extension",
-   "panel"
-  ],
-  "open_worker_log": [
-   "extension"
-  ],
-  "notify": [
-   "extension",
-   "panel"
-  ],
-  "note": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "orch_reply": [
-   "agent",
-   "panel"
-  ],
-  "panel_big": [
-   "extension",
-   "panel"
-  ],
-  "panel_focus": [
-   "extension",
-   "panel"
-  ],
-  "pick_file": [
-   "extension",
-   "panel"
-  ],
-  "pick_image": [
-   "extension",
-   "panel"
-  ],
-  "plan": [
-   "agent",
-   "panel"
-  ],
-  "pr_done": [
-   "extension",
-   "panel"
-  ],
-  "pr_list": [
-   "extension",
-   "panel"
-  ],
-  "pr_try": [
-   "extension",
-   "panel"
-  ],
-  "presets_file": [
-   "agent",
-   "extension"
-  ],
-  "progress": [
-   "agent",
-   "panel"
-  ],
-  "prs": [
-   "extension",
-   "panel"
-  ],
-  "rail_style": [
-   "extension",
-   "panel"
-  ],
-  "reaction": [
-   "agent",
-   "panel"
-  ],
-  "queue": [
-   "extension",
-   "panel"
-  ],
-  "ready": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "reload_rules": [
-   "extension"
-  ],
-  "reload_window": [
-   "extension",
-   "panel"
-  ],
-  "reply": [
-   "panel"
-  ],
-  "repo_hints": [
-   "extension",
-   "panel"
-  ],
-  "reset": [
-   "extension",
-   "panel"
-  ],
-  "restore_checkpoint": [
-   "extension",
-   "panel"
-  ],
-  "restored": [
-   "agent",
-   "panel"
-  ],
-  "retry": [
-   "extension",
-   "panel"
-  ],
-  "revoke_rule": [
-   "extension"
-  ],
-  "rewound": [
-   "agent",
-   "panel"
-  ],
-  "rollback": [
-   "extension"
-  ],
-  "rules": [
-   "agent",
-   "extension"
-  ],
-  "rules_file": [
-   "agent",
-   "extension"
-  ],
-  "run_in_terminal": [
-   "extension",
-   "panel"
-  ],
-  "run_init": [
-   "extension",
-   "panel"
-  ],
-  "run_start": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "saved": [
-   "extension",
-   "panel"
-  ],
-  "say": [
-   "agent",
-   "panel"
-  ],
-  "secret_found": [
-   "agent",
-   "panel"
-  ],
-  "server_menu": [
-   "extension"
-  ],
-  "sessions": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "set": [
-   "extension",
-   "panel"
-  ],
-  "set_allow": [
-   "extension",
-   "panel"
-  ],
-  "set_auto_preset": [
-   "extension",
-   "panel"
-  ],
-  "set_history_days": [
-   "extension"
-  ],
-  "set_incognito": [
-   "extension",
-   "panel"
-  ],
-  "set_mode": [
-   "extension",
-   "panel"
-  ],
-  "set_profile": [
-   "extension"
-  ],
-  "settings": [
-   "extension",
-   "panel"
-  ],
-  "show_chats": [
-   "extension",
-   "panel"
-  ],
-  "sides": [
-   "extension",
-   "panel"
-  ],
-  "show_diff": [
-   "extension",
-   "panel"
-  ],
-  "show_chat": [
-   "extension",
-   "panel"
-  ],
-  "show_history": [
-   "extension"
-  ],
-  "show_rules": [
-   "extension"
-  ],
-  "card_answered": [
-   "agent",
-   "extension",
-   "panel"
-  ],
-  "sites": [
-   "agent",
-   "extension",
-   "panel"
+   "mentat",
+   "page"
   ],
   "blocked": [
-   "agent"
+   "mentat"
   ],
-  "skipped": [
-   "agent",
-   "extension",
-   "panel"
+  "cancel": [
+   "mentat"
   ],
-  "split_closed": [
-   "extension",
-   "panel"
+  "cancelled": [
+   "mentat",
+   "page"
   ],
-  "ssh_activity": [
-   "agent",
-   "panel"
+  "card_answered": [
+   "mentat",
+   "page"
   ],
-  "ssh_job_end": [
-   "agent",
-   "extension",
-   "panel"
+  "change": [
+   "page"
   ],
-  "ssh_prompt": [
-   "agent",
-   "panel"
+  "changes": [
+   "page"
   ],
-  "starters": [
-   "extension",
-   "panel"
+  "chats": [
+   "page"
   ],
-  "starters_menu": [
-   "extension",
-   "panel"
+  "chats_act": [
+   "page"
   ],
-  "starters_menu_request": [
-   "extension",
-   "panel"
+  "chats_shown": [
+   "page"
   ],
-  "state": [
-   "extension",
-   "panel"
+  "check_diagnostics": [
+   "mentat"
   ],
-  "stats": [
-   "agent",
-   "extension",
-   "panel"
+  "checklist": [
+   "mentat",
+   "page"
   ],
-  "steer": [
-   "extension",
-   "panel"
+  "checkpoint": [
+   "mentat",
+   "page"
   ],
-  "steered": [
-   "agent",
-   "panel"
+  "clear": [
+   "page"
   ],
-  "stop": [
-   "extension",
-   "panel"
+  "clear_history": [
+   "page"
   ],
-  "swap_sides": [
-   "extension",
-   "panel"
+  "cleared": [
+   "mentat",
+   "page"
   ],
-  "task": [
-   "agent",
-   "extension",
-   "panel"
+  "close_settings": [
+   "page"
   ],
-  "think": [
-   "agent",
-   "panel"
+  "compact": [
+   "page"
   ],
-  "tool_end": [
-   "agent",
-   "panel"
+  "context": [
+   "mentat",
+   "page"
   ],
-  "tool_output": [
-   "agent",
-   "extension",
-   "panel"
+  "context_changed": [
+   "mentat",
+   "page"
   ],
-  "tool_start": [
-   "agent",
-   "extension",
-   "panel"
+  "delete_sessions": [
+   "page"
   ],
-  "trace": [
-   "agent"
+  "details": [
+   "page"
   ],
-  "trust_env": [
-   "extension"
+  "details_act": [
+   "page"
   ],
-  "undo": [
-   "extension"
+  "details_show": [
+   "page"
   ],
-  "unsteer": [
-   "extension",
-   "panel"
+  "diagnostics": [
+   "mentat"
   ],
-  "update": [
-   "extension"
+  "diff_shown": [
+   "page"
   ],
-  "usage": [
-   "agent",
-   "panel"
+  "done": [
+   "mentat",
+   "page"
   ],
-  "webview_ready": [
-   "extension",
-   "panel"
+  "draft": [
+   "page"
   ],
-  "worker_event": [
-   "extension",
-   "panel"
+  "edit": [
+   "mentat"
   ],
-  "worker_ready": [
-   "extension",
-   "panel"
+  "edit_confirm": [
+   "mentat",
+   "page"
   ],
-  "worker_reply": [
-   "extension",
-   "panel"
+  "edit_message": [
+   "page"
   ],
-  "worker_steer": [
-   "extension",
-   "panel"
+  "edit_presets": [
+   "mentat",
+   "page"
   ],
-  "worktree": [
-   "agent",
-   "extension",
-   "panel"
+  "editor_open": [
+   "page"
+  ],
+  "end": [
+   "page"
+  ],
+  "engine": [
+   "page"
+  ],
+  "engine_models": [
+   "mentat",
+   "page"
+  ],
+  "error": [
+   "mentat",
+   "page"
+  ],
+  "event": [
+   "page"
+  ],
+  "failed": [
+   "mentat"
+  ],
+  "file": [
+   "page"
+  ],
+  "files": [
+   "page"
+  ],
+  "focus": [
+   "page"
+  ],
+  "folders": [
+   "page"
+  ],
+  "follow": [
+   "page"
+  ],
+  "get_starters": [
+   "page"
   ],
   "hands_off_add": [
-   "extension"
+   "page"
   ],
   "hands_off_add_folder": [
-   "extension",
-   "panel"
+   "page"
   ],
   "hands_off_added": [
-   "agent",
-   "panel"
+   "mentat",
+   "page"
   ],
   "hands_off_menu": [
-   "agent",
-   "extension",
-   "panel"
+   "mentat",
+   "page"
+  ],
+  "heartbeat": [
+   "mentat",
+   "page"
+  ],
+  "here": [
+   "page"
+  ],
+  "hide_starter": [
+   "page"
+  ],
+  "host_disconnect": [
+   "page"
+  ],
+  "host_rule": [
+   "page"
+  ],
+  "host_stop": [
+   "page"
+  ],
+  "host_terminal": [
+   "page"
+  ],
+  "hosts": [
+   "mentat",
+   "page"
+  ],
+  "incognito": [
+   "mentat",
+   "page"
+  ],
+  "info": [
+   "mentat",
+   "page"
+  ],
+  "insert_input": [
+   "mentat",
+   "page"
+  ],
+  "interrupted": [
+   "mentat"
+  ],
+  "job_start": [
+   "mentat",
+   "page"
+  ],
+  "keyboard": [
+   "page"
+  ],
+  "list_rules": [
+   "page"
+  ],
+  "list_sessions": [
+   "page"
+  ],
+  "load": [
+   "page"
+  ],
+  "load_session": [
+   "page"
+  ],
+  "looking": [
+   "page"
+  ],
+  "mode": [
+   "mentat",
+   "page"
+  ],
+  "mode_note": [
+   "mentat",
+   "page"
+  ],
+  "models": [
+   "page"
+  ],
+  "note": [
+   "mentat",
+   "page"
+  ],
+  "notice": [
+   "mentat"
+  ],
+  "notice_stop": [
+   "page"
+  ],
+  "notify": [
+   "page"
+  ],
+  "open_allow": [
+   "page"
+  ],
+  "open_file": [
+   "page"
+  ],
+  "open_file_pick": [
+   "page"
+  ],
+  "open_path": [
+   "mentat"
+  ],
+  "open_preview": [
+   "mentat",
+   "page"
+  ],
+  "open_rules": [
+   "mentat"
+  ],
+  "open_settings": [
+   "page"
+  ],
+  "open_worker": [
+   "page"
+  ],
+  "open_worker_log": [
+   "page"
+  ],
+  "orch_reply": [
+   "mentat",
+   "page"
+  ],
+  "panel_big": [
+   "page"
+  ],
+  "panel_focus": [
+   "page"
+  ],
+  "pick_file": [
+   "page"
+  ],
+  "pick_image": [
+   "page"
+  ],
+  "plan": [
+   "mentat",
+   "page"
+  ],
+  "pr_done": [
+   "page"
+  ],
+  "pr_list": [
+   "page"
+  ],
+  "pr_try": [
+   "page"
+  ],
+  "presets_file": [
+   "mentat"
+  ],
+  "progress": [
+   "mentat",
+   "page"
+  ],
+  "project": [
+   "mentat",
+   "page"
+  ],
+  "project_ask": [
+   "mentat",
+   "page"
+  ],
+  "project_forget": [
+   "page"
+  ],
+  "project_needed": [
+   "mentat"
+  ],
+  "project_open": [
+   "page"
+  ],
+  "project_trust": [
+   "page"
+  ],
+  "projects": [
+   "mentat",
+   "page"
+  ],
+  "prs": [
+   "page"
+  ],
+  "queue": [
+   "page"
+  ],
+  "rail_style": [
+   "mentat",
+   "page"
+  ],
+  "reaction": [
+   "mentat",
+   "page"
+  ],
+  "ready": [
+   "mentat",
+   "page"
+  ],
+  "reload_window": [
+   "page"
+  ],
+  "reply": [
+   "page"
+  ],
+  "repo_hints": [
+   "mentat",
+   "page"
+  ],
+  "reset": [
+   "page"
+  ],
+  "restore_checkpoint": [
+   "page"
+  ],
+  "restored": [
+   "mentat",
+   "page"
+  ],
+  "retry": [
+   "page"
+  ],
+  "revoke_rule": [
+   "page"
+  ],
+  "rewound": [
+   "mentat",
+   "page"
+  ],
+  "rollback": [
+   "page"
+  ],
+  "rules": [
+   "mentat"
+  ],
+  "rules_file": [
+   "mentat"
+  ],
+  "run_in_terminal": [
+   "page"
+  ],
+  "run_init": [
+   "mentat",
+   "page"
+  ],
+  "run_start": [
+   "mentat",
+   "page"
+  ],
+  "saved": [
+   "mentat",
+   "page"
+  ],
+  "say": [
+   "mentat",
+   "page"
+  ],
+  "secret_found": [
+   "mentat",
+   "page"
+  ],
+  "seen": [
+   "page"
+  ],
+  "sessions": [
+   "mentat",
+   "page"
+  ],
+  "set": [
+   "page"
+  ],
+  "set_allow": [
+   "page"
+  ],
+  "set_auto_preset": [
+   "page"
+  ],
+  "set_history_days": [
+   "mentat"
+  ],
+  "set_incognito": [
+   "page"
+  ],
+  "set_mode": [
+   "mentat",
+   "page"
+  ],
+  "set_profile": [
+   "page"
+  ],
+  "settings": [
+   "mentat",
+   "page"
+  ],
+  "show_chat": [
+   "page"
+  ],
+  "show_chats": [
+   "page"
+  ],
+  "show_diff": [
+   "page"
+  ],
+  "show_history": [
+   "page"
+  ],
+  "sides": [
+   "page"
+  ],
+  "sites": [
+   "mentat",
+   "page"
+  ],
+  "skipped": [
+   "mentat",
+   "page"
+  ],
+  "split_closed": [
+   "page"
+  ],
+  "ssh_activity": [
+   "mentat",
+   "page"
+  ],
+  "ssh_job_end": [
+   "mentat",
+   "page"
+  ],
+  "ssh_prompt": [
+   "mentat",
+   "page"
+  ],
+  "starter_add": [
+   "page"
+  ],
+  "starter_set": [
+   "page"
+  ],
+  "starters": [
+   "mentat",
+   "page"
+  ],
+  "starters_menu": [
+   "page"
+  ],
+  "starters_menu_request": [
+   "mentat",
+   "page"
+  ],
+  "starting": [
+   "mentat"
+  ],
+  "state": [
+   "mentat",
+   "page"
+  ],
+  "stats": [
+   "mentat",
+   "page"
+  ],
+  "steer": [
+   "mentat",
+   "page"
+  ],
+  "steered": [
+   "mentat",
+   "page"
+  ],
+  "stop": [
+   "page"
+  ],
+  "string": [
+   "page"
+  ],
+  "swap_sides": [
+   "page"
+  ],
+  "taken": [
+   "mentat"
+  ],
+  "task": [
+   "mentat",
+   "page"
+  ],
+  "theme": [
+   "mentat",
+   "page"
+  ],
+  "think": [
+   "mentat",
+   "page"
+  ],
+  "tool_end": [
+   "mentat",
+   "page"
+  ],
+  "tool_output": [
+   "mentat",
+   "page"
+  ],
+  "tool_start": [
+   "mentat",
+   "page"
+  ],
+  "trace": [
+   "mentat"
+  ],
+  "trust_env": [
+   "page"
+  ],
+  "undo": [
+   "page"
+  ],
+  "unsteer": [
+   "page"
+  ],
+  "update": [
+   "mentat",
+   "page"
+  ],
+  "usage": [
+   "mentat",
+   "page"
+  ],
+  "webview_ready": [
+   "page"
+  ],
+  "worker_event": [
+   "page"
+  ],
+  "worker_ready": [
+   "page"
+  ],
+  "worker_reply": [
+   "mentat",
+   "page"
+  ],
+  "worker_steer": [
+   "page"
+  ],
+  "worktree": [
+   "mentat",
+   "page"
   ]
  }
 }

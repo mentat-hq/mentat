@@ -1,5 +1,5 @@
 {
- "_doc": "CLI/VS Code parity registry. Rules and how to edit: tests/test_capabilities.py and docs/capabilities.md.",
+ "_doc": "The CLI and the page have the same features: this is the list. Rules and how to edit: tests/test_capabilities.py and docs/capabilities.md.",
  "capabilities": [
   {
    "id": "chat",
@@ -7,7 +7,6 @@
     "chat"
    ],
    "ui": [
-    "command:mentat.newChat",
     "event:task",
     "event:clear"
    ]
@@ -35,7 +34,7 @@
     "use --dry-run"
    ],
    "ui": [
-    "setting:mentat.model"
+    "setting:model"
    ]
   },
   {
@@ -47,7 +46,7 @@
     "/mode"
    ],
    "ui": [
-    "setting:mentat.autoEdit",
+    "setting:autoEdit",
     "event:set_mode"
    ]
   },
@@ -57,7 +56,6 @@
     "chat --incognito"
    ],
    "ui": [
-    "command:mentat.incognito",
     "event:set_incognito"
    ]
   },
@@ -70,12 +68,9 @@
     "/resume"
    ],
    "ui": [
-    "setting:mentat.historyKeep",
-    "command:mentat.history",
+    "setting:historyKeep",
     "event:load_session",
-    "event:list_sessions",
-    "event:show_history",
-    "event:set_history_days"
+    "event:list_sessions"
    ]
   },
   {
@@ -85,7 +80,7 @@
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "the panel has each thought in the chat itself, folded: a click opens it"
+   "reason": "the page has each thought in the chat itself, folded: a click opens it"
   },
   {
    "id": "compact",
@@ -103,7 +98,6 @@
     "/rollback"
    ],
    "ui": [
-    "command:mentat.undo",
     "event:undo",
     "event:rollback"
    ]
@@ -114,7 +108,7 @@
     "/paste"
    ],
    "ui": [
-    "event:pick_image"
+    "event:task"
    ]
   },
   {
@@ -124,8 +118,7 @@
     "/add-folder"
    ],
    "ui": [
-    "event:add_read_folder",
-    "event:hands_off_add_folder"
+    "event:add_read_folder"
    ]
   },
   {
@@ -155,8 +148,7 @@
     "chat --allow-add"
    ],
    "ui": [
-    "setting:mentat.allowCommands",
-    "command:mentat.allowedCommands",
+    "setting:allowCommands",
     "event:get_allow",
     "event:set_allow"
    ]
@@ -168,7 +160,7 @@
     "chat --no-orchestrator"
    ],
    "ui": [
-    "setting:mentat.orchestrator"
+    "setting:orchestrator"
    ]
   },
   {
@@ -178,7 +170,7 @@
     "chat --no-worktrees"
    ],
    "ui": [
-    "setting:mentat.workerWorktrees"
+    "setting:workerWorktrees"
    ]
   },
   {
@@ -188,7 +180,7 @@
     "chat --no-attribution"
    ],
    "ui": [
-    "setting:mentat.attribution"
+    "setting:attribution"
    ]
   },
   {
@@ -198,7 +190,7 @@
     "chat --no-checks"
    ],
    "ui": [
-    "setting:mentat.autoChecks"
+    "setting:autoChecks"
    ]
   },
   {
@@ -208,7 +200,7 @@
     "chat --no-notify"
    ],
    "ui": [
-    "setting:mentat.notify"
+    "setting:notify"
    ]
   },
   {
@@ -222,8 +214,8 @@
     "uninstall --json"
    ],
    "ui": [
-    "command:mentat.update",
-    "event:update"
+    "event:update",
+    "event:notice_stop"
    ]
   },
   {
@@ -234,7 +226,7 @@
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "for people who develop mentat: the panel shows no GPU queue"
+   "reason": "for people who develop mentat: the page shows no GPU queue"
   },
   {
    "id": "engine",
@@ -243,9 +235,10 @@
     "engine --force",
     "engine --json"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "temporary while mentat moves off Ollama (#706): the panel follows the choice and starts the server itself"
+   "ui": [
+    "event:engine",
+    "event:engine_models"
+   ]
   },
   {
    "id": "try-pr",
@@ -254,12 +247,12 @@
     "try --all",
     "try --json",
     "try --list",
-    "try --open",
+    "try --dir",
     "try --status"
    ],
-   "ui": [
-    "event:server_menu"
-   ]
+   "ui": [],
+   "exempt": "cli-only",
+   "reason": "for people who develop mentat: it starts a second page beside this one"
   },
   {
    "id": "status",
@@ -326,7 +319,7 @@
    ],
    "ui": [],
    "exempt": "backlog",
-   "reason": "the panel has no health check (docs/capabilities.md#closing-the-gaps)"
+   "reason": "the page has no health check (docs/capabilities.md#closing-the-gaps)"
   },
   {
    "id": "offline",
@@ -370,41 +363,40 @@
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "the panel's side is its own slice, rows in the Overview, after pictures (docs/plans/pr-watch.md, slice 3)"
+   "reason": "the page's side is its own slice, rows in the Overview, after pictures (docs/plans/pr-watch.md, slice 3)"
   },
   {
    "id": "setup",
    "cli": [
     "setup",
+    "setup --app-only",
     "setup --dry-run",
     "setup --fresh",
-    "setup --keep-copilot",
     "setup --model",
     "setup --skip-vscode",
     "setup --source",
     "setup --tier",
-    "setup --update-vscode",
     "setup --yes",
     "uninstall",
+    "uninstall --chats",
     "uninstall --dry-run",
     "uninstall --models",
     "uninstall --yes"
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "installs or removes the extension itself, so it cannot run from inside it"
+   "reason": "installs or removes mentat itself, so it cannot run from inside it"
   },
   {
    "id": "script-flags",
    "cli": [
-    "chat --dir",
     "chat --once",
     "chat --json",
     "chat --saved"
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "scripting surface: the panel is the chat and talks to the engine over --json"
+   "reason": "scripting surface: the page is the chat and talks to the engine over --json"
   },
   {
    "id": "version",
@@ -426,24 +418,13 @@
    "reason": "terminal chat commands: help and leaving the terminal"
   },
   {
-   "id": "mentat-command",
-   "cli": [],
-   "ui": [
-    "setting:mentat.command"
-   ],
-   "exempt": "ui-only",
-   "reason": "tells the extension which mentat binary to run"
-  },
-  {
    "id": "rules",
    "cli": [],
    "ui": [
     "event:list_rules",
     "event:revoke_rule",
     "event:open_rules",
-    "event:reset_rules",
-    "event:reload_rules",
-    "event:show_rules"
+    "event:reset_rules"
    ],
    "exempt": "backlog",
    "reason": "no CLI way to list or revoke always-allow rules (issue 415)"
@@ -475,7 +456,7 @@
    ],
    "ui": [],
    "exempt": "cli-only",
-   "reason": "the panel has both as buttons on each message"
+   "reason": "the page has both as buttons on each message"
   },
   {
    "id": "steer-retry-edit",
@@ -493,7 +474,6 @@
    "id": "workers",
    "cli": [],
    "ui": [
-    "event:open_worker",
     "event:worker_steer",
     "event:open_worker_log"
    ],
@@ -504,10 +484,8 @@
    "id": "attach",
    "cli": [],
    "ui": [
-    "command:mentat.askSelection",
-    "event:attach_context",
-    "event:pick_file",
-    "event:attach_diff"
+    "event:attach_diff",
+    "event:repo_hints"
    ],
    "exempt": "backlog",
    "reason": "CLI has only /paste (issue 415)"
@@ -518,7 +496,6 @@
    "ui": [
     "event:host_rule",
     "event:host_disconnect",
-    "event:host_terminal",
     "event:host_stop"
    ],
    "exempt": "backlog",
@@ -530,7 +507,8 @@
    "ui": [
     "event:get_starters",
     "event:hide_starter",
-    "event:starters_menu"
+    "event:starter_add",
+    "event:starter_set"
    ],
    "exempt": "backlog",
    "reason": "no CLI starters (issue 415)"
@@ -550,7 +528,8 @@
     "chat --hands-off"
    ],
    "ui": [
-    "event:hands_off_menu"
+    "event:hands_off_menu",
+    "event:hands_off_add"
    ]
   },
   {
@@ -559,7 +538,7 @@
     "chat --other-agents"
    ],
    "ui": [
-    "setting:mentat.otherAgents"
+    "setting:otherAgents"
    ]
   },
   {
@@ -569,32 +548,9 @@
    ],
    "ui": [
     "event:set_auto_preset",
-    "event:auto_menu"
+    "event:auto_menu",
+    "event:edit_presets"
    ]
-  },
-  {
-   "id": "window-layout",
-   "cli": [],
-   "ui": [
-    "command:mentat.open",
-    "command:mentat.openTab",
-    "command:mentat.showChats",
-    "event:panel_big",
-    "event:show_chats",
-    "command:mentat.swapSides",
-    "event:swap_sides"
-   ],
-   "exempt": "ui-only",
-   "reason": "window layout: a terminal has one column"
-  },
-  {
-   "id": "incoming-lines",
-   "cli": [],
-   "ui": [
-    "command:mentat.showIncoming"
-   ],
-   "exempt": "ui-only",
-   "reason": "marks in VS Code's editor: a terminal has none, and git diff HEAD...@{u} shows the same"
   },
   {
    "id": "sietch",
@@ -616,39 +572,60 @@
     "/config"
    ],
    "ui": [
-    "command:mentat.openSettings",
-    "command:mentat.serverMenu"
+    "event:settings"
    ]
   },
   {
-   "id": "show-diff",
+   "id": "project-files",
    "cli": [],
    "ui": [
-    "event:follow",
-    "event:show_diff"
+    "event:files",
+    "event:file",
+    "event:changes",
+    "event:change",
+    "event:context_open",
+    "event:editor_open",
+    "setting:editor"
    ],
    "exempt": "ui-only",
-   "reason": "opens the editor's diff view"
+   "reason": "the page's list of files and changes; a terminal has ls, git diff and your editor"
   },
   {
    "id": "rail-style",
    "cli": [],
    "ui": [
-    "setting:mentat.railStyle"
+    "setting:theme",
+    "setting:railStyle"
    ],
    "exempt": "ui-only",
-   "reason": "how the panel's progress rail looks; a terminal has no rail"
+   "reason": "how the page and its progress rail look; a terminal has its own colors and no rail"
   },
   {
    "id": "web",
    "cli": [
     "web",
-    "web --dir",
-    "web --no-open"
+    "web --app",
+    "web --boot",
+    "web --no-open",
+    "web --serve"
    ],
-   "ui": [],
-   "exempt": "cli-only",
-   "reason": "it opens mentat's screens in a browser: VS Code already shows them"
+   "ui": [
+    "setting:webPort"
+   ]
+  },
+  {
+   "id": "projects",
+   "cli": [
+    "chat --dir",
+    "web --dir"
+   ],
+   "ui": [
+    "event:projects",
+    "event:project_open",
+    "event:project_trust",
+    "event:project_forget",
+    "event:folders"
+   ]
   }
  ]
 }

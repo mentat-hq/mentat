@@ -328,44 +328,6 @@ def test_task_naming_a_host_gets_the_remote_note(tmp_path, mgr):
     assert a.ssh_task_note("fix the failing test in calc.py") == ""
 
 
-# ---------- one-click terminal ----------
-
-def test_terminal_argv_reuses_mentats_connection_and_keys(mgr):
-    argv = mgr.terminal_argv("loki")
-    assert argv[0] == "ssh" and argv[-1] == "loki"
-    assert "-F" in argv and str(mgr.config_path) in argv
-    assert f"ControlPath={mgr._control_path('loki')}" in argv
-    assert "ControlMaster=auto" in argv and "ControlPersist=10m" in argv
-    assert any(a.startswith("UserKnownHostsFile=") and str(mgr.known_hosts_path) in a for a in argv)
-    assert "BatchMode=yes" not in argv  # a person types here: passwords and host keys are asked in the terminal
-    # Resumable: the shell lives in a tmux session on the host (plain login shell where there is no tmux).
-    remote = next(a for a in argv if a.startswith("RemoteCommand="))
-    assert "tmux new-session -A -s mentat-term" in remote and "|| exec" in remote and "RequestTTY=yes" in argv
-    plain = mgr.terminal_argv("loki", resume=False)
-    assert plain[-1] == "loki" and not any(a.startswith("RemoteCommand=") for a in plain)
-    with pytest.raises(ValueError):
-        mgr.terminal_argv("mystery")
-    mgr.local_hosts.add("192.0.2.243")
-    with pytest.raises(ValueError):
-        mgr.terminal_argv("loki")  # never a shell on this machine through ssh
-
-
-def test_host_terminal_message(tmp_path, mgr):
-    from mentat import agent as agent_mod
-    a, _ = _agent(tmp_path, mgr, [])
-    sent = []
-
-    class UI:
-        def emit(self, ev):
-            sent.append(ev)
-    with patch("mentat.ssh.subprocess.run", return_value=subprocess.CompletedProcess(["ssh"], 255, "", "")):
-        agent_mod.hosts_message(UI(), a, {"type": "host_terminal", "alias": "loki"})
-        assert sent[0]["type"] == "host_terminal" and sent[0]["alias"] == "loki" and sent[0]["argv"][-1] == "loki"
-        sent.clear()
-        agent_mod.hosts_message(UI(), a, {"type": "host_terminal", "alias": "nope"})
-        assert sent[0]["type"] == "hosts" and "nope" in sent[0]["error"]
-
-
 @pytest.mark.parametrize("command, rule", [("az group list", ""), ("make", ""), ("az group list --query [].name", ""), ("docker restart web", "docker restart"),
                                            ("docker compose restart web", "docker compose restart"), ("df -h", "df"),
                                            ("systemctl --user restart x", ""), ("timeout 5 docker ps", "timeout 5 docker ps"), ("sudo ls", "")])

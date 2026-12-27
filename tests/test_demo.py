@@ -1,14 +1,11 @@
 """`mentat demo`: the shop, the message typed in for the user, --check and --test (#731)."""
 import io
 import json
-import shutil
-import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
-from mentat import agent, cli, demo, hardware, vscode
+from mentat import agent, cli, demo, hardware
 
 # One right change per report: file, before, after.
 FIXES = {
@@ -24,6 +21,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(demo, "_prefill_file", lambda: tmp_path / "share" / "prefill.json")
     monkeypatch.setattr(demo, "DEFAULT_PATH", tmp_path / "mentat-demo")
     monkeypatch.setenv("MENTAT_HW", "full")
+    monkeypatch.setenv("HOME", str(tmp_path))  # it trusts the demo folder
     return tmp_path
 
 
@@ -120,13 +118,10 @@ def test_the_panels_first_message_uses_it_up(home):
     assert demo.prefill(root) == "" and set(seen) == {""}
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-def test_the_message_is_escaped_in_the_panels_page():
-    js = Path(__file__).parents[1] / "vscode-extension" / "webview.js"
-    text = "a </textarea><script>x</script> & $& {{nonce}}"
-    out = subprocess.run(["node", "-e", "process.stdout.write(require(process.argv[1]).buildPanelHtml({first: process.argv[2]}))",
-                          str(js), text], capture_output=True, text=True, check=True).stdout
-    assert ">a &lt;/textarea>&lt;script>x&lt;/script> &amp; $&amp; {{nonce}}</textarea>" in out
+def test_the_message_is_escaped_in_the_page():
+    from mentat import webhost
+    page, _files = webhost.page_and_files(lambda: "a </textarea><script>x</script> & $& {{nonce}}")
+    assert ">a &lt;/textarea&gt;&lt;script&gt;x&lt;/script&gt; &amp; $&amp; {{nonce}}</textarea>" in page("N0", "")
 
 
 @pytest.mark.parametrize("tier, has, lacks", [("cpu", "CPU mode", "nvidia-smi"), ("full", "nvidia-smi", "CPU mode"),
@@ -136,8 +131,8 @@ def test_try_md_fits_the_hardware_and_holds_the_message(tier, has, lacks):
     assert has in text and lacks not in text and demo.PROMPT in text
 
 
-def test_demo_without_vs_code(home, monkeypatch, capsys):
-    monkeypatch.setattr(vscode, "find_code", lambda _os: None)
+def test_demo_without_a_browser(home, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_open_page", lambda folders: False)
     assert cli.main(["demo"]) == 0  # not a terminal: says how
     assert f"cd {demo.DEFAULT_PATH} && mentat" in capsys.readouterr().out
     chats = []

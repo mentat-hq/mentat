@@ -100,14 +100,6 @@ def test_config_in_a_chat_saves_too_but_not_from_a_pipe(home):
     assert settings.typed("historyKeep", piped=True).startswith("historyKeep: 30 days")
 
 
-def test_the_table_and_vs_codes_page_name_the_same_settings():
-    pkg = json.loads((Path(__file__).parents[1] / "vscode-extension/package.json").read_text())
-    props = {k.removeprefix("mentat."): v for k, v in pkg["contributes"]["configuration"]["properties"].items()}
-    assert set(props) - {"command"} == set(settings.TABLE)
-    for key, s in settings.TABLE.items():
-        assert props[key].get("default", "") == s.default and tuple(props[key].get("enum", ())) == s.choices, key
-
-
 @pytest.fixture
 def saved(fake, tmp_path):  # noqa: F811
     """Start mentat with these saved settings, and a model that writes a.txt and runs `touch b.txt`."""

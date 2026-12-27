@@ -23,6 +23,7 @@ DIR = llamacpp.KEY_FILE.parent
 MODELS = Path(os.environ.get("MENTAT_MODELS_DIR") or DIR.parent / "models")  # one folder per model, "gemma4:12b" -> gemma4-12b/
 IDLE_SECONDS = 600              # then a model leaves the GPU; the next request loads it again
 MARGIN_MB = 1024                # GPU memory kept free; the server doesn't count a model's vision file (~0.2-1 GB)
+NOT_READY = 75                  # the agent's exit code when llama.cpp or the model isn't downloaded yet
 IMAGE_TOKENS = 512              # gemma's default shows a 300 px panel at ~100 tokens and misreads it; 512 enlarges it and fits one batch
 CACHE_MB, CACHE_MB_CPU = 2048, 512  # RAM per model for earlier prompts. The server's own default is 8 GB
 
@@ -165,7 +166,7 @@ def start(wait: float = 20) -> str:
         if proc.poll() is None:
             proc.terminate()
         tail = (DIR / "server.log").read_text(errors="replace").strip().splitlines()[-3:]
-        raise RuntimeError("llama-server did not start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
+        raise RuntimeError("llama.cpp didn't start: " + (" / ".join(tail) or f"exit code {proc.returncode}"))
 
 
 def _pid() -> int:

@@ -10,13 +10,14 @@ import http.client
 import json
 import os
 import queue
+import re
 import socket
 import threading
 import time
 import urllib.parse
 from collections.abc import Callable, Iterator
 
-from . import gputurn, hardware, llamacpp, nudges
+from . import gputurn, hardware, llamacpp, nudges, requestlog
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DEFAULT_NUM_CTX = 32768
@@ -109,7 +110,7 @@ def silence_limit(model: str) -> float:
 def local_only(url: str) -> str:
     """Every request the agent makes goes through here: refuse anything that isn't this machine."""
     host = urllib.parse.urlparse(url).hostname or ""
-    if host not in LOCAL_HOSTS:
+    if host not in LOCAL_HOSTS or re.search(r"[\\\s\x00-\x1f]", url):  # a browser reads a backslash as a slash: another host
         raise PermissionError(f"refusing to connect to {host!r}: mentat agent only talks to this machine")
     return url
 
@@ -195,7 +196,10 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
 
 def wire(payload: dict) -> bytes:
     """The bytes to send for a payload from `body`, in the server's own format."""
-    return json.dumps(llamacpp.request(payload)).encode()
+    sent = llamacpp.request(payload)
+    if (path := os.environ.get("MENTAT_REQUESTS")) and os.environ.get("MENTAT_TRACE_SOURCE") == "bench":
+        requestlog.record(path, sent)
+    return json.dumps(sent).encode()
 
 
 def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
