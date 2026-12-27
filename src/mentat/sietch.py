@@ -1156,10 +1156,12 @@ def note(out: str, home: Path | None = None) -> str:
     return ""
 
 
-def kept_from(ui, failed: bool) -> None:
+def kept_from(ui, failed: bool) -> list[str]:
     """After every command, also one that was stopped: the sites it didn't get to, for the lines under the answer."""
-    if ROOM.net and (names := ROOM.net.gate.since()) and failed:
+    names = ROOM.net.gate.since() if ROOM.net else []
+    if names and failed and not ROOM.alone:  # trusting one opens nothing in a chat that has read text from outside
         blocked_sites.add(ui, [x.removesuffix(":443") for x in names])
+    return names
 
 
 def network(ui, out: str, failed: bool) -> str:
@@ -1223,6 +1225,11 @@ class _Room:
                 ran = False
             self.alone = read
             return ran
+
+    def let(self, sites: tuple[str, ...]) -> None:
+        """The `host:port`s that the command running now may reach too: the person's yes on its card."""
+        if net := self.net:
+            net.gate.let = sites
 
     def enter(self) -> list[str]:
         """The words before bwrap that put a command in the room. []: it can't be made here."""

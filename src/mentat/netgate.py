@@ -113,6 +113,7 @@ class Gate:
         self.listener, self.trusted, self.lock = listener, trusted, threading.Lock()
         self.sent: Counter[str] = Counter()  # bytes that left, by host
         self.refused: Counter[str] = Counter()
+        self.let: tuple[str, ...] = ()  # `host:port`s that the person allowed for the command that runs now
         self.fresh: dict[str, None] = {}  # refused since `since` was last asked
         self.slots = threading.BoundedSemaphore(_MOST)
         threading.Thread(target=self._run, daemon=True, name="mentat-netgate").start()
@@ -164,8 +165,8 @@ class Gate:
             head, rest = _head(client)
             first, *lines = head.split("\r\n")
             host, port, line = _target(first)
-            if not allowed(host, port, self.trusted()):
-                name = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+            name = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+            if name not in self.let and not allowed(host, port, self.trusted()):
                 self._count(self.refused, name, 1)
                 if name in self.refused:
                     self.fresh[name] = None

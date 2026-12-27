@@ -35,7 +35,7 @@ class Outside:
 
     def __init__(self) -> None:
         self.lock, self.first, self.since, self.keep = threading.Lock(), "", time.time(), None
-        self.told = False
+        self.told, self.refused = False, set()
 
     def set(self, name: str) -> bool:
         """Whether programs that commands left running ended by that."""
@@ -57,7 +57,7 @@ def of(ui) -> Outside:
 def follow(agent) -> None:
     """Another chat is open, or this one from its record."""
     it = of(agent.ui)
-    it.keep, it.since = agent.chat_record.outside, time.time()
+    it.keep, it.since, it.refused = agent.chat_record.outside, time.time(), set()
     it.set(agent.chat_record.data["outside"])
 
 
@@ -127,6 +127,21 @@ def allows(ui, what: str, why: str) -> bool:
         return ui.approve_command(what)
     finally:
         ui.force_card = False
+
+
+def reach(ui, names: list[str], out: str, run) -> str:
+    """A command didn't get to these sites (netgate.py saw them): a card, and with a yes it runs again in the sandbox with only
+    them open. "" when there is nothing to ask: the person said no to them in this chat, or a name can't be shown as it is."""
+    it = of(ui)
+    to = tuple(x for x in names if x not in it.refused and re.fullmatch(r"[\w.:\[\]-]{1,120}", x, re.A))[:3]
+    if not sietch.ROOM.alone or not to:
+        return ""
+    shown = " and ".join(x.removesuffix(":443") for x in to)
+    again = run(_ask=f"This chat has read {sietch.ROOM.alone}, and this command tries to reach {shown}.", _reach=to)
+    if again.startswith("NOT RUN"):
+        it.refused.update(to)
+    return (f"The command tried to reach {shown}, which is closed since this chat read text from outside, and mentat asked the person before running "
+            f"it again with that open.\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
 
 
 def remote(decided: dict, looks: bool) -> dict:
