@@ -94,7 +94,7 @@ def _guard(event: str, args: tuple) -> None:
             os.O_WRONLY | os.O_RDWR | os.O_TRUNC | os.O_CREAT)
         paths = (path,) if changes else ()
     else:
-        paths = args[:_CHANGES.get(event, 0)]
+        paths = args[1:2] if event == "os.symlink" else args[:_CHANGES.get(event, 0)]  # what a symlink leads to isn't changed
     for p in paths:
         if isinstance(p, (str, bytes, os.PathLike)):
             for at in {f(os.fsdecode(p)) + os.sep for f in (os.path.abspath, os.path.realpath)}:
