@@ -2,6 +2,7 @@
 // browser's own find can't see the rest, and Ctrl+F opens a small find line here.
 import { createMemo, createSignal, flush, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { Struck } from "../shared/Struck";
 import { LONG, over, part } from "./filecode";
 import type { Piece, Span } from "./filecode";
 import { moved } from "./filesheet";
@@ -57,16 +58,11 @@ export function closeFind(): boolean { if (query() === null) return false; setQu
 
 const Pieces = (p: { of: Piece[] }): JSX.Element => <For each={p.of}>{([text, look]) => (look ? <span class={look}>{text}</span> : text)}</For>;
 
-/** An old piece: struck by a line behind its letters. One of signs only gets room around it, or the line would hide it. */
-const Old = (p: { of: Piece[] }): JSX.Element => {
-  const text = () => p.of.map(([t]) => t).join(""), minus = () => (/^-[\p{L}\p{N}]/u.test(text()) ? 1 : 0);
-  return <><Show when={minus()}><del class="sign">-</del></Show><del class={{ sign: !/[\p{L}\p{N}]/u.test(text()) }}><Pieces of={part(p.of, minus(), Infinity)} /></del></>;
-};
 /** Those of a very long line that are in its drawn stretch. */
 const here = (all: readonly Part[], from: number, to: number): Part[] => all.filter((b) => (b.as === "cut" ? b.from >= from && b.to <= to : b.to > from && b.from < to));
 const Bits = (p: { of: Piece[]; parts: readonly Part[]; from: number }): JSX.Element => <For each={here(p.parts, p.from, p.of.reduce((n, [t]) => n + t.length, p.from))}>{(b) => {
   const its = () => part(p.of, b.from - p.from, b.to - p.from);
-  return b.as === "cut" ? <del class="cut" role="img" aria-label="spaces removed" /> : b.as === "old" ? <Old of={its()} /> : b.as === "now" ? <ins><Pieces of={its()} /></ins> : <Pieces of={its()} />;
+  return b.as === "cut" ? <del class="cut" role="img" aria-label="spaces removed" /> : b.as === "old" ? <Struck text={its().map(([t]) => t).join("")} rest={(n) => <Pieces of={part(its(), n, Infinity)} />} /> : b.as === "now" ? <ins><Pieces of={its()} /></ins> : <Pieces of={its()} />;
 }}</For>;
 const SIGN: Record<string, string> = { add: "added", del: "removed", edit: "changed" };
 
@@ -85,7 +81,7 @@ const Row = (p: { i: number; hits: readonly Span[]; now: Span | undefined; break
       <b>{line().kind === "add" || line().kind === "gap" ? "" : line().old}</b>
       <b>{line().kind === "del" || line().kind === "gap" ? "" : line().now}</b>
       <i class="fv-s" role={SIGN[line().kind] ? "img" : undefined} aria-label={SIGN[line().kind]} />
-    </span><span class={["fv-t", { wrap: p.breaks.length > 0 }]} style={{ "margin-left": from() + "ch" }}><Show when={p.breaks.length} fallback={text(0, Infinity)}>
+    </span><span class={["fv-t edit-bits", { wrap: p.breaks.length > 0 }]} style={{ "margin-left": from() + "ch" }}><Show when={p.breaks.length} fallback={text(0, Infinity)}>
       <For each={[0, ...p.breaks]}>{(a, n) => <span style={n() ? { "padding-left": inset(line().text, p.fit) + "ch" } : {}}>{text(a, p.breaks[n()] ?? Infinity)}</span>}</For></Show>{"\n"}</span></div>;
 };
 

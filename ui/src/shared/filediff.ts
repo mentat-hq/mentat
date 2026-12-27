@@ -1,7 +1,6 @@
 // One file's unified diff as rows, and the rows to draw: a small edit is one of them, an old line and its new self stand together.
-import { pairs } from "../shared/linediff";
-import type { Bit } from "../shared/linediff";
-import type { Span } from "./filecode";
+import { pairs } from "./linediff";
+import type { Bit, Span } from "./linediff";
 
 /** A changed file, as mentat lists it. */
 export interface Change { path: string; state: "new" | "edited" | "deleted" | "renamed"; added: number; removed: number }

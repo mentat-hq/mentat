@@ -82,7 +82,7 @@ function tidy(bits: Bit[]): Bit[] {
 }
 
 /** A change of characters that nobody sees, such as a space without width, stays two lines: in one it would look like no change. */
-const shown = (bits: Bit[]): Bit[] | null => (bits.some((b) => b.as !== "same" && /^\p{M}|[^\P{C}\t]|[^\P{Z} ]/u.test(b.text)) ? null : bits);
+const shown = (bits: Bit[]): Bit[] | null => (bits.some((b) => b.as !== "same" && /^\p{M}|^\p{DI}+$|[^\P{C}\t]|[^\P{Z} ]/u.test(b.text)) ? null : bits);
 
 function small(all: (string | Place)[]): boolean {
   const its = all.filter((c) => typeof c !== "string"), sum = (of: "old" | "now"): number => its.reduce((n, c) => n + c[of].length, 0);
