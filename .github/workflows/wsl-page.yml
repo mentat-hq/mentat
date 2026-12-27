@@ -1,11 +1,11 @@
 name: WSL page
 
-# mentat's page in a Windows browser while mentat runs in WSL, its icon, and the switch from the extension. Not a required check. GitHub's machines have
+# mentat's page in a Windows browser while mentat runs in WSL, its icon, and an update. Not a required check. GitHub's machines have
 # only WSL's usual network mode, nat. In mirrored mode: `scripts/wsl_page_check.ps1 -network mirrored` on a spare Windows 11 computer.
 # Only when the page's server or this check changes, or by hand.
 on:
   pull_request:
-    paths: ["src/mentat/web.py", "src/mentat/webhost.py", "src/mentat/starter.py", "src/mentat/takeout.py", "src/mentat/cli.py", "hatch_build.py", "pyproject.toml", "src/mentat/page/**", "scripts/uicheck/page*.mjs", "scripts/wsl_*_check.ps1", "scripts/switch_check.py", "scripts/takeout_home.py", "scripts/dev/wsl_page.sh", ".github/workflows/wsl-page.yml"]
+    paths: ["src/mentat/web.py", "src/mentat/webhost.py", "src/mentat/starter.py", "src/mentat/cli.py", "hatch_build.py", "pyproject.toml", "src/mentat/page/**", "scripts/uicheck/page*.mjs", "scripts/wsl_*_check.ps1", "scripts/update_check.py", "scripts/dev/wsl_page.sh", ".github/workflows/wsl-page.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -48,32 +48,6 @@ jobs:
           ./scripts/wsl_start_check.ps1
           exit $LASTEXITCODE
 
-  switch:
-    runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: mentat in a new Ubuntu
-        shell: powershell
-        run: |
-          $env:WSL_UTF8 = "1"
-          foreach ($try in 1..4) {  # its list of Linux versions can be out of reach for a moment
-            wsl --install -d Ubuntu-24.04 --no-launch
-            if ($LASTEXITCODE -eq 0) { break }
-            if ($try -eq 4) { exit 1 }
-            Start-Sleep -Seconds 20
-          }
-          wsl -d Ubuntu-24.04 -u root -- bash scripts/dev/wsl_page.sh throwaway
-          exit $LASTEXITCODE
-      - name: From the VS Code extension to the page
-        shell: powershell
-        run: |
-          $env:WSL_UTF8 = "1"
-          ./scripts/wsl_takeout_check.ps1
-          exit $LASTEXITCODE
-
   update:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -82,5 +56,5 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/uv
-      - name: An update from the last version with the extension
-        run: python3 scripts/switch_check.py 090458bb741d87a27135418a72a9731d66da307f HEAD
+      - name: An update from the first release without VS Code
+        run: python3 scripts/update_check.py effa86c34f214a2bfd626544e8b00934ff17de13 HEAD  # 0.2.1173

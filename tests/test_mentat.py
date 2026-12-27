@@ -1,5 +1,4 @@
 import io
-import json
 import os
 import shutil
 import subprocess
@@ -7,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import cli, models, system, vscode, windows, ollama
+from mentat import cli, models, system, windows, ollama
 from mentat.system import Runner
 
 
@@ -60,15 +59,6 @@ def test_parse_nvidia_smi_single_and_multi():
 def test_parse_meminfo():
     assert system.parse_meminfo("MemTotal:       31751260 kB\nMemFree: 1 kB\n") == 30.3
 
-
-# ---------- JSONC settings ----------
-
-def test_strip_jsonc_keeps_urls_in_strings():
-    text = '{\n // comment\n "a": "http://x//y", /* block */ "b": [1,2,],\n}'
-    assert json.loads(vscode.strip_jsonc(text)) == {"a": "http://x//y", "b": [1, 2]}
-
-
-# ---------- VS Code config ----------
 
 # ---------- Windows helpers ----------
 
