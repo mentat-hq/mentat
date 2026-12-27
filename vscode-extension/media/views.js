@@ -10514,7 +10514,7 @@
   }
 
   // src/panel/views/Hosts.tsx
-  var _tmpl$80 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Open terminal"></button><span class=hm role=radiogroup></span><!>`);
+  var _tmpl$80 = /* @__PURE__ */ template(`<li><span class=hd></span><span class=n></span><button class=ht data-tip="Copy ssh command"></button><span class=hm role=radiogroup></span><!>`);
   var _tmpl$221 = /* @__PURE__ */ template(`<span class=w>`);
   var _tmpl$316 = /* @__PURE__ */ template(`<span class="w run"><span class=wt>`);
   var _tmpl$415 = /* @__PURE__ */ template(`<button role=radio>`);
@@ -10708,7 +10708,7 @@
         a: p.host.alias,
         o: run2()?.id,
         i: run2() ? "Running now" : p.host.connected ? "Connected" : "Not connected",
-        n: "Open terminal on " + p.host.alias,
+        n: "Copy the ssh command for " + p.host.alias,
         s: "Rule for " + p.host.alias
       };
     }, ({ e, t, a, o, i, n, s: s3 }, _p$) => {
@@ -14186,8 +14186,7 @@
   var _tmpl$1111 = /* @__PURE__ */ template(`<button>`);
   var _tmpl$1210 = /* @__PURE__ */ template(`<section class=section role=tabpanel><!><!>`);
   var _tmpl$138 = /* @__PURE__ */ template(`<button class=tab role=tab><span>`);
-  var _tmpl$147 = /* @__PURE__ */ template(`<button class=bar-btn><span></span><!>`);
-  var _tmpl$157 = /* @__PURE__ */ template(`<i>`);
+  var _tmpl$147 = /* @__PURE__ */ template(`<button class=bar-btn><span>`);
   var PR_ROW = "action:try_pr";
   var root;
   var piece = (id) => {
@@ -14502,7 +14501,6 @@
   var BarBtn = (p) => (() => {
     var _el$32 = _tmpl$147();
     var _el$33 = _el$32.firstChild;
-    var _el$34 = _el$33.nextSibling;
     _el$32.addEventListener("click", () => p.onGo());
     insert(_el$32, createComponent(Icon2, { get name() {
       return p.icon;
@@ -14510,18 +14508,6 @@
     insert(_el$33, () => {
       return p.name;
     });
-    insert(_el$32, (() => {
-      var _c$10 = memo(() => {
-        return !p.here;
-      });
-      return () => {
-        return _c$10() ? (() => {
-          var _el$35 = _tmpl$157();
-          insert(_el$35, createComponent(Icon2, { name: "away" }));
-          return _el$35;
-        })() : void 0;
-      };
-    })(), _el$34);
     effect2(() => {
       return {
         e: p.id,
@@ -14538,23 +14524,16 @@
   var BarEnd = () => memo(() => {
     return memo(() => {
       return !!layout().length;
-    })() ? [createComponent(BarBtn, {
-      id: "openJson",
-      icon: "json",
-      name: "settings.json",
-      tip: "settings.json in the editor",
-      onGo: () => send({ type: "open_json" })
-    }), createComponent(BarBtn, {
+    })() ? createComponent(BarBtn, {
       id: "navUpdate",
       icon: "download",
       name: "Update",
       tip: "Update mentat",
-      here: true,
       onGo: () => send({
         type: "action",
         action: "update"
       })
-    })] : void 0;
+    }) : void 0;
   });
   function showTab(want) {
     const [tab2, sub2] = want.replace("sec-access", "sec-security").split("/");

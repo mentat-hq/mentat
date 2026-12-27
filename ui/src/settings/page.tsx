@@ -81,12 +81,11 @@ const Tabs = () => <For each={layout()}>{(sec) =>
     <Icon name={sec.id.slice(4)} /><span>{sec.title}</span>
   </button>}</For>;
 
-// Right end of the bar: Update (no scroll to Build to update) and the raw settings.json (the extension asks which one).
-const BarBtn = (p: { id: string; icon: string; name: string; tip: string; here?: boolean; onGo: () => void }) =>
-  <button class="bar-btn" id={p.id} data-tip={p.tip} aria-label={p.tip} onClick={() => p.onGo()}><Icon name={p.icon} /><span>{p.name}</span><Show when={!p.here}><i><Icon name="away" /></i></Show></button>;
+// Right end of the bar: Update, without a way through Build.
+const BarBtn = (p: { id: string; icon: string; name: string; tip: string; onGo: () => void }) =>
+  <button class="bar-btn" id={p.id} data-tip={p.tip} aria-label={p.tip} onClick={() => p.onGo()}><Icon name={p.icon} /><span>{p.name}</span></button>;
 const BarEnd = () => <Show when={layout().length}>
-  <BarBtn id="openJson" icon="json" name="settings.json" tip="settings.json in the editor" onGo={() => send({ type: "open_json" })} />
-  <BarBtn id="navUpdate" icon="download" name="Update" tip="Update mentat" here onGo={() => send({ type: "action", action: "update" })} />
+  <BarBtn id="navUpdate" icon="download" name="Update" tip="Update mentat" onGo={() => send({ type: "action", action: "update" })} />
 </Show>;
 
 // Tabs: one section shows at a time and the last one is remembered, so a tab never scrolls (person, Dec 19).
