@@ -3951,10 +3951,10 @@
   var YesNo_exports = {};
   __export(YesNo_exports, {
     YesNo: () => YesNo,
-    enterSays: () => enterSays
+    keySays: () => keySays
   });
   var _tmpl$10 = /* @__PURE__ */ template(`<button class=yn aria-keyshortcuts=Escape><kbd>Esc`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<button class="yn yes"aria-keyshortcuts=Enter><kbd>Enter`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<button class="yn yes"><kbd>`);
   var WAIT = 600;
   var SLIP = 300;
   var MOVES = /* @__PURE__ */ new Set([
@@ -3968,23 +3968,20 @@
     "Alt",
     "Meta"
   ]);
+  var MAC = /Mac|iPhone|iPad/.test(navigator.platform);
   var typed = 0;
   window.addEventListener("keydown", (e) => {
     if (!MOVES.has(e.key)) typed = e.timeStamp;
   }, true);
-  function enterSays(e, box4, since) {
+  function keySays(e, box4, since) {
     const yes = box4?.querySelector(".yn.yes"), on = document.activeElement;
-    if (e.key !== "Enter" || !yes || e.isComposing) return false;
+    if (!yes || e.isComposing || e.key !== "Enter" && !(e.key === " " && on === yes)) return false;
     if (on instanceof HTMLElement && on.matches(".yn:not(.yes)") && !e.repeat) return false;
     e.preventDefault();
-    if (e.repeat || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false;
-    const ready = e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT;
-    const marked2 = Number(yes.dataset.marked ?? NaN), again3 = on === yes && e.timeStamp - (marked2 || 0) > SLIP;
-    if (ready && (yes.matches(".danger") ? again3 : true)) return true;
-    if (on !== yes) {
-      yes.dataset.marked = String(e.timeStamp);
-      yes.focus({ focusVisible: true });
-    }
+    const red = yes.matches(".danger"), chord = e.ctrlKey || e.metaKey;
+    if (e.repeat || e.shiftKey || e.altKey || chord && !red) return false;
+    if (e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT && (!red || chord || on === yes)) return true;
+    if (!red) yes.focus();
     return false;
   }
   var YesNo = (p) => {
@@ -4011,19 +4008,27 @@
       var _el$3 = _tmpl$24();
       var _el$4 = _el$3.firstChild;
       _el$3.addEventListener("click", (e) => click(true, e));
+      _el$3.addEventListener("keyup", (e) => {
+        if (e.key === " ") e.preventDefault();
+      });
       insert(_el$3, createComponent(Icon2, { get name() {
         return p.icon ?? "tick";
       } }), _el$4);
+      insert(_el$4, () => {
+        return p.danger ? MAC ? "Cmd Enter" : "Ctrl Enter" : "Enter";
+      });
       effect2(() => {
         return {
           e: !!(p.danger === true),
           t: p.yes,
-          a: p.yes
+          a: p.yes,
+          o: p.danger ? MAC ? "Meta+Enter" : "Control+Enter" : "Enter"
         };
-      }, ({ e, t, a }, _p$) => {
+      }, ({ e, t, a, o }, _p$) => {
         e !== _p$?.e && _el$3.classList.toggle("danger", e);
         t !== _p$?.t && setAttribute(_el$3, "data-tip", t);
         a !== _p$?.a && setAttribute(_el$3, "aria-label", a);
+        o !== _p$?.o && setAttribute(_el$3, "aria-keyshortcuts", o);
       });
       return _el$3;
     })()];
@@ -4196,7 +4201,7 @@
     var _el$15 = _el$14.firstChild;
     var _el$16 = _el$15.nextSibling;
     _el$14.addEventListener("keydown", (e) => {
-      if (enterSays(e, e.currentTarget, since)) p.done(true);
+      if (keySays(e, e.currentTarget, since)) p.done(true);
     });
     insert(_el$15, () => {
       return p.o.text;
@@ -4242,7 +4247,7 @@
     _el$22.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.isComposing) {
         e.preventDefault();
-        send();
+        if (!e.repeat) send();
       }
     });
     _el$22.addEventListener("input", (e) => {
@@ -7211,9 +7216,9 @@
     if (open2) {
       const buttons = [...box2?.querySelectorAll("button") ?? []], at4 = buttons.findIndex((b) => b === document.activeElement);
       if (e.key === "Escape") open2.answer(false);
-      else if (e.key === "Enter") {
+      else if (e.key === "Enter" || e.key === " " && at4 === 1) {
         if (at4 === 0 && !e.repeat) open2.answer(false);
-        else if (enterSays(e, box2, asked2)) open2.answer(true);
+        else if (keySays(e, box2, asked2)) open2.answer(true);
       } else if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight") buttons[at4 < 0 ? 1 : 1 - at4]?.focus();
       else return false;
       return true;
@@ -7919,7 +7924,7 @@
   var _tmpl$112 = /* @__PURE__ */ template(`<div class=day>`);
   var ROW5 = 30;
   var SWAP = "mentat-swapped";
-  var MAC = navigator.platform.startsWith("Mac");
+  var MAC2 = navigator.platform.startsWith("Mac");
   var wide2 = matchMedia("(min-width: 900px)");
   var body2 = document.body.classList;
   var [got, setGot] = createSignal2(asRows({ type: "chats" }));
@@ -8175,7 +8180,7 @@
           act: "files",
           name: "Files",
           get tip() {
-            return withKey("All files", "files", MAC);
+            return withKey("All files", "files", MAC2);
           },
           get on() {
             return treeMode() === "files";
@@ -8191,7 +8196,7 @@
           act: "changes",
           name: "Changes",
           get tip() {
-            return withKey("Changed files", "changes", MAC);
+            return withKey("Changed files", "changes", MAC2);
           },
           get on() {
             return treeMode() === "changes";
@@ -8244,7 +8249,7 @@
           act: "settings",
           name: "Settings",
           get tip() {
-            return withKey("Settings", "settings", MAC);
+            return withKey("Settings", "settings", MAC2);
           },
           get children() {
             return createComponent(LineIcon, {
@@ -8330,7 +8335,7 @@
   var main_exports = {};
 
   // src/app/keys.ts
-  var MAC2 = navigator.platform.startsWith("Mac");
+  var MAC3 = navigator.platform.startsWith("Mac");
   var page2 = document.body.classList;
   var at3 = (sel) => document.querySelector(sel);
   var inside2 = (el) => Boolean(el?.contains(document.activeElement));
@@ -8385,7 +8390,7 @@
   };
   function mountKeys() {
     window.addEventListener("keydown", (e) => {
-      const what = e.isComposing ? "" : actOf(e, document.activeElement?.id === "input", MAC2);
+      const what = e.isComposing ? "" : actOf(e, document.activeElement?.id === "input", MAC3);
       if (!what) return;
       e.preventDefault();
       e.stopImmediatePropagation();

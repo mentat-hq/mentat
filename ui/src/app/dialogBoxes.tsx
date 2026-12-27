@@ -4,7 +4,7 @@ import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
 import { Icon } from "./dialogIcons";
 import { Filter, inside, List, More, room, useRows } from "./dialogList";
 import { ask } from "./host";
-import { enterSays, YesNo } from "./YesNo";
+import { keySays, YesNo } from "./YesNo";
 
 type Done<T> = (v: T | null) => void;
 const inButton = (e: Event): boolean => e.target instanceof HTMLButtonElement;
@@ -46,7 +46,7 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
 export const ConfirmBox = (p: { o: Confirm; done: Done<true> }) => {
   const since = performance.now();
   return <div class="dl-box dl-ask" role="alertdialog" aria-modal="true" aria-label={p.o.yes} aria-describedby="dlText" tabindex="-1" autofocus
-    onKeyDown={(e) => { if (enterSays(e, e.currentTarget, since)) p.done(true); }}>
+    onKeyDown={(e) => { if (keySays(e, e.currentTarget, since)) p.done(true); }}>
     <p id="dlText">{p.o.text}</p>
     <div class="dl-foot"><span class="dl-more" /><YesNo yes={p.o.yes} icon={p.o.icon} danger answer={(yes) => p.done(yes || null)} /></div>
   </div>;
@@ -64,7 +64,7 @@ export function AskBox(p: { o: Ask; done: Done<string> }) {
     <div class="dl-head"><span class="dl-title">{p.o.title}</span></div>
     <div class="dl-find"><input type="text" ref={(el) => { input = el; }} aria-label={p.o.title} aria-invalid={why() ? "true" : undefined} aria-describedby="dlWhy" placeholder={p.o.hint} spellcheck="false" autocomplete="off"
       onInput={(e) => { setWhy(e.currentTarget.value.trim() ? p.o.check?.(e.currentTarget.value.trim()) ?? "" : ""); flush(); }}
-      onKeyDown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } }} /></div>
+      onKeyDown={(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!e.repeat) send(); } }} /></div>
     <div class="dl-foot"><span class="dl-more why" id="dlWhy" role="status">{why()}</span><YesNo yes={p.o.yes || "OK"} answer={(yes) => { if (yes) send(); else p.done(null); }} /></div>
   </div>;
 }
