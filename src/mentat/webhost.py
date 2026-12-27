@@ -158,6 +158,12 @@ class Host:
             self.start()
             self._out.put(json.dumps(message) + "\n")
 
+    def tell(self, message: dict) -> None:
+        """For an agent that runs: one that starts later reads the files as they are then."""
+        with self.lock:
+            if self.up:
+                self._out.put(json.dumps(message) + "\n")
+
     @staticmethod
     def _write(proc: subprocess.Popen, out: queue.SimpleQueue[str | None]) -> None:
         """Without the lock: an agent that is busy printing doesn't read, and `_read` needs the lock to take its lines."""

@@ -1,4 +1,4 @@
-"""Files and changes in mentat's page, read-only, and the way from there into the person's own editor.
+"""Files and changes in mentat's page, what the person types into a file there, and the way into their own editor.
 
 What may be read is what mentat may read without asking (access.py): the project, the chat's own copy of it and the folders
 the person allowed, after following links. Files with keys aren't shown, and a .env without its values. git runs here on
@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import access, lineends, links, sietch
+from . import access, filesave, lineends, links, sietch
 from .system import detect_os
 
 if TYPE_CHECKING:
@@ -312,7 +312,7 @@ def editors() -> list[tuple[str, str]]:
 # ---------- the part ----------
 
 class Files:
-    KINDS = frozenset({"folders", "files", "file", "changes", "change", "editor_open", "repo_hints", "attach_diff", "context_open"})
+    KINDS = frozenset({"folders", "files", "file", "file_save", "changes", "change", "editor_open", "repo_hints", "attach_diff", "context_open"})
 
     def __init__(self, host: Host):
         self.host = host
@@ -336,15 +336,22 @@ class Files:
             self.context = {}
         return False
 
+    @staticmethod
+    def saves(m: dict) -> bool:
+        """One after the other: each starts from what the one before it wrote."""
+        return m["type"] == "file_save"
+
     def handle(self, m: dict) -> None:
         kind = m["type"]
         path = m["path"] if isinstance(m.get("path"), str) else ""
-        same = {"id": m.get("id"), **({"path": path} if kind in ("folders", "file", "change") else {})}
+        same = {"id": m.get("id"), **({"path": path} if kind in ("folders", "file", "file_save", "change") else {})}
         try:
             if kind == "context":
                 self._context(m)
             elif kind == "editor_open":
                 self.open(self._find(path), m["line"] if type(m.get("line")) is int and 0 < m["line"] < 10 ** 9 else 0)
+            elif kind == "file_save":
+                self.host.publish({"type": kind, **same, "rev": self._save(path, m.get("text"), m.get("rev"))})
             elif kind == "attach_diff":
                 self._attach()
             elif kind == "repo_hints":
@@ -352,6 +359,8 @@ class Files:
             elif kind in ("folders", "files", "file", "changes", "change"):
                 got = {"folders": self._folders, "file": self._file, "change": self._change}[kind](path) if "path" in same else getattr(self, f"_{kind}")()
                 self.host.publish({"type": kind, **same, **got})
+        except filesave.Refused as e:
+            self.host.publish({"type": kind, **same, "why": str(e), "changed": e.changed})
         except Nope as e:
             if kind in ("editor_open", "context", "attach_diff"):
                 self.host.notice("attach_diff" if kind == "attach_diff" else "editor", "error", str(e))
@@ -419,9 +428,17 @@ class Files:
         real, acc = self._find(path), access.Access(self.host.root())
         if acc.is_secret(real) and not self._mentats(path):
             raise Nope("That file holds keys or passwords, so it isn't shown here. Your editor can open it.")
-        ours = [*self._now().values(), *self._projects().values()]
-        why = "" if any(real.is_relative_to(f) for f in ours) else "It is outside the project, so mentat only shows it."
-        return real, _read(real, TEXT, PICTURE), "It belongs to git." if ".git" in [p.casefold() for p in real.parts] else why
+        return real, _read(real, TEXT, PICTURE), filesave.why_not(real, self._ours())
+
+    def _ours(self) -> list[Path]:
+        """Where the person may save: the project and the chat's own copy of it."""
+        return [*self._now().values(), *self._projects().values()]
+
+    def _save(self, path: str, text, rev) -> str:
+        real = self._find(path)
+        new = filesave.save(str(real), text, rev, self._ours())
+        self.host.tell({"type": "person_saved", "path": str(real)})
+        return new
 
     def _file(self, path: str) -> dict:
         real, data, why = self._look(path)

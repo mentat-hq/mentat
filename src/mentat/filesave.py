@@ -19,6 +19,8 @@ from .access import Access, is_env_file
 
 MOST = 1024 * 1024   # bytes, as much as the page is given to edit
 MEANWHILE = "The file was changed by something else meanwhile."
+SECOND = "This file has a second name on the disk, so it can't be saved here."
+READ_ONLY = "The file is read-only."
 
 
 class Refused(Exception):
@@ -61,6 +63,17 @@ def target(path: str, folders: list[Path]) -> Path:
     return real
 
 
+def why_not(path: Path, folders: list[Path]) -> str:
+    """Why save() would refuse this file as it is now, "" when it wouldn't: the page then never lets the person type in vain."""
+    try:
+        info = target(str(path), folders).stat()
+    except (OSError, Refused) as e:
+        return str(e) if isinstance(e, Refused) else "The file can't be opened."
+    if info.st_nlink > 1:
+        return SECOND
+    return "" if os.access(path, os.W_OK) else READ_ONLY
+
+
 @contextlib.contextmanager
 def _folder(p: Path) -> Iterator[int]:
     """The file's folder. All that follows goes through it, so a folder that becomes a link meanwhile leads nowhere else."""
@@ -90,7 +103,7 @@ def _open(name: str, folder: int, how: int = os.O_RDONLY) -> Iterator[tuple[int,
         if not stat.S_ISREG(info.st_mode):
             raise Refused("That is not a normal file.")
         if info.st_nlink > 1:   # its other name can be anywhere, .git too
-            raise Refused("This file has a second name on the disk, so it can't be saved here.")
+            raise Refused(SECOND)
         data = b""
         while len(data) <= MOST and (more := os.read(fd, MOST + 1)):
             data += more
@@ -130,7 +143,7 @@ def _save(name: str, folder: int, text: str, was: str) -> str:
     if new == old:
         return was
     if not os.access(name, os.W_OK, dir_fd=folder):
-        raise Refused("The file is read-only.")
+        raise Refused(READ_ONLY)
     try:
         if not _replace(name, folder, new, old, info):
             _inside(name, folder, new, old)

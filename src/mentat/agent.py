@@ -2409,6 +2409,9 @@ class JsonUI(TerminalUI):
                     blocked.message(self, agent.access, msg)
                 elif kind in modes_mod.POPOVERS:  # at once: a run must not hold up a popover
                     threading.Thread(target=modes_mod.popover_message, args=(self, agent, msg), daemon=True).start()
+                elif kind == "person_saved":  # at once: the run may be about to write the same file
+                    for at in {id(a): a for a in (agent, orchestrator and orchestrator.active_worker) if a}.values():
+                        at.ws.person_saved(str(msg.get("path") or ""))
                 elif kind == "unsteer":
                     sid = msg.get("id")
                     taken = agent.remove_steer(sid)

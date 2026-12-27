@@ -1,5 +1,7 @@
 """An edit keeps the file's own line endings: a one-line edit used to turn a whole Windows file into LF."""
 
+import io
+import json
 import random
 import re
 import subprocess
@@ -207,3 +209,17 @@ def test_search_and_git_diffs_take_a_file_that_is_not_utf8(tmp_path: Path):
     ws.replace_in_file("a.txt", "café", "thé")
     assert "name = 'th" in ws.search("name") and "y = 5" in ws.run_command("cat a.txt")
     assert not churn.whitespace_only_diff(tmp_path) and "+name" in prtext._git(tmp_path, "diff")
+
+
+def test_a_file_the_person_saved_is_read_before_it_is_written_over(tmp_path: Path):
+    f = tmp_path / "a.txt"
+    f.write_text("one\n")
+    a = agent.Agent(tmp_path, "m", ui=_UI())
+    a.ws.read_file("a.txt")
+    f.write_text("mine\n")
+    ui = agent.JsonUI(out=io.StringIO(), inp=io.StringIO(json.dumps({"type": "person_saved", "path": str(f)}) + "\n"))
+    ui.start_reader(a)
+    assert ui.next_message(timeout=10) is None   # taken at once, not after the run
+    assert "Read it with read_file first" in a.ws.write_file("a.txt", "two\n") and f.read_text() == "mine\n"
+    a.ws.read_file("a.txt")
+    assert a.ws.write_file("a.txt", "two\n").startswith("updated")
