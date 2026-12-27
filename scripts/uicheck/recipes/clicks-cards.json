@@ -52,7 +52,7 @@
   {"wait": "!s.cards.some((c) => c.buttons.length)", "timeout": 8000, "allowShift": true},
   {"host": {"type": "ask", "id": "q0", "question": "Which one?"}, "allowShift": true},
   {"wait": "!!document.querySelector('.ask-card .ask-input')", "timeout": 8000, "allowShift": true},
-  {"assert": "T(() => { const b = document.querySelector('.ask-card .ask-input'); b.value = 'blue'; C(b.parentElement.querySelector('.ask-reply-btn')); }).then((t) => t === \"[{\\\"type\\\":\\\"answer\\\",\\\"id\\\":\\\"q0\\\",\\\"text\\\":\\\"blue\\\"}]\")", "msg": "Reply answers a question", "allowShift": true},
+  {"assert": "T(() => { const b = document.querySelector('.ask-card .ask-input'); b.value = 'blue'; C(b.parentElement.querySelector('button.primary')); }).then((t) => t === \"[{\\\"type\\\":\\\"answer\\\",\\\"id\\\":\\\"q0\\\",\\\"text\\\":\\\"blue\\\"}]\")", "msg": "Reply answers a question", "allowShift": true},
   {"wait": "!document.querySelector('.ask-card .ask-input')", "timeout": 8000, "allowShift": true},
   {"host": {"type": "ask", "id": "q1", "question": "Which one?"}, "allowShift": true},
   {"wait": "!!document.querySelector('.ask-card .ask-input')", "timeout": 8000, "allowShift": true},

@@ -1,6 +1,7 @@
 import { render } from "@solidjs/web";
 import { Show } from "solid-js";
 import { byId, watch } from "../../shared/dom";
+import { isChord } from "../../shared/Keycap";
 import type { Mode } from "../events";
 import { post, save, saved } from "../host";
 import { addNote } from "../chat";
@@ -65,7 +66,9 @@ function tellDraft(): void {
 }
 export function syncSendState(): void {
   if (!telling) { telling = true; queueMicrotask(tellDraft); }  // after the caller is done with the box
-  sendBtn.classList.toggle("ready", input.value.trim().length > 0 || s.pendingImages.length > 0);
+  const ready = input.value.trim().length > 0 || s.pendingImages.length > 0;
+  sendBtn.classList.toggle("ready", ready);
+  if (ready !== s.drafting) put((x) => { x.drafting = ready; });
   fitInput();
 }
 /** Panel or split resized, or shown again. A frame later, because fitting resizes the card being observed. */
@@ -202,7 +205,7 @@ function slashCommand(text: string): boolean {
 /** Which waiting card the message is for, so that a typed "yes" or an answer reaches it: the only open one, and only when
  *  its first letter was typed after they could have read it. null: a card waits and this isn't for it. undefined: none waits. */
 export type CardFor = string | null | undefined;
-const READ_MS = 1000;
+export const READ_MS = 1000;
 function typedFor(plain: boolean): CardFor {
   const open = ovPending(), card = open[0];
   if (!card) return undefined;
@@ -244,6 +247,7 @@ const NEXT: Record<Mode, Mode> = { ask: "edit", edit: "auto", auto: "ask", "hand
 export const nextMode = (): void => setMode(NEXT[s.curMode]);
 function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); nextMode(); return; }
+  if (isChord(e) && !s.drafting) return;  // nothing to send: it is for a card (acceptKey)
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTask(); }
   if (e.key === "Escape") {
     if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit(); else stopRun();

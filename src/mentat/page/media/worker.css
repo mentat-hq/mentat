@@ -74,7 +74,7 @@
   .wk-empty { color: var(--vscode-descriptionForeground); font-style: italic; }
   /* The chat's input, row for row: the strip (context only), the slim box, the model as a label, not a menu. */
   .wk > .composer-wrap { padding-bottom: 5px; }
-  .wk .mode-strip { height: 22px; }
+  .wk .mode-strip { height: var(--m-btn); }
   .wk .ctx-usage { cursor: default; }
   .wk .ctx-usage:hover { background: none; }
   /* Finished: no box, so what is left shares one line. */

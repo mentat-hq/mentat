@@ -36,7 +36,7 @@ async function main() {
   ok(!(await page.run("location.href")).includes("#") && !past.some((u) => u.includes("#")), "the one-time code is gone from the address and from history");
   look = log;
   const type = (t) => page.run(`(() => { const i = document.getElementById("input"); i.value = ${JSON.stringify(t)}; i.dispatchEvent(new Event("input", { bubbles: true })); document.getElementById("sendBtn").click(); })()`);
-  const press = (label) => until(`a button "${label}"`, () => page.run(`(() => { const x = [...document.querySelectorAll(".card button")].find((e) => !e.disabled && e.innerText.trim().startsWith(${JSON.stringify(label)})); x?.click(); return !!x; })()`));
+  const press = (label) => until(`a button "${label}"`, () => page.run(`(() => { const x = [...document.querySelectorAll(".card button")].find((e) => !e.disabled && (e.ariaLabel || e.innerText.trim()).startsWith(${JSON.stringify(label)})); x?.click(); return !!x; })()`));
 
   await type("make it");
   await press("Once");
