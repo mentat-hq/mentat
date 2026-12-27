@@ -33,7 +33,7 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 @media (min-width: 600px) and (max-width: 1279px) { body.side-open #log { padding-right: 22px; } }  /* as on its left */
 
 /* ---------- the left side ---------- */
-#left { position: fixed; inset: 0 auto 0 0; z-index: 48; display: flex; flex-direction: column; box-sizing: border-box; width: 250px; padding: 0 8px 8px; user-select: none;
+#left { position: fixed; inset: 0 auto 0 0; z-index: 48; display: flex; flex-direction: column; box-sizing: border-box; width: 250px; padding: 8px; user-select: none;
   border-right: 1px solid var(--vscode-panel-border); background: color-mix(in srgb, var(--mode-soft) 6%, var(--vscode-sideBar-background)); color: var(--vscode-foreground); font-size: 13px; line-height: 1; }
 #left button { margin: 0; border: 0; background: none; color: inherit; font: inherit; opacity: 1; transition: none; }
 #left .row { position: relative; display: flex; align-items: center; gap: 10px; flex-shrink: 0; box-sizing: border-box; width: 100%; height: 30px; padding: 0 8px; border-radius: 7px; text-align: left; cursor: pointer; }
@@ -46,8 +46,6 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #left .row[aria-disabled] > * { opacity: .5; }
 #left .row > small { flex-shrink: 0; margin-left: auto; font-size: 11px; line-height: 20px; color: var(--vscode-descriptionForeground); font-variant-numeric: tabular-nums; }
 
-.l-mark { display: flex; align-items: center; gap: 9px; flex-shrink: 0; height: 46px; padding: 2px 8px 0 7px; font-size: 15px; letter-spacing: .14em; }
-.l-mark svg { width: 17px; height: 17px; flex-shrink: 0; }
 .l-project { position: relative; flex-shrink: 0; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--vscode-panel-border); }
 .l-acts { flex-shrink: 0; }
 .l-list { flex: 1 1 0; min-height: 0; margin-bottom: 8px; overflow: hidden; }

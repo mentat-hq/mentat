@@ -11,6 +11,7 @@ them in `handle`, on a thread that may wait for git or a program. The host's loc
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import queue
@@ -472,12 +473,22 @@ SLOTS = {"paletteCssUri": "palette.css", "railCssUri": "rail.css", "cssUri": "pa
          "workerCssUri": "worker.css", "railJsUri": "rail.js", "mdJsUri": "markdown.js", "viewsJsUri": "views.js"}
 
 
+# The app's icon in the light theme's colors, for a browser that is light. App menus always show the dark one
+LIGHT_ICON = "<style>@media (prefers-color-scheme: light) { rect { fill: #ebe5da; stroke: #cfc6b5 } g { stroke: #b0500c } }</style>"
+
+
+def tab_icon() -> str:
+    """The icon of the browser's tab, inside the page: its policy lets no picture load from an address."""
+    icon = (PAGE / "icons" / "mentat.svg").read_text(encoding="utf-8").replace("</svg>", LIGHT_ICON + "</svg>")
+    return f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{base64.b64encode(icon.encode()).decode()}">'
+
+
 def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str], str], dict[str, bytes]]:
     media = PAGE / "media"
     files = {name: (media / name).read_bytes() for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
     styles = "".join(f'<link rel="stylesheet" href="/media/{n}">\n' for n in sorted(files) if n.endswith(".css") and n not in SLOTS.values() and n != "theme.css")
     html = (media / "panel.html").read_text(encoding="utf-8")
-    html = html.replace("<head>", '<head>\n<title>mentat</title>\n<link rel="stylesheet" href="/media/theme.css">', 1)
+    html = html.replace("<head>", f'<head>\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
     html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
