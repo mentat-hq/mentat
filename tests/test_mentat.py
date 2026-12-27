@@ -487,7 +487,8 @@ def test_nonzero_install_exit_is_fine_when_ubuntu_exists(monkeypatch, capsys):
 def test_blocked_message_only_when_ubuntu_is_really_missing(monkeypatch, capsys):
     r, _ = _fake_wsl(monkeypatch, [[]], [""], rc=1)
     assert windows.ensure_wsl(r) is False
-    assert "company policy" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert said.index("nobody clicked Yes") < said.index("company policy")  # Windows' question also ends by itself
 
 
 def test_password_failure_does_not_make_the_user_default(monkeypatch):
