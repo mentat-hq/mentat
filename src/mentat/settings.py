@@ -40,6 +40,7 @@ TABLE = {s.key: s for s in (
     Setting("railStyle", "line", "the turn rail beside the chat", "", ("line", "dots", "stars", "resonance", "stitch")),
     Setting("webPort", 0, "the page's port, 0 takes 6767 or else 7676"),
     Setting("editor", "", "the program that opens your files from the page, empty picks one"),
+    Setting("updateCheck", True, "ask GitHub every 6 hours if a new mentat is out, never in offline mode"),
     Setting(ALLOW, [], "commands that run without asking"),
 )}
 

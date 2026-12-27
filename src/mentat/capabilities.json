@@ -625,6 +625,15 @@
    ]
   },
   {
+   "id": "update-check",
+   "cli": [
+    "config"
+   ],
+   "ui": [
+    "setting:updateCheck"
+   ]
+  },
+  {
    "id": "projects",
    "cli": [
     "chat --dir",

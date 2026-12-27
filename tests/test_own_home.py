@@ -55,6 +55,10 @@ def test_starting_a_real_program_that_shows_or_changes_something_fails(words, mo
     _refused("os.system", words.encode())
 
 
+def test_asking_github_fails():
+    _refused("urllib.Request", "https://github.com/mentat-hq/mentat/releases/latest/download/SHA256SUMS", None, {}, "GET")
+
+
 def test_also_from_a_shell_or_another_program(tmp_path):
     """The programs that this computer has. What a test starts there only says that it was started."""
     names = [n for n in ("systemctl", "sudo", "xdg-open", "apt-get") if shutil.which(n)]

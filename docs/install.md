@@ -64,7 +64,9 @@ newest release, after checking it against its published SHA256. `mentat update -
 before, with your chats and settings as they are. In offline mode neither looks for a release. If mentat doesn't know
 the release before, or doesn't start at all, put it in place yourself, here 0.2.1184:
 `uv tool install --force https://github.com/mentat-hq/mentat/releases/download/v0.2.1184/mentat-0.2.1184-py3-none-any.whl`.
-Newer code that isn't released yet:
+A new mentat is told in the terminal chat's first lines. For that mentat asks GitHub for the newest version, at most every
+6 hours, sends nothing of yours along, and installs nothing by itself. `mentat config updateCheck off` stops it, and so does
+offline mode. Newer code that isn't released yet:
 `uv tool install --force git+https://github.com/mentat-hq/mentat`.
 
 > **Always install from this repo's URL.** The name `mentat` on PyPI belongs to a different,
