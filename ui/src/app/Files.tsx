@@ -58,6 +58,7 @@ function go(next: Partial<At> & { view: View }): void {
   flush();
   focusView();
   void load();
+  if (next.path) tell({ type: "file_shown", path: short(next.path) });
 }
 const focusView = (): void => { if (at()?.view === "list") focusList(); else if (body()?.sheet) focusText(); else root.querySelector<HTMLElement>(".fv-body")?.focus(); };
 /** back: false when the panel has put something else here, which has the keyboard then. */
@@ -73,7 +74,9 @@ function close(back = true): void {
 }
 /** line: marked and brought into view. */
 export function openFile(path: string, line = 0): void { if (path) go({ view: "file", path, line, near: line }); }
-export function openChanges(): void { go({ view: "list" }); }
+export function openChange(path: string): void { go({ view: "change", path }); }
+/** The open file, as the project names it. "" when there is none. */
+export const openPath = (): string => (at() && at()?.view !== "list" ? short(at()?.path ?? "") : "");
 /** One line back: from a file to the list it came from, from there to the chat. */
 function back(): void { const now = at(); if (now?.listed && now.view !== "list") go({ view: "list", path: now.path }); else close(); }
 /** The change of the open file, or all of it, at the same place. */
@@ -165,7 +168,7 @@ function FileHead(p: { at: At }): JSX.Element {
 const Page = (): JSX.Element => <Show when={at()}>{(now) => <>
   <div class="fv-head">
     <Show when={now().view !== "list"} fallback={<><FileFind files={changes()} onOpen={openListed} /><Show when={where()}><span class="fv-where" data-tip="mentat's own copy">{where()}</span></Show><Total /></>}>
-      <Button icon="list" tip="All changes" press={() => go({ view: "list", path: now().path })} />
+      <Button icon="list" tip="All changes" press={() => tell({ type: "tree", mode: "changes" })} />
       <FileHead at={now()} />
     </Show>
     <Button icon="close" tip={now().view === "file" ? "Close" : "Close (Esc)"} press={close} />
