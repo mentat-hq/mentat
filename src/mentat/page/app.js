@@ -3792,7 +3792,7 @@
     });
     const most = createMemo2((last2) => Math.max(last2 ?? 1, all2().length));
     const slots = () => Math.min(room(), most()), rows = useRows(all2, slots);
-    const [ticks, setTicks] = createSignal2(new Set(all2().filter((i) => i.on).map((i) => i.value)));
+    const [ticks, setTicks] = createSignal2(new Set(untrack(all2).filter((i) => i.on).map((i) => i.value)));
     const ticked = () => all2().filter((i) => ticks().has(i.value)).map((i) => i.value);
     let box3;
     const take2 = (i) => {

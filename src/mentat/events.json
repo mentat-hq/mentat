@@ -439,6 +439,9 @@
    "mentat",
    "page"
   ],
+  "rollback": [
+   "page"
+  ],
   "rules": [
    "mentat"
   ],
@@ -613,11 +616,15 @@
   "trust_env": [
    "page"
   ],
+  "undo": [
+   "page"
+  ],
   "unsteer": [
    "page"
   ],
   "update": [
-   "mentat"
+   "mentat",
+   "page"
   ],
   "usage": [
    "mentat",

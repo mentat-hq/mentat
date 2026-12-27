@@ -32,6 +32,8 @@ def _js(paths) -> set[str]:
         code = re.sub(r'typeof [\w.?]+ ?={2,3} ?"\w+"', "", f.read_text())  # typeof x.type === "string" names no event
         for m in JS.findall(code):
             found |= {x for x in m if x}
+        for choice in re.findall(r"\btype: ([^,}\n]*\?[^,}\n]*)", code):  # type: undo ? "undo" : "clear"
+            found |= set(re.findall(r'[?:] "([a-z_]+)"', choice))
     return found
 
 
