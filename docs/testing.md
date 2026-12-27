@@ -7,8 +7,8 @@ Grade runs as they finish and stop once the rest can't change the decision. It e
 
 1. **Seconds:** compile, ruff, `scripts/ci_guards.py`, `node --check`, webcheck. Stop at the first failure.
 2. **Python tests** (about 90 s): run them all without `-x`, then fix every failure at once.
-3. **UI changes:** recipes of the changed area, dark and light, with `--regions --out DIR`, then
-   `scripts/mockups/fidelity.mjs --real DIR` for changed states. On red, fix and rerun only that one.
+3. **UI changes:** recipes of the changed area, dark and light, with `--regions --out DIR`. On red, fix and rerun only that one.
+   The score against approved mockups (`scripts/mockups/fidelity.mjs`) is paused: [mockups.md](mockups.md#the-fidelity-gate).
 4. **Push:** CI runs everything once, so don't run every recipe by hand first. Start the fix at the first red
    job, push when the others have finished (one red UI run often holds several failures), and always within 10 minutes of the
    first red, or `pr_watch.py` closes the PR.
@@ -30,8 +30,8 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
-- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state, scored 0-100 against its
-  approved mockup (scripts/mockups/approved.json). Under 90 fails. The current design
+- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state, to be scored 0-100 against its
+  approved mockup (scripts/mockups/approved.json), and under 90 fails. Paused since the page left VS Code. The current design
   of every screen: https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC (how it is made: docs/mockups.md).
 - mentat web as a person has it (door, key, policy, reload): `node scripts/uicheck/page.mjs`. CI runs it.
 - The model server's log: `~/.local/share/mentat/engine/server.log`.
