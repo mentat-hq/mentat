@@ -321,7 +321,8 @@ def test_a_closed_site_asks_and_opens_for_that_command_only(room, server, monkey
         out = a.ws.run_command("sleep 0.5; false")
         assert "or a program left running tries to reach old.corp:80" in seen[-1]["why"] and "end before that" in out and not [x for x in got if "OLD" in str(x)], out
         monkeypatch.setattr(netgate, "_connect", real)
-        n, look = len(got), socket.getaddrinfo
+        n = len(got)
+        look = socket.getaddrinfo
         for at in ("127.0.0.1", "127.0.1.1"):  # it may connect to see where it is, and says nothing
             monkeypatch.setattr(socket, "getaddrinfo", lambda host, p, *r, at=at, **k: look(at, port, *r, **k) if host.startswith("mine") else look(host, p, *r, **k))
             assert "it is this computer" in a.ws.run_command(f"curl -sS -m 5 http://mine{at[-3]}.corp:80/x") and not any(got[n:])
