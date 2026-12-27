@@ -36,13 +36,14 @@ OFF = {"MENTAT_WORKER_THINK": "false"}
 ARMS = {"today": {}, "off": OFF, "addon": {**OFF, "MENTAT_WORKER_ADAPTER": "1"}}
 CARDS = {"easy-a": ["pr257", "pr261"], "easy-b": ["pr264", "pr326"],
          "hard-a": ["pr109", "pr342"], "hard-b": ["pr230", "pr150"], "hard-c": ["self-deselect", "self-marker"]}
+ALL = {**CARDS, "marker": ["self-marker"]}  # marker: makes up what hard-c lost when its card was taken away, Dec 26
 EASY = CARDS["easy-a"] + CARDS["easy-b"]
 HARDEST = ["pr150", "self-deselect", "self-marker"]
 URL = ("https://huggingface.co/harness-hub/Qwen3.8-27B-opencode-adapted-GGUF/resolve/176534667fd2a16112da0c247d34f315ce2c6b8d/"
        "Qwen3.8-27B-opencode-lora-F16.gguf")
 SHA = "46bfab85a002fdc4366895c88e50d6f692b176fecabe1a3cced37b44a89815b3"
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else Path()
-CARD = next((c for c in CARDS if OUT.name.endswith(f"-{c}")), "")
+CARD = next((c for c in ALL if OUT.name.endswith(f"-{c}")), "")
 GATE = {}  # what the gate said, for this card
 FILES = ["src/main.py", "README.md", "pyproject.toml", "setup.cfg", "docs/index.md", "tests/test_app.py", "Makefile", "LICENSE"]
 TOOL = [{"type": "function", "function": {
@@ -57,17 +58,17 @@ def sides(name=None):
 
 def order(tasks, arms):
     """Each task's runs together, and the sides take turns at going first, over the cards too."""
-    first = list(CARDS).index(CARD) if CARD else 0
+    first = list(ALL).index(CARD) if CARD else 0
     return [(arms[(first + i + j) % len(arms)], t, 42) for i, t in enumerate(tasks) for j in range(len(arms))]
 
 
 def step(rows):
     done = {(r["arm"], r["task"]) for r in rows}
-    left = [x for x in order(CARDS[CARD], sides()) if x[:2] not in done]
+    left = [x for x in order(ALL[CARD], sides()) if x[:2] not in done]
     if left:
         return left[0]
     got = " ".join(f"{t} " + " ".join(f"{r['arm']} {'right' if r['pass'] else 'no'} {r['wall_s']:.0f}s," for r in rows if r["task"] == t)
-                   for t in CARDS[CARD])
+                   for t in ALL[CARD])
     return f"{got} gate {GATE.get('missed') or 'passed'}: {GATE.get('said', '')}"
 
 
@@ -138,7 +139,7 @@ def gate():
 
 def check():
     if not CARD:
-        raise ValueError(f"the run's name must end in one of {', '.join(CARDS)}")
+        raise ValueError(f"the run's name must end in one of {', '.join(ALL)}")
     subprocess.run("command -v jq || (apt-get update -qq && apt-get install -y -qq jq)", shell=True, check=True, capture_output=True)  # one of mentat's own tests needs it
     if "addon" not in sides():
         return
