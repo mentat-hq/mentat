@@ -1,4 +1,4 @@
-"""`python3 -m mentat` runs the CLI from a source tree (used by F5 dev mode, MENTAT_DEV_ROOT)."""
+"""`python3 -m mentat` runs the CLI from a source tree."""
 
 import sys
 

@@ -119,7 +119,7 @@ def _write(changes: dict) -> None:
 
 
 def take_over(seen: dict) -> None:
-    """What VS Code has when it opens, {name: value}. It counts once, where this file has nothing; then the file does.
+    """What VS Code has, {name: value}, from takeout.py. It counts once, where this file has nothing; then the file does.
     A remote window (WSL, SSH) doesn't see the values of the computer it runs on: those come from VS Code's file."""
     if not path().exists() or not _read(path()).get(ALLOW_SEEDED):
         seen = {**(_vscode_has() or {}), **seen}
@@ -135,22 +135,6 @@ def take_over(seen: dict) -> None:
             new[ALLOW] = list(dict.fromkeys([*now, *theirs]))
         if new or not data.get(SEEDED):
             _write({**new, SEEDED: True, ALLOW_SEEDED: True})
-
-
-def exchange(words: list[str]) -> str:
-    """For the extension: `take-over JSON` or `save JSON` ({} changes nothing), then every setting as JSON."""
-    values = json.loads(" ".join(words[1:]) or "{}")
-    if not isinstance(values, dict):
-        raise ValueError("not a list of settings")
-    if words[0] == "take-over":
-        take_over(values)
-    elif values:
-        good = {k: v for k, v in values.items() if k in TABLE and (v is None or _valid(TABLE[k], v))}
-        save(good)
-        if bad := sorted(values.keys() - good):  # the rest is saved; VS Code shows this and gets the old value back
-            print(f"{', '.join(bad)}: not a value mentat knows, so the last one stays", file=sys.stderr)
-    _read(path())  # one that can't be read is an error here: VS Code must not take the defaults for it
-    return json.dumps(load())
 
 
 def _vscode_has() -> dict | None:

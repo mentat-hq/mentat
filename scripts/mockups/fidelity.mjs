@@ -90,7 +90,7 @@ const score = (out) => spawnSync("python3", [path.join(HERE, "fidelity.py"), moc
 // Draw the mockups, one run per approved commit, only the recipes that need it. If the commit's page is the same as this
 // checkout's, the picture IS the approved look (same code, same machine), so it is used as the mockup and only quality
 // defects can cost points. Otherwise the commit is checked out and drawn the same way.
-const PAGE = ["src/mentat/page", "src/mentat/webhost.py"];
+const PAGE = ["src/mentat", "ui/src"];
 const groupKey = (s) => `${shaOf(s)}@${s.size.join("x")}`;
 const groups = new Map();
 for (const s of states) if (!groups.has(groupKey(s))) groups.set(groupKey(s), { sha: shaOf(s), size: s.size });

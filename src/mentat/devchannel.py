@@ -2,7 +2,7 @@
 
 Yours is what `mentat update` installs, the newest release. A tried one goes into its own venv under DEV_DIR/<sha>/
 (~/.local/bin/mentat is never touched), and `mentat try N` runs its page in that terminal until Ctrl+C. Your own page can
-stay open: the tried one takes the next free port. Both use the same settings, models and chats.
+stay open: a tried one takes any free port, never yours. Both use the same settings, models and chats.
 """
 
 from __future__ import annotations
@@ -34,6 +34,11 @@ def dev_dir() -> Path:
 def is_me() -> bool:
     """This process is a tried mentat."""
     return Path(sys.prefix).resolve().is_relative_to(dev_dir().resolve())
+
+
+def my_dir() -> Path:
+    """Where this tried mentat lives: DEV_DIR/<sha>."""
+    return Path(sys.prefix).parent
 
 
 def state_file() -> Path:
@@ -121,7 +126,8 @@ def current_with_status(prs: list[dict]) -> dict:
 
 
 def resolve(ref: str) -> dict:
-    """'main' or a PR number -> {ref, pr, title, sha}. A merged or closed PR is refused: the list may be stale."""
+    """'main' or a PR number -> {ref, pr, title, sha, by}. A merged or closed PR is refused: the list may be stale. So is
+    one from somebody's copy of the repository: its code would run here with your rights."""
     if ref in ("main", "back"):
         sha = _api(f"repos/{REPO}/commits/main")["sha"]
         return {"ref": "main", "pr": None, "title": "main", "sha": sha}
@@ -129,7 +135,9 @@ def resolve(ref: str) -> dict:
     p = _api(f"repos/{REPO}/pulls/{n}")
     if p.get("state") != "open":
         raise RuntimeError(f"PR {n} is {'merged' if p.get('merged_at') else 'closed'}, refresh the list")
-    return {"ref": f"pr{n}", "pr": n, "title": p["title"], "sha": p["head"]["sha"]}
+    if ((p["head"].get("repo") or {}).get("full_name") or "").lower() != REPO:
+        raise RuntimeError(f"PR {n} comes from another repository, and trying it would run its code here. Read it first, then check it out yourself")
+    return {"ref": f"pr{n}", "pr": n, "title": p["title"], "sha": p["head"]["sha"], "by": (p.get("user") or {}).get("login") or ""}
 
 
 # ---------- install ----------
@@ -153,15 +161,22 @@ def install_cli(sha: str, log=print) -> Path:
 
 
 def prune(keep: str) -> None:
+    """The ones tried before go, except one whose page still runs: it holds the lock in its folder."""
+    from .web import Bell
     for d in dev_dir().iterdir() if dev_dir().is_dir() else []:
         if d.is_dir() and d.name != keep[:12]:
-            shutil.rmtree(d, ignore_errors=True)
+            bell = Bell(d)
+            if bell.held:
+                shutil.rmtree(d, ignore_errors=True)
+            bell.close()
 
 
 def install(ref: str, log=print) -> dict:
     """Install `ref` ('main' or a PR number) into the dev channel. Returns the new state."""
     require_online()
     target = resolve(ref)
+    if target["pr"]:
+        log(f"PR {target['pr']} by {target['by']}: {target['title']} (checks: {ci_state(target['sha'])})")
     venv = install_cli(target["sha"], log=log)
     state = {"label": "main" if target["pr"] is None else f"PR {target['pr']}", "pr": target["pr"], "sha": target["sha"],
              "title": target["title"], "cli": str(_venv_bin(venv, "mentat")),

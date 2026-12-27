@@ -229,3 +229,7 @@ def test_a_new_starter_stays_in_its_project(host, tmp_path):  # noqa: F811
     host.empty = True
     assert "Open a project" in answer(host, "notice", {"type": "starter_add", "where": "project", "name": "a"})["text"]
     assert not list((tmp_path / "elsewhere").iterdir())
+
+
+def test_what_counts_from_the_next_chat_is_what_the_agent_reads_at_its_start():
+    assert websettings.AT_START == {s.key for s in settings.TABLE.values() if s.arg} - {"historyKeep", "notify"}

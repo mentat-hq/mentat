@@ -430,7 +430,15 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _tried(command: str) -> bool:
+    if tried := devchannel.is_me():
+        bad(f"this is a mentat you are trying, and `{command}` would change your own. Use that one: ~/.local/bin/mentat {command}")
+    return tried
+
+
 def cmd_setup(args: argparse.Namespace) -> int:
+    if _tried("setup"):
+        return 1
     r = Runner(dry_run=args.dry_run)
     m = detect()
     if getattr(args, "app_only", False):
@@ -611,8 +619,7 @@ def cmd_update(args: argparse.Namespace) -> int:
     """Update mentat to the newest release. The new one then repairs its app entry and starts the page again."""
     import shutil
     r = Runner(dry_run=args.dry_run)
-    if devchannel.is_me():
-        bad("this is a mentat you are trying, and Update would change your own. Update that one: ~/.local/bin/mentat update")
+    if _tried("update"):
         return 1
     newest = False
     if not args.ext_only and not r.dry_run:
@@ -624,7 +631,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         newest = not release.newer(latest, __version__)
     if newest:
         kept = f" This one, {__version__}, is newer than the last release, {latest}." if release.newer(__version__, latest) else ""
-        ok(f"mentat is already up to date.{kept}")  # the panel's Update button reads this: no reload
+        ok(f"mentat is already up to date.{kept}")  # Update in Settings reads this
     elif not args.ext_only:
         if not shutil.which("uv"):
             bad("uv not found; install uv first")
@@ -700,19 +707,17 @@ def cmd_try(args: argparse.Namespace) -> int:
         emit({"current": st})
         return 0
     ok(f"{st['label']} ({st['sha'][:7]}) is ready. Its page opens now; Ctrl+C ends it")
-    return subprocess.run([st["cli"], "web", *(["--dir", args.dir] if args.dir else [])]).returncode
+    with subprocess.Popen([st["cli"], "web", *(["--dir", args.dir] if args.dir else [])]) as page:
+        while True:
+            try:
+                return page.wait()
+            except KeyboardInterrupt:  # it got the same Ctrl+C and is saving
+                pass
 
 
 # ---------- agent ----------
 
 def cmd_config(args: argparse.Namespace) -> int:
-    if args.words[:1] in (["take-over"], ["save"]):
-        try:
-            print(settings.exchange(args.words))
-        except (OSError, ValueError) as e:
-            print(e, file=sys.stderr)
-            return 1
-        return 0
     done, said = settings.command(args.words)
     print(said) if done else bad(said)
     return 0 if done else 1
@@ -1038,6 +1043,8 @@ def remove_ollama(r: Runner, yes: bool = False, offer: bool = False) -> int:
 
 
 def cmd_uninstall(args: argparse.Namespace) -> int:
+    if _tried("uninstall"):
+        return 1
     r = Runner(dry_run=args.dry_run)
     if args.keep_ollama:
         ollama_removal.keep()

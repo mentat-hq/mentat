@@ -27,4 +27,4 @@ One store per folder, next to the chat sessions, read by the panel and the CLI a
 `context_reply` in `src/mentat/agent.py`, `_context` in `src/mentat/webhost.py`. Ghost chats can
 read the store but mentat's `note` and `save_item` are off there.
 
-Tests: `tests/test_context.py`, `scripts/uicheck/real/context-pane.json`.
+Tests: `tests/test_context.py`.

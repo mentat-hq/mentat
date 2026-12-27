@@ -1,5 +1,6 @@
 """Dev channel (`mentat try`): the list of pull requests, and one of them in a page of its own."""
 
+import contextlib
 import json
 from types import SimpleNamespace
 
@@ -21,9 +22,11 @@ def _online_with_tmp_dev_dir(tmp_path_factory, monkeypatch):
 def test_a_tried_one_is_installed_beside_yours_and_opens_its_page(tmp_path, monkeypatch, capsys):
     ran = []
     (old := devchannel.dev_dir() / "0123456789ab").mkdir(parents=True)
-    monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc" * 13 + "a"})
+    monkeypatch.setattr(devchannel, "resolve", lambda ref: {"pr": 7, "title": "T", "sha": "abc" * 13 + "a", "by": "ann"})
+    monkeypatch.setattr(devchannel, "ci_state", lambda sha: "pass")
     monkeypatch.setattr(devchannel.shutil, "which", lambda name: name)
     monkeypatch.setattr(devchannel.subprocess, "run", lambda cmd, **k: ran.append(cmd) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(devchannel.subprocess, "Popen", lambda cmd: ran.append(cmd) or contextlib.nullcontext(SimpleNamespace(wait=lambda: 0)))
     assert cli.main(["try", "7", "--json"]) == 0
     venv = devchannel.dev_dir() / "abcabcabcabc" / "venv"
     assert ran[0] == ["uv", "venv", "-q", str(venv)] and ran[1][-1].endswith("mentat-hq/mentat@" + "abc" * 13 + "a") and len(ran) == 2
@@ -37,8 +40,28 @@ def test_a_tried_one_has_a_bell_of_its_own_and_leaves_your_mentat_alone(monkeypa
     monkeypatch.setattr(devchannel.sys, "prefix", str(devchannel.dev_dir() / "abc" / "venv"))
     at = []
     monkeypatch.setattr(web, "Bell", lambda folder: at.append(folder) or SimpleNamespace(held=False, ask=lambda folders: None))
-    assert webhost.run([], False) == 1 and at == [devchannel.dev_dir()]
-    assert cli.main(["update"]) == 1 and "would change your own" in capsys.readouterr().out
+    assert webhost.run([], False) == 1 and at == [devchannel.dev_dir() / "abc"]
+    for command in ("update", "setup", "uninstall"):
+        assert cli.main([command]) == 1 and "would change your own" in capsys.readouterr().out
+
+
+def test_a_tried_one_whose_page_runs_is_not_cleared_away():
+    bell = web.Bell(devchannel.dev_dir() / "aaaaaaaaaaaa")
+    (devchannel.dev_dir() / "bbbbbbbbbbbb").mkdir()
+    devchannel.prune("c" * 40)
+    assert [d.name for d in devchannel.dev_dir().iterdir()] == ["aaaaaaaaaaaa"]
+    bell.close()
+    devchannel.prune("c" * 40)
+    assert not list(devchannel.dev_dir().iterdir())
+
+
+def test_a_pull_request_from_another_repository_is_not_tried(monkeypatch):
+    for repo in ({"full_name": "ann/mentat"}, None):
+        monkeypatch.setattr(devchannel, "_api", _fake_api([], {**PULL, "state": "open", "head": {**PULL["head"], "repo": repo}}))
+        with pytest.raises(RuntimeError, match="another repository"):
+            devchannel.resolve("7")
+    monkeypatch.setattr(devchannel, "_api", _fake_api([], {**PULL, "state": "open", "user": {"login": "ann"}, "head": {**PULL["head"], "repo": {"full_name": "mentat-hq/mentat"}}}))
+    assert devchannel.resolve("7")["by"] == "ann"
 
 
 @pytest.mark.parametrize("enabled, on", [(0, True), (1, False)])

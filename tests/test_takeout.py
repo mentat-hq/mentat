@@ -123,3 +123,15 @@ def test_the_script_makes_and_checks_the_same_home(tmp_path):
         return subprocess.run([sys.executable, spec.origin, str(tmp_path / "x"), *more], capture_output=True, text=True, check=False)
     assert json.loads(script().stdout)["settings"]["model"] == "qwen3.5:9b"
     assert script("--check").returncode == 1
+
+
+def test_the_phones_page_with_vs_code_goes_too(home, monkeypatch):
+    ran = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **k: ran.append(cmd))
+    units = home / ".config/systemd/user"
+    (units / "mentat-web.service.wants").mkdir(parents=True)
+    for name in ("mentat-web.service", "mentat-web-auth.service"):
+        (units / name).write_text("[Unit]\n")
+    assert "phone" in takeout._phone(dry=True)[0] and not ran and len(list(units.iterdir())) == 3
+    assert "tailscale serve" in takeout._phone(dry=False)[0] and not list(units.iterdir())
+    assert ran[0][:4] == ["systemctl", "--user", "disable", "--now"] and takeout._phone(dry=False) == []

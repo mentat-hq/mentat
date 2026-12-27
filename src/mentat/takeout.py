@@ -307,6 +307,21 @@ def _take_out(side: Side, ext: str, profile: str | None) -> str:
     return ""
 
 
+def _phone(dry: bool) -> list[str]:
+    """scripts/phone, gone since the extension left: VS Code on the phone, as two services and a Tailscale rule."""
+    units = Path.home() / ".config/systemd/user"
+    names = [n for n in ("mentat-web-auth.service", "mentat-web.service") if (units / n).exists()]
+    if not names:
+        return []
+    if not dry:
+        subprocess.run(["systemctl", "--user", "disable", "--now", *names], capture_output=True, timeout=60)
+        for n in names:
+            (units / n).unlink()
+        shutil.rmtree(units / "mentat-web.service.wants", ignore_errors=True)
+        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, timeout=60)
+    return ["The phone's page with VS Code is off: it needed the extension. To end its address too: sudo tailscale serve --https=8765 off"]
+
+
 def run(wsl: bool, dry: bool = False, keep: bool = True) -> list[str]:
     """What happened, one line each. Nothing when there is no mentat extension. Without `keep` nothing of it is moved to mentat:
     mentat goes too."""
@@ -318,7 +333,7 @@ def run(wsl: bool, dry: bool = False, keep: bool = True) -> list[str]:
         except (OSError, ValueError) as e:
             wrong.append(str(e))
     if not have and not wrong:
-        return []
+        return _phone(dry)
     sides = list(have)
     if keep and any(not s.user and not s.away for s in sides):
         wrong.append("can't find VS Code's folder on Windows")
@@ -344,4 +359,5 @@ def run(wsl: bool, dry: bool = False, keep: bool = True) -> list[str]:
             except (OSError, ValueError) as e:
                 why = str(e)
             lines.append(f"Still there: {where}. {why}" if why else f"Taken out: {where}.")
+    lines += _phone(dry)
     return ["Only a look, nothing is changed. It would say:", *lines] if dry else lines

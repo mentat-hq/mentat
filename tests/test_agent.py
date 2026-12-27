@@ -708,7 +708,7 @@ def test_rules_in_system_prompt_and_reload(tmp_path, monkeypatch):
     path = tmp_path / "home" / ".config" / "mentat" / "rules.md"
     assert path.is_file() and '"type": "rules_file"' in buf.getvalue()
     path.write_text("1. Say hello first.\n")
-    agent.json_repl(a, inp=io.StringIO('{"type":"reload_rules"}\n{"type":"quit"}\n'))
+    agent.json_repl(a, inp=io.StringIO('{"type":"clear"}\n{"type":"quit"}\n'))
     assert "Say hello first." in a.messages[0]["content"]
     assert "Never create git worktrees" not in a.messages[0]["content"]
 

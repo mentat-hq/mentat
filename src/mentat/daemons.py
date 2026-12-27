@@ -50,8 +50,6 @@ def installed_commit() -> str | None:
 
 
 def _channel() -> str:
-    if os.environ.get("MENTAT_DEV_ROOT", "").strip():
-        return "dev"
     try:
         if devchannel.is_me():
             return "dev"

@@ -101,7 +101,6 @@ It asks for a new password. Keep the file on another machine or disk, and the pa
 |---|---|
 | GitHub | `gh auth login` |
 | Claude Code, or another agent you use | start it and sign in |
-| Tailscale, for the phone page | sign in with the same account as the phone |
 | SSH hosts | a new key with `ssh-keygen`, added on each host |
 | Rented GPUs from your own machine | a new Vast key with `vastai set api-key`. The SSH key for the rented cards is made by itself |
 | The storage buckets | new access keys from the provider, in `bench-store.env` and `bench-backup.env` under `~/.config/mentat` |

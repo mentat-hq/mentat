@@ -17,7 +17,7 @@
 - `src/mentat/ssh.py`: ~/.ssh/config hosts, per-host rules (~/.config/mentat/hosts.json: normal / read-only /
   ask), `decide()` for every remote read/write/exec, ControlMaster sessions, Hosts view snapshot, host-key /
   password / sudo prompts as `ssh_prompt` cards, tmux jobs (`remote_job_start/status`), live activity
-  (`ACTIVITY`: what runs now, Stop) and the one-click terminal (`terminal_argv`). docs/ssh.md.
+  (`ACTIVITY`: what runs now, Stop). docs/ssh.md.
 - `src/mentat/access.py`: outside-project reads, credentials, .env masking, command rules.
 - `ui/`: the page with its Settings, in Solid 2.0 and TSX. `node ui/build.mjs` (needs `npm ci --ignore-scripts --prefix ui`
   once; `--watch` while you work) compiles them into `page/app.js` and `page/media/views.js`, which are committed: users need no

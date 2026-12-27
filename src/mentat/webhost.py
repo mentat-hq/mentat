@@ -503,7 +503,7 @@ def last_project() -> list[Path]:
 def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = False) -> int:
     """Until Ctrl+C or a signal. The person trusts `folders`; none: the page asks for a project. quiet: started without a
     person (starter.py), so no address is made or printed until somebody rings the bell."""
-    bell = web.Bell(devchannel.dev_dir() if devchannel.is_me() else Path.home() / ".local" / "share" / "mentat")
+    bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat")
     if not bell.held:
         address, _, where = (bell.ask(folders) or "").partition("\n")
         if not address:
@@ -519,7 +519,8 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         page, files = page_and_files(host.first)
         try:
             port = settings.load()["webPort"]
-            door = web.Door(page, files, host.on_message, wsl, tuple(dict.fromkeys((*([port] if port else []), *web.PORTS))))
+            ports = (0,) if tried else tuple(dict.fromkeys((*([port] if port else []), *web.PORTS)))  # a tried one never takes yours
+            door = web.Door(page, files, host.on_message, wsl, ports)
         except web.PortsTaken as e:
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1

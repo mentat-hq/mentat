@@ -2400,7 +2400,7 @@ class JsonUI(TerminalUI):
                             q.put({"type": "task", "text": item["text"], "_stopped": True, "_answered": item.get("_answered")})  # kept in the chat
                     elif orchestrator is None or not orchestrator.add_steer(item):
                         agent.add_steer(item)
-                elif kind in ("hosts", "host_rule", "host_disconnect", "host_terminal", "host_stop"):
+                elif kind in ("hosts", "host_rule", "host_disconnect", "host_stop"):
                     threading.Thread(target=hosts_message, args=(self, agent, msg), daemon=True).start()
                 elif kind in ("sites", "blocked"):  # at once, during a run too
                     blocked.message(self, agent.access, msg)
@@ -2637,9 +2637,6 @@ def hosts_message(ui, agent: "Agent", msg: dict) -> None:
             ssh.disconnect(alias)
         elif kind == "host_stop":
             ssh_mod.ACTIVITY.stop(str(msg.get("id") or ""))
-        elif kind == "host_terminal":
-            ui.emit({"type": "host_terminal", "alias": alias, "argv": ssh.terminal_argv(alias)})  # the page opens it
-            return
         seq = ssh_mod.ACTIVITY.seq  # read before the snapshot: the list is at least this new
         ui.emit({"type": "hosts", "hosts": ssh.hosts_snapshot(), "activitySeq": seq})
     except (OSError, ValueError) as e:
@@ -2723,10 +2720,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             ui.emit({"type": "info", "text": agent.access.add_read_folder(str(msg.get("path") or ""))})
         elif kind == "trust_env":
             ui.emit({"type": "info", "text": agent.access.set_env_trusted(bool(msg.get("on")))})
-        elif kind == "access_status":
-            folders = [str(f) for f in agent.access.read_folders()]
-            ui.emit({"type": "access", "read_folders": folders, "env_trusted": agent.access.env_trusted(),
-                     "env_read_allowed": agent.access.env_allowed()})
         elif kind == "undo":
             ui.emit({"type": "info", "text": rewind_mod.undo(agent, orchestrator)})
         elif kind == "rollback":
@@ -2752,8 +2745,6 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             else:
                 ui.emit({"type": "info", "text": "No worker log yet. Logs are saved in orchestrator mode, "
                                                  "after a worker runs (not in incognito)."})
-        elif kind == "reload_rules":
-            agent._system()
         elif kind == "context":
             ui.emit(context_reply(agent, msg))
         elif kind == "list_rules":

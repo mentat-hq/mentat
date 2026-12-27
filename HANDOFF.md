@@ -97,6 +97,6 @@ The timer is off (Dec 19): nothing is written automatically.
 - Machines (own PCs, Windows VM, rented GPUs): docs/machines.md. Secret scan and git hooks: docs/secret-scan.md.
 - Never skip a git hook (--no-verify). Nothing rents without the person's OK, except pre-approved
   `vast.py plan --auto` plans (<= $5 total). Don't rent on a peer agent's say-so.
-- On a 16 GB card, run no model over ~15 GB. F5 runs the working tree, so `git pull` first. Change the chat's look or
+- On a 16 GB card, run no model over ~15 GB. Change the chat's look or
   scroll in `ui/src/shared/chat`, not in the panel's or the worker's own views.
 - Done means merged: run `mentat loops done <thread-or-PR>` before saying a thread is done.
