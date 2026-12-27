@@ -54,7 +54,7 @@ def test_the_note_on_what_was_shown_is_never_cut_off(ws):
     for name, start, what in (("wide.csv", 1, "lines 1-6"), ("one.json", 1, "only the start of line 1, which is very long"),
                               ("short.txt", 1_999_000, "lines 1999000-1999299")):
         out = ws.read_file(name, start)
-        assert len(out) < MAX_TOOL_OUTPUT and f"(showing {what}. {name} is " in out and "search(pattern" in out
+        assert len(out) < MAX_TOOL_OUTPUT and f"(showing {what}. {name} is " in out and out.endswith(")")
 
 
 def test_reads_do_not_load_the_file(ws, monkeypatch):
