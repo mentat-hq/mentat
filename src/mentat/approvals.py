@@ -1230,7 +1230,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     if tmp:
         argv += _scratch_binds(boxed=True) if scratch else []
         argv += ["--bind", tmp, tmp, "--setenv", "TMPDIR", tmp]
-    extra = [home / c for c in _HOME_CACHES]
+    extra = [home / ".npm"]  # ~/.cache is sietch.view's
     extra += repos  # a git worktree keeps its index and refs in the main checkout's .git: commits need it
     for z in [*zones, *extra]:
         if Path(z).is_dir():
@@ -1253,13 +1253,21 @@ def sandbox_ready() -> bool:
 _BWRAP_OK: dict[str, bool] = {}
 
 _SANDBOX_TMP: list[str] = []
+_SANDBOX_CACHE: list[str] = []
 
 def _sandbox_tmp() -> str:
     """mentat's scratch folder: $TMPDIR in the sandbox, and /tmp too in Hands-off (scratch_on). On disk, one per mentat,
     because /tmp is memory on many machines and filled up. It goes when mentat ends."""
-    if _SANDBOX_TMP and not os.path.isdir(_SANDBOX_TMP[0]):
-        _SANDBOX_TMP.clear()
-    if not _SANDBOX_TMP:
+    return _own_folder(_SANDBOX_TMP)
+
+def _sandbox_cache() -> str:
+    """The same for ~/.cache. Never inside a folder that a command can write: it could put a link in its place."""
+    return _own_folder(_SANDBOX_CACHE)
+
+def _own_folder(kept: list[str]) -> str:
+    if kept and not os.path.isdir(kept[0]):
+        kept.clear()
+    if not kept:
         try:
             home = Path.home() / ".cache" / "mentat" / "scratch"
             home.mkdir(parents=True, exist_ok=True)
@@ -1273,9 +1281,9 @@ def _sandbox_tmp() -> str:
                 path = tempfile.mkdtemp(prefix="mentat-sandbox-")
             except OSError:
                 return ""
-        _SANDBOX_TMP.append(path)
+        kept.append(path)
         atexit.register(shutil.rmtree, path, True)
-    return _SANDBOX_TMP[0]
+    return kept[0]
 
 def _hold(folder: str | Path, keep: bool = True) -> bool:
     """Lock the folder for as long as this process lives, or (not `keep`) only see whether nobody else holds it."""
