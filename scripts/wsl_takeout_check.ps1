@@ -53,6 +53,9 @@ t._db(user / "workspaceStorage/a1/state.vscdb", {t.ID: {"mentat.mode": "ask"}})
 '@
 [IO.File]::WriteAllText("C:\Users\Public\fill.py", $fill)
 Linux "python3 /mnt/c/Users/Public/fill.py `"`$(wslpath '$user')`" $distro"
+$chat = '{"messages": [{"role": "user", "content": "a chat from before"}]}'
+[IO.File]::WriteAllText("C:\Users\Public\before.json", $chat)
+Linux "mkdir -p ~/.local/share/mentat/sessions && cp /mnt/c/Users/Public/before.json ~/.local/share/mentat/sessions/"
 
 # The update
 Linux "uv tool install --quiet --force ~/mentat"
@@ -64,8 +67,17 @@ Check ($saved -match '"model": "qwen3.5:9b"' -and $saved -match '"autoEdit": tru
 Check ((Linux "cat ~/.config/mentat/access.json") -match "make test") "so are the allowed commands"
 $page = Linux "cat ~/.local/share/mentat/page.json" | ConvertFrom-Json
 Check ($page.projects."/home/t/etl".mode -eq "ask" -and "$($page.pinnedStarters)" -eq "tests") "the project's mode and the starters came along"
+Check ((Linux "cat ~/.local/share/mentat/sessions/before.json") -eq $chat) "a chat from before is still there"
 Check ([IO.File]::ReadAllText("$user\settings.json") -eq $settings) "VS Code's own settings are as they were"
-Check (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "mentat.lnk")) "the Start menu has mentat"
+$link = Join-Path ([Environment]::GetFolderPath("Programs")) "mentat.lnk"
+Check (Test-Path $link) "the Start menu has mentat"
+Start-Process $link
+$window = ""
+foreach ($i in 1..120) {
+  $window = "$(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle)"
+  if ($window -match "mentat") { break }; Start-Sleep -Milliseconds 500
+}
+Check ($window -match "mentat") "its icon opens the page in a window ($window)"
 Check (-not ((Linux "mentat doctor") -match "old VS Code extension")) "doctor sees no old extension"
 $again = Linux "mentat update --ext-only; echo code `$?"
 Check ($again -match "code 0") "a second update has nothing to do"
