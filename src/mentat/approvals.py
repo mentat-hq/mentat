@@ -1205,7 +1205,7 @@ def sandbox_argv(command: str, zones: list[Path], cwd: Path, home: Path | None =
     from . import scope, sietch
     front, back = sietch.view(home, cwd, zones, [*keep, _GUARD], tmp, command, scratch)
     room = sietch.ROOM.enter()  # without one, a command has its own list of programs, so its servers end with it
-    if not room and (sietch.ROOM.closed or not sandbox_ready()):
+    if not room and (sietch.ROOM.closed or sietch.ROOM.alone or not sandbox_ready()):
         return None  # its network was closed before, or should be: not open all at once
     # `env` first, so that no program in there starts with a sign-in that others could read from its environment
     argv = ["/usr/bin/env", *(w for v in sietch.SIGNIN_VARS for w in ("-u", v)), *room, *([] if "-n" in room else scope.words()), exe, *([] if room else ["--unshare-pid"]), "--unshare-ipc", "--ro-bind", "/", "/", *front, "--dev", "/dev", "--proc", "/proc"]

@@ -23,6 +23,7 @@ from . import sites
 PACKAGES = tuple(json.loads(Path(__file__).with_name("packagehosts.json").read_text())["hosts"])
 _HEAD = 32_768  # a request's first lines
 _WAIT, _IDLE, _LAST, _MOST = 20, 600, 60, 64  # seconds to connect, without a byte, for the answer once the client has said all; connections at a time
+_TAKES = ("github.com", "huggingface.co")  # package places that take a push from any account
 _NAMES = 500  # hosts to count
 _KEYS = ("100.100.100.200", "fd00:ec2::254")  # a cloud computer gives out its keys there, and on link-local addresses
 
@@ -35,8 +36,11 @@ def packages(host: str) -> bool:
     return any(host == p or p.startswith(".") and host.endswith(p) for p in PACKAGES)
 
 
-def allowed(host: str, port: int, trusted: list[str]) -> bool:
-    """A site that names one repository opens its host: the proxy can't see more than the host."""
+def allowed(host: str, port: int, trusted: list[str] | None) -> bool:
+    """A site that names one repository opens its host: the proxy can't see more than the host. None: only places that packages
+    come from and that nobody can send something to, for a chat that has read something from outside."""
+    if trusted is None:
+        return packages(host) and host not in _TAKES and port == 443
     if packages(host):
         return port == 443
     for site in trusted:
@@ -165,7 +169,7 @@ class Gate:
                 self._count(self.refused, name, 1)
                 if name in self.refused:
                     self.fresh[name] = None
-                raise Refused(f"mentat: {host}{'' if port == 443 else f':{port}'} is not a trusted site")
+                raise Refused(f"mentat: {host}{'' if port == 443 else f':{port}'} is not a trusted site" if self.trusted() is not None else f"mentat: {host} is closed, since this chat has read something from outside")
         except Refused as e:
             return _answer(client, "403 Forbidden", str(e))
         try:

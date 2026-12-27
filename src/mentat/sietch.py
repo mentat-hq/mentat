@@ -1169,7 +1169,8 @@ def network(ui, out: str, failed: bool) -> str:
         name = at.removesuffix(":443")
         try:
             sites.check(name)
-            why = "it is not a trusted site. Only the person can trust it, under your answer or in Settings under Security"
+            why = ("it is not a trusted site. Only the person can trust it, under your answer or in Settings under Security" if not ROOM.alone else
+                   f"this chat has read something from outside ({ROOM.alone}), so its commands only reach package servers and this computer")
         except ValueError as e:
             why = str(e)
         lines.append(f"\nnote: commands here can't reach {name}: {why}.")
@@ -1197,7 +1198,24 @@ class _Room:
         self.pending: dict[tuple, set] = {}  # the repositories there were before a command whose programs ran on
         self.found: list[str] = []  # turned off since, not said yet
         self.net, self.closed = None, False  # roomnet.RoomNet, when the room has no network of its own; whether it ever had one
+        self.alone = ""  # what the chat has read from outside: from then on its commands have no network, and no trusted sites
         self.sites: dict[str, object] = {}  # project folder -> its trusted sites; what programs of one room reach is all of them
+
+    def cut(self) -> bool:
+        """Whether commands go without a network of their own."""
+        return bool(self.alone) or switches.on("NETGATE")
+
+    def set_alone(self, read: str) -> bool:
+        """The chat has read this from outside ("": another chat, which hasn't). A program from before could still send something
+        for it, so all of them end. Whether one did."""
+        with self.lock:
+            if bool(read) != bool(self.alone):
+                ran, self.closed = self.left(), self.closed and switches.on("NETGATE")
+                self.close()
+            else:
+                ran = False
+            self.alone = read
+            return ran
 
     def enter(self) -> list[str]:
         """The words before bwrap that put a command in the room. []: it can't be made here."""
@@ -1224,7 +1242,7 @@ class _Room:
         if not self.nsenter:
             raise OSError("no nsenter")
         env = {k: v for k, v in os.environ.items() if k not in SIGNIN_VARS}
-        cut = switches.on("NETGATE")
+        cut = self.cut()
         r, w = os.pipe()
         try:
             # When this mentat ends, nobody holds cat's input: it ends too and, as the room's first program, takes the rest along.
@@ -1247,7 +1265,7 @@ class _Room:
             raise OSError("bwrap doesn't run in it")
         if cut:
             from .roomnet import RoomNet
-            self.closed, self.net = True, RoomNet(["/usr/bin/env", *(w for v in SIGNIN_VARS for w in ("-u", v)), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: [s for f in list(self.sites.values()) for s in f()])
+            self.closed, self.net = True, RoomNet(["/usr/bin/env", *(w for v in SIGNIN_VARS for w in ("-u", v)), self.nsenter, "-t", str(self.pid), "-U", "-n", "--preserve-credentials", "--"], self.pid, lambda: None if self.alone else [s for f in list(self.sites.values()) for s in f()])
 
     def left(self) -> bool:
         """Whether a program that a command left behind still runs: the room's first program took it over."""
