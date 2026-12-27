@@ -17,7 +17,7 @@ import time
 import urllib.parse
 from collections.abc import Callable, Iterator
 
-from . import gputurn, hardware, llamacpp, nudges
+from . import gputurn, hardware, llamacpp, nudges, requestlog
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DEFAULT_NUM_CTX = 32768
@@ -196,7 +196,10 @@ def chat_streamed(payload: dict, timeout: float, silent: bool = False,
 
 def wire(payload: dict) -> bytes:
     """The bytes to send for a payload from `body`, in the server's own format."""
-    return json.dumps(llamacpp.request(payload)).encode()
+    sent = llamacpp.request(payload)
+    if (path := os.environ.get("MENTAT_REQUESTS")) and os.environ.get("MENTAT_TRACE_SOURCE") == "bench":
+        requestlog.record(path, sent)
+    return json.dumps(sent).encode()
 
 
 def stream(conn: http.client.HTTPConnection, path: str, data: bytes, socks: list) -> Iterator[dict]:
