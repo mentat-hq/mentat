@@ -20,6 +20,8 @@ export interface Scroller {
   auto: boolean;
   /** Forgets the turn picked on the rail. */
   unpin(): void;
+  /** To the turn before the one being read (-1), or the next (1). */
+  step(by: -1 | 1): void;
 }
 
 function part(rail: HTMLElement, selector: string): HTMLElement {
@@ -35,7 +37,7 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
   log.classList.add("chat-log");
   const dots = part(rail, ".turn-dots"), jump = part(rail, ".jump-latest");
   const turnSel = opts.turns || ".msg.user";
-  let auto = true;
+  let auto = true, active = 0;  // active: the turn being read
   let pinned: number | null = null;  // turn index picked on the rail; cleared when the person scrolls by hand
   const turns = () => Array.from(log.querySelectorAll<HTMLElement>(turnSel));
   function turnLabel(t: HTMLElement | undefined) {
@@ -103,11 +105,22 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
       const top0 = lr.top - log.scrollTop;
       for (const [i, t] of ts.entries()) { if (t.getBoundingClientRect().top - top0 <= mid) activeIdx = i; else break; }
     }
+    active = activeIdx;
     const activeDot = Math.floor(activeIdx / per);
     Array.from(dots.children).forEach((d, i) => d.classList.toggle("active", i === activeDot));
     // The top of the rail fades out (rail.css mask). Scrolled near the top, the active turn sat in that fade and
     // the rail showed no position at all, so the fade is dropped while the active dot is in its zone.
     dots.classList.toggle("no-fade", activeDot < Math.ceil(dots.children.length * 0.2));
+  }
+  function step(by: -1 | 1) {
+    const ts = turns(), here = ts[active];
+    // Its own message first, when only its answer is in view.
+    const over = pinned === null && here !== undefined && here.getBoundingClientRect().bottom < log.getBoundingClientRect().top;
+    const to = by < 0 && over ? active : Math.max(0, Math.min(ts.length - 1, active + by));
+    if (!ts[to]) return;
+    pinned = active = to;
+    ts[to].scrollIntoView({ behavior: "smooth", block: "start" });
+    sync();
   }
   let raf = 0;
   function syncSoon() {
@@ -176,5 +189,6 @@ export function scroller(log: HTMLElement, opts: { rail: HTMLElement; turns?: st
     log, rail, dots, sync, syncSoon, scroll, toLatestSoon, still, release, syncJump,
     get auto() { return auto; }, set auto(v) { auto = !!v; },
     unpin() { pinned = null; },
+    step,
   };
 }

@@ -7,19 +7,20 @@ import { render } from "@solidjs/web";
 import type { ChatRow } from "../shared/chats";
 import { COG, LineIcon } from "../shared/chat/icons";
 import { closest, watch } from "../shared/dom";
-import { openChanges } from "./Files";
-import { ask, hear, local, post, tell } from "./host";
+import { withKey } from "../shared/keys";
+import { hear, local, post, tell } from "./host";
 import { setTitle } from "./look";
 import { BUSY, closePopup, mountProjects, popupOpen, projectKey, projectName, ProjectRow, step, TrustBox } from "./leftProjects";
 import { asRows } from "./leftRows";
+import { changedCount, mountTree, showTree, Tree, treeKey, treeMode } from "./Tree";
 
 const ROW = 30;  // a chat's height, and a day label's (left.css)
 const SWAP = "mentat-swapped";
+const MAC = navigator.platform.startsWith("Mac");
 const wide = matchMedia("(min-width: 900px)");
 const body = document.body.classList;
 const [got, setGot] = createSignal(asRows({ type: "chats" }));
 const [high, setHigh] = createSignal(0);
-const [changed, setChanged] = createSignal(0);
 let old = false;  // the rows are still the last project's, until the new one has sent its own
 let list: HTMLDivElement | undefined, side: HTMLElement | undefined;
 let dropped = -1;  // the row that the keyboard was on when its chat was deleted
@@ -51,16 +52,17 @@ function toChat(): void {
 
 // ---------- clicks ----------
 
-function act(what: string, id = ""): void {
+export function act(what: string, id = ""): void {
   const busy = got().busy;
   if (busy && (id || what === "new" || what === "ghost")) return;  // nothing leaves the chat while its worker runs
+  if (what === "files" || what === "changes") { showTree(treeMode() === what ? "" : what); return; }  // the lit one again: back to the chats
   if (what === "delete") { post({ type: "delete_sessions", ids: [id] }); return; }
   hide();
   if (what === "settings") tell({ type: "open_settings" });
-  else if (what === "changes") openChanges();
-  else if (what === "files") post({ type: "open_file_pick" });
   else tell({ type: "chats_act", act: what, id });
 }
+/** The keyboard to the left side: where it is lit, or its first row. */
+export const focusLeft = (): void => (side?.querySelector<HTMLElement>(".chat.on") ?? side?.querySelector<HTMLElement>(".row"))?.focus();
 function remove(id: string): void {
   dropped = [...(list?.querySelectorAll(".row") ?? [])].findIndex((r) => r.contains(document.activeElement));
   act("delete", id);
@@ -73,7 +75,7 @@ function key(e: KeyboardEvent & { currentTarget: HTMLElement }, id: string): voi
 
 const Act = (p: { act: string; name: string; tip?: string; leaves?: boolean; on?: boolean; children: JSX.Element; end?: JSX.Element }) => {
   const off = () => Boolean(p.leaves && got().busy);
-  return <button class={["row", { on: p.on }]} aria-disabled={off() ? "true" : undefined} data-tip={off() ? BUSY : p.tip} onClick={() => act(p.act)}>{p.children}<span>{p.name}</span>{p.end}</button>;
+  return <button class={["row", { on: p.on }]} aria-pressed={p.on === undefined ? undefined : p.on ? "true" : "false"} aria-disabled={off() ? "true" : undefined} data-tip={off() ? BUSY : p.tip} onClick={() => act(p.act)}>{p.children}<span>{p.name}</span>{p.end}</button>;
 };
 const Chat = (p: { c: ChatRow }) => {
   const off = () => got().busy && !p.c.on;
@@ -97,13 +99,14 @@ const Left = () => {
         <Act act="find" name="Search" tip="Search chats"><LineIcon d="M11.4 7A4.4 4.4 0 1 1 2.6 7a4.4 4.4 0 0 1 8.8 0zM10.3 10.3l3.2 3.2" w={1.4} /></Act>
         <Act act="ghost" name="Ghost chat" tip="Ghost chat: saves nothing" leaves on={got().ghost}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z" /><g fill="currentColor" stroke="none"><circle cx="6.2" cy="7.8" r=".9" /><circle cx="9.8" cy="7.8" r=".9" /></g></svg></Act>
         <Act act="overview" name="Overview"><LineIcon d="M2.5 9.5 4.2 3.5h7.6l1.7 6M2.5 9.5h3.2l.9 1.6h2.8l.9-1.6h3.2v3.5h-11z" w={1.4} /></Act>
-        <Act act="files" name="Files" tip="Open a file"><LineIcon d="M9 2H4.2v12h7.6V4.8zM9 2v2.8h2.8" w={1.4} /></Act>
-        <Act act="changes" name="Changes" tip="Files changed since the commit" end={<small class="l-n">{changed() > 999 ? "999+" : changed() || ""}</small>}><LineIcon d="M8 2.6v6.8M4.6 6h6.8M4.6 13h6.8" w={1.4} /></Act>
+        <Act act="files" name="Files" tip={withKey("All files", "files", MAC)} on={treeMode() === "files"}><LineIcon d="M9 2H4.2v12h7.6V4.8zM9 2v2.8h2.8" w={1.4} /></Act>
+        <Act act="changes" name="Changes" tip={withKey("Changed files", "changes", MAC)} on={treeMode() === "changes"} end={<small class="l-n">{changedCount() > 999 ? "999+" : changedCount() || ""}</small>}><LineIcon d="M8 2.6v6.8M4.6 6h6.8M4.6 13h6.8" w={1.4} /></Act>
       </div>
       <div ref={(e) => { list = e; }} class="l-list" role="group" aria-label="Chats">
         <For each={rows()} keyed={(c) => c.id}>{(c) => <><Show when={c().head}><div class="day">{c().head}</div></Show><Chat c={c()} /></>}</For>
       </div>
-      <Act act="settings" name="Settings"><LineIcon d={COG} w={1.3} /></Act>
+      <Tree go={hide} />
+      <Act act="settings" name="Settings" tip={withKey("Settings", "settings", MAC)}><LineIcon d={COG} w={1.3} /></Act>
     </nav>
     <TrustBox />
   </>;
@@ -111,20 +114,12 @@ const Left = () => {
 
 // ---------- from mentat and the panel ----------
 
-let asked = 0;
-/** How many files differ from the last commit. */
-function count(): void {
-  const mine = ++asked;
-  void ask<{ files?: unknown[] }>({ type: "changes" }).then((m) => { if (mine === asked) setChanged(m.files?.length ?? 0); });
-}
 /** Another project: the old chat and its rows go at once, before the new agent says anything. */
 function onProject(): void {
   old = true;
   setGot(asRows({ type: "chats" }));
-  setChanged(0);
   tell({ type: "cleared", fresh: true, first: "" });
   tell({ type: "context_changed" });  // an open Context page asks again
-  count();
 }
 
 export function mountLeft(): void {
@@ -136,9 +131,8 @@ export function mountLeft(): void {
   if (list) new ResizeObserver(() => setHigh(list?.clientHeight ?? 0)).observe(list);
 
   mountProjects(onProject);
-  count();
-  for (const end of ["done", "cancelled", "error", "restored", "cleared"]) hear(end, count);  // another chat can have its own copy
-  window.addEventListener("focus", count);  // back from the editor, or from a commit
+  mountTree();
+  hear("left_open", () => { if (!wide.matches && !over()) show(); });
   hear("sessions", () => { old = false; });  // the panel hears it after this, and then sends the rows
   local("chats", (m) => {
     if (old) return;
@@ -165,7 +159,7 @@ export function mountLeft(): void {
   // First of all listeners, so that Esc closes what is open here and never reaches the run or the page under it.
   window.addEventListener("keydown", (e) => {
     const inside = e.target instanceof Node && side?.contains(e.target);
-    if (projectKey(e)) { /* it did it */ }
+    if (projectKey(e) || (inside && treeKey(e))) { /* it did it */ }
     else if (e.key === "Escape" && over()) hide();
     else if (e.key === "Escape" && inside) toChat();
     else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && inside && !popupOpen()) step(side, e.key === "ArrowDown" ? 1 : -1);

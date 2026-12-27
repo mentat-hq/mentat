@@ -187,6 +187,15 @@
   "file": [
    "page"
   ],
+  "file_save": [
+   "page"
+  ],
+  "file_saved": [
+   "page"
+  ],
+  "file_shown": [
+   "page"
+  ],
   "files": [
    "page"
   ],
@@ -262,6 +271,9 @@
    "page"
   ],
   "keyboard": [
+   "page"
+  ],
+  "left_open": [
    "page"
   ],
   "list_rules": [

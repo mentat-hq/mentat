@@ -3,6 +3,7 @@
 import { createMemo, createSignal, flush, For, Show } from "solid-js";
 import type { Item } from "./Dialogs";
 import { Icon } from "./dialogIcons";
+import { FolderIcon, TypeIcon } from "./filetypes";
 
 const ROW = 30, MOST = 12;       // dialogs.css
 const REST = 172;                // the title, the filter line, the foot and the room below the box
@@ -54,6 +55,10 @@ export const Filter = (p: { rows: Rows; hint: string; name: string }) =>
     <input type="text" role="combobox" aria-expanded="true" aria-controls="dlRows" aria-activedescendant={p.rows.now() ? "dl" + p.rows.at() : undefined} aria-autocomplete="list"
       aria-label={p.name} placeholder={p.hint} spellcheck="false" autocomplete="off" onInput={(e) => p.rows.type(e.currentTarget.value)} /></div>;
 
+/** A file by its type, folders as in the file tree. */
+const RowIcon = (p: { item: Item }) => <Show when={p.item.icon === "file"} fallback={<Show when={p.item.icon === "folder" || p.item.icon === "project"} fallback={<Icon name={p.item.icon ?? ""} />}><FolderIcon add={p.item.icon === "folder"} /></Show>}>
+  <TypeIcon path={p.item.value} /></Show>;
+
 /** take: a click on a row. ticked: with a box before each row. pressed: after one of its small buttons. */
 export function List(p: { rows: Rows; slots: number; name: string; none: string; take: (i: Item) => void; ticked?: (i: Item) => boolean; pressed?: () => void }) {
   const icons = () => p.rows.found().some((i) => i.icon);
@@ -63,7 +68,7 @@ export function List(p: { rows: Rows; slots: number; name: string; none: string;
       return <div class={["dl-row", { on: on() }]} id={"dl" + at()} role="option" aria-selected={(p.ticked ? ticked() : on()) ? "true" : "false"} style={{ "--btns": i().buttons?.length ?? 0 }}
         onPointerMove={() => { if (!on()) p.rows.go(at()); }} onClick={() => p.take(i())}>
         <Show when={p.ticked}><span class={["dl-tick", { on: ticked() }]}><Icon name="tick" /></span></Show>
-        <Show when={icons()}><span class="dl-ico"><Icon name={i().icon ?? ""} /></span></Show>
+        <Show when={icons()}><span class="dl-ico"><RowIcon item={i()} /></span></Show>
         <span class="dl-label">{i().label}</span><span class="dl-about">{i().about}</span>
         <Show when={i().buttons?.length}><span class="dl-btns"><For each={i().buttons}>{(b) =>
           <button class={["dl-ib", { danger: b.danger === true }]} data-tip={b.tip} aria-label={`${b.tip}: ${i().label}`} tabindex={on() ? "0" : "-1"}
