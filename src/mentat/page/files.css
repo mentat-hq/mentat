@@ -60,9 +60,11 @@ body.fv-open #fileView { display: flex; z-index: 46; }
 .fv-all { position: relative; min-width: 100%; }
 .fv-in { position: absolute; left: 0; width: 100%; }
 .fv-zeros { position: absolute; visibility: hidden; }
+.fv-text { --line-tint: 8%; --old-tint: 16%; --now-tint: 26%; }
+body.vscode-light .fv-text { --line-tint: 7%; --old-tint: 14%; --now-tint: 18%; }
 .fv-l { --row: var(--back); display: flex; height: 19px; white-space: pre; background: var(--row); }
-.fv-l.add { --row: color-mix(in srgb, var(--m-added) 12%, var(--back)); --sign: var(--m-teal); }
-.fv-l.del { --row: color-mix(in srgb, var(--m-danger) 12%, var(--back)); --sign: var(--m-danger); }
+.fv-l.add { --row: color-mix(in srgb, var(--m-added) var(--line-tint), var(--back)); --sign: var(--m-teal); }
+.fv-l.del { --row: color-mix(in srgb, var(--m-danger) var(--line-tint), var(--back)); --sign: var(--m-danger); }
 .fv-l.gap { --row: color-mix(in srgb, var(--mode-soft) 7%, var(--back)); }
 .fv-g { position: sticky; left: 0; z-index: 1; display: flex; flex: none; width: calc(var(--digits) * 2 + 40px); background: var(--row); user-select: none; }
 .fv-g b { width: var(--digits); flex: none; font-weight: normal; margin-left: 7px; text-align: right; color: var(--vscode-descriptionForeground); }
@@ -74,11 +76,21 @@ body.fv-open #fileView { display: flex; z-index: 46; }
   background: linear-gradient(var(--sign) 0 0) 50% 50% / 8px 1.4px no-repeat, linear-gradient(var(--sign) 0 0) 50% 50% / 0 0 no-repeat; }
 .fv-l.add .fv-s::before { background-size: 8px 1.4px, 1.4px 8px; }
 .fv-l.gap .fv-s::before { content: ""; position: absolute; left: 8px; top: 9px; width: 10px; height: 2px; background: radial-gradient(circle closest-side, var(--vscode-descriptionForeground) 90%, transparent) 0 0 / 4px 2px repeat-x; }  /* lines left out */
+.fv-l.edit .fv-s::before { content: ""; position: absolute; left: 10px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--dim); }
 /* In the whole file: a bar where lines are new, a short one on the edge where lines went. */
 .fv-t .c { color: var(--dim); }
 .fv-t .s { color: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }  /* theme-ok: strings in code keep one colour in every mode */
 .fv-t .k { font-weight: 600; }
 .fv-t .w { background: color-mix(in srgb, var(--sign) 24%, transparent); border-radius: 2px; color: var(--vscode-foreground); }
+/* A small edit in one line: the old piece struck behind its letters, the new one beside it (filesheet.ts leaves room for the gaps). */
+.fv-t del, .fv-t ins { border-radius: 2px; text-decoration: none; }
+.fv-t del { background: linear-gradient(color-mix(in srgb, var(--m-danger) 60%, transparent) 0 0) 0 54% / 100% 1px no-repeat, color-mix(in srgb, var(--m-danger) var(--old-tint), transparent); user-select: none; }
+.fv-t del, .fv-t del :is(.c, .s, .k) { color: var(--dim); font-weight: normal; }
+.fv-t del.sign, .fv-t del.sign :is(.c, .s, .k) { color: var(--vscode-foreground); font-weight: 600; }
+.fv-t del.sign { padding: 0 4px; }
+.fv-t del.cut { display: inline-block; width: 2px; height: 15px; margin-right: -2px; vertical-align: middle; background: var(--m-danger); }
+.fv-t ins { background: color-mix(in srgb, var(--m-added) var(--now-tint), transparent); text-decoration: underline 1px var(--m-added); text-underline-offset: 3px; }
+.fv-t del + ins { margin-left: 3px; }
 .fv-t .f { background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: 2px; }
 .fv-t .f-now { outline: 1px solid var(--mode-accent); }
 
