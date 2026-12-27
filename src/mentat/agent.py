@@ -967,6 +967,7 @@ class Agent:
         self.chat_record = chatrecord.ChatRecord(self)
         self.save_lock = threading.RLock()
         self.on_saved = self.chat_record.saved  # an orchestrator's worker reports to the chat it works for
+        self.on_touched = self.chat_record.touched
         self.ctx_cal = ctxguard.Calibration()  # chars per token, learned from Ollama's prompt_eval_count
         self.reset(clear_saved=False)
 
@@ -2270,6 +2271,7 @@ class Agent:
                 rereads.bind(self.messages[-1])
                 reads.bind(self.messages[-1])
                 loops.record(name, safe_args, result, len(self.ws.undo))
+                chatrecord.touch(self, name, safe_args, result, ran)
                 steps_done += 1
                 entry = action_entry(name, safe_args, result)
                 self.trace.tool(name, safe_args, entry, ran)

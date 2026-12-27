@@ -15086,6 +15086,7 @@
     if (fresh3) v.clearsDrawn++;
     restoreDraft();
     forgetPrompts();
+    window.mentatMd.setFiles([]);
     put2((x) => {
       x.ctxEstimate = 0;
     });
@@ -16364,6 +16365,7 @@
     "tool_start",
     "tool_end",
     "tool_output",
+    "touched",
     "run_start",
     "secret_found",
     "heartbeat",
@@ -16605,6 +16607,9 @@
       case "secret_found":
         onSecret(ev);
         break;
+      case "touched":
+        window.mentatMd.addFile(ev.path);
+        break;
       case "info":
         onInfo(ev.text || "");
         break;
@@ -16750,6 +16755,7 @@
       clearLog();
     }
     if (ev.run?.length || ev.messages?.length) dropFirst();
+    window.mentatMd.setFiles(ev.chat?.files ?? []);
     if (ev.messages?.length) {
       setReplyQuote("");
       renderHistory(ev.messages, sent2);

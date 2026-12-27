@@ -39,7 +39,7 @@ const { renderMarkdown } = window.mentatMd;
 // agent reads the next message only after "cleared".
 const OF_A_RUN = new Set<Msg["type"]>(["restored", "rewound", "edit_confirm", "reaction", "note", "orch_reply", "steered", "think", "say",
   "job_start", "checklist", "plan", "worktree", "checkpoint", "worker_reply", "info", "progress", "tool_start", "tool_end",
-  "tool_output", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped", "card_answered",
+  "tool_output", "touched", "run_start", "secret_found", "heartbeat", "usage", "approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "skipped", "card_answered",
   "cancelled", "error", "done"]);
 
 export function on(ev: Msg): void {
@@ -142,6 +142,7 @@ export function on(ev: Msg): void {
     case "worker_reply": jobEvent(Number(ev.job), { type: "reply", text: ev.text || "" }); break;
     case "split_closed": put((x) => { x.editorJob = 0; }); break;
     case "secret_found": onSecret(ev); break;
+    case "touched": window.mentatMd.addFile(ev.path); break;
     case "info": onInfo(ev.text || ""); break;
     case "progress": onProgress(ev); break;
     case "tool_start":
@@ -227,6 +228,7 @@ function onRestored(ev: Ev<"restored">): void {
   if (at > 0 && s.log.slice(0, at).some((i) => i.k === "user")) return;  // the chat stands here already
   if (ev.run?.length) { dropRuns(); clearLog(); }  // this view just opened: what came before this answer is in the run too
   if (ev.run?.length || ev.messages?.length) dropFirst();
+  window.mentatMd.setFiles(ev.chat?.files ?? []);
   if (ev.messages?.length) { setReplyQuote(""); renderHistory(ev.messages, sent); }
   setPastJobs(ev.chat);
   const off = ev.now ? Date.now() - ev.now : 0;  // the agent's clock can differ (Remote-SSH)
