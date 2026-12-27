@@ -104,6 +104,10 @@ async function main() {
   await press("Once");
   await until("the answer", async () => (await log()).includes("All done."));
   ok(given || fs.readFileSync(path.join(project, "made.txt"), "utf8") === "yes", "a message, a yes on the command's card, and the answer");
+  await page.run(`(() => { const real = fetch; window.posted = []; window.fetch = (at, o) => { posted.push(o.body); return real(at, o); };
+    Object.defineProperty(document, "hasFocus", { value: () => false, configurable: true }); dispatchEvent(new Event("blur")); delete document.hasFocus; })()`);
+  await until("word that you left", () => page.run(`posted.some((b) => b === '{"type":"seen","on":false}')`));
+  ok(true, "mentat hears when you leave the page, so it can notify you");
   if (shot) {
     await page.cdp("Emulation.setDeviceMetricsOverride", { width: 1100, height: 760, deviceScaleFactor: 1, mobile: false });
     fs.writeFileSync(shot, Buffer.from((await page.cdp("Page.captureScreenshot")).result.data, "base64"));
@@ -161,6 +165,10 @@ async function main() {
   await until("the chat in the next tab", () => next.run("(document.getElementById('log')?.innerText || '').includes('Here you are')"));
   await until("the first tab", async () => (await text()).includes("mentat stopped or went on in another tab"));
   ok(true, "a second `mentat web` opens the running chat, and the first tab says so");
+  await page.run(`(() => { window.posted = []; window.fetch = async (at) => { posted.push(at); return new Response("{}"); };
+    for (const kind of ["focus", "blur"]) dispatchEvent(new Event(kind)); })()`);
+  await sleep(300);
+  ok(await page.run("posted.length === 0"), "a tab that is over sends nothing more");
 
   mentat.kill("SIGTERM");
   await until("the page's end", async () => (await next.run("document.body?.innerText || ''")).includes("mentat stopped"));

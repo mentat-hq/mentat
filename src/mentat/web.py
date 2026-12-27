@@ -31,7 +31,7 @@ import struct
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,9 +44,17 @@ KEY_LIFE = 12 * 3600  # seconds a key works after its tab closed; an open tab ke
 MOST = 32  # connections at a time
 SLOW = 20  # seconds a request may take to arrive
 MAX_BODY = 32 * 1024 * 1024  # a message with pictures in it; the page checks before it sends
-MAX_WAITING = 20_000  # messages a tab that stopped reading may fall behind
+MAX_WAITING = 64 * 1024 * 1024  # characters a tab that stopped reading may fall behind
 PING = 15  # seconds; a tab that is gone shows when we write to it
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+
+
+def own_ports() -> set[int]:
+    """Every port the page may be on: Sietch keeps them out of a command's box, both ways."""
+    from . import settings
+    now = os.environ.get("MENTAT_PAGE_PORT", "")  # the page that started us keeps its port when the setting changes
+    chosen = settings.load()["webPort"] if settings.path().exists() else 0  # looking must not begin a file, as load() does
+    return {*PORTS, chosen, int(now) if now.isdigit() else 0} - {0}
 
 
 def policy(nonce: str) -> str:
@@ -86,16 +94,12 @@ class PortsTaken(OSError):
     """Other programs have every port that mentat may use."""
 
 
-def _end(tab: queue.Queue[str | None]) -> None:
-    """Tell a stream to stop, also when its queue is full."""
-    while True:
-        try:
-            return tab.put_nowait(None)
-        except queue.Full:
-            try:
-                tab.get_nowait()
-            except queue.Empty:
-                pass
+class _Tab:
+    """The messages that one open page still has to get. `None` ends its stream. `size` changes under the door's lock."""
+
+    def __init__(self) -> None:
+        self.lines: queue.SimpleQueue[str | None] = queue.SimpleQueue()
+        self.size = 0
 
 
 class Door(ThreadingHTTPServer):
@@ -113,7 +117,7 @@ class Door(ThreadingHTTPServer):
         self._codes: dict[str, float] = {}
         self._lock = threading.Lock()
         self._places = threading.BoundedSemaphore(MOST)
-        self._tab: queue.Queue[str | None] | None = None
+        self._tab: _Tab | None = None
         self._closed = False
         for port in ports:
             try:
@@ -219,33 +223,36 @@ class Door(ThreadingHTTPServer):
             tab = self._tab
             if tab is None:
                 return
-            try:
-                tab.put_nowait(line)
-            except queue.Full:
-                self._tab = None
-                _end(tab)
+            tab.size += len(line)
+            if tab.size > MAX_WAITING:
+                self._tab, tab.lines = None, queue.SimpleQueue()  # its page is told the state when it opens again
+                line = None
+            tab.lines.put(line)
 
-    def _show(self, tab: queue.Queue[str | None] | None) -> None:
+    def _show(self, tab: _Tab | None) -> None:
         """One tab at a time: a new one ends the stream of the one before."""
         with self._lock:
             old, self._tab = self._tab, None if self._closed else tab
             if self._closed and tab is not None:
-                _end(tab)
+                tab.lines.put(None)
         if old is not None:
-            _end(old)
+            old.lines.put(None)
 
-    def stream(self, write: Callable[[bytes], None]) -> None:
-        tab: queue.Queue[str | None] = queue.Queue(MAX_WAITING)
-        self._show(tab)
+    def stream(self, write: Callable[[bytes], None], begin: Callable[[], None] = lambda: None) -> None:
+        tab = _Tab()
+        self._show(tab)  # before the page hears that it is in: what it asks for then must reach it
         try:
+            begin()
             write(b"\n")
             while True:
                 try:
-                    line = tab.get(timeout=PING)
+                    line = tab.lines.get(timeout=PING)
                 except queue.Empty:
                     line = ""
                 if line is None:
                     return
+                with self._lock:
+                    tab.size -= len(line)
                 write(line.encode() + b"\n")
         finally:
             with self._lock:
@@ -334,9 +341,8 @@ class _Request(BaseHTTPRequestHandler):
         if self.path != "/key" and not self.server.has_key(self._one("X-Mentat-Key") or ""):
             return self._refuse()
         if self.path == "/events":
-            self._answer(200, kind="application/x-ndjson")
             self._clock.cancel()
-            return self.server.stream(self.wfile.write)
+            return self.server.stream(self.wfile.write, lambda: self._answer(200, kind="application/x-ndjson"))
         length = self._one("Content-Length") or ""
         most = 1024 if self.path == "/key" else MAX_BODY
         if self.path not in ("/key", "/send") or not (length.isascii() and length.isdigit()) or int(length) > most:
@@ -355,7 +361,8 @@ class _Request(BaseHTTPRequestHandler):
 
 
 class Bell:
-    """Only one mentat has it. `held` is False when another one does; `ask` gets an address from that one."""
+    """Only one mentat has it. `held` is False when another one does; `ask` gets an address from that one, and may name
+    the folders it should show. The caller has made sure that the person trusts them."""
 
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
@@ -377,7 +384,7 @@ class Bell:
         finally:
             os.close(folder)
 
-    def answer(self, address: Callable[[], str]) -> None:
+    def answer(self, address: Callable[[list[str]], str]) -> None:
         self.path.unlink(missing_ok=True)  # left by a mentat that was killed; we hold the lock
         self._listener = socket.socket(socket.AF_UNIX)
         with self._short() as path:
@@ -387,7 +394,7 @@ class Bell:
         threading.Thread(target=self._serve, args=(self._listener, address), name="mentat-bell", daemon=True).start()
 
     @staticmethod
-    def _serve(listener: socket.socket, address: Callable[[], str]) -> None:
+    def _serve(listener: socket.socket, address: Callable[[list[str]], str]) -> None:
         while True:
             try:
                 caller, _ = listener.accept()
@@ -397,15 +404,18 @@ class Bell:
                 _pid, uid, _gid = struct.unpack("3i", caller.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
                 if uid == os.getuid():
                     try:
-                        caller.sendall(address().encode())
-                    except OSError:
+                        caller.settimeout(5)
+                        folders = json.loads(caller.makefile().readline(MAX_BODY) or "[]")
+                        caller.sendall(address(folders if isinstance(folders, list) else []).encode())
+                    except Exception:  # noqa: BLE001, S110  (one bad caller must not end this thread)
                         pass
 
-    def ask(self) -> str | None:
+    def ask(self, folders: Sequence[Path] = ()) -> str | None:
         try:
             with socket.socket(socket.AF_UNIX) as s, self._short() as path:
-                s.settimeout(5)
+                s.settimeout(10)
                 s.connect(path)
+                s.sendall(json.dumps([str(f) for f in folders]).encode() + b"\n")
                 return s.makefile().read() or None
         except OSError:
             return None

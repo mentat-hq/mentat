@@ -532,10 +532,10 @@ def test_extension_allow_commands_list_and_migration():
 
 
 def test_cli_update_ext_only_dry_run(monkeypatch, capsys):
-    monkeypatch.setattr(cli.vscode, "find_code", lambda *a: "/usr/bin/code")
+    monkeypatch.setattr(cli.Runner, "run", lambda *a, **k: pytest.fail("nothing goes into VS Code"))
     assert cli.main(["update", "--ext-only", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "mentat-agent.vsix" in out
+    assert "would add mentat to your apps" in out
 
 
 def test_sysops_mode_defaults_to_plan_and_readonly_allowlist(tmp_path: Path):

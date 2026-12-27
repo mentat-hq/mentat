@@ -93,6 +93,7 @@ class Chat:
         self.answer = Answer()
         self.inbox: queue.Queue = queue.Queue()
         self.doing, self.since = "", 0.0    # "" when nothing runs
+        self.loading = f"loading {agent.model or 'the model'}"
         self.began = 0.0                    # when the run began
         self.local = False                  # `doing` is no run but a short job, which can't be stopped: /compact, /copy
         self.stopping, self.stopped = False, 0.0    # when Stop was pressed last
@@ -286,6 +287,11 @@ class Chat:
         kind, text = ev.get("type"), str(ev.get("text") or "")
         if self.conductor and self._conducted(kind, text, ev):
             pass
+        elif kind == "progress":
+            if self.doing and ev.get("phase") == "loading":
+                self._do(self.loading)
+            elif self.doing == self.loading:
+                self._do("thinking")
         elif kind == "think":
             if self.answer.think(text):
                 self._do("thinking")
