@@ -1,9 +1,11 @@
-"""The newest published release: its version, and its wheel, checked against the SHA256 that the release names (as install.sh does)."""
+"""The published releases: the newest one and the one that was here before. Each wheel is checked against the SHA256 that its
+release names (as install.sh does)."""
 
 from __future__ import annotations
 
 import hashlib
 import http.client
+import json
 import os
 import re
 import urllib.request
@@ -11,6 +13,8 @@ from pathlib import Path
 
 RELEASES = "https://github.com/mentat-hq/mentat/releases"
 _MOST = 200_000_000  # bytes: a wheel is a few MB
+OLDEST = "0.2.1173"  # nothing before it can be gone back to: that was the VS Code extension. Raise it when a saved file's format changes
+FROM = "MENTAT_UPDATED_FROM"  # how an update tells the new mentat what it replaced: `mark`, or "-" for one that is no release
 
 
 def _get(url: str, most: int) -> bytes:
@@ -37,12 +41,12 @@ def own_url(installed_from: str) -> str | None:
     return f"{RELEASES}/download/v{m[1]}/{name}" if m and installed_from == (folder() / name).as_uri() else None
 
 
-def newest() -> tuple[str, str]:
+def newest(at: str = "latest/download") -> tuple[str, str]:
     """The newest release's version, and its wheel's SHA256."""
-    sums = _get(f"{RELEASES}/latest/download/SHA256SUMS", 100_000).decode(errors="replace")
+    sums = _get(f"{RELEASES}/{at}/SHA256SUMS", 100_000).decode(errors="replace")
     found = re.findall(r"(?m)^([0-9a-f]{64}) [ *]mentat-(\d+(?:\.\d+)*)-py3-none-any\.whl$", sums)
     if len(found) != 1:
-        raise RuntimeError("the newest release doesn't name one mentat to install")
+        raise RuntimeError("the release doesn't name one mentat to install")
     return found[0][1], found[0][0]
 
 
@@ -64,3 +68,57 @@ def wheel(version: str, sha256: str) -> Path:
         old.unlink()
     (at / name).write_bytes(data)
     return at / name
+
+
+# ---------- the way back ----------
+
+def _note() -> Path:
+    """back: the release before this one, sha256: its wheel's, where known. left: the one that was gone back from."""
+    return folder() / "before.json"
+
+
+def _write(**note: str) -> None:
+    folder().mkdir(parents=True, exist_ok=True)
+    tmp = _note().with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(note))
+    tmp.replace(_note())
+
+
+def mark(version: str) -> str:
+    """This release, for the one that replaces it: its version, and its wheel's SHA256 if `wheel` put it here."""
+    try:
+        return f"{version} {hashlib.sha256((folder() / f'mentat-{version}-py3-none-any.whl').read_bytes()).hexdigest()}"
+    except OSError:
+        return version
+
+
+def replaced(was: str, version: str) -> None:
+    """`version` runs now, where `was` did: a `mark`. The same version again, or a step back, changes nothing."""
+    m = re.fullmatch(r"(\d+(?:\.\d+)*)(?: ([0-9a-f]{64}))?", was)
+    if not m:
+        _write()
+    elif newer(version, m[1]):
+        _write(back=m[1], sha256=m[2] or "")
+
+
+def before(version: str) -> tuple[str, str] | None:
+    """The release that `version` replaced, and its wheel's SHA256 or ""."""
+    try:
+        note = json.loads(_note().read_text())
+        back, sha256 = str(note["back"]), str(note.get("sha256") or "")
+    except (OSError, ValueError, LookupError, TypeError, AttributeError):
+        return None
+    return (back, sha256) if re.fullmatch(r"\d+(?:\.\d+)*", back) and newer(version, back) and not newer(OLDEST, back) else None
+
+
+def published(version: str, sha256: str) -> str:
+    """The SHA256 of that release's wheel. RuntimeError if the release isn't the one that was here (`sha256`, or "" for not known)."""
+    found, now = newest(f"download/v{version}")
+    if found != version or sha256 not in ("", now):
+        raise RuntimeError(f"mentat {version} on GitHub is not the one you had")
+    return now
+
+
+def left(version: str) -> None:
+    """`version` was gone back from."""
+    _write(left=version)

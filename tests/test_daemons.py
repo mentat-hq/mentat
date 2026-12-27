@@ -114,7 +114,7 @@ def test_cmd_update_writes_stamp_and_warns_without_killing(tmp_path: Path, monke
 
     monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
 
-    rc = cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True))
+    rc = cli.cmd_update(argparse.Namespace(dry_run=False, ext_only=True, back=False))
     assert rc == 0
     assert daemons.read_installed_stamp() == {
         "version": "0.2.0",
@@ -137,7 +137,7 @@ def test_cmd_update_dry_run_does_not_write_stamp(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(cli, "detect", lambda: SimpleNamespace(os="linux"))
 
-    rc = cli.cmd_update(argparse.Namespace(dry_run=True, ext_only=True))
+    rc = cli.cmd_update(argparse.Namespace(dry_run=True, ext_only=True, back=False))
     assert rc == 0
     assert not daemons.stamp_path().exists()
     assert daemons.read_installed_stamp() is None
@@ -313,7 +313,7 @@ def test_update_on_the_newest_release(tmp_path, monkeypatch, capsys, newest, dry
     monkeypatch.setattr(cli, "setup_app", lambda r, m, quiet: repaired.append(r.dry_run))
     monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: ran.append(cmd))
     monkeypatch.setattr(daemons, "current_build", lambda: {"version": "0.2.9", "commit": "abc", "channel": "prod"})
-    assert cli.cmd_update(argparse.Namespace(dry_run=dry_run, ext_only=False)) == 0
+    assert cli.cmd_update(argparse.Namespace(dry_run=dry_run, ext_only=False, back=False)) == 0
     assert repaired == [dry_run]
     if dry_run:  # it never asks for the newest release, and changes nothing
         assert ran[0][:3] == ["uv", "tool", "install"] and not daemons.stamp_path().exists()
