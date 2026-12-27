@@ -77,7 +77,8 @@ Head with code and bold
 
 
 @pytest.mark.parametrize("text", ["snake_case and __init__", "f(*args, **kwargs)", "a * b * c", "x**2 + y**2", "#123 is open",
-                                  "---", "| a | **b** |", "1. first", "[docs](docs/x.md)", "an `open one", "**never closed",
+                                  "---", "| a | **b** |", "1. first", "[docs](docs/x.md)", "[docs](https://x.org/a?b=1)", "<https://x.org/a_b_c>",
+                                  "see https://x.org/a.", "an `open one", "**never closed",
                                   "** not bold **", "+ added", "src/**/*.py and tests/**/*.py", "**far " + "x" * 400 + "**", "-", "`", "**"])
 def test_these_stay_as_written(text):
     assert draw(text) == text and draw(text + "\n") == text + "\n"
