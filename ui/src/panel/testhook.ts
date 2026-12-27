@@ -18,7 +18,7 @@ const flat = (e: Element | null | undefined) => (e?.textContent ?? "").replace(/
 const mark = (m: Element) => m.querySelector(":scope > .msg-react")?.textContent ?? "";
 const said = (m: Element) => { const r = mark(m), t = flat(m); return r && t.endsWith(r) ? t.slice(0, -r.length) : t; };
 const shown = (e: HTMLElement | null) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
-const name = (b: HTMLElement) => b.textContent.trim() || b.getAttribute("aria-label") || "";
+const name = (b: HTMLElement) => b.getAttribute("aria-label") || b.textContent.trim();  // a key sign is no name
 const enabled = (b: HTMLElement) => !(b instanceof HTMLButtonElement && b.disabled);
 const place = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; };
 const pageRows = (cls: string, page: string, row: string) =>

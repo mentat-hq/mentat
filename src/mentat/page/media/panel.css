@@ -68,7 +68,7 @@
   /* New chat screen (issue 721): the box sits in the middle of the panel, the logo and its line right above it, nothing under
      it but the model. The log's height is fixed, so a growing box grows down and nothing above it moves. 56px = the
      composer's padding, its mode strip and half the one-row box. */
-  body:has(#log > .welcome) #log { flex: 0 1 calc(50vh - 56px); flex-basis: calc(round(down, 50vh, 1px) - 56px); padding-block: 0; overflow: hidden; }
+  body:has(#log > .welcome) #log { flex: 0 1 calc(50vh - 62px); flex-basis: calc(round(down, 50vh, 1px) - 62px); padding-block: 0; overflow: hidden; }
   body:has(#log > .welcome) > .composer-wrap { border-top-color: transparent; }
   body:has(#log > .welcome) > .composer-wrap::before { display: none; }
   body:where(:has(#log > .welcome)) .ghost-bar { position: absolute; top: 0; right: 0; z-index: 3; }
@@ -149,7 +149,7 @@
   /* Ghost chat switch: top right corner of the panel, in its own thin bar so no message can slide under it.
      The bar shows on the new-chat screen (dim ghost, click to turn on) and through a ghost chat (lit ghost, now
      only a sign: the choice is locked once the first message is sent). A saved chat has no bar. Icon only. */
-  .ghost-bar { display: none; flex-shrink: 0; height: 30px; padding: 4px 8px 0; box-sizing: border-box; justify-content: flex-end; align-items: center;
+  .ghost-bar { display: none; flex-shrink: 0; height: 30px; padding: 2px 8px 0; box-sizing: border-box; justify-content: flex-end; align-items: center;
     background: var(--vscode-sideBar-background); }
   body:has(#log > .welcome) .ghost-bar, body:has(.ghost-switch.on) .ghost-bar { display: flex; }
   .ghost-switch { opacity: 0.6; color: var(--vscode-foreground); background: transparent; border: 1px solid transparent;
@@ -349,8 +349,12 @@
   body.vscode-light .card pre:not(.edit), body.vscode-light .code-block { background: var(--m-inset, var(--vscode-sideBar-background)); }
   .diff-ctx { display: block; }
   /* Icon-only card actions (Accept / Reject / Open diff): one fixed square each, the icon centred. */
-  .card-actions button.ic { width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-  .card-actions button.ic svg { display: block; }
+  .card-actions button.ic { justify-content: center; width: var(--m-btn); padding: 0; }
+  .card-actions button.ic:has(.keys) { width: auto; padding: 0 5px 0 8px; }
+  .card-actions button.ic > svg { display: block; width: var(--m-icon); height: var(--m-icon); }
+  .key.off { opacity: 0.35; }
+  .card { container: card / inline-size; }
+  @container card (max-width: 270px) { .card-actions button.accept { width: var(--m-btn); padding: 0; & > span { display: none; } } }
   .card {
     border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 8px 10px;
     background: var(--vscode-editor-background); display: flex; flex-direction: column; gap: 7px;
@@ -360,6 +364,7 @@
   .card-head .stats { font-size: 11px; font-family: var(--vscode-editor-font-family); margin-left: auto; }
   button.card-head { width: 100%; padding: 0; border: 0; background: none; color: inherit; opacity: 1; white-space: normal; line-height: inherit; text-align: left; }
   .verdict { display: inline-flex; flex: none; color: var(--mode-soft); }
+  .verdict svg { width: var(--m-icon-s); height: var(--m-icon-s); }
   .verdict.accepted { color: var(--m-teal); }
   .verdict.rejected { color: var(--m-danger); }
   .stat-add { color: var(--m-teal); }
@@ -381,7 +386,9 @@
   }
   .more-lines:disabled { cursor: default; color: var(--vscode-disabledForeground, var(--mode-soft)); }
   .more-lines:not(:disabled):hover { background: color-mix(in srgb, var(--mode-soft) 14%, transparent); }
-  .card-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .card-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .card-actions button { box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: var(--m-btn); padding: 0 var(--m-pad); border-radius: var(--m-r); font-size: var(--m-text); font-weight: 400; opacity: 1; }
+  .card-actions button.outline { border-color: color-mix(in srgb, var(--mode-soft) 45%, transparent); }
   .secret-title { display: flex; align-items: center; gap: 6px; font-size: 12px; }
   .secret-title svg { width: 13px; height: 13px; flex: none; color: var(--m-danger); }
   .secret-row { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; min-width: 0; }
@@ -493,6 +500,7 @@
      buttons. Both have the same insets, so the buttons stay put as the card grows. The worker view's input is not part of this. */
   #composerCard.slim { flex-direction: row; align-items: center; gap: 4px; padding: 6px 8px; }
   #composerCard.slim .composer-bar { display: contents; }
+  .composer-card .icon-btn { margin-block: -1px; }  /* the box stays 40 px high */
   #composerCard.slim #addCtxBtn { order: 1; margin-right: 0; }
   #composerCard.slim #input { order: 2; flex: 1 1 0; width: auto; min-width: 0; height: 26px; padding: 4px; }
   #composerCard.slim #stopBtn { order: 3; }
@@ -507,10 +515,10 @@
   .model-line { display: flex; justify-content: flex-end; margin-top: 4px; position: relative; }
   .model-line .local-pill { height: 18px; max-width: 100%; min-width: 0; margin: 0; padding: 0 8px; }
   .icon-btn {
-    width: 26px; height: 26px; min-width: 26px; border-radius: 50%; padding: 0; flex-shrink: 0;
+    width: var(--m-btn); height: var(--m-btn); min-width: var(--m-btn); border-radius: 50%; padding: 0; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
   }
-  .icon-btn svg { width: 14px; height: 14px; display: block; }
+  .icon-btn svg { width: var(--m-icon); height: var(--m-icon); display: block; }
   .ctx-usage {
     display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
     font-size: 10px; opacity: 0.72; font-family: var(--vscode-editor-font-family);
@@ -611,7 +619,7 @@
     border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); outline: none;
   }
   .ssh-card .ssh-pw input:focus { border-color: var(--mode-accent); }
-  .ssh-card .ssh-go { width: 26px; height: 26px; flex-shrink: 0; color: var(--mode-accent); }
+  .ssh-card .ssh-go { flex-shrink: 0; color: var(--mode-accent); }
   .cmd-label.host-label { text-transform: none; letter-spacing: 0.02em; font-size: 10.5px; }
   .cmd-label .host-ico { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-right: 4px; }
   /* Popover anchored above a mode button: Hands-off folders, Auto presets. Left edge set from JS. */
@@ -827,11 +835,11 @@
     margin-bottom: 5px; padding: 0 2px; min-width: 0;
   }
   .mode-seg {
-    display: inline-flex; background: rgba(127, 127, 127, 0.12);
-    border-radius: 999px; padding: 2px; gap: 2px;
+    box-sizing: border-box; display: inline-flex; height: var(--m-btn); padding: 2px; gap: 2px; border-radius: var(--m-r-pill);
+    border: 1px solid color-mix(in srgb, var(--vscode-foreground) 26%, transparent); background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
   }
   .mode-seg button {
-    border: none; border-radius: 999px; padding: 2px 9px; font-size: 10.5px;
+    height: var(--m-btn-s); border: none; border-radius: var(--m-r-pill); padding: 0 8px; font-size: var(--m-text-s); line-height: 1;
     opacity: 0.8; transition: opacity 0.12s; font-weight: 500;  /* WCAG AA (4.5:1) in light themes too: docs/mockups.md */
   }
   .mode-seg button.active {
@@ -851,8 +859,8 @@
   }
   body.vscode-light .mode-seg button.hands-off.active svg { color: var(--m-on-accent); }
   body.vscode-light .mode-seg button.active .preset.hot { color: var(--m-on-accent); }
-  body.vscode-light :is(.ask-label, .ask-reply-btn) { color: var(--mode-ink); }
-  .mode-seg button .preset { font-size: 9.5px; opacity: 0.85; }
+  body.vscode-light .ask-label { color: var(--mode-ink); }
+  .mode-seg button .preset { opacity: 0.85; }
   .mode-seg button .preset.hot { color: var(--m-ember); font-weight: 600; }
   body:not(.vscode-light) .mode-seg button .preset.hot { color: var(--m-hot); }
   /* Hands-off: the blue-within-blue of Fremen eyes, so it never reads as another mode. */
@@ -879,8 +887,8 @@
   }
   .mode-note svg { width: 13px; height: 13px; flex-shrink: 0; }
   .mode-note span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .mode-seg button.hands-off { padding: 1px 7px; display: inline-flex; align-items: center; }
-  .mode-seg button.hands-off svg { width: 14px; height: 14px; display: block; }
+  .mode-seg button.hands-off { padding: 0 7px; display: inline-flex; align-items: center; }
+  .mode-seg button.hands-off svg { width: var(--m-icon); height: var(--m-icon); display: block; }
   .mode-seg button.hands-off:hover { opacity: 1; color: var(--m-ibad); }
   body .mode-seg button.hands-off.active { background: var(--mode-accent); color: var(--m-on-accent); }  /* solid in dark too: it asks for nothing */
   .done-foot {
@@ -905,12 +913,6 @@
     padding: 6px 9px; font-family: inherit; font-size: 12px; outline: none;
   }
   .ask-input:focus { border-color: var(--mode-accent); }
-  .ask-reply-btn {
-    border-radius: 7px; padding: 5px 11px; font-weight: 500;
-    background: color-mix(in srgb, var(--mode-accent) 18%, transparent);
-    color: var(--mode-accent); border: 1px solid color-mix(in srgb, var(--mode-accent) 55%, transparent); opacity: 1;
-  }
-  .ask-reply-btn:hover { background: color-mix(in srgb, var(--mode-accent) 30%, transparent); }
   .queue-bar { display: none; flex-direction: column; gap: 4px; margin-bottom: 6px; }
   .queue-bar.has { display: flex; }
   .queue-head {
@@ -1082,7 +1084,7 @@
   .stall-bar button, .queue-head .q-ctl { border-radius: 6px; padding: 2px 9px; font-size: 11px; background: transparent;
     color: var(--vscode-foreground); border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); text-transform: none; letter-spacing: 0; }
   .stall-bar button:hover, .queue-head .q-ctl:hover { background: color-mix(in srgb, var(--mode-soft) 18%, transparent); }
-  .queue-head .q-ctl { margin-left: 4px; padding: 1px 8px; font-size: 10.5px; opacity: 1; }
+  .queue-head .q-ctl { display: inline-flex; align-items: center; justify-content: center; width: var(--m-btn-s); height: var(--m-btn-s); margin: 0 0 0 4px; padding: 0; border-radius: var(--m-r-s); opacity: 1; }
   .queue-head .q-spacer { flex: 1; }
   .queue-bar.paused .queue-head { opacity: 0.85; }
   .queue-item .q-mode { flex-shrink: 0; width: 46px; height: 18px; padding: 0; border-radius: 9px; font-size: 10px; margin-top: 1px;
@@ -1120,7 +1122,7 @@
   .ov-rest { display: flex; align-items: flex-start; box-sizing: border-box; padding: 29px 10px 0; }  /* where the first row's icon stands */
   /* Nothing to list. --up: how far over the window's middle the logo starts, so it stands level with the start screen's,
      which is higher where its name and line are under it. */
-  .ov-empty { --up: 156px; position: absolute; left: 0; right: 0; top: max(52px, calc(round(down, 50vh, 1px) - var(--up))); display: flex; flex-direction: column;
+  .ov-empty { --up: 162px; position: absolute; left: 0; right: 0; top: max(52px, calc(round(down, 50vh, 1px) - var(--up))); display: flex; flex-direction: column;
     align-items: center; gap: 12px; font-size: 12.5px; white-space: nowrap; color: var(--vscode-descriptionForeground); }
   .ov-empty .w-sigil-slot svg { color: var(--mode-soft); }
   body.details .ov-empty { --up: 120px; }
@@ -1167,8 +1169,8 @@
   @media (prefers-reduced-motion: reduce) { .ov-row.k-work .ov-ico svg { animation: none; } }
   /* Narrow panels (phone over Tailscale): the mode buttons tighten and the usage ring drops its text, then the ring,
      so the Overview icon stays visible at the right. */
-  @media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 2px 5px; } .ctx-usage span { display: none; } }
-  @media (max-width: 199px) { .mode-seg { gap: 1px; } .mode-seg button { padding: 2px 4px; } .ctx-usage { display: none; } }
+  @media (max-width: 239px) { .mode-strip { gap: 3px; } .mode-seg button { padding: 0 5px; } .ctx-usage span { display: none; } }
+  @media (max-width: 199px) { .mode-seg { gap: 1px; } .mode-seg button { padding: 0 4px; } .ctx-usage { display: none; } }
   /* Context page: what the model gets with every message, and saved items. Overview's frame (.ov-*). */
   .cx-folder { display: flex; align-items: center; gap: 8px; padding: 6px 10px 2px; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
   .cx-folder svg { width: 14px; height: 14px; color: var(--mode-soft); }
