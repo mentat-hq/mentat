@@ -43,7 +43,7 @@ function places(a: string[], b: string[], spent: { work: number }): (string | Pl
     else if (j >= y.length || (i < x.length && at(i + 1, j) >= at(i, j + 1))) differ(x[i++] ?? "", ""); else differ("", y[j++] ?? "");
   }
   same(a.slice(a.length - end).join(""));
-  return settled(out);
+  return out;
 }
 /** A minus that belongs to a number or a name takes it along: a sign that flipped must not be missed. */
 function settled(all: (string | Place)[]): (string | Place)[] {
@@ -100,10 +100,11 @@ function spans(all: (string | Place)[], of: "old" | "now"): Span[] {
 function compare(old: string, now: string, spent: { work: number }, alone: boolean): Omit<Pair, "gone" | "come"> | null {
   const text = old.trim();
   if (text && old !== now && text === now.trim()) return { bits: shown(spacing(old, now)), share: 1, old: [], now: [] };
-  const a = split(old), b = split(now), all = places(a, b, spent);
-  if (!all) return null;
-  const kept = all.filter((c) => typeof c === "string").join(""), n = letters(kept), least = Math.min(letters(old), letters(now));
-  const few = small(all), signs = solid(split(kept));
+  const a = split(old), b = split(now), raw = places(a, b, spent);
+  if (!raw) return null;
+  // How much stayed is counted before a minus takes its name along: `return -total` is the old self of `return total`.
+  const kept = raw.filter((c) => typeof c === "string").join(""), n = letters(kept), least = Math.min(letters(old), letters(now));
+  const all = settled(raw), few = small(all), signs = solid(split(kept));
   // Two in five of the letters, or, in a line of signs and short names, three in five of the words and signs. A line alone
   // can only have become the other one, so there a sign is enough: `limit = 100` that is now `rows = 250`.
   const like = least > 0 && (n * 5 >= least * 2 || (n >= 2 && signs * 5 >= Math.max(solid(a), solid(b)) * 3));

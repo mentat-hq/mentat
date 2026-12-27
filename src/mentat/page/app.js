@@ -5516,7 +5516,7 @@
       else differ("", y[j++] ?? "");
     }
     same(a.slice(a.length - end).join(""));
-    return settled(out);
+    return out;
   }
   function settled(all2) {
     const out = [];
@@ -5576,10 +5576,10 @@
   function compare2(old2, now4, spent, alone) {
     const text = old2.trim();
     if (text && old2 !== now4 && text === now4.trim()) return { bits: shown(spacing(old2, now4)), share: 1, old: [], now: [] };
-    const a = split(old2), b = split(now4), all2 = places(a, b, spent);
-    if (!all2) return null;
-    const kept2 = all2.filter((c) => typeof c === "string").join(""), n2 = letters(kept2), least = Math.min(letters(old2), letters(now4));
-    const few = small(all2), signs = solid(split(kept2));
+    const a = split(old2), b = split(now4), raw = places(a, b, spent);
+    if (!raw) return null;
+    const kept2 = raw.filter((c) => typeof c === "string").join(""), n2 = letters(kept2), least = Math.min(letters(old2), letters(now4));
+    const all2 = settled(raw), few = small(all2), signs = solid(split(kept2));
     const like = least > 0 && (n2 * 5 >= least * 2 || n2 >= 2 && signs * 5 >= Math.max(solid(a), solid(b)) * 3);
     if (!like && !(alone && few && signs)) return null;
     const bits = few ? shown(tidy(all2.flatMap((c) => typeof c === "string" ? [{ as: "same", text: c }] : [{ as: "old", text: c.old }, { as: "now", text: c.now }]))) : null;

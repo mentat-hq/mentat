@@ -27,12 +27,12 @@ def node(code, given):
 
 
 def test_which_edits_are_one_line():
-    got = node("given.map((c) => m.pairs([c.old], [c.now])[0]?.bits?.map((b) => [b.as, b.text]) ?? null)", CASES)
+    got = node("given.map((c) => m.pairs([c.old], c.now.split(/\\n/)).find((p) => p.come === 0)?.bits?.map((b) => [b.as, b.text]) ?? null)", CASES)
     for case, bits in zip(CASES, got, strict=True):
         assert bits == case["bits"], case["why"]
         if bits:
             assert "".join(t for a, t in bits if a != "now") == case["old"], case["why"]
-            assert "".join(t for a, t in bits if a in ("same", "now")) == case["now"], case["why"]
+            assert "".join(t for a, t in bits if a in ("same", "now")) == case["now"].split("\n")[0], case["why"]
 
 
 def sheet(*lines):

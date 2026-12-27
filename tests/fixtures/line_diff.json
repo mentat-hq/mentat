@@ -42,5 +42,8 @@
   {"why": "deeper and changed: only the spaces more are new", "old": "    return 1", "now": "        return 2", "bits": [["same", "    "], ["now", "    "], ["same", "return "], ["old", "1"], ["now", "2"]]},
   {"why": "marks that nobody sees at the start", "old": "(x)", "now": "\ufe00\ufe01(x)", "bits": null},
   {"why": "a mark goes with the sign before it", "old": "- \u2714\ufe0f done", "now": "- \u2716\ufe0f done", "bits": [["same", "- "], ["old", "\u2714\ufe0f"], ["now", "\u2716\ufe0f"], ["same", " done"]]},
-  {"why": "a mark that nobody sees after a sign", "old": "a = b", "now": "a =\ufe0f b", "bits": [["same", "a "], ["old", "="], ["now", "=\ufe0f"], ["same", " b"]]}
+  {"why": "a mark that nobody sees after a sign", "old": "a = b", "now": "a =\ufe0f b", "bits": [["same", "a "], ["old", "="], ["now", "=\ufe0f"], ["same", " b"]]},
+  {"why": "a minus that is gone doesn't hide which line is the new self", "old": "return -result_value", "now": "return result_value\nlog(result_value)", "bits": [["same", "return "], ["old", "-result_value"], ["now", "result_value"]]},
+  {"why": "a new minus neither", "old": "return result_value", "now": "return -result_value\nlog(result_value)", "bits": [["same", "return "], ["old", "result_value"], ["now", "-result_value"]]},
+  {"why": "a minus that starts its line", "old": "-result_value", "now": "result_value\nlog(result_value)", "bits": [["old", "-result_value"], ["now", "result_value"]]}
 ]
