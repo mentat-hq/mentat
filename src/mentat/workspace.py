@@ -1355,11 +1355,11 @@ class Workspace:
                 if self.access and zones:
                     sietch.ROOM.sites[str(self.access.root)] = lambda access=self.access: sites.trusted(access)
                 scratch = scratch_for(self.ui, command)
-                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root)} if zones else {}
+                box = {"scratch": scratch, "keep": sietch.opened(self.ui, command, self.root), "own": self.access.own_vars() if self.access else frozenset()} if zones else {}
                 signin.LAST.why = ""
                 had = sietch.repositories(zones) if zones and not isinstance(zones, ReadOnly) else None  # first: it can end the room
                 argv = (None if not zones else (None if isinstance(zones, ReadOnly) else signin.beside(command, zones, self.root, self.access, env, **box))
-                        or sandbox_argv(command, zones, self.root, **box))
+                        or sandbox_argv(command, zones, self.root, env=env, **box))
                 if zones and argv is None and sietch.ROOM.alone:
                     return self.run_command(orig, timeout, _ask=outside.with_network())
                 if zones and argv is None and not isinstance(zones, ReadOnly):
@@ -1481,6 +1481,11 @@ class Workspace:
                 again = self.run_command(orig, timeout, _ask="It tried to write outside your folders")
                 return (f"The command tried to write where it may not without asking, so the sandbox stopped that write "
                         f"(exit code {rc}) and mentat asked the person before running it again.\n"
+                        f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
+            if boxed and rc != 0 and not _reach and not isinstance(zones, ReadOnly) and (tool := sietch.misses_account(command, out)):
+                self.ui.info(f"{tool} has no sign-in in the sandbox. Asking before running it again with yours.")
+                again = self.run_command(orig, timeout, _ask=f"It needs your sign-in for {tool}")
+                return (f"{tool} has no sign-in in the sandbox (exit code {rc}), so mentat asked the person before running it again with theirs.\n"
                         f"First run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
             if len(out) > MAX_TOOL_OUTPUT:  # keep the end: that's where test failures and errors are
                 out = "...(earlier output cut)...\n" + out[-MAX_TOOL_OUTPUT:]

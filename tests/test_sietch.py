@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mentat import agent, approvals, sietch, signin, skipped
+from mentat import access as access_mod, agent, approvals, sietch, signin, skipped
 
 real = pytest.mark.skipif(not approvals.sandbox_ready(), reason="no usable bwrap")
 
@@ -163,6 +163,166 @@ def test_no_sign_in_for_git_gh_and_ssh(place, monkeypatch):
         (proj / "c.py").write_text("import os, socket\nos.chdir(os.path.expanduser('~'))\nsocket.socket(socket.AF_UNIX).connect('.agent.sock')")
         assert run(place, "python3 c.py")[0]
     assert "SSH_AUTH_SOCK" in os.environ and (home / ".ssh/mykey").read_text() == VALUE
+
+
+VALUE = "made-up-sign-in"
+
+
+@real
+def test_no_sign_in_for_cloud_tools_registries_and_databases(place, monkeypatch):
+    home, _ = place
+    folders = {".aws", ".azure", ".kube", ".docker", ".config/gcloud", ".snowflake", ".kaggle"}
+    for x in (*sietch._ACCOUNTS, ".xdg/gcloud", "work/kube", "work/kube2", ".hf/token", ".cargo2/credentials.toml"):
+        f = home / x / "sso/cache/x.json" if x in folders or x == ".xdg/gcloud" else home / x
+        f.parent.mkdir(parents=True, exist_ok=True), f.write_text(VALUE)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".xdg")), monkeypatch.setenv("KUBECONFIG", f"{home}/work/kube:{home}/work/kube2")
+    monkeypatch.setenv("HF_HOME", str(home / ".hf")), monkeypatch.setenv("CARGO_HOME", str(home / ".cargo2"))
+    code, out = run(place, f"ls -a ~ | grep aws && ! grep -rs {VALUE} ~")
+    assert not code, [ln.partition(":")[0] for ln in out.splitlines()]
+
+
+@real
+def test_the_projects_own_cluster_file_stays(place, monkeypatch):
+    (place[1] / "kube").write_text("test cluster")
+    monkeypatch.setenv("KUBECONFIG", str(place[1] / "kube"))
+    assert run(place, 'cat "$KUBECONFIG"') == (0, "test cluster")
+
+
+@real
+def test_where_packages_come_from_stays_without_the_sign_in(place):
+    home = place[0]
+    for f, text in {".npmrc": f"registry=https://npm.work.example/\n//npm.work.example/:_authToken={VALUE}\n//b.example/:_authToken=${{NPM_TOKEN}}\nprefix=~/.n\n",
+                    ".config/pip/pip.conf": f"[global]\nindex-url =\n    https://me:{VALUE}@pip.work.example/simple\n",
+                    ".condarc": f"channels:\n  - https://conda.work.example/t/{VALUE}/main\n",
+                    ".m2/settings.xml": f"<server>\n<id>w</id>\n<password>{VALUE}</password></server>\n",
+                    ".bashrc": f"export NPM_TOKEN={VALUE}\nif true; then export A=1 DB_PASSWORD='{VALUE}'; fi\n", ".yarnrc": "x" * 120_000 + f"\n_authToken {VALUE}"}.items():
+        (home / f).parent.mkdir(parents=True, exist_ok=True), (home / f).write_text(text)
+    assert run(place, "cat ~/.npmrc") == (0, "registry=https://npm.work.example/\n//npm.work.example/:_authToken=\n//b.example/:_authToken=${NPM_TOKEN}\nprefix=~/.n\n")
+    assert run(place, "cat ~/.config/pip/pip.conf")[1].endswith("    https://pip.work.example/simple\n")
+    assert "https://conda.work.example/main" in run(place, "cat ~/.condarc")[1] and "<id>w</id>" in run(place, "cat ~/.m2/settings.xml")[1]
+    assert run(place, "bash -ic 'echo $A$NPM_TOKEN$DB_PASSWORD' 2>/dev/null") == (0, "1\n")
+    assert not [f for f in (home / ".cache/mentat").glob("clean-*") if f.stat().st_mode & 0o77]
+    assert VALUE not in run(place, f"grep -rs {VALUE} ~")[1] and VALUE in (home / ".npmrc").read_text()
+
+
+HOLDS = ("AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "AWS_SESSION_TOKEN", "AZURE_CLIENT_SECRET", "AZURE_STORAGE_CONNECTION_STRING", "NPM_TOKEN", "HF_TOKEN", "OPENAI_API_KEY",
+         "PGPASSWORD", "MYSQL_PWD", "SSHPASS", "DOCKER_AUTH_CONFIG", "TWINE_PASSWORD", "UV_INDEX_WORK_PASSWORD", "npm_config_//r.example/:_authToken", "STRIPE_KEY", "OPENAI_API_KEY_2")
+
+
+@real
+def test_no_variable_brings_a_sign_in(place, monkeypatch):
+    for v in HOLDS:
+        monkeypatch.setenv(v, VALUE)
+    keeps = {"TOKENIZERS_PARALLELISM": "false", "MAX_OUTPUT_TOKENS": "9", "AWS_REGION": "eu-west-1", "AWS_PROFILE": "work", "HTTPS_PROXY": "http://u:p@proxy.example:1",
+             "TEST_DB": "postgres://u:p@localhost/x", "REPO": "ssh://git@github.com/a/b"}
+    for k, v in keeps.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("PIP_INDEX_URL", f"https://{VALUE}@pip.work.example/simple"), monkeypatch.setenv("DATABASE_URL", f"postgres://me:{VALUE}@db.example/x")
+    sietch.ROOM.end()
+    out = run(place, "env; cat /proc/*/environ | tr '\\0' '\\n'")[1]
+    assert not [ln.partition("=")[0][:60] for ln in out.splitlines() if VALUE in ln]
+    assert {f"{k}={v}" for k, v in keeps.items()} | {"PIP_INDEX_URL=https://pip.work.example/simple", "DATABASE_URL=postgres://db.example/x"} <= set(out.splitlines())
+    sietch.ROOM.end()
+
+
+def test_what_the_project_sets_itself_stays(tmp_path, monkeypatch):
+    env = {"OPENAI_API_KEY": "the project's", "HF_TOKEN": "x", "DATABASE_URL": "postgres://c:d@test.example/x"}
+    words = sietch.without_signins(env, frozenset({"OPENAI_API_KEY", "DATABASE_URL"}))
+    assert "HF_TOKEN" in words and "OPENAI_API_KEY" not in words and not [w for w in words if w.startswith("DATABASE_URL")]
+    (tmp_path / "p").mkdir()
+    a = access_mod.Access(tmp_path / "p", home=tmp_path)
+    monkeypatch.setattr(a, "direnv_env", lambda: env)
+    for at, own in ((tmp_path / "p", True), (tmp_path, False)):  # one above the project is the person's
+        a._direnv_key = (str(at / ".envrc"), 0)
+        assert ("OPENAI_API_KEY" in a.own_vars()) == own
+
+
+@pytest.mark.parametrize("text, startup, clean", [
+    ('"@work" = { token = "V", url = "https://r.example" }\n', False, '"@work" = { token = "", url = "https://r.example" }\n'),
+    ("npmAuthToken: V\nnpmScopes:\n  w:\n", False, 'npmAuthToken: ""\nnpmScopes:\n  w:\n'),
+    ('<add key="ClearTextPassword" value="V" />', False, '<add key="ClearTextPassword" value="" />'),
+    ("password = V and V\nuser = me\n", False, "password = \nuser = me\n"),
+    ('[[index]]\nauthenticate = "always"\nmax_tokens = 9\n', False, '[[index]]\nauthenticate = "always"\nmax_tokens = 9\n'),
+    ('[url "https://me:V@github.com/"]\n\tinsteadOf = gh:\n', False, '[url "https://github.com/"]\n\tinsteadOf = gh:\n'),
+    ('credential-provider = "cargo:token"\nglobal-credential-providers = ["cargo:token"]\n', False, 'credential-provider = "cargo:token"\nglobal-credential-providers = ["cargo:token"]\n'),
+    ("pass_credentials_all: false\npassword: V\n", False, 'pass_credentials_all: false\npassword: ""\n'),
+    ("w: { npmAuthToken: V, npmRegistryServer: x }\n", False, 'w: { npmAuthToken: "", npmRegistryServer: x }\n'),
+    ("<!-- password: see the vault -->\n", False, '<!-- password: "" -->\n'),
+    ("[user]\n\tsigningkey = ABC\n[sendemail]\n\tsmtppass = V\n", False, "[user]\n\tsigningkey = ABC\n[sendemail]\n\tsmtppass = \n"),
+    ("export A_TOKEN=$(pass show V)\n[ -f ~/.token ] && . ~/.token\n", True, "export A_TOKEN=$(pass show V)\n[ -f ~/.token ] && . ~/.token\n"),
+    ("set -gx A_TOKEN V\nset -gx PATH /x\n", True, 'set -gx A_TOKEN ""\nset -gx PATH /x\n')])
+def test_a_cleaned_file_stays_valid(text, startup, clean):
+    assert sietch._cleaned(text, startup) == clean
+
+
+@real
+@pytest.mark.parametrize("var", ["KUBECONFIG", "AWS_CONFIG_FILE", "PIP_CONFIG_FILE", "NETRC", "AZURE_CONFIG_DIR"])
+def test_a_variable_can_name_no_file_or_a_folder_that_is_needed(place, monkeypatch, var):
+    home, _ = place
+    for x in ("/dev/null", str(home), "/etc", "/usr/lib"):
+        monkeypatch.setenv(var, x)
+        assert run(place, "echo hi > /dev/null && ls /etc/passwd /usr/lib > /dev/null && cat a.py") == (0, "")
+
+
+@real
+def test_only_what_a_variable_names_is_hidden(place, monkeypatch):
+    home, _ = place
+    for v in (*sietch._ACCOUNT_VARS, *sietch._MIXED_VARS):
+        monkeypatch.delenv(v, raising=False)
+    (home / ".env/bin").mkdir(parents=True), (home / ".env/bin/tool").write_text("t")
+    monkeypatch.chdir(home / ".config")  # mentat's own folder, which "" would stand for
+    assert run(place, "cat ~/.config/tool.toml ~/.env/bin/tool") == (0, "xt")
+
+
+@real
+def test_a_project_in_such_a_folder_works(place):
+    at = place[0] / ".kube/charts"
+    at.mkdir(parents=True), (at.parent / "config").write_text(VALUE)
+    assert run((place[0], at), "echo 1 > new && ls .. && ! cat ../config 2>/dev/null") == (0, "charts\n") and (at / "new").exists()
+
+
+@real
+def test_a_link_that_leads_to_itself_stops_nothing(place):
+    (place[0] / ".azure").symlink_to(place[0] / ".azure"), (place[0] / ".npmrc").symlink_to(place[0] / ".npmrc")
+    assert run(place, "echo hi") == (0, "hi\n")
+
+
+def test_a_missing_account_asks_for_the_tool_and_only_tells_for_a_script():
+    miss = "Unable to locate credentials. You can configure credentials by running \"aws configure\"."
+    assert sietch.misses_account("cd etl && aws s3 ls", miss) == "aws" and sietch.misses_account("npm ci", "npm error code E401") == "npm"
+    assert sietch.misses_account("AWS_PROFILE=prod /usr/local/bin/aws s3 ls", miss) == "aws"
+    assert sietch.misses_account("aws s3 ls | head", miss) == "aws"
+    for c in ("python load.py", "make deploy", "npm test", "uv run load.py", "npm ci && npm test", "python load.py && aws s3 ls", "X=$(cat k) aws s3 ls"):
+        assert not sietch.misses_account(c, miss)
+    assert not sietch.misses_account("npm ci", "401 Unauthorized\n" + "ok\n" * 40) and not sietch.note("AssertionError: 401 Unauthorized")
+    assert not sietch.misses_account("aws s3 ls", "NoSuchBucket") and "in a terminal" in sietch.note(miss)
+
+
+def test_a_variable_that_is_missing_is_named(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", VALUE)
+    note = sietch.note("KeyError: 'OPENAI_API_KEY'")
+    assert "OPENAI_API_KEY is set" in note and VALUE not in note
+
+
+@real
+@pytest.mark.parametrize("yes", [True, False])
+def test_a_cloud_tool_gets_its_sign_in_after_a_yes(place, monkeypatch, yes):
+    home, proj = place
+    (home / ".local/bin/aws").write_text('#!/bin/sh\n[ -s ~/.aws/credentials ] && echo "found $AWS_SECRET_ACCESS_KEY" || { echo Unable to locate credentials; exit 255; }\n')
+    (home / ".local/bin/aws").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{home}/.local/bin:" + os.environ["PATH"]), monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "too")
+    ui, asked = agent.TerminalUI(allow=["aws s3"], color=False), []
+
+    def approve(command):
+        if ui.force_card:
+            ui.sandbox = asked.append(ui.force_card)
+            return yes
+        return bool(approvals.runs_unasked(ui, command))
+    ui.approve_command = approve
+    a = agent.Agent(proj, "m", ui)
+    a.ws.use_worktree = False
+    out = a.ws.run_command("aws s3 ls")
+    assert asked == ["It needs your sign-in for aws"] and ("found too" in out) == yes and ("NOT RUN" in out) != yes
 
 
 def test_a_missing_sign_in_says_what_to_run():
@@ -366,11 +526,12 @@ def test_mentats_models_and_shared_folders_are_there(place):
 
 
 @real
-def test_dotfiles_elsewhere_still_sign_in(place):
+@pytest.mark.parametrize("folder", ["dotfiles", ".config/dot"])
+def test_dotfiles_elsewhere_hold_no_sign_in(place, folder):
     home = place[0]
-    (home / "dotfiles").mkdir(), (home / "dotfiles/creds").write_text("k2")
-    (home / ".aws/credentials").unlink(), (home / ".aws/credentials").symlink_to(home / "dotfiles/creds")
-    assert run(place, "cat ~/.aws/credentials") == (0, "k2")
+    (home / folder).mkdir(), (home / folder / "creds").write_text("k2"), (home / folder / "npm").write_text("a=b\n_auth=k2\n")
+    (home / ".aws/credentials").unlink(), (home / ".aws/credentials").symlink_to(home / folder / "creds"), (home / ".npmrc").symlink_to(home / folder / "npm")
+    assert "k2" not in run(place, f"cat ~/.aws/credentials ~/{folder}/creds ~/.npmrc ~/{folder}/npm")[1]
 
 
 def test_a_hidden_folder_in_tmp_is_not_taken_for_gone(tmp_path):

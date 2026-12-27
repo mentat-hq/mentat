@@ -284,14 +284,14 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
             rest = _after(words) if words[0] == "git" else words[1:]
             if rest[0] == "push":
                 remote = next((w for w in rest[1:] if not w.startswith("-")), "origin")
-                hook = sandbox_argv(f"sh -c {shlex.quote(_HOOK)} {shlex.quote(remote)}", zones, at, **box)
+                hook = sandbox_argv(f"sh -c {shlex.quote(_HOOK)} {shlex.quote(remote)}", zones, at, env=env, **box)
                 if hook is None:
                     return None
                 out.append(shlex.join(hook))
             fetch = ["--no-recurse-submodules"] if words[0] == "git" else []
             body, feed = _body(words), ""
             if body:
-                boxed, rest = sandbox_argv(f"cat -- {shlex.quote(body)}", zones, at, **box), words[1:]
+                boxed, rest = sandbox_argv(f"cat -- {shlex.quote(body)}", zones, at, env=env, **box), words[1:]
                 if boxed is None:
                     return None
                 feed = f"b=$({shlex.join(boxed)}; echo .) && printf %s \"${{b%.}}\" | "
@@ -302,7 +302,7 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
         ops = {w for w, op in step if op}
         if _LASTS & set(words) or re.match(r"\w+=", text) or n and ops & {";", "||", "&", "\n"} or any(_needs(words[i:]) for i in range(len(words))):
             return None
-        boxed = sandbox_argv(text, zones, cwd if cwd == root else cwd.resolve(), **box)
+        boxed = sandbox_argv(text, zones, cwd if cwd == root else cwd.resolve(), env=env, **box)
         if boxed is None:
             return None
         out.append(shlex.join(boxed))
