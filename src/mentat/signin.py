@@ -5,9 +5,9 @@ sites that the person trusts (sites.py). Nothing else in the command gets out: i
 There is no helper that a script could call. What isn't plain runs in the sandbox like any other command."""
 from __future__ import annotations
 
-import functools
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -227,12 +227,12 @@ def _body(words: list[str]) -> str:
     return ""
 
 
-@functools.lru_cache
-def _listens(git: str) -> bool:
-    """Whether this git takes settings from its surroundings, as the ones that _env gives it. Versions before 2.31 pass over them."""
-    env = {**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "mentat.listens", "GIT_CONFIG_VALUE_0": "yes"}
+def _listens(git: str, at: Path) -> bool:
+    """Whether the git of this folder takes settings from its surroundings, as the ones that _env gives it. Versions before 2.31 pass over them."""
+    word = secrets.token_hex(8)  # one that no settings file has
+    env = {**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "mentat.listens", "GIT_CONFIG_VALUE_0": word}
     try:
-        return bool(git) and subprocess.run([git, "config", "mentat.listens"], cwd="/", env=env, capture_output=True, text=True, timeout=10).stdout == "yes\n"
+        return bool(git) and subprocess.run([git, "config", "mentat.listens"], cwd=at, env=env, capture_output=True, text=True, timeout=10).stdout == word + "\n"
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -269,7 +269,7 @@ def beside(command: str, zones: list[Path], root: Path, access, env: dict[str, s
                 return None
             if not _held(top, zones):
                 return _no("the repository here isn't the project's own, or commands could change its settings, so git and gh get no sign-in in it.")
-            if not _listens(shutil.which("git", path=_path(zones)) or ""):
+            if not _listens(shutil.which("git", path=_path(zones)) or "", at):
                 return _no("git is older than 2.31 here, so git and gh get no sign-in. The person can update git.")
             around = _env(top, zones, env)
             if around is None:

@@ -140,6 +140,7 @@ def test_the_push_hook_runs_in_the_sandbox_and_can_stop_the_push(place):
 @real
 def test_a_git_that_takes_no_settings_from_around_it_gets_no_sign_in(place, monkeypatch):
     old, git_ = place.home.parent / "old/git", shutil.which("git")
+    git(place.proj, "config", "--global", "mentat.listens", "yes")
     old.parent.mkdir(), old.write_text(f'#!/bin/sh\nunset GIT_CONFIG_COUNT\nexec {git_} "$@"\n'), old.chmod(0o755)
     monkeypatch.setenv("PATH", f"{old.parent}:{os.environ['PATH']}")
     assert run(place, "git push origin HEAD") is None and "older than 2.31" in signin.why()
