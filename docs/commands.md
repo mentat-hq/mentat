@@ -11,8 +11,8 @@ mentat -c ["MESSAGE"]     open the folder's last chat, and send it a message
 mentat -r [NAME ["MESSAGE"]]   pick an older chat from a list, or open the one with NAME in its title
 mentat setup [--tier auto|cpu|small|small+|medium|large] [--model NAME] [--dry-run] [--yes]
                  [--fresh] [--app-only]   --app-only: the entry in your apps, the page's port, the start with the computer
-mentat web [--dir PATH] [--no-open]   the chat as a page in your browser, for this folder
-mentat web --app           the page in a window of its own, as mentat's icon opens it
+mentat web [--dir PATH] [--no-open]   the chat as a page, for this folder: a window of its own with Chromium, Chrome or Edge, else a tab
+mentat web --app           the same without a terminal, as mentat's icon opens it
 mentat web --boot on|off   start the page with the computer, or no longer
 mentat update              update to the newest release (`mentat try main` runs the newest code beside it)
 mentat models              tiers, what fits, what's downloaded
@@ -20,10 +20,16 @@ mentat demo [--reset|--check]   open a small shop with three bugs to try the age
 mentat demo --test [--model NAME]   mentat fixes a fresh copy alone, then the check (exit 0 = all fixed)
 mentat use MODEL           download a model and switch mentat to it
 mentat config [NAME [VALUE]]   show or save your settings; --reset takes one back, `allowCommands --remove COMMAND` one command
+mentat sietch              is the sandbox around commands on? `sietch on` installs what it needs
+mentat sietch sites [add|remove SITE]   the sites mentat may send to; `sietch trust on` allows adding some for 10 minutes
 mentat doctor [--speed] [--fix]   check everything; --fix puts mentat back in your apps
 mentat offline on|off|status   download no models and no engine
 mentat uninstall [--models|--ollama]   remove llama.cpp and its settings; --ollama: only Ollama and its models
 mentat engine [status|start|stop|install|models|get|unload|remove] [NAME]   the model server; unload --force: also mid-reply
+mentat try [NUMBER|main]   open one of mentat's own pull requests, or its newest code, beside your mentat; --list shows them
+mentat pr watch NUMBER     wait for a pull request of this folder's GitHub project and say how it ended
+mentat gpu                 who uses the graphics card now, and what waits
+mentat loops               started jobs whose result nobody has read yet
 ```
 
 This is not every option: `mentat --help` and `mentat COMMAND -h` print the current list.
@@ -36,7 +42,7 @@ Your settings are in `~/.config/mentat/settings.json`. An option such as
 
 ## In a terminal chat
 
-`/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto), `/model`, `/resume` (older chats),
+`/help` lists every command and key. The ones you need most: `/mode` (ask, edit, auto, hands-off), `/model`, `/resume` (older chats),
 `/undo`, `/rollback`, `/thoughts` (the model's thinking of the last run), `/paste` (a copied picture) and `/clear` (new chat).
 
 `/copy` copies the last answer. `/quote` starts your next message with it. `/edit` undoes the last turn and its file

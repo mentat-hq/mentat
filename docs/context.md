@@ -16,7 +16,7 @@ doesn't fit is named, not inlined.
 
 ## Store
 
-One store per folder, next to the chat sessions, read by the panel and the CLI alike (no other setting):
+One store per folder, next to the chat sessions, read by the page and the CLI alike (no other setting):
 
 ```
 ~/.local/share/mentat/context/<sha256(folder)[:16]>/context.json   pins, notes, saved index
