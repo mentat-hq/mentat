@@ -48,6 +48,7 @@ async function open(path: string): Promise<void> {
       got = await ask<Opened>({ type: "project_trust", path: at, yes });
     }
     if (got.why) notice({ text: got.why, level: "warn" });
+    else if (got.path === now().path) return;  // the open one, under another path
     else tell({ type: "project", path: got.path ?? path, name: got.name || last(got.path ?? path) });  // without the id, so that every part of the page hears it
   } finally { opening = false; }
 }

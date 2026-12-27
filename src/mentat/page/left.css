@@ -60,7 +60,7 @@ body > .turn-rail { left: calc(var(--chat-x) + 5px); }
 #left .l-x { position: absolute; right: 6px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 4px; visibility: hidden; }
 #left .l-x svg { width: 11px; height: 11px; }
 #left .row:not([aria-disabled]):is(:hover, :focus-within) .l-x { visibility: visible; }
-#left .chat:not(.on, [aria-disabled]):is(:hover, :focus-within) > span { margin-right: 20px; }
+#left .chat:not(.on) > span { margin-right: 20px; }  /* the room of its x, always: nothing moves on hover */
 #left .l-x:is(:hover, :focus-visible) { color: var(--m-danger); }
 
 .l-pop { position: absolute; top: 34px; left: 0; z-index: 1; box-sizing: border-box; width: 300px; padding: 6px; border-radius: 12px; background: var(--vscode-sideBar-background);

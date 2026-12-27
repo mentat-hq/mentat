@@ -3,81 +3,25 @@
 //   node scripts/uicheck/page.mjs [--shot FILE.png]
 // From Windows into WSL (.github/workflows/wsl-page.yml): --serve in WSL starts mentat and prints its address, and
 // --open ADDRESS runs the browser's part against it.
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
-import { ADDRESS, MENTAT_WEB, pageHome, python } from "./page_start.mjs";
+import { address, browser, children, end, fakeModel, ok, sleep, start, temp, until } from "./page_browser.mjs";
+import { MENTAT_WEB, pageHome, python } from "./page_start.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), ROOT = path.join(HERE, "..", "..");
 const word = (name) => process.argv[process.argv.indexOf(name) + 1 || Infinity];
 const shot = word("--shot"), given = word("--open"), serve = process.argv.includes("--serve");
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-page-"));
-const children = [];
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const start = (cmd, args, env) => {
-  const p = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], cwd: temp });
-  p.said = "";
-  for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { p.said += d; });
-  children.push(p);
-  return p;
-};
-const until = async (what, ready, ms = 20000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) { const v = await ready(); if (v) return v; }
-  throw new Error("waited for " + what);
-};
-const ok = (yes, what) => { if (!yes) throw new Error(what); console.log("ok   " + what); };
-
-async function browser() {
-  const exe = [process.env.MENTAT_UICHECK_CHROME, "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/opt/pw-browsers/chromium"]
-    .find((c) => c && fs.existsSync(c));
-  if (!exe) throw new Error("no Chromium/Chrome found; set MENTAT_UICHECK_CHROME");
-  const p = start(exe, ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0",
-    "--user-data-dir=" + path.join(temp, "profile"), "--no-first-run", "about:blank"], {});
-  const url = (await until("Chrome", () => p.said.match(/listening on (ws:\S+)/), 60000))[1];
-  const ws = new WebSocket(url);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-  let n = 0;
-  const waiting = new Map(), errors = [];
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) { waiting.get(m.id)(m); waiting.delete(m.id); }
-    else if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
-  };
-  const call = (method, params = {}, sessionId) => new Promise((r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params, sessionId })); });
-  const open = async (address) => {
-    const { targetId } = (await call("Target.createTarget", { url: "about:blank" })).result;
-    const { sessionId } = (await call("Target.attachToTarget", { targetId, flatten: true })).result;
-    const cdp = (method, params) => call(method, params, sessionId);
-    const run = async (expression) => {
-      const r = (await cdp("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, allowUnsafeEvalBlockedByCSP: false })).result;
-      if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || "evaluate failed");
-      return r?.result?.value;
-    };
-    await cdp("Page.enable"); await cdp("Runtime.enable");
-    await cdp("Page.navigate", { url: address });
-    return { cdp, run, targetId };
-  };
-  return { open, errors, close: () => call("Browser.close") };
-}
-
 let look = async () => "", failed = 0;  // look: what the chat says, for a failure
 const evil = "<img src=x onerror='window.pwned=1'><script>window.pwned=1</script>", project = path.join(temp, "project");
-const address = async (p) => (await until("mentat's address", () => { if (p.exitCode) throw new Error(p.said); return p.said.match(ADDRESS); }))[0];
 
 // Starts the fake model. Gives back what starts `mentat web`.
 async function setup() {
   fs.mkdirSync(project);
-  fs.writeFileSync(path.join(temp, "model.json"), JSON.stringify({ model: "fake:1b", turns: [
+  const modelUrl = await fakeModel({ model: "fake:1b", turns: [
     { when: "make it", steps: [{ tool: { name: "run_command", arguments: { command: "python3 -c \"open('made.txt','w').write('yes')\"" } } }] },
-    { when: "say it", steps: [{ say: "Here you are: " + evil + " [link](javascript:window.pwned=1) and `code`" }] }], default: "All done." }));
-  const probe = http.createServer().listen(0, "127.0.0.1");
-  const modelPort = await until("a free port", () => probe.address()?.port);
-  probe.close();
-  const model = start("python3", [path.join(HERE, "fake_ollama.py"), path.join(temp, "model.json"), "--port", String(modelPort)], {});
-  await until("the fake model", () => model.said.includes("fake model on"));
-  const env = pageHome(ROOT, path.join(temp, "home"), project, { orchestrator: false, workerWorktrees: false }, `http://127.0.0.1:${modelPort}`);
+    { when: "say it", steps: [{ say: "Here you are: " + evil + " [link](javascript:window.pwned=1) and `code`" }] }], default: "All done." });
+  const env = pageHome(ROOT, path.join(temp, "home"), project, { orchestrator: false, workerWorktrees: false }, modelUrl);
   return () => start(python(ROOT), [...MENTAT_WEB, "--no-open", "--dir", project], env);
 }
 
@@ -179,10 +123,5 @@ try { await main(); } catch (e) {
   failed = 1;
   console.error("FAIL " + e.message + "\nThe chat: " + (await Promise.race([look().catch(() => ""), sleep(2000)])));
   for (const c of children) if (c.exitCode) console.error(c.said.slice(-1500));
-} finally {
-  for (const c of children) c.kill("SIGTERM");
-  await sleep(1000);
-  for (const c of children) if (c.exitCode === null) c.kill("SIGKILL");
-  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
-}
+} finally { await end(); }
 process.exit(failed);

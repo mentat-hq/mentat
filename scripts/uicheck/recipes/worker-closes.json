@@ -197,6 +197,9 @@
    "msg": "the view closes when its worker finishes"
   },
   {
+   "settle": true
+  },
+  {
    "js": "cancelAnimationFrame(window.__raf); JSON.stringify(window.__f)"
   },
   {

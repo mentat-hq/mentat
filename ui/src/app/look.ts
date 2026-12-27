@@ -3,14 +3,16 @@
 import { hear, tell } from "./host";
 
 const LONG = 30000;  // a shorter run is over before the person is gone
-let looking = true, running = false, began = 0;
+let looking = true, running = false, began = 0, title = document.title, fresh = false;
 const away = (): boolean => document.hidden || !document.hasFocus();
-function news(): void { if (away() && !document.title.startsWith("(1) ")) document.title = `(1) ${document.title}`; }
+const draw = (): void => { document.title = (fresh ? "(1) " : "") + title; };
+export function setTitle(t: string): void { title = t; draw(); }
+function news(): void { if (away()) { fresh = true; draw(); } }
 function look(): void {
   if (looking === !away()) return;
   looking = !looking;
   tell({ type: "looking", on: looking });
-  if (looking) document.title = document.title.replace(/^\(1\) /, "");
+  if (looking) { fresh = false; draw(); }
 }
 
 /** A message went to mentat: from now on it works. */

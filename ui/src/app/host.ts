@@ -8,6 +8,7 @@ type Take = (m: Msg) => void | boolean;
 const api = acquireVsCodeApi();
 const locals = new Map<string, Take[]>(), heard = new Map<string, On[]>();
 const waiting = new Map<string, (m: Msg) => void>();
+const load = Date.now().toString(36);  // an answer to a question from before a reload fits none of the new ones
 let ids = 0;
 
 window.mentatPage = { take(m) {
@@ -21,7 +22,7 @@ export function local(type: string, on: Take): void { locals.set(type, [on, ...(
 export function post(m: Msg): void { api.postMessage(m); }
 /** As post, and gives back the answer: the message with the same id. Its `why` says in one sentence what went wrong. */
 export function ask<T extends object>(m: Msg): Promise<T & { why?: string }> {
-  const id = "p" + ++ids;  // a card's id is never like this
+  const id = `p-${load}-${++ids}`;  // a card's id is never like this
   return new Promise((done) => { waiting.set(id, (got) => done(got as unknown as T & { why?: string })); post({ ...m, id }); });
 }
 /** To the panel, as if mentat had said it. The parts here hear it too. */

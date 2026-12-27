@@ -146,10 +146,9 @@ jobs:
       - name: UI self-test (uicheck shard ${{ matrix.shard }}/4)
         env:
           MENTAT_UICHECK_SOLID_DEV: "1"
-        # The recipes run on mentat's own page; those the page can't do yet (their "pageSkip") on the panel as VS Code shows it.
         run: |
-          node scripts/uicheck/run.mjs --page --rest-in-panel scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
-          if [ "${{ matrix.shard }}" = 1 ]; then node scripts/uicheck/page.mjs; fi
+          node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
+          if [ "${{ matrix.shard }}" = 1 ]; then node scripts/uicheck/page.mjs && node scripts/uicheck/page_use.mjs; fi
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

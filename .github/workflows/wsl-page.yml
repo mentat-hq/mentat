@@ -5,7 +5,7 @@ name: WSL page
 # Only when the page's server or this check changes, or by hand.
 on:
   pull_request:
-    paths: ["src/mentat/web.py", "src/mentat/webhost.py", "src/mentat/starter.py", "src/mentat/takeout.py", "src/mentat/page/**", "scripts/uicheck/page.mjs", "scripts/wsl_*_check.ps1", "scripts/switch_check.py", "scripts/takeout_home.py", "scripts/dev/wsl_page.sh", ".github/workflows/wsl-page.yml"]
+    paths: ["src/mentat/web.py", "src/mentat/webhost.py", "src/mentat/starter.py", "src/mentat/takeout.py", "src/mentat/page/**", "scripts/uicheck/page*.mjs", "scripts/wsl_*_check.ps1", "scripts/switch_check.py", "scripts/takeout_home.py", "scripts/dev/wsl_page.sh", ".github/workflows/wsl-page.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -83,4 +83,4 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/uv
       - name: An update from the last version with the extension
-        run: python3 scripts/switch_check.py 090458b HEAD
+        run: python3 scripts/switch_check.py 090458bb741d87a27135418a72a9731d66da307f HEAD

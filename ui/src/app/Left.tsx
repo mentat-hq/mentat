@@ -10,6 +10,7 @@ import { LogoShapes } from "../shared/chat/Logo";
 import { closest, watch } from "../shared/dom";
 import { openChanges } from "./Files";
 import { ask, hear, local, post, tell } from "./host";
+import { setTitle } from "./look";
 import { BUSY, closePopup, mountProjects, popupOpen, projectKey, projectName, ProjectRow, step, TrustBox } from "./leftProjects";
 import { asRows } from "./leftRows";
 
@@ -150,7 +151,7 @@ export function mountLeft(): void {
     rows?.[Math.min(dropped, rows.length - 1)]?.focus();  // the keyboard stays in the list
     dropped = -1;
   });
-  watch(() => [projectName(), "mentat", got().waiting ? "needs you" : ""].filter(Boolean).join(" · "), (t) => { document.title = t; });
+  watch(() => [projectName(), "mentat", got().waiting ? "needs you" : ""].filter(Boolean).join(" · "), setTitle);
 
   // Chat and side column change places. The page's name differs at each start of mentat, and the browser's storage goes with
   // it, so this lasts for a reload only, until mentat's settings can keep it.

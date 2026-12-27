@@ -3420,13 +3420,11 @@
     security: '<path d="M8 1.8 13 3.8v4c0 3-2.2 5.2-5 6.4-2.8-1.2-5-3.4-5-6.4v-4z"/>',
     models: '<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
     build: BRANCH,
-    json: '<path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.5c0 1-.5 1.5-1.5 2 1 .5 1.5 1 1.5 2v1.5c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.5c0 1 .5 1.5 1.5 2-1 .5-1.5 1-1.5 2v1.5c0 1.3-.5 2-2 2"/>',
     list: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><path d="M2.5 4h.5M2.5 8h.5M2.5 12h.5"/>',
     folder: FOLDER + '<path d="M8 7.5v4M6 9.5h4"/>',
     key: '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.7 8.3 13.5 2.5M11.5 4.5l1.5 1.5"/>',
     edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z"/>',
     out: '<path d="M9.5 2.8h3.7v3.7M13.2 2.8 7.8 8.2M11.5 9.8v3.4H2.8V4.5h3.4"/>',
-    away: '<path d="M5 11l6-6M6 5h5v5"/>',
     person: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 14c.6-2.8 2.7-4.3 5.2-4.3s4.6 1.5 5.2 4.3"/>',
     spark: '<path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z"/>',
     eject: '<path d="M8 3 13 9H3z"/><path d="M3 12.5h10"/>',
@@ -3734,6 +3732,7 @@
   var locals = /* @__PURE__ */ new Map();
   var heard = /* @__PURE__ */ new Map();
   var waiting = /* @__PURE__ */ new Map();
+  var load = Date.now().toString(36);
   var ids = 0;
   window.mentatPage = { take(m) {
     return (locals.get(m.type) ?? []).some((on) => on(m) !== false);
@@ -3745,7 +3744,7 @@
     api.postMessage(m);
   }
   function ask(m) {
-    const id = "p" + ++ids;
+    const id = `p-${load}-${++ids}`;
     return new Promise((done) => {
       waiting.set(id, (got2) => done(got2));
       post({ ...m, id });
@@ -4858,11 +4857,11 @@
     put(line.slice(at2), "");
     return { pieces, open: "" };
   }
-  function colours(lines2, by, fresh2 = /* @__PURE__ */ new Set()) {
+  function colours(lines2, by, fresh3 = /* @__PURE__ */ new Set()) {
     if (!by) return (i) => [[lines2[i] ?? "", ""]];
     const open2 = [""];
     const look2 = (i) => {
-      const line = lines2[i] ?? "", before2 = fresh2.has(i) ? "" : open2[i] ?? "";
+      const line = lines2[i] ?? "", before2 = fresh3.has(i) ? "" : open2[i] ?? "";
       const got2 = line.length > LONG ? { pieces: [[line, ""]], open: before2 } : colour(line, before2, by);
       open2[i + 1] = got2.open;
       return got2.pieces;
@@ -4906,13 +4905,13 @@
   }
   function diffSheet(rows, path) {
     const side2 = (not) => {
-      const its = [], at2 = /* @__PURE__ */ new Map(), fresh2 = /* @__PURE__ */ new Set();
-      for (const r of rows) if (r.kind === "gap") fresh2.add(its.length);
+      const its = [], at2 = /* @__PURE__ */ new Map(), fresh3 = /* @__PURE__ */ new Set();
+      for (const r of rows) if (r.kind === "gap") fresh3.add(its.length);
       else if (r.kind !== not) {
         at2.set(r, its.length);
         its.push(r.text);
       }
-      return { at: at2, look: colours(its, langOf(path), fresh2) };
+      return { at: at2, look: colours(its, langOf(path), fresh3) };
     };
     const old2 = side2("add"), now3 = side2("del"), last2 = rows.at(-1);
     const pieces = (r) => {
@@ -5479,7 +5478,7 @@
     }
     flush();
     focusView();
-    void load();
+    void load2();
   }
   var focusView = () => {
     if (at()?.view === "list") focusList();
@@ -5549,7 +5548,7 @@
       ...line > 1 ? { line } : {}
     });
   }
-  async function load() {
+  async function load2() {
     const now3 = at(), mine = ++turn;
     if (!now3) return;
     if (now3.view === "list") {
@@ -5612,8 +5611,10 @@
       show3(rows.length ? { sheet: diffSheet(rows, now3.path) } : { why: got2.why || (/^(Binary files|GIT binary)/m.test(got2.diff ?? "") ? "This change isn't text." : got2.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
     }
   }
+  var listed = 0;
   async function loadChanges() {
-    const got2 = await ask({ type: "changes" });
+    const mine = ++listed, got2 = await ask({ type: "changes" });
+    if (mine !== listed) return;
     keepPick(changes(), got2.files ?? []);
     setChanges(got2.files ?? []);
     setWhere(got2.where ?? "");
@@ -5937,7 +5938,7 @@
   var soon = 0;
   var again = () => {
     clearTimeout(soon);
-    if (at()) soon = window.setTimeout(() => void load(), 120);
+    if (at()) soon = window.setTimeout(() => void load2(), 120);
   };
   async function askFolder() {
     const now3 = str((await ask({ type: "projects" })).now);
@@ -6019,6 +6020,12 @@
     hear("cancelled", again);
     hear("restored", again);
     hear("ready", () => void askFolder());
+    hear("project", (m) => {
+      cards.clear();
+      worktree = "";
+      folder = str(m.path);
+      close();
+    });
   }
 
   // src/app/Left.tsx
@@ -6041,6 +6048,50 @@
     createRoot2(() => createEffect2(value, (v) => {
       apply(v);
     }));
+  }
+
+  // src/app/look.ts
+  var LONG2 = 3e4;
+  var looking = true;
+  var running = false;
+  var began = 0;
+  var title = document.title;
+  var fresh2 = false;
+  var away = () => document.hidden || !document.hasFocus();
+  var draw = () => {
+    document.title = (fresh2 ? "(1) " : "") + title;
+  };
+  function setTitle(t) {
+    title = t;
+    draw();
+  }
+  function news2() {
+    if (away()) {
+      fresh2 = true;
+      draw();
+    }
+  }
+  function look() {
+    if (looking === !away()) return;
+    looking = !looking;
+    tell({ type: "looking", on: looking });
+    if (looking) {
+      fresh2 = false;
+      draw();
+    }
+  }
+  function runs() {
+    if (!running) began = Date.now();
+    running = true;
+  }
+  function mountLook() {
+    for (const type of ["steered", "run_start"]) hear(type, runs);
+    for (const type of ["approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "ssh_job_end"]) hear(type, news2);
+    for (const type of ["done", "error", "cancelled"]) hear(type, () => {
+      if (running && Date.now() - began >= LONG2) news2();
+      running = false;
+    });
+    for (const type of ["focus", "blur", "load"]) window.addEventListener(type, look);
   }
 
   // src/app/leftProjects.tsx
@@ -6096,7 +6147,7 @@
       name: got2.items?.find((p) => p.path === got2.now)?.name || last(got2.now)
     });
   }
-  var load2 = () => {
+  var load3 = () => {
     void ask({ type: "projects" }).then(take);
   };
   async function open(path) {
@@ -6127,6 +6178,7 @@
         text: got2.why,
         level: "warn"
       });
+      else if (got2.path === now2().path) return;
       else tell({
         type: "project",
         path: got2.path ?? path,
@@ -6440,7 +6492,7 @@
     rows[(at2 < 0 ? by > 0 ? 0 : -1 : at2 + by + rows.length) % rows.length]?.focus();
   }
   function mountProjects(onNew) {
-    load2();
+    load3();
     hear("project_needed", () => {
       void (items().length ? openOther() : openFolder());
     });
@@ -6450,7 +6502,7 @@
         name: typeof m.name === "string" ? m.name : last(m.path)
       });
       onNew();
-      load2();
+      load3();
     });
     window.addEventListener("pointerdown", (e) => {
       if (popupOpen() && !closest(e, ".l-project")) closePopup();
@@ -6852,9 +6904,7 @@
       projectName(),
       "mentat",
       got().waiting ? "needs you" : ""
-    ].filter(Boolean).join(" · "), (t) => {
-      document.title = t;
-    });
+    ].filter(Boolean).join(" · "), setTitle);
     const sides = (on) => body2.toggle("swapped", on);
     sides(sessionStorage.getItem(SWAP) === "1");
     local("swap_sides", () => {
@@ -6894,40 +6944,10 @@
   var strs = (x) => Array.isArray(x) ? x.filter((v) => typeof v === "string") : [];
   var base = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 
-  // src/app/look.ts
-  var LONG2 = 3e4;
-  var looking = true;
-  var running = false;
-  var began = 0;
-  var away = () => document.hidden || !document.hasFocus();
-  function news2() {
-    if (away() && !document.title.startsWith("(1) ")) document.title = `(1) ${document.title}`;
-  }
-  function look() {
-    if (looking === !away()) return;
-    looking = !looking;
-    tell({ type: "looking", on: looking });
-    if (looking) document.title = document.title.replace(/^\(1\) /, "");
-  }
-  function runs() {
-    if (!running) began = Date.now();
-    running = true;
-  }
-  function mountLook() {
-    for (const type of ["steered", "run_start"]) hear(type, runs);
-    for (const type of ["approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt", "ssh_job_end"]) hear(type, news2);
-    for (const type of ["done", "error", "cancelled"]) hear(type, () => {
-      if (running && Date.now() - began >= LONG2) news2();
-      running = false;
-    });
-    for (const type of ["focus", "blur", "load"]) window.addEventListener(type, look);
-  }
-
   // src/app/menus.ts
   var ENGINE = "llama.cpp";
   var PICTURES = "image/png,image/jpeg,image/webp,image/gif";
   var MOST4 = 24 * 1024 * 1024;
-  var version = "";
   var root4 = "";
   var [past, setPast] = createSignal2([]);
   var [rules, setRules] = createSignal2([]);
@@ -7141,8 +7161,8 @@
       else notice({ level: "error", text: `${file.name} couldn't be read.` });
     }
   };
-  async function folderFor(title, yes, go2, from3 = "") {
-    const path = await pickFolder({ title, yes, ...from3 ? { from: from3 } : {} });
+  async function folderFor(title2, yes, go2, from3 = "") {
+    const path = await pickFolder({ title: title2, yes, ...from3 ? { from: from3 } : {} });
     if (path) go2(path);
   }
   async function pin() {
@@ -7199,7 +7219,6 @@
       notice({ notice: "copied", level: "warn", text: `Your browser didn't let mentat copy this: ${command}` });
     }
   }
-  var quoted = (a) => /^[\w./:@%+=,-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`;
   var HOST = /^[\w@][\w.@:-]{0,127}$/;
   function menuButton() {
     const b = document.getElementById("serverBtn");
@@ -7227,7 +7246,6 @@
     });
     window.addEventListener("DOMContentLoaded", menuButton);
     hear("ready", (m) => {
-      version = str2(m.version) || version;
       root4 = str2(m.root) || root4;
     });
     hear("sessions", (m) => {
@@ -7239,10 +7257,6 @@
     hear("starters", (m) => {
       setPinned(strs(m.pinned));
       setHidden(strs(m.hidden));
-    });
-    hear("host_terminal", (m) => {
-      const argv = strs(m.argv);
-      if (argv[0] === "ssh" && argv.at(-1) === m.alias && HOST.test(str2(m.alias))) void copy(argv.map(quoted).join(" "));
     });
     window.addEventListener("focus", () => {
       if (editing) post({ type: "get_starters" });

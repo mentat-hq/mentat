@@ -127,8 +127,10 @@ async function load(): Promise<void> {
     show(rows.length ? { sheet: diffSheet(rows, now.path) } : { why: got.why || (/^(Binary files|GIT binary)/m.test(got.diff ?? "") ? "This change isn't text." : got.diff ? "No line changed, only the file's name or rights." : "Nothing changed in this file.") });
   }
 }
+let listed = 0;
 async function loadChanges(): Promise<void> {
-  const got = await ask<{ files?: Change[]; where?: string }>({ type: "changes" });
+  const mine = ++listed, got = await ask<{ files?: Change[]; where?: string }>({ type: "changes" });
+  if (mine !== listed) return;  // a newer answer came first
   keepPick(changes(), got.files ?? []);
   setChanges(got.files ?? []); setWhere(got.where ?? "");
   flush();
@@ -247,4 +249,5 @@ export function mountFiles(): void {
   hear("worktree", (m) => { worktree = str(m.path); again(); });
   hear("edit", again); hear("done", again); hear("cancelled", again); hear("restored", again);
   hear("ready", () => void askFolder());
+  hear("project", (m) => { cards.clear(); worktree = ""; folder = str(m.path); close(); });
 }

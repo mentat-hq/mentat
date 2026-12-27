@@ -10,7 +10,7 @@ import { mountLook, runs } from "./look";
 
 const ENGINE = "llama.cpp";  // engine.js label()
 const PICTURES = "image/png,image/jpeg,image/webp,image/gif", MOST = 24 * 1024 * 1024;  // as base64 it still fits host.js's 32 MB
-let version = "", root = "";
+let root = "";
 const [past, setPast] = createSignal<Rec[]>([]), [rules, setRules] = createSignal<Rec[]>([]);
 const [pinned, setPinned] = createSignal<string[]>([]), [hidden, setHidden] = createSignal<string[]>([]);
 let editing = false;         // a starter's file is open in the person's editor: read the starters again when they are back
@@ -225,7 +225,6 @@ async function copy(command: string): Promise<void> {
     notice({ notice: "copied", text: "Copied. Paste it in a terminal." });
   } catch { notice({ notice: "copied", level: "warn", text: `Your browser didn't let mentat copy this: ${command}` }); }
 }
-const quoted = (a: string): string => (/^[\w./:@%+=,-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);
 const HOST = /^[\w@][\w.@:-]{0,127}$/;  // never a word that ssh would take for an option
 
 /** The model's name under the message box opens the main menu. */
@@ -244,11 +243,10 @@ export function mountMenus(): void {
   local("task", (m) => { if (!m.queued) runs(); return false; });  // only looked at
   local("show_chat", () => {});
   window.addEventListener("DOMContentLoaded", menuButton);
-  hear("ready", (m) => { version = str(m.version) || version; root = str(m.root) || root; });
+  hear("ready", (m) => { root = str(m.root) || root; });
   hear("sessions", (m) => { setPast(recs(m.sessions)); });
   hear("rules", (m) => { setRules(recs(m.rules)); });
   hear("starters", (m) => { setPinned(strs(m.pinned)); setHidden(strs(m.hidden)); });
-  hear("host_terminal", (m) => { const argv = strs(m.argv); if (argv[0] === "ssh" && argv.at(-1) === m.alias && HOST.test(str(m.alias))) void copy(argv.map(quoted).join(" ")); });
   window.addEventListener("focus", () => { if (editing) post({ type: "get_starters" }); editing = false; });
 
   local("server_menu", () => { void mainMenu(); });

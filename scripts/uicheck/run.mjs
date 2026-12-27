@@ -4,10 +4,9 @@
 //   node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json [--theme dark,light] [--out DIR] [--keep]
 // --page runs the recipes on mentat's own page (`mentat web`, page_start.mjs) and not on serve.py's stand-in for VS Code.
 //   node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json [--jobs N]
-// --rest-in-panel (with --page) runs the recipes with "pageSkip" on serve.py instead of leaving them out, as CI does.
 // Recipe "page": true runs on the page also without --page, and may not {"sleep"}: it waits for a state the page reports.
 // On the page the theme is the browser's light or dark, motion is reduced (recipe "motion": true keeps it), {"host"}
-// messages (also window.postMessage) reach the page as mentat's do (host.js) and {"reload"} reloads the tab. "pageSkip": "why" leaves a recipe out.
+// messages (also window.postMessage) reach the page as mentat's do (host.js) and {"reload"} reloads the tab.
 // Recipe "mute": ["hosts"] keeps these messages of the panel from mentat on the page (serve.py drops them), for a recipe
 // that plays the answer itself with {"host"}: mentat's own answer would replace it.
 // Recipe "sizes": ["1440x900", "700x800"] runs it in a window of each size.
@@ -62,7 +61,6 @@ const updateBaselines = flag("--update-baselines");
 const diffThreshold = Number(opt("--threshold", "1.5"));
 const keep = flag("--keep");
 const pageFlag = flag("--page");
-const restInPanel = flag("--rest-in-panel");
 const widthOpt = opt("--width", "");
 const widths = widthOpt ? widthOpt.split(",").map(Number) : [0];
 const pageHeight = Number(opt("--height", "720"));
@@ -371,7 +369,7 @@ const SETTLED = `new Promise((r) => setTimeout(() => requestAnimationFrame(() =>
 
 // ---------- one recipe in one theme ----------
 async function runOne(recipe, theme, browser, { w: width, h }) {
-  const page = (pageFlag && !recipe.pageSkip) || !!recipe.page;
+  const page = pageFlag || !!recipe.page;
   const panelW = width || recipe.width || 300, panelH = h || pageHeight;
   const tag = `${recipe.name}-${theme}` + (recipe.sizes?.length > 1 ? `-${panelW}x${panelH}` : widths.length > 1 ? `-w${panelW}` : "");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "mentat-uicheck-ws-"));
@@ -575,10 +573,6 @@ for (const file of recipes) {
   if (recipe.sandbox && !process.env.CI && !sandboxWorks()) {  // recipe "sandbox": its allowed inline code asks without bwrap
     console.log(`SKIP ${recipe.name}: needs a working bwrap (apt install bubblewrap)`);
     continue;
-  }
-  if (pageFlag && recipe.pageSkip) {
-    console.log(`${restInPanel ? "PANEL" : "SKIP"} ${recipe.name}, not on the page: ${recipe.pageSkip}`);
-    if (!restInPanel) continue;
   }
   const sizes = recipe.sizes ? recipe.sizes.map((t) => { const [w, h] = t.split("x").map(Number); return { w, h }; })
     : (recipe.width ? [recipe.width] : !widthOpt && recipe.widths || widths).map((w) => ({ w, h: recipe.height || 0 }));
