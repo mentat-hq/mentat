@@ -21,4 +21,5 @@ interface Window {
   mentatMd: MentatMd;
   __mentat: unknown;  // for scripts/uicheck: the chat, and the worker's own page
   __worker: unknown;
+  mentatEditor: typeof import("./editor/editor");  // page/editor.min.js, there with the first file
 }

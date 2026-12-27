@@ -1,4 +1,4 @@
-// The lines of a file or a change. Only those in view are drawn, so 1 MB opens as fast as a page; for the same reason the
+// The lines of a change. Only those in view are drawn, so 1 MB opens as fast as a page; for the same reason the
 // browser's own find can't see the rest, and Ctrl+F opens a small find line here.
 import { createMemo, createSignal, flush, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -11,8 +11,7 @@ const ROW = 19, MORE = 25, STEP = 500;  // px of a line (files.css), lines drawn
 const HITS = 5000, KEEP = 3000;  // found places at most, lines kept drawn while text is selected over them
 const GAP = 26;  // px between the numbers and the text (files.css)
 
-export type Mark = "new" | "gone";  // on a line of the whole file: it is new or changed, or lines before it are gone
-interface Props { sheet: Sheet; name: string; asked: number; marks: ReadonlyMap<number, Mark>; onMark: (line: number) => void }
+interface Props { sheet: Sheet; name: string }
 
 const [top, setTop] = createSignal(0), [left, setLeft] = createSignal(0), [box, setBox] = createSignal({ w: 0, h: 0, ch: 8 });
 const [query, setQuery] = createSignal<string | null>(null), [picked, setPicked] = createSignal(0);  // null: the find line is away
@@ -54,12 +53,9 @@ const Row = (p: { i: number; hits: readonly Span[]; now: Span | undefined } & Pr
     const base: Piece[] = l.text.length > LONG ? [[l.text.slice(a, b), ""]] : l.pieces;
     return over(over(over(base, cut(l.words), "w"), cut(p.hits), "f"), p.now ? cut([p.now]) : [], "f-now");
   });
-  const mark = () => p.marks.get(line().now);
-  return <div class={["fv-l", line().kind, { asked: !p.sheet.diff && line().now === p.asked }]}>
+  return <div class={["fv-l", line().kind]}>
     <span class="fv-g">
-      <Show when={p.sheet.diff} fallback={<Show when={mark()} fallback={<i class="fv-m" />}>{(m) =>
-        <button class={["fv-m", m()]} tabindex="-1" data-tip="Show this change" aria-label="Show this change" onClick={() => p.onMark(line().now)} />}</Show>}>
-        <b>{line().kind === "add" || line().kind === "gap" ? "" : line().old}</b></Show>
+      <b>{line().kind === "add" || line().kind === "gap" ? "" : line().old}</b>
       <b>{line().kind === "del" || line().kind === "gap" ? "" : line().now}</b>
       <i class="fv-s" role={line().kind === "add" || line().kind === "del" ? "img" : undefined} aria-label={line().kind === "add" ? "added" : line().kind === "del" ? "removed" : undefined} />
     </span><span class="fv-t" style={{ "margin-left": from() + "ch" }}><Pieces of={pieces()} />{"\n"}</span></div>;
@@ -121,15 +117,13 @@ export const FileText = (p: Props): JSX.Element => {
     return () => size.disconnect();
   });
   onCleanup(() => { area = undefined; });
-  const numbers = () => (p.sheet.diff ? 2 : 1) * p.sheet.digits;
   return <>
-    <div class={["fv-text", { diff: p.sheet.diff }]} tabindex="0" role="region" aria-label={p.name} ref={(el) => { area = el; }} onScroll={() => { if (area) { setTop(area.scrollTop); setLeft(area.scrollLeft); } }}
+    <div class="fv-text diff" tabindex="0" role="region" aria-label={p.name} ref={(el) => { area = el; }} onScroll={() => { if (area) { setTop(area.scrollTop); setLeft(area.scrollLeft); } }}
       onKeyDown={key} onCopy={copy} onPointerDown={() => { all = false; }} style={{ "--digits": p.sheet.digits + "ch" }}>
       <span class="fv-zeros" aria-hidden="true" ref={(el) => { zeros = el; }}>{"0".repeat(100)}</span>
-      <div class="fv-all" style={{ height: p.sheet.texts.length * ROW + "px", width: `calc(${numbers() + p.sheet.wide}ch + ${GAP * 2 + 20}px)` }}>
+      <div class="fv-all" style={{ height: p.sheet.texts.length * ROW + "px", width: `calc(${2 * p.sheet.digits + p.sheet.wide}ch + ${GAP * 2 + 20}px)` }}>
         <div class="fv-in" style={{ top: (rows()[0] ?? 0) * ROW + "px" }}>
-          <For each={rows()}>{(i) => <Row i={i} hits={byRow().get(i) ?? []} now={now()?.row === i ? now()?.span : undefined}
-            sheet={p.sheet} name={p.name} asked={p.asked} marks={p.marks} onMark={p.onMark} />}</For></div></div>
+          <For each={rows()}>{(i) => <Row i={i} hits={byRow().get(i) ?? []} now={now()?.row === i ? now()?.span : undefined} sheet={p.sheet} name={p.name} />}</For></div></div>
     </div>
     <Show when={query() !== null}><div class="fv-find">
       <input type="text" spellcheck="false" autocomplete="off" placeholder="Find" aria-label="Find in this file" value={query() ?? ""} onInput={(e) => typed(e.currentTarget.value)}

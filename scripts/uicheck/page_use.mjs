@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { address, browser, end, fakeModel, ok, sleep, start, temp, until } from "./page_browser.mjs";
+import { address, browser, end, fakeModel, hands, ok, sleep, start, temp, until } from "./page_browser.mjs";
 import { anyPort, pageHome, python } from "./page_start.mjs";
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), "..", ".."), shots = process.argv[process.argv.indexOf("--shots") + 1 || Infinity];
@@ -35,22 +35,7 @@ async function main() {
   const { run, cdp } = page, str = JSON.stringify;
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 
-  // As a person does it: the mouse on what is visible, and real keys.
-  const spot = (sel, text = "") => run(`(() => { const e = [...document.querySelectorAll(${str(sel)})].find((x) => x.checkVisibility({ visibilityProperty: true }) && (x.innerText + (x.ariaLabel || "")).includes(${str(text)}));
-    if (!e) return null; const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return e.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
-  const mouse = (type, at, more = {}) => cdp("Input.dispatchMouseEvent", { type, ...at, ...more });
-  const hover = async (sel, text) => mouse("mouseMoved", await until(`${sel} ${text || ""}`, () => spot(sel, text)));
-  const click = async (sel, text) => {
-    const at = await until(`${sel} ${text || ""}`, () => spot(sel, text));
-    await mouse("mouseMoved", at);
-    for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, at, { button: "left", clickCount: 1 });
-  };
-  const KEYS = { Enter: 13, Escape: 27, Tab: 9, p: 80 };
-  const key = async (name, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: name, code: name, modifiers, windowsVirtualKeyCode: KEYS[name], ...(name === "Enter" && type === "keyDown" ? { text: "\r" } : {}) }); };
-  const write = (text) => cdp("Input.insertText", { text });
-  const shows = (sel, text, ms) => until(`"${text}" in ${sel}`, () => run(`[...document.querySelectorAll(${str(sel)})].some((e) => e.checkVisibility() && e.innerText.includes(${str(text)}))`), ms);
-  const gone = (sel) => until(`the end of ${sel}`, () => run(`![...document.querySelectorAll(${str(sel)})].some((e) => e.checkVisibility())`));
-  const text = (sel) => run(`document.querySelector(${str(sel)})?.innerText || ""`);
+  const { spot, mouse, hover, click, key, write, shows, gone, text } = hands(page);
   const idle = () => until("mentat at rest", () => run(`!document.body.classList.contains("busy") && !document.querySelector("#left .work")`));
   const focus = () => run("document.activeElement?.id || ''");
   const say = async (t) => { await click("#input"); await write(t); await key("Enter"); };

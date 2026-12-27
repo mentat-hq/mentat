@@ -117,9 +117,10 @@ try {
   const was = await run("ed.top()"), draft = await text();
   await run("open1('/p/b.json', '[1]')"); await run("open1('/p/shop.py', disk.replace('MOST = 90', 'MOST = 91'))"); await sleep(200);
   ok(was > 200 && await run("ed.top()") === was, "back in a file, it is at the same line");
-  ok(await text() === draft.replace("MOST = 90", "MOST = 91") && await run("ed.unsaved()"), "typing that wasn't saved is still there, with what changed on disk");
+  ok(await text() === draft && await run("ed.unsaved()"), "typing that wasn't saved is still there, untouched by what changed on disk");
   await press("z", 90, CTRL); ok(await run("!ed.unsaved()"), "its undo steps too");
-  await type("Z"); await run("ed.setText('theirs\\n', true)"); ok(await text() === "theirs\n", "the disk's text can win");
+  await type("Z"); await run("ed.setText('theirs\\n', true)"); ok(await text() === "theirs\n", "the disk's text can win"); await press("z", 90, CTRL);
+  ok((await text()).includes("Z"), "undo brings the typing back"); await run("ed.setText('theirs\\n', true)");
   await press("End", 35); await cdp("Input.imeSetComposition", { text: "\u304b", selectionStart: 1, selectionEnd: 1 });
   await run("ed.setText('theirs too\\n')"); await cdp("Input.imeSetComposition", { text: "\u4eee\u540d", selectionStart: 2, selectionEnd: 2 });
   await cdp("Input.insertText", { text: "\u4eee\u540d" }); await until("the text after a composition", "ed.text().includes('too')");

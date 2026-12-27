@@ -2,7 +2,7 @@
 // it with the first file. It knows nothing of the page: no messages, no saving.
 import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completeAnyWord, completeFromList, completionKeymap, completionStatus } from "@codemirror/autocomplete";
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { diff } from "@codemirror/merge";
 import { findNext, findPrevious, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
@@ -108,7 +108,8 @@ const plain = (text: string): string => text.replace(/\r\n?/g, "\n");
 /** Esc is the page's: it asks escape() first, so that one press closes one thing. */
 const noEscape = (keys: readonly KeyBinding[]): KeyBinding[] => keys.filter((k) => k.key !== "Escape");
 
-const kept = new Map<string, { state: EditorState; scroll: StateEffect<unknown>; disk: string }>();  // by name, the one used last at the end
+interface Kept { state: EditorState; scroll: StateEffect<unknown>; disk: string }
+const kept = new Map<string, Kept>();  // by name, the one used last at the end
 const locked = new Compartment(), calls = new Compartment();
 
 export class Editor {
@@ -116,6 +117,7 @@ export class Editor {
   readonly #name: string;
   #disk: string;  // the file as last read or saved: what differs from it is the person's, not saved yet
   #later = 0;
+  #kept: Kept | undefined;  // once it is closed
 
   constructor(parent: HTMLElement, o: Options) {
     this.#name = o.name;
@@ -136,7 +138,7 @@ export class Editor {
     ] }) });
     if (was) {
       this.#view.dispatch({ effects: calls.reconfigure(this.#calls(o)) });
-      this.setText(text);
+      if (!this.unsaved()) this.setText(text);  // else the page asks the person
     }
     this.lock(o.readOnly ?? false);
   }
@@ -158,17 +160,17 @@ export class Editor {
   text(): string { return this.#view.state.doc.toString(); }
 
   /** The file as it is on disk now. Only what differs changes: the cursor, the view and the undo steps stay, and what the
-      person typed since the last save too, unless drop. */
+      person typed since the last save too, unless drop: undo then brings that back. */
   setText(text: string, drop = false): void {
     clearTimeout(this.#later);
     // Letters still being put together (Japanese, accents) would be left half done.
     if (this.#view.composing) { this.#later = window.setTimeout(() => this.setText(text, drop), 100); return; }
     const to = plain(text), now = this.text(), changes = drop ? between(now, to) : between(this.#disk, to).map(between(this.#disk, now));
     this.#disk = to;
-    if (!changes.empty) this.#view.dispatch({ changes, annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)] });
+    if (!changes.empty) this.#view.dispatch({ changes, annotations: [Transaction.addToHistory.of(drop), isolateHistory.of("full"), Transaction.remote.of(true)] });
   }
   /** This text is on disk now; there may be newer typing. */
-  saved(text: string): void { this.#disk = text; }
+  saved(text: string): void { this.#disk = text; if (this.#kept) this.#kept.disk = text; }
   unsaved(): boolean { return this.text() !== this.#disk; }
 
   /** Read-only while a change to this file waits for an answer. */
@@ -179,10 +181,10 @@ export class Editor {
     this.#view.dispatch({ effects: setMarks.of(RangeSet.of([...lines].filter(([n]) => n >= 1 && n <= doc.lines).map(([n, kind]) => new Sign(kind).range(doc.line(n).from)), true)) });
   }
 
-  /** Brings a line into view and colours it. The cursor stays where the person has it. */
-  show(line: number): void {
+  /** Brings a line into view and colours it, unless mark is off. The cursor stays where the person has it. */
+  show(line: number, mark = true): void {
     const doc = this.#view.state.doc, at = line >= 1 ? doc.line(Math.min(line, doc.lines)).from : null;
-    this.#view.dispatch({ effects: [setAsked.of(at), ...(at === null ? [] : [EditorView.scrollIntoView(at, { y: "center" })])] });
+    this.#view.dispatch({ effects: [setAsked.of(mark ? at : null), ...(at === null ? [] : [EditorView.scrollIntoView(at, { y: "center" })])] });
   }
 
   /** The line at the top of the view. */
@@ -215,8 +217,9 @@ export class Editor {
     closeFind(this.#view);
     this.show(0);
     kept.delete(this.#name);
-    kept.set(this.#name, { state: this.#view.state, scroll: this.#view.scrollSnapshot(), disk: this.#disk });
-    for (const name of [...kept.keys()].slice(0, -KEPT)) kept.delete(name);
+    this.#kept = { state: this.#view.state, scroll: this.#view.scrollSnapshot(), disk: this.#disk };
+    kept.set(this.#name, this.#kept);
+    for (const [name, k] of [...kept].slice(0, -KEPT)) if (k.state.doc.toString() === k.disk) kept.delete(name);
     this.#view.destroy();
   }
 }

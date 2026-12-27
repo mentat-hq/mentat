@@ -242,7 +242,7 @@ export function mountTree(): void {
   const k = kept(), mac = navigator.platform.startsWith("Mac");  // there Ctrl+P is a line up
   if (k?.mode) { setTurned(new Map(k.folders)); start = k.from; showTree(k.mode); } else busy = load();
   for (const type of ["done", "cancelled", "error", "restored", "cleared", "worktree"]) hear(type, again);
-  hear("edit", () => { if (mode()) again(); });
+  for (const type of ["edit", "file_saved"]) hear(type, () => { if (mode()) again(); });
   window.addEventListener("focus", again);
   hear("project", () => { ++turnNo; clearTimeout(soon); soon = 0; busy = Promise.resolve(); late = null; over = want = ""; start = 0; setListing(null); setStates(new Map()); setTurned(new Map()); setTyped(""); setAt(""); setFrom(0); flush(); keep(); again(); });
   hear("tree", (m) => { showTree(m.mode === "changes" ? "changes" : "files"); tell({ type: "left_open" }); });

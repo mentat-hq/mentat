@@ -581,6 +581,7 @@
    "ui": [
     "event:files",
     "event:file",
+    "event:file_save",
     "event:changes",
     "event:change",
     "event:context_open",
@@ -588,7 +589,7 @@
     "setting:editor"
    ],
    "exempt": "ui-only",
-   "reason": "the page's list of files and changes; a terminal has ls, git diff and your editor"
+   "reason": "the page's files, changes and editor; a terminal has ls, git diff and your editor"
   },
   {
    "id": "rail-style",
