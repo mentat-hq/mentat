@@ -20,11 +20,10 @@ Keep it under 3000 characters (mentat reads no more). Add a lesson only with an 
    on. Stop only when the person says stop. [#121]
 10. Before you say done, run the checks in AGENTS.md and quote the result.
 11. CSS: never add global rules or `!important` to fix one widget; scope the rule to that widget. [#134]
-12. Never edit `scripts/mockups/approved.json`. New UI looks go in `scripts/mockups/proposals/` first; UI fixes must pass `vscode-real-check.mjs <recipe.json>` and `--my-profile` (quote both). [PR 163]
+12. Never edit `scripts/mockups/approved.json`. New UI looks go in `scripts/mockups/proposals/` first; UI fixes must pass `node scripts/uicheck/run.mjs <recipe.json>`, dark and light (quote it). [PR 163]
 13. UI is minimal and themed: icons, tips of 6 words max, no native controls, no period on one-line
     text. No hex/rgb colours outside palette.css; accents: var(--mode-accent).
-14. Real VS Code checks are heavy: one at a time, `stop` every `open` sandbox, never relaunch in a loop
-    (117 launches in an hour froze the PC). [Dec 17 freeze]
+14. Screen checks open browsers: one run at a time, never relaunch in a loop (117 launches in an hour froze the PC). [Dec 17 freeze]
 15. Before a benchmark or long GPU job, call gpu_status. Start it only as
     `~/.cache/mentat/gpu-run.sh <name> <cmd>`, which waits its turn. Never stop another job. [GPU queue]
 16. Text the person reads (replies, status, PR text): 1-2 plain sentences, then 2-5 short bullets, no

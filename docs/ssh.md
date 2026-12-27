@@ -67,19 +67,13 @@ password.
 
 ## Hosts view: terminal, live activity, Stop
 
-- The terminal button on a host row opens `ssh <alias>` in a VS Code terminal in the editor area: beside the
-  open file if there is one, else filling the editor area (like the worker pop-out). It reuses mentat's
-  ControlMaster connection and trusted keys (`SSHManager.terminal_argv`), and a second click focuses the
-  same terminal. Where the host has tmux the shell runs in its tmux session `mentat-term`, so closing the tab or
-  losing the connection only detaches it: the button brings the same shell back, scrollback and running
-  commands included (`exit` ends it; no tmux means a plain login shell). VS Code doesn't tell an extension the window size, so there is no separate full-screen
-  mode: double-click the tab to maximise it, or drag it out.
+- The terminal button on a host row copies `ssh <alias>` for your own terminal.
 - While mentat runs a command or a tmux job on a host, the SSH icon breathes in spice and its tip says where.
   The host row shows `$ <command>` and a Stop button instead of Disconnect. `ssh.ACTIVITY` holds the list;
-  every change has a higher `seq`, so the panel drops a list that arrives after a newer one.
+  every change has a higher `seq`, so the page drops a list that arrives after a newer one.
 - Stop kills the command's remote process group (its pid is kept in `~/.cache/mentat-jobs/run-<id>.pid`) or
   the job's tmux session. The model gets "STOPPED by the person", not a failure.
-- When a tmux job ends while the panel is hidden, VS Code shows a short notice (finished, failed, stopped).
+- When a tmux job ends while the page is hidden, mentat shows a short notice (finished, failed, stopped).
 
 ## Testing without real machines
 
@@ -99,7 +93,5 @@ host was cut. CI job `ssh-hosts` runs the same. Unit tests (`tests/test_ssh_rule
 
 `MENTAT_SSH_DIR=/tmp/mentat-ssh-hosts` makes mentat use that folder's `ssh_config`, `hosts.json` and
 `mentat_known_hosts` instead of `~/.ssh/config` and `~/.config/mentat`, so a run with a real model only sees
-the test hosts. `scripts/uicheck/real/ssh-terminal.json` and `ssh-activity.json` check the terminal button and Stop in real
-VS Code with the fake model; `scripts/real-vscode-ci.sh` starts the Docker hosts for them. In the real VS
-Code check, a recipe with `"real": true, "sshHosts": "/tmp/mentat-ssh-hosts"`
-does this (see `scripts/uicheck/real/gemma-ssh-*.json`).
+the test hosts. A
+screen recipe with `"sshHosts": "/tmp/mentat-ssh-hosts"` does the same.

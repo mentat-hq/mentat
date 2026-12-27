@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-MARKDOWN = Path(__file__).resolve().parents[1] / "vscode-extension/media/markdown.js"
+MARKDOWN = Path(__file__).resolve().parents[1] / "src/mentat/page/media/markdown.js"
 JS = "global.window = {}; require(process.argv[1]); console.log(window.mentatMd.renderMarkdown(JSON.parse(process.argv[2])))"
 
 

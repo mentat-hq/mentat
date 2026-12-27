@@ -41,6 +41,8 @@ PYTEST = "uv run --group dev pytest -q -p no:cacheprovider"
 RECIPE = re.compile(r"scripts/uicheck/recipes/[\w.-]+\.json$")
 UICHECK = "node scripts/uicheck/run.mjs {} --theme dark"
 EXT_STATIC = ["node --check vscode-extension/extension.js", "node scripts/webcheck.mjs vscode-extension/extension.js"]
+PAGE_STATIC = ["node scripts/webcheck.mjs"]
+UI_CODE = ("vscode-extension/", "src/mentat/page/", "ui/")  # the extension: commits before Dec 28 2026
 NEW_SPLIT = "blind-heldout-v2"  # new tasks are unseen by tuning (handoff.d/heldout-split.md)
 
 
@@ -194,7 +196,7 @@ def make_task(pr: dict, ui: bool = False) -> tuple[dict | None, str]:
     files = [f for f in git("diff", "--name-only", base, merge).split("\n") if f]
     present = set(git("ls-tree", "-r", "--name-only", merge).split("\n"))
     tests, recipes, infra, scope = split_files(files, present, ui)
-    if not tests and not recipes and any(f.startswith("vscode-extension/") for f in scope):
+    if not tests and not recipes and any(f.startswith(UI_CODE) for f in scope):
         return ext_task(pr, base, merge, scope, present)
     if not tests and not recipes:
         return None, "no test file changed" + (" and no uicheck recipe" if ui else "")
@@ -226,9 +228,9 @@ def make_task(pr: dict, ui: bool = False) -> tuple[dict | None, str]:
 
 
 def ext_task(pr: dict, base: str, merge: str, scope: list[str], present: set[str]) -> tuple[dict, str]:
-    """A vscode-extension/ PR without tests: check with the matching uicheck recipe, else node --check + webcheck."""
+    """A screen PR without tests: check with the matching uicheck recipe, else webcheck."""
     recipe = ext_recipe(pr["headRefName"], present)
-    check = [UICHECK.format(shlex.quote(recipe))] if recipe else list(EXT_STATIC)
+    check = [UICHECK.format(shlex.quote(recipe))] if recipe else list(EXT_STATIC if "vscode-extension/extension.js" in present else PAGE_STATIC)
     prompt, source = draft_prompt(pr)
     task = {
         "id": f"pr{pr['number']}", "kind": "pr", "author": next(v for k, v in AUTHORS.items()
@@ -240,7 +242,7 @@ def ext_task(pr: dict, base: str, merge: str, scope: list[str], present: set[str
     }
     if recipe:
         task["needs"] = ["chromium"]
-    return task, f"extension PR, check: {recipe or 'node --check + webcheck'} (not verified fail-to-pass)"
+    return task, f"screen PR, check: {recipe or 'webcheck'} (not verified fail-to-pass)"
 
 
 def main() -> int:

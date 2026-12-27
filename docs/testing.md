@@ -7,13 +7,11 @@ Grade runs as they finish and stop once the rest can't change the decision. It e
 
 1. **Seconds:** compile, ruff, `scripts/ci_guards.py`, `node --check`, webcheck. Stop at the first failure.
 2. **Python tests** (about 90 s): run them all without `-x`, then fix every failure at once.
-3. **UI changes:** recipes of the changed area, headless and dark. Then real VS Code with `--regions` and
-   `scripts/mockups/fidelity.mjs --real DIR --gate 90` for changed states. On red, fix and rerun only that one.
-4. **Push:** CI runs everything once, so don't run the full real VS Code set by hand first. Start the fix at the first red
+3. **UI changes:** recipes of the changed area, dark and light, with `--regions --out DIR`, then
+   `scripts/mockups/fidelity.mjs --real DIR` for changed states. On red, fix and rerun only that one.
+4. **Push:** CI runs everything once, so don't run every recipe by hand first. Start the fix at the first red
    job, push when the others have finished (one red UI run often holds several failures), and always within 10 minutes of the
    first red, or `pr_watch.py` closes the PR.
-5. **Your own PC with `--my-profile`** (your settings and theme): once, on the commit that is green.
-
 ### A broken machine says nothing about the idea
 A part of a test that got no result because its machines broke has no score: not a fail, not a drop. It may be started again by hand while
 the test's own money and end date allow. If they run out first, the idea is dropped as not affordable, and the write-up says "no verdict
@@ -25,31 +23,18 @@ Model benchmarks and experiments: the [fail-fast ladder](self-hosting-benchmark.
 
 - Try changes without committing: `uv run mentat web` in a project. Stop the mentat you use first (`systemctl --user stop mentat`),
   or it opens that one's page.
-- Every change: `uv run --group dev pytest -q`; `node --check vscode-extension/extension.js`;
-  `node scripts/webcheck.mjs vscode-extension/extension.js` (evaluates the webview template, catches
-  escaping bugs node --check misses). CI runs the same.
-- Extension changes: `python3 scripts/build_vsix.py --install` to try it in your VS Code (nothing to
-  commit), then
+- Every change: `uv run --group dev pytest -q`; `node scripts/webcheck.mjs` (the page's scripts, controls and tips). CI runs the same.
+- The page: `npm ci --ignore-scripts --prefix ui` once, `node ui/build.mjs` after a change in `ui/src`, then
   `node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json` (headless Chromium, fake model, dark and
   light; PASS/FAIL, exit 1 on failure). Fuzz: `node scripts/uicheck/fuzz.mjs --seed 42 --actions 8
   --theme dark,light`. Pixel baselines: `scripts/uicheck/pngdiff.py`, approve with
   `node scripts/uicheck/approve.mjs`. Turn a saved session into a recipe:
   `python3 scripts/uicheck/replay.py SESSION.json -o recipe.json`.
-- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state. CI real-vscode, started by hand, scores each one
-  0-100 against its approved mockup (scripts/mockups/approved.json) and fails under 90. The current design
+- Mockups and UI fidelity (docs/mockups.md): every recipe shot is a UI state, scored 0-100 against its
+  approved mockup (scripts/mockups/approved.json). Under 90 fails. The current design
   of every screen: https://claude.ai/artifact/BiizciY6yCt3ktBbS8KGKC (how it is made: docs/mockups.md).
-- Real VS Code (any UI change, and to reproduce a bug seen in VS Code):
-  `node scripts/vscode-real-check.mjs RECIPE.json [--installed|--vsix F|--ext DIR] [--theme dark,light]`
-  (final check of a UI PR: add `--my-profile` for the person's own settings/theme/extensions/scaling;
-  `--show` to watch the window)
-  runs a uicheck recipe in a sandboxed, headless VS Code at 1x (own profile, fake model), prints
-  measurements and screenshot paths, tears down. `open` / `eval JS` / `shot NAME --crop SEL --zoom 8` /
-  `measure SEL` / `stop` explore step by step. Docs: docs/real-vscode-testing.md. Example:
-  scripts/uicheck/real/rail-end-dot.json. It replaces the old serve-web + ~/.cache/mentat-qtest/cdp*.mjs loop.
-  CI (workflow real-vscode, only by hand since Dec 26 2026) runs `scripts/real-vscode-ci.sh`: every recipe in
-  scripts/uicheck/{recipes,real} except `"real": true` and `"realSkip": "why"`, dark and light;
-  screenshots are the run's `real-vscode-screenshots` artifact. Run the same script locally to reproduce.
-  The model server's log: `~/.local/share/mentat/engine/server.log`.
+- mentat web as a person has it (door, key, policy, reload): `node scripts/uicheck/page.mjs`. CI runs it.
+- The model server's log: `~/.local/share/mentat/engine/server.log`.
 
 - Windows Terminal with WSL (picture paste): CI job `WSL terminal` presses the real keys on a GitHub Windows machine, about 2
   minutes, no laptop. By hand: Actions > WSL terminal > Run workflow. Not covered: dragging a file in, other keyboard layouts.
