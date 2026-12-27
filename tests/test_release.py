@@ -22,6 +22,7 @@ def github(tmp_path, monkeypatch):
     (tmp_path / "download/v0.2.10" / NAME).write_bytes(WHEEL)
     ran = []
     monkeypatch.setenv("MENTAT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("UV_TOOL_BIN_DIR", str(tmp_path / "bin"))
     monkeypatch.setattr(release, "RELEASES", tmp_path.as_uri())
     monkeypatch.setattr(cli, "__version__", "0.2.9")
     monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
@@ -48,7 +49,23 @@ def update(back=False, dry_run=False):
 def test_update_installs_the_newest_release(github):
     _, ran = github
     assert update() == 0
-    assert ran == [(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
+    assert ran == [(["/bin/uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], NAME, WHEEL), ["/bin/mentat", "update", "--ext-only"]]
+
+
+def test_an_update_in_a_terminal_without_uvs_folder_on_its_path(github, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    assert update() == 1 and github[1] == [] and "uv not found" in "".join(capsys.readouterr())
+    (tmp_path / "bin").mkdir()
+    for name in ("uv", "mentat"):
+        (tmp_path / "bin" / name).write_text("#!/bin/sh\n")
+        (tmp_path / "bin" / name).chmod(0o755)
+    assert update() == 0
+    assert github[1][0][0][0] == str(tmp_path / "bin/uv") and github[1][-1] == [str(tmp_path / "bin/mentat"), "update", "--ext-only"]
+
+
+def test_a_new_mentat_that_does_not_start_is_said_without_a_traceback(github, monkeypatch, capsys):
+    monkeypatch.setattr(cli.subprocess, "run", lambda cmd, **kw: (_ for _ in ()).throw(FileNotFoundError(cmd[0])))
+    assert update() == 1 and "mentat 0.2.10 is installed, but it didn't start" in "".join(capsys.readouterr())
 
 
 def test_a_wheel_with_one_changed_byte_is_refused_and_the_old_version_stays(github, capsys):
@@ -112,7 +129,7 @@ def test_back_installs_the_release_that_was_here_before(github, capsys):
     assert update() == 0 and release.before("0.2.10") == ("0.2.9", "")  # installed by install.sh: its SHA256 isn't known
     del ran[:]
     assert update(back=True) == 0
-    assert ran == [(["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
+    assert ran == [(["/bin/uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"], "mentat-0.2.9-py3-none-any.whl", b"PK the one before"),
                    ["/bin/mentat", "update", "--ext-only"]]
     assert json.loads((release.folder() / "before.json").read_text()) == {"left": "0.2.10"}  # so nothing offers it again
     del ran[:]

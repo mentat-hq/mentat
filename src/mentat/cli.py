@@ -356,6 +356,12 @@ def _tool_bin_dir() -> Path:
     return Path(os.environ.get("UV_TOOL_BIN_DIR") or os.environ.get("XDG_BIN_HOME") or Path.home() / ".local" / "bin")
 
 
+def _uv() -> str | None:
+    """uv lies beside the mentat command by default, so a terminal without that folder on its PATH has neither."""
+    beside = (folder / "uv" for folder in (_tool_bin_dir(), Path.home() / ".local" / "bin"))
+    return shutil.which("uv") or next((str(p) for p in beside if os.access(p, os.X_OK)), None)
+
+
 def _installed_mentat() -> Path | None:
     """Locate a persistent installed `mentat` binary, ignoring ephemeral uvx paths."""
     cand = _tool_bin_dir() / "mentat"
@@ -632,9 +638,9 @@ def _where(m: Machine) -> str:
     return f' To open it, search for "mentat" in {"the Windows Start menu" if m.os == "wsl" else "your apps"}.'
 
 
-def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
+def _install_release(r: Runner, uv: str, version: str, sha256: str, back: bool) -> int:
     """Put this release in place of the running mentat. The new one then does the rest, under the name that older versions call it by."""
-    install = ["uv", "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
+    install = [uv, "tool", "install", "--force", "--no-cache", "--link-mode=copy"]
     if r.dry_run:
         r.run([*install, f"mentat-{version}-py3-none-any.whl"])
         return 0
@@ -653,7 +659,11 @@ def _install_release(r: Runner, version: str, sha256: str, back: bool) -> int:
         release.left(__version__)
     else:
         env[release.FROM] = was
-    return subprocess.run([shutil.which("mentat") or "mentat", "update", "--ext-only"], env=env).returncode
+    try:
+        return subprocess.run([str(_installed_mentat() or "mentat"), "update", "--ext-only"], env=env).returncode
+    except OSError as e:
+        bad(f"mentat {version} is installed, but it didn't start ({e}). In a new terminal, run: mentat update --ext-only")
+        return 1
 
 
 def _replaced() -> None:
@@ -691,10 +701,11 @@ def cmd_update(args: argparse.Namespace) -> int:
             kept = f" This one, {__version__}, is newer than the last release, {version}." if release.newer(__version__, version) else ""
             ok(f"mentat is already up to date.{kept}")  # Update in Settings reads this
         else:
-            if not shutil.which("uv"):
+            uv = _uv()
+            if not uv:
                 bad("uv not found; install uv first")
                 return 1
-            done = _install_release(r, version, sha256, args.back)
+            done = _install_release(r, uv, version, sha256, args.back)
             if done or not r.dry_run:
                 return done
     m = detect()
@@ -1128,7 +1139,7 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         from . import starter
         for line in [] if r.dry_run else starter.remove(wsl):
             print(f"  {line}")
-    offline.turn_off(r)
+    offline.turn_off(r, keep=not args.settings)
     for m in models if args.models else []:
         print("  would remove " + m["name"] if r.dry_run else "  " + engine.remove(m["name"]))
     if not r.dry_run:
@@ -1160,7 +1171,7 @@ def _remove_program(r: Runner) -> bool:
     where = Path(sys.prefix)
     if where.name != "mentat" or not (where / "uv-receipt.toml").is_file():
         return False
-    uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+    uv = _uv() or "uv"
     if r.dry_run:
         print("  would remove the mentat command")
         return True
