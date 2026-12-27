@@ -219,6 +219,16 @@ def test_the_page_has_every_file_it_names_and_only_scripts_with_its_nonce():
     assert len(scripts) == 5 and all('nonce="N0"' in s for s in scripts) and "host.js" in scripts[0]
 
 
+def test_the_tab_shows_the_apps_icon_and_a_light_one_in_a_light_browser():
+    page, _ = webhost.page_and_files()
+    [icon] = webhost.re.findall(r'<link rel="icon"[^>]*href="data:image/svg\+xml;base64,([^"]+)"', page("N0", web.policy("N0")))
+    drawn, app = webhost.base64.b64decode(icon).decode(), (webhost.PAGE / "icons" / "mentat.svg").read_text()
+    colors = webhost.re.findall(r'(?:fill|stroke)="(#\w+)"', app)
+    light = webhost.re.findall(r"#\w+", webhost.LIGHT_ICON)
+    assert drawn.startswith(app.strip().removesuffix("</svg>")) and "prefers-color-scheme: light" in drawn
+    assert len(light) == len(colors) == 3 and not set(light) & set(colors)
+
+
 def test_the_box_sees_nothing_of_the_pages_port_and_cannot_stand_in_for_it(monkeypatch):
     """A room copies this computer's servers in, and its own out: not on the page's ports."""
     room = object.__new__(roomnet.RoomNet)
