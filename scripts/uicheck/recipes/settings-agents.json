@@ -1,0 +1,92 @@
+{
+ "name": "settings-agents",
+ "about": "Each AI agent has its own reject, ask or allow in Security. Every agent mentat knows fits without scrolling, a choice moves nothing and is still there after a reload.",
+ "sizes": [
+  "900x800",
+  "300x720"
+ ],
+ "fixed": [],
+ "steps": [
+  {
+   "js": "window.__mentat.pin()"
+  },
+  {
+   "js": "window.postMessage({type: 'open_settings'}, '*')"
+  },
+  {
+   "wait": "document.querySelectorAll('#secNav .tab').length === 5",
+   "timeout": 8000
+  },
+  {
+   "click": "#secNav [data-sec=sec-security]"
+  },
+  {
+   "click": ".parts button:nth-child(2)"
+  },
+  {
+   "wait": "document.querySelectorAll('[id^=\"set-otherAgents\"]').length === 14",
+   "timeout": 5000,
+   "msg": "a row for each agent chosen before"
+  },
+  {
+   "js": "window.__poke = () => { const w = document.querySelector('#settingsPage .wrap').getBoundingClientRect(); let out = ''; for (const e of document.querySelectorAll('#settingsPage .tab, #settingsPage .bar-end .bar-btn, .section:not([hidden]) :is(.row, .row *)')) { const b = e.getBoundingClientRect(); if (b.width && !e.closest('.combo-list, .preview, svg, .chips > *') && (b.right > w.right - 5 || b.left < w.left + 5 || b.bottom > w.bottom - 5)) out ||= String(e.className) || e.tagName; } for (const c of document.querySelectorAll('.section:not([hidden]) .card')) { const cb = c.getBoundingClientRect(); for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect(); if (b.width && !e.closest('.combo-list, .preview, svg') && (b.right > cb.right + 0.5 || b.left < cb.left - 0.5)) out ||= String(e.className) || e.tagName; } } return out; }"
+  },
+  {
+   "assert": "!__poke()",
+   "msg": "nothing pokes out of the box"
+  },
+  {
+   "assert": "(() => { const h = document.querySelector('.section:not([hidden]) h2'), r = document.createRange(); r.selectNodeContents(h); return r.getBoundingClientRect().right < document.querySelector('.parts').getBoundingClientRect().left; })()",
+   "msg": "the heading is clear of the switch between the parts"
+  },
+  {
+   "js": "window.__at = () => JSON.stringify([...document.querySelectorAll('[id^=\"set-otherAgents\"]')].map((e) => e.getBoundingClientRect().top)); window.__was = __at()"
+  },
+  {
+   "click": "[id='set-otherAgents.claude'] .slide button:nth-child(3)"
+  },
+  {
+   "wait": "document.querySelector(\"[id='set-otherAgents.claude'] [aria-checked=true]\").ariaLabel.startsWith('Allow')",
+   "timeout": 3000
+  },
+  {
+   "assert": "__at() === __was && document.querySelector(\"[id='set-otherAgents.codex'] [aria-checked=true]\").ariaLabel.startsWith('Ask')",
+   "msg": "nothing moves and the others keep their choice"
+  },
+  {
+   "settle": true
+  },
+  {
+   "shot": "agents"
+  },
+  {
+   "reload": true
+  },
+  {
+   "js": "window.postMessage({type: 'open_settings', key: 'otherAgents.claude'}, '*')"
+  },
+  {
+   "wait": "document.querySelector(\"[id='set-otherAgents.claude'] [aria-checked=true]\")?.ariaLabel.startsWith('Allow')",
+   "timeout": 8000,
+   "msg": "the choice was saved"
+  }
+ ],
+ "settings": {
+  "otherAgents": {
+   "claude": "ask",
+   "codex": "ask",
+   "agy": "ask",
+   "kiro-cli": "ask",
+   "gemini": "ask",
+   "copilot": "ask",
+   "cursor-agent": "ask",
+   "opencode": "ask",
+   "aider": "ask",
+   "qwen": "ask",
+   "amp": "ask",
+   "crush": "ask",
+   "droid": "ask",
+   "cline": "ask"
+  }
+ }
+}

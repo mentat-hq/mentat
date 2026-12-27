@@ -1188,6 +1188,13 @@ def _sampling(kind):
     return parse
 
 
+def _other_agents(text: str) -> dict[str, str]:
+    try:
+        return other_agents.parse(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
 def _auto_preset(name: str) -> str:
     from . import presets
     every, wrong = presets.load()
@@ -1324,8 +1331,8 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--auto-edit", action=argparse.BooleanOptionalAction, help="apply file edits without asking")
     ag.add_argument("--hands-off", action="append", default=[], metavar="PATH",
                     help="start in Hands-off mode: edits, deletes and runs commands inside PATH without asking (repeatable)")
-    ag.add_argument("--other-agents", choices=other_agents.CHOICES,
-                    help="what Hands-off does when mentat wants to start another AI agent: claude, codex, kiro and others (default: reject)")
+    ag.add_argument("--other-agents", type=_other_agents, metavar="AGENT=CHOICE,...",
+                    help="AI agents that Hands-off may start in this chat, e.g. claude=allow,codex=ask; all others are rejected")
     ag.add_argument("--auto-preset", type=_auto_preset, metavar="NAME",
                     help="start in auto mode with this preset: default, aggressive, or one of your own")
     ag.add_argument("--attribution", action=argparse.BooleanOptionalAction,

@@ -80,14 +80,37 @@ def test_an_option_beats_the_file_for_one_chat(home):
     args = _args()
     settings.fill(args, settings.load())
     assert (args.model, args.auto_edit, args.checks, args.orchestrator, args.worktrees) == ("a:1b", True, False, False, None)
-    assert (args.history_days, args.notify, args.other_agents) == (30, True, "reject")
+    assert (args.history_days, args.notify, args.other_agents) == (30, True, {})
     args = _args("--model", "b:1b", "--no-auto-edit", "--checks", "--orchestrator", "--history-days", "0")
     settings.fill(args, settings.load())
     assert (args.model, args.auto_edit, args.checks, args.orchestrator, args.history_days) == ("b:1b", False, True, True, 0)
 
 
+def test_ai_agents_one_by_one(home):
+    def agents():
+        return settings.load()["otherAgents"]
+    assert settings.command(["otherAgents", "claude=allow"])[0] and settings.command(["otheragents", "codex=ask,", "kiro-cli=ask"])[0]
+    assert agents() == {"claude": "allow", "codex": "ask", "kiro-cli": "ask"}
+    assert settings.command(["otherAgents"])[1] == "otherAgents: claude=allow, codex=ask, kiro-cli=ask"
+    for wrong in ("allow", "claude", "claude=yes", "skynet=allow"):
+        ok, why = settings.command(["otherAgents", wrong])
+        assert not ok and "isn't AGENT=CHOICE" in why
+    args = _args("--other-agents", "claude=reject")
+    settings.fill(args, settings.load())
+    assert args.other_agents == {"claude": "reject"} and len(agents()) == 3
+    assert settings.command(["otherAgents", "--reset"])[0] and agents() == {}
+
+
+def test_the_old_choice_for_all_agents_counts_as_none(home):
+    settings.path().parent.mkdir(parents=True, exist_ok=True)
+    settings.path().write_text('{"otherAgents": "allow", "notify": false}')
+    now = settings.load()
+    assert now["otherAgents"] == {} and now["notify"] is False
+    assert settings.command(["otherAgents", "claude=ask"])[0] and settings.load()["otherAgents"] == {"claude": "ask"}
+
+
 def test_mentat_may_not_change_its_own_settings_unasked(home):
-    ui = SimpleNamespace(allow=["mentat config"], access=access.Access(home / "proj", home=home), hands_off=[home], other_agents="reject", auto_preset=None)
+    ui = SimpleNamespace(allow=["mentat config"], access=access.Access(home / "proj", home=home), hands_off=[home], other_agents={}, auto_preset=None)
     for command in ("mentat config autoEdit on", "mentat >/dev/null config 2>&1 autoEdit on", "Mentat config autoEdit on", "MENTAT_RUNS_THIS= python3 -m mentat.cli config autoEdit on", "env -u MENTAT_RUNS_THIS sh set.sh", "mentat_runs_this= sh set.sh", "python3 -m mentat config --reset notify", "bash -c 'mentat config allowCommands \"rm x\"'"):
         assert agent.always_ask_reason(command) and not agent._auto_allowed(ui, command), command
         assert "own settings" in approvals.hands_off_why(ui, command) and "own settings" in approvals.hands_off_asks(ui, command)

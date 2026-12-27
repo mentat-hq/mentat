@@ -126,6 +126,8 @@ body.vscode-high-contrast & :is(.tab[aria-selected="true"], .seg button[aria-pre
 .slide button svg { width: 16px; height: 16px; }
 .row:has(.slide, .trust) .meta { display: none; }  /* no reset icon: the default is one click away, and the icon would wrap the label in a narrow panel */
 .slide button:hover { opacity: 1; }
+.row[id^="set-otherAgents"] { min-height: 33px; padding: 0; }  /* so that all the AI agents mentat knows fit */
+@container (max-width: 559px) { .row[id^="set-otherAgents"] { min-height: 30px; } }
 .slide button[aria-checked="true"] { opacity: 1; color: var(--vscode-editor-background); }
 
 /* text */

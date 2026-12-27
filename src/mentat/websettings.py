@@ -13,11 +13,13 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __version__, access, engine, settings, webengine
+from . import __version__, access, engine, other_agents, settings, webengine
 from .settings import ALLOW, TABLE
 
 if TYPE_CHECKING:
     from .webhost import Host
+
+AGENT = "otherAgents."  # and the program: one row for each AI agent in that setting
 
 # Each section is a tab and each row names its card. A row with a `part` shows when the switch on top of the section is on
 # it. `key`: a setting. `action`: a button. `info`: what the agent or mentat says about itself.
@@ -38,7 +40,8 @@ SECTIONS = (
         {"card": "Reach", "action": "add_folder", "label": "Readable folders", "description": "Folders outside the project to read", "button": "Add", "icon": "folder"},
         {"card": "Reach", "action": "trust_env", "label": ".env values", "description": "Values mentat may see unmasked", "button": "Choose", "icon": "key"},
         {"card": "Reach", "action": "auto_presets", "label": "Auto presets", "description": "Your own Auto modes", "button": "Edit", "icon": "edit"},
-        {"card": "Hands-off", "key": "otherAgents", "label": "Start other AI agents", "control": "slide", "description": "claude, codex, kiro and others"},
+        *({"part": "AI agents", "card": "Hands-off", "key": AGENT + name, "label": label, "control": "slide", "description": f"Hands-off may start {name}"}
+          for name, label in other_agents.AGENTS.items()),
         {"part": "Sietch", "card": "Sietch", "info": "sandbox", "label": "Sandbox", "control": "state", "description": "The closed box commands run in"},
         {"part": "Sietch", "card": "Sietch", "info": "trust", "label": "Allow trusting new sites", "control": "trust", "description": "Turns itself off after 10 minutes"},
         {"part": "Sietch", "card": "Sietch", "info": "sites", "label": "Trusted sites", "control": "sites", "placeholder": "e.g. harbor.corp:8443",
@@ -67,12 +70,12 @@ SECTIONS = (
 )
 LABELS = {r["key"]: r["label"] for _, _, rows in SECTIONS for r in rows if "key" in r}
 ABOUT = {  # what each choice means
-    "otherAgents": {"reject": "Reject, list it at the end", "ask": "Ask, wait 15 seconds", "allow": "Allow without asking"},
     "historyKeep": {"forever": "Never delete", "90 days": "Older deleted", "30 days": "Older deleted", "7 days": "Older deleted"},
     "theme": {"dark": "Dark", "light": "Light", "computer": "Same as the computer"},
     "railStyle": {"line": "Thin line, older parts fade", "dots": "Dots, older ones stretch tall", "stars": "Threaded stars that grow toward now",
                   "resonance": "Echoing bars, older ones fade", "stitch": "Slanted stitches, older ones fade"},
 }
+MAY_START = {"reject": "Reject, list it at the end", "ask": "Ask, wait 15 seconds", "allow": "Allow without asking"}
 ANY_EDITOR = "auto"  # how the page names an empty `editor`
 AT_START = {"model", "autoEdit", "autoChecks", "orchestrator", "workerWorktrees", "attribution", "otherAgents"}  # the agent reads them when it starts
 STARTER = "---\nlabel: {label}\nicon: spark\nhint: \npin: false\n---\nWrite the prompt mentat should run here.\n"
@@ -200,6 +203,13 @@ class Settings:
             left = {**self.sites, "open": max(0.0, self.until - time.monotonic())} if self.sites else None
             return {**spec, "key": f"info:{spec['info']}", "value": left}
         key, more = spec["key"], {}
+        if key.startswith(AGENT):  # one that isn't on this computer shows only if it was chosen before
+            name, default = key.removeprefix(AGENT), other_agents.CHOICES[0]
+            value = now["otherAgents"].get(name, default)
+            if value == default and not other_agents.installed(name):
+                return None
+            return {**spec, "options": [{"value": v, "about": MAY_START[v]} for v in other_agents.CHOICES], "value": value, "defaultValue": default,
+                    "userSet": value != default, "workspaceSet": False}
         if key == "boot":
             if (value := _boot()) is None:
                 return None
@@ -226,14 +236,17 @@ class Settings:
                     settings.may_change()
                     starter.boot(value is True)
                     return True
-                was = settings.load()[key]
-                settings.save({key: _checked(key, value)})
-                now = settings.load()[key]
+                name = key.partition(".")[0]
+                was = settings.load()[name]
+                if name != key:  # one AI agent: the others stay
+                    value = {k: v for k, v in was.items() if AGENT + k != key} | ({key.removeprefix(AGENT): value} if value not in (None, other_agents.CHOICES[0]) else {})
+                settings.save({name: _checked(name, value)})
+                now = settings.load()[name]
             except (OSError, ValueError) as e:
                 self.host.notice("settings", "error", f"{LABELS[key]}: not saved. {e}")
                 now = was = None
         if now != was:
-            self.counts(key, now)
+            self.counts(name, now)
         if key == ALLOW:
             self.allowed()
         return now is not None
