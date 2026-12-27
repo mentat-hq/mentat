@@ -207,6 +207,7 @@ def run_mentat(task: dict, clone: Path, model: str, limit: int, events_path: Pat
            "--auto-edit", "--incognito"] + (["--orchestrator"] if orchestrator else [])
     env = {**os.environ, "PYTHONPATH": str(harness / "src"), "UV_OFFLINE": "1", "MENTAT_ALLOW_MAIN": "1",
            "MENTAT_TRACE_SOURCE": "bench", "MENTAT_TASK_ID": task["id"],
+           "MENTAT_REQUESTS": str(events_path.with_name("requests.jsonl").resolve()),
            "MENTAT_DEADLINE": str(int(time.time() + limit)), **(switches or {})}  # #649: no late retry worker
     p = subprocess.Popen(cmd, cwd=clone, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          text=True, env=env, bufsize=1)
