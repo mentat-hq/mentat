@@ -3977,17 +3977,21 @@
         return p.keys.split(" ");
       },
       keyed: false,
-      children: (k) => k() in DRAWN ? (() => {
-        var _el$2 = _tmpl$24();
-        effect2(() => DRAWN[k()], (_v$) => {
-          _el$2.innerHTML = _v$;
-        });
-        return _el$2;
-      })() : (() => {
-        var _el$3 = _tmpl$33();
-        insert(_el$3, k);
-        return _el$3;
-      })()
+      children: (k) => memo(() => {
+        return memo(() => {
+          return k() in DRAWN;
+        })() ? (() => {
+          var _el$2 = _tmpl$24();
+          effect2(() => DRAWN[k()], (_v$) => {
+            _el$2.innerHTML = _v$;
+          });
+          return _el$2;
+        })() : (() => {
+          var _el$3 = _tmpl$33();
+          insert(_el$3, k);
+          return _el$3;
+        })();
+      })
     }));
     return _el$;
   })();
