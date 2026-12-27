@@ -138,6 +138,7 @@ def test_an_undo_stays_in_the_conductors_memory(session):
     session.do("/rollback")
     assert session.text() == "0\n" and "undid" in session.conductor.messages[-1]["content"]
     assert "undid" not in msgcmds.quote(session.agent)
+    assert [m["content"] for m in session.agent._visible_messages() if m.get("undone")] == [session.conductor.messages[-1]["content"]]
 
 
 def test_undo_stays_in_its_chat(session):
