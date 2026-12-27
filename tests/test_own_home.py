@@ -68,7 +68,7 @@ def test_also_from_a_shell_or_another_program(tmp_path):
 
 
 def test_reading_and_what_is_made_up_are_fine(tmp_path, monkeypatch):
-    for event, args in (("open", (REAL / "access.json", "r", 0)), ("os.remove", (tmp_path / "x", -1)), ("open", (tmp_path / "x", "w", 0)),
+    for event, args in (("open", (REAL / "access.json", "r", 0)), ("os.remove", (tmp_path / "x", -1)), ("open", (tmp_path / "x", "w", 0)), ("os.symlink", (REAL, tmp_path / "x", -1)),
                         ("subprocess.Popen", ("systemctl", ["systemctl", "--user", "is-active", "x"], None, None))):
         sys.audit(event, *args)
     (tmp_path / "xdg-open").write_text("#!/bin/sh\n"), (tmp_path / "xdg-open").chmod(0o755)
