@@ -94,6 +94,48 @@ def test_a_write_outside_fails_as_before(place):
 
 
 @real
+@pytest.mark.parametrize("room", [True, False])
+def test_a_command_has_no_rights_over_its_sandbox(place, tmp_path, monkeypatch, room):
+    """Whoever runs mentat."""
+    if not room:
+        monkeypatch.setattr(sietch.ROOM, "enter", lambda: [])
+    assert "k" not in run(place, "umount ~/.aws; cat ~/.aws/credentials /proc/[0-9]*/root$HOME/.aws/credentials")[1].splitlines()
+    assert run(place, "unshare -rm sh -c 'umount ~/.aws; cat ~/.aws/credentials' | grep -x k; mount -o remount,rw,bind /")[0]
+    run(place, f"mount -o remount,rw,bind /; mount -o remount,rw {tmp_path}; touch {tmp_path}/new")
+    assert "000001ff" not in run(place, "grep Cap /proc/self/status")[1] and not (tmp_path / "new").exists()
+    assert run(place, "f=/proc/sys/kernel/core_pattern; v=$(cat $f) && printf %s \"$v\" > $f")[0]
+    assert run(place, "cat /etc/shadow")[0]
+
+
+@real
+@pytest.mark.skipif(os.getuid() != 0, reason="only for root")
+def test_what_only_root_reads_is_closed_but_for_what_is_opened(place, tmp_path, monkeypatch):
+    own = tmp_path / "own"
+    for f in ("a/x", "b/y"):
+        (own / f).parent.mkdir(parents=True), (own / f).write_text(f)
+    own.chmod(0o700)
+    monkeypatch.setattr(sietch, "_roots_own", lambda minute: [own])
+    assert run(place, f"cat {own}/a/x", keep=[own / "a"]) == (0, "a/x")
+    assert run(place, f"cat {own}/b/y", keep=[own / "a"])[0] and run(place, f"touch {own}/a/z", keep=[own / "a"])[0]
+    assert "Permission denied" in run(place, f"ls {own}")[1]
+    monkeypatch.undo()
+    assert not {p for p in sietch._roots_own(-1) if p.stat().st_uid}
+
+
+@real
+def test_a_server_of_an_earlier_command_can_still_be_ended(place):
+    assert run(place, "(sleep 44 >/dev/null 2>&1 & echo $! > pid)")[0] == 0
+    assert run(place, "kill $(cat pid)")[0] == 0 or not sietch.ROOM.enter()
+
+
+def test_a_settings_file_that_cannot_be_looked_at_stops_nothing(place, monkeypatch):
+    def refuse(p, **kw):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setenv("NPM_CONFIG_USERCONFIG", "/root/.npmrc"), monkeypatch.setattr(Path, "is_file", refuse)
+    assert all(str(p) != "/root/.npmrc" for p, _ in sietch._mixed(place[0]))
+
+
+@real
 def test_docker_and_other_programs_are_out_of_reach(place):
     other = subprocess.Popen(["sleep", "60"])
     try:

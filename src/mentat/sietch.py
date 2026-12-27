@@ -365,7 +365,7 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
 
 def _can_hide(p: Path, home: Path) -> bool:
     """Not /dev/null, which often stands for "no settings", and no folder that programs need."""
-    return p.is_file() or p.is_dir() and not _in(home, p) and len(p.parts) > 2 and not re.match(r"/(etc|usr|s?bin|lib\w*|proc|sys|dev|run|nix|snap|boot)/", f"{p}/")
+    return os.path.isfile(p) or os.path.isdir(p) and not _in(home, p) and len(p.parts) > 2 and not re.match(r"/(etc|usr|s?bin|lib\w*|proc|sys|dev|run|nix|snap|boot)/", f"{p}/")
 
 
 def _of_project(p: Path, home: Path, zones: list[Path]) -> bool:
@@ -381,7 +381,7 @@ def _mixed(home: Path, zones: list[Path] = ()) -> list[tuple[Path, str]]:
     places |= {_real(p): False for p in _git_includes(home)}
     out = []
     for p, startup in places.items():
-        if p.is_file():
+        if os.path.isfile(p):  # False for a place that this user can't look at
             try:
                 text = _small(p) if p.stat().st_size <= 100_000 else ""
                 clean = _cleaned(text, startup)
@@ -446,6 +446,51 @@ def without_signins(env: dict[str, str] | None = None, own: frozenset[str] = fro
     """The words that start a program without them."""
     drop, clean = _signin_vars(env, own)
     return ["/usr/bin/env", *(w for k in drop for w in ("-u", k)), *(f"{k}={v}" for k, v in clean.items())]
+
+
+def powerless() -> list[str]:
+    """bwrap's options that leave a command no rights over the sandbox itself. Only root has any, and bwrap keeps them for it."""
+    return [*(["--unshare-user"] if os.getuid() == 0 else []), "--cap-drop", "ALL"]
+
+
+@functools.lru_cache(1)
+def _roots_own(minute: int) -> list[Path]:
+    """What only root can read of the system's settings and data, such as /etc/shadow. A command of root's mentat could too."""
+    out, todo = [], [(Path("/etc"), 9), (Path("/var"), 3), (Path("/srv"), 1), (Path("/root"), 0)]
+    while todo:
+        at, deeper = todo.pop()
+        try:
+            mode = at.lstat().st_mode
+            folder = stat.S_ISDIR(mode)
+            if at.lstat().st_uid == 0 and (folder or stat.S_ISREG(mode)) and mode & (5 if folder else 4) != (5 if folder else 4):
+                out.append(at)
+            elif folder and deeper:
+                todo += [(p, deeper - 1) for p in at.iterdir()]
+        except OSError:
+            continue
+    return out
+
+
+def roots_own(home: Path, zones: list[Path], opened: list[Path]) -> list[str]:
+    """bwrap's options that close it, for a mentat of root: "Permission denied", as for anybody else. What the person opened in there stays."""
+    out: list[str] = []
+    for p in _roots_own(int(time.monotonic() // 60)) if os.getuid() == 0 else ():
+        inside = [x for x in dict.fromkeys(map(_real, [*zones, *opened])) if _in(x, p) and _exists(x)]
+        if _in(home, p) or p in inside:
+            continue
+        if inside:
+            out += ["--tmpfs", str(p), *(w for x in sorted(inside) for w in ("--bind" if x in map(_real, zones) else "--ro-bind", str(x), str(x))), "--remount-ro", str(p)]
+        else:
+            out += ["--ro-bind", _closed(p.is_dir()), str(p)]
+    return out
+
+
+def _closed(folder: bool) -> str:
+    """An empty file or folder that nobody without root's rights can open."""
+    at = Path(_empty()).with_name("closed" + "-folder" * folder)
+    if not at.exists():
+        at.mkdir(0, exist_ok=True) if folder else at.touch(0)
+    return str(at)
 
 
 def _agent_sockets() -> list[str]:
@@ -532,7 +577,7 @@ def view(home: Path, cwd: Path, zones: list[Path], keep: list[Path], tmp: str, c
         back += [w for at in _seen_at(p, seen, home) for w in ("--ro-bind", copy, str(at))]
     for b in bases:  # a write there must fail, not vanish
         back += ["--remount-ro", b] if not any(_in(Path(b), z) for z in own) else []
-    return front, [*masks, *back]
+    return front, [*roots_own(home, list(map(Path, zones)), [*own, *(p for p, _ in (*_tools(home), *looked))]), *masks, *back]
 
 
 def _seen_at(p: Path, shown: list[Path], home: Path) -> list[Path]:
@@ -1342,6 +1387,8 @@ def note(out: str, home: Path | None = None) -> str:
                 shown = "~/" + str(p.relative_to(home)) if _in(p, home) else str(p)
                 return f"\nnote: {shown[:80]} exists, but scripts here only see the project." + (
                     " It is private." if _private(p, home) or _in(p, Path("/run")) else " Give the path in the command itself to use it.")
+    if os.getuid() == 0 and re.search(r"(bwrap|unshare|newuidmap|podman).*(Operation not permitted|Permission denied)", out):
+        return "\nnote: mentat runs as root here, so commands can't make a sandbox or container of their own."
     if _NO_ACCOUNT.search(out):
         return ("\nnote: scripts here have no sign-in for cloud tools, package registries or other services. Tell the person which command needs it, "
                 "so they can run it in a terminal.")

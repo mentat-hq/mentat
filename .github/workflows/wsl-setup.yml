@@ -19,7 +19,6 @@ on:
       - src/mentat/settings.py
       - src/mentat/sources.py
       - src/mentat/system.py
-      - src/mentat/vscode.py
       - src/mentat/windows.py
       - hatch_build.py
       - scripts/wsl_setup_check.py

@@ -600,7 +600,10 @@ class Workspace:
         """Work in an existing worktree (an earlier worker's) from the start."""
         self.home = self.home or self.root
         self.worktree = wt
-        self.root = wt.root
+        was, self.root = self.root, wt.root
+        if was != self.root:   # a folder of links comes here once for each project, and its names stay
+            # What the person saved just before is in the copy too, by its new name. A save can come in meanwhile: list() first.
+            self.unread.update([links.back(self.root, self._from_home(p)) for p in list(self.unread)])
         if getattr(wt, "asked", "") == self.target_branch:
             self.target_branch = ""   # there is no such branch: what the worker pushes is the new one
         if isinstance(wt, worktrees.Trees):

@@ -78,7 +78,7 @@ def cmd_models(args: argparse.Namespace) -> int:
 # ---------- use ----------
 
 def cmd_use(args: argparse.Namespace) -> int:
-    """Download a model if needed and save it as your model, for the terminal and VS Code."""
+    """Download a model if needed and save it as your model, for the terminal and the page."""
     r = Runner(dry_run=args.dry_run)
     model = args.model
     try:
@@ -102,7 +102,6 @@ def cmd_use(args: argparse.Namespace) -> int:
 
 def _keep_model(model: str) -> bool:
     """Save it as the model of the terminal and the page."""
-    settings.load()  # the first time it takes over what VS Code has
     try:
         settings.save({"model": model})
     except (OSError, ValueError) as e:
@@ -293,20 +292,16 @@ def setup_linux(r: Runner, tier: Tier, m: Machine, args: argparse.Namespace) -> 
     return 0
 
 
-def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> bool:
+def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> None:
     """mentat's page without a terminal: its entry in the app menu, a free port, its start with the computer.
-    `ask`: somebody can answer. `quiet`: an update, which says only what is new or wrong. True when it took the extension out of VS Code."""
+    `ask`: somebody can answer. `quiet`: an update, which says only what is new or wrong."""
     if m.os not in ("linux", "wsl"):
-        return False
-    from . import starter, takeout
+        return
+    from . import starter
     wsl = m.os == "wsl"
-    said = takeout.run(wsl, r.dry_run)
-    for line in said:
-        print(f"  {line}")
-    out = any(line.startswith("Taken out: ") for line in said)
     if r.dry_run:
         print("  (would add mentat to your apps" + ("" if wsl else ", start it with the computer") + " and check its port)")
-        return False
+        return
     for line in starter.install(wsl):
         if not starter.installed(wsl):
             warn(line)
@@ -314,14 +309,13 @@ def setup_app(r: Runner, m: Machine, ask: bool = False, quiet: bool = False) -> 
             ok(line)
     _page_port(wsl, ask)
     if wsl or starter.declined():
-        return out
+        return
     try:
         already = quiet and starter.boot()
         starter.boot(True)
         already or ok("mentat starts by itself from now on, without loading a model. To turn that off: mentat web --boot off")
     except ValueError as e:
         warn(str(e))
-    return out
 
 
 def _page_port(wsl: bool, ask: bool) -> None:
@@ -553,16 +547,13 @@ def _doctor_engine(args: argparse.Namespace) -> int:
 
 
 def _doctor_app(wsl: bool, fix: bool) -> int:
-    from . import starter, takeout, web
+    from . import starter, web
     entry = starter.installed(wsl)
     if fix and not entry:
         for line in starter.install(wsl):
             print(f"  {line}")
         entry = starter.installed(wsl)
     (ok if entry else bad)("mentat in your apps: " + ("yes" if entry else "missing or out of date (run: mentat doctor --fix)"))
-    old = takeout.left(wsl)
-    for where in old:
-        bad(f"mentat's old VS Code extension is still there: {where} (run: mentat update)")
     ports = dict.fromkeys([settings.load().get("webPort") or web.PORTS[0], *web.PORTS])
     taken = {}
     if port := starter.running():
@@ -577,7 +568,7 @@ def _doctor_app(wsl: bool, fix: bool) -> int:
             bad("no port for mentat's page: " + ", ".join(f"{who} uses {port}" for port, who in taken.items()) + " (run: mentat setup --app-only)")
     if not wsl:
         print("  [info] starts with the computer: " + ("yes" if starter.boot() else "no (mentat web --boot on)"))
-    return (not entry) + bool(old) + (len(taken) == len(ports))
+    return (not entry) + (len(taken) == len(ports))
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -677,7 +668,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             mentat_bin = shutil.which("mentat") or "mentat"
             return subprocess.run([mentat_bin, "update", "--ext-only"]).returncode
     m = detect()
-    out = setup_app(r, m, quiet=True)
+    setup_app(r, m, quiet=True)
     if not newest:
         ok(f"mentat {__version__} is installed.{_where(m)}")
     if not r.dry_run:
@@ -686,12 +677,8 @@ def cmd_update(args: argparse.Namespace) -> int:
         _models_after_update(r)
         if sys.platform.startswith("linux"):
             from . import starter
-            runs = starter.running()
             if other:
                 starter.renew()
-            # The old extension's Update button started this, and mentat is gone from there now
-            if out and not runs and not sys.stdout.isatty() and (detect_os() == "wsl" or starter.has_screen(starter.screen())):
-                _open_page([], stay=False)
     return 0
 
 
@@ -750,7 +737,7 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0 if done else 1
 
 
-def _open_page(folders: list[Path], stay: bool = True) -> bool:
+def _open_page(folders: list[Path]) -> bool:
     """The page in a window of its own, for these folders, which the person trusts. It asks nothing: there may be no terminal."""
     from . import starter
     wsl = detect_os() == "wsl"
@@ -766,7 +753,7 @@ def _open_page(folders: list[Path], stay: bool = True) -> bool:
     if not address or not starter.open_window(address, wsl):
         bad("No browser opened mentat's page. This prints its address: mentat web")
         return False
-    if wsl and stay:
+    if wsl:
         if sys.stdout.isatty():
             print("  Leave this terminal open while you use the page, or open mentat from the Windows Start menu.", flush=True)
         starter.stay()
@@ -1100,8 +1087,8 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         args.models = args.models or bool(models) and _yes(f"Delete the {len(models)} downloaded models too?")
         args.chats = args.chats or bool(chats) and _yes("Delete your chats, notes and logs too? They can't be brought back.")
     if sys.platform.startswith("linux"):
-        from . import starter, takeout
-        for line in [*([] if r.dry_run else starter.remove(wsl)), *takeout.run(wsl, r.dry_run, keep=False)]:
+        from . import starter
+        for line in [] if r.dry_run else starter.remove(wsl):
             print(f"  {line}")
     offline.turn_off(r)
     for m in models if args.models else []:
