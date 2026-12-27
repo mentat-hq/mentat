@@ -104,6 +104,12 @@ class Host:
         """A line at the edge of the page: level is info, warn or error. The same name again changes it."""
         self.publish({"type": "notice", "notice": name, "level": level, "text": text, **more})
 
+    def _link(self, url: object) -> None:
+        try:
+            starter.open_link(url)
+        except ValueError as e:
+            self.notice("link", "warn", f"Windows didn't open {str(url)[:200]}: {e}")
+
     def open(self, folders: list[Path], then: Callable[[], None] = lambda: None) -> str:
         """Work in these, which the person trusts. `then` runs before the page hears more. Gives back why it can't."""
         with self.lock:
@@ -356,6 +362,9 @@ class Host:
                     self.publish({"type": "insert_input", "text": self.draft})
             elif kind == "seen":
                 self.seen = message.get("on") is True
+            elif kind == "open_link":
+                if detect_os() == "wsl":
+                    self._jobs.submit(self._link, message.get("url"))
             elif kind == "draft":
                 self.draft = _text(message)
             elif kind == "queue":
@@ -533,7 +542,7 @@ def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str],
     html = (media / "panel.html").read_text(encoding="utf-8")
     html = html.replace("<head>", f'<head>\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
-    html = re.sub(r"<body[^>]*>", lambda m: m.group(0)[:-1] + ' data-theme="{{theme}}">' + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
+    html = re.sub(r"<body[^>]*>", lambda m: m.group(0)[:-1] + ' data-theme="{{theme}}"' + (' data-links="windows">' if detect_os() == "wsl" else ">") + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
 
     def page(nonce: str, policy: str) -> str:

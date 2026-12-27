@@ -414,7 +414,19 @@ def test_windows_gets_the_address_on_stdin(pc):
     assert starter.open_window(ADDRESS, True) is False  # no PowerShell
     pc.fake("powershell.exe", POWERSHELL)
     assert starter.open_window(ADDRESS, True)
-    assert "the-code" not in str(pc.log("powershell.exe")) and (pc.bin / "powershell.exe.stdin").read_text() == ADDRESS + "\n"
+    said = json.loads((pc.bin / "powershell.exe.stdin").read_text())
+    assert "the-code" not in str(pc.log("powershell.exe")) and said["address"] == ADDRESS
+    assert said["scheme"] == 2 and json.loads(said["fresh"]) == {"browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}}}  # mentat's theme
+
+
+def test_windows_opens_only_web_links(pc):
+    pc.fake("powershell.exe", POWERSHELL)
+    for bad in ("file:///C:/x.exe", "calc.exe", "https://x.example/ calc", "https://x.example/\ncalc.exe", 'https://x.example/"', "ms-settings:", "", None, ["https://x.example"], "https://" + "x" * 9000):
+        with pytest.raises(ValueError):
+            starter.open_link(bad)
+    assert not pc.log("powershell.exe")
+    starter.open_link("https://x.example/Conway's?b=1&c=2#d")
+    assert (pc.bin / "powershell.exe.stdin").read_text() == "https://x.example/Conway's?b=1&c=2#d\n" and "x.example" not in str(pc.log("powershell.exe"))
 
 
 # ---------- the port ----------
