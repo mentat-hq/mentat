@@ -3136,3 +3136,4 @@
 {"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52170333147, "sha": "34f043e7a6eca781f20171c602b2da25cc81c7d9", "ts": "2026-12-27T21:01:23Z", "workflow": "CI"}
 {"attempt": 1, "error": "FAIL clicks-cards (dark)", "event": "merge_group", "job": "uicheck (3)", "kind": "test-fail", "pr": [], "result": "fail", "run": 52170780983, "sha": "16bf9bf1504d6ce604c3474ae7f61fe57c64ba18", "sig": "test-fail:fail clicks-cards (dark)", "step": "UI self-test (uicheck shard 3/4)", "ts": "2026-12-27T21:05:06Z", "workflow": "CI"}
 {"attempt": 1, "event": "pull_request", "pr": [1432], "result": "pass", "run": 52171053083, "sha": "61b2b0ff070eab1849a4ed19da1f83c35c4b7428", "ts": "2026-12-27T21:07:21Z", "workflow": "CI"}
+{"attempt": 1, "event": "merge_group", "pr": [], "result": "pass", "run": 52171665120, "sha": "2942aa8f2f1d3c5692a9e7fda9692132a4c6baa9", "ts": "2026-12-27T21:08:36Z", "workflow": "CI"}
