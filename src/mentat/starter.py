@@ -202,22 +202,31 @@ def remove(wsl: bool) -> list[str]:
 
 # ---------- Windows, from inside WSL ----------
 
+# One Linux's entry is "mentat". With mentat in two, each carries its Linux's name, and keeps it when the other goes.
 # What it needs comes in on stdin as JSON: other accounts can read a command line. No double quotes in here, they get lost on the way.
 # Each Linux has its own entry: ours is the one whose arguments start with this Linux. The first is called mentat, the next mentat (Debian).
 SHORTCUT = r"""
 $ErrorActionPreference = 'Stop'; $v = [Console]::In.ReadLine() | ConvertFrom-Json;
 $menu = [Environment]::GetFolderPath('Programs'); $dir = Join-Path $env:LOCALAPPDATA 'mentat'; $icon = Join-Path $dir ($v.distro + '.ico');
-$start = '-d ' + $v.distro + ' '; $shell = New-Object -ComObject WScript.Shell; $s = $null; $free = $null;
-foreach ($name in 'mentat.lnk', ('mentat (' + $v.distro + ').lnk')) {
-  $at = Join-Path $menu $name;
-  if (-not (Test-Path -LiteralPath $at)) { if (-not $free) { $free = $at }; continue };
-  $one = $shell.CreateShortcut($at);
-  if (-not $s -and $one.Arguments.StartsWith($start) -and $one.Arguments.Contains(' web --app')) { $s = $one }
+$shell = New-Object -ComObject WScript.Shell; $plain = Join-Path $menu 'mentat.lnk'; $s = $null; $others = @(); $rename = @{};
+function Named($distro) { Join-Path $menu ('mentat (' + $distro + ').lnk') };
+foreach ($file in @(Get-ChildItem -LiteralPath $menu -Filter 'mentat*.lnk')) {
+  if ($file.FullName -ne $plain -and $file.Name -notlike 'mentat (*).lnk') { continue };
+  $one = $shell.CreateShortcut($file.FullName);
+  if ($one.Arguments -notmatch '^-d ([\w.-]+) -u ' -or -not $one.Arguments.Contains(' web --app')) { continue };
+  $to = Named $Matches[1]; if ($file.FullName -eq $plain -and -not (Test-Path -LiteralPath $to)) { $rename[$plain] = $to };
+  if ($Matches[1] -ne $v.distro) { $others += $one } elseif (-not $s) { $s = $one }
 };
-if ($v.do -eq 'same' -and $s -and $s.Arguments -eq $v.arguments -and (Test-Path -LiteralPath $icon)) { 'yes' };
+if (-not $others) { $rename = @{} };
+if ($v.do -eq 'same' -and $s -and -not $rename.Count -and $s.Arguments -eq $v.arguments -and (Test-Path -LiteralPath $icon)) { 'yes' };
 if ($v.do -eq 'remove' -and $s) { Remove-Item -LiteralPath $s.FullName; Remove-Item -LiteralPath $icon -ErrorAction SilentlyContinue; 'removed' };
 if ($v.do -eq 'put') {
-  if (-not $s) { if (-not $free) { throw 'another mentat.lnk is in the Start menu' }; $s = $shell.CreateShortcut($free) };
+  if ($rename.Count) { Move-Item -LiteralPath $plain -Destination $rename[$plain]; if ($s -and $s.FullName -eq $plain) { $s = $shell.CreateShortcut($rename[$plain]) } };
+  if (-not $s) {
+    $names = @($plain, (Named $v.distro)); if ($others) { [array]::Reverse($names) };
+    $free = $names | Where-Object { -not (Test-Path -LiteralPath $_) } | Select-Object -First 1;
+    if (-not $free) { throw 'another mentat.lnk is in the Start menu' }; $s = $shell.CreateShortcut($free)
+  };
   New-Item -ItemType Directory -Force -Path $dir | Out-Null; [IO.File]::WriteAllBytes($icon, [Convert]::FromBase64String($v.icon));
   $quiet = @((Join-Path $env:ProgramFiles 'WSL\wslg.exe'), (Join-Path $env:SystemRoot 'System32\wslg.exe')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1;
   if ($quiet) { $s.TargetPath = $quiet } else { $s.TargetPath = Join-Path $env:SystemRoot 'System32\wsl.exe'; $s.WindowStyle = 7 };
