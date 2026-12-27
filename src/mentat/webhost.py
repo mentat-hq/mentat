@@ -357,6 +357,7 @@ class Host:
                     self.publish(self.ready)
                     self.send({"type": "attach"})  # the chat, and its run as it stands
                 self.start()
+                self._jobs.submit(self.engine.newer)
                 if self.projects.wanted:  # by a terminal: in a page that just loaded nothing is typed
                     self.on_message({"type": "project_leave", "say": "yes"})
                 if self.draft:
@@ -609,6 +610,7 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         if not quiet:
             show(door.address(), wsl, browser)
             print("  Ctrl+C stops mentat. `mentat web` in another terminal opens the page again.", flush=True)
+        threading.Thread(target=host.engine.watch, daemon=True, name="mentat updates").start()
         done = threading.Event()
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, lambda *_: done.set())

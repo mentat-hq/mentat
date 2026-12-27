@@ -215,6 +215,7 @@
    ],
    "ui": [
     "event:update",
+    "event:update_later",
     "event:notice_stop"
    ]
   },

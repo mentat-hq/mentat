@@ -4582,10 +4582,11 @@
   });
   var _tmpl$12 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
   var _tmpl$27 = /* @__PURE__ */ template(`<div class=dn aria-live=polite>`);
-  var _tmpl$35 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
   var _tmpl$45 = /* @__PURE__ */ template(`<span class=dn-pct>%`);
-  var _tmpl$54 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
-  var _tmpl$64 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
+  var _tmpl$54 = /* @__PURE__ */ template(`<button class=dl-ib>`);
+  var _tmpl$64 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
+  var _tmpl$74 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
   var STAY = 4e3;
   var MOST2 = 4;
   var [lines, setLines] = createSignal2([]);
@@ -4677,6 +4678,7 @@
         var _el$7 = _el$6.nextSibling;
         var _el$8 = _el$7.nextSibling;
         var _el$9 = _el$8.nextSibling;
+        var _el$10 = _el$9.nextSibling;
         insert(_el$4, createComponent(Icon2, { get name() {
           return n2().level ?? "info";
         } }), _el$5);
@@ -4689,49 +4691,72 @@
           });
           return () => {
             return _c$() ? (() => {
-              var _el$10 = _tmpl$45();
-              var _el$11 = _el$10.firstChild;
-              insert(_el$10, () => {
+              var _el$11 = _tmpl$45();
+              var _el$12 = _el$11.firstChild;
+              insert(_el$11, () => {
                 return Math.round(n2().percent ?? 0);
-              }, _el$11);
-              return _el$10;
+              }, _el$12);
+              return _el$11;
             })() : void 0;
           };
         })(), _el$6);
         insert(_el$4, createComponent(Show, {
           get when() {
+            return n2().link;
+          },
+          children: (l) => (() => {
+            var _el$13 = _tmpl$54();
+            _el$13.addEventListener("click", () => window.mentatLink?.(l().to));
+            insert(_el$13, createComponent(Icon2, { name: "out" }));
+            effect2(() => {
+              return {
+                e: l().tip,
+                t: l().tip
+              };
+            }, ({ e, t }, _p$) => {
+              e !== _p$?.e && setAttribute(_el$13, "data-tip", e);
+              t !== _p$?.t && setAttribute(_el$13, "aria-label", t);
+            });
+            return _el$13;
+          })()
+        }), _el$7);
+        insert(_el$4, createComponent(Show, {
+          get when() {
             return n2().act;
           },
           children: (a) => (() => {
-            var _el$12 = _tmpl$54();
-            _el$12.addEventListener("click", () => {
+            var _el$14 = _tmpl$64();
+            _el$14.addEventListener("click", () => {
               a().press();
-              drop(n2().notice);
+              if (!a().stays) drop(n2().notice);
             });
-            insert(_el$12, () => {
+            insert(_el$14, () => {
               return a().label;
             });
-            return _el$12;
+            return _el$14;
           })()
-        }), _el$7);
+        }), _el$8);
         insert(_el$4, (() => {
           var _c$2 = memo(() => {
             return !!n2().stop;
           });
           return () => {
             return _c$2() ? (() => {
-              var _el$13 = _tmpl$64();
-              _el$13.addEventListener("click", () => post({
+              var _el$15 = _tmpl$74();
+              _el$15.addEventListener("click", () => post({
                 type: "notice_stop",
                 notice: n2().notice
               }));
-              insert(_el$13, createComponent(Icon2, { name: "stop" }));
-              return _el$13;
+              insert(_el$15, createComponent(Icon2, { name: "stop" }));
+              return _el$15;
             })() : void 0;
           };
-        })(), _el$8);
-        _el$8.addEventListener("click", () => drop(n2().notice));
-        insert(_el$8, createComponent(Icon2, { name: "close" }));
+        })(), _el$9);
+        _el$9.addEventListener("click", () => {
+          n2().closed?.();
+          drop(n2().notice);
+        });
+        insert(_el$9, createComponent(Icon2, { name: "close" }));
         insert(_el$4, (() => {
           var _c$3 = memo(() => {
             return n2().percent !== void 0;
@@ -4741,7 +4766,7 @@
               return n2().percent ?? null;
             } }) : void 0;
           };
-        })(), _el$9);
+        })(), _el$10);
         effect2(() => {
           return {
             e: readShallow(["dn-line", n2().level ?? "info"]),
@@ -4897,6 +4922,18 @@
             name: m.get
           })
         } } : {},
+        ...typeof m.out === "string" && m.out.startsWith("https://") ? {
+          act: {
+            label: "Update",
+            press: () => post({ type: "update" }),
+            stays: true
+          },
+          link: {
+            tip: "What's new",
+            to: m.out
+          },
+          closed: () => post({ type: "update_later" })
+        } : {},
         ...m.percent === null || typeof m.percent === "number" ? { percent: m.percent } : {}
       });
     });
@@ -5867,7 +5904,7 @@
   var _tmpl$55 = /* @__PURE__ */ template(`<ins>`);
   var _tmpl$65 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class=fv-t>
 `);
-  var _tmpl$74 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
   var _tmpl$83 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
   var ROW2 = 19;
   var MORE = 25;
@@ -6172,7 +6209,7 @@
       area = void 0;
     });
     return [(() => {
-      var _el$14 = _tmpl$74();
+      var _el$14 = _tmpl$75();
       var _el$15 = _el$14.firstChild;
       var _el$16 = _el$15.nextSibling;
       var _el$17 = _el$16.firstChild;
@@ -6565,7 +6602,7 @@
   var _tmpl$48 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
   var _tmpl$66 = /* @__PURE__ */ template(`<span><bdi> /`);
-  var _tmpl$75 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
+  var _tmpl$76 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
   var _tmpl$84 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
   var _tmpl$93 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
   var [at, setAt] = createSignal2(null);
@@ -7051,7 +7088,7 @@
         return at();
       } }),
       (() => {
-        var _el$17 = _tmpl$75();
+        var _el$17 = _tmpl$76();
         var _el$18 = _el$17.firstChild;
         var _el$19 = _el$18.nextSibling;
         var _el$20 = _el$19.nextSibling;
@@ -7430,7 +7467,7 @@
   var _tmpl$49 = /* @__PURE__ */ template(`<i class=l-none>`);
   var _tmpl$57 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
   var _tmpl$67 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
-  var _tmpl$76 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns>`);
+  var _tmpl$77 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns>`);
   var BUSY = "Stop the run first";
   var TICK = "M3.5 8.6 6.6 11.5 12.6 5";
   var CROSS = "M4 4l8 8M12 4l-8 8";
@@ -7759,7 +7796,7 @@
     return memo(() => {
       return !!trust();
     })() ? (() => {
-      var _el$16 = _tmpl$76();
+      var _el$16 = _tmpl$77();
       var _el$17 = _el$16.firstChild;
       var _el$18 = _el$17.firstChild;
       var _el$19 = _el$18.nextSibling;
@@ -8490,7 +8527,7 @@
   var _tmpl$411 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$59 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
   var _tmpl$68 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
-  var _tmpl$77 = /* @__PURE__ */ template(`<div class=l-back>`);
+  var _tmpl$78 = /* @__PURE__ */ template(`<div class=l-back>`);
   var _tmpl$85 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
   var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-acts><!><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!><!>`);
   var _tmpl$102 = /* @__PURE__ */ template(`<small class=l-n>`);
@@ -8678,7 +8715,7 @@
     const rows2 = createMemo2(fit);
     return [
       (() => {
-        var _el$14 = _tmpl$77();
+        var _el$14 = _tmpl$78();
         _el$14.addEventListener("click", hide);
         return _el$14;
       })(),
