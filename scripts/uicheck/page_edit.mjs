@@ -107,7 +107,7 @@ async function main() {
   await click("#notices button", "Open it"); await shows(".fv-clash", "This file changed while you typed.");
   ok((await code()).trim() === "lost = 1", "a closed file that couldn't be saved says so and opens again with what was typed");
   await click("#left button", "shop"); await click(".l-pop .row", "Open a folder"); await shows("#dialogs", "Open a folder");
-  await click("#dialogs button:not(:disabled)", "Open"); await shows("#dialogs", "cart.py can't be saved."); await shot("leave");
+  await click("#dialogs .yn.yes:not(:disabled)", ""); await shows("#dialogs", "cart.py can't be saved."); await shot("leave");
   await key("Escape"); await gone("#dialogs .dl-over");
   ok((await code()).trim() === "lost = 1", "another project doesn't open over it without a yes");
   await click(".fv-clash button", "Keep mine"); await until("mine on the disk", () => read("cart.py") === "lost = 1\n"); await gone("#notices .dn > *");
