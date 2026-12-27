@@ -45,7 +45,10 @@ class Projects:
             path = Path()
         if kind == "project_trust":
             asked, self.asked = self.asked, None
-            if m.get("yes") is not True or path != asked:
+            if m.get("yes") is not True:
+                return
+            if path != asked:
+                self.host.publish({"type": "project", **answer, "path": str(path), "name": path.name, "why": "The folder has changed meanwhile. Open it again."})
                 return
             tui.remember_trust(path)
         why = why_not(path) or self.host.busy()

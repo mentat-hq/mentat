@@ -140,7 +140,7 @@ for (const [key, g] of groups) {
   const missing = () => need.filter((s) => !fs.existsSync(path.join(out, s.state + ".png"))).map((s) => s.state);
   // A lost browser would score its states 0 as "no mockup": draw the group once more before giving up, and say which are missing.
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const r = spawnSync("node", args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8", env: { ...process.env, MENTAT_UICHECK_THEMES: themeDir } });
+    const r = spawnSync("node", args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8" });
     // A failed check in the mockup run is not the gate's business (uicheck reports it);
     // its pictures still count.
     for (const line of (r.stdout || "").split("\n")) if (/^(FAIL|\s+- )/.test(line)) console.log("   mockup " + line.trim().slice(0, 200));

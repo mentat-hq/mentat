@@ -16,7 +16,7 @@ background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent
    the left, one plain list on the right. Under 290 x 426 it is laid out for that size and drawn smaller. Nothing scrolls.
    --box-x, --box-y: where the window's middle is (Settings.tsx centre) */
 .wrap { --bw: min(700px, max(290px, 100cqw) - 16px); --bh: min(560px, max(426px, 100cqh) - 16px); --cx: calc(50cqw - var(--bw) / 2); --cy: calc(50cqh - var(--bh) / 2);
-  position: absolute; left: min(var(--box-x, var(--cx)), max(var(--cx), 100cqw - var(--bw) - 12px)); top: min(var(--box-y, var(--cy)), max(var(--cy), 100cqh - var(--bh) - 12px));
+  position: absolute; left: var(--cx); top: var(--cy);
   box-sizing: border-box; width: var(--bw); height: var(--bh); scale: min(1, 100cqw / 290px, 100cqh / 426px);
   display: grid; grid-template: 44px minmax(0, 1fr) auto / clamp(140px, 140px + (100cqw - 560px) * 0.25, 180px) minmax(0, 1fr) 84px 38px;
   border-radius: 12px; background: var(--vscode-sideBar-background);

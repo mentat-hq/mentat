@@ -13,13 +13,13 @@ pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 
 @pytest.fixture
 def repo(tmp_path):
-    shutil.copytree(ROOT / "vscode-extension", tmp_path / "vscode-extension")
+    shutil.copytree(ROOT / "src/mentat/page", tmp_path / "src/mentat/page")
     shutil.copytree(ROOT / "ui/src", tmp_path / "ui/src")
     return tmp_path
 
 
 def webcheck(repo):
-    r = subprocess.run(["node", ROOT / "scripts/webcheck.mjs", repo / "vscode-extension/extension.js"], capture_output=True, text=True)
+    r = subprocess.run(["node", ROOT / "scripts/webcheck.mjs", repo], capture_output=True, text=True)
     return r.returncode, r.stdout
 
 
@@ -69,17 +69,14 @@ def test_ids_drawn_by_a_view_count_for_the_picture_gate(repo):
     assert ids() - before == {"goodBox", "idA", "idB", "idC"}
 
 
-def test_every_page_loads_its_views_last():
-    ext = ROOT / "vscode-extension"
-    for page, key in [("media/panel.html", "viewsJsUri"), ("media/worker.html", "workerViewsJsUri"), ("media/chats.html", "chatsViewsJsUri")]:
-        assert re.findall(r'<script nonce="{{nonce}}" src="{{(\w+)}}">', (ext / page).read_text())[-1] == key, page
-    host = (ext / "extension.js").read_text()
-    assert ' viewsJsUri: media("views.js")' in host and 'workerViewsJsUri: media("worker/views.js")' in host
+def test_the_page_loads_its_views_last():
+    page = (ROOT / "src/mentat/page/media/panel.html").read_text()
+    assert re.findall(r'<script nonce="{{nonce}}" src="{{(\w+)}}">', page)[-1] == "viewsJsUri"
 
 
 def test_the_theme_check_skips_only_the_compiled_views():
     """.mentat/theme.json says [!v]*.js to leave out views.js, whose comments hold "#4834"."""
-    assert {p.name for p in (ROOT / "vscode-extension").glob("*/v*.js")} == {"views.js"}
+    assert {p.name for p in (ROOT / "src/mentat/page/media").glob("v*.js")} == {"views.js"}
 
 
 needs_tools = pytest.mark.skipif(not (ROOT / "ui/node_modules").is_dir(), reason="needs npm ci --prefix ui")
@@ -110,5 +107,5 @@ def test_a_source_cant_escape_the_types(tmp_path, line, why):
 @needs_tools
 def test_the_development_build_warns_and_the_shipped_one_is_silent(tmp_path):
     subprocess.run(["node", ROOT / "ui/build.mjs", "--dev", tmp_path], check=True)
-    assert "STRICT_READ_UNTRACKED" in (tmp_path / "views.js").read_text()
-    assert "STRICT_READ_UNTRACKED" not in (ROOT / "vscode-extension/media/views.js").read_text()
+    assert "STRICT_READ_UNTRACKED" in (tmp_path / "views.js").read_text() and "STRICT_READ_UNTRACKED" in (tmp_path / "app.js").read_text()
+    assert "STRICT_READ_UNTRACKED" not in (ROOT / "src/mentat/page/media/views.js").read_text()

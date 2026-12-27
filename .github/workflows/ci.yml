@@ -143,7 +143,7 @@ jobs:
         env:
           MENTAT_UICHECK_SOLID_DEV: "1"
         run: |
-          node scripts/uicheck/run.mjs --page scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
+          node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/uicheck"
           if [ "${{ matrix.shard }}" = 1 ]; then node scripts/uicheck/page.mjs && node scripts/uicheck/page_use.mjs; fi
       - uses: actions/upload-artifact@v4
         if: failure()

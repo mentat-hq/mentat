@@ -3478,15 +3478,19 @@
     warn: '<path d="M8 2.4 14.2 13H1.8z"/><path d="M8 6.4v3.2M8 11.3v.1"/>',
     error: '<path d="M5.4 2h5.2L14 5.4v5.2L10.6 14H5.4L2 10.6V5.4z"/><path d="M8 4.9v3.8M8 11v.1"/>'
   };
-  var Icon2 = (p) => p.name in P2 ? (() => {
-    var _el$ = _tmpl$3();
-    effect2(() => P2[p.name], (_v$) => {
-      _el$.innerHTML = _v$;
-    });
-    return _el$;
-  })() : createComponent(Icon, { get name() {
-    return p.name;
-  } });
+  var Icon2 = (p) => memo(() => {
+    return memo(() => {
+      return p.name in P2;
+    })() ? (() => {
+      var _el$ = _tmpl$3();
+      effect2(() => P2[p.name], (_v$) => {
+        _el$.innerHTML = _v$;
+      });
+      return _el$;
+    })() : createComponent(Icon, { get name() {
+      return p.name;
+    } });
+  });
 
   // src/app/dialogList.tsx
   var dialogList_exports = {};

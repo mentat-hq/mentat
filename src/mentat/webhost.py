@@ -276,8 +276,10 @@ class Host:
             self.work = _copy(event)
             if event.get("adopted"):  # the page drew it when it was made
                 event = {"type": "worktree", "base": event.get("base")}
-        elif kind == "cleared" and not event.get("idle"):
-            self.work = None
+        elif kind == "cleared":
+            event = {**event, "first": self.first()}
+            if not event.get("idle"):
+                self.work = None
         elif kind == "restored":
             self.work = _copy((event.get("chat") or {}).get("worktree")) or self.work
             if "run" in event:  # an empty one too: messages can wait without a run
@@ -354,6 +356,8 @@ class Host:
             part.handle(message)
         except Exception as e:  # noqa: BLE001  (nobody waits for this thread's result: it must be seen)
             self.notice(message["type"], "error", f"That didn't work: {e}")
+            if isinstance(message.get("id"), str):  # the page waits for an answer with this id
+                self.publish({"type": "failed", "id": message["id"], "why": f"That didn't work: {e}"})
 
     def _from_page(self, kind: str, m: dict) -> dict | None:
         """What the agent gets for a message of the page, or None."""
