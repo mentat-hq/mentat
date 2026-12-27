@@ -1269,7 +1269,7 @@ class _Room:
     def let(self, sites: tuple[str, ...]) -> None:
         """The `host:port`s that the command running now may reach too: the person's yes on its card."""
         if net := self.net:
-            net.gate.let = sites
+            net.gate.open(sites)
 
     def enter(self) -> list[str]:
         """The words before bwrap that put a command in the room. []: it can't be made here."""

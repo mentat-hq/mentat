@@ -111,6 +111,7 @@ def test_without_a_sandbox_one_line_says_so(ui, monkeypatch):
     ("git push --repo=../b", "sends something out"), ("git -c remote.origin.pushurl=../b push", "sends something out"), ("GIT_CONFIG_COUNT=1 git push", "sends something out"), ("cd ../b && git push", "sends something out"),
     ("bash -c 'git push https://github.com/a/b x'", "sends something out"), ("git send-email x.patch", "sends something out"), ("git push nowhere", "sends something out"),
     ("gh pr create -t x -b y -R a/b", "sends to github.com/a/b"), ("gh issue comment 5 -b x", "sends something out"), ("GH_HOST=x.example gh pr create -R a/b", "sends something out"),
+    ("gh issue comment 5 -R me/proj -R a/b -b x", "sends something out"), ("gh issue comment https://github.com/a/b/issues/5 -R me/proj -b x", "sends something out"),
     ("gh api -X POST https://x.example/a", "sends something out"), ("gh auth token", "uses your GitHub sign-in"), ("claude -p hi", "claude can reach the network"), ("docker ps", "docker can reach the network"), ("ssh box ls", "ssh can reach the network"),
     ("git fetch", ""), ("git status", ""), ("gh pr view 5", ""), ("gh pr checks 5", ""), ("gh --version", ""), ("uv run pytest -q", ""), ("grep -rn 'git push' docs", "")])
 def test_what_sends_something_asks_each_time(ui, command, line):
@@ -120,7 +121,9 @@ def test_what_sends_something_asks_each_time(ui, command, line):
     assert bool(approvals.runs_unasked(ui, command)) == (not line)
     if line:
         assert ui.sandbox is None
-        assert approvals.remember_options(ui, command) == {"why": f"This chat has read ticket 5, and {'' if 'reach' in line else 'this '}{line}."}
+        said = approvals.remember_options(ui, command)
+        assert list(said) == ["why"] and said["why"].endswith(f"This chat has read ticket 5, and {'' if 'reach' in line else 'this '}{line}.")
+        assert said["why"].startswith("This chat") or command.startswith(("gh auth", "claude"))  # nothing else to say
         assert approvals.hands_off_card_why(ui, command).endswith(line + ".")
     else:
         assert ui.sandbox  # also a command that was allowed by its exact text
@@ -143,6 +146,16 @@ def test_another_computer_asks_each_time_unless_it_only_looks(ui):
     sietch.ROOM.set_alone("ticket 5")
     assert outside.remote(run, True) is run and outside.remote(no, False) is no
     assert outside.remote(run, False) == {"action": "ask", "remember": {"why": "This chat has read ticket 5, and this runs on another computer."}}
+
+
+def test_a_card_keeps_its_own_reason(ui):
+    sietch.ROOM.set_alone("ticket 5")
+    try:
+        for command, own in (("gh repo delete me/proj --yes", "deletes a repository"), ("git push --force", "push")):
+            why = approvals.remember_options(ui, command)["why"]
+            assert own in why.partition("This chat has read ticket 5")[0] and why.endswith("sends something out."), why
+    finally:
+        sietch.ROOM.set_alone("")
 
 
 def test_a_look_on_another_computer_that_carries_a_name_asks(monkeypatch):

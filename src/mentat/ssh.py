@@ -335,7 +335,7 @@ def _simple_read_only(words: list[str]) -> bool:
     return False
 
 
-_ASKS_OTHERS = re.compile(r"\b(?:dig|host|nslookup|getent|ping|whois|traceroute)\b")  # a name they look up can carry text
+_ASKS_OTHERS = re.compile(r"\b(?:dig|host|nslookup|getent|ping|whois|traceroute)\b|--compress-prog")  # a name they look up can carry text
 
 
 def is_read_only(command: str) -> bool:

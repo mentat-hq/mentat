@@ -300,11 +300,9 @@ def test_a_closed_site_asks_and_opens_for_that_command_only(room, server, monkey
     from mentat.agent import Agent, JsonUI
     monkeypatch.setenv("MENTAT_NETGATE", "0")
     port, got = server
-    at = types.SimpleNamespace(getpeername=lambda *a: ("192.0.2.1", 80), getsockname=lambda *a: ("192.0.2.2", 1))
-    class Far(socket.socket):  # as if it were another computer
-        getpeername, getsockname = at.getpeername, at.getsockname
-    monkeypatch.setattr(netgate, "_connect", lambda host, at: (s := Far(), s.connect(("127.0.0.1", port)))[0])
-    ui, seen, yes = JsonUI(), [], [True, True, False, True, True]
+    real = netgate._connect
+    monkeypatch.setattr(netgate, "_connect", lambda host, at, far=False: socket.create_connection(("127.0.0.1", port)))
+    ui, seen, yes = JsonUI(), [], [True, True, False, True, True, True, False]
     ui.emit = lambda ev: None
     ui._card = lambda ev, what: seen.append(ev["remember"]) or {"approved": yes.pop(0)}
     a = Agent(room.at, "m", ui=ui)
@@ -322,9 +320,15 @@ def test_a_closed_site_asks_and_opens_for_that_command_only(room, server, monkey
         a.ws.run_command("(while :; do curl -s -m 2 http://old.corp:80/OLD; sleep 0.1; done) > /dev/null 2>&1 & sleep 0.5; echo ok")
         out = a.ws.run_command("sleep 0.5; false")
         assert "or a program left running tries to reach old.corp:80" in seen[-1]["why"] and "end before that" in out and not [x for x in got if "OLD" in str(x)], out
-        monkeypatch.setattr(netgate, "_connect", lambda host, at: socket.create_connection(("127.0.0.1", port)))
+        monkeypatch.setattr(netgate, "_connect", real)
         n = len(got)
-        assert "it is this computer" in a.ws.run_command("curl -sS -m 5 http://mine.corp:80/x") and not any(got[n:])  # it connects to see where it is, and says nothing
+        look = socket.getaddrinfo
+        for at in ("127.0.0.1", "127.0.1.1"):  # it may connect to see where it is, and says nothing
+            monkeypatch.setattr(socket, "getaddrinfo", lambda host, p, *r, at=at, **k: look(at, port, *r, **k) if host.startswith("mine") else look(host, p, *r, **k))
+            assert "it is this computer" in a.ws.run_command(f"curl -sS -m 5 http://mine{at[-3]}.corp:80/x") and not any(got[n:])
         assert "asked the person" not in a.ws.run_command("curl -sS -m 5 -x $HTTP_PROXY http://127.0.0.1:1/x")
+        a.ws.run_command("(while :; do curl -s -m 2 http://n$RANDOM.corp:80/; sleep 0.1; done) > /dev/null 2>&1 & sleep 0.5; echo ok")
+        assert "NOT RUN" in a.ws.run_command("sleep 0.5; false") and len(seen) == 7
+        assert "NOT RUN" not in a.ws.run_command("sleep 0.5; false") and len(seen) == 7  # a new name each time, and no new card
     finally:
         sietch.ROOM.set_alone("")

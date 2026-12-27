@@ -37,7 +37,7 @@ class Outside:
 
     def __init__(self) -> None:
         self.lock, self.first, self.since, self.keep = threading.Lock(), "", time.time(), None
-        self.told, self.refused = False, set()
+        self.told, self.refused, self.quiet = False, set(), None
 
     def set(self, name: str) -> bool:
         """Whether programs that commands left running ended by that."""
@@ -59,7 +59,7 @@ def of(ui) -> Outside:
 def follow(agent) -> None:
     """Another chat is open, or this one from its record."""
     it = of(agent.ui)
-    it.refused = set()
+    it.refused, it.quiet = set(), None
     it.keep, it.since = agent.chat_record.outside, int(agent.chat_record.data["id"]) / 1000 or time.time()  # an id is when the chat began
     it.set(agent.chat_record.data["outside"])
 
@@ -121,7 +121,10 @@ def why(ui, command: str, other: str = "") -> str:
     """The reason on any card in such a chat. `other`: the card's own. A yes runs the command as the person would."""
     if not sietch.ROOM.alone or "This chat has read" in other:
         return other
-    return sends(ui, command) or (other.rstrip(".") + ". " if other else "") + with_network()
+    line = sends(ui, command)
+    if line and re.fullmatch(r"It uses \S+, which works outside the sandbox\.?", other):
+        return line  # that says the same
+    return (other.rstrip(".") + ". " if other else "") + (line or with_network())
 
 
 def with_network() -> str:
@@ -148,9 +151,12 @@ def reach(ui, names: list[str], out: str, run) -> str:
         return ""
     shown = " and ".join(x.removesuffix(":443") for x in to)
     others = sietch.ROOM.left()  # it can be one of them that tries. They end before the site opens
+    if others and it.quiet is sietch.ROOM.proc:
+        return ""
     again = run(_ask=f"This chat has read {sietch.ROOM.alone}, and this command{' or a program left running' if others else ''} tries to reach {shown}.", _reach=to)
     if again.startswith("NOT RUN"):
         it.refused.update(to)
+        it.quiet = sietch.ROOM.proc if others else None  # a program that tries one name after the other gets no more cards
     return (f"The command tried to reach {shown}, which is closed since this chat read text from outside, and mentat asked the person before running "
             f"it again with that open.{' Programs that commands left running end before that.' if others else ''}\nFirst run's output:\n{out[-1500:]}\n\nAfter asking: {again}")
 
@@ -178,9 +184,10 @@ def _pushes(words: list[str], command: str, access) -> str:
     root = getattr(access, "runs_in", None) or access.root
     to = names[0] if names else _asked(root, "for-each-ref", "--format=%(push:remotename)", "refs/heads/" + _asked(root, "branch", "--show-current")) or "origin"
     try:
-        return "sends to " + _plain(sites._remote(_asked(root, "remote", "get-url", "--push", "--all", to)))
+        place = sites._remote(_asked(root, "remote", "get-url", "--push", "--all", to))
     except ValueError:  # several places too
         return _SOMEWHERE
+    return f"sends to {place}" if _plain(place) == place else _SOMEWHERE
 
 
 _SOMEWHERE = "sends something out"
@@ -201,7 +208,9 @@ def _gh_writes(words: list[str], command: str) -> str:
     if group in ("", "help", "version", "completion", "search", "status") or known and verb in known or verb in ("status", "list", "view", "checks", "watch", "diff"):
         return ""
     repo = _value(words, "-R", "--repo")
-    return f"sends to github.com/{repo}" if group != "api" and _ONE.fullmatch(command.strip()) and re.fullmatch(r"[\w.-]+/[\w.-]+", repo, re.A) else _SOMEWHERE
+    sure = group != "api" and _ONE.fullmatch(command.strip()) and re.fullmatch(r"[\w.-]{1,40}/[\w.-]{1,100}", repo, re.A)
+    # gh takes the last -R, and an address among the words before that
+    return f"sends to github.com/{repo}" if sure and sum(w.startswith(("-R", "--repo")) for w in words) == 1 and not any(re.search("[/:]", w) for w in words if w != repo) else _SOMEWHERE
 
 
 def _plain(text: str) -> str:

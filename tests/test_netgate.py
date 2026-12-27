@@ -137,3 +137,14 @@ def test_the_list_of_refused_names_stays_short(gate):
     for i in range(600):
         gate._count(gate.refused, f"h{i}", 1)
     assert len(gate.refused) == 501 and gate.refused["others"] == 100
+
+
+def test_what_a_yes_opened_ends_with_the_command(gate, monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as there:
+        monkeypatch.setattr(netgate, "_connect", lambda *a: socket.create_connection(there.getsockname()))
+        gate.open(("docs.corp:443",))
+        with socket.create_connection(gate.listener.getsockname(), 5) as s:
+            s.sendall(b"CONNECT docs.corp:443 HTTP/1.1\r\n\r\n")
+            assert b"200" in s.recv(100)
+            gate.open(())
+            assert s.recv(100) == b"" and gate.let == ()
