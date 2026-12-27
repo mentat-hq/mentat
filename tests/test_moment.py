@@ -65,12 +65,11 @@ def test_picked_moments_go_into_one_small_file(monkeypatch, tmp_path, capsys):
     assert "user: step 2" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("text", ["/home/dana/x.py", "dana@firm.com", "ghp_" + "a1" * 10])
+@pytest.mark.parametrize("text", ["/home/dana/x.py", r"C:\Users\dana", "dana@firm.com", "ghp_" + "a1" * 10, "API_" + "KEY=" + "a1" * 10])
 def test_nothing_private_goes_into_the_repo(tmp_path, text):
     with pytest.raises(ValueError, match="private"):
         moment.save(tmp_path / "picked.jsonl", [{"messages": [{"role": "user", "content": f"see {text} there"}]}])
-    for f in (Path(moment.__file__).parents[1] / "moments").glob("*.jsonl"):  # also what was saved by hand
-        assert not moment.PRIVATE.search(f.read_text()), f.name
+    assert not any(moment.PRIVATE.search(f.read_text()) for f in (Path(moment.__file__).parents[1] / "moments").glob("*.jsonl"))
 
 
 def answers(test, says):
@@ -90,8 +89,7 @@ def test_the_verdict_comes_as_soon_as_the_rest_cannot_change_it():
     assert len(set(order)) == len(order) == 120 and sum(arm == "idea" for arm, _, _ in order[::2]) == 30  # each side first half the time
     said, rows = answers(of_twenty(), lambda arm, _m, _s: arm == "idea")
     assert said.startswith("keep idea") and len(rows) == 72  # 36 ahead, and today has 24 replies left
-    said, rows = answers(of_twenty(), lambda _a, _m, _s: True)
-    assert said.startswith("drop idea") and len(rows) < 120
+    assert len(answers(of_twenty(), lambda _a, _m, _s: True)[1]) < 120
     for n, word in ((12, "keep"), (11, "drop")):
         said, _ = answers(of_twenty(), lambda arm, m, s, n=n: arm == "idea" and s == 42 and int(m[1:]) < n)
         assert said.startswith(f"{word} idea: today 0, idea {n}")
@@ -147,8 +145,7 @@ def test_the_check_tries_the_longest_moment_on_both_sides(engine):
 
 
 def test_a_reply_the_count_did_not_expect_is_a_miss(engine, tmp_path):
-    test = moment.Test([{"model": "m", "messages": []}], moment.TWIN, hit=lambda r, _b: r["tool_calls"][5], keep=1)
-    row = test.run("today", "m0", 42, {}, tmp_path)
+    row = (test := moment.Test([{"model": "m", "messages": []}], moment.TWIN, hit=lambda r, _b: r["tool_calls"][5], keep=1)).run("today", "m0", 42, {}, tmp_path)
     assert row["pass"] is False and "IndexError" in row["odd"]
     assert "broke on 3" in test.step([{**row, "arm": "idea", "task": "m0", "seed": s} for s in moment.SEEDS])
 

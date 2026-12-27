@@ -1,6 +1,6 @@
 """Moment tests: send a bench run's saved requests again, with and without an idea, and count one thing in the replies.
 
-    python3 bench/selfhost/moment.py requests.jsonl [N]           list a run's requests, or print request N as it was sent
+    python3 bench/selfhost/moment.py requests.jsonl         list a run's requests
     python3 bench/selfhost/moment.py requests.jsonl 14 30 --save bench/moments/NAME.jsonl     add these to a file of picked ones
 
 A moment test takes the replies that an idea should change and asks for them many times. It runs as a decision test (ladder.py). The
@@ -31,9 +31,8 @@ from mentat import llm, requestlog, toolfmt
 
 ARMS = ("today", "idea")
 SEEDS = (42, 43, 44)
-LONGEST = 900  # seconds for one reply
-PRIVATE = re.compile(r"/home/(?!user\b)\w+|/Users/\w+|\b(?!noreply@|git@)[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}\b"
-                     r"|\b(?:sk-|gh[pousr]_|github_pat_|hf_|AKIA)\w{12,}|BEGIN [A-Z ]*PRIVATE KEY")
+PRIVATE = re.compile(r"/home/(?!user\b)\w+|[/\\]Users[/\\]+\w+|\b(?!noreply@|git@)[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}\b"
+                     r"|\b(?:sk-|gh[pousr]_|github_pat_|hf_|AKIA)\w{12,}|(?:KEY|TOKEN|SECRET|PASSWORD)=\w{12,}|AGE-SECRET-KEY-|PRIVATE KEY-")
 
 
 def TWIN(body: dict) -> dict:
@@ -54,7 +53,7 @@ def save(path: Path, bodies: list[dict]) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def send(body: dict, timeout: float = LONGEST) -> dict:
+def send(body: dict, timeout: float = 900) -> dict:
     """The reply to a saved request: {"content", "thinking", "tool_calls", "end": why it stopped, "tokens"}. "end" is "late" after
     `timeout` seconds and "long thought" where mentat stops a reply too. An answer from the engine that isn't a reply raises."""
     conn, path = llm.open_stream(timeout)
@@ -99,8 +98,7 @@ class Test:
         for i, m in enumerate(self.moments):
             if self.body("idea", m, 1) == self.body("today", m, 1):
                 raise ValueError(f"the idea leaves moment {i} as it is")
-        if not llm.running():
-            raise RuntimeError("the engine isn't running")
+        llm.running()  # starts one that died
         for arm in ARMS:
             longest = max((self.body(arm, m, 1) for m in self.moments), key=lambda b: len(json.dumps(b)))
             send({**longest, "max_tokens": 1})
@@ -148,7 +146,7 @@ def line(n: int, row: dict, start: float) -> str:
     return f"{n:4} {row['t'] - start:6.0f} s  {len(body['messages']):3} messages, {len(body.get('tools') or ()):2} tools  {last['role']}: " + " ".join(text.split())[:90]
 
 
-def main() -> int:
+def main() -> None:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     ap.add_argument("file", type=Path)
     ap.add_argument("n", type=int, nargs="*")
@@ -158,12 +156,9 @@ def main() -> int:
         rows = list(requestlog.read(f))
     if a.save:
         save(a.save, [*(load(a.save) if a.save.exists() else []), *(rows[n]["body"] for n in a.n)])
-    elif a.n:
-        print(*(json.dumps(rows[n]["body"], indent=1, ensure_ascii=False) for n in a.n), sep="\n")
     else:
         print(*(line(n, r, rows[0]["t"]) for n, r in enumerate(rows)), sep="\n")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
