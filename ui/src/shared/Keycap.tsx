@@ -1,9 +1,13 @@
 // A key as it is printed on a keyboard: a drawn Enter and Shift, the word for Ctrl, Esc, Alt and Tab, one capital for a letter.
 import { For } from "solid-js";
+import { ENTER } from "./chat/icons";
 
 export const MAC = navigator.platform.startsWith("Mac");
+/** Ctrl+Enter, Cmd+Enter on a Mac: how the page shows it, how a screen reader is told, and whether this key is it. */
+export const CHORD = MAC ? "Cmd Enter" : "Ctrl Enter", CHORD_NAME = MAC ? "Meta+Enter" : "Control+Enter";
+export const isChord = (e: KeyboardEvent): boolean => e.key === "Enter" && !e.shiftKey && !e.altKey && !e.isComposing && (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 const DRAWN: Record<string, string> = {
-  Enter: '<path d="M12.6 4v2.6a2 2 0 0 1-2 2H4"/><path d="M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2"/>',
+  Enter: `<path d="${ENTER}"/>`,
   Shift: '<path d="M8 3 3.4 8h2.4v4.4h4.4V8h2.4z"/>',
 };
 /** keys: "Ctrl Enter", all in one inset. Their name for a screen reader stands on the button (aria-keyshortcuts). */

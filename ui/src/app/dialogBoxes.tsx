@@ -1,6 +1,7 @@
 // What stands inside the box: a list to pick from, a yes or no, a line of text, the folder browser.
 import { createMemo, createSignal, flush, For, Show, untrack } from "solid-js";
 import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
+import { isChord } from "../shared/Keycap";
 import { Icon } from "./dialogIcons";
 import { Filter, inside, List, More, room, useRows } from "./dialogList";
 import { ask } from "./host";
@@ -27,7 +28,7 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
   const key = (e: KeyboardEvent) => {
     if (rows.key(e) || e.key !== "Enter" || inButton(e)) return;
     e.preventDefault();
-    if (o.many && (e.ctrlKey || e.metaKey)) takeAll(); else take(rows.now());
+    if (o.many && isChord(e)) takeAll(); else take(rows.now());
   };
   return <div class="dl-box dl-pick" role="dialog" aria-modal="true" aria-label={o.title} ref={(el) => { box = el; }} onKeyDown={key}>
     <div class="dl-head"><span class="dl-title">{o.title}</span>
@@ -105,7 +106,7 @@ export function FolderBox(p: { o: PickFolder; done: Done<string> }) {
   const key = (e: KeyboardEvent) => {
     if (rows.key(e) || inButton(e)) return;
     if (e.key === "Backspace" && !rows.find()) { e.preventDefault(); up(); }
-    else if (e.key === "Enter") { e.preventDefault(); if (e.ctrlKey || e.metaKey) p.done(at().path || null); else into(rows.now()); }
+    else if (e.key === "Enter") { e.preventDefault(); if (isChord(e)) p.done(at().path || null); else into(rows.now()); }
   };
   void open(p.o.from);
   return <div class="dl-box dl-pick" role="dialog" aria-modal="true" aria-label={p.o.title} ref={(el) => { box = el; }} onKeyDown={key}>

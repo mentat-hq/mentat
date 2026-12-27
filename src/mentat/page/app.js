@@ -3386,15 +3386,10 @@
     PickBox: () => PickBox
   });
 
-  // src/app/dialogIcons.tsx
-  var dialogIcons_exports = {};
-  __export(dialogIcons_exports, {
-    Icon: () => Icon2
-  });
-
   // src/shared/chat/icons.tsx
   var _tmpl$ = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round><path>`);
   var COG = "M6.8 3.4L7 1.8L9 1.8L9.2 3.4L10.4 4L11.7 2.9L13.1 4.3L12 5.6L12.6 6.8L14.2 7L14.2 9L12.6 9.2L12 10.4L13.1 11.7L11.7 13.1L10.4 12L9.2 12.6L9 14.2L7 14.2L6.8 12.6L5.6 12L4.3 13.1L2.9 11.7L4 10.4L3.4 9.2L1.8 9L1.8 7L3.4 6.8L4 5.6L2.9 4.3L4.3 2.9L5.6 4zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z";
+  var ENTER = "M12.6 4v2.6a2 2 0 0 1-2 2H4M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2";
   var LineIcon = (p) => (() => {
     var _el$ = _tmpl$();
     var _el$2 = _el$.firstChild;
@@ -3411,8 +3406,52 @@
   })();
   var RING_LEN = 2 * Math.PI * 5.2;
 
+  // src/shared/Keycap.tsx
+  var _tmpl$2 = /* @__PURE__ */ template(`<kbd class=keys aria-hidden=true>`);
+  var _tmpl$22 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round>`);
+  var _tmpl$3 = /* @__PURE__ */ template(`<span>`);
+  var MAC = navigator.platform.startsWith("Mac");
+  var CHORD = MAC ? "Cmd Enter" : "Ctrl Enter";
+  var CHORD_NAME = MAC ? "Meta+Enter" : "Control+Enter";
+  var isChord = (e) => e.key === "Enter" && !e.shiftKey && !e.altKey && !e.isComposing && (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  var DRAWN = {
+    Enter: `<path d="${ENTER}"/>`,
+    Shift: '<path d="M8 3 3.4 8h2.4v4.4h4.4V8h2.4z"/>'
+  };
+  var Keycap = (p) => (() => {
+    var _el$ = _tmpl$2();
+    insert(_el$, createComponent(For, {
+      get each() {
+        return p.keys.split(" ");
+      },
+      keyed: false,
+      children: (k) => memo(() => {
+        return memo(() => {
+          return k() in DRAWN;
+        })() ? (() => {
+          var _el$2 = _tmpl$22();
+          effect2(() => DRAWN[k()], (_v$) => {
+            _el$2.innerHTML = _v$;
+          });
+          return _el$2;
+        })() : (() => {
+          var _el$3 = _tmpl$3();
+          insert(_el$3, k);
+          return _el$3;
+        })();
+      })
+    }));
+    return _el$;
+  })();
+
+  // src/app/dialogIcons.tsx
+  var dialogIcons_exports = {};
+  __export(dialogIcons_exports, {
+    Icon: () => Icon2
+  });
+
   // src/settings/icons.tsx
-  var _tmpl$2 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
+  var _tmpl$4 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
   var FOLDER = '<path d="M2 4.5V12.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3H3a1 1 0 0 0-1 1.5z"/>';
   var P = {
     agent: '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/><rect x="4" y="4" width="8" height="8" rx="2"/>',
@@ -3452,7 +3491,7 @@
     computer: '<rect x="2" y="3" width="12" height="8" rx="1"/><path d="M6 13.6h4M8 11v2.6"/>'
   };
   var Icon = (p) => (() => {
-    var _el$ = _tmpl$2();
+    var _el$ = _tmpl$4();
     effect2(() => P[p.name] || "", (_v$) => {
       _el$.innerHTML = _v$;
     });
@@ -3460,7 +3499,7 @@
   })();
 
   // src/app/dialogIcons.tsx
-  var _tmpl$3 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
+  var _tmpl$5 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
   var EYE = '<path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="2"/>';
   var PIN = '<path d="M5.8 2.5h4.4M6.4 2.5v4L4.2 9.2v.6h7.6v-.6L9.6 6.5v-4M8 9.8v3.9"/>';
   var P2 = {
@@ -3493,7 +3532,7 @@
     return memo(() => {
       return p.name in P2;
     })() ? (() => {
-      var _el$ = _tmpl$3();
+      var _el$ = _tmpl$5();
       effect2(() => P2[p.name], (_v$) => {
         _el$.innerHTML = _v$;
       });
@@ -3520,8 +3559,8 @@
     FolderIcon: () => FolderIcon,
     TypeIcon: () => TypeIcon
   });
-  var _tmpl$4 = /* @__PURE__ */ template(`<svg viewBox="5 5 22 22"fill=currentColor aria-hidden=true><path>`);
-  var _tmpl$22 = /* @__PURE__ */ template(`<svg class="ft folder"viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path fill-rule=evenodd>`);
+  var _tmpl$6 = /* @__PURE__ */ template(`<svg viewBox="5 5 22 22"fill=currentColor aria-hidden=true><path>`);
+  var _tmpl$23 = /* @__PURE__ */ template(`<svg class="ft folder"viewBox="0 0 16 16"fill=currentColor aria-hidden=true><path fill-rule=evenodd>`);
   var ICON = {
     plain: "M9 10.2h14v2H9zm0 4.8h8v2H9zm0 4.8h11v2H9z",
     python: "M15.6 15.5h-2c-1.4 0-2.3 0.9-2.3 2.3v1.8c0 0.2-0.1 0.3-0.3 0.3h-0.9c-0.9 0-1.6-0.4-2-1.2-0.3-0.6-0.5-1.2-0.5-1.8-0.1-1.1-0.1-2.2 0.3-3.3 0.3-0.9 0.9-1.6 1.9-1.8h5.8c0.1 0 0.3 0 0.3-0.1v-0.5s-0.2-0.1-0.3-0.1h-3.4c-0.3 0-0.4-0.1-0.4-0.4v-1.3c0-0.7 0.3-1.2 0.9-1.4 0.5-0.2 1-0.4 1.5-0.5 1.2-0.2 2.4-0.2 3.6 0.1 0.5 0.1 1 0.3 1.4 0.6 0.4 0.4 0.7 0.8 0.6 1.4v3.6c0 1.4-0.8 2.2-2.2 2.2-0.7 0.1-1.4 0.1-2 0.1z m-2.8-6c0 0.4 0.3 0.8 0.8 0.8 0.4 0 0.8-0.4 0.8-0.8s-0.4-0.7-0.8-0.8c-0.5 0-0.8 0.4-0.8 0.8z m3.6 7h2c1.4 0 2.3-0.9 2.3-2.3v-1.8c0-0.2 0.1-0.3 0.3-0.3h0.9c0.9 0 1.6 0.4 2 1.2 0.3 0.6 0.5 1.2 0.5 1.8 0.1 1.1 0.1 2.2-0.3 3.3-0.3 0.9-0.9 1.6-1.9 1.8h-5.8c-0.1 0-0.3 0-0.3 0.1v0.5s0.2 0.1 0.3 0.1h3.4c0.3 0 0.4 0.1 0.4 0.4v1.3c0 0.7-0.3 1.2-0.9 1.4-0.5 0.2-1 0.4-1.5 0.5-1.2 0.2-2.4 0.2-3.6-0.1-0.5-0.1-1-0.3-1.4-0.6-0.4-0.4-0.7-0.8-0.6-1.4v-3.6c0-1.4 0.8-2.2 2.2-2.2 0.7-0.1 1.4-0.1 2-0.1z m2.8 6c0-0.4-0.3-0.8-0.8-0.8-0.4 0-0.8 0.4-0.8 0.8s0.4 0.7 0.8 0.8c0.5 0 0.8-0.4 0.8-0.8z",
@@ -3630,7 +3669,7 @@
   };
   var TypeIcon = (p) => {
     const kind = () => kindOf(p.path);
-    var _el$ = _tmpl$4();
+    var _el$ = _tmpl$6();
     var _el$2 = _el$.firstChild;
     effect2(() => {
       return {
@@ -3647,7 +3686,7 @@
   var OPEN = "M1 3.4c0-.4.3-.7.7-.7h4.2c.2 0 .4.1.6.2L8.2 4.6h5c.4 0 .7.3.7.7v.9H3.9c-.6 0-1.1.4-1.3.9L1 11.2zM4.1 7.3h11.2c.4 0 .7.4.5.8l-1.6 4.7c-.1.3-.4.5-.7.5H1.9c-.4 0-.6-.4-.5-.7l1.9-4.8c.1-.3.4-.5.8-.5z";
   var PLUS = "M7.3 6.4h1.4v2h2v1.4h-2v2H7.3v-2h-2V8.4h2z";
   var FolderIcon = (p) => (() => {
-    var _el$3 = _tmpl$22();
+    var _el$3 = _tmpl$23();
     var _el$4 = _el$3.firstChild;
     effect2(() => p.open ? OPEN : p.add ? FOLDER2 + PLUS : FOLDER2, (_v$, _$p) => {
       _v$ !== _$p && setAttribute(_el$4, "d", _v$);
@@ -3656,13 +3695,13 @@
   })();
 
   // src/app/dialogList.tsx
-  var _tmpl$5 = /* @__PURE__ */ template(`<div class=dl-find><input type=text role=combobox aria-expanded=true aria-controls=dlRows aria-autocomplete=list spellcheck=false autocomplete=off>`);
-  var _tmpl$23 = /* @__PURE__ */ template(`<div class=dl-rows id=dlRows role=listbox>`);
+  var _tmpl$7 = /* @__PURE__ */ template(`<div class=dl-find><input type=text role=combobox aria-expanded=true aria-controls=dlRows aria-autocomplete=list spellcheck=false autocomplete=off>`);
+  var _tmpl$24 = /* @__PURE__ */ template(`<div class=dl-rows id=dlRows role=listbox>`);
   var _tmpl$32 = /* @__PURE__ */ template(`<div class=dl-none>`);
   var _tmpl$42 = /* @__PURE__ */ template(`<div class=dl-row role=option><!><span class=dl-label></span><span class=dl-about></span><!>`);
   var _tmpl$52 = /* @__PURE__ */ template(`<span class=dl-tick>`);
-  var _tmpl$6 = /* @__PURE__ */ template(`<span class=dl-ico>`);
-  var _tmpl$7 = /* @__PURE__ */ template(`<span class=dl-btns>`);
+  var _tmpl$62 = /* @__PURE__ */ template(`<span class=dl-ico>`);
+  var _tmpl$72 = /* @__PURE__ */ template(`<span class=dl-btns>`);
   var _tmpl$8 = /* @__PURE__ */ template(`<button class=dl-ib>`);
   var _tmpl$9 = /* @__PURE__ */ template(`<span class=dl-more role=status>`);
   var ROW = 30;
@@ -3726,7 +3765,7 @@
     };
   }
   var Filter = (p) => (() => {
-    var _el$ = _tmpl$5();
+    var _el$ = _tmpl$7();
     var _el$2 = _el$.firstChild;
     insert(_el$, createComponent(Icon2, { name: "search" }), _el$2);
     _el$2.addEventListener("input", (e) => p.rows.type(e.currentTarget.value));
@@ -3766,7 +3805,7 @@
   });
   function List(p) {
     const icons = () => p.rows.found().some((i) => i.icon);
-    var _el$3 = _tmpl$23();
+    var _el$3 = _tmpl$24();
     insert(_el$3, createComponent(For, {
       get each() {
         return p.rows.shown();
@@ -3811,7 +3850,7 @@
           });
           return () => {
             return _c$2() ? (() => {
-              var _el$11 = _tmpl$6();
+              var _el$11 = _tmpl$62();
               insert(_el$11, createComponent(RowIcon, { get item() {
                 return i();
               } }));
@@ -3831,7 +3870,7 @@
           });
           return () => {
             return _c$3() ? (() => {
-              var _el$12 = _tmpl$7();
+              var _el$12 = _tmpl$72();
               insert(_el$12, createComponent(For, {
                 get each() {
                   return i().buttons;
@@ -3955,51 +3994,9 @@
     YesNo: () => YesNo,
     keySays: () => keySays
   });
-
-  // src/app/Keycap.tsx
-  var Keycap_exports = {};
-  __export(Keycap_exports, {
-    Keycap: () => Keycap,
-    MAC: () => MAC
-  });
-  var _tmpl$10 = /* @__PURE__ */ template(`<kbd class=keys aria-hidden=true>`);
-  var _tmpl$24 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round>`);
-  var _tmpl$33 = /* @__PURE__ */ template(`<span>`);
-  var MAC = navigator.platform.startsWith("Mac");
-  var DRAWN = {
-    Enter: '<path d="M12.6 4v2.6a2 2 0 0 1-2 2H4"/><path d="M6.4 6C5.8 7.4 5 8.2 3.6 8.6 5 9 5.8 9.8 6.4 11.2"/>',
-    Shift: '<path d="M8 3 3.4 8h2.4v4.4h4.4V8h2.4z"/>'
-  };
-  var Keycap = (p) => (() => {
-    var _el$ = _tmpl$10();
-    insert(_el$, createComponent(For, {
-      get each() {
-        return p.keys.split(" ");
-      },
-      keyed: false,
-      children: (k) => memo(() => {
-        return memo(() => {
-          return k() in DRAWN;
-        })() ? (() => {
-          var _el$2 = _tmpl$24();
-          effect2(() => DRAWN[k()], (_v$) => {
-            _el$2.innerHTML = _v$;
-          });
-          return _el$2;
-        })() : (() => {
-          var _el$3 = _tmpl$33();
-          insert(_el$3, k);
-          return _el$3;
-        })();
-      })
-    }));
-    return _el$;
-  })();
-
-  // src/app/YesNo.tsx
-  var _tmpl$11 = /* @__PURE__ */ template(`<button class="yn yes"><!><!><!>`);
+  var _tmpl$10 = /* @__PURE__ */ template(`<button class="yn yes"><!><!><!>`);
   var _tmpl$25 = /* @__PURE__ */ template(`<span class=yn-word>`);
-  var _tmpl$34 = /* @__PURE__ */ template(`<button class=yn aria-keyshortcuts=Escape><!><!>`);
+  var _tmpl$33 = /* @__PURE__ */ template(`<button class=yn aria-keyshortcuts=Escape><!><!>`);
   var _tmpl$43 = /* @__PURE__ */ template(`<span class=yns><!><!>`);
   var WAIT = 600;
   var SLIP = 300;
@@ -4023,15 +4020,15 @@
     if (!yes || e.isComposing || e.key !== "Enter" && !(e.key === " " && on === yes)) return false;
     if (on instanceof HTMLElement && on.matches(".yn:not(.yes)") && !e.repeat) return false;
     e.preventDefault();
-    const red = yes.matches(".danger"), chord = e.ctrlKey || e.metaKey;
-    if (e.repeat || e.shiftKey || e.altKey || chord && !red) return false;
+    const red = yes.matches(".danger"), chord = isChord(e);
+    if (e.repeat || e.shiftKey || e.altKey || (e.ctrlKey || e.metaKey) && !(red && chord)) return false;
     if (e.timeStamp - since > WAIT && e.timeStamp - typed > WAIT && (!red || chord || on === yes)) return true;
     if (!red) yes.focus();
     return false;
   }
   var Yes = (p) => {
-    const keys = () => p.chord ? MAC ? "Cmd Enter" : "Ctrl Enter" : "Enter";
-    var _el$ = _tmpl$11();
+    const keys = () => p.chord ? CHORD : "Enter";
+    var _el$ = _tmpl$10();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     var _el$4 = _el$3.nextSibling;
@@ -4062,7 +4059,7 @@
         t: p.disabled,
         a: `${p.tip} (${keys().replace(" ", "+")})`,
         o: p.tip,
-        i: p.chord ? MAC ? "Meta+Enter" : "Control+Enter" : "Enter"
+        i: p.chord ? CHORD_NAME : "Enter"
       };
     }, ({ e, t, a, o, i }, _p$) => {
       e !== _p$?.e && _el$.classList.toggle("danger", e);
@@ -4074,7 +4071,7 @@
     return _el$;
   };
   var No = (p) => (() => {
-    var _el$6 = _tmpl$34();
+    var _el$6 = _tmpl$33();
     var _el$7 = _el$6.firstChild;
     var _el$8 = _el$7.nextSibling;
     _el$6.addEventListener("click", () => p.press());
@@ -4127,13 +4124,13 @@
   };
 
   // src/app/dialogBoxes.tsx
-  var _tmpl$12 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
+  var _tmpl$11 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><!><!><!>`);
   var _tmpl$26 = /* @__PURE__ */ template(`<button class=dl-ib>`);
-  var _tmpl$35 = /* @__PURE__ */ template(`<div class=dl-foot><!><!>`);
+  var _tmpl$34 = /* @__PURE__ */ template(`<div class=dl-foot><!><!>`);
   var _tmpl$44 = /* @__PURE__ */ template(`<div class=dl-end>`);
   var _tmpl$53 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=alertdialog aria-modal=true aria-describedby=dlText tabindex=-1 autofocus><p id=dlText></p><div class=dl-foot><span class=dl-more>`);
-  var _tmpl$62 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-find><input type=text aria-describedby=dlWhy spellcheck=false autocomplete=off></div><div class=dl-foot><span class="dl-more why"id=dlWhy role=status>`);
-  var _tmpl$72 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-path></div><!><div class=dl-foot><!><!><!>`);
+  var _tmpl$63 = /* @__PURE__ */ template(`<div class="dl-box dl-ask"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-find><input type=text aria-describedby=dlWhy spellcheck=false autocomplete=off></div><div class=dl-foot><span class="dl-more why"id=dlWhy role=status>`);
+  var _tmpl$73 = /* @__PURE__ */ template(`<div class="dl-box dl-pick"role=dialog aria-modal=true><div class=dl-head><span class=dl-title></span></div><div class=dl-path></div><!><div class=dl-foot><!><!><!>`);
   var _tmpl$82 = /* @__PURE__ */ template(`<button class=dl-crumb>`);
   var _tmpl$92 = /* @__PURE__ */ template(`<span class=dl-by aria-hidden=true>/`);
   var inButton = (e) => e.target instanceof HTMLButtonElement;
@@ -4167,10 +4164,10 @@
     const key3 = (e) => {
       if (rows2.key(e) || e.key !== "Enter" || inButton(e)) return;
       e.preventDefault();
-      if (o.many && (e.ctrlKey || e.metaKey)) takeAll();
+      if (o.many && isChord(e)) takeAll();
       else take3(rows2.now());
     };
-    var _el$ = _tmpl$12();
+    var _el$ = _tmpl$11();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -4249,7 +4246,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$35();
+          var _el$8 = _tmpl$34();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, createComponent(More, { rows: rows2 }), _el$9);
@@ -4325,7 +4322,7 @@
       flush();
       input2?.focus();
     };
-    var _el$16 = _tmpl$62();
+    var _el$16 = _tmpl$63();
     var _el$17 = _el$16.firstChild;
     var _el$18 = _el$17.firstChild;
     var _el$19 = _el$17.nextSibling;
@@ -4444,12 +4441,12 @@
         up();
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (e.ctrlKey || e.metaKey) p.done(at4().path || null);
+        if (isChord(e)) p.done(at4().path || null);
         else into(rows2.now());
       }
     };
     void open2(p.o.from);
-    var _el$23 = _tmpl$72();
+    var _el$23 = _tmpl$73();
     var _el$24 = _el$23.firstChild;
     var _el$25 = _el$24.firstChild;
     var _el$26 = _el$24.nextSibling;
@@ -4543,12 +4540,12 @@
     Notices: () => Notices,
     notice: () => notice
   });
-  var _tmpl$13 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
+  var _tmpl$12 = /* @__PURE__ */ template(`<span class=dn-bar role=progressbar aria-valuemin=0 aria-valuemax=100><i>`);
   var _tmpl$27 = /* @__PURE__ */ template(`<div class=dn aria-live=polite>`);
-  var _tmpl$36 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
+  var _tmpl$35 = /* @__PURE__ */ template(`<div><span class=dn-text></span><!><!><button class=dl-ib data-tip=Close aria-label=Close></button><!>`);
   var _tmpl$45 = /* @__PURE__ */ template(`<span class=dn-pct>%`);
   var _tmpl$54 = /* @__PURE__ */ template(`<button class="dl-btn main">`);
-  var _tmpl$63 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
+  var _tmpl$64 = /* @__PURE__ */ template(`<button class=dl-ib data-tip=Stop aria-label=Stop>`);
   var STAY = 4e3;
   var MOST2 = 4;
   var [lines, setLines] = createSignal2([]);
@@ -4600,7 +4597,7 @@
     if (goes(n2)) wait(id);
   }
   var Bar = (p) => (() => {
-    var _el$ = _tmpl$13();
+    var _el$ = _tmpl$12();
     var _el$2 = _el$.firstChild;
     effect2(() => {
       return {
@@ -4634,7 +4631,7 @@
       },
       keyed: (n2) => n2.notice,
       children: (n2) => (() => {
-        var _el$4 = _tmpl$36();
+        var _el$4 = _tmpl$35();
         var _el$5 = _el$4.firstChild;
         var _el$6 = _el$5.nextSibling;
         var _el$7 = _el$6.nextSibling;
@@ -4683,7 +4680,7 @@
           });
           return () => {
             return _c$2() ? (() => {
-              var _el$13 = _tmpl$63();
+              var _el$13 = _tmpl$64();
               _el$13.addEventListener("click", () => post({
                 type: "notice_stop",
                 notice: n2().notice
@@ -4727,7 +4724,7 @@
   });
 
   // src/app/Dialogs.tsx
-  var _tmpl$14 = /* @__PURE__ */ template(`<div class=dl-over>`);
+  var _tmpl$13 = /* @__PURE__ */ template(`<div class=dl-over>`);
   var root2 = document.createElement("div");
   var news = document.createElement("div");
   var [now, setNow] = createSignal2(null);
@@ -4804,7 +4801,7 @@
       },
       keyed: true,
       children: (d) => (() => {
-        var _el$ = _tmpl$14();
+        var _el$ = _tmpl$13();
         insert(_el$, () => {
           return d.draw();
         });
@@ -4884,9 +4881,9 @@
     savesOf: () => savesOf,
     typedIn: () => typedIn
   });
-  var _tmpl$15 = /* @__PURE__ */ template(`<div class=ed>`);
+  var _tmpl$14 = /* @__PURE__ */ template(`<div class=ed>`);
   var _tmpl$28 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"role=alert><span>This file changed while you typed.</span><button type=button>Keep mine</button><button type=button>Take theirs`);
-  var _tmpl$37 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
+  var _tmpl$36 = /* @__PURE__ */ template(`<div class="fv-foot fv-clash"><span></span><button type=button>Open in my editor`);
   var _tmpl$46 = /* @__PURE__ */ template(`<p class=fv-foot>`);
   var PAUSE = 1e3;
   var PATIENCE = 2e3;
@@ -5135,7 +5132,7 @@
       });
     });
     return [(() => {
-      var _el$ = _tmpl$15();
+      var _el$ = _tmpl$14();
       ref(() => {
         return (el) => {
           box4 = el;
@@ -5161,7 +5158,7 @@
           return memo(() => {
             return !!seen().away;
           })() ? (() => {
-            var _el$6 = _tmpl$37();
+            var _el$6 = _tmpl$36();
             var _el$7 = _el$6.firstChild;
             var _el$8 = _el$7.nextSibling;
             insert(_el$7, foot);
@@ -5402,10 +5399,10 @@
   }
 
   // src/app/FileText.tsx
-  var _tmpl$16 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$15 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$29 = /* @__PURE__ */ template(`<div><span class=fv-g><b></b><b></b><i class=fv-s></i></span><span class=fv-t>
 `);
-  var _tmpl$38 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
+  var _tmpl$37 = /* @__PURE__ */ template(`<div class=fv-text tabindex=0 role=region><span class=fv-zeros aria-hidden=true></span><div class=fv-all><div class=fv-in>`);
   var _tmpl$47 = /* @__PURE__ */ template(`<div class=fv-find><input type=text spellcheck=false autocomplete=off placeholder=Find aria-label="Find in this file"><span data-tip="Enter: next, Shift+Enter: back"aria-live=polite>`);
   var ROW2 = 19;
   var MORE = 25;
@@ -5468,7 +5465,7 @@
       return p.of;
     },
     children: ([text, look2]) => look2 ? (() => {
-      var _el$ = _tmpl$16();
+      var _el$ = _tmpl$15();
       insert(_el$, text);
       effect2(() => readShallow(look2), (_v$, _$p) => {
         className(_el$, _v$, _$p);
@@ -5608,7 +5605,7 @@
       area = void 0;
     });
     return [(() => {
-      var _el$9 = _tmpl$38();
+      var _el$9 = _tmpl$37();
       var _el$10 = _el$9.firstChild;
       var _el$11 = _el$10.nextSibling;
       var _el$12 = _el$11.firstChild;
@@ -5843,7 +5840,7 @@
   __export(fileicons_exports, {
     FileIcon: () => FileIcon
   });
-  var _tmpl$17 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
+  var _tmpl$16 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path>`);
   var PAGE = "M4 1.8h5.5L12 4.3v9.9H4z";
   var ICON2 = {
     whole: PAGE + "M6.2 7h3.6M6.2 9.4h3.6M6.2 11.8h2.2",
@@ -5853,7 +5850,7 @@
     close: "M4 4l8 8M12 4l-8 8"
   };
   var FileIcon = (p) => (() => {
-    var _el$ = _tmpl$17();
+    var _el$ = _tmpl$16();
     var _el$2 = _el$.firstChild;
     effect2(() => ICON2[p.name], (_v$, _$p) => {
       _v$ !== _$p && setAttribute(_el$2, "d", _v$);
@@ -5876,7 +5873,7 @@
     takeBack: () => takeBack,
     usedBefore: () => usedBefore
   });
-  var _tmpl$18 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
+  var _tmpl$17 = /* @__PURE__ */ template(`<div class=fv-head><div class=fv-tabs role=tablist aria-label="Open files"></div><button type=button class="fv-btn fv-more"data-tip="All open files">`);
   var _tmpl$210 = /* @__PURE__ */ template(`<div class=fv-tab role=tab><span><bdi></bdi></span><button type=button tabindex=-1><i class=ed-dot>`);
   var MOST3 = 10;
   var [tabs, setTabs] = createSignal2([]);
@@ -6006,7 +6003,7 @@
       p.go(to);
       if (step2) row2?.querySelector("[aria-selected=true]")?.focus();
     };
-    var _el$ = _tmpl$18();
+    var _el$ = _tmpl$17();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     ref(() => {
@@ -6102,13 +6099,13 @@
   };
 
   // src/app/Files.tsx
-  var _tmpl$19 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
+  var _tmpl$18 = /* @__PURE__ */ template(`<span class=fv-stats><span class=stat-add></span><span class=stat-del>`);
   var _tmpl$211 = /* @__PURE__ */ template(`<button type=button><!><!>`);
-  var _tmpl$39 = /* @__PURE__ */ template(`<span>`);
+  var _tmpl$38 = /* @__PURE__ */ template(`<span>`);
   var _tmpl$48 = /* @__PURE__ */ template(`<div class=fv-path><span class=fv-title><b>`);
   var _tmpl$55 = /* @__PURE__ */ template(`<span><bdi> /`);
-  var _tmpl$64 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
-  var _tmpl$73 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
+  var _tmpl$65 = /* @__PURE__ */ template(`<span class=fv-turn role=group aria-label="What to show"><!><!>`);
+  var _tmpl$74 = /* @__PURE__ */ template(`<div class=fv-body tabindex=-1><!><!><!><!>`);
   var _tmpl$83 = /* @__PURE__ */ template(`<div class=fv-picture><img>`);
   var _tmpl$93 = /* @__PURE__ */ template(`<div class=fv-why><p>`);
   var [at, setAt] = createSignal2(null);
@@ -6414,7 +6411,7 @@
   var nameOf2 = (path) => path.split(/[\\/]/).pop() || path;
   var folderOf = (path) => path.split(/[\\/]/).slice(0, -1).join("/") || (path.startsWith("/") ? "/" : "");
   var Stats = (p) => (() => {
-    var _el$ = _tmpl$19();
+    var _el$ = _tmpl$18();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     insert(_el$2, (() => {
@@ -6449,7 +6446,7 @@
       });
       return () => {
         return _c$3() ? (() => {
-          var _el$7 = _tmpl$39();
+          var _el$7 = _tmpl$38();
           insert(_el$7, () => {
             return p.word;
           });
@@ -6519,7 +6516,7 @@
         return memo(() => {
           return !!(c().state !== "deleted" && !(p.at.card && c().state === "new"));
         })() ? (() => {
-          var _el$14 = _tmpl$64();
+          var _el$14 = _tmpl$65();
           var _el$15 = _el$14.firstChild;
           var _el$16 = _el$15.nextSibling;
           insert(_el$14, createComponent(Button, {
@@ -6578,7 +6575,7 @@
         return at();
       } }),
       (() => {
-        var _el$17 = _tmpl$73();
+        var _el$17 = _tmpl$74();
         var _el$18 = _el$17.firstChild;
         var _el$19 = _el$18.nextSibling;
         var _el$20 = _el$19.nextSibling;
@@ -6951,13 +6948,13 @@
     projectName: () => projectName,
     step: () => step
   });
-  var _tmpl$20 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
+  var _tmpl$19 = /* @__PURE__ */ template(`<div class=l-project><button class=row aria-haspopup=menu><span>`);
   var _tmpl$212 = /* @__PURE__ */ template(`<div class=l-pop role=menu aria-label=Projects><!><button class="row last"role=menuitem tabindex=-1><span>Open a folder`);
-  var _tmpl$310 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
+  var _tmpl$39 = /* @__PURE__ */ template(`<div class=row role=menuitem tabindex=-1><span></span><small></small><!>`);
   var _tmpl$49 = /* @__PURE__ */ template(`<i class=l-none>`);
   var _tmpl$56 = /* @__PURE__ */ template(`<button class=l-x tabindex=-1 data-tip="Forget this project">`);
-  var _tmpl$65 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
-  var _tmpl$74 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns>`);
+  var _tmpl$66 = /* @__PURE__ */ template(`<button class=row role=menuitem tabindex=-1><span>`);
+  var _tmpl$75 = /* @__PURE__ */ template(`<div class=l-trust><div class=l-box role=alertdialog aria-modal=true aria-labelledby=lTrustT aria-describedby="lTrustP lTrustA"tabindex=-1><h2 id=lTrustT>Do you trust this folder?</h2><p id=lTrustP class=l-path></p><p id=lTrustA>mentat reads this project's rules and runs commands here only after your yes. Say no if you don't know who wrote it.</p><div class=l-btns>`);
   var BUSY = "Stop the run first";
   var TICK = "M3.5 8.6 6.6 11.5 12.6 5";
   var CROSS = "M4 4l8 8M12 4l-8 8";
@@ -7111,7 +7108,7 @@
   }
   var ProjectRow = (p) => {
     const off = () => p.busy ? "true" : void 0, why2 = () => p.busy ? BUSY : void 0;
-    var _el$ = _tmpl$20();
+    var _el$ = _tmpl$19();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     _el$2.addEventListener("click", () => {
@@ -7149,7 +7146,7 @@
             keyed: (x) => x.path,
             children: (x) => {
               const on = () => x().path === now3().path;
-              var _el$8 = _tmpl$310();
+              var _el$8 = _tmpl$39();
               var _el$9 = _el$8.firstChild;
               var _el$10 = _el$9.nextSibling;
               var _el$11 = _el$10.nextSibling;
@@ -7219,7 +7216,7 @@
             });
             return () => {
               return _c$2() ? (() => {
-                var _el$14 = _tmpl$65();
+                var _el$14 = _tmpl$66();
                 var _el$15 = _el$14.firstChild;
                 _el$14.addEventListener("click", () => {
                   if (!p.busy) {
@@ -7286,7 +7283,7 @@
     return memo(() => {
       return !!trust();
     })() ? (() => {
-      var _el$16 = _tmpl$74();
+      var _el$16 = _tmpl$75();
       var _el$17 = _el$16.firstChild;
       var _el$18 = _el$17.firstChild;
       var _el$19 = _el$18.nextSibling;
@@ -7426,9 +7423,9 @@
   }
 
   // src/app/Tree.tsx
-  var _tmpl$21 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
+  var _tmpl$20 = /* @__PURE__ */ template(`<div role=treeitem><span><bdi></bdi></span><i class=t-dot>`);
   var _tmpl$213 = /* @__PURE__ */ template(`<div class=tree><label class=t-find><input type=text spellcheck=false autocomplete=off><!></label><div class=t-rows tabindex=-1><div role=tree><!><!></div><!><!>`);
-  var _tmpl$311 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
+  var _tmpl$310 = /* @__PURE__ */ template(`<small data-tip="mentat's own copy">`);
   var _tmpl$410 = /* @__PURE__ */ template(`<p>`);
   var _tmpl$57 = /* @__PURE__ */ template(`<p>First 5,000 files only`);
   var ROW4 = matchMedia("(pointer: coarse)").matches ? 30 : 24;
@@ -7729,7 +7726,7 @@
       const f = near();
       return f && !p.roof && f.depth < DEEP && p.r.path.startsWith(f.path + "/") ? 15 + f.depth * STEP2 : -9;
     };
-    var _el$ = _tmpl$21();
+    var _el$ = _tmpl$20();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.firstChild;
     var _el$4 = _el$2.nextSibling;
@@ -7866,7 +7863,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$15 = _tmpl$311();
+          var _el$15 = _tmpl$310();
           insert(_el$15, where);
           return _el$15;
         })() : void 0;
@@ -8011,13 +8008,13 @@
   }
 
   // src/app/Left.tsx
-  var _tmpl$30 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
+  var _tmpl$21 = /* @__PURE__ */ template(`<button class=row><span></span><!>`);
   var _tmpl$214 = /* @__PURE__ */ template(`<div class="row chat"role=button tabindex=0><span></span><!><!>`);
-  var _tmpl$312 = /* @__PURE__ */ template(`<b class=state><!><!>`);
+  var _tmpl$311 = /* @__PURE__ */ template(`<b class=state><!><!>`);
   var _tmpl$411 = /* @__PURE__ */ template(`<i role=img aria-label="Waiting for you">`);
   var _tmpl$58 = /* @__PURE__ */ template(`<svg class=work role=img aria-label=Working viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.6 stroke-linecap=round><path d="M8 2.4a5.6 5.6 0 1 1-5.6 5.6">`);
-  var _tmpl$66 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
-  var _tmpl$75 = /* @__PURE__ */ template(`<div class=l-back>`);
+  var _tmpl$67 = /* @__PURE__ */ template(`<button class=l-x data-tip="Delete chat">`);
+  var _tmpl$76 = /* @__PURE__ */ template(`<div class=l-back>`);
   var _tmpl$84 = /* @__PURE__ */ template(`<svg viewBox="0 0 16 16"fill=none stroke=currentColor stroke-width=1.4 stroke-linejoin=round><path d="M3 13.5V7.8a5 5 0 0 1 10 0v5.7c-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0-.8.8-1.7.8-2.5 0z"></path><g fill=currentColor stroke=none><circle cx=6.2 cy=7.8 r=.9></circle><circle cx=9.8 cy=7.8 r=.9>`);
   var _tmpl$94 = /* @__PURE__ */ template(`<nav id=left aria-label=mentat><div class=l-acts><!><!><!><!><!><!></div><div class=l-list role=group aria-label=Chats></div><!><!>`);
   var _tmpl$102 = /* @__PURE__ */ template(`<small class=l-n>`);
@@ -8097,7 +8094,7 @@
   }
   var Act = (p) => {
     const off = () => Boolean(p.leaves && got().busy);
-    var _el$ = _tmpl$30();
+    var _el$ = _tmpl$21();
     var _el$2 = _el$.firstChild;
     var _el$3 = _el$2.nextSibling;
     _el$.addEventListener("click", () => act(p.act));
@@ -8145,7 +8142,7 @@
       });
       return () => {
         return _c$() ? (() => {
-          var _el$8 = _tmpl$312();
+          var _el$8 = _tmpl$311();
           var _el$9 = _el$8.firstChild;
           var _el$10 = _el$9.nextSibling;
           insert(_el$8, (() => {
@@ -8174,7 +8171,7 @@
       });
       return () => {
         return _c$2() ? (() => {
-          var _el$13 = _tmpl$66();
+          var _el$13 = _tmpl$67();
           insert(_el$13, createComponent(LineIcon, {
             d: "M4 4l8 8M12 4l-8 8",
             w: 1.8
@@ -8205,7 +8202,7 @@
     const rows2 = createMemo2(fit);
     return [
       (() => {
-        var _el$14 = _tmpl$75();
+        var _el$14 = _tmpl$76();
         _el$14.addEventListener("click", hide);
         return _el$14;
       })(),
@@ -8921,7 +8918,7 @@
   ]) mount();
 
   // src/app/app.js
-  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Keycap: Keycap_exports, Left: Left_exports, Tabs: Tabs_exports, Tree: Tree_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
+  window.mentatApp = { Dialogs: Dialogs_exports, Editor: Editor_exports, FileText: FileText_exports, Files: Files_exports, Left: Left_exports, Tabs: Tabs_exports, Tree: Tree_exports, YesNo: YesNo_exports, dialogBoxes: dialogBoxes_exports, dialogIcons: dialogIcons_exports, dialogList: dialogList_exports, dialogNotices: dialogNotices_exports, fileicons: fileicons_exports, filetypes: filetypes_exports, leftProjects: leftProjects_exports, main: main_exports };
 })();
 /*! The file icons come from Seti UI (https://github.com/jesseweed/seti-ui), the ones VS Code shows. MIT License.
 Copyright (c) 2014 Jesse Weed
