@@ -2738,7 +2738,7 @@ def json_repl(agent: Agent, inp=None, orchestrator=None, terminal=False) -> int:
             edit_message(agent, orchestrator, msg)
         elif kind == "restore_checkpoint":
             if orchestrator is None or not hasattr(orchestrator, "restore_checkpoint"):
-                ui.emit({"type": "error", "text": "Undo to a step needs the worker mode (mentat.orchestrator)."})
+                ui.emit({"type": "error", "text": "Undo to a step needs workers: turn on the setting orchestrator."})
             else:
                 ok, text = orchestrator.restore_checkpoint(str(msg.get("sha") or ""))
                 ui.emit({"type": "info" if ok else "error", "text": f"Undo to step: {text}"})

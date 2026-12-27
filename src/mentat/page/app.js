@@ -9021,7 +9021,7 @@
     const preview = (m) => {
       const url = URL.parse(str2(m.url));
       if (url && /^https?:$/.test(url.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) notice({ notice: "preview", text: `Preview at ${url.host}`, act: { label: "Open", press: () => {
-        window.open(url.href, "_blank", "noopener,noreferrer");
+        window.mentatLink?.(url.href);
       } } });
     };
     hear("open_preview", preview);

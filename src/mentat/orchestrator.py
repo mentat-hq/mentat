@@ -2,7 +2,7 @@
 
 Architecture (see ARCHITECTURE.md):
 - orchestrator: small, persistent context (~1-2k tokens) that handles direct chat, status questions,
-  routing, and mid-run steering. Has only 2 tools: dispatch_worker and steer_worker.
+  routing, and mid-run steering. No file or command tools, only ORCHESTRATOR_TOOLS.
 - worker: fresh, disposable Agent context spawned per subtask (depth = 1 flat; workers cannot spawn
   sub-workers). Always receives the user's original request verbatim alongside orchestrator notes.
 - Same loaded model by default (front_model == worker_model) for zero VRAM swapping.

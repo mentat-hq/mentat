@@ -1346,7 +1346,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="auto-delete past chats older than N days (0 keeps them)")
     ag.add_argument("--allow", help="comma-separated command prefixes allowed without asking (empty to ask for all)")
     ag.add_argument("--allow-add", metavar="PREFIXES",
-                    help="comma-separated command prefixes added to the default allowlist (the panel's mentat.allowCommands)")
+                    help="comma-separated command prefixes added to the default allowlist for this chat (`mentat config allowCommands` keeps one)")
     ag.add_argument("--read-dir", action="append", default=[], metavar="PATH",
                     help="extra folder mentat may read without asking (repeatable), e.g. a sibling ETL repo")
     ag.add_argument("--auto-edit", action=argparse.BooleanOptionalAction, help="apply file edits without asking")
@@ -1378,7 +1378,7 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--hardware", default="auto", choices=["auto", "full", "small", "cpu"],
                     help="hardware tier: model and limits for this machine (default: auto, from VRAM; "
                          "MENTAT_VRAM_GB=N simulates a smaller GPU)")
-    ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for the VS Code panel)")
+    ag.add_argument("--json", action="store_true", help="line-delimited JSON protocol on stdin/stdout (for mentat's page)")
     ag.add_argument("--saved", action="store_true", help="with --json: start with your saved settings, as the terminal chat does")
     ag.set_defaults(func=cmd_agent)
 
@@ -1395,7 +1395,7 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--dry-run", action="store_true")
     u.add_argument("--ollama", action="store_true", help="remove Ollama itself and its models from this computer; mentat stays")
     u.add_argument("--keep-ollama", action="store_true", help="keep Ollama and don't offer to remove it again")
-    u.add_argument("--json", action="store_true", help="with --ollama: only say whether removing it can be offered (for the VS Code panel)")
+    u.add_argument("--json", action="store_true", help="with --ollama: only say whether removing it can be offered")
     u.set_defaults(func=cmd_uninstall)
     return p
 
