@@ -148,6 +148,8 @@ Files stay the original. DuckDB (`bench/analysis/views.sql`) only reads them.
   the model's checksum. Names that look like a key, token, secret or password are left out
 - `steps.jsonl`: the files after every tool call that changed them, and every test result (#709). `steps.replay()` walks a
   clean clone through a saved run, so an idea that acts mid-run can be graded without a model. mentat never sees the recorder
+- `requests.jsonl`: every request to the engine exactly as it was sent, each message stored once (`src/mentat/requestlog.py`).
+  `moment.py FILE` lists them; a decision test can send picked ones again with and without an idea (moment tests, below)
 
 ## Failure categories
 
@@ -410,6 +412,10 @@ named failure uses the after-score below. Every model run here and in the score 
 
 - An idea that only saves time or context skips steps 4 and 5. Keep it if step 6's runs show the saving written down first and
   no solid task is broken, else delete.
+- **Moment tests** (`bench/selfhost/moment.py`) for an idea that changes one kind of reply: about 20 saved requests from right before that
+  reply, each sent again with and without the idea, 3 seeds. The plan writes down first what counts as a hit, which must include being
+  right. Kept with 12 more hits of 60 (a useless idea passes 1 to 2%, simulated). It can't tell whether a task gets solved, so a whole-task
+  run on a few pairs confirms it. Picked requests stand in `bench/moments/`, as plain text; never pick from the human-request runs.
 - One plan per idea, at most $2.50. Seeds are set with `MENTAT_SEED`. On a shared PC every run goes through `~/.cache/mentat/gpu-run.sh <name> <cmd>`.
 - A new detector that stops runs early needs a replay with no stop in any saved pass. Two have failed that.
 

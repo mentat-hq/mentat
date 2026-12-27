@@ -58,8 +58,7 @@ export type PageMsg =
   | { type: "sites"; act: "allow"; on: boolean; id: string }
   | { type: "pr_list" }
   | { type: "pr_try"; ref: string }
-  | { type: "reload_window" }
-  | { type: "open_json" };
+  | { type: "reload_window" };
 
 /** How the page reaches the extension: through the panel that shows it (panel/views/Settings.tsx). */
 export interface Host { post(m: PageMsg): void; savedTab(): string | undefined; saveTab(tab: string): void }

@@ -10,7 +10,7 @@ import time
 # The events the panel draws a run from. The rest (lists, settings, hosts) it asks for itself when it opens.
 CARDS = {"approve_edit", "approve_command", "approve_access", "ask", "ssh_prompt"}
 DRAWN = {"say", "think", "info", "tool_start", "tool_end", "tool_output", "run_start", "job_start", "checklist", "plan",
-         "worktree", "checkpoint", "orch_reply", "reaction", "secret_found", "note"}
+         "worktree", "checkpoint", "orch_reply", "reaction", "secret_found", "note", "open_preview"}
 STREAMED = {"say", "think", "tool_output"}
 LATEST = {"usage", "progress"}  # only the newest counts, and they come between the pieces of one text
 ENDS = {"done", "cancelled", "error", "cleared", "rewound"}

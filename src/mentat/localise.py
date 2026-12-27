@@ -34,13 +34,13 @@ _NON_MODULE_PREFIXES = frozenset({
 })
 _FILE_EXT_NAMES = frozenset({
     "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "html", "json", "jsonl", "md", "txt", "yml",
-    "yaml", "toml", "sh", "ps1", "sql", "log", "patch", "diff", "png", "svg", "webp", "vsix", "lock",
+    "yaml", "toml", "sh", "ps1", "sql", "log", "patch", "diff", "png", "svg", "webp", "lock",
     "cfg", "ini", "env", "exe", "bat", "cmd",
     "csv", "xml", "db", "sqlite", "sqlite3", "sock", "tar", "zip", "gz", "pyc", "pdf", "jpg", "jpeg",
     "gif", "ico", "wasm", "map", "bak", "orig", "rej", "swp", "tmp", "out", "pid",
 })
 _CODE_EXTS = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".html", ".json"}
-_PRIMED_CODE_DIRS = ("src", "tests", "vscode-extension")
+_PRIMED_CODE_DIRS = ("src", "tests", "ui")
 _PRIMED_CODE_DIR_SET = frozenset(_PRIMED_CODE_DIRS)
 _SKIP_DIRS = {".git", ".mentat", ".venv", "venv", "node_modules", "__pycache__", ".worktrees", "dist", "build"}
 _MAX_FILE_BYTES = 512_000

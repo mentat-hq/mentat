@@ -1,6 +1,6 @@
 """`mentat web`: the chat in a browser page. web.py is the door, this is what stands behind it.
 
-`Host` does for the page what vscode-extension/extension.js does for the panel. It runs `mentat --json`, starts it
+`Host` does for the page what a window needs from its computer. It runs `mentat --json`, starts it
 again when it stops, and passes messages both ways. From the page only what `_from_page` names gets through, each
 rebuilt from the fields it may have: the agent itself trusts what it reads. A yes on a card can be remembered, and
 Hands-off takes the folders the page names, as in the panel.
@@ -11,6 +11,7 @@ them in `handle`, on a thread that may wait for git or a program. The host's loc
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import queue
@@ -20,13 +21,12 @@ import subprocess
 import sys
 import threading
 import time
-import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 
-from . import demo, settings, starter, tui, web, webnotify
+from . import demo, devchannel, settings, starter, tui, web, webnotify
 from .system import detect_os
 from .webengine import Engine
 from .webfiles import Files
@@ -277,8 +277,10 @@ class Host:
             self.work = _copy(event)
             if event.get("adopted"):  # the page drew it when it was made
                 event = {"type": "worktree", "base": event.get("base")}
-        elif kind == "cleared" and not event.get("idle"):
-            self.work = None
+        elif kind == "cleared":
+            event = {**event, "first": self.first()}
+            if not event.get("idle"):
+                self.work = None
         elif kind == "restored":
             self.work = _copy((event.get("chat") or {}).get("worktree")) or self.work
             if "run" in event:  # an empty one too: messages can wait without a run
@@ -355,6 +357,8 @@ class Host:
             part.handle(message)
         except Exception as e:  # noqa: BLE001  (nobody waits for this thread's result: it must be seen)
             self.notice(message["type"], "error", f"That didn't work: {e}")
+            if isinstance(message.get("id"), str):  # the page waits for an answer with this id
+                self.publish({"type": "failed", "id": message["id"], "why": f"That didn't work: {e}"})
 
     def _from_page(self, kind: str, m: dict) -> dict | None:
         """What the agent gets for a message of the page, or None."""
@@ -465,28 +469,26 @@ def _context(m: dict) -> dict | None:
 
 # ---------- the page's files ----------
 
-def media() -> Callable[[str], bytes]:
-    """Reads one of the panel's files: from a checkout, or from the extension that an installed mentat carries."""
-    folder, packed = HERE.parents[1] / "vscode-extension" / "media", HERE / "ext" / "mentat-agent.vsix"
-    if folder.is_dir() and not packed.is_file():
-        return lambda name: (folder / name).read_bytes()
-
-    def read(name: str) -> bytes:
-        with zipfile.ZipFile(packed) as z:
-            return z.read(f"extension/media/{name}")
-    return read
-
-
 SLOTS = {"paletteCssUri": "palette.css", "railCssUri": "rail.css", "cssUri": "panel.css", "settingsCssUri": "settings.css",
          "workerCssUri": "worker.css", "railJsUri": "rail.js", "mdJsUri": "markdown.js", "viewsJsUri": "views.js"}
 
 
+# The app's icon in the light theme's colors, for a browser that is light. App menus always show the dark one
+LIGHT_ICON = "<style>@media (prefers-color-scheme: light) { rect { fill: #ebe5da; stroke: #cfc6b5 } g { stroke: #b0500c } }</style>"
+
+
+def tab_icon() -> str:
+    """The icon of the browser's tab, inside the page: its policy lets no picture load from an address."""
+    icon = (PAGE / "icons" / "mentat.svg").read_text(encoding="utf-8").replace("</svg>", LIGHT_ICON + "</svg>")
+    return f'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{base64.b64encode(icon.encode()).decode()}">'
+
+
 def page_and_files(first: Callable[[], str] = str) -> tuple[Callable[[str, str], str], dict[str, bytes]]:
-    read = media()
-    files = {name: read(name) for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
+    media = PAGE / "media"
+    files = {name: (media / name).read_bytes() for name in SLOTS.values()} | {f.name: f.read_bytes() for f in PAGE.iterdir() if f.suffix in (".js", ".css")}
     styles = "".join(f'<link rel="stylesheet" href="/media/{n}">\n' for n in sorted(files) if n.endswith(".css") and n not in SLOTS.values() and n != "theme.css")
-    html = read("panel.html").decode()
-    html = html.replace("<head>", '<head>\n<title>mentat</title>\n<link rel="stylesheet" href="/media/theme.css">', 1)
+    html = (media / "panel.html").read_text(encoding="utf-8")
+    html = html.replace("<head>", f'<head>\n<title>mentat</title>\n{tab_icon()}\n<link rel="stylesheet" href="/media/theme.css">', 1)
     html = html.replace("</head>", styles + "</head>", 1)  # after the panel's own
     html = re.sub(r"<body[^>]*>", lambda m: m.group(0) + "".join(f'\n<script nonce="{{{{nonce}}}}" src="/media/{n}"></script>' for n in ("host.js", "app.js")), html, count=1)
     fixed = {**{slot: f"/media/{name}" for slot, name in SLOTS.items()}}
@@ -516,7 +518,7 @@ def last_project() -> list[Path]:
 def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = False) -> int:
     """Until Ctrl+C or a signal. The person trusts `folders`; none: the page asks for a project. quiet: started without a
     person (starter.py), so no address is made or printed until somebody rings the bell."""
-    bell = web.Bell(Path.home() / ".local" / "share" / "mentat")
+    bell = web.Bell(devchannel.my_dir() if (tried := devchannel.is_me()) else Path.home() / ".local" / "share" / "mentat")
     if not bell.held:
         address, _, where = (bell.ask(folders) or "").partition("\n")
         if not address:
@@ -532,7 +534,8 @@ def run(folders: list[Path], wsl: bool, browser: bool = True, quiet: bool = Fals
         page, files = page_and_files(host.first)
         try:
             port = settings.load()["webPort"]
-            door = web.Door(page, files, host.on_message, wsl, tuple(dict.fromkeys((*([port] if port else []), *web.PORTS))))
+            ports = (0,) if tried else tuple(dict.fromkeys((*([port] if port else []), *web.PORTS)))  # a tried one never takes yours
+            door = web.Door(page, files, host.on_message, wsl, ports)
         except web.PortsTaken as e:
             print(f"  [fail] {e}. Give mentat's page another port with: mentat config webPort 7000. The chat in the terminal works without it.")
             return 1

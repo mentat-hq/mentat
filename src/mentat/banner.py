@@ -21,7 +21,7 @@ from pathlib import Path
 from . import links
 
 
-# The extension icon (media/icon.svg) drawn in quadrant blocks, 6 rows: its two hooks are two sandworms.
+# mentat's icon (page/icons/mentat.svg) drawn in quadrant blocks, 6 rows: its two hooks are two sandworms.
 SIGIL = (
     "   ▗▟▛▘ ",
     " ▗▟▛▜▙▖ ",

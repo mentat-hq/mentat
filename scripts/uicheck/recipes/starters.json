@@ -88,8 +88,8 @@
       "click": "#addCtxBtn"
     },
     {
-      "assert": "(() => { const m = document.getElementById('ctxMenu'), r = m.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 200; })()",
-      "msg": "with a full box the + menu still fits inside the panel"
+      "assert": "(() => { const m = document.getElementById('ctxMenu'), r = m.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 150 && m.scrollHeight <= m.clientHeight; })()",
+      "msg": "with a full box the + menu is still whole inside the page"
     },
     {
       "js": "document.getElementById('addCtxBtn').click(); (() => { const i = document.getElementById('input'); i.value = ''; i.dispatchEvent(new Event('input')); })()",

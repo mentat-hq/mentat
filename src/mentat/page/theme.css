@@ -11,7 +11,7 @@
   --vscode-editor-font-weight: normal;
   --vscode-editorWidget-background: #202122;
   --vscode-editorWidget-foreground: #bfbfbf;
-  --vscode-focusBorder: rgba(57, 148, 188, 0.7);
+  --vscode-focusBorder: #8c8c8c;
   --vscode-font-family: system-ui, "Ubuntu", "Droid Sans", sans-serif;
   --vscode-font-size: 13px;
   --vscode-font-weight: normal;
@@ -37,7 +37,7 @@
     --vscode-editor-background: #ffffff;
     --vscode-editorWidget-background: #fafafd;
     --vscode-editorWidget-foreground: #202020;
-    --vscode-focusBorder: #0069cc;
+    --vscode-focusBorder: #767676;
     --vscode-foreground: #202020;
     --vscode-gitDecoration-addedResourceForeground: #587c0c;
     --vscode-gitDecoration-deletedResourceForeground: #ad0707;

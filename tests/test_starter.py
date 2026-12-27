@@ -86,6 +86,7 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(starter, "program", lambda: mentat)
     monkeypatch.setattr(starter, "BOOTED", tmp_path)
     monkeypatch.setattr(starter, "LINGER", tmp_path / "linger")
+    monkeypatch.setattr(starter, "SNAP", tmp_path / "snap-chromium")
     monkeypatch.setattr(starter, "detect_os", lambda: "linux")
     for name, real in REAL.items():
         monkeypatch.setattr(starter, name, real)
@@ -122,6 +123,31 @@ def test_the_entry_starts_mentat_and_an_old_one_is_repaired(pc):
     starter.install(False)
     assert starter.installed(False)
     assert len(starter.remove(False)) == 1 and not file.exists() and not icon.exists() and starter.remove(False) == []
+
+
+def test_the_dock_can_tell_mentats_window(pc, monkeypatch):
+    """The names were measured with Chrome 159 and Chromium 159 on Ubuntu 26.04, and with Chromium on X11."""
+    apps = pc.home / ".local/share/applications"
+
+    def named(file="mentat.desktop"):
+        return [x.partition("=")[2] for x in (apps / file).read_text().splitlines() if x.startswith("StartupWMClass=")]
+    starter.install(False)
+    assert named() == ["127.0.0.1__mentat"]
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert not starter.installed(False)
+    starter.install(False)
+    assert named() == ["chrome-127.0.0.1__mentat-Default"]
+    pc.fake("microsoft-edge", BROWSER)
+    starter.install(False)
+    assert named() == ["msedge-127.0.0.1__mentat-Default"] and [f.name for f in apps.iterdir()] == ["mentat.desktop"]
+    pc.fake("chromium", BROWSER)
+    starter.SNAP.touch()
+    assert starter.open_window(ADDRESS, False) and starter.installed(False)  # opening repairs the entry
+    assert named() == [] and named("mentat-window.desktop") == ["chrome-127.0.0.1__mentat-Default"]
+    hidden = (apps / "mentat-window.desktop").read_text().splitlines()
+    assert "NoDisplay=true" in hidden and f"Exec={starter.SNAP}" in hidden
+    starter.remove(False)
+    assert not list(apps.iterdir())
 
 
 def test_an_entry_that_someone_else_made_stays(pc):
@@ -164,7 +190,7 @@ def test_the_windows_shortcut_is_made_shown_and_removed(pc, monkeypatch):
     assert not starter.installed(True)
     assert "Start menu" in starter.install(True)[0] and starter.installed(True)
     made = (pc.bin / "powershell.exe.lnk").read_text()
-    assert made.startswith('-d "Ubuntu-24.04" -u "') and made.endswith(f'-- bash -lc "exec {pc.mentat} web --app"')
+    assert made.startswith("-d Ubuntu-24.04 -u ") and made.endswith(f'-- bash -lc "exec {pc.mentat} web --app"')
     assert starter.remove(True) == ["mentat is out of the Windows Start menu"] and starter.remove(True) == []
     assert all(json.loads(line)["distro"] == "Ubuntu-24.04" for line in (pc.bin / "powershell.exe.stdin").read_text().splitlines())
     monkeypatch.delenv("WSL_DISTRO_NAME")
@@ -316,6 +342,22 @@ def test_start_gives_up_when_the_page_ends(pc, monkeypatch):
     monkeypatch.setattr(starter.sys, "executable", str(pc.fake("page", "#!/bin/sh\nexit 1\n")))
     monkeypatch.setattr(starter, "PATIENCE", 600)
     assert starter.start() is False
+
+
+@pytest.mark.parametrize("written", [False, True])
+def test_a_start_killed_while_it_is_turned_on_doesnt_look_turned_off(pc, monkeypatch, written):
+    real = starter._put
+
+    def killed(file, text):
+        if written:
+            real(file, text)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(starter, "_put", killed)
+    with pytest.raises(KeyboardInterrupt):
+        starter.boot(True)
+    assert not starter.declined()
+    monkeypatch.setattr(starter, "_put", real)
+    assert starter.boot(True) and starter.boot() and not starter.declined()
 
 
 # ---------- the window ----------

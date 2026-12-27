@@ -3,7 +3,7 @@
   python3 docs/diagrams/draw.py           write the SVG files next to this script
   python3 docs/diagrams/draw.py --check   exit 1 if a file differs from what the script draws
 
-Edit the picture here, never in the SVG. Accent colours come from vscode-extension/media/palette.css.
+Edit the picture here, never in the SVG. Accent colours come from src/mentat/page/media/palette.css.
 """
 import re
 import sys
@@ -11,8 +11,8 @@ from html import escape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PALETTE = HERE.parents[1] / "vscode-extension" / "media" / "palette.css"
-# palette.css tints VS Code's own surfaces, which a page outside VS Code doesn't have: these stand in for them.
+PALETTE = HERE.parents[1] / "src" / "mentat" / "page" / "media" / "palette.css"
+# palette.css tints the surfaces of theme.css: these stand in for them.
 SURFACES = {
     "dark": {"page": "#1f1e1c", "box": "#2b2926", "line": "#57524a", "text": "#e6e1d8", "quiet": "#b3aca0", "arrow": "#a39c90"},
     "light": {"page": "#fbf7ee", "box": "#fffdf8", "line": "#cdbf9f", "text": "#3d2810", "quiet": "#6a5434", "arrow": "#7d6a4a"},
@@ -117,16 +117,16 @@ def privacy(theme: str) -> Picture:
 
 def architecture(theme: str) -> Picture:
     p = Picture(theme, 970, 610, "How mentat is built",
-                "The VS Code extension and the CLI start one Python process, the mentat agent. It holds the orchestrator, "
+                "mentat's page and the CLI start one Python process, the mentat agent. It holds the orchestrator, "
                 "the worker, the tools and the approvals, and talks to a llama.cpp server on the same computer.")
     p.frame(12, 44, 946, 444, "your computer")
     p.frame(12, 504, 946, 94, "outside", dashed=True)
     p.box(26, 74, 176, 60, "chats and settings", ["~/.local/share/mentat,", "~/.config/mentat"])
     p.box(330, 74, 290, 60, "llama.cpp server", ["runs the model, only on 127.0.0.1"], "model")
     p.box(772, 74, 160, 60, "model files", ["on disk"])
-    p.frame(26, 172, 164, 186, "VS Code")
-    p.box(36, 200, 144, 56, "chat panel", ["no network access"], "you")
-    p.box(36, 290, 144, 56, "extension host", ["starts the agent"])
+    p.frame(26, 172, 164, 186, "your browser")
+    p.box(36, 200, 144, 56, "mentat's page", ["only this account"], "you")
+    p.box(36, 290, 144, 56, "mentat web", ["starts the agent"])
     p.box(36, 408, 144, 62, "mentat CLI", ["terminal chat,", "setup, update"], "you")
     p.frame(276, 172, 394, 298)
     p.labels.append(p.text(471, 193, "mentat agent, one Python process", weight=600))

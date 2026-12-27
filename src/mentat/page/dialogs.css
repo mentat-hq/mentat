@@ -1,0 +1,99 @@
+/* The page's own lists, questions, folder browser and notices (ui/src/app/Dialogs.tsx). Every rule sits under #dialogs or
+   #notices, and buttons are set back first: panel.css styles every bare one. The box looks like Settings' (settings.css). */
+:is(#dialogs, #notices) {
+  --line: color-mix(in srgb, var(--mode-soft) 18%, transparent);
+  font: 13px/1.4 var(--vscode-font-family); color: var(--vscode-foreground);
+  & button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; opacity: 1; transition: none; }
+  & svg { display: block; flex-shrink: 0; width: 16px; height: 16px; }
+
+  & .dl-ib { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 6px; color: var(--vscode-descriptionForeground); }
+  & .dl-ib:hover { color: var(--vscode-foreground); background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+  & .dl-ib.danger:is(:hover, :focus-visible) { color: var(--m-danger); }
+  & .dl-ib:disabled { opacity: .4; background: none; }
+
+  & .dl-btn { flex-shrink: 0; height: 28px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--mode-soft) 45%, transparent); border-radius: 7px; white-space: nowrap; }
+  & .dl-btn:hover { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+  & .dl-btn.main { max-width: 60%; overflow: hidden; text-overflow: ellipsis; color: var(--mode-ink); background: color-mix(in srgb, var(--mode-accent) 16%, transparent); border-color: color-mix(in srgb, var(--mode-accent) 55%, transparent); }
+  & .dl-btn.main:hover { background: color-mix(in srgb, var(--mode-accent) 28%, transparent); }
+  & .dl-btn.main.danger { color: var(--m-danger); background: color-mix(in srgb, var(--m-danger) 12%, transparent); border-color: color-mix(in srgb, var(--m-danger) 55%, transparent); }
+  & .dl-btn.main.danger:hover { background: color-mix(in srgb, var(--m-danger) 22%, transparent); }
+  & .dl-btn:disabled { color: var(--vscode-descriptionForeground); background: none; border-color: var(--line); cursor: default; }
+  & button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+}
+
+#dialogs {
+  .dl-over { position: fixed; inset: 0; z-index: 200; overflow: clip; background: color-mix(in srgb, var(--vscode-sideBar-background) 62%, transparent); backdrop-filter: blur(2px); }
+  .dl-box { position: absolute; top: clamp(8px, 14vh, 140px); left: 50%; box-sizing: border-box; width: min(560px, 100vw - 16px); translate: -50%; border-radius: 12px;
+    background: var(--vscode-sideBar-background); border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 8px 32px var(--m-shadow); }
+  .dl-ask { width: min(400px, 100vw - 16px); }
+  .dl-ask > p { margin: 0; padding: 20px 18px 6px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+
+  .dl-head { display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 10px 0 18px; }
+  .dl-title { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+  .dl-find { position: relative; margin: 0 12px 8px; }
+  .dl-find svg { position: absolute; left: 9px; top: 8px; color: var(--vscode-descriptionForeground); pointer-events: none; }
+  .dl-find input { box-sizing: border-box; display: block; width: 100%; height: 32px; margin: 0; padding: 0 10px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+    background: var(--vscode-input-background); color: var(--vscode-input-foreground); font: inherit; outline: none; text-overflow: ellipsis; }
+  .dl-find svg + input { padding-left: 34px; }
+  .dl-find input:focus { border-color: var(--vscode-focusBorder); }
+  .dl-find input::placeholder { color: var(--vscode-descriptionForeground); opacity: 1; }
+
+  .dl-rows { margin: 0 8px; overflow: hidden; }
+  .dl-row { position: relative; display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 30px; padding: 0 calc(10px + var(--btns, 0) * 26px) 0 10px; border-radius: 7px; cursor: pointer; }
+  .dl-row.on { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+  .dl-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-about { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--vscode-descriptionForeground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-ico { color: var(--vscode-descriptionForeground); width: 16px; height: 16px; flex-shrink: 0; }
+  .dl-tick { flex-shrink: 0; box-sizing: border-box; width: 16px; height: 16px; border: 1px solid var(--vscode-descriptionForeground); border-radius: 4px; }
+  .dl-tick svg { width: 14px; height: 14px; stroke-width: 1.8; visibility: hidden; }
+  .dl-tick.on { background: var(--vscode-foreground); border-color: var(--vscode-foreground); color: var(--vscode-sideBar-background); }
+  .dl-tick.on svg { visibility: visible; }
+  .dl-btns { position: absolute; right: 4px; display: flex; visibility: hidden; }
+  .dl-row.on .dl-btns { visibility: visible; }
+  .dl-none { height: 30px; padding: 0 10px; line-height: 30px; color: var(--vscode-descriptionForeground); }
+
+  .dl-foot { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 48px; padding: 8px 12px 10px 18px; }
+  .dl-more { flex: 1; min-width: 0; color: var(--vscode-descriptionForeground); font-size: 12px; }
+  .dl-more.why { color: var(--m-danger); }
+  .dl-n { display: inline-block; width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }  /* its place is kept: the button doesn't grow */
+  .dl-end { height: 8px; }
+
+  .dl-path { display: flex; align-items: center; height: 28px; margin: 0 12px 6px; overflow: hidden; }
+  .dl-crumb { flex: 0 1 auto; min-width: 12px; height: 24px; padding: 0 5px; overflow: hidden; border-radius: 6px; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-crumb:hover { background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+  .dl-crumb:focus-visible { outline-offset: -1px; }
+  .dl-by { color: var(--vscode-descriptionForeground); }
+}
+
+#notices {
+  .dn { position: fixed; right: 12px; bottom: 12px; z-index: 150; display: flex; flex-direction: column; gap: 8px; width: min(340px, 100vw - 24px); }
+  .dn.high { top: 12px; bottom: auto; }
+  .dn-line { position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px; padding: 6px 6px 6px 12px; overflow: hidden; border-radius: 10px;
+    background: var(--vscode-editorWidget-background); border: 1px solid color-mix(in srgb, var(--mode-soft) 34%, var(--vscode-panel-border, transparent)); box-shadow: 0 4px 16px var(--m-shadow); }
+  .dn-line > svg { color: var(--vscode-descriptionForeground); }
+  .dn-line.warn > svg { color: var(--m-warn); }
+  .dn-line.error > svg { color: var(--m-danger); }
+  .dn-text { flex: 1; min-width: 0; max-height: 7em; overflow: hidden; overflow-wrap: anywhere; user-select: text; }
+  .dn-pct { min-width: 4ch; color: var(--vscode-descriptionForeground); text-align: right; font-variant-numeric: tabular-nums; }
+  .dn-bar { position: absolute; inset: auto 0 0; height: 2px; background: var(--line); }
+  .dn-bar i { display: block; height: 100%; background: var(--vscode-foreground); }
+  .dn-bar.unknown i { animation: dn-run 1.6s ease-in-out infinite alternate; }
+}
+@keyframes dn-run { to { translate: 233%; } }
+@media (prefers-reduced-motion: reduce) { #notices .dn-bar.unknown i { animation: none; width: 100% !important; opacity: .5; } }
+body.vscode-high-contrast :is(#dialogs .dl-row.on) { outline: 1px solid currentColor; outline-offset: -1px; }  /* a tint is invisible there */
+
+/* What only VS Code had. The + menu's open file and selection, the starters that need them, the eye that followed edits in
+   an editor, a worker's own editor tab. */
+:is(#addFileBtn, #addSelBtn, #followEye, .wk-pop) { display: none !important; }
+.starter:is([data-tip^="The file open in the editor"], [data-tip^="Tests for the open file"], [data-tip^="Errors and warnings from VS Code"]) { display: none; }
+
+/* The model's name is the way to mentat's menu here. */
+#serverBtn { cursor: pointer; border-radius: 6px; }
+#serverBtn:hover { opacity: 1; background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+#serverBtn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+
+/* While mentat starts: its words stand in the model's place under the message box, so nothing moves when they go. */
+#starting { position: absolute; right: 8px; top: 0; line-height: 18px; font-size: 11px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
+body.starting #serverBtn { visibility: hidden; }

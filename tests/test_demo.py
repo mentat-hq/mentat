@@ -1,10 +1,7 @@
 """`mentat demo`: the shop, the message typed in for the user, --check and --test (#731)."""
 import io
 import json
-import shutil
-import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -121,13 +118,10 @@ def test_the_panels_first_message_uses_it_up(home):
     assert demo.prefill(root) == "" and set(seen) == {""}
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-def test_the_message_is_escaped_in_the_panels_page():
-    js = Path(__file__).parents[1] / "vscode-extension" / "webview.js"
-    text = "a </textarea><script>x</script> & $& {{nonce}}"
-    out = subprocess.run(["node", "-e", "process.stdout.write(require(process.argv[1]).buildPanelHtml({first: process.argv[2]}))",
-                          str(js), text], capture_output=True, text=True, check=True).stdout
-    assert ">a &lt;/textarea>&lt;script>x&lt;/script> &amp; $&amp; {{nonce}}</textarea>" in out
+def test_the_message_is_escaped_in_the_page():
+    from mentat import webhost
+    page, _files = webhost.page_and_files(lambda: "a </textarea><script>x</script> & $& {{nonce}}")
+    assert ">a &lt;/textarea&gt;&lt;script&gt;x&lt;/script&gt; &amp; $&amp; {{nonce}}</textarea>" in page("N0", "")
 
 
 @pytest.mark.parametrize("tier, has, lacks", [("cpu", "CPU mode", "nvidia-smi"), ("full", "nvidia-smi", "CPU mode"),

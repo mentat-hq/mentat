@@ -206,11 +206,8 @@
       "timeout": 20000
     },
     {
-      "sleep": 300
-    },
-    {
       "msg": "a finished answer is in view to its last line",
-      "assert": "(() => { const l = document.getElementById('log'); return l.scrollHeight > l.clientHeight && l.scrollHeight - l.scrollTop - l.clientHeight < 3; })()"
+      "wait": "(() => { const l = document.getElementById('log'); return l.scrollHeight > l.clientHeight && l.scrollHeight - l.scrollTop - l.clientHeight < 3; })()"
     },
     {
       "msg": "the message bar is hidden until hover",
@@ -220,11 +217,8 @@
       "hover": ".msg.user ~ .msg.user"
     },
     {
-      "sleep": 300
-    },
-    {
       "msg": "hovering a sent message shows its bar over the top edge: time, quote, copy, edit",
-      "assert": "(() => { const b = document.querySelector('.msg.user ~ .msg.user'), p = b.querySelector('.msg-bar'), r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), prev = b.previousElementSibling.getBoundingClientRect(); return getComputedStyle(p).opacity === '1' && Math.abs(r.right - br.right) <= 1 && r.top >= prev.bottom && r.bottom > br.top && p.dataset.ago === 'now' && Array.from(p.children).map((x) => x.dataset.act).join() === 'quote,copy,edit' && !p.querySelector('[title]'); })()"
+      "wait": "(() => { const b = document.querySelector('.msg.user ~ .msg.user'), p = b.querySelector('.msg-bar'), r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), prev = b.previousElementSibling.getBoundingClientRect(); return getComputedStyle(p).opacity === '1' && Math.abs(r.right - br.right) <= 1 && r.top >= prev.bottom && r.bottom > br.top && p.dataset.ago === 'now' && Array.from(p.children).map((x) => x.dataset.act).join() === 'quote,copy,edit' && !p.querySelector('[title]'); })()"
     },
     {
       "shot": "pencil-hover"
@@ -233,11 +227,8 @@
       "click": ".msg.user ~ .msg.user .msg-edit"
     },
     {
-      "sleep": 200
-    },
-    {
       "msg": "the bubble is now an editor holding the sent text",
-      "assert": "s.editing === 'write two' && document.activeElement && document.activeElement.classList.contains('msg-edit-input')"
+      "wait": "s.editing === 'write two' && document.activeElement && document.activeElement.classList.contains('msg-edit-input')"
     },
     {
       "shot": "editing"
@@ -256,11 +247,8 @@
       "timeout": 20000
     },
     {
-      "sleep": 300
-    },
-    {
       "msg": "the edited turn replaced the old one, with a note that the files went back",
-      "assert": "s.editing === null && s.notes.join() === 'Files rolled back' && !s.messages.some((m) => /two/.test(m.text))"
+      "wait": "s.editing === null && s.notes.join() === 'Files rolled back' && !s.messages.some((m) => /two/.test(m.text))"
     },
     {
       "shot": "after-edit"
@@ -272,9 +260,7 @@
       "wait": "s.busy && s.jobs.length === 2",
       "timeout": 20000
     },
-    {
-      "sleep": 500
-    },
+    {"settle": true},
     {
       "hover": ".msg.user ~ .msg.user ~ .msg.user"
     },
@@ -320,11 +306,8 @@
       }
     },
     {
-      "sleep": 200
-    },
-    {
       "msg": "rolling back over changes mentat didn't make asks first",
-      "assert": "s.cards.some((c) => /Roll back files too\\?/.test(c.text) && c.buttons.join() === 'Roll back,Keep files,Cancel')"
+      "wait": "s.cards.some((c) => /Roll back files too\\?/.test(c.text) && c.buttons.join() === 'Roll back,Keep files,Cancel')"
     },
     {
       "shot": "confirm-card"
@@ -333,11 +316,8 @@
       "press": "Cancel"
     },
     {
-      "sleep": 200
-    },
-    {
       "msg": "Cancel puts the message back as it was",
-      "assert": "s.editing === null && s.cards.length === 0 && s.messages.filter((m) => m.role === 'user').map((m) => m.text).join('|') === 'write one|write three|write four'"
+      "wait": "s.editing === null && s.cards.length === 0 && s.messages.filter((m) => m.role === 'user').map((m) => m.text).join('|') === 'write one|write three|write four'"
     }
   ]
 }

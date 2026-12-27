@@ -1,0 +1,198 @@
+// An everyday hour on mentat's own page, with real answers from `mentat web` and only the model faked: a change is looked at and
+// taken, files, a picture and a commit's changes are read, another project is opened (first refused, then trusted), chats are
+// searched, undone, stopped and deleted. Names from the disk that look like code stay text.
+//   node scripts/uicheck/page_use.mjs [--shots DIR]
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { address, browser, end, fakeModel, ok, sleep, start, temp, until } from "./page_browser.mjs";
+import { anyPort, pageHome, python } from "./page_start.mjs";
+
+const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), "..", ".."), shots = process.argv[process.argv.indexOf("--shots") + 1 || Infinity];
+const home = path.join(temp, "home"), shop = path.join(home, "development", "shop"), wafers = path.join(home, "development", "wafer-maps");
+const evil = "<img src=x onerror=window.pwned=1>.py", LONG = "A question with so many words that its row on the left cannot show all of them";
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const read = (file) => fs.readFileSync(path.join(shop, file), "utf8");
+
+function repo(at, files) {
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(at, name)), { recursive: true });
+    fs.writeFileSync(path.join(at, name), text);
+  }
+  const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: at });
+  git("init", "-q", "-b", "main"); git("add", "."); git("commit", "-qm", "start");
+}
+
+async function main() {
+  repo(shop, { "checkout.py": "FREE = 5000\n\n\ndef shipping(amount):\n    return 0 if amount > FREE else 499\n", "src/cart.py": "items = []\n", "logo.png": Buffer.from(PNG, "base64") });
+  repo(wafers, { "load.py": "x = 1\n", "AGENTS.md": "Be brief.\n" });
+  const tool = (name, args) => ({ tool: { name, arguments: args } });
+  const url = await fakeModel({ model: "fake:1b", turns: [
+    { when: "ship free", steps: [tool("replace_in_file", { path: "checkout.py", old: "amount > FREE", new: "amount >= FREE" }), tool("write_file", { path: evil, content: "print(1)\n" })] },
+    { when: "slow", steps: [{ hold: "h" }, { say: "Held." }] }], default: "Hello there." });
+  const env = pageHome(ROOT, home, shop, { orchestrator: false, workerWorktrees: false, autoChecks: false }, url);
+  const web = start(python(ROOT), anyPort(shop), env), b = await browser(), page = await b.open(await address(web));
+  const { run, cdp } = page, str = JSON.stringify;
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+
+  // As a person does it: the mouse on what is visible, and real keys.
+  const spot = (sel, text = "") => run(`(() => { const e = [...document.querySelectorAll(${str(sel)})].find((x) => x.checkVisibility({ visibilityProperty: true }) && (x.innerText + (x.ariaLabel || "")).includes(${str(text)}));
+    if (!e) return null; const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return e.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
+  const mouse = (type, at, more = {}) => cdp("Input.dispatchMouseEvent", { type, ...at, ...more });
+  const hover = async (sel, text) => mouse("mouseMoved", await until(`${sel} ${text || ""}`, () => spot(sel, text)));
+  const click = async (sel, text) => {
+    const at = await until(`${sel} ${text || ""}`, () => spot(sel, text));
+    await mouse("mouseMoved", at);
+    for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, at, { button: "left", clickCount: 1 });
+  };
+  const KEYS = { Enter: 13, Escape: 27, Tab: 9 };
+  const key = async (name) => { for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: KEYS[name], ...(name === "Enter" && type === "keyDown" ? { text: "\r" } : {}) }); };
+  const write = (text) => cdp("Input.insertText", { text });
+  const shows = (sel, text, ms) => until(`"${text}" in ${sel}`, () => run(`[...document.querySelectorAll(${str(sel)})].some((e) => e.checkVisibility() && e.innerText.includes(${str(text)}))`), ms);
+  const gone = (sel) => until(`the end of ${sel}`, () => run(`![...document.querySelectorAll(${str(sel)})].some((e) => e.checkVisibility())`));
+  const text = (sel) => run(`document.querySelector(${str(sel)})?.innerText || ""`);
+  const idle = () => until("mentat at rest", () => run(`!document.body.classList.contains("busy") && !document.querySelector("#left .work")`));
+  const focus = () => run("document.activeElement?.id || ''");
+  const say = async (t) => { await click("#input"); await write(t); await key("Enter"); };
+  const shot = async (name) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); fs.writeFileSync(path.join(shots, name + ".png"), Buffer.from((await cdp("Page.captureScreenshot")).result.data, "base64")); } };
+
+  last = () => shot("failed");
+  await until("the project's name", async () => (await text("#left .l-project .row")) === "shop");
+  await until("the keyboard in the message box", async () => (await focus()) === "input");
+  ok(true, "the page opens the project, with the keyboard in the message box");
+
+  await say(LONG);
+  await shows("#log", "Hello there.");
+  await idle();
+  await click("#left button", "New chat");
+  await until("an empty chat", async () => !(await text("#log")).includes("Hello there."));
+  await say("ship free please");
+  await click(".card button", "Open diff");
+  await shows("#fileView", "amount >= FREE");
+  await shot("card");
+  ok(read("checkout.py").includes("amount > FREE"), "a change shows beside the chat before the yes");
+  await cdp("Page.reload");
+  await gone("#fileView");
+  await click(".card button", "Open diff");
+  await shows("#fileView", "amount >= FREE");
+  ok(true, "also after a reload while it waits");
+  await click(".card button", "Accept");
+  await until("the second card", () => read("checkout.py").includes(">= FREE") && spot(".card button", "Accept"));
+  await click(".card button", "Accept");
+  await shows("#log", "Hello there.");
+  await idle();
+
+  await until("the count of changes", async () => (await text("#left .l-n")) === "2");
+  await click("#left button", "Changes");
+  await shows("#fileView .fv-list", evil);
+  await shot("changes");
+  await click("#fileView .fv-row", "checkout.py");
+  await shows("#fileView", "amount >= FREE");
+  await key("Escape"); await shows("#fileView .fv-list", "checkout.py"); await key("Escape"); await gone("#fileView");
+  ok(true, "Changes lists both files, shows one, and Esc goes back and closes");
+  const rows = async () => run(`[...document.querySelectorAll("#dialogs .dl-label")].map((e) => e.innerText)`);
+  await click("#left button", "Files");
+  await until("the files", async () => (await rows()).length === 4);
+  ok((await rows()).slice(0, 2).sort().join() === [evil, "checkout.py"].sort().join(), "Files lists the changed files first");
+  await shot("files");
+  await click("#dialogs .dl-label", "logo.png");
+  await until("the picture", () => run(`document.querySelector("#fileView img")?.naturalWidth > 0`));
+  ok(true, "a picture shows as one");
+  await click("#left button", "Files");
+  await shows("#dialogs .dl-label", "cart.py");
+  await write("cart"); await key("Enter");
+  await shows("#fileView", "items = []");
+  await click("#fileView button", "Close");
+  await gone("#fileView");
+
+  const place = () => run(`[...document.querySelectorAll("#left .chat")].map((c) => { const r = c.firstElementChild.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(); }).join(" ")`);
+  const before = await place();
+  await hover("#left .chat:not([aria-current])", "A question");
+  await until("the row's x", () => spot("#left .chat .l-x"));
+  ok(await place() === before, "the mouse on a chat moves nothing");
+  await shot("hover");
+
+  await click("#left button", "Settings");
+  for (const tab of ["Security", "Project", "Models", "App", "Agent"]) {
+    await click("#settingsPage .tab", tab);
+    await sleep(150);
+    ok(await run(`[...document.querySelectorAll("#settingsPage *")].every((e) => !e.checkVisibility() || !/auto|scroll/.test(getComputedStyle(e).overflowY) || e.scrollHeight <= e.clientHeight + 1)`), `Settings, ${tab}: nothing to scroll`);
+    await shot("settings-" + tab);
+  }
+  await key("Escape"); await gone("#settingsPage");
+
+  await click("#serverBtn"); await shot("menu");
+  await click("#dialogs .dl-label", "Undo last edit");
+  await until("the undo", () => !fs.existsSync(path.join(shop, evil)));
+  ok(true, "Undo last edit takes the new file away again");
+  await until("rest", async () => !(await spot("#dialogs .dl-box")));
+
+  const other = async () => {
+    await click("#left .l-project .row"); await click(".l-pop button", "Open a folder");
+    if (!(await spot("#dialogs .dl-label", "development"))) await shows("#dialogs .dl-label", "development");
+    await click("#dialogs .dl-label", "development"); await click("#dialogs .dl-label", "wafer-maps");
+    await click("#dialogs .dl-btn.main", "Open wafer-maps");
+    await shows(".l-box", "Do you trust this folder?");
+  };
+  await other();
+  await shot("trust");
+  await key("Enter"); await sleep(200);
+  ok(await spot(".l-yes"), "Enter alone is not a yes to a new folder");
+  await sleep(200);  // past the first moment, where no click counts
+  const yes = await spot(".l-yes");
+  for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, yes, { button: "left", clickCount: 2 });
+  ok(await spot(".l-yes"), "nor is the second half of a double-click");
+  await key("Escape"); await gone(".l-box");
+  const trusted = () => fs.readFileSync(path.join(home, ".config", "mentat", "access.json"), "utf8").includes("wafer-maps");
+  ok(await text("#left .l-project .row") === "shop" && !trusted(), "Esc is a no: the old project stays, the folder is not trusted");
+  await other();
+  await key("Tab"); await key("Enter");
+  await until("the other project", async () => (await text("#left .l-project .row")) === "wafer-maps");
+  await until("its empty chat", async () => trusted() && !(await text("#log")).includes("ship free please") && !(await text("#left .l-n")) && !(await text("#left .l-list")).includes("A question"));
+  await say("hello");
+  await shows("#log", "Hello there.");
+  await idle();
+  ok(true, "after the yes the other project opens, with its own chats and no changes");
+  await shot("other");
+  await click("#left .l-project .row"); await click(".l-pop .row", "shop");
+  await until("the first project", async () => (await text("#left .l-project .row")) === "shop");
+  await click("#left .chat", "ship free");
+  await shows("#log", "ship free please");
+  await cdp("Page.reload");
+  await shows("#log", "ship free please");
+  ok(true, "back in the first project its chat opens, also after a reload");
+
+  await click("#left button", "New chat");
+  await say("slow one");
+  await until("a run", () => run(`!!document.querySelector("#left .chat[aria-disabled]")`));
+  await click("#left .chat[aria-disabled]"); await sleep(200);
+  ok((await text("#log")).includes("slow one"), "during a run no other chat opens");
+  await click("#stopBtn"); await idle();
+  ok(true, "Stop ends the run");
+  await click("#left button", "Search");
+  await shows("#dialogs .dl-label", "ship free");
+  await write("many words");
+  await until("the chat that fits", async () => (await rows()).length === 1);
+  await shot("search");
+  await key("Enter");
+  await shows("#log", "Hello there.");
+  ok(true, "Search finds a chat and opens it");
+  await hover("#left .chat:not([aria-current])", "ship free"); await click("#left .chat .l-x", "ship free");
+  await until("one chat less", async () => !(await text("#left .l-list")).includes("ship free"));
+  ok(true, "a chat can be deleted on the left");
+
+  await run(`(() => { Object.defineProperty(document, "hasFocus", { value: () => false, configurable: true }); dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new MessageEvent("message", { data: { type: "approve_command", id: "none", command: "true" } })); })()`);
+  await until("(1) in the title", () => run(`document.title.startsWith("(1) ")`));
+  await sleep(300);
+  ok(await run(`document.title.startsWith("(1) shop")`), "the tab's title says that something waits");
+  await run(`(() => { delete document.hasFocus; dispatchEvent(new Event("focus")); })()`);
+  await until("the plain title", () => run(`!document.title.startsWith("(1)")`));
+  ok(!(await run("window.pwned")), "a file's name that looks like code stayed text");
+  ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : ""));
+  b.close();
+}
+
+let failed = 0, last = async () => {};  // a picture of where it failed
+try { await main(); } catch (e) { failed = 1; console.error("FAIL " + e.message); await last(); } finally { await end(); }
+process.exit(failed);

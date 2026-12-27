@@ -1,8 +1,8 @@
-"""Your saved settings: one file for the terminal and VS Code, ~/.config/mentat/settings.json.
+"""Your saved settings: one file for the terminal and the page, ~/.config/mentat/settings.json.
 
-TABLE names each setting once, by the name VS Code has for it (without "mentat."). A chat option such as --model beats the
-file for that chat. Allowed commands are kept with the other approvals, in access.json. The first read takes over what VS
-Code has; after that this file is what counts. Not here: mentat.command, which VS Code needs before there is a mentat to ask.
+TABLE names each setting once, by the name that the page and `mentat config` use. A chat option such as --model beats the
+file for that chat. Allowed commands are kept with the other approvals, in access.json. What
+mentat's old VS Code extension had is taken over once (take_over); after that this file is what counts.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ TABLE = {s.key: s for s in (
     Setting("notify", True, "desktop notification when mentat needs you or finishes", "notify"),
     Setting("otherAgents", other_agents.CHOICES[0], "when Hands-off wants to start another AI agent", "other_agents", tuple(other_agents.CHOICES)),
     Setting("historyKeep", "forever", "delete older chats", "history_days", ("forever", "90 days", "30 days", "7 days")),
-    Setting("railStyle", "line", "the turn rail in VS Code's panel", "", ("line", "dots", "stars", "resonance", "stitch")),
+    Setting("railStyle", "line", "the turn rail beside the chat", "", ("line", "dots", "stars", "resonance", "stitch")),
     Setting("webPort", 0, "the page's port, 0 takes 6767 or else 7676"),
     Setting("editor", "", "the program that opens your files from the page, empty picks one"),
     Setting(ALLOW, [], "commands that run without asking"),
@@ -119,7 +119,7 @@ def _write(changes: dict) -> None:
 
 
 def take_over(seen: dict) -> None:
-    """What VS Code has when it opens, {name: value}. It counts once, where this file has nothing; then the file does.
+    """What VS Code has, {name: value}, from takeout.py. It counts once, where this file has nothing; then the file does.
     A remote window (WSL, SSH) doesn't see the values of the computer it runs on: those come from VS Code's file."""
     if not path().exists() or not _read(path()).get(ALLOW_SEEDED):
         seen = {**(_vscode_has() or {}), **seen}
@@ -135,22 +135,6 @@ def take_over(seen: dict) -> None:
             new[ALLOW] = list(dict.fromkeys([*now, *theirs]))
         if new or not data.get(SEEDED):
             _write({**new, SEEDED: True, ALLOW_SEEDED: True})
-
-
-def exchange(words: list[str]) -> str:
-    """For the extension: `take-over JSON` or `save JSON` ({} changes nothing), then every setting as JSON."""
-    values = json.loads(" ".join(words[1:]) or "{}")
-    if not isinstance(values, dict):
-        raise ValueError("not a list of settings")
-    if words[0] == "take-over":
-        take_over(values)
-    elif values:
-        good = {k: v for k, v in values.items() if k in TABLE and (v is None or _valid(TABLE[k], v))}
-        save(good)
-        if bad := sorted(values.keys() - good):  # the rest is saved; VS Code shows this and gets the old value back
-            print(f"{', '.join(bad)}: not a value mentat knows, so the last one stays", file=sys.stderr)
-    _read(path())  # one that can't be read is an error here: VS Code must not take the defaults for it
-    return json.dumps(load())
 
 
 def _vscode_has() -> dict | None:
@@ -215,7 +199,7 @@ def command(words: list[str]) -> tuple[bool, str]:
     now = load()
     if not words:
         return True, "\n".join(f"{k:<16} {_text(now[k]) if k != ALLOW else str(len(now[k])) + ' of your own':<22} {s.about}"
-                               for k, s in TABLE.items()) + f"\n\nSaved in {path()}, for the terminal and VS Code."
+                               for k, s in TABLE.items()) + f"\n\nSaved in {path()}, for the terminal and the page."
     key, rest = next((k for k in TABLE if k.lower() == words[0].lower()), ""), words[1:]
     if not key:
         return False, f"no setting {words[0]!r}; there is: {', '.join(TABLE)}"

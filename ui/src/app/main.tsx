@@ -4,5 +4,6 @@ import { mountDialogs } from "./Dialogs";
 import { mountFiles } from "./Files";
 import { mountLeft } from "./Left";
 import { mountMenus } from "./menus";
+import { mountStarting } from "./starting";
 
-for (const mount of [mountDialogs, mountFiles, mountMenus, mountLeft]) mount();
+for (const mount of [mountDialogs, mountFiles, mountMenus, mountLeft, mountStarting]) mount();

@@ -1,4 +1,5 @@
 {
+  "motion": true,
   "name": "hands-off",
   "git": true,
   "about": "Hands-off mode: the rocket button turns it on (its popover lists the workspace folder; Start). On the new chat screen the welcome stays, its sigil and wordmark turn Fremen blue and the notice shows in the tagline's place; turning it off there keeps the welcome too. In a chat, a command inside it runs without a card, one reaching outside still asks, and Edit turns it off with a blue-free mode line.",
@@ -88,9 +89,7 @@
       "assert": "/^Hands-off in \\d+ folders?$/.test(document.querySelector('.welcome-sub.note').textContent.trim()) && document.querySelector('.welcome-sub.note').dataset.tip.includes('/')",
       "msg": "welcome notice should name the folder count, folders on hover"
     },
-    {
-      "sleep": 300
-    },
+    {"settle": true},
     {
       "assert": "(() => { const c = (el, p = 'color') => getComputedStyle(el)[p]; const p = document.createElement('i'); p.style.color = 'var(--m-ibad)'; document.body.append(p); const ib = c(p); p.remove(); return c(document.getElementById('handsOffModeBtn'), 'backgroundColor') === ib && c(document.getElementById('composerCard'), 'borderTopColor') === ib && c(document.querySelector('.w-sigil-slot svg')) !== ib && c(document.querySelector('.welcome-title')) === c(document.body); })()",
       "msg": "Hands-off's blue is on its button and the composer border, not on the logo and wordmark"
@@ -163,9 +162,7 @@
     {
       "js": "window.dispatchEvent(new Event('resize'))"
     },
-    {
-      "sleep": 800
-    },
+    {"settle": true},
     {
       "shot": "outside-asks"
     },

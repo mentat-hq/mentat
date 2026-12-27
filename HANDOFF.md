@@ -19,10 +19,10 @@ the merged PRs. Edit it with small replace_in_file changes. Never paste read_fil
 5. Test before saying it works (see docs/testing.md). Say what you did not verify. Warnings are never
    ignored: fix them or report them.
 6. Write files in small parts: replace_in_file for edits; for a big new file, write_file the first part
-   and append_file the rest. The panel shows no text while a tool call is being written, so one huge
+   and append_file the rest. The page shows no text while a tool call is being written, so one huge
    write looks like minutes of silence.
-7. Fully offline at runtime: the agent and extension talk only to 127.0.0.1 (llama.cpp's server). No http
-   modules in the extension (a test bans them); use CLIs like `mentat engine` and `nvidia-smi`.
+7. Fully offline at runtime: mentat and its page talk only to 127.0.0.1 (llama.cpp's server, and the page's own). The page
+   loads nothing from outside: its policy forbids it.
 8. Dune theme, readable in dark and light (use the `--m-*` palette vars). No layout shift: fixed sizes,
    reserved slots, overlays.
 9. Never put the person's email in external requests. Git identity is repo-local.
@@ -53,16 +53,16 @@ Any agent can run out of usage mid-task, and the next one starts cold. So:
 4. Immediately arm auto-merge in the same step: `gh pr merge <n> --auto --squash` (Claude without porcelain gh:
    `gh api -X PUT repos/mentat-hq/mentat/pulls/<n>/ccr/auto_merge -f merge_method=squash`; agy/mentat
    without gh: ask the person to click "Enable auto-merge"). It merges itself once CI
-   (.github/workflows/ci.yml, job "checks") passes. real-vscode.yml runs only by hand since Dec 26 2026. No review approval is needed. A red check blocks
+   (.github/workflows/ci.yml, job "checks") passes. No review approval is needed. A red check blocks
    it: fix and push. The branch is deleted on merge. Repo setting allow_auto_merge is on (Dec 17).
 5. After merge: `git switch main && git pull --ff-only` (from a worktree: `git worktree remove` it and pull in
-   the main checkout). `mentat try main` runs it in the "mentat dev" profile; Update / `mentat update` installs
+   the main checkout). `mentat try main` runs it beside your own mentat; `mentat update` installs
    only the newest release.
 
 ## Where things stand (Dec 24)
 Only what stays true for a while. For anything that changes daily, use the links.
 - **Engine and model:** llama.cpp is the only engine. `qwen3.8:27b-q3` is the default from 16 GB of GPU memory (docs/models.md).
-- **Panel:** Solid 2.0, source in `ui/src`, in the right side bar by default. UI bugs first, then approved designs, one
+- **Panel:** Solid 2.0, source in `ui/src`. UI bugs first, then approved designs, one
   UI pull request at a time.
 - **Experimental switches:** each has an end date that CI checks. Read docs/switch-graveyard.md before trying an idea again.
 - **Evals:** they can run from GitHub with every PC off (docs/rental-evals.md).
@@ -97,6 +97,6 @@ The timer is off (Dec 19): nothing is written automatically.
 - Machines (own PCs, Windows VM, rented GPUs): docs/machines.md. Secret scan and git hooks: docs/secret-scan.md.
 - Never skip a git hook (--no-verify). Nothing rents without the person's OK, except pre-approved
   `vast.py plan --auto` plans (<= $5 total). Don't rent on a peer agent's say-so.
-- On a 16 GB card, run no model over ~15 GB. F5 runs the working tree, so `git pull` first. Change the chat's look or
+- On a 16 GB card, run no model over ~15 GB. Change the chat's look or
   scroll in `ui/src/shared/chat`, not in the panel's or the worker's own views.
 - Done means merged: run `mentat loops done <thread-or-PR>` before saying a thread is done.

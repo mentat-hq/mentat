@@ -310,6 +310,8 @@ def test_files_that_mentat_named_and_rows_of_the_context_page(host, home, tools)
     sent = []
     host.send = sent.append
     assert row(what="rules", index=1) is None and sent == [{"type": "open_rules"}]
+    host.files.hear({"type": "ready"})
+    assert "again" in row(what="pin", index=0)["text"] and sent[1:] == [{"type": "context", "op": "get"}]  # the agent just started again
 
 
 def test_the_host_hands_these_messages_over_and_the_agent_keeps_the_rest(host):
@@ -377,3 +379,11 @@ def test_what_mentat_named_ends_with_the_project(host, home):
     ask(host, "context", op="open", what="rules", index=0)
     host.folders = [home / "b"]
     assert "why" in ask(host, "file", path=str(link))
+
+
+def test_where_windows_vs_code_can_be_seen_from_wsl(tmp_path):
+    (alice := tmp_path / "Users/alice/AppData/Local/Programs/Microsoft VS Code/bin").mkdir(parents=True)
+    (alice / "code").write_text("#!/bin/sh\n")
+    found = webfiles.wsl_code_candidates(tmp_path / "Users/alice/AppData/Local", tmp_path)
+    assert found == [alice / "code", tmp_path / "Program Files/Microsoft VS Code/bin/code"]  # once, though found twice
+    assert webfiles.wsl_code_candidates(None, tmp_path)[0] == alice / "code"

@@ -994,7 +994,7 @@ class Workspace:
             if self.root != started and (p == started or started in p.parents):
                 p = self.root / p.relative_to(started)  # the write lands in the new worktree
                 p = p if linked else p.resolve()
-        newfolders.make([p.parent])
+        p.parent.mkdir(parents=True, exist_ok=True)
         tx = self._edit_check(p)
         state = tx.before(p, old) if tx is not None else None
         if self._stopped():
@@ -1040,11 +1040,11 @@ class Workspace:
         note += themecheck.edit_note(self.root, p, old, new)   # a hard-coded colour in themed UI code: say so now
         from .agent import JsonUI  # agent imports this module, so import it here, not at the top
         if isinstance(self.ui, JsonUI) and not self._stopped():
-            # VS Code resolves the path against the person's folder, which holds the worktree too.
+            # An editor resolves the path against the person's folder, which holds the worktree too.
             home = self.home if self.worktree is not None and self.home is not None else self.root
             diag = self.ui.check_diagnostics(os.path.relpath(p, home))
             if diag:
-                note += "\nVS Code diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
+                note += "\nThe editor's diagnostics:\n" + "\n".join(f"  - {d}" for d in diag[:10])
         diff_snippet = ""
         if old is not None and diff:
             dlines = [ln for ln in diff.splitlines() if ln.startswith(("@@", "+", "-")) and not ln.startswith(("+++", "---"))]
@@ -1718,7 +1718,7 @@ def command_env(base: dict[str, str] | None = None) -> dict[str, str]:
     """The environment for a command mentat runs, minus mentat's own src/ in PYTHONPATH, MENTAT_* runtime vars,
     and git hook/worktree pointer vars (GIT_DIR etc.) that would redirect subprocess git calls to the wrong repo.
 
-    The dev window (F5) and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
+    A source tree and the benchmark start mentat with PYTHONPATH=<checkout>/src and MENTAT_* switch/tier
     vars. Commands inherit those, so `pytest` in a worker's worktree or a benchmark clone imported the harness's
     mentat or ran with the parent's switches (e.g. MENTAT_SLIM_TOOLS=0 changing what a tested agent is told)."""
     env = {k: v for k, v in (os.environ if base is None else base).items()

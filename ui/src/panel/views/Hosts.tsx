@@ -74,7 +74,7 @@ function HostLine(p: { host: HostRow }): JSX.Element {
       {(r) => <span class="w run" data-tip={(r().kind === "job" ? "tmux job: " : "Running: ") + r().what}>
         <Show when={r().kind === "job"}><Icon name="job" /></Show><span class="wt">{"$ " + r().what + (p.host.runs.length > 1 ? " +" + (p.host.runs.length - 1) : "")}</span></span>}
     </Show>
-    <button class="ht" data-tip="Open terminal" aria-label={"Open terminal on " + p.host.alias}
+    <button class="ht" data-tip="Copy ssh command" aria-label={"Copy the ssh command for " + p.host.alias}
       onClick={() => { const alias = p.host.alias; post({ type: "host_terminal", alias }); awaitLogin(alias); }}><Icon name="terminal" /></button>
     <span class="hm" role="radiogroup" aria-label={"Rule for " + p.host.alias}>
       <For each={HOST_MODES}>{(m) => <button role="radio" aria-checked={p.host.mode === m.mode ? "true" : "false"} class={{ on: p.host.mode === m.mode, ask: m.mode === "ask" }}

@@ -245,7 +245,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(NEXT[s.curMode]); return; }
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTask(); }
   if (e.key === "Escape") {
-    if (s.splitJob && document.body.classList.contains("side-open")) closeSplit(); else stopRun();
+    if (s.splitJob && document.body.matches(".side-open:not(.fv-open)")) closeSplit(); else stopRun();
   }
   if (e.key === "ArrowUp" || e.key === "ArrowDown") recallPrompt(e);
 }

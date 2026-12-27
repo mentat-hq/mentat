@@ -40,6 +40,7 @@ BOOTED = Path("/run/systemd/system")  # there when systemd runs this computer
 LINGER = Path("/var/lib/systemd/linger")  # a file for each account whose services start before its login
 PATIENCE = 15  # seconds for the page to answer
 BROWSER_PATIENCE = 30  # seconds for a browser to fetch the page: the first start of one can be slow
+SNAP = Path("/snap/bin/chromium")  # Ubuntu's Chromium
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable")
 SUDO = "Run this without sudo: mentat's app entry and its start belong to your own account"
 
@@ -92,8 +93,36 @@ def _icon() -> Path:
     return _data() / "icons" / "hicolor" / "scalable" / "apps" / "mentat.svg"
 
 
+def _browser() -> str | None:
+    return next((b for b in BROWSERS if shutil.which(b)), None)
+
+
+def _window() -> str:
+    """What the browser names the window that `open_window` makes: the dock finds mentat's icon by it."""
+    env = screen()
+    if env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
+        return "127.0.0.1__mentat"
+    return ("msedge" if "edge" in (_browser() or "") else "chrome") + "-127.0.0.1__mentat-Default"
+
+
+def _entries(mentat: Path) -> dict[Path, str]:
+    """The entry in the app menu. With Chromium as a snap also a hidden one: for that window Ubuntu's dock only takes the
+    icon of an entry that starts the snap itself, and a visible entry with the same name would come first."""
+    hidden, main = _desktop().with_name("mentat-window.desktop"), _entry(mentat)
+    if not (SNAP.exists() and (_browser() or "").startswith("chromium")):
+        return {_desktop(): main + f"StartupWMClass={_window()}\n"}
+    return {_desktop(): main, hidden: f"""{MARK}
+[Desktop Entry]
+Type=Application
+Name=mentat
+Exec={SNAP}
+Icon={_plain(_icon())}
+NoDisplay=true
+StartupWMClass={_window()}
+"""}
+
+
 def _entry(mentat: Path) -> str:
-    # StartupWMClass: what Chromium names the window that `open_window` makes, so that the dock shows this icon for it
     return f"""{MARK}
 [Desktop Entry]
 Type=Application
@@ -104,7 +133,6 @@ Icon={_plain(_icon())}
 Terminal=false
 Categories=Development;
 Keywords=AI;agent;code;chat;
-StartupWMClass=127.0.0.1__mentat
 """
 
 
@@ -118,7 +146,8 @@ def install(wsl: bool) -> list[str]:
             icon = base64.b64encode((ICONS / "mentat.ico").read_bytes()).decode()
             _shortcut("put", _arguments(mentat), icon=icon)
             return ['mentat is in the Windows Start menu: search for "mentat"']
-        _put(_desktop(), _entry(mentat))
+        for file, text in _entries(mentat).items():
+            _put(file, text)
         _icon().parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ICONS / "mentat.svg", _icon())
     except (OSError, ValueError) as e:
@@ -132,7 +161,7 @@ def installed(wsl: bool) -> bool:
     try:
         if wsl:
             return bool(mentat) and _shortcut("same", _arguments(mentat)) == "yes"
-        return bool(mentat) and _icon().is_file() and _desktop().read_text(encoding="utf-8") == _entry(mentat)
+        return bool(mentat) and _icon().is_file() and all(f.read_text(encoding="utf-8") == text for f, text in _entries(mentat).items())
     except (OSError, ValueError):
         return False
 
@@ -149,6 +178,8 @@ def remove(wsl: bool) -> list[str]:
             said.append("Your own services may still start before you log in. To end that: loginctl disable-linger")
     if (pid := _page()) and _stop(pid):
         said.append("mentat's page is stopped")
+    if _ours(hidden := _desktop().with_name("mentat-window.desktop")):
+        hidden.unlink()
     if _ours(_desktop()):
         _desktop().unlink()
         _icon().unlink(missing_ok=True)
@@ -169,7 +200,7 @@ def remove(wsl: bool) -> list[str]:
 SHORTCUT = r"""
 $ErrorActionPreference = 'Stop'; $v = [Console]::In.ReadLine() | ConvertFrom-Json;
 $menu = [Environment]::GetFolderPath('Programs'); $dir = Join-Path $env:LOCALAPPDATA 'mentat'; $icon = Join-Path $dir ($v.distro + '.ico');
-$start = '-d ' + [char]34 + $v.distro + [char]34 + ' '; $shell = New-Object -ComObject WScript.Shell; $s = $null; $free = $null;
+$start = '-d ' + $v.distro + ' '; $shell = New-Object -ComObject WScript.Shell; $s = $null; $free = $null;
 foreach ($name in 'mentat.lnk', ('mentat (' + $v.distro + ').lnk')) {
   $at = Join-Path $menu $name;
   if (-not (Test-Path -LiteralPath $at)) { if (-not $free) { $free = $at }; continue };
@@ -221,8 +252,11 @@ def _shortcut(do: str, arguments: str = "", **more: str) -> str:
 
 
 def _arguments(mentat: Path) -> str:
-    """For wslg.exe, which starts a program in WSL without a console window. bash -l: with the person's PATH."""
-    return f'-d "{_distro()}" -u "{_plain(_name())}" --cd ~ -- bash -lc "exec {shlex.quote(_plain(mentat))} web --app"'
+    """For wslg.exe, which starts a program in WSL without a console window. It takes quotes around a name for a part of
+    the name (WSL 3.0.5: "no distribution with the supplied name"). bash -l: with the person's PATH."""
+    if re.search(r"\s", _name()):
+        raise ValueError(f"{_name()!r} has a space in it, which WSL can't take")
+    return f'-d {_distro()} -u {_plain(_name())} --cd ~ -- bash -lc "exec {shlex.quote(_plain(mentat))} web --app"'
 
 
 # ---------- the start with the computer ----------
@@ -303,9 +337,13 @@ def boot(on: bool | None = None) -> bool:
     mentat = program()
     if _sudo() or not mentat:
         raise ValueError(SUDO if _sudo() else "The mentat command isn't installed")
-    before = _unit().read_text(encoding="utf-8") if boot() else None
+    before, unit = _unit().read_text(encoding="utf-8") if boot() else None, _service(mentat)
     try:
-        _put(_unit(), _service(mentat))
+        if before is None and not _unit().exists():  # its link first: killed between the two, it would look turned off for good
+            wants.parent.mkdir(parents=True, exist_ok=True)
+            wants.unlink(missing_ok=True)
+            wants.symlink_to(_unit())
+        _put(_unit(), unit)
     except OSError as e:
         raise ValueError(str(e)) from None
     taken = False
@@ -530,7 +568,9 @@ def open_window(address: str, wsl: bool) -> bool:
     env = screen()
     if not has_screen(env):
         return False
-    app = next((b for b in BROWSERS if shutil.which(b)), None)
+    if _ours(_desktop()) and not installed(False):
+        install(False)  # another browser or kind of desktop since: the dock knows the window by another name
+    app = _browser()
     with _Once(address) as once:
         threading.Thread(target=once.serve_forever, args=(0.05,), daemon=True).start()
         here = f"http://127.0.0.1:{once.server_port}/mentat?{once.token}"

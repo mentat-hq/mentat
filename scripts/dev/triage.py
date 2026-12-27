@@ -16,7 +16,7 @@ REPO = ("mentat-hq", "mentat")
 MODEL = os.environ.get("TRIAGE_MODEL", "")  # empty: the model mentat runs on this machine
 DIR = os.path.expanduser("~/.local/share/mentat/triage")
 FIELDS = ("Priority", "Effort", "Agent")
-RULES = """You triage GitHub issues for mentat, a local-only coding agent for VS Code (orchestrator + worker on a 12B model).
+RULES = """You triage GitHub issues for mentat, a local-only coding agent (orchestrator + worker on a 12B model).
 Pick one value for each:
 Type: Bug (something is broken or wrong), Feature (new capability or UX), Task (chore, docs, cleanup, benchmark, maintenance).
 Priority: P1 (do first: breaks the main flow, data loss, blocks other work, or the person asked for it soon), P2 (soon: real annoyance or planned feature), P3 (whenever: polish, ideas, research).

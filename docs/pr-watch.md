@@ -1,13 +1,13 @@
 # PR watch: why did my PR go red?
 
-When "CI" or "real-vscode" fails on a PR, `.github/workflows/pr-watch.yml` keeps one comment on it (from
+When "CI" fails on a PR, `.github/workflows/pr-watch.yml` keeps one comment on it (from
 `github-actions[bot]`, starting `<!-- mentat-pr-watch`). It shows each failing job, its first error line, the kind of
 failure, whether a retry can help, and about 40 log lines around the error. Agents watching a PR get it like any
 comment: read it before opening logs.
 
 | Kind | Means | Do |
 |---|---|---|
-| `test-fail` | a test, syntax check or real VS Code recipe failed | reproduce locally, fix, push |
+| `test-fail` | a test, syntax check or screen recipe failed | reproduce locally, fix, push |
 | `timeout` | the job hit `timeout-minutes` (a cancel near the limit counts) | find what got slower vs main; no retry |
 | `fidelity` | a state this PR changed scores under 90 | fix the UI; a re-run re-scores the same screenshots |
 | `stale-approval` | the states under 90 have no mockup or fail on main too | the person approves (docs/mockups.md); never re-approve to go green |
@@ -37,7 +37,7 @@ doesn't compare with main, so an old approval that fails there too shows as `fid
 
 ## Flake ledger
 A flake is a commit that failed and then passed the same workflow. `.github/workflows/flake-ledger.yml` logs every
-finished CI and real-vscode run on the `flake-ledger` branch; its
+finished CI run on the `flake-ledger` branch; its
 [README](https://github.com/mentat-hq/mentat/blob/flake-ledger/README.md) lists the last 7 days, worst first. Bold =
 3 or more times: file one issue for it (the script never does). Try it: `scripts/flake_ledger.py RUN_ID ATTEMPT --dry-run`.
 
