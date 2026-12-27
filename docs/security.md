@@ -20,8 +20,8 @@ A command that the model wants to run takes this way, in `run_command` in `works
    `view` in `sietch.py` what it can see. A plain `git push` or `gh` command to a trusted repository runs beside it (`signin.py`).
 4. **After it:** `settle` in `sietch.py` turns off hooks and settings of git repositories that the command made or changed.
 
-A command you approve on a card runs outside the sandbox, with your rights. So does one you chose "always allow" for by its exact text,
-each later time. `docker`, `podman`, `kubectl`, `ssh` and other AI agents run outside it too, once you allowed them.
+A command you approve on a card runs outside the sandbox, with your rights, that one time. One you chose "always allow" for runs in the
+sandbox each later time. `docker`, `podman`, `kubectl`, `ssh` and other AI agents run outside it too, once you allowed them.
 
 ## The four modes
 

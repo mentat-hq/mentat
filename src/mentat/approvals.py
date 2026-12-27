@@ -474,8 +474,8 @@ def remember_options(ui, command: str) -> dict:
         return {"why": f"Asks every time: {why}"}
     if _destroys(ui, cmd):
         return {"why": hands_off_card_why(ui, cmd)}
-    if getattr(ui, "force_card", False):  # the sandbox stopped a write outside: only this exact text may skip it
-        return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
+    if getattr(ui, "force_card", False):  # a yes runs it outside the sandbox, once: the files it uses can change later
+        return {}
     if to := _uploads(ui, cmd):
         from . import sites
         site = sites.on_card(ui, cmd)
@@ -490,6 +490,8 @@ def remember_options(ui, command: str) -> dict:
     need = _chain_prefixes(ui, cmd)
     if need:  # `ps aux | grep x`: remember `ps`, so the next ps pipe doesn't ask again (grep is already allowed)
         return {"chat": True, "project": {"kind": "prefix", "rule": ", ".join(need), "parts": need}}
+    if _always_outside(ui, cmd) is None:
+        return {}
     return {"chat": True, "project": {"kind": "exact", "rule": cmd}}
 
 _BLIND = {"cd", "pushd", "popd", "eval", "exec", "source", ".", "sudo", "su", "doas", "xargs", "parallel",
@@ -597,8 +599,16 @@ def _assign_why(ui, val: str, zones: list[Path]) -> str:
 def hands_off_card_why(ui, command: str) -> str:
     """The line on a Hands-off approval card that says why this command still asks (#302): only the reason."""
     from . import outside
-    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else ""
+    why = hands_off_asks(ui, command) if getattr(ui, "hands_off", None) else _preset_why(ui, command)
     return outside.why(ui, command, "I" + why[1:] if why.startswith("it") else why)
+
+def _preset_why(ui, command: str) -> str:
+    """Why an Aggressive preset asks before this command."""
+    acc = getattr(ui, "access", None)
+    if acc is None or not runs_most(ui) or preset_asks(ui, command):
+        return ""
+    return (f"it {why}" if (why := push_overwrites(command)) else f"it sends data to {to}" if (to := _uploads(ui, command))
+            else _destroys(ui, command) or hands_off_why(ui, command, acc.folders))
 
 # Programs that hand the work to something outside the sandbox: another computer, root, a service or Windows.
 _LEAVES_SANDBOX = {"docker", "docker-compose", "podman", "kubectl", "ssh", "scp", "sftp", "slogin", "sshpass", "autossh",
@@ -1690,7 +1700,7 @@ def preset_runs(ui, command: str) -> bool:
     if preset_asks(ui, cmd):
         return False
     acc = getattr(ui, "access", None)
-    if always_ask_reason(cmd, acc):
+    if always_ask_reason(cmd, acc) or _uploads(ui, cmd) or _destroys(ui, cmd):
         return False
     from . import other_agents
     ai = other_agents.every_started(cmd)  # `allow: ["npx"]` doesn't name the agent that npx starts
@@ -1712,15 +1722,19 @@ def list_zones(ui) -> list[Path]:
     acc = getattr(ui, "access", None)
     return list(dict.fromkeys((acc.folders if acc is not None else []) + list(getattr(ui, "hands_off", None) or [])))
 
+def runs_most(ui) -> bool:
+    """Hands-off or an Aggressive preset: most commands run without a card, so what sends or deletes data asks."""
+    return bool(getattr(ui, "hands_off", None) or getattr(ui, "auto_edit", False) and (getattr(ui, "auto_preset", None) or {}).get("aggressive"))
+
 def _uploads(ui, command: str) -> str:
-    """The other computer a command in Hands-off sends data to: a remembered `curl` doesn't cover that, only its exact text."""
+    """The other computer such a command sends data to: a remembered `curl` doesn't cover that, only its exact text."""
     from . import uploads
-    return uploads.sends_to(ui, command) if getattr(ui, "hands_off", None) else ""
+    return uploads.sends_to(ui, command) if runs_most(ui) else ""
 
 def _destroys(ui, command: str, here: Path | None = None) -> str:
-    """Why a command in Hands-off would delete data in a database, or "". No remembered rule but its exact text covers that."""
+    """Why a command would delete data in a database where most run without a card, or "". No remembered rule but its exact text covers that."""
     acc = getattr(ui, "access", None)
-    if not getattr(ui, "hands_off", None):
+    if not runs_most(ui):
         return ""
     here = here or (acc.root if acc is not None else Path.cwd())
     try:
@@ -1737,24 +1751,81 @@ def runs_unasked(ui, command: str) -> str:
         return ""
     return why
 
+# What sort and rg take that starts a program, also shortened.
+_STARTS_ONE = re.compile(r"sort\b.*--co|rg\b.*--(?:pre|hostname-b)", re.S)
+_QUOTED = re.compile(r"\\.|'[^']*'|\"((?:\\.|[^\"\\])*)\"", re.S)
+
+def _may_start_one(part: str) -> bool:
+    """sort or rg that may start another program: by an option, or by words that only the shell knows ($X, *, {a,b})."""
+    if not re.match(r"(?:sort|rg)\b", part):
+        return False
+    return bool(_STARTS_ONE.match(re.sub(r"['\"\\]", "", part)) or re.search(r"[{*?\[]", _QUOTED.sub("", part))
+                or re.search(r"\$['\"]", part) or re.search(r"\$[\w({]|`", _QUOTED.sub(lambda m: m[1] or "", part)))
+
+def _own_places(ui) -> list[Path]:
+    """The folders that mentat may change without a card."""
+    acc = getattr(ui, "access", None)
+    return [] if acc is None else [acc.root, acc.runs_in or acc.root, *list_zones(ui)]
+
+def outside_path(ui, path: str) -> str:
+    """PATH, or a variable like it, for a command that a rule lets run outside the sandbox: without the project's folders,
+    where a file could stand in for this program or for one that it starts."""
+    acc = getattr(ui, "access", None)
+    if acc is None:
+        return path
+    at, places = acc.runs_in or acc.root, _own_places(ui)
+    return os.pathsep.join(x for x in path.split(os.pathsep) if not any(
+        access_mod._under(p, f) for p in (Path(os.path.normpath(at / x)), (at / x).resolve()) for f in places))
+
+def _works_elsewhere(ui, command: str, names: set[str]) -> bool:
+    """Only `names`, and filters after them, so the sandbox would just get in their way."""
+    command, progs = command.strip().replace("$(pwd)", "."), set()
+    for part in split_chain(command) or [text for text, _ in each_command(command)]:
+        progs.add((part.split(None, 1) or [""])[0])
+        if _may_start_one(part):
+            return False
+    return bool(progs & names) and progs <= names | _FILTERS and not any(_only_here(ui, x) for x in progs)
+
+def _only_here(ui, prog: str) -> bool:
+    """This program is a file in the project, which a .envrc can put in PATH, and there is no other: outside_path skips it."""
+    acc = getattr(ui, "access", None)
+    if acc is None:
+        return False
+    at, path = acc.runs_in or acc.root, (acc.direnv_env() or os.environ).get("PATH") or os.defpath
+    if own := shutil.which(prog, path=outside_path(ui, path)):
+        return any(access_mod._under(Path(own).resolve(), f) for f in _own_places(ui))
+    return bool(shutil.which(prog, path=os.pathsep.join(str(at / x) for x in path.split(os.pathsep))))
+
+def _always_outside(ui, command: str) -> bool | None:
+    """Whether an "always" for this exact text runs outside the sandbox. None: it names docker, ssh or an AI agent, which fail
+    in there, with something else that must not run outside. So it asks each time."""
+    from . import other_agents
+    names = _ELSEWHERE | set(other_agents.AGENTS)
+    if _works_elsewhere(ui, command, names):
+        return True
+    named: list[str] = []
+    other_agents.started(command, hit=lambda prog, _: named.append(prog) or "" if prog in names else "")
+    return None if any(not _only_here(ui, x) for x in named) else False
+
 def _unasked(ui, command: str) -> str:
     """Why this command runs without a card: "list", "hands-off", "preset", "calc", or "" when it asks. Sets
     ui.sandbox, the folders it may write to (ReadOnly: read); None runs it as is."""
+    from . import other_agents
     ui.sandbox = None
     # A preset's `ask` list wins over the safe allowlist and remembered approvals: "always asks" means a card.
     if not preset_asks(ui, command):
-        if _remembered_exact(ui, command):
-            return "list"  # the person approved this very text, also when it writes outside
+        if _remembered_exact(ui, command):  # the person approved this text, not what its files say by now: it gets the sandbox too
+            outside = _always_outside(ui, command)
+            ui.sandbox = list_zones(ui) or None if outside is False else None
+            return "" if outside is None else "list"
         acc = getattr(ui, "access", None)
         if getattr(ui, "hands_off", None) and acc is not None and _opens_key(ui, _parts_and_folders(ui, command, acc.root)):
             return ""
         if not _uploads(ui, command) and not _destroys(ui, command) and (_auto_allowed(ui, command) or remembered(ui, command)):
-            progs = {p.split(None, 1)[0] for p in split_chain(command.strip()) or [command.strip()]}
             # docker and ssh do their work outside any sandbox and keep state in the home folder.
-            if not (progs & _ELSEWHERE and progs <= _ELSEWHERE | _FILTERS):
+            if not _works_elsewhere(ui, command, _ELSEWHERE):
                 ui.sandbox = list_zones(ui) or None
             return "list"
-    from . import other_agents
     if other_agents.allowed(ui, command):
         return "hands-off"
     why = "hands-off" if not hands_off_asks(ui, command) else "preset" if preset_runs(ui, command) else ""

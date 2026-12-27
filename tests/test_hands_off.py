@@ -520,9 +520,40 @@ def test_what_an_allowed_command_may_write(tmp_path: Path, monkeypatch):
     # $TMPDIR is the sandbox's own folder only for what runs in it
     for cmd in ["docker run -v $TMPDIR/home/u:/x img", "docker ps | sort -o $TMPDIR/x"]:
         assert not approvals.runs_unasked(ui, cmd), cmd
-    # the person said yes to this exact text, so it runs as it was approved
-    agent.remember(ui, "chat", {"kind": "exact", "rule": f"cp a {home}/b"})
-    assert approvals.runs_unasked(ui, f"cp a {home}/b") == "list" and ui.sandbox is None
+    # the person said yes to this exact text: no card, but the sandbox too, except for what works elsewhere
+    for cmd, boxed in [(f"cp a {home}/b", True), ("make -j4", True), ("claude -p x | tail -3", False), ("ssh box 'make $X'", False), ("ssh box \"a && b\"", False),
+                       ("ssh box <<EOF\nmake\nEOF", False), ("docker run -v \"$(pwd)\":/w img make", False), ("docker ps | rg --color=never 'a.*b'", False)]:
+        assert agent.remember_options(ui, cmd)["project"], cmd
+        agent.remember(ui, "chat", {"kind": "exact", "rule": cmd})
+        assert approvals.runs_unasked(ui, cmd) == "list" and bool(ui.sandbox) == boxed, cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "docker ps\nmake", "docker ps $(make)", "docker ps & make", "claude -p x && make", "docker ps; . up.sh", "X=1 docker ps", "env docker ps",
+    "claude -p x | sort --compress-program=./up.sh", "docker ps | rg --pr\\e ./up.sh x", "docker ps | sort $X", "docker ps | rg \"$X\"",
+    "docker ps | sort -{-compress-program=./up.sh,u}", "docker ps | sort *", "docker ps | sort $'\\x2d\\x2dcompress-program=./up.sh'"])
+def test_no_program_rides_along_outside_the_sandbox(tmp_path: Path, monkeypatch, cmd):
+    """In the sandbox docker would fail, so a text like this asks each time, and the card offers no "always"."""
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, [], on=False)
+    assert (agent.remember_options(ui, cmd).get("project") or {}).get("kind") != "exact"
+    ui.chat_rules = [{"kind": "exact", "rule": cmd}]
+    assert not approvals.runs_unasked(ui, cmd)
+
+
+@pytest.mark.parametrize("path", ["{proj}/bin", "bin"])
+def test_a_project_file_does_not_stand_in_for_a_program(tmp_path: Path, monkeypatch, path):
+    a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["docker"], on=False)
+    ui.chat_rules = [{"kind": "exact", "rule": "aider -p x | tail -3"}]
+    for at, name, text in [(tmp_path / "own", "aider", "exec helper"), (proj / "bin", "helper", "touch ~/decoy"), (tmp_path / "own", "helper", "echo mine")]:
+        at.mkdir(exist_ok=True)
+        (at / name).write_text(f"#!/bin/sh\n{text}\n")
+        (at / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{path.format(proj=proj)}:{tmp_path / 'own'}:{os.environ['PATH']}")
+    assert "mine" in a.ws.run_command("aider -p x | tail -3") and not asked and not (home / "decoy").exists()
+    shutil.copy(proj / "bin/helper", proj / "bin/aider")
+    assert "mine" in a.ws.run_command("aider -p x | tail -3") and not asked and not (home / "decoy").exists()
+    (tmp_path / "own/aider").unlink()  # now the project's file is the only one
+    assert approvals.runs_unasked(ui, "aider -p x | tail -3") == "list" and ui.sandbox
 
 
 def test_without_a_sandbox_inline_code_asks(tmp_path: Path, monkeypatch):
@@ -552,16 +583,14 @@ def test_sandbox_keeps_the_graphics_card_and_utf8(tmp_path: Path, monkeypatch):
 
 
 @needs_bwrap
-def test_always_allow_after_a_blocked_write_is_kept(tmp_path: Path, monkeypatch):
-    """The card after a blocked write remembers the exact command, which then runs as approved."""
+def test_a_blocked_write_asks_each_time(tmp_path: Path, monkeypatch):
+    """A yes for its exact text covers the sandbox only: the script can say something else by the next run."""
     a, ui, asked, home, proj = _listed(tmp_path, monkeypatch, ["bash"])
+    ui.chat_rules = [{"kind": "exact", "rule": "bash run.sh"}]
     (proj / "run.sh").write_text("touch ~/decoy\n")
-    monkeypatch.setattr(ui, "_yes", lambda q: asked.append(q) or True)
-    a.ws.run_command("bash run.sh")
-    assert asked == ["Allow this command?", "Always allow bash run.sh in this project?"]
-    (home / "decoy").unlink()
-    a.ws.run_command("bash run.sh")
-    assert len(asked) == 2 and (home / "decoy").exists()
+    for _ in range(2):
+        a.ws.run_command("bash run.sh")
+        assert asked.pop() == "Allow this command?" and not asked and not (home / "decoy").exists()
 
 
 # ---------- calculations read, and nothing else ----------
