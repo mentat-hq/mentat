@@ -442,12 +442,15 @@ def test_offline_uninstall_and_fresh_without_ollama(home, monkeypatch, tmp_path,
     assert (tmp_path / "models" / "gemma4-12b").exists()  # only `--models` deletes those
 
 
-def test_uninstall_takes_the_program_and_asks_before_chats_and_models(home, monkeypatch, tmp_path, capsys):
+def test_uninstall_takes_the_program_and_asks_before_what_is_yours(home, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli.ollama, "installed", lambda: False)
     monkeypatch.setattr(offline, "turn_off", lambda r: None)
     share, tool, asked = home.parent, tmp_path / "tools" / "mentat", []
     (share / "sessions").mkdir(parents=True, exist_ok=True)
     (share / "sessions" / "a.json").write_text("{}")
+    mine = tmp_path / "settings"
+    mine.mkdir(), (mine / "rules.md").write_text("mine")
+    monkeypatch.setattr(cli.settings, "folder", lambda: mine)
     tool.mkdir(parents=True)
     (tool / "uv-receipt.toml").write_text("")
     monkeypatch.setattr(cli.sys, "prefix", str(tool))
@@ -457,9 +460,10 @@ def test_uninstall_takes_the_program_and_asks_before_chats_and_models(home, monk
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
     monkeypatch.setattr("builtins.input", lambda q: asked.append(q) or ("y" if len(asked) == 1 else ""))
     assert cli.main(["uninstall"]) == 0 and ran == [["tool", "uninstall", "mentat"]]
-    assert len(asked) == 3 and (share / "sessions" / "a.json").exists() and (tmp_path / "models" / "gemma4-12b").exists()
-    assert "your chats" in capsys.readouterr().out
-    assert cli.main(["uninstall", "--yes", "--chats", "--models"]) == 0  # a second time does no harm
+    assert len(asked) == 4 and (mine / "rules.md").exists() and (share / "sessions" / "a.json").exists() and (tmp_path / "models" / "gemma4-12b").exists()
+    assert "your settings and rules" in (said := capsys.readouterr().out) and "your chats" in said
+    assert cli.main(["uninstall", "--yes", "--chats", "--models"]) == 0 and mine.exists()  # a second time does no harm
+    assert cli.main(["uninstall", "--yes", "--settings"]) == 0 and not mine.exists() and "your settings" not in capsys.readouterr().out.split("Done.")[-1]
     assert not (share / "sessions").exists() and not (tmp_path / "models" / "gemma4-12b").exists()
 
 

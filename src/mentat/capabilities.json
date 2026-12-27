@@ -381,6 +381,7 @@
     "uninstall --chats",
     "uninstall --dry-run",
     "uninstall --models",
+    "uninstall --settings",
     "uninstall --yes"
    ],
    "ui": [],
