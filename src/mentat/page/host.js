@@ -7,7 +7,11 @@
   if (code) history.replaceState(null, "", "/");  // before anything else: gone from the address and from history
 
   const light = matchMedia("(prefers-color-scheme: light)");
-  const theme = () => { document.body.classList.toggle("vscode-light", light.matches); document.body.classList.toggle("vscode-dark", !light.matches); };
+  const theme = () => {  // data-theme: the person's choice, dark, light or computer (webhost.py)
+    const chosen = document.body.dataset.theme, on = chosen === "light" || (chosen === "computer" && light.matches);
+    document.body.classList.toggle("vscode-light", on);
+    document.body.classList.toggle("vscode-dark", !on);
+  };
   theme();
   light.addEventListener("change", theme);
 
@@ -42,7 +46,11 @@
       if (done) return;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      for (const line of lines) if (line) tell(JSON.parse(line));
+      for (const line of lines) {
+        if (!line) continue;
+        const m = JSON.parse(line);
+        if (m.type === "theme") { document.body.dataset.theme = m.value; theme(); } else tell(m);
+      }
     }
   };
   const enter = async () => {
