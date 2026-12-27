@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 
+import conftest
 import pytest
 
 from mentat import ssh, stopping
@@ -39,6 +40,8 @@ def host(request, tmp_path, monkeypatch):
     shell.symlink_to(request.param)
     env = {**os.environ, "HOME": str(tmp_path), "SHELL": str(shell), "TMUX_TMPDIR": str(tmp_path)}
     env.pop("TMUX", None)
+    if os.environ.get("GITHUB_ACTIONS"):  # the one test that needs the real sudo, only on GitHub's throwaway computer
+        env["PATH"] = env["PATH"].replace(conftest._BIN + os.pathsep, "")
 
     def run(_host, command, timeout, stdin=None, cancel=None):
         p = subprocess.Popen([shell, "-c", command], env=env, text=True, start_new_session=True,     # as sshd does
