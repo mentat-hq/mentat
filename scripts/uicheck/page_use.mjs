@@ -121,7 +121,7 @@ async function main() {
   }
   // The theme: dark until light is chosen, whatever the computer has
   const system = (value) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
-  const looks = () => run(`(() => { const c = getComputedStyle(document.documentElement); return (c.getPropertyValue("--vscode-foreground") === "#202020" && document.body.matches(".vscode-light") ? "light " : "dark ") + c.colorScheme; })()`);
+  const looks = () => run(`(() => { const c = getComputedStyle(document.documentElement); return (c.getPropertyValue("--vscode-foreground") === "#262220" && document.body.matches(".vscode-light") ? "light " : "dark ") + c.colorScheme; })()`);
   const choose = async (name) => { await click("#set-theme button", { dark: "Dark", light: "Light", computer: "Same" }[name]); await until(name + " chosen", () => run(`document.body.dataset.theme === "${name}"`)); };
   await system("light");
   ok(await looks() === "dark dark", "mentat is dark on a light computer");
