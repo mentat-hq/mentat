@@ -317,8 +317,15 @@ def _signins(home: Path, zones: list[Path] = ()) -> list[Path]:
 
 
 def _agent_sockets() -> list[str]:
-    """What git signs commits with."""
-    return [f"/run/user/{os.getuid()}/gnupg"]
+    """What git signs commits with: gpg's agent and its list of keys. Not the program beside them, which fetches keys from any address."""
+    at = f"/run/user/{os.getuid()}/gnupg"
+    return [f"{d}/{n}" for d in (at, *glob.glob(f"{at}/d.*")) for n in ("S.gpg-agent", "S.keyboxd")]
+
+
+def without_lookups() -> list[str]:
+    """bwrap's options for a room without a network: no socket of a service that looks names up, only the files beside it."""
+    return [w for d in ("/run/systemd/resolve", "/run/nscd") if os.path.isdir(d)
+            for w in ("--tmpfs", d, *(x for f in glob.glob(f"{d}/*") if os.path.isfile(f) for x in ("--ro-bind-try", f, f)), "--remount-ro", d)]
 
 
 def tmp_socket(p: Path) -> bool:
@@ -552,7 +559,7 @@ def _settings_in(git: Path, places: list[Path], top: Path | None = None, make: b
             files = [git / origin.removeprefix("file:")] if origin.startswith("file:") else []
             hooks = [(top or z) / os.path.expanduser(value) for z in places] if key == "core.hookspath" and value else []
             for p in (Path(os.path.normpath(x)).resolve() for x in (*files, *hooks)):
-                if not any(_in(p, z) and p != z for z in places) or _in(git, p) or p in (git / "config", git / "config.worktree"):
+                if not any(_in(p, z) and p != z for z in places) or make and _in(git, p) or p in (git / "config", git / "config.worktree"):
                     continue
                 if hooks:
                     p = p.parent if p.name == "_" and p.parent not in places else p  # husky's start the ones in the folder above
@@ -783,7 +790,7 @@ def _state(git: Path, zones: list[Path]) -> str:
         config, top = "", git
     for p in dict.fromkeys([git / "hooks", *(p for t in (top, *_trees(git, zones)) for p in _settings_in(git, list(map(Path, zones)), t, make=False))]):
         for d in (p, p / "_"):  # husky's are one deeper
-            if d.is_symlink() or d.is_file():
+            if d.is_symlink() or d.is_file() or d.is_dir() and not os.access(d, os.R_OK):  # git can start one in a folder that can't be listed
                 names[str(d)] = text(d)
             real = Path(os.path.realpath(d))
             for f in d.iterdir() if d.is_dir() and inside(real) and os.access(d, os.R_OK) else ():

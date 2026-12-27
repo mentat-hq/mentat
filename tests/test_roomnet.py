@@ -68,6 +68,18 @@ except OSError: print("no name")
     assert "OUT" not in out and out.count("Network is unreachable") == 2 and "no name" in out and "http://127.0.0.1:" in out, out
 
 
+def test_no_service_here_looks_something_up(room):
+    out = room("""
+import glob, os, socket
+for f in ["/run/systemd/resolve/io.systemd.Resolve", "/run/nscd/socket", *glob.glob(f"/run/user/{os.getuid()}/gnupg/**", recursive=True)]:
+    s = socket.socket(socket.AF_UNIX); s.settimeout(3)
+    try: s.connect(f); print("OPEN", os.path.basename(f))
+    except OSError: pass
+print("text", len(open("/etc/resolv.conf").read()) > 0)
+""")
+    assert set(out.splitlines()) <= {"OPEN S.gpg-agent", "OPEN S.keyboxd", "text True"} and "text True" in out, out
+
+
 def test_the_gate_answers_for_a_site(room):
     ask = "import urllib.request as u\ntry: print(u.build_opener(u.ProxyHandler({'http': __import__('os').environ['HTTP_PROXY']})).open('http://grafana.corp:%d/').read())\nexcept Exception as e: print(e)"
     assert "grafana.corp:3999 is not a trusted site" in room(ask % 3999)
