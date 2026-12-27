@@ -4769,20 +4769,22 @@
     });
     await d.busy;
   }
+  var hush = (d) => notice({
+    notice: "unsaved " + d.path,
+    text: "",
+    gone: true
+  });
   function closed(d) {
-    if (d.open || docs.get(d.path) !== d) return;
-    const name = d.path.split(/[\\/]/).pop() ?? d.path, id = "unsaved " + d.path;
+    if (docs.get(d.path) !== d) return;
     if (!waits(d)) {
-      docs.delete(d.path);
-      notice({
-        notice: id,
-        text: "",
-        gone: true
-      });
+      hush(d);
+      if (!d.open) docs.delete(d.path);
       return;
     }
+    if (d.open) return;
+    const name = d.path.split(/[\\/]/).pop() ?? d.path;
     notice({
-      notice: id,
+      notice: "unsaved " + d.path,
       level: "warn",
       text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why}`,
       act: {
@@ -4844,6 +4846,7 @@
       void save(d);
     } else {
       d.ed.setText(theirs.text, true);
+      hush(d);
       tell({
         type: "file_saved",
         path: d.path
@@ -4968,7 +4971,10 @@
     show2();
   }
   function drop2() {
-    for (const d of docs.values()) clearTimeout(d.timer);
+    for (const d of docs.values()) {
+      clearTimeout(d.timer);
+      hush(d);
+    }
     docs.clear();
     now2 = null;
     window.mentatEditor?.forget();

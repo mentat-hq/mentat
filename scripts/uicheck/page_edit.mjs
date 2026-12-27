@@ -110,8 +110,11 @@ async function main() {
   await click("#dialogs button", "Open"); await shows("#dialogs", "cart.py can't be saved."); await shot("leave");
   await key("Escape"); await gone("#dialogs .dl-over");
   ok((await code()).trim() === "lost = 1", "another project doesn't open over it without a yes");
+  await click(".fv-clash button", "Keep mine"); await until("mine on the disk", () => read("cart.py") === "lost = 1\n"); await gone("#notices .dn > *");
+  ok(true, "once it is saved, the notice is gone");
+  await click(".cm-line", ""); await key("a", CTRL); await write("lost = 2\n"); fs.writeFileSync(file("cart.py"), "theirs = 3\n"); await spot(".fv-clash button", "Keep mine");
   web.kill();
-  await until("the last words", () => run(`document.querySelector(".page-typed")?.value === "lost = 1\\n"`)); await shot("over");
+  await until("the last words", () => run(`document.querySelector(".page-typed")?.value === "lost = 2\\n"`)); await shot("over");
   ok(true, "when mentat stops, what isn't saved stays on the page to copy");
   ok(!b.errors.length, "no script errors" + (b.errors.length ? ": " + b.errors[0] : ""));
   b.close();

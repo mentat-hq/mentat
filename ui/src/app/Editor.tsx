@@ -72,12 +72,14 @@ async function save(d: Doc): Promise<void> {
   });
   await d.busy;
 }
-/** After a save of a file that is closed already: what couldn't be saved isn't given up in silence. */
+const hush = (d: Doc): void => notice({ notice: "unsaved " + d.path, text: "", gone: true });
+/** After each save. Of a file that is closed already: what couldn't be saved isn't given up in silence. */
 function closed(d: Doc): void {
-  if (d.open || docs.get(d.path) !== d) return;
-  const name = d.path.split(/[\\/]/).pop() ?? d.path, id = "unsaved " + d.path;
-  if (!waits(d)) { docs.delete(d.path); notice({ notice: id, text: "", gone: true }); return; }
-  notice({ notice: id, level: "warn", text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why}`, act: { label: "Open it", press: () => tell({ type: "open_path", path: d.path }) } });
+  if (docs.get(d.path) !== d) return;
+  if (!waits(d)) { hush(d); if (!d.open) docs.delete(d.path); return; }
+  if (d.open) return;
+  const name = d.path.split(/[\\/]/).pop() ?? d.path;
+  notice({ notice: "unsaved " + d.path, level: "warn", text: `${name} isn't saved. ${d.clash ? "It changed while you typed." : d.why}`, act: { label: "Open it", press: () => tell({ type: "open_path", path: d.path }) } });
 }
 /** Before another project opens: false when the person would rather look after what can't be saved. */
 export async function mayLeave(): Promise<boolean> {
@@ -119,7 +121,7 @@ function pick(mine: boolean): void {
   const d = now, theirs = d?.clash;
   if (!d?.ed || !theirs) return;
   d.clash = null; d.rev = theirs.rev ?? "";
-  if (mine) { d.ed.saved(theirs.text); void save(d); } else { d.ed.setText(theirs.text, true); tell({ type: "file_saved", path: d.path }); }
+  if (mine) { d.ed.saved(theirs.text); void save(d); } else { d.ed.setText(theirs.text, true); hush(d); tell({ type: "file_saved", path: d.path }); }
   show(); d.ed.focus();
 }
 
@@ -171,7 +173,7 @@ export function asked(about: (path: string) => boolean): void {
 }
 /** Another project: the same names are other files there. Before the file is closed, and after. */
 export function drop(): void {
-  for (const d of docs.values()) clearTimeout(d.timer);
+  for (const d of docs.values()) { clearTimeout(d.timer); hush(d); }
   docs.clear(); now = null;
   window.mentatEditor?.forget();
 }
