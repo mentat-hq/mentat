@@ -3,9 +3,9 @@ had, its encoding and its byte order mark."""
 
 from __future__ import annotations
 
+import difflib
 import re
 from pathlib import Path
-
 
 UTF8 = (b"", "utf-8")   # (byte order mark, codec)
 _MARKS = ((b"\xff\xfe\0\0", "utf-32-le"), (b"\0\0\xfe\xff", "utf-32-be"), (b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
@@ -69,11 +69,16 @@ def keep(raw: str, new: str) -> str:
     tail = 0
     while tail < most + 1 - top and was[-1 - tail] == lines[-1 - tail]:
         tail += 1
-    # was[-1 - k] ends with ends[-k], so `tail` equal lines at the bottom settle the last tail - 1 endings; the one above
-    # them belongs to the last changed line.
-    after = max(tail - 1, 0)
-    out = []
+    # Between them, more than one place can have changed: a line that stayed keeps its ending wherever it is now.
+    low, high = len(was) - tail, len(lines) - tail
+    stay = {top + j + k: top + i + k for i, j, n in difflib.SequenceMatcher(None, was[top:low], lines[top:high], autojunk=False).get_matching_blocks()
+            for k in range(n)} if (low - top) * (high - top) <= 4_000_000 else {}
+    stay |= {i: i for i in range(top)} | {len(lines) - k: len(was) - k for k in range(1, tail + 1)}
+    until = [len(was)] * (len(lines) + 1)   # the old line that the next one that stayed was
+    for i in range(len(lines) - 1, -1, -1):
+        until[i] = stay.get(i, until[i + 1])
+    out, at = [], -1   # at: the old line that this one was, or takes the place of
     for i, line in enumerate(lines[:-1]):
-        left = len(lines) - 1 - i   # endings from here to the end of the file
-        out.append(line + (ends[-left] if left <= after else ends[max(0, min(i, len(ends) - after - 1))]))
+        at = stay.get(i, max(min(at + 1, until[i] - 1), 0))
+        out.append(line + ends[min(at, len(ends) - 1)])
     return "".join(out) + lines[-1]
