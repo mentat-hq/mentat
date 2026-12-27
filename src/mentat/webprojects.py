@@ -100,14 +100,14 @@ class Projects:
 
     def _leave(self, say) -> None:
         """The page's answer: yes, no, or that it asks the person."""
-        folders = self.wanted
+        folders, said = self.wanted, self.said  # opening takes a moment, and the next one to ask has its own queue
         if say in ("yes", "no"):
             self.wanted = []
         if say == "yes" and folders:
             why = "" if all(f.is_dir() for f in folders) else "That folder isn't there any more."
             if why := why or self.host.open(folders, lambda: self.host.publish({"type": "project", "path": str(folders[0]), "name": folders[0].name})):
                 self.host.notice("project_leave", "warn", why)
-        self.said.put(say)
+        said.put(say)
 
     def list(self, answer: dict) -> None:
         rows = self.host.state.projects()
