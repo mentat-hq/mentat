@@ -1621,7 +1621,7 @@ class Workspace:
             return None
         root = projects.of(self.root, p)
         if self.edit_check is None or self.edit_check.root != root:
-            self.edit_check = edittx.EditCheck(root, info=self.ui.info, top=self.root)
+            self.edit_check = edittx.EditCheck(root, info=self.ui.info, top=self.root, ui=self.ui)
         self.edit_check.cancel = self.cancel
         return self.edit_check
 
