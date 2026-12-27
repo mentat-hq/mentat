@@ -1,17 +1,14 @@
-// Compiles the panel's Solid views (TSX) into the readable files the extension ships, one per page, all committed:
-//   src/panel/*.tsx       -> vscode-extension/media/views.js         (the chat)
-//   src/worker-page/*.tsx -> vscode-extension/media/worker/views.js  (a worker's own editor tab)
-//   src/chats/*.tsx       -> vscode-extension/media/chats/views.js   (mentat's section in the Explorer)
-//   src/app/*.tsx         -> src/mentat/page/app.js                  (mentat's own page: what VS Code gives the panel there)
+// Compiles the panel's Solid views (TSX) into the readable files that mentat's page loads, both committed:
+//   src/panel/*.tsx -> src/mentat/page/media/views.js  (the chat, Overview and Settings)
+//   src/app/*.tsx   -> src/mentat/page/app.js          (what is around them: projects, files, menus, dialogs)
 // Each file x.tsx there becomes window.mentatViews.x, so adding a view needs no list. Shared parts go in src/shared/.
 //   npm ci --ignore-scripts --prefix ui     once
 //   node ui/build.mjs                       after every change in ui/src
 //   node ui/build.mjs --watch               the same again after every save
 //   npm run check --prefix ui               CI: the types (tsc), then --check: the committed files are what their
 //                                           source gives, and no source escapes the types
-//   node ui/build.mjs --dev DIR             Solid's development build of the chat and the worker's tab, as DIR/views.js and
-//                                           DIR/worker/views.js for the headless tests: it warns when a value would
-//                                           never update
+//   node ui/build.mjs --dev DIR             Solid's development build of both, as DIR/views.js and DIR/app.js, for the headless
+//                                           tests: it warns when a value would never update
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,8 +16,8 @@ import { transform } from "@solidjs/compiler";
 import { build } from "esbuild";
 
 const UI = path.dirname(fileURLToPath(import.meta.url));
-const EXT = path.join(UI, "..", "vscode-extension");
-const PAGES = { panel: path.join(EXT, "media", "views.js"), "worker-page": path.join(EXT, "media", "worker", "views.js"), chats: path.join(EXT, "media", "chats", "views.js"), app: path.join(UI, "..", "src", "mentat", "page", "app.js") };
+const PAGE = path.join(UI, "..", "src", "mentat", "page");
+const PAGES = { panel: path.join(PAGE, "media", "views.js"), app: path.join(PAGE, "app.js") };
 const at = process.argv.indexOf("--dev"), dev = at > 0 ? process.argv[at + 1] : "", check = process.argv.includes("--check");
 
 const jsx = { name: "solid-tsx", setup(b) {
@@ -60,9 +57,8 @@ async function bundle(page) {
 
 async function run() {
   if (dev) {
-    fs.mkdirSync(path.join(dev, "worker"), { recursive: true });
-    fs.writeFileSync(path.join(dev, "views.js"), await bundle("panel"));
-    fs.writeFileSync(path.join(dev, "worker", "views.js"), await bundle("worker-page"));
+    fs.mkdirSync(dev, { recursive: true });
+    for (const [page, file] of Object.entries(PAGES)) fs.writeFileSync(path.join(dev, path.basename(file)), await bundle(page));
     return;
   }
   const bad = check ? escapes() : [];

@@ -1,32 +1,29 @@
 # UI mockups and the fidelity gate
 
-Every state of the chat panel has a mockup: a picture of it drawn from the real panel code with the fake model
+Every state of mentat's page has a mockup: a picture of it drawn from the real page with the fake model
 (`scripts/uicheck/run.mjs`). The mockups serve two purposes:
 
-1. **The spec for the real thing.** In CI (workflow `real-vscode`, only by hand since Dec 26 2026) every state drawn in real VS Code is scored 0-100
-   against its *approved* mockup. Under 90 fails the run.
+1. **The spec for the real thing.** Every state is scored 0-100 against its *approved* mockup, by hand before a UI pull
+   request. Under 90 fails.
 2. **A place to try ideas before building them.** A proposal is a recipe that draws a new idea over the real
-   panel.
+   page.
 
 The pictures the person looks at are kept in [one place](#the-one-place-for-pictures).
 
 ## Workflow & Roles
 
 1. **Core tier (`Opus` / `Neon High`)** builds the proposal mockup (`scripts/mockups/proposals/<name>.{json,css,js}`).
-2. **Frontier (`Fable` / `Carbon`)** reviews the mockup. The built UI is checked by the real VS Code run and the fidelity gate.
-3. **User** approves the rendered proposal before `vscode-extension/` edits.
+2. **Frontier (`Fable` / `Carbon`)** reviews the mockup. The built UI is checked by its recipes and the fidelity gate.
+3. **User** approves the rendered proposal before `ui/` or `src/mentat/page/` edits.
 4. **`mentat` (local 12B)** fixes bugs inside existing approved mockups or submits proposal-only PRs (`needs-review`, auto-merge not armed), and is blocked by CI from editing `scripts/mockups/approved.json`.
 
 ## A state
 
-A state is one `{"shot": "name"}` step of a recipe in `scripts/uicheck/recipes/` or `scripts/uicheck/real/`
-(not `"real": true`, which needs a real model). Its id is `<recipe>/<shot>`. To add a state, add a shot to a recipe or
-write a new recipe; `host` steps can put the panel in any state the extension can send (see
-`recipes/cards-and-errors.json`). A recipe with `"engine": "real"` (Settings with the extension's own answers, the view title: parts run.mjs's fake host has no copy of) is drawn in
-real VS Code by `vscode-real-check.mjs` instead, one window at VS Code's default sidebar width; its `{"frame": "settings"}`
-shots score the Settings page.
+A state is one `{"shot": "name"}` step of a recipe in `scripts/uicheck/recipes/`. Its id is `<recipe>/<shot>`. To add a state, add a shot to a recipe or
+write a new recipe; `host` steps can put the page in any state mentat can send (see
+`recipes/cards-and-errors.json`).
 
-The live line's quote is random, so both runners call `window.__mentat.pin()` after the panel loads (first quote
+The live line's quote is random, so the runner calls `window.__mentat.pin()` after the page loads (first quote
 every time). Anything else random or time-based in a state (a clock, an animation frame) can move or recolour a region a little.
 
 ## The one place for pictures
@@ -35,7 +32,7 @@ The current design of every screen is on one private page, https://claude.ai/art
 the project's shared folder, `/mnt/project-files/mentat-ui/current/` (in Claude's cloud threads, not in this repo):
 
 - `list.json` names every screen and says if it is in mentat, coming (approved, not built) or a new idea.
-- `img/` has the pictures, whole VS Code windows drawn from one build that holds every approved piece.
+- `img/` has the pictures, whole windows drawn from one build that holds every approved piece.
 - `README.md` says how to draw and update them.
 
 Whatever is replaced or turned down goes to `mentat-ui/rejected/`, next to it.
@@ -49,7 +46,7 @@ Whatever is replaced or turned down goes to `mentat-ui/rejected/`, next to it.
 ## Proposals
 
 `scripts/mockups/proposals/<name>.json` is a recipe with
-`"inject": ["x.css", "x.js"]`: files drawn over the real panel once it loads (see `conversation.*`; draw it with `node scripts/uicheck/run.mjs FILE --out DIR`). Proposals
+`"inject": ["x.css", "x.js"]`: files drawn over the real page once it loads (see `conversation.*`; draw it with `node scripts/uicheck/run.mjs FILE --out DIR`). Proposals
 are not tested in CI and have no fidelity score. Once the person approves one and it is built, delete the
 proposal and add a real recipe for it.
 
@@ -67,21 +64,21 @@ Every approved design is "coming" in `list.json`. This table has those with a re
 
 ## The fidelity gate
 
-`scripts/real-vscode-ci.sh --regions` saves, at every shot, the panel picture and its **named regions**: every
+`scripts/uicheck/run.mjs --regions` saves, at every shot, the picture and its **named regions**: every
 visible element with an id, plus the class selectors in `scripts/mockups/regions.mjs` (messages, cards,
 buttons, popovers, rail dots...), each with its box, computed text, background and border colours (opacity up
 the tree included), font size and text. Then `scripts/mockups/fidelity.mjs --real DIR`:
 
 1. reads which commit each state was approved at (`scripts/mockups/approved.json`, `default` unless the state
    is listed),
-2. if that commit's `vscode-extension/` is the same as the code under test, the real render *is* the approved
+2. if that commit's page is the same as the code under test, the picture *is* the approved
    look, so it is its own mockup and only quality defects can cost points;
-3. otherwise checks the commit out in a temporary worktree and draws the same recipes from it in real VS Code
-   (`--ext <worktree>/vscode-extension`, its own agent), on the same machine, so only mentat's code differs.
-   In CI a mockup drawn by an earlier passing run is used again while its approval, recipe, drawing code, VS Code
-   and runner image are the same and it still passes the gate (`--cache`). The merge queue also takes those of the PR's own run. The rest is drawn.
-   `--engine headless` draws them in headless Chromium instead (quicker, a little less like VS Code);
-4. scores each state with `scripts/mockups/fidelity.py` and writes the table to the job summary.
+3. otherwise checks the commit out in a temporary worktree and draws the same recipes from it, on the same machine, so only
+   mentat's code differs;
+4. scores each state with `scripts/mockups/fidelity.py` and writes the table to `summary.md`.
+
+The commits in `approved.json` are from before the page left VS Code (December 2026) and can't be drawn any more. The gate
+starts again once the person has approved the page's look there, in a pull request of its own.
 
 ### The score
 
@@ -112,25 +109,18 @@ third. Regions must be tagged (an id or a selector in `regions.mjs`) to be compa
 
 ### Coverage: nothing ships without a mockup
 
-The gate also fails when the panel has an element that no state shows. fidelity.mjs collects every id the
-panel's code gives an element (`id="..."` in media/panel.html, `id=` in ui/src and
-rail.js) and checks that each one is visible in at least one real state. A new button, chip, popover or view
+The gate also fails when the page has an element that no state shows. fidelity.mjs collects every id the
+page's code gives an element (`id="..."` in media/panel.html, `id=` in ui/src and
+rail.js) and checks that each one is visible in at least one state. A new button, chip, popover or view
 therefore needs a recipe shot in scripts/uicheck/recipes/ (and so an approved mockup)
-before it can merge. The few that real VS Code cannot drive are listed under `"exempt"` in catalog.json, each
+before it can merge. The few that no recipe can show are listed under `"exempt"` in catalog.json, each
 with the reason; the summary notes exempt ids that left the code.
 
 ### Where the scores go
 
-A run of the real-vscode workflow writes (the comment and the history only came with PRs and merges, until Dec 26 2026):
-
-- **Job summary**: the full table (state, score, structure, layout, style, SSIM, defects, worst region) and coverage.
-- **Sticky PR comment** (`<!-- mentat-ui-fidelity -->`, edited in place each run): pass or fail, the states under
-  the gate (or the lowest eight when all pass) with their worst region, and coverage.
-- **Artifact** `real-vscode-screenshots`: every real render, `fidelity/mockups/`, `fidelity/scores.json`, and
-  `fidelity/side-by-side/<state>.png` (mockup | actual | the actual screen with each changed area outlined) for each state under the gate.
-- **History**: each UI merge to main appends one JSON line (sha, time, pass count, min, mean, every state's
-  score, uncovered ids) to `scores.jsonl` on the `fidelity-history` branch, since main itself is PR-only:
-  `git fetch origin fidelity-history && git show FETCH_HEAD:scores.jsonl`.
+In the folder given with `--out`: `summary.md` (state, score, structure, layout, style, SSIM, defects, worst region, and coverage),
+`scores.json`, `mockups/`, and `side-by-side/<state>.png` (mockup | actual | the actual screen with each changed area outlined) for each
+state under the gate. Quote the score in the pull request.
 
 ### Stacked UI pull requests
 
@@ -151,11 +141,9 @@ branch>`. Opened earlier, its pictures are drawn on a main without the first pie
   Say in the PR which states were re-approved and why. Never loosen the scorer or the gate to pass.
 - A quality defect (contrast, clipped text) is a real flaw even if the mockup shares it: fix it.
 
-Run it locally the same way CI does:
+Run it:
 
 ```bash
-scripts/real-vscode-ci.sh --regions --out /tmp/rv
-node scripts/mockups/fidelity.mjs --real /tmp/rv --out /tmp/rv/fidelity
+node scripts/uicheck/run.mjs scripts/uicheck/recipes/*.json --regions --out /tmp/states
+node scripts/mockups/fidelity.mjs --real /tmp/states --out /tmp/fidelity
 ```
-
-Recipes CI cannot run in real VS Code (`"realSkip"`) have no fidelity score.

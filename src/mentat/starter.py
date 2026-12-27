@@ -169,7 +169,7 @@ def remove(wsl: bool) -> list[str]:
 SHORTCUT = r"""
 $ErrorActionPreference = 'Stop'; $v = [Console]::In.ReadLine() | ConvertFrom-Json;
 $menu = [Environment]::GetFolderPath('Programs'); $dir = Join-Path $env:LOCALAPPDATA 'mentat'; $icon = Join-Path $dir ($v.distro + '.ico');
-$start = '-d ' + [char]34 + $v.distro + [char]34 + ' '; $shell = New-Object -ComObject WScript.Shell; $s = $null; $free = $null;
+$start = '-d ' + $v.distro + ' '; $shell = New-Object -ComObject WScript.Shell; $s = $null; $free = $null;
 foreach ($name in 'mentat.lnk', ('mentat (' + $v.distro + ').lnk')) {
   $at = Join-Path $menu $name;
   if (-not (Test-Path -LiteralPath $at)) { if (-not $free) { $free = $at }; continue };
@@ -221,8 +221,11 @@ def _shortcut(do: str, arguments: str = "", **more: str) -> str:
 
 
 def _arguments(mentat: Path) -> str:
-    """For wslg.exe, which starts a program in WSL without a console window. bash -l: with the person's PATH."""
-    return f'-d "{_distro()}" -u "{_plain(_name())}" --cd ~ -- bash -lc "exec {shlex.quote(_plain(mentat))} web --app"'
+    """For wslg.exe, which starts a program in WSL without a console window. It takes quotes around a name for a part of
+    the name (WSL 3.0.5: "no distribution with the supplied name"). bash -l: with the person's PATH."""
+    if re.search(r"\s", _name()):
+        raise ValueError(f"{_name()!r} has a space in it, which WSL can't take")
+    return f'-d {_distro()} -u {_plain(_name())} --cd ~ -- bash -lc "exec {shlex.quote(_plain(mentat))} web --app"'
 
 
 # ---------- the start with the computer ----------

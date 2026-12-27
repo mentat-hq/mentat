@@ -183,7 +183,7 @@ SMOKE = {
     "demo": None,  # writes ~/mentat-demo; covered by test_demo.py
     "doctor": (["doctor"], "Machine:"),
     "update": (["update", "--dry-run"], "uv tool install"),
-    "try": (["try", "--status"], "dev:"),
+    "try": (["try", "--status"], "nothing tried yet"),
     "agent": (["agent", *AGENT, "say hello"], "Hi from the fake model."),  # hidden old name of the chat
     "offline": (["offline", "status"], "offline mode is"),
     "uninstall": (["uninstall", "--dry-run", "--yes"], "Done."),

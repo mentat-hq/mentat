@@ -440,45 +440,6 @@ def test_sandbox_tmp_cleans_up_on_process_exit_and_recreates(tmp_path):
     assert d2 and Path(d2).is_dir()
 
 
-def test_hatch_build_hook_finalize_removes_tmp_dir(tmp_path, monkeypatch):
-    import importlib.util
-    import sys
-    import types
-
-    for mod_name, attr in (
-        ("hatchling", None),
-        ("hatchling.builders", None),
-        ("hatchling.builders.hooks", None),
-        ("hatchling.builders.hooks.plugin", None),
-        ("hatchling.builders.hooks.plugin.interface", "BuildHookInterface"),
-        ("hatchling.metadata", None),
-        ("hatchling.metadata.plugin", None),
-        ("hatchling.metadata.plugin.interface", "MetadataHookInterface"),
-    ):
-        if mod_name not in sys.modules:
-            fake = types.ModuleType(mod_name)
-            if attr:
-                setattr(fake, attr, type(attr, (), {}))
-            monkeypatch.setitem(sys.modules, mod_name, fake)
-
-    spec = importlib.util.spec_from_file_location("hatch_build", Path(__file__).resolve().parents[1] / "hatch_build.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-
-    hook = mod.CustomBuildHook.__new__(mod.CustomBuildHook)
-    hook._target_name = "wheel"
-    monkeypatch.setattr(mod.CustomBuildHook, "target_name", property(lambda self: "wheel"), raising=False)
-    monkeypatch.setattr(mod.CustomBuildHook, "metadata", property(lambda self: types.SimpleNamespace(version="0.1.0")), raising=False)
-    monkeypatch.setattr(mod, "_vsix", lambda: types.SimpleNamespace(build=lambda src, out, ver: out.write_bytes(b"vsix")))
-
-    build_data = {"force_include": {}}
-    hook.initialize("standard", build_data)
-    tmp_dir = Path(hook._vsix_tmp_dir)
-    assert tmp_dir.is_dir()
-    hook.finalize("standard", build_data, str(tmp_path / "out.whl"))
-    assert not tmp_dir.exists()
-
-
 # ---------- allowed commands run in the sandbox too ----------
 
 def _listed(tmp_path: Path, monkeypatch, allow, on=True, yes=False):

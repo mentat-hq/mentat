@@ -277,7 +277,6 @@ def _installed_as(monkeypatch, direct_url):
         raw = None if direct_url is None else json.dumps(direct_url)
         return SimpleNamespace(read_text=lambda f: raw if f == "direct_url.json" else None)
 
-    monkeypatch.delenv("MENTAT_DEV_ROOT", raising=False)
     monkeypatch.setattr(importlib.metadata, "distribution", distribution)
 
 

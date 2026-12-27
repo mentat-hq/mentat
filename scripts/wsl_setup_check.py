@@ -1,4 +1,4 @@
-"""The whole `mentat setup` on a Windows PC that has neither WSL nor VS Code, then `mentat doctor` on both sides.
+"""The whole `mentat setup` on a Windows PC that has no WSL, then `mentat doctor` on both sides.
 
 Run by .github/workflows/wsl-setup.yml. It answers setup's questions the way a person does, in a console of its own,
 because the Linux password is asked for only there. It changes the computer it runs on: only for a throwaway one.
@@ -50,7 +50,7 @@ def run(cmd: str) -> tuple[int, str]:
 
 
 def flawed(text: str) -> bool:
-    """A warning counts too: without the sandbox or the extension, doctor only warns."""
+    """A warning counts too: without the sandbox, doctor only warns."""
     return "[fail]" in text or "[warn]" in text
 
 

@@ -1,5 +1,5 @@
 // What stands inside the box: a list to pick from, a yes or no, a line of text, the folder browser.
-import { createMemo, createSignal, flush, For, Show } from "solid-js";
+import { createMemo, createSignal, flush, For, Show, untrack } from "solid-js";
 import type { Ask, Confirm, Item, Pick, PickFolder } from "./Dialogs";
 import { Icon } from "./dialogIcons";
 import { Filter, inside, List, More, room, useRows } from "./dialogList";
@@ -13,7 +13,7 @@ export function PickBox(p: { o: Pick; done: Done<string[]> }) {
   const all = createMemo(() => { turn(); return typeof given === "function" ? given() : given; });
   const most = createMemo((last?: number) => Math.max(last ?? 1, all().length));  // a row that goes leaves its place empty
   const slots = () => Math.min(room(), most()), rows = useRows(all, slots);
-  const [ticks, setTicks] = createSignal<ReadonlySet<string>>(new Set(all().filter((i) => i.on).map((i) => i.value)));
+  const [ticks, setTicks] = createSignal<ReadonlySet<string>>(new Set(untrack(all).filter((i) => i.on).map((i) => i.value)));
   const ticked = () => all().filter((i) => ticks().has(i.value)).map((i) => i.value);
   let box: HTMLElement | undefined;
   const take = (i: Item | undefined) => {

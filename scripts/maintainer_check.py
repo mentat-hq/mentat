@@ -22,9 +22,7 @@ import ci_guards  # noqa: E402  (which commit emails a push accepts)
 from mentat import enginebuild  # noqa: E402  (the libraries llama.cpp's server needs)
 
 PYTHON, NODE = (3, 10), 22  # the hooks run on the system's python3; uv brings the 3.11 or newer that mentat itself needs
-# The same places the check scripts look in: scripts/vscode-real-check.mjs and scripts/uicheck/run.mjs.
-VSCODE = ("/usr/share/code/code", "/opt/visual-studio-code/code", "/snap/code/current/usr/share/code/code",
-          "/Applications/Visual Studio Code.app/Contents/MacOS/Electron")
+# The same places that scripts/uicheck/run.mjs looks in
 CHROME = ("/snap/bin/chromium", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome")
 Row = "tuple[bool, str, str]"  # ready?, what, fix
 
@@ -96,10 +94,9 @@ def groups() -> list[tuple[str, list[Row]]]:
             (run("gh", "auth", "token")[0] == 0, "gh, logged in", "https://cli.github.com, then: gh auth login"),
         ]),
         ("UI changes", [
-            ((ROOT / "ui/node_modules/.package-lock.json").is_file(), "packages for the panel's views",
+            ((ROOT / "ui/node_modules/.package-lock.json").is_file(), "packages for the page's views",
              "npm ci --ignore-scripts --prefix ui"),
             file_at("Chromium or Chrome", "MENTAT_UICHECK_CHROME", CHROME, "sudo snap install chromium"),
-            file_at("VS Code", "MENTAT_VSCODE", VSCODE, "https://code.visualstudio.com/download"),
         ]),
         ("Tests skipped without these (CI runs them, except restic)", [
             has("flock", apt + "util-linux"), has("age", apt + "age"), has("zstd", apt + "zstd"),

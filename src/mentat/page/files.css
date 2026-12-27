@@ -60,7 +60,7 @@ body.fv-open #fileView { display: flex; z-index: 46; }
 #fileView button.fv-m:hover::before { box-shadow: 0 0 0 1px var(--vscode-foreground); }
 .fv-text:not(.diff) .fv-s { width: 16px; }
 .fv-t .c { color: var(--dim); }
-.fv-t .s { color: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }
+.fv-t .s { color: color-mix(in srgb, var(--m-sand) 65%, var(--vscode-foreground)); }  /* theme-ok: strings in code keep one colour in every mode */
 .fv-t .k { font-weight: 600; }
 .fv-t .w { background: color-mix(in srgb, var(--sign) 24%, transparent); border-radius: 2px; color: var(--vscode-foreground); }
 .fv-t .f { background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); border-radius: 2px; }

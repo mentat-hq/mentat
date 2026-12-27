@@ -29,6 +29,6 @@ const P: Record<string, string> = {
   warn: '<path d="M8 2.4 14.2 13H1.8z"/><path d="M8 6.4v3.2M8 11.3v.1"/>',
   error: '<path d="M5.4 2h5.2L14 5.4v5.2L10.6 14H5.4L2 10.6V5.4z"/><path d="M8 4.9v3.8M8 11v.1"/>',
 };
-export const Icon = (p: { name: string }) => p.name in P
+export const Icon = (p: { name: string }) => <>{p.name in P
   ? <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" innerHTML={P[p.name]} />
-  : <Shared name={p.name} />;
+  : <Shared name={p.name} />}</>;

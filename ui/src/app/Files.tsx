@@ -180,22 +180,6 @@ const Page = (): JSX.Element => <Show when={at()}>{(now) => <>
   </div></>}</Show>;
 const openListed = (path: string): void => go({ view: "change", path, listed: true });
 
-/** An item of the Context page (extension.js, _contextMsg). ctx: mentat's last list of them. */
-let ctx: Record<string, unknown> = {};
-function openContextItem(m: Msg): void {
-  const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.map(obj) : []);
-  if (m.what === "rules") {
-    const r = list(ctx.rules)[Number(m.index)];
-    if (r?.path) openFile(str(r.path)); else if (r) post({ type: "open_rules" });
-  } else if (m.what === "pin") {
-    const p = list(ctx.pins)[Number(m.index)], path = str(ctx.root) + "/" + str(p?.path);
-    if (p?.kind === "folder") post({ type: "editor_open", path }); else if (p) openFile(path, num(p.start));
-  } else if (m.what === "saved") {
-    const it = list(ctx.saved).find((x) => x.name === m.name);
-    if (it) openFile(str(ctx.dir) + "/saved/" + nameOf(str(it.name)));
-  }
-}
-
 function key(e: KeyboardEvent): void {
   const now = at(), mine = e.target instanceof Node && root.contains(e.target);
   if (!now || e.defaultPrevented || page.contains("set-open") || !(mine || e.target === document.body)) return;
@@ -230,17 +214,19 @@ export function mountFiles(): void {
 
   local("open_file", (m) => openFile(str(m.path), num(m.line) > 1 ? num(m.line) : 0));  // a link without a line says 1
   local("show_diff", (m) => { const c = cards.get(card(m)); if (c) go({ view: "change", path: c.path, card: card(m) }); });
-  local("context", (m) => { if (m.op !== "open") return false; openContextItem(m); });
   local("approval", (m) => {  // only looked at: yes, and the change is about to be the file's; no, and it is nothing
     if (at()?.card && at()?.card === card(m)) { if (m.approved) setAt((x) => x && { ...x, card: "" }); else close(false); flush(); }
     return false;
   });
-  hear("approve_edit", (m) => { cards.set(card(m), { id: m.id, path: str(m.path), diff: str(m.diff) }); for (const id of [...cards.keys()].slice(0, -20)) cards.delete(id); });
+  const keep: Record<string, (m: Msg) => void> = {
+    approve_edit: (m) => { cards.set(card(m), { id: m.id, path: str(m.path), diff: str(m.diff) }); for (const id of [...cards.keys()].slice(0, -20)) cards.delete(id); },
+    worktree: (m) => { worktree = str(m.path); again(); },
+  };
+  for (const [type, on] of Object.entries(keep)) hear(type, on);
+  hear("restored", (m) => { for (const e of Array.isArray(m.run) ? m.run.map(obj) : []) keep[str(e.type)]?.({ ...e, type: str(e.type) }); again(); });  // after a reload the run comes in one piece
   for (const type of ["cancelled", "skipped", "card_answered"]) hear(type, (m) => { if (at()?.card && (m.id === undefined || card(m) === at()?.card)) close(false); });
-  hear("context", (m) => { if (m.context) ctx = obj(m.context); });
-  for (const type of ["open_path", "rules_file", "presets_file"]) hear(type, (m) => { openFile(str(m.path)); if (m.reset) notice({ text: "mentat's rules are the built-in ones again." }); });
-  hear("worktree", (m) => { worktree = str(m.path); again(); });
-  hear("edit", again); hear("done", again); hear("cancelled", again); hear("restored", again);
+  for (const type of ["open_path", "rules_file", "presets_file"]) hear(type, (m) => { openFile(str(m.path), num(m.line)); if (m.reset) notice({ text: "mentat's rules are the built-in ones again." }); });
+  hear("edit", again); hear("done", again); hear("cancelled", again);
   hear("ready", () => void askFolder());
-  hear("project", (m) => { cards.clear(); worktree = ""; folder = str(m.path); close(); });
+  hear("project", (m) => { listed++; cards.clear(); worktree = ""; folder = str(m.path); close(); });
 }

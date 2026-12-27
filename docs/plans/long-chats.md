@@ -90,6 +90,6 @@ To condense less often, start smaller and add less: shorten the fixed prompt and
 - A long-chat test plants several decisions early, fills the window, then asks about them. It reports how many survive before and after. The self-hosting benchmark tasks are too short to show this on their own.
 - No solid task breaks with the switch on: the guard step of the fail-fast ladder (docs/self-hosting-benchmark.md).
 - The time the person waits because of condensing is measured before and after.
-- One `review-high` pass before commit, and a real VS Code check on the maintainer's PC, then `--my-profile`, for slice 5.
+- One `review-high` pass before commit, and its screen recipes for slice 5.
 
 Related: #517 (an 8k window can't start a worker), #309 (closed, showing compaction in the conductor), PR #268 (the overflow guard), PR #593 (hiding old tool output).

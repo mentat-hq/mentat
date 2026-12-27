@@ -164,7 +164,7 @@ def test_the_windows_shortcut_is_made_shown_and_removed(pc, monkeypatch):
     assert not starter.installed(True)
     assert "Start menu" in starter.install(True)[0] and starter.installed(True)
     made = (pc.bin / "powershell.exe.lnk").read_text()
-    assert made.startswith('-d "Ubuntu-24.04" -u "') and made.endswith(f'-- bash -lc "exec {pc.mentat} web --app"')
+    assert made.startswith("-d Ubuntu-24.04 -u ") and made.endswith(f'-- bash -lc "exec {pc.mentat} web --app"')
     assert starter.remove(True) == ["mentat is out of the Windows Start menu"] and starter.remove(True) == []
     assert all(json.loads(line)["distro"] == "Ubuntu-24.04" for line in (pc.bin / "powershell.exe.stdin").read_text().splitlines())
     monkeypatch.delenv("WSL_DISTRO_NAME")

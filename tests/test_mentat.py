@@ -3,7 +3,6 @@ import json
 import os
 import shutil
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -68,52 +67,7 @@ def test_strip_jsonc_keeps_urls_in_strings():
     assert json.loads(vscode.strip_jsonc(text)) == {"a": "http://x//y", "b": [1, 2]}
 
 
-def test_merge_json_file_creates_and_merges(tmp_path):
-    p = tmp_path / "settings.json"
-    r = Runner()
-    assert vscode.merge_json_file(p, {"x": 1}, r)
-    p.write_text('// mine\n{"keep": true, "x": 0,}')
-    assert vscode.merge_json_file(p, {"x": 1}, r)
-    assert json.loads(p.read_text()) == {"keep": True, "x": 1}
-    assert (tmp_path / "settings.json.bak").exists()
-
-
-def test_merge_json_file_leaves_unparseable_alone(tmp_path):
-    p = tmp_path / "settings.json"
-    p.write_text("{ not json")
-    assert not vscode.merge_json_file(p, {"x": 1}, Runner())
-    assert p.read_text() == "{ not json"
-
-
-def test_a_setting_that_is_off_already_is_left_alone(tmp_path):
-    p = tmp_path / "settings.json"
-    mine = '// mine\n{"extensions.autoUpdate": "off", "update.mode": "none"}'
-    p.write_text(mine)
-    want = {"extensions.autoUpdate": False, "update.mode": "none"}
-    assert vscode.merge_json_file(p, want, Runner()) and p.read_text() == mine
-    p.write_text('{"extensions.autoUpdate": "off", "update.mode": "start"}')
-    vscode.merge_json_file(p, want, Runner())
-    assert json.loads(p.read_text()) == {"extensions.autoUpdate": "off", "update.mode": "none"}
-    p.write_text('{"extensions.autoUpdate": true}')
-    vscode.merge_json_file(p, want, Runner())
-    assert json.loads(p.read_text())["extensions.autoUpdate"] is False
-    p.write_text('{"telemetry.feedback.enabled": "off"}')  # a yes/no setting: the text "off" isn't off
-    vscode.merge_json_file(p, {"telemetry.feedback.enabled": False}, Runner())
-    assert json.loads(p.read_text())["telemetry.feedback.enabled"] is False
-
-
-def test_merge_dry_run_writes_nothing(tmp_path):
-    p = tmp_path / "s.json"
-    vscode.merge_json_file(p, {"x": 1}, Runner(dry_run=True))
-    assert not p.exists()
-
-
 # ---------- VS Code config ----------
-
-def test_code_cmd_windows_shim():
-    assert vscode.code_cmd("C:/x/code.cmd", "--list-extensions")[:2] == ["cmd", "/c"]
-    assert vscode.code_cmd("/usr/bin/code", "-v") == ["/usr/bin/code", "-v"]
-
 
 # ---------- Windows helpers ----------
 
@@ -161,7 +115,7 @@ def test_use_saves_the_model_for_both(monkeypatch):
 def test_setup_tier_override(monkeypatch, capsys):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine(vram=8.0))
     monkeypatch.setattr(ollama, "installed", lambda: True)
-    assert cli.main(["setup", "--dry-run", "--tier", "large", "--skip-vscode"]) == 0
+    assert cli.main(["setup", "--dry-run", "--tier", "large"]) == 0
     out = capsys.readouterr().out
     assert "qwen3.8:27b-q3" in out and "partly on the CPU" in out
 
@@ -184,29 +138,6 @@ def test_setup_windows_dry_run_forwards_tier(monkeypatch, capsys):
     assert "mentat setup --from-windows --tier small --yes" in out
 
 
-def test_vscode_extensions_parses_mixed_case_and_handles_errors(monkeypatch):
-    import subprocess
-
-    monkeypatch.setattr(
-        vscode.subprocess,
-        "run",
-        lambda *a, **kw: SimpleNamespace(stdout="MS-VSCode-Remote.Remote-WSL\n\n  Some.Other  \n"),
-    )
-    assert vscode.extensions("code") == ["ms-vscode-remote.remote-wsl", "some.other"]
-
-    def raise_oserror(*a, **kw):
-        raise OSError("missing")
-
-    monkeypatch.setattr(vscode.subprocess, "run", raise_oserror)
-    assert vscode.extensions("code") == []
-
-    def raise_timeout(*a, **kw):
-        raise subprocess.TimeoutExpired(["code"], 180)
-
-    monkeypatch.setattr(vscode.subprocess, "run", raise_timeout)
-    assert vscode.extensions("code") == []
-
-
 def test_setup_rejects_macos(monkeypatch):
     monkeypatch.setattr(cli, "detect", lambda: fake_machine("macos"))
     assert cli.main(["setup", "--dry-run"]) == 1
@@ -221,77 +152,8 @@ def test_models_command(monkeypatch, capsys):
 
 # ---------- VS Code version check and WSL fallback ----------
 
-def test_parse_version():
-    assert vscode.parse_version("1.151.0\nabc123\nx64\n") == (1, 151, 0)
-    assert vscode.parse_version("") is None
-    assert vscode.parse_version("garbage") is None
-
-
-def _check(monkeypatch, version, os_name, answer):
-    calls, asked = [], []
-    monkeypatch.setattr(vscode, "code_version", lambda code: version)
-    monkeypatch.setattr(vscode, "install_linux", lambda r: calls.append("install_linux"))
-    r = Runner()
-    monkeypatch.setattr(r, "run", lambda cmd, **kw: calls.append(cmd))
-    vscode.check_version(r, "code", os_name, lambda q: asked.append(q) or answer)
-    return calls, asked
-
-
-def test_check_version_new_enough_does_nothing(monkeypatch):
-    calls, asked = _check(monkeypatch, (1, 151, 0), "windows", True)
-    assert calls == [] and asked == []
-
-
-def test_check_version_old_asks_and_respects_no(monkeypatch):
-    calls, asked = _check(monkeypatch, (1, 90, 0), "windows", False)
-    assert len(asked) == 1 and calls == []
-
-
-def test_check_version_old_windows_yes_runs_winget(monkeypatch):
-    calls, _ = _check(monkeypatch, (1, 90, 0), "windows", True)
-    assert calls == [vscode.WINGET_UPGRADE]
-
-
-def test_check_version_old_linux_yes_reinstalls(monkeypatch):
-    calls, _ = _check(monkeypatch, (1, 90, 0), "linux", True)
-    assert calls == ["install_linux"]
-
-
-def test_check_version_old_wsl_only_advises(monkeypatch, capsys):
-    calls, asked = _check(monkeypatch, (1, 90, 0), "wsl", True)
-    assert calls == [] and asked == []
-    assert "winget upgrade" in capsys.readouterr().out
-
-
-def test_wsl_code_candidates(tmp_path):
-    mnt = tmp_path / "c"
-    alice = mnt / "Users/alice/AppData/Local/Programs/Microsoft VS Code/bin"
-    alice.mkdir(parents=True)
-    (alice / "code").write_text("#!/bin/sh\n")
-    local = mnt / "Users/alice/AppData/Local"
-    cands = vscode.wsl_code_candidates(local, mnt)
-    assert cands[0] == alice / "code"
-    assert cands.count(alice / "code") == 1  # no duplicates
-    assert cands[-1] == mnt / "Program Files/Microsoft VS Code/bin/code"
-    assert vscode.wsl_code_candidates(None, mnt)[0] == alice / "code"
-
-
-def test_find_code_wsl_fallback(monkeypatch, tmp_path):
-    target = tmp_path / "code"
-    target.write_text("#!/bin/sh\n")
-    monkeypatch.setattr(vscode.shutil, "which", lambda name: None)
-    monkeypatch.setattr(vscode, "_windows_localappdata_from_wsl", lambda: None)
-    monkeypatch.setattr(vscode, "wsl_code_candidates", lambda local: [tmp_path / "missing", target])
-    monkeypatch.setattr(vscode.os, "name", "posix")
-    assert vscode.find_code("wsl") == str(target)
-
-
 # ---------- CLI ----------
 
-
-
-def test_privacy_hides_copilot():
-    assert vscode.COPILOT_DISABLE_SETTINGS["chat.disableAIFeatures"] is True
 
 
 from mentat import demo  # its own tests: tests/test_demo.py

@@ -50,7 +50,7 @@ Aim for under 400 changed lines and 15 files. [CONTRIBUTING.md](../CONTRIBUTING.
 
 | You want to | Read | Extra setup |
 |---|---|---|
-| Change the panel | [testing.md](testing.md), [real-vscode-testing.md](real-vscode-testing.md), [mockups.md](mockups.md) | the check's **UI changes** group |
+| Change the panel | [testing.md](testing.md), [mockups.md](mockups.md) | the check's **UI changes** group |
 | Work with AI agents | [AGENTS.md](../AGENTS.md), [HANDOFF.md](../HANDOFF.md), [CLAUDE.md](../CLAUDE.md) | Claude Code reads these and `.claude/agents/` by itself |
 | Run mentat with a real model | [install.md](install.md) | a GPU with 12 GB or more is best |
 | Measure mentat on a rented GPU | [rental-evals.md](rental-evals.md#from-github) | write access; the owner approves each run, so starting one needs no Vast or storage keys. Reading the full result needs the owner's key |
@@ -68,14 +68,14 @@ The code, the issues and the releases are on GitHub. Everything below is only on
 |---|---|---|
 | Settings, approved commands, your rules, SSH host rules and trusted host keys | `~/.config/mentat` | the command below. Keys are in it too, so the copy is encrypted |
 | Chats and run records | `~/.local/share/mentat` | the command below. It skips the models and the model server, which setup downloads again |
-| VS Code's settings, and the names of your SSH hosts | `~/.config/Code/User/settings.json`, `~/.ssh/config` | the command below. It leaves out your SSH keys, and pinned or hidden starters |
+| The names of your SSH hosts | `~/.ssh/config` | the command below. It leaves out your SSH keys |
 | Branches not on GitHub | your clone | `git log --branches --not --remotes=origin --simplify-by-decoration --format='%h %D'` lists them. Push them, or `git bundle create unpushed.bundle --branches --not --remotes=origin`. Merged branches can show up too |
 | Work not committed | every worktree | `git worktree list`, then `git status` in each, and `git stash list`. No command here copies these: commit them first |
 | Benchmark results | `~/.cache/mentat-bench` | `scripts/bench_backup.sh --to PLACE` ([how](self-hosting-benchmark.md)). Results of rented GPUs are already in the bucket. Anything else under `~/.cache/mentat` is not copied: keep files you need somewhere else |
 | Claude Code's notes about the project | `~/.claude/projects` | copy the folder if you use it |
 
 ```bash
-tar -C ~ --ignore-failed-read --exclude=.local/share/mentat/{models,engine,dev} -cz .config/mentat .local/share/mentat .config/Code/User/settings.json .ssh/config | gpg -c -o mentat-copy.tar.gz.gpg
+tar -C ~ --ignore-failed-read --exclude=.local/share/mentat/{models,engine,dev} -cz .config/mentat .local/share/mentat .ssh/config | gpg -c -o mentat-copy.tar.gz.gpg
 ```
 
 It asks for a new password. Keep the file on another machine or disk, and the password in a password manager.
@@ -85,16 +85,15 @@ It asks for a new password. Keep the file on another machine or disk, and the pa
 
 ### Set up the new one
 
-1. **mentat:** [install it](../README.md#try-it). Then close VS Code, unpack your copy with
-   `gpg -d mentat-copy.tar.gz.gpg | tar -C ~ -xz`, and run `mentat doctor`. This replaces VS Code's settings and `~/.ssh/config` on the new machine.
+1. **mentat:** [install it](../README.md#try-it). Then unpack your copy with
+   `gpg -d mentat-copy.tar.gz.gpg | tar -C ~ -xz`, and run `mentat doctor`. This replaces mentat's settings and `~/.ssh/config` on the new machine.
    A chat belongs to its project's folder, so put your projects at the same paths.
-2. **Working on mentat:** steps 1 to 3 at the top of this page, then `git config mentat.realCheck true` if pushes should run the real VS Code check. For your branches: `git fetch unpushed.bundle 'refs/heads/*:refs/heads/saved/*'`.
+2. **Working on mentat:** steps 1 to 3 at the top of this page. For your branches: `git fetch unpushed.bundle 'refs/heads/*:refs/heads/saved/*'`.
    They come back with `saved/` in front of their names.
-3. **The phone page:** [phone.md](phone.md). The address changes if the machine's name does.
-4. **Taking turns on the GPU**, if several tools share it: `scripts/gpu-wait.sh --install` ([gpu-queue.md](gpu-queue.md)).
-5. **Benchmark results:** the two keys come back with step 1, or from your password manager. Then `restic -r PLACE -p ~/.config/mentat/bench-backup.key restore latest --target DIR` and
+3. **Taking turns on the GPU**, if several tools share it: `scripts/gpu-wait.sh --install` ([gpu-queue.md](gpu-queue.md)).
+4. **Benchmark results:** the two keys come back with step 1, or from your password manager. Then `restic -r PLACE -p ~/.config/mentat/bench-backup.key restore latest --target DIR` and
    move the results to `~/.cache/mentat-bench`. For a rented run: `scripts/bench_store.sh list`, then `get NAME`.
-6. **Optional timers, after steps 4 and 5:** `scripts/dev/install-triage-timer.sh` ([issue-triage.md](issue-triage.md)) and `scripts/bench_backup.sh --daily`.
+5. **Optional timers, after steps 3 and 4:** `scripts/dev/install-triage-timer.sh` ([issue-triage.md](issue-triage.md)) and `scripts/bench_backup.sh --daily`.
 
 ### Sign in again, or make a new key
 
@@ -102,7 +101,6 @@ It asks for a new password. Keep the file on another machine or disk, and the pa
 |---|---|
 | GitHub | `gh auth login` |
 | Claude Code, or another agent you use | start it and sign in |
-| Tailscale, for the phone page | sign in with the same account as the phone |
 | SSH hosts | a new key with `ssh-keygen`, added on each host |
 | Rented GPUs from your own machine | a new Vast key with `vastai set api-key`. The SSH key for the rented cards is made by itself |
 | The storage buckets | new access keys from the provider, in `bench-store.env` and `bench-backup.env` under `~/.config/mentat` |

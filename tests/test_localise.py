@@ -79,18 +79,18 @@ def test_write_file_refuses_to_overwrite_existing_file_over_50_lines(tmp_path: P
 
 def test_dotted_config_key_does_not_decoy_and_keeps_snake_case_tail(tmp_path: Path):
     (tmp_path / "src" / "mentat").mkdir(parents=True)
-    (tmp_path / "vscode-extension").mkdir(parents=True)
+    (tmp_path / "ui").mkdir(parents=True)
     (tmp_path / "src" / "mentat" / "cli.py").write_text("reviewer = 'default'\n")
-    (tmp_path / "vscode-extension" / "package.json").write_text('{"mentat.reviewer": {"type": "string"}}\n')
+    (tmp_path / "ui" / "package.json").write_text('{"mentat.reviewer": {"type": "string"}}\n')
 
     # Plain lowercase tail `reviewer` is not split out of `mentat.reviewer`, so cli.py is not decoyed.
     assert localise._extract_symbols("Update `mentat.reviewer` description", []) == ["mentat.reviewer"]
     loc_sym_only = localise.locate(tmp_path, "Update `mentat.reviewer` description")
     assert "src/mentat/cli.py" not in loc_sym_only
 
-    # When vscode-extension/package.json is named, locate finds it and still does not decoy to cli.py.
-    loc_with_path = localise.locate(tmp_path, "Update `mentat.reviewer` in vscode-extension/package.json")
-    assert "vscode-extension/package.json (1 lines)" in loc_with_path
+    # When ui/package.json is named, locate finds it and still does not decoy to cli.py.
+    loc_with_path = localise.locate(tmp_path, "Update `mentat.reviewer` in ui/package.json")
+    assert "ui/package.json (1 lines)" in loc_with_path
     assert 'L1: {"mentat.reviewer": {"type": "string"}}' in loc_with_path
     assert "src/mentat/cli.py" not in loc_with_path
 
@@ -176,15 +176,15 @@ def test_locate_flat_layout_and_json_config_key_guard(tmp_path: Path):
 
     # JSON config key "mentat.reviewer" in package.json must NOT decoy to src/mentat/reviewer.py.
     (tmp_path / "src" / "mentat").mkdir(parents=True)
-    (tmp_path / "vscode-extension").mkdir()
+    (tmp_path / "ui").mkdir()
     (tmp_path / "src" / "mentat" / "reviewer.py").write_text("def review():\n    return True\n")
-    (tmp_path / "vscode-extension" / "package.json").write_text(
+    (tmp_path / "ui" / "package.json").write_text(
         '{\n  "contributes": {\n    "configuration": {\n      "properties": {\n'
         '        "mentat.reviewer": {"type": "string"}\n      }\n    }\n  }\n}\n'
     )
     loc_cfg = localise.locate(tmp_path, "Update `mentat.reviewer` description")
     assert "src/mentat/reviewer.py" not in loc_cfg
-    assert "vscode-extension/package.json" in loc_cfg
+    assert "ui/package.json" in loc_cfg
 
 
 

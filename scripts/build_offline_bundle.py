@@ -18,8 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-# What `mentat web` shows and its app icon. The vsix is where an installed mentat keeps the page's screens (webhost.media).
-PAGE = ("page/host.js", "page/app.js", "page/theme.css", "page/icons/mentat.svg", "page/icons/mentat.ico", "ext/mentat-agent.vsix")
+# What `mentat web` shows and its app icon
+PAGE = ("page/host.js", "page/app.js", "page/theme.css", "page/icons/mentat.svg", "page/icons/mentat.ico",
+        *(f"page/media/{name}" for name in ("panel.html", "views.js", "rail.js", "markdown.js", "palette.css", "panel.css", "rail.css", "settings.css", "worker.css")))
 
 INSTALL_SH = """#!/usr/bin/env bash
 set -euo pipefail

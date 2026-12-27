@@ -20,9 +20,12 @@ import os
 import re
 import statistics
 import subprocess
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from mentat.version import BASE  # noqa: E402
 DEFAULT_MILESTONES = REPO_ROOT / "bench" / "milestones.jsonl"
 
 
@@ -450,20 +453,11 @@ def render_html(rows: list[dict]) -> str:
 
 
 def _build_version_for_commit(commit: str, repo_root: Path = REPO_ROOT) -> str:
-    pkg = repo_root / "vscode-extension" / "package.json"
-    major_minor = "0.2"
-    if pkg.is_file():
-        try:
-            parts = str(json.loads(pkg.read_text()).get("version") or "0.2.0").split(".")
-            if len(parts) >= 2:
-                major_minor = f"{parts[0]}.{parts[1]}"
-        except (OSError, json.JSONDecodeError):
-            pass
     if commit:
         r = subprocess.run(["git", "rev-list", "--count", commit], cwd=repo_root, capture_output=True, text=True)
         if r.returncode == 0 and r.stdout.strip().isdigit():
-            return f"{major_minor}.{r.stdout.strip()}"
-    return f"{major_minor}.0"
+            return f"{BASE}.{r.stdout.strip()}"
+    return f"{BASE}.0"
 
 
 def promote_milestone(rows: list[dict], pattern: str, milestone: str, *, suite_ver: str = "v1",

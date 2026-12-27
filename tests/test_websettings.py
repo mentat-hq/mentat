@@ -1,7 +1,7 @@
 """Settings, allowed commands and starters in mentat's page (src/mentat/websettings.py)."""
 import json
 import os
-import shutil
+import re
 import sys
 import threading
 from pathlib import Path
@@ -51,20 +51,16 @@ def ask(host, msg, kind="state"):  # noqa: F811
     until(lambda: said(host, kind))
 
 
-def test_the_rows_are_those_of_the_panel(host):  # noqa: F811
-    if not shutil.which("node"):
-        pytest.skip("needs node")
-    from test_own_settings import _node
-    theirs = {s["id"]: s for s in _node('const { Settings } = require(ext + "/settings/panel.js"); console.log(JSON.stringify(new Settings(() => {}).state().sections));', {}, {})}
+def test_the_rows_are_in_plain_words(host):  # noqa: F811
     ask(host, {"type": "ready"})
-    gone, new = {"command", "action:try_pr"}, {"boot", "webPort", "editor"}
-    for section in said(host, "state")[0]["sections"]:
-        ours = [r for r in section["rows"] if r["key"] not in new]
-        want = [r for r in theirs[section["id"]]["rows"] if r["key"] not in gone]
-        assert section["title"] == ("App" if section["id"] == "build" else theirs[section["id"]]["title"]) and [r["key"] for r in ours] == [r["key"] for r in want]
-        for mine, their in zip(ours, want, strict=True):
-            drop = {"ollama", "agentVersion"} | ({"value", "description"} if mine["key"] == "info:version" else set())
-            assert {k: v for k, v in mine.items() if k not in drop and v is not None} == {k: v for k, v in their.items() if k not in drop and v is not None}
+    sections = said(host, "state")[0]["sections"]
+    rows = [r for s in sections for r in s["rows"]]
+    assert set(settings.TABLE) - {settings.ALLOW} <= {r["key"] for r in rows}
+    for row in rows:
+        label = row["label"]
+        assert not re.search(r"[a-z][A-Z]", label) and (label[0].isupper() or label.startswith(("mentat ", ".", "llama.cpp"))), label
+        assert "`" not in (row.get("description") or "") and "*" not in (row.get("description") or ""), row
+        assert not re.search(r"(?<!\.\.)\.$", row.get("description") or "") or ". " in row["description"], row  # one line: no full stop
 
 
 def test_every_setting_and_every_choice_has_its_words():
@@ -255,3 +251,7 @@ def test_a_new_starter_stays_in_its_project(host, tmp_path):  # noqa: F811
     host.empty = True
     assert "Open a project" in answer(host, "notice", {"type": "starter_add", "where": "project", "name": "a"})["text"]
     assert not list((tmp_path / "elsewhere").iterdir())
+
+
+def test_what_counts_from_the_next_chat_is_what_the_agent_reads_at_its_start():
+    assert websettings.AT_START == {s.key for s in settings.TABLE.values() if s.arg} - {"historyKeep", "notify"}

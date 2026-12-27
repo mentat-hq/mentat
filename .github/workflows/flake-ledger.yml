@@ -1,13 +1,13 @@
 name: Flake ledger
 
-# Logs every finished "CI" / "real-vscode" run to ledger.jsonl on the unprotected `flake-ledger` branch and rewrites
+# Logs every finished "CI" run to ledger.jsonl on the unprotected `flake-ledger` branch and rewrites
 # that branch's README.md: the last 7 days of flakes, worst first (#416). A flake = a commit that failed, then passed.
 # No concurrency group: it would drop queued runs, and the script retries a push that lost a race.
 # SECURITY: main's script only; PR code is never checked out or run. Log text and job names are escaped.
 
 on:
   workflow_run:
-    workflows: ["CI", "real-vscode"]
+    workflows: ["CI"]
     types: [completed]
 
 permissions:

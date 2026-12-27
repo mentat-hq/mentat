@@ -1,6 +1,6 @@
 name: PR watch
 
-# When a required workflow ("CI", "real-vscode") finishes on a PR, keep ONE sticky comment on that PR saying why
+# When "CI" finishes on a PR, keep ONE sticky comment on that PR saying why
 # it failed: failing job, first error line, kind (timeout, fidelity, stale-approval, conflict, test-fail, infra),
 # and whether a retry can help (#357). Infra failures are re-run once per commit; nothing else is retried.
 # After CI runs on main it also flags open PRs that now have a merge conflict (auto-merge waits on those silently).
@@ -11,7 +11,7 @@ name: PR watch
 
 on:
   workflow_run:
-    workflows: ["CI", "real-vscode", "WSL terminal"]
+    workflows: ["CI", "WSL terminal"]
     types: [completed]
 
 permissions:
@@ -21,7 +21,7 @@ permissions:
   pull-requests: write  # the sticky comment
 
 concurrency:
-  # One at a time per PR, so CI and real-vscode finishing together don't race on the same comment.
+  # One at a time per PR, so two runs finishing together don't race on the same comment.
   group: pr-watch-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
