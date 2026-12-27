@@ -182,7 +182,8 @@ NET_HINTS = (
     "  - Pages hang on a VPN: lower the MTU (sudo ip link set dev eth0 mtu 1350).\n"
 )
 WSL_BLOCKED = (
-    "\n  If Windows asked for a restart, restart first. Otherwise Windows would not install WSL. That is usually a company policy or a Windows feature that is switched off.\n"
+    "\n  WSL is not installed yet. If Windows asked for permission and nobody clicked Yes in time, try again. If it asked for a restart, restart first.\n"
+    "  Otherwise it is usually a company policy or a Windows feature that is switched off.\n"
     "  Ask your IT team to allow WSL 2 (the 'Windows Subsystem for Linux' and 'Virtual Machine Platform' features),\n"
     "  or run mentat on a Linux machine. Details: https://learn.microsoft.com/windows/wsl/install\n"
 )
