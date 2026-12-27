@@ -1,16 +1,16 @@
 // The project part of the left side: which folder is open, the ones before it, and the question before a new one is read.
 import { createSignal, For, flush, Show } from "solid-js";
 import { closest } from "../shared/dom";
+import { FolderIcon } from "./filetypes";
 import { LineIcon } from "../shared/chat/icons";
 import { notice, pick, pickFolder } from "./Dialogs";
+import { mayLeave } from "./Editor";
 import { ask, hear, post, tell } from "./host";
 
 interface Project { path: string; name: string; last: number }
 interface Trust { path: string; name: string; answer: (yes: boolean) => void }
 
 export const BUSY = "Stop the run first";  // on what would leave the open chat
-const FOLDER = "M2 12.4V4.1c0-.5.4-.9.9-.9h3.3l1.5 1.7h5.4c.5 0 .9.4.9.9v6.6c0 .5-.4.9-.9.9H2.9c-.5 0-.9-.4-.9-.9z";
-const FOLDER_ADD = FOLDER + "M8 7.1v4M6 9.1h4";
 const TICK = "M3.5 8.6 6.6 11.5 12.6 5", CROSS = "M4 4l8 8M12 4l-8 8";
 const ROW = 30, PAD = 13, MOST = 8;  // a row's height, what the popup has around its rows, and its most projects
 
@@ -42,6 +42,7 @@ async function open(path: string): Promise<void> {
   if (opening || path === now().path) return;
   opening = true;
   try {
+    if (!(await mayLeave())) return;
     let got = await ask<Opened>({ type: "project_open", path });
     if (got.type === "project_ask") {
       const at = got.path ?? path, yes = await question(at, got.name || last(at));
@@ -109,7 +110,7 @@ export const ProjectRow = (p: { busy: boolean; go: () => void }) => {
   return <div class="l-project">
     <button ref={(e) => { row = e; }} class={["row", { open: popupOpen() }]} aria-haspopup="menu" aria-expanded={popupOpen() ? "true" : "false"} aria-label={"Project: " + now().name}
       data-tip={popupOpen() ? undefined : now().path || undefined} onClick={() => { if (popupOpen()) closePopup(); else openPopup(); }}>
-      <LineIcon d={FOLDER} w={1.4} /><span>{now().name || (known() ? "Open a project" : "")}</span></button>
+      <FolderIcon /><span>{now().name || (known() ? "Open a project" : "")}</span></button>
     <Show when={popupOpen()}><div ref={(e) => { popup = e; }} class="l-pop" role="menu" aria-label="Projects">
       <For each={shown()} keyed={(x) => x.path}>{(x) => {
         const on = () => x().path === now().path;
@@ -127,7 +128,7 @@ export const ProjectRow = (p: { busy: boolean; go: () => void }) => {
       <Show when={more()}><button class="row" role="menuitem" tabindex="-1" aria-disabled={off()} data-tip={why()} onClick={() => { if (!p.busy) { p.go(); void openOther(); } }}>
         <LineIcon d="M4 8h.01M8 8h.01M12 8h.01" w={1.8} /><span>{more() + " more"}</span></button></Show>
       <button class="row last" role="menuitem" tabindex="-1" aria-disabled={off()} data-tip={why()} onClick={() => { if (!p.busy) { p.go(); void openFolder(); } }}>
-        <LineIcon d={FOLDER_ADD} w={1.4} /><span>Open a folder</span></button>
+        <FolderIcon add /><span>Open a folder</span></button>
     </div></Show>
   </div>;
 };
@@ -160,7 +161,7 @@ export function projectKey(e: KeyboardEvent): boolean {
 }
 /** The keyboard goes one row on, round at the ends. */
 export function step(where: HTMLElement | undefined, by: number): void {
-  const rows = [...(where?.querySelectorAll<HTMLElement>(".row") ?? [])];
+  const rows = [...(where?.querySelectorAll<HTMLElement>(".row:not(.roof)") ?? [])].filter((r) => r.checkVisibility());  // the chats are hidden under the file tree
   const at = rows.findIndex((r) => r === document.activeElement);
   rows[(at < 0 ? (by > 0 ? 0 : -1) : at + by + rows.length) % rows.length]?.focus();
 }

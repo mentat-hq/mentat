@@ -54,3 +54,5 @@
 }
 body { background: var(--vscode-sideBar-background); height: 100vh; margin: 0; }
 .page-over { padding: 24px; font: 13px/1.5 var(--vscode-font-family); color: var(--vscode-foreground); }
+body:has(> .page-over) { padding: 0; }
+.page-typed { display: block; box-sizing: border-box; width: calc(100% - 48px); height: 50vh; max-height: none; margin: 0 24px; padding: 8px 10px; border: 1px solid var(--vscode-panel-border); border-radius: 7px; background: none; color: inherit; font: 12.5px/19px var(--vscode-editor-font-family); resize: none; }

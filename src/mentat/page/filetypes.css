@@ -1,0 +1,13 @@
+/* A file's icon in the colour of its type, and the folder's (ui/src/app/filetypes.tsx). */
+.ft { --ft: var(--vscode-descriptionForeground); color: var(--ft); }
+.ft.blue { --ft: var(--m-file-blue); }
+.ft.red { --ft: var(--m-file-red); }
+.ft.purple { --ft: var(--m-file-purple); }
+.ft.yellow { --ft: var(--m-file-yellow); }
+.ft.green { --ft: var(--m-file-green); }
+.ft.orange { --ft: var(--m-file-orange); }
+.ft.grey { --ft: var(--m-file-grey); }
+.ft.pink { --ft: var(--m-file-pink); }
+.ft.folder { --ft: var(--m-file-folder); }
+#left .row .ft, .dl-ico .ft { opacity: 1; }
+:is(#left .row, .dl-ico) .folder { width: 17px; height: 17px; margin: 0 -1px; }
