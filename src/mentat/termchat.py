@@ -306,7 +306,7 @@ class Chat:
                 self._do("answering")
         elif kind == "info":
             if ev.get("diff"):
-                self.screen.line(diff_lines(ev["diff"]))
+                self.screen.line(diff_lines(ev["diff"], self.screen.color))
             else:
                 self._info(text)
         elif kind == "open_preview":
@@ -335,7 +335,7 @@ class Chat:
         elif kind == "check_diagnostics":       # only an editor has them
             self.send(type="diagnostics", id=ev.get("id"), errors=[])
         elif kind in CARDS:
-            self._ask(Ask(ev))
+            self._ask(Ask(ev, self.screen.color))
         elif kind == "skipped":                 # Hands-off waited long enough
             self._asked(ev.get("id"), late=True)
         elif kind in ("done", "cancelled", "error"):
