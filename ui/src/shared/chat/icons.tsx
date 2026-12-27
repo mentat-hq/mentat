@@ -2,6 +2,8 @@ import { Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 type IconProps = { d: string; w: number };
+/** The cog for Settings: eight teeth and the hole. */
+export const COG = "M6.8 3.4L7 1.8L9 1.8L9.2 3.4L10.4 4L11.7 2.9L13.1 4.3L12 5.6L12.6 6.8L14.2 7L14.2 9L12.6 9.2L12 10.4L13.1 11.7L11.7 13.1L10.4 12L9.2 12.6L9 14.2L7 14.2L6.8 12.6L5.6 12L4.3 13.1L2.9 11.7L4 10.4L3.4 9.2L1.8 9L1.8 7L3.4 6.8L4 5.6L2.9 4.3L4.3 2.9L5.6 4zM10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z";
 /** A folded group: three dots say that more is in it. An open one shows nothing in their place. */
 export const MORE = "M4 8h.01M8 8h.01M12 8h.01";
 /** An arrow takes you somewhere. Its head is curved and thin, never a chevron. */

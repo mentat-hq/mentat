@@ -310,7 +310,7 @@ def test_update_on_the_newest_release(tmp_path, monkeypatch, capsys, newest, dry
     monkeypatch.setattr("shutil.which", lambda name: name)
     monkeypatch.setattr(cli.release, "newest", lambda: (newest, "0" * 64))
     monkeypatch.setattr(cli, "_models_after_update", lambda r: None)
-    monkeypatch.setattr(cli, "setup_app", lambda r, m: repaired.append(r.dry_run))
+    monkeypatch.setattr(cli, "setup_app", lambda r, m, quiet: repaired.append(r.dry_run))
     monkeypatch.setattr(cli.Runner, "run", lambda self, cmd, **kw: ran.append(cmd))
     monkeypatch.setattr(daemons, "current_build", lambda: {"version": "0.2.9", "commit": "abc", "channel": "prod"})
     assert cli.cmd_update(argparse.Namespace(dry_run=dry_run, ext_only=False)) == 0

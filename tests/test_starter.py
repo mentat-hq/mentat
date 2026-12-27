@@ -132,20 +132,22 @@ def test_the_dock_can_tell_mentats_window(pc, monkeypatch):
     def named(file="mentat.desktop"):
         return [x.partition("=")[2] for x in (apps / file).read_text().splitlines() if x.startswith("StartupWMClass=")]
     starter.install(False)
-    assert named() == ["127.0.0.1__mentat"]
+    assert named() == ["127.0.0.1__mentat"] and named("mentat-window.desktop") == ["chrome-127.0.0.1__mentat-Default"]
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     assert not starter.installed(False)
     starter.install(False)
     assert named() == ["chrome-127.0.0.1__mentat-Default"]
     pc.fake("microsoft-edge", BROWSER)
     starter.install(False)
-    assert named() == ["msedge-127.0.0.1__mentat-Default"] and [f.name for f in apps.iterdir()] == ["mentat.desktop"]
+    assert named() == ["msedge-127.0.0.1__mentat-Default"] and named("mentat-window.desktop") == ["127.0.0.1__mentat"]  # its setting may say X11
     pc.fake("chromium", BROWSER)
     starter.SNAP.touch()
     assert starter.open_window(ADDRESS, False) and starter.installed(False)  # opening repairs the entry
     assert named() == [] and named("mentat-window.desktop") == ["chrome-127.0.0.1__mentat-Default"]
-    hidden = (apps / "mentat-window.desktop").read_text().splitlines()
-    assert "NoDisplay=true" in hidden and f"Exec={starter.SNAP}" in hidden
+    assert named("mentat-window-2.desktop") == ["127.0.0.1__mentat"]
+    for file in ("mentat-window.desktop", "mentat-window-2.desktop"):
+        hidden = (apps / file).read_text().splitlines()
+        assert "NoDisplay=true" in hidden and f"Exec={starter.SNAP}" in hidden
     starter.remove(False)
     assert not list(apps.iterdir())
 

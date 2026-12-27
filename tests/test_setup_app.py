@@ -42,6 +42,17 @@ def test_the_app_goes_in_and_starts_with_the_computer(pc, capsys):
     assert pc.boots == []
 
 
+def test_an_update_says_only_what_is_new_or_wrong(pc, capsys, monkeypatch):
+    cli.setup_app(Runner(), SimpleNamespace(os="linux"), quiet=True)
+    assert "in your apps" not in (said := capsys.readouterr().out) and "mentat web --boot off" in said  # the start is new
+    cli.setup_app(Runner(), SimpleNamespace(os="linux"), quiet=True)
+    assert capsys.readouterr().out == "" and pc.boots == [True, True]  # still repaired
+    monkeypatch.setattr(starter, "installed", lambda wsl: False)
+    cli.setup_app(Runner(), SimpleNamespace(os="linux"), quiet=True)
+    assert "[warn] in your apps" in capsys.readouterr().out
+    assert cli._where(SimpleNamespace(os="linux")) == ""
+
+
 def test_a_dry_run_and_other_systems_change_nothing(pc, capsys):
     assert cli.main(["setup", "--app-only", "--dry-run"]) == 0 and "would add mentat to your apps" in capsys.readouterr().out
     cli.setup_app(Runner(), SimpleNamespace(os="windows"))
